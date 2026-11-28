@@ -4,7 +4,9 @@
 
 **An open-source, real-time Wave Digital Filter circuit simulator for audio.**
 
-The nightly workflow builds the editor, VST3 plugin and standalone app for Windows, macOS and Linux. Find nightly builds under prereleases on [GitHub Releases](https://github.com/Yahiake/LiveWDF/releases).
+The nightly workflow builds the editor, VST3 plugin and standalone app for Windows, macOS and Linux, plus an Android APK. Find nightly builds under prereleases on [GitHub Releases](https://github.com/Yahiake/LiveWDF/releases).
+
+The [LiveWDF website](https://yahiake.github.io/LiveWDF/) has the [guide](https://yahiake.github.io/LiveWDF/guide.html), [how it works](https://yahiake.github.io/LiveWDF/how-it-works.html) and the searchable [factory preset catalogue](https://yahiake.github.io/LiveWDF/#presets).
 
 ![The Fuzz Face schematic in the editor, then the factory preset browser and Fuzz Factory in the VST3 plugin](media/livewdf.gif)
 
@@ -102,6 +104,8 @@ The first build may take several minutes. The [circuit regression suite](tests/r
 
 The Android app is the preset player. It includes the factory circuits and can import `.livewdf` files through the Android file picker. For live guitar, connect headphones to your audio interface before choosing **Android audio** or **USB direct** in the app.
 
+Every nightly and release also attaches a ready-built `LiveWDF-<version>-android-debug.apk`. It is signed with a debug key, so Android will not install it over an app you built and signed locally. Uninstall that one first.
+
 On a Linux build host, install JDK 17 or newer and the Linux JUCE development dependencies (ALSA, FreeType, Fontconfig, X11 and its extensions) for the host helper. Use Android Studio's SDK Manager or `sdkmanager` to install `platforms;android-35`, `build-tools;35.0.0`, `cmake;3.31.6`, `ndk;28.2.13676358`, and `platform-tools`. Set `ANDROID_HOME` to the SDK directory and initialize the JUCE submodule.
 
 ```sh
@@ -135,6 +139,7 @@ Whether you're interested in the WDF engine, circuit models, numerical methods, 
 
 Found a bug? Have an idea? Want to work on something? Open an issue or join the discussion.
 
+- **Website:** [yahiake.github.io/LiveWDF](https://yahiake.github.io/LiveWDF/)
 - **GitHub:** [Yahiake/LiveWDF](https://github.com/Yahiake/LiveWDF)
 - **Discord:** [Join the LiveWDF community](https://discord.gg/ZJtGJQaPWh)
 
