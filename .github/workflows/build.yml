@@ -16,6 +16,54 @@ env:
   MACOSX_DEPLOYMENT_TARGET: "10.15"
 
 jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android toolchain and host dependencies
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.31.6" "ndk;28.2.13676358" platform-tools
+          sudo apt-get update
+          sudo apt-get install -y $LINUX_DEPS
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Version
+        env:
+          INPUT: ${{ inputs.version }}
+        run: |
+          version=${INPUT:-$(sed -n 's/^set(LIVEWDF_VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)}
+          IFS=. read -r major minor patch <<< "$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$((10#$major * 1000000 + 10#$minor * 1000 + 10#$patch))" >> "$GITHUB_ENV"
+
+      - name: Build Android APK
+        working-directory: android
+        run: bash ./gradlew :app:assembleDebug -PlivewdfVersion="$VERSION" -PlivewdfVersionCode="$VERSION_CODE"
+
+      - name: Package
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "LiveWDF-$VERSION-android-debug.apk"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: LiveWDF-*-android-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
   build:
     name: ${{ matrix.os }}-${{ matrix.arch }}
     strategy:
