@@ -104,7 +104,7 @@ The first build may take several minutes. The [circuit regression suite](tests/r
 
 The Android app is the preset player. It includes the factory circuits and can import `.livewdf` files through the Android file picker. For live guitar, connect headphones to your audio interface before choosing **Android audio** or **USB direct** in the app.
 
-Every nightly and release also attaches a ready-built `LiveWDF-<version>-android-debug.apk`. It is signed with a debug key, so Android will not install it over an app you built and signed locally. Uninstall that one first.
+Every nightly and release also attaches a release-signed `LiveWDF-<version>-android.apk`, which updates in place from one nightly to the next. If you installed a locally built APK or an older debug-signed nightly, uninstall it first.
 
 On a Linux build host, install JDK 17 or newer and the Linux JUCE development dependencies (ALSA, FreeType, Fontconfig, X11 and its extensions) for the host helper. Use Android Studio's SDK Manager or `sdkmanager` to install `platforms;android-35`, `build-tools;35.0.0`, `cmake;3.31.6`, `ndk;28.2.13676358`, and `platform-tools`. Set `ANDROID_HOME` to the SDK directory and initialize the JUCE submodule.
 
