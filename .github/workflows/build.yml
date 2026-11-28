@@ -171,6 +171,16 @@ jobs:
           fi
           cmake -E tar cf "$name.zip" --format=zip "$name"
 
+      - name: Verify packaged macOS VST3
+        if: runner.os == 'macOS'
+        run: |
+          mkdir shipped
+          unzip -q "$NAME.zip" -d shipped
+          vst3="$PWD/shipped/$NAME/VST3/LiveWDF.vst3"
+          codesign -dv --verbose=2 "$vst3"
+          codesign --verify --deep --strict --verbose=2 "$vst3"
+          python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1])' "$vst3/Contents/MacOS/LiveWDF"
+
       - name: Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
