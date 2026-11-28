@@ -33,6 +33,7 @@ jobs:
     needs: version
     if: needs.version.outputs.version
     uses: ./.github/workflows/build.yml
+    secrets: inherit
     with:
       version: ${{ needs.version.outputs.version }}
 
