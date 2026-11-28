@@ -138,6 +138,14 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel 4 --target LiveWDF_Plugin_VST3 LiveWDF_Plugin_Standalone LiveWDF_Editor
 
+      - name: Sign macOS VST3
+        if: runner.os == 'macOS'
+        run: |
+          vst3=build/plugin/LiveWDF_Plugin_artefacts/Release/VST3/LiveWDF.vst3
+          codesign --force --deep --sign - "$vst3"
+          codesign -dv --verbose=2 "$vst3"
+          codesign --verify --deep --strict --verbose=2 "$vst3"
+
       - name: Run the unit tests on an emulated Pi Zero
         if: matrix.arch == 'armv6'
         run: |
@@ -156,6 +164,7 @@ jobs:
           cp -R build/editor/LiveWDF_Editor_artefacts/Release "$name/Editor"
           cp LICENSE THIRD-PARTY-NOTICES.md "$name"
           if [ "${{ runner.os }}" = Linux ]; then cp packaging/linux/install.sh "$name"; fi
+          if [ "${{ runner.os }}" = macOS ]; then cp packaging/macos/INSTALL.txt "$name"; fi
           # VST3 hosts look for the folder named after uname -m, which is armv6l or armv7l on a 32-bit Pi.
           if [ "${{ matrix.arch }}" = armv6 ]; then
             cp -R "$name/VST3/LiveWDF.vst3/Contents/armv6l-linux" "$name/VST3/LiveWDF.vst3/Contents/armv7l-linux"
