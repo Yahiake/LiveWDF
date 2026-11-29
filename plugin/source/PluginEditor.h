@@ -114,12 +114,14 @@ private:
     int circuitSlot_ = ChainView::amp;
     int selectedSlot_ = ChainView::amp;
     int chainBottom_ = 52;
+    juce::TextButton backBtn_{"Back"};
+    std::unique_ptr<editor::PresetLibraryPanel> browser_;
+    void closeBrowser();
     void refreshChain();
     void selectSlot(int slot);
 
 #if JUCE_ANDROID
     bool detailOpen_ = false;
-    juce::TextButton backBtn_{"Back"};
     juce::Component mobileControls_;
     juce::Viewport mobileControlsViewport_;
     void resizedMobile();
@@ -161,7 +163,6 @@ private:
     std::vector<std::unique_ptr<SliderAttachment>> dynamicPotAttachments_;
 
     std::unique_ptr<juce::FileChooser> fileChooser_;
-    juce::Component::SafePointer<juce::CallOutBox> factoryBrowser_;
     juce::Component::SafePointer<juce::CallOutBox> factoryIrCredits_;
     class OutputEffectsPanel;
     std::unique_ptr<OutputEffectsPanel> effectsPanel_;
