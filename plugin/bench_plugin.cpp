@@ -2607,8 +2607,6 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
             }
             LiveWDFPluginProcessor processor(false);
             processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
-            // With the full power amp a late block hands over to the profile by the clock, so runs differ.
-            processor.getAPVTS().getParameter("power_amp_profile")->setValueNotifyingHost(1.f);
             processor.prepareToPlay(48000., 128);
             ok = processor.loadCircuitFromFile(amp) && processor.slot(1).loadCircuitFromFile(drive)
                 && processor.slot(2).loadCircuitFromFile(distortion)

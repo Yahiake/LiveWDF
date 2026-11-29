@@ -304,7 +304,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // deadline -- which is exactly why this belongs to the plugin and not to
     // the engine. Cathodyne's processBlock opens with the same guard.
     juce::ScopedNoDenormals noDenormals;
-    if (ampPart == AmpPart::tail)
+    if (ampPart == AmpPart::tail && !host_)
         return finishSplitAmp(buffer);
 
     juce::ignoreUnused(midiMessages);
@@ -866,7 +866,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // The loop runs at line level, as an amp's effects send does; a split amp's power section gets the preamp's
     // volts back. A coupled amp that has not split yet plays it after its output instead.
     const bool loopAtPreamp = loopSplit_ || (loopAtPreamp_ && loopHas(order_, true));
-    if (ampPart == AmpPart::head) {
+    if (ampPart == AmpPart::head && !host_) {
         splitScale_.store(outputScale, std::memory_order_relaxed);
         return;
     }
