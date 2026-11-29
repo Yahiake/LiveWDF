@@ -88,12 +88,16 @@ juce::AudioBuffer<float> shapeCabinet(const juce::AudioBuffer<float>& ir, float 
         }
 
         auto* out = result.getWritePointer(channel);
-        double shapedEnergy = 0.0;
+        double shapedEnergy = 0.0, alignment = 0.0;
         for (size_t n = 0; n < length; ++n) {
-            out[n] = work[n].real();
+            out[n] = polarity * work[n].real();
             shapedEnergy += static_cast<double>(out[n]) * out[n];
+            alignment += static_cast<double>(out[n]) * source[n];
         }
-        result.applyGain(channel, 0, ir.getNumSamples(), polarity * static_cast<float>(std::sqrt(energy / shapedEnergy)));
+        // An excess phase near pi through the cab's band inverts it on the way
+        // to minimum phase, so keep the sign that matches the original.
+        const float sign = alignment < 0.0 ? -1.0f : 1.0f;
+        result.applyGain(channel, 0, ir.getNumSamples(), sign * static_cast<float>(std::sqrt(energy / shapedEnergy)));
     }
     return result;
 }

@@ -78,6 +78,8 @@ public:
             const char* name;
             const char* units;
         } controls[] = {
+            {"cab_tightness", "Tightness", " %"},
+            {"cab_transparency", "Transparency", " %"},
             {"echo_delay", "Echo delay", " ms"},
             {"echo_feedback", "Echo feedback", " %"},
             {"echo_mix", "Echo level", " %"},
@@ -104,7 +106,7 @@ public:
         selectors_[0]->setVisible(slot == ChainView::cab);
         selectors_[1]->setVisible(slot == ChainView::reverb);
         for (size_t i = 0; i < rows_.size(); ++i) {
-            const bool visible = slot == (i < 3 ? ChainView::echo : ChainView::reverb);
+            const bool visible = slot == (i < 2 ? ChainView::cab : i < 5 ? ChainView::echo : ChainView::reverb);
             rows_[i].label.setVisible(visible);
             rows_[i].slider.setVisible(visible);
         }
@@ -141,7 +143,7 @@ private:
         juce::Slider slider;
         std::unique_ptr<SliderAttachment> attachment;
     };
-    std::array<Row, 6> rows_;
+    std::array<Row, 8> rows_;
     std::array<juce::Component*, 2> selectors_;
     int slot_ = ChainView::cab;
     juce::Rectangle<int> content() const { return getLocalBounds().reduced(16).withWidth(juce::jmin(560, getWidth() - 32)); }

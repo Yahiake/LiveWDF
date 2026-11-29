@@ -17,9 +17,8 @@ const juce::Colour artColours[] = {juce::Colour(0xFF6BA59B), juce::Colour(0xFF6B
 
 ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters) : parameters_(parameters) {
     setOpaque(true);
-    const std::array<std::pair<VintageKnob*, const char*>, 6> knobs{{
-        {&inputKnob_, "input_trim"}, {&outputKnob_, "output_master"}, {&echoKnob_, "echo_mix"}, {&reverbKnob_, "reverb_mix"},
-        {&tightKnob_, "cab_tightness"}, {&transparentKnob_, "cab_transparency"}}};
+    const std::array<std::pair<VintageKnob*, const char*>, 4> knobs{{
+        {&inputKnob_, "input_trim"}, {&outputKnob_, "output_master"}, {&echoKnob_, "echo_mix"}, {&reverbKnob_, "reverb_mix"}}};
     for (size_t i = 0; i < knobs.size(); ++i) {
         auto& [knob, id] = knobs[i];
         knob->setAccentColor(gold);
@@ -107,10 +106,9 @@ juce::Rectangle<float> ChainView::bypassBounds(juce::Rectangle<float> block) {
 
 void ChainView::resized() {
     auto strip = getLocalBounds().removeFromTop(stripHeight).reduced(4, 3);
-    const int cell = juce::jmin(96, strip.getWidth() / 7);
-    strip = strip.withSizeKeepingCentre(cell * 7, strip.getHeight());
-    for (auto* control : std::initializer_list<juce::Component*>{&inputKnob_, &outputKnob_, &cabButton_, &tightKnob_,
-                                                                 &transparentKnob_, &echoKnob_, &reverbKnob_}) {
+    const int cell = juce::jmin(96, strip.getWidth() / 5);
+    strip = strip.withSizeKeepingCentre(cell * 5, strip.getHeight());
+    for (auto* control : std::initializer_list<juce::Component*>{&inputKnob_, &outputKnob_, &cabButton_, &echoKnob_, &reverbKnob_}) {
         const auto area = strip.removeFromLeft(cell);
         control->setBounds(control == &cabButton_ ? area.withSizeKeepingCentre(juce::jmin(60, cell - 8), 30) : area);
     }
