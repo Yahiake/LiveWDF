@@ -194,6 +194,7 @@ struct AmpChannel {
     double outputFullScaleVolts = 0.;
     double outputFastTrim = 0.;
     double outputPreviewTrim = 0.;
+    std::map<std::string, int> switchPositions;
 };
 
 // ============================================================================

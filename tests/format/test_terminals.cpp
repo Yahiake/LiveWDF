@@ -25,6 +25,7 @@
 
 #include <catch2.hpp>
 
+#include "format/ControlGroups.h"
 #include "format/LiveWDFFile.h"
 #include "format/PortImpedance.h"
 
@@ -234,13 +235,23 @@ TEST_CASE("External impedance ranges are optional per terminal and round-trip in
 
 TEST_CASE("An amp channel document contains only its preamp and the shared section", "[format][channels]") {
     auto doc = terminalDocument();
-    doc.channels = {{"Clean", {"Old Clean"}, false, false, 0., 2., .9, 1.1},
-                    {"Lead", {"Old Lead"}, true, true, 12., 4., .8, 1.2}};
+    doc.channels = {{"Clean", {"Old Clean"}, false, false, 0., 2., .9, 1.1, {}},
+                    {"Lead", {"Old Lead"}, true, true, 12., 4., .8, 1.2, {}}};
     doc.components[1].properties["channel"] = "Clean";
     auto lead = doc.components[1];
     lead.id = "R2";
     lead.properties["channel"] = "Lead";
     doc.components.push_back(lead);
+    auto channelSwitch = doc.components[1];
+    channelSwitch.id = "S1";
+    channelSwitch.type = "switch_res";
+    channelSwitch.properties = {{"label", "CHANNEL"}, {"select", "0"}};
+    doc.components.push_back(channelSwitch);
+    channelSwitch.id = "S2";
+    channelSwitch.visual.x += 10.f;
+    doc.components.push_back(channelSwitch);
+    doc.channels[0].switchPositions["CHANNEL"] = 0;
+    doc.channels[1].switchPositions["CHANNEL"] = 1;
 
     wdf::LiveWDFDocument saved;
     std::string error;
@@ -252,9 +263,20 @@ TEST_CASE("An amp channel document contains only its preamp and the shared secti
     wdf::LiveWDFDocument selected;
     REQUIRE(saved.makeChannelDocument(1, selected, error));
     CHECK(selected.channels.empty());
-    CHECK(selected.components.size() == 3);
+    CHECK(selected.components.size() == 5);
     CHECK(std::ranges::none_of(selected.components, [](const auto& part) { return part.id == "R1"; }));
     CHECK(std::ranges::any_of(selected.components, [](const auto& part) { return part.id == "R2"; }));
+    const auto selectedSwitch = std::ranges::find(selected.components, "S1", &wdf::SchematicComponent::id);
+    REQUIRE(selectedSwitch != selected.components.end());
+    CHECK(selectedSwitch->properties.at("select") == "1");
+    CHECK(selectedSwitch->properties.at("channelFixed") == "1");
+    CHECK(selected.components[4].properties.at("channelFixed") == "1");
+    CHECK(wdf::switchControlGroups(selected).empty());
+    const auto circuit = selected.toCircuit();
+    CHECK(std::ranges::none_of(circuit.res, [](const auto& r) { return r.name == "S1_A"; }));
+    CHECK(std::ranges::any_of(circuit.res, [](const auto& r) {
+        return r.name == "S1_B" && r.value == Approx(0.01);
+    }));
     CHECK(selected.outputFullScaleVolts() == 4.);
     CHECK(selected.outputTrim(false) == .8);
     CHECK(selected.outputTrim(true) == 1.2);

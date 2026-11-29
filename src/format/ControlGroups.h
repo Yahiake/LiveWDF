@@ -94,6 +94,8 @@ inline std::vector<LiveControlGroup> switchControlGroups(const LiveWDFDocument& 
     for (const auto& comp : doc.components) {
         if (comp.type != "switch_res")
             continue;
+        if (comp.properties.contains("channelFixed"))
+            continue;
 
         const auto label = comp.properties.find("label");
         const std::string name =

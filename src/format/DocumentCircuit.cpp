@@ -563,6 +563,8 @@ Circuit LiveWDFDocument::toCircuit() const {
                 if (!common.empty()) {
                     const int selected = switchResPosition(comp);
                     for (int i = 0; i < switchResThrowCount(comp); ++i) {
+                        if (comp.properties.contains("channelFixed") && i != selected)
+                            continue;
                         const auto pin = switchResThrowPin(i);
                         const auto output = getPin(pin, "");
                         if (!output.empty())

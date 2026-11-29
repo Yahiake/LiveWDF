@@ -61,6 +61,12 @@ std::string LiveWDFDocument::toJson() const {
                     entry["outputFastTrim"] = channel.outputFastTrim;
                 if (std::isfinite(channel.outputPreviewTrim) && channel.outputPreviewTrim > 0.)
                     entry["outputPreviewTrim"] = channel.outputPreviewTrim;
+                if (!channel.switchPositions.empty()) {
+                    json::Value switches(json::Type::Object);
+                    for (const auto& [label, position] : channel.switchPositions)
+                        switches[label] = position;
+                    entry["switches"] = switches;
+                }
                 list.arrVal.push_back(std::move(entry));
             }
             root["channels"] = list;
@@ -269,6 +275,11 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
                 channel.outputFullScaleVolts = positive(entry["outputFullScaleVolts"].asDouble());
                 channel.outputFastTrim = positive(entry["outputFastTrim"].asDouble());
                 channel.outputPreviewTrim = positive(entry["outputPreviewTrim"].asDouble());
+                const auto& switches = entry["switches"];
+                if (switches.isObject())
+                    for (const auto& [label, position] : switches.objVal)
+                        if (!label.empty())
+                            channel.switchPositions[label] = position.asInt();
                 doc.channels.push_back(std::move(channel));
             }
         }
@@ -472,8 +483,29 @@ bool LiveWDFDocument::makeChannelDocument(int channel, LiveWDFDocument& selected
         const auto own = part.properties.find("channel");
         return own != part.properties.end() && own->second != settings.name;
     });
-    for (auto& part : drawing.components)
+    std::set<std::string> foundSwitches;
+    for (auto& part : drawing.components) {
         part.properties.erase("channel");
+        if (part.type != "switch_res")
+            continue;
+        const auto label = part.properties.find("label");
+        if (label == part.properties.end())
+            continue;
+        const auto position = settings.switchPositions.find(label->second);
+        if (position == settings.switchPositions.end())
+            continue;
+        if (position->second < 0 || position->second >= switchResThrowCount(part)) {
+            error = "Amp channel switch position is unavailable";
+            return false;
+        }
+        part.properties["select"] = std::to_string(position->second);
+        part.properties["channelFixed"] = "1";
+        foundSwitches.insert(label->second);
+    }
+    if (foundSwitches.size() != settings.switchPositions.size()) {
+        error = "Amp channel switch is unavailable";
+        return false;
+    }
     drawing.channels.clear();
     drawing.allowPreviewInputPad = settings.allowPreviewInputPad;
     drawing.previewPadDb = settings.previewPadDb;
