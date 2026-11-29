@@ -101,6 +101,7 @@ void prepareFast(wdf::Engine& engine, const wdf::Circuit& circuit,
     engine.useLoadedJunctionPreview(compiled);
     engine.useTriodePreview(compiled);
     engine.useSlowLag(true);
+    engine.usePreviewPentodes(compiled);
 }
 
 void swapWaveBytes(std::vector<double>& wave) {
