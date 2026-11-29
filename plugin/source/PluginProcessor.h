@@ -421,6 +421,7 @@ private:
     /// Gain reduction: level followers on the circuit's input and output, against
     /// the circuit's gain at a quiet tone that a worker measures for the current knobs.
     std::atomic<bool> dynamicsCircuit_{false};
+    std::atomic<bool> gainReductionHeld_{false};
     std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f};
     std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()};
     std::array<double, 2> grInputFilter_{}, grOutputFilter_{};

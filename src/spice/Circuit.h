@@ -45,9 +45,13 @@ enum class PotTaper {
     RevLog,
 };
 
-/// A maker's audio taper: two straight segments meeting at `mid` of the track at half rotation.
-inline double twoSegmentTaper(double p, double mid) noexcept {
-    return p < 0.5 ? 2.0 * mid * p : mid + (1.0 - mid) * (2.0 * p - 1.0);
+/// A maker's audio taper, fitted to the Taiwan Alpha 10A and 15A track curves.
+inline double makerAudioTaper(double p, double mid) noexcept {
+    if (p <= 0.0) return 0.0;
+    if (p >= 1.0) return 1.0;
+    constexpr double shape = 1.78;
+    const double travelOdds = std::pow(p / (1.0 - p), shape);
+    return mid * travelOdds / (1.0 - mid + mid * travelOdds);
 }
 
 /// 3-terminal potentiometer (LiveWDF Phase 1e addition).
@@ -77,10 +81,10 @@ struct Pot {
                 r = p;
                 break;
             case PotTaper::Log:
-                r = mid > 0.0 ? twoSegmentTaper(p, mid) : (std::pow(10.0, p) - 1.0) / 9.0;
+                r = mid > 0.0 ? makerAudioTaper(p, mid) : (std::pow(10.0, p) - 1.0) / 9.0;
                 break;
             case PotTaper::RevLog:
-                r = 1.0 - (mid > 0.0 ? twoSegmentTaper(1.0 - p, mid) : (std::pow(10.0, 1.0 - p) - 1.0) / 9.0);
+                r = 1.0 - (mid > 0.0 ? makerAudioTaper(1.0 - p, mid) : (std::pow(10.0, 1.0 - p) - 1.0) / 9.0);
                 break;
         }
         r = std::clamp(r, kEps, 1.0 - kEps);
@@ -108,10 +112,10 @@ struct VarRes {
                 r = p;
                 break;
             case PotTaper::Log:
-                r = mid > 0.0 ? twoSegmentTaper(p, mid) : (std::pow(10.0, p) - 1.0) / 9.0;
+                r = mid > 0.0 ? makerAudioTaper(p, mid) : (std::pow(10.0, p) - 1.0) / 9.0;
                 break;
             case PotTaper::RevLog:
-                r = 1.0 - (mid > 0.0 ? twoSegmentTaper(1.0 - p, mid) : (std::pow(10.0, 1.0 - p) - 1.0) / 9.0);
+                r = 1.0 - (mid > 0.0 ? makerAudioTaper(1.0 - p, mid) : (std::pow(10.0, 1.0 - p) - 1.0) / 9.0);
                 break;
         }
         r = std::clamp(r, kEps, 1.0);

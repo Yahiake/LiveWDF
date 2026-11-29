@@ -1174,7 +1174,7 @@
     {
       "id": "VR6",
       "properties": {
-        "label": "Treble",
+        "label": "High",
         "taper": "Linear"
       },
       "type": "pot",
@@ -1192,7 +1192,7 @@
     {
       "id": "VR3",
       "properties": {
-        "label": "Bass",
+        "label": "Low",
         "taper": "Log"
       },
       "type": "varres",
@@ -1224,7 +1224,7 @@
     {
       "id": "VR4",
       "properties": {
-        "label": "Middle",
+        "label": "Mid",
         "taper": "Linear"
       },
       "type": "pot",
@@ -2434,9 +2434,9 @@
   "layout": {
     "pots": [
       "Pre Gain",
-      "Bass",
-      "Middle",
-      "Treble",
+      "Low",
+      "Mid",
+      "High",
       "Post Gain",
       "Resonance",
       "Presence"

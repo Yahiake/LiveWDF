@@ -285,7 +285,8 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
+        "pos": 0.732508202473531,
+        "taperMid": 0.05,
         "totalR": 1000000
       },
       "visual": {
@@ -1283,7 +1284,8 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
+        "pos": 0.642814804918707,
+        "taperMid": 0.1,
         "totalR": 1000000
       },
       "visual": {
@@ -1332,8 +1334,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
+        "pos": 0.45740759128006536,
         "preampFullScaleVolts": 25.042251,
+        "taperMid": 0.3,
         "totalR": 1000000
       },
       "visual": {
@@ -1970,12 +1973,13 @@
       "properties": {
         "label": "Resonance",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Log"
       },
       "type": "varres",
       "values": {
         "maxR": 1000000,
-        "pos": 0.5
+        "pos": 0.7745870211384587,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -2087,7 +2091,8 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
+        "pos": 0.5329580146696741,
+        "taperMid": 0.2,
         "totalR": 10000
       },
       "visual": {

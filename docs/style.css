@@ -176,3 +176,4 @@ dd { margin: 0; }
 .doc-list > div { display: grid; grid-template-columns: 7rem 1fr; gap: .75rem; padding-block: .75rem; border-bottom: 1px solid var(--border); }
 kbd { font: .82rem/1 var(--mono); padding: .12rem .38rem; border: 1px solid var(--border); border-radius: .25rem; background: var(--raised); color: var(--text); }
 @media (max-width: 540px) { .doc-list > div { grid-template-columns: 1fr; gap: .2rem; } }
+.footer-note { margin: 0 auto; padding-bottom: 1.4rem; color: var(--muted); font-size: .8rem; }

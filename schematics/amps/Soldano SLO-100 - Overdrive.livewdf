@@ -198,7 +198,7 @@
     {
       "id": "VR OD Gain",
       "properties": {
-        "label": "Overdrive Gain",
+        "label": "Overdrive Preamp",
         "taper": "Log"
       },
       "type": "pot",
@@ -572,7 +572,7 @@
     {
       "id": "VR Normal Gain",
       "properties": {
-        "label": "Normal Gain",
+        "label": "Normal Preamp",
         "taper": "Log"
       },
       "type": "pot",
@@ -2062,7 +2062,7 @@
       }
     }
   ],
-  "description": "Classic overdrive channel with the parallel clean branch, cold clipper, effects buffer and recovery, and cathode-follower tone stack. Normal Gain starts at minimum, with its switch in Clean and Bright off. Adds the original SLO-100 four-6L6GC output stage and Presence from its 4 Ω feedback tap. Output transformer winding parameters are estimated.",
+  "description": "Classic overdrive channel with the parallel clean branch, cold clipper, effects buffer and recovery, and cathode-follower tone stack. Normal Preamp starts at minimum, with its switch in Clean and Bright off. Adds the original SLO-100 four-6L6GC output stage and Presence from its 4 Ω feedback tap. Output transformer winding parameters are estimated.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -2070,8 +2070,8 @@
   },
   "layout": {
     "pots": [
-      "Overdrive Gain",
-      "Normal Gain",
+      "Overdrive Preamp",
+      "Normal Preamp",
       "Treble",
       "Middle",
       "Bass",

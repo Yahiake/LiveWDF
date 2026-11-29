@@ -1066,7 +1066,7 @@
     {
       "id": "POT2",
       "properties": {
-        "label": "TREBLE",
+        "label": "Orange Treble",
         "taper": "Linear"
       },
       "type": "pot",
@@ -1084,7 +1084,7 @@
     {
       "id": "VR1",
       "properties": {
-        "label": "BASS",
+        "label": "Orange Bass",
         "taper": "Log"
       },
       "type": "varres",
@@ -1102,7 +1102,7 @@
     {
       "id": "POT3",
       "properties": {
-        "label": "MIDDLE",
+        "label": "Orange Middle",
         "taper": "Linear"
       },
       "type": "pot",
@@ -1146,7 +1146,7 @@
     {
       "id": "POT4",
       "properties": {
-        "label": "TREBLE",
+        "label": "Red Treble",
         "taper": "Linear"
       },
       "type": "pot",
@@ -1164,7 +1164,7 @@
     {
       "id": "VR2",
       "properties": {
-        "label": "BASS",
+        "label": "Red Bass",
         "taper": "Log"
       },
       "type": "varres",
@@ -1182,7 +1182,7 @@
     {
       "id": "POT5",
       "properties": {
-        "label": "MIDDLE",
+        "label": "Red Middle",
         "taper": "Linear"
       },
       "type": "pot",
@@ -1284,7 +1284,7 @@
     {
       "id": "POT6",
       "properties": {
-        "label": "MASTER",
+        "label": "Red Master",
         "taper": "Log"
       },
       "type": "pot",
@@ -1410,7 +1410,7 @@
     {
       "id": "POT7",
       "properties": {
-        "label": "MASTER",
+        "label": "Orange Master",
         "taper": "Log"
       },
       "type": "pot",
@@ -3046,11 +3046,15 @@
   "layout": {
     "pots": [
       "GAIN",
-      "TREBLE",
-      "BASS",
-      "MIDDLE",
-      "MASTER",
+      "Red Treble",
+      "Red Bass",
+      "Red Middle",
+      "Red Master",
       "Red Presence",
+      "Orange Treble",
+      "Orange Bass",
+      "Orange Middle",
+      "Orange Master",
       "Orange Presence"
     ],
     "switches": [

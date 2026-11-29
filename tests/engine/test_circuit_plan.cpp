@@ -486,15 +486,40 @@ TEST_CASE("Physical stepping and reset resume the reactive state of bipolar Prev
     candidate.step(sources);
     reference.step(sources);
     sources[0] = 0.;
-    for (int n = 0; n < 95; ++n) {
-        REQUIRE_FALSE(candidate.stepBipolarPreview(0., voltage));
-        candidate.step(sources);
-        reference.step(sources);
-    }
     REQUIRE(candidate.stepBipolarPreview(0., voltage));
     CHECK(voltage == Approx(reference.step(sources)[output]).margin(2e-6));
     candidate.reset();
     REQUIRE(candidate.stepBipolarPreview(0., voltage));
+}
+
+TEST_CASE("Optical feedback keeps every loaded junction exact at extreme controls",
+          "[engine][circuit-plan][live-junction][photores]") {
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile("schematics/studio/dynamics/UREI-LA-3A.livewdf", error));
+    for (auto& component : document.components) {
+        if (component.id == "GAIN") component.values["pos"] = 1.;
+        if (component.id == "SENS") component.values["pos"] = 0.;
+    }
+    const auto circuit = wdf::circuitWithPortImpedances(document);
+    const auto input = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name);
+    REQUIRE(input != circuit.src.end());
+    const auto inputIndex = static_cast<size_t>(input - circuit.src.begin());
+    wdf::Engine preview(circuit, 48000.), physical(circuit, 48000.);
+    REQUIRE(preview.prepareLoadedJunctionPreview(inputIndex));
+    preview.useLoadedJunctionPreview(true);
+    auto sources = preview.dcValues();
+    const int output = preview.nodeIndex(document.outputNet());
+    double maxError = 0.;
+    for (int frame = 0; frame < 2048; ++frame) {
+        sources[inputIndex] = document.inputVoltsPerFullScale() *
+            (.8 * std::sin(.031 * frame) + .2 * std::sin(.137 * frame));
+        const double expected = physical.step(sources)[output];
+        const double actual = preview.step(sources)[output];
+        maxError = std::max(maxError, std::abs(actual - expected));
+    }
+    CHECK(preview.loadedJunctionHits() > 1900);
+    CHECK(maxError < .003);
 }
 
 TEST_CASE("A resonant EQ control keeps its physical response over a wide live sweep", "[engine][circuit-plan]") {
