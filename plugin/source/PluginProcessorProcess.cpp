@@ -73,6 +73,73 @@ void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buff
     outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime());
 }
 
+// The worker plays the pre-amp slots chunk by chunk while this thread plays the amp and the rest one chunk behind.
+bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, int first,
+                                                float inputGain) noexcept {
+    if (*apvts_.getRawParameterValue("two_cores") < 0.5f || isNonRealtime())
+        return false;
+    const int numSamples = buffer.getNumSamples();
+    const auto channels = buffer.getArrayOfWritePointers();
+    const auto part = [&](int from, int to) {
+        return juce::AudioBuffer<float>(channels, buffer.getNumChannels(), from, to - from);
+    };
+    const auto preAmp = [&](int from, int to) {
+        auto chunk = part(from, to);
+        chunk.applyGain(inputGain);
+        playSlots(chunk, first, chain::ampSlot);
+    };
+    // Relaxed: chainNext_ only decides who plays the next chunk. The samples and the slots' state reach this
+    // thread through chainReady_, and the starting values reach the worker through post()'s release.
+    chainNext_.store(0, std::memory_order_relaxed);
+    chainReady_.store(0, std::memory_order_relaxed);
+    auto job = [&] {
+        for (int from = 0, to; from < numSamples; from = to) {
+            to = std::min(numSamples, from + PIPELINE_CHUNK);
+            if (!chainNext_.compare_exchange_strong(from, to, std::memory_order_relaxed))
+                return;
+            preAmp(from, to);
+            // Release: publishes the chunk's samples and the slots' state up to here.
+            chainReady_.store(to, std::memory_order_release);
+        }
+    };
+    if (!chainWorker_.post(job))
+        return false;
+    const auto spinLimit = std::chrono::nanoseconds(static_cast<long long>(4.0e9 / sampleRate_));
+    const auto deadline = std::chrono::steady_clock::now() + spinLimit;
+    while (!chainWorker_.claimed() && std::chrono::steady_clock::now() < deadline)
+        cpuRelax();
+    if (chainWorker_.takeBack()) {
+        chainWorker_.join();
+        return false;
+    }
+    const auto waitFor = [&](int to) {
+        if (chainReady_.load(std::memory_order_acquire) >= to)
+            return;
+        const auto late = std::chrono::steady_clock::now() + spinLimit;
+        while (chainReady_.load(std::memory_order_acquire) < to && std::chrono::steady_clock::now() < late)
+            cpuRelax();
+        if (chainReady_.load(std::memory_order_acquire) >= to)
+            return;
+        const int taken = chainNext_.exchange(numSamples, std::memory_order_relaxed);
+        // Acquire: the worker finishes the chunk it holds; after that it touches neither the slots nor the buffer.
+        while (chainReady_.load(std::memory_order_acquire) < taken)
+            cpuRelax();
+        if (taken < numSamples)
+            preAmp(taken, numSamples);
+        chainReady_.store(numSamples, std::memory_order_relaxed);
+    };
+    pipelineChunk_ = true;
+    for (int from = 0, to; from < numSamples; from = to) {
+        to = std::min(numSamples, from + PIPELINE_CHUNK);
+        waitFor(to);
+        auto chunk = part(from, to);
+        processBlock(chunk, midi);
+    }
+    pipelineChunk_ = false;
+    chainWorker_.join();
+    return true;
+}
+
 void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
     // Denormals for the whole callback. The WDF state is a network of
     // capacitors and tube junctions; as a note decays the state can reach
@@ -113,20 +180,29 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const float wetMix = mixPercent * 0.01f;
     float postGain = 1.0f;
     if (!host_) {
-        // Only the first playing circuit takes the input from outside and only the last one sends to
-        // outside; between them every circuit hands its output volts straight to the next.
-        int first = 0, last = static_cast<int>(slots_.size()) - 1;
-        while (first <= last && !slotPlaying(first)) ++first;
-        while (last >= first && !slotPlaying(last)) --last;
-        for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
-            auto& unit = slot(i);
-            unit.firstInChain_ = i == first;
-            unit.lastInChain_ = i == last;
-        }
-        if (first < chain::ampSlot) {
-            buffer.applyGain(inputGain);
+        int last = chainLast_;
+        if (pipelineChunk_) {
             inputGain = 1.0f;
-            playSlots(buffer, first, chain::ampSlot);
+        } else {
+            // Only the first playing circuit takes the input from outside and only the last one sends to
+            // outside; between them every circuit hands its output volts straight to the next.
+            int first = 0;
+            last = static_cast<int>(slots_.size()) - 1;
+            while (first <= last && !slotPlaying(first)) ++first;
+            while (last >= first && !slotPlaying(last)) --last;
+            for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
+                auto& unit = slot(i);
+                unit.firstInChain_ = i == first;
+                unit.lastInChain_ = i == last;
+            }
+            chainLast_ = last;
+            if (first < chain::ampSlot) {
+                if (playChainPipelined(buffer, midiMessages, first, inputGain))
+                    return;
+                buffer.applyGain(inputGain);
+                inputGain = 1.0f;
+                playSlots(buffer, first, chain::ampSlot);
+            }
         }
         if (last > chain::ampSlot)
             std::swap(postGain, outputGain);

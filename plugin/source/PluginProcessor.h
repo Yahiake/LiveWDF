@@ -403,6 +403,12 @@ private:
     std::array<std::array<double, kMaxPotKnobs + numPorts>, kControlChunk / 8 + 2> potLog_;
     std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_;
     BlockWorker rightWorker_;
+    static constexpr int PIPELINE_CHUNK = 16;
+    BlockWorker chainWorker_;
+    std::atomic<int> chainNext_{0}, chainReady_{0};
+    bool pipelineChunk_ = false;
+    int chainLast_ = 0;
+    bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, int first, float inputGain) noexcept;
     /// Two-core Preview of one amp: the right engine is stage 1 (before the power
     /// tubes) on the worker, the left engine stage 2. Each publishes its port
     /// currents per engine step; stage 1 reads stage 2's from two steps back.
