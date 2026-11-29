@@ -681,6 +681,7 @@
     {
       "id": "Boost",
       "properties": {
+        "label": "HF Drive",
         "powerAmp": "1",
         "taper": "Linear"
       },
@@ -1034,7 +1035,7 @@
       }
     }
   ],
-  "description": "January 1974 Graphic MkII preamp, feedback driver and cathodyne, and fixed-biased matched EL34 pairs. Boost affects the driver feedback and cathode bypass. Estimated transformer and 15 Ω resistive load. Power Amp off keeps the original calibrated preamp.",
+  "description": "January 1974 Graphic MkII preamp, feedback driver and cathodyne, and fixed-biased matched EL34 pairs. HF Drive affects the driver feedback and cathode bypass. Estimated transformer and 15 Ω resistive load. Power Amp off keeps the original calibrated preamp.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1045,7 +1046,7 @@
       "Bass",
       "Treble",
       "Volume",
-      "Boost"
+      "HF Drive"
     ]
   },
   "name": "Orange OR120 Graphic MkII",
