@@ -440,6 +440,7 @@
       "values": {
         "externalMinOhms": 600,
         "externalMaxOhms": 100000,
+        "offerLevelMatch": 1,
         "fullScaleVolts": 23.114083
       },
       "visual": {

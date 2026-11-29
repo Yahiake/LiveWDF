@@ -811,6 +811,7 @@
       "properties": {},
       "type": "out",
       "values": {
+        "offerLevelMatch": 1,
         "fullScaleVolts": 0.25721844
       },
       "visual": {
