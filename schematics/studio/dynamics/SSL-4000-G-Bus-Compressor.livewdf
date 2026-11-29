@@ -1031,8 +1031,8 @@
       "visual": {
         "x": 44,
         "y": 116,
-        "rotation": 0,
-        "flipped": false
+        "rotation": 180,
+        "flipped": true
       }
     },
     {

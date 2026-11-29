@@ -110,7 +110,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{"stereo", 1}, "Stereo", false));
     params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"two_cores", 1}, "Two cores", true));
+        juce::ParameterID{"two_cores", 1}, "Two cores", false));
 
     // Dynamic Potentiometers. The layout has to exist before the document is
     // known, so this is the ceiling: kMaxPotKnobs groups always get a
@@ -960,6 +960,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                                                  ? previewPadScale_ : 1.);
         inputVoltsPerFullScale_ = playbackDoc.inputVoltsPerFullScale();
         dynamicsCircuit_.store(isDynamicsCategory(playbackDoc.category), std::memory_order_relaxed);
+        gainReductionHeld_.store(false, std::memory_order_relaxed);
         staticGainDb_.store(std::numeric_limits<double>::quiet_NaN(), std::memory_order_relaxed);
         grInputPower_ = grOutputPower_ = grVuDb_ = 0.;
         gainReductionDb_.store(0.f, std::memory_order_relaxed);
@@ -1337,6 +1338,7 @@ void LiveWDFPluginProcessor::readLivePotTargets(int rampSamples) {
         auto& control = potControls_[static_cast<size_t>(i)];
         const double value = control.targetPosition();
         if (std::isfinite(value) && !juce::approximatelyEqual(value, control.position.getTargetValue())) {
+            gainReductionHeld_.store(true, std::memory_order_relaxed);
             // JUCE resets to the old target. Keep the physical wiper continuous
             // when automation changes direction before its ramp is complete.
             const double current = control.position.getCurrentValue();
@@ -1446,7 +1448,12 @@ void LiveWDFPluginProcessor::measureStaticGain() {
     // Measure once the knobs have stood still for a timer tick.
     const bool settled = key == observedStaticGainKey_;
     observedStaticGainKey_ = key;
-    if (!settled || key == measuredStaticGainKey_)
+    if (settled && key == measuredStaticGainKey_) {
+        gainReductionHeld_.store(false, std::memory_order_relaxed);
+        return;
+    }
+    gainReductionHeld_.store(true, std::memory_order_relaxed);
+    if (!settled)
         return;
 
     staticGainJob_ = std::async(std::launch::async,
@@ -1493,6 +1500,8 @@ void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outpu
     const double follow = 1. - std::exp(-seconds / followSeconds);
     grInputPower_ += follow * (inputPower - grInputPower_);
     grOutputPower_ += follow * (outputPower - grOutputPower_);
+    if (gainReductionHeld_.load(std::memory_order_relaxed))
+        return;
     const double staticDb = staticGainDb_.load(std::memory_order_relaxed);
     double now = 0.;
     if (std::isfinite(staticDb) && grInputPower_ > floorPower && grOutputPower_ > 0.)

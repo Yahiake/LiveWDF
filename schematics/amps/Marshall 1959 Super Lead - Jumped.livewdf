@@ -363,6 +363,7 @@
     {
       "id": "Volume II",
       "properties": {
+        "label": "Loudness II",
         "taper": "Log"
       },
       "type": "pot",
@@ -392,6 +393,7 @@
     {
       "id": "Volume I",
       "properties": {
+        "label": "Loudness I",
         "taper": "Log"
       },
       "type": "pot",
@@ -1526,8 +1528,8 @@
   },
   "layout": {
     "pots": [
-      "Volume I",
-      "Volume II",
+      "Loudness I",
+      "Loudness II",
       "Treble",
       "Middle",
       "Bass",
