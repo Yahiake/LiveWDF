@@ -11,6 +11,9 @@ const juce::Colour gold{0xFFE3B85E}, muted{0xFF91A1AC}, line{0xFF354956};
 const juce::Colour pedal{0xFF6BA59B};
 const juce::Colour artColours[] = {pedal, pedal, pedal, pedal, juce::Colour(0xFF8D775A), pedal, pedal,
                                    juce::Colour(0xFF58636A), juce::Colour(0xFF5F7199), juce::Colour(0xFF816E91)};
+// Slot titles and the strip's knob labels share the size of the circuit's knob labels.
+constexpr float titleSize = 12.5f, nameSize = 14.0f;
+
 juce::String circuitBypassId(int slot) {
     return slot == ChainView::amp ? juce::String("circuit_bypass") : juce::String(chain::circuitSlots[static_cast<size_t>(slot)].id) + "_bypass";
 }
@@ -30,12 +33,6 @@ ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters) : parameter
     }
     inputKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
     outputKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
-    cabButton_.setClickingTogglesState(true);
-    cabButton_.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xFF1F3A2A));
-    cabButton_.setColour(juce::TextButton::textColourOnId, juce::Colour(0xFF7FC48A));
-    cabButton_.setTooltip("Cabinet IR on or off");
-    addAndMakeVisible(cabButton_);
-    cabAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(parameters, "cab_enabled", cabButton_);
 }
 
 ChainView::~ChainView() = default;
@@ -108,12 +105,11 @@ juce::Rectangle<float> ChainView::bypassBounds(juce::Rectangle<float> block) {
 
 void ChainView::resized() {
     auto strip = getLocalBounds().removeFromTop(stripHeight).reduced(4, 3);
-    const int cell = juce::jmin(96, strip.getWidth() / 5);
-    strip = strip.withSizeKeepingCentre(cell * 5, strip.getHeight());
-    for (auto* control : std::initializer_list<juce::Component*>{&inputKnob_, &outputKnob_, &cabButton_, &echoKnob_, &reverbKnob_}) {
-        const auto area = strip.removeFromLeft(cell);
-        control->setBounds(control == &cabButton_ ? area.withSizeKeepingCentre(juce::jmin(60, cell - 8), 30) : area);
-    }
+    // The size of the circuit's own knobs, or as large as four fit across a phone.
+    const int cell = juce::jmin(92, strip.getWidth() / 4);
+    strip = strip.withSizeKeepingCentre(cell * 4, strip.getHeight());
+    for (auto* knob : {&inputKnob_, &outputKnob_, &echoKnob_, &reverbKnob_})
+        knob->setBounds(strip.removeFromLeft(cell));
 }
 
 void ChainView::paint(juce::Graphics& g) {
@@ -124,7 +120,7 @@ void ChainView::paint(juce::Graphics& g) {
     g.drawHorizontalLine(stripHeight, 0.0f, static_cast<float>(getWidth()));
 
     const bool twoRows = narrow(getWidth());
-    g.setFont(editor::Fonts::bold(11.0f));
+    g.setFont(editor::Fonts::bold(titleSize));
     g.setColour(gold);
     const auto first = blockBounds(compressor), last = blockBounds(reverb);
     if (twoRows) {
@@ -165,8 +161,8 @@ void ChainView::paint(juce::Graphics& g) {
 
         auto content = block.reduced(4.0f, 6.0f);
         g.setColour(muted);
-        g.setFont(editor::Fonts::semiBold(10.0f));
-        g.drawText(titles[index], content.removeFromTop(14.0f), juce::Justification::centred);
+        g.setFont(editor::Fonts::semiBold(titleSize));
+        g.drawText(titles[index], content.removeFromTop(16.0f), juce::Justification::centred);
         const auto art = content.removeFromTop(40.0f).withSizeKeepingCentre(juce::jmin(52.0f, content.getWidth()), 36.0f);
         if (empty) {
             g.setColour(muted);
@@ -182,9 +178,9 @@ void ChainView::paint(juce::Graphics& g) {
             g.drawText((slot < cab ? model : juce::String(titles[index])).substring(0, 1), art, juce::Justification::centred);
         }
         g.setColour(juce::Colour(0xFFEDF3F6));
-        g.setFont(editor::Fonts::semiBold(11.0f));
-        g.drawFittedText(empty ? juce::String("Add") : model, content.withTrimmedBottom(16.0f).toNearestInt(),
-                         juce::Justification::centredTop, 2, 0.8f);
+        g.setFont(editor::Fonts::semiBold(nameSize));
+        g.drawFittedText(empty ? juce::String("Add") : model, content.withTrimmedBottom(20.0f).toNearestInt(),
+                         juce::Justification::centredTop, 2, 1.0f);
         if (!empty) {
             g.setColour(bypassed_[index] ? juce::Colour(0xFFE77870) : juce::Colour(0xFF7FC48A));
             g.drawEllipse(bypassBounds(block).withSizeKeepingCentre(11.0f, 11.0f), 2.0f);
