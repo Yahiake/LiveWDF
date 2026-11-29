@@ -1,7 +1,6 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
-  "powerAmpProfile": "peavey-5150-lead.json",
   "components": [
     {
       "id": "IN1",
