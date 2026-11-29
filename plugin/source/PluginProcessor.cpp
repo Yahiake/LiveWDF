@@ -468,6 +468,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     outputEffects_.reclaim();
     if (*apvts_.getRawParameterValue("stereo") > 0.5f || *apvts_.getRawParameterValue("two_cores") > 0.5f)
         rightWorker_.start();
+    if (*apvts_.getRawParameterValue("two_cores") > 0.5f)
+        chainWorker_.start();
     if (!isNonRealtime())
         outputEffects_.applyReverbSize(reverbSize_->load(std::memory_order_relaxed) * 0.01f, false);
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
