@@ -175,6 +175,8 @@ def run():
     parser.add_argument('--filter', default='')
     parser.add_argument('--amp-di', action='store_true',
                         help='fit with palm mutes and strummed chords, then verify with picked notes')
+    parser.add_argument('--amp-channel', type=int,
+                        help='zero-based channel selected before each render')
     args = parser.parse_args()
     if (args.fast_live or args.live_preview) and not args.verify:
         parser.error('--fast-live and --live-preview are verification modes; fit once in Accurate')
@@ -193,6 +195,8 @@ def run():
         def render(pair):
             i, path = pair
             row = {'schematic_path': str(Path('schematics') / path.relative_to(catalog))}
+            if args.amp_channel is not None:
+                row['amp_channel'] = args.amp_channel
             try:
                 doc = json.loads(path.read_text())
                 profile, gate = family(path, doc)
@@ -224,8 +228,10 @@ def run():
                     stages = [['--preamp-only', '--chain-output'], ['--power-amp-only', '--chain-input']]
                 for n, stage in enumerate(stages):
                     target = dest if n == len(stages) - 1 else work / f'{i}.tap.f32'
+                    channel = ([] if args.amp_channel is None else
+                               ['--amp-channel', str(args.amp_channel)])
                     result = subprocess.run([str(bench), str(load), '--calibration-render', str(source), str(target),
-                                             *mode, *stage], capture_output=True, timeout=300, text=True)
+                                             *mode, *stage, *channel], capture_output=True, timeout=300, text=True)
                     if result.returncode:
                         raise RuntimeError((result.stderr or result.stdout)[-350:])
                     source = target
