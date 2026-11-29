@@ -46,6 +46,19 @@ struct FactoryChannelMigration {
     int channel = 0;
 };
 
+bool matchesLegacySwitches(const wdf::LiveWDFDocument& legacy, const wdf::AmpChannel& channel) {
+    for (const auto& [label, expected] : channel.legacySwitchPositions) {
+        const auto match = std::ranges::find_if(legacy.components, [&](const auto& part) {
+            const auto visible = part.properties.find("label");
+            return part.type == "switch_res" &&
+                (visible == part.properties.end() ? part.id : visible->second) == label;
+        });
+        if (match == legacy.components.end() || wdf::switchResPosition(*match) != expected)
+            return false;
+    }
+    return true;
+}
+
 std::optional<FactoryChannelMigration> migrateFactoryChannel(const wdf::LiveWDFDocument& legacy) {
     if (!legacy.channels.empty() || FactorySchematics::ensureInstalled().failed())
         return std::nullopt;
@@ -57,7 +70,8 @@ std::optional<FactoryChannelMigration> migrateFactoryChannel(const wdf::LiveWDFD
             continue;
         for (size_t channel = 0; channel < candidate.channels.size(); ++channel) {
             const auto& names = candidate.channels[channel].legacyPresets;
-            if (std::ranges::find(names, legacy.name) != names.end())
+            if (std::ranges::find(names, legacy.name) != names.end() &&
+                matchesLegacySwitches(legacy, candidate.channels[channel]))
                 return FactoryChannelMigration{std::move(candidate), static_cast<int>(channel)};
         }
     }

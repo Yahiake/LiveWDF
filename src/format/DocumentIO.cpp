@@ -49,6 +49,12 @@ std::string LiveWDFDocument::toJson() const {
                         legacy.arrVal.push_back(json::Value(name));
                     entry["legacyPresets"] = legacy;
                 }
+                if (!channel.legacySwitchPositions.empty()) {
+                    json::Value switches(json::Type::Object);
+                    for (const auto& [label, position] : channel.legacySwitchPositions)
+                        switches[label] = position;
+                    entry["legacySwitches"] = switches;
+                }
                 if (channel.experimental)
                     entry["experimental"] = true;
                 if (channel.allowPreviewInputPad)
@@ -265,6 +271,11 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
                     for (const auto& name : legacy.arrVal)
                         if (!name.asString().empty())
                             channel.legacyPresets.push_back(name.asString());
+                const auto& legacySwitches = entry["legacySwitches"];
+                if (legacySwitches.isObject())
+                    for (const auto& [label, position] : legacySwitches.objVal)
+                        if (!label.empty())
+                            channel.legacySwitchPositions[label] = position.asInt();
                 channel.experimental = entry["experimental"].asBool(false);
                 channel.allowPreviewInputPad = entry["allowPreviewInputPad"].asBool(false);
                 const double pad = entry["previewPadDb"].asDouble();

@@ -2263,8 +2263,8 @@ bool checkAmpChannels(const juce::File& file) {
     const auto cleanId = clean->id;
     const auto dirtyId = dirty.id;
     doc.components.push_back(std::move(dirty));
-    doc.channels = {{"Clean", {}, false, false, 0., 0., 0., 0.},
-                    {"Dirty", {}, true, false, 0., 0., 0., 0.}};
+    doc.channels = {{"Clean", {}, false, false, 0., 0., 0., 0., {}, {}},
+                    {"Dirty", {}, true, false, 0., 0., 0., 0., {}, {}}};
 
     const auto prepare = [](LiveWDFPluginProcessor& processor) {
         processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);

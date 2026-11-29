@@ -195,6 +195,7 @@ struct AmpChannel {
     double outputFastTrim = 0.;
     double outputPreviewTrim = 0.;
     std::map<std::string, int> switchPositions;
+    std::map<std::string, int> legacySwitchPositions;
 };
 
 // ============================================================================

@@ -235,8 +235,8 @@ TEST_CASE("External impedance ranges are optional per terminal and round-trip in
 
 TEST_CASE("An amp channel document contains only its preamp and the shared section", "[format][channels]") {
     auto doc = terminalDocument();
-    doc.channels = {{"Clean", {"Old Clean"}, false, false, 0., 2., .9, 1.1, {}},
-                    {"Lead", {"Old Lead"}, true, true, 12., 4., .8, 1.2, {}}};
+    doc.channels = {{"Clean", {"Old Clean"}, false, false, 0., 2., .9, 1.1, {}, {}},
+                    {"Lead", {"Old Lead"}, true, true, 12., 4., .8, 1.2, {}, {}}};
     doc.components[1].properties["channel"] = "Clean";
     auto lead = doc.components[1];
     lead.id = "R2";
@@ -252,12 +252,14 @@ TEST_CASE("An amp channel document contains only its preamp and the shared secti
     doc.components.push_back(channelSwitch);
     doc.channels[0].switchPositions["CHANNEL"] = 0;
     doc.channels[1].switchPositions["CHANNEL"] = 1;
+    doc.channels[1].legacySwitchPositions["OLD CHANNEL"] = 1;
 
     wdf::LiveWDFDocument saved;
     std::string error;
     REQUIRE(wdf::LiveWDFDocument::fromJson(doc.toJson(), saved, error));
     REQUIRE(saved.channels.size() == 2);
     CHECK(saved.channels[1].legacyPresets == std::vector<std::string>{"Old Lead"});
+    CHECK(saved.channels[1].legacySwitchPositions == std::map<std::string, int>{{"OLD CHANNEL", 1}});
     CHECK(saved.channels[1].experimental);
 
     wdf::LiveWDFDocument selected;
