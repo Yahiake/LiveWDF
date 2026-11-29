@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cstdint>
 #include <span>
 #include <string_view>
 
@@ -92,6 +94,38 @@ inline constexpr std::array<CircuitSlot, 7> circuitSlots{{
     {"eq", "EQ", 110, eqs},
 }};
 inline constexpr int ampSlot = 4;
+
+/// The rig's blocks: the circuit slots, then the cab, echo and reverb, played in the player's order. The cab plays
+/// right after the amp's power section; blocks between the amp and the cab sit in the amp's effects loop.
+inline constexpr int cabUnit = static_cast<int>(circuitSlots.size()), echoUnit = cabUnit + 1, reverbUnit = cabUnit + 2,
+                     unitCount = cabUnit + 3;
+using Order = std::array<int, unitCount>;
+inline constexpr Order defaultOrder{3, 0, 1, 2, ampSlot, 5, 6, cabUnit, echoUnit, reverbUnit};
+
+// One word, so the audio thread takes a whole order with one atomic load.
+inline constexpr std::uint64_t pack(const Order& order) {
+    std::uint64_t word = 0;
+    for (size_t i = 0; i < order.size(); ++i)
+        word |= static_cast<std::uint64_t>(order[i]) << (4 * i);
+    return word;
+}
+
+inline constexpr Order unpack(std::uint64_t word) {
+    Order order{};
+    for (size_t i = 0; i < order.size(); ++i)
+        order[i] = static_cast<int>((word >> (4 * i)) & 15);
+    return order;
+}
+
+inline bool valid(const Order& order) {
+    std::array<bool, unitCount> seen{};
+    for (const int unit : order) {
+        if (unit < 0 || unit >= unitCount || seen[static_cast<size_t>(unit)])
+            return false;
+        seen[static_cast<size_t>(unit)] = true;
+    }
+    return std::ranges::find(order, ampSlot) < std::ranges::find(order, cabUnit);
+}
 
 /// A circuit's worst case from the table; one the table does not know counts as a whole amp.
 inline int worstUs(int slot, std::string_view name) {
