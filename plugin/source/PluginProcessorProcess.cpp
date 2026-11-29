@@ -559,7 +559,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     float maxAbsOut = 0.0f;
     bool pipelined = false;
 
-    const bool fallback = !powerAmpProfileActive_ && powerAmpTapIndex_ >= 0 && !processStereo
+    // Only a live Fast or Preview solve may hand a late span to the profile; Accurate and exports stay exact.
+    const bool fallback = fastLive && !isNonRealtime() && !powerAmpProfileActive_ && powerAmpTapIndex_ >= 0 && !processStereo
         && numSamples <= profileFallback_.getNumSamples();
     float* fallbackTap = fallback ? profileFallback_.getWritePointer(0) : nullptr;
     float* fallbackFlag = fallback ? profileFallback_.getWritePointer(1) : nullptr;
