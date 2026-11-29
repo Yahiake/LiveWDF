@@ -125,6 +125,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                     return;
                 cpuRelax();
             }
+            if (chainStall_)
+                chainStall_(lo, from);
             for (int k = lo; k <= hi; ++k) {
                 int claim = from;
                 if (!chainNext_[static_cast<size_t>(k)].compare_exchange_strong(claim, to, std::memory_order_relaxed)) {

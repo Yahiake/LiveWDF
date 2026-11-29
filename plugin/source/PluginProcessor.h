@@ -196,6 +196,7 @@ private:
     friend bool checkPowerAmp(const juce::File& file);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
+    friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;
@@ -419,6 +420,7 @@ private:
     bool pipelineChunk_ = false;
     int chainFirst_ = 0;
     int hostBlock_ = 0;
+    void (*chainStall_)(int stage, int from) = nullptr; // the takeover check delays workers with it
     int chainLast_ = 0;
     bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, float inputGain, float outputGain) noexcept;
     /// Two-core Preview of one amp: the right engine is stage 1 (before the power
