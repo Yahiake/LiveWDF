@@ -439,7 +439,7 @@ protected:
     const std::vector<double>& finishStep(const double* sourceValues, size_t sourceCount,
                                           std::chrono::steady_clock::time_point phaseTime);
     void swapLoadedJunctionPreview(EngineStep& prepared) noexcept;
-    LoadedJunctionPlan loadedJunction_;
+    LoadedJunctionPlan loadedJunction_, railedJunction_;
     long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0;
     bool tryLoadedJunctionRoot() noexcept;
     bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, const std::vector<bool>& buffers,
