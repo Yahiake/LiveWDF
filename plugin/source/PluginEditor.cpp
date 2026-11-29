@@ -348,6 +348,11 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         experimentalAttach_ = std::make_unique<ButtonAttachment>(processor_.getAPVTS(), "experimental_presets", experimentalBtn_);
     }
     slotTrimKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
+    inputRoute_.addItemList({"Input: Instrument", "Input: Studio level"}, 1);
+    inputRoute_.setTooltip("Instrument takes a guitar at each circuit's own input calibration. Studio level takes -18 dBFS as +4 dBu, for re-amping and line gear.");
+    addAndMakeVisible(inputRoute_);
+    inputRouteAttach_ = std::make_unique<ComboBoxAttachment>(processor_.getAPVTS(), "chain_input", inputRoute_);
+    inputRoute_.onChange = [this] { updateScopeScales(); };
     mixAttach_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "mix", mixKnob_.slider());
 
 #if JUCE_ANDROID
@@ -422,7 +427,8 @@ LiveWDFPluginEditor::~LiveWDFPluginEditor() {
 
 void LiveWDFPluginEditor::updateScopeScales() {
     constexpr auto chainVolts = static_cast<float>(wdf::LiveWDFDocument::kChainVoltsPerFullScale);
-    oscilloscope_.setTerminalScales(chainVolts, chain::rig || processor_.outputAtSpeakerLevel()
+    oscilloscope_.setTerminalScales(inputRoute_.getSelectedItemIndex() == 1 ? chainVolts
+                                        : static_cast<float>(schematicCanvas_.getDocument().inputVoltsPerFullScale()), chain::rig || processor_.outputAtSpeakerLevel()
                                                     ? static_cast<float>(processor_.getCircuitOutputFullScaleVolts()) : chainVolts);
 }
 
@@ -1172,8 +1178,9 @@ void LiveWDFPluginEditor::resized() {
     auto chainEnds = chain_.getBounds().removeFromTop(ChainView::stripHeight).reduced(16, 12);
     auto chainIn = chainEnds.removeFromLeft(170), chainOut = chainEnds.removeFromRight(190);
     experimentalBtn_.setBounds(chainOut.removeFromTop(26));
-    recalibrateBtn_.setBounds(chainIn.removeFromTop(26).withWidth(130));
-    for (auto* end : std::initializer_list<juce::Component*>{&recalibrateBtn_, &experimentalBtn_})
+    inputRoute_.setBounds(chainIn.removeFromTop(26));
+    recalibrateBtn_.setBounds(chainIn.removeFromTop(30).withWidth(130).withTrimmedTop(4));
+    for (auto* end : std::initializer_list<juce::Component*>{&inputRoute_, &recalibrateBtn_, &experimentalBtn_})
         end->toFront(false);
     layoutSourceSelectors(bounds.removeFromTop(sourceRowsHeight).reduced(12, 0));
 

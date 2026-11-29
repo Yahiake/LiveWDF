@@ -146,6 +146,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{"match_output", 1}, "Match output level", true,
         juce::AudioParameterBoolAttributes().withAutomatable(false)));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{"loop_level", 5}, "Loop Level", juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("dB")));
 
     for (size_t i = 0; i < numPorts; ++i)
         params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -484,7 +487,11 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
             auto& unit = slot(i);
             unit.firstInChain_ = at[static_cast<size_t>(i)] == first;
             unit.lastInChain_ = at[static_cast<size_t>(i)] == last;
-            unit.inLoop_ = i != chain::ampSlot && at[static_cast<size_t>(i)] > ampAt_ && at[static_cast<size_t>(i)] < cabAt_;
+            // After the amp's level-matched output a circuit plays at pedal level, -18 dBFS = -10 dBV, and in the loop
+            // the Loop level knob drives it hotter or cooler; it hands back the same scale, so a unity pedal changes nothing.
+            const bool inLoop = at[static_cast<size_t>(i)] > ampAt_ && at[static_cast<size_t>(i)] < cabAt_;
+            unit.afterAmp_ = i != chain::ampSlot && unitPlaying(chain::ampSlot) && at[static_cast<size_t>(i)] > ampAt_;
+            unit.afterAmpVolts_ = pedalVoltsPerFullScale * (inLoop ? juce::Decibels::decibelsToGain(loopLevelDb_->load(std::memory_order_relaxed)) : 1.f);
         }
 }
 
@@ -1408,7 +1415,6 @@ bool LiveWDFPluginProcessor::loadCircuitFromFile(const juce::File& file) {
             // the reload button: the plugin is holding a copy from the moment
             // it was loaded, and the editor is where the circuit is drawn.
             currentFile_ = file;
-            oldSessionInputDb_.store(0.f);
             costUs_.store(chain::worstUs(slotIndex_, file.getFileNameWithoutExtension().toStdString()), std::memory_order_relaxed);
             return true;
         }
@@ -1683,7 +1689,8 @@ void LiveWDFPluginProcessor::measureStaticGain() {
     if (!dynamicsCircuit_.load(std::memory_order_relaxed) || !leftEngine_ || inSourceIndex_ < 0 || outNodeIndex_ < 0)
         return;
 
-    constexpr double inputScale = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
+    const double inputScale = *apvts_.getRawParameterValue("chain_input") > 0.5f
+        ? wdf::LiveWDFDocument::kChainVoltsPerFullScale : inputVoltsPerFullScale_.load(std::memory_order_relaxed);
     std::vector<double> key{static_cast<double>(engineGeneration_), inputScale};
     std::vector<std::pair<int, double>> pots, varRes, resistors;
     for (const auto& t : potTargets_) {
@@ -1781,8 +1788,6 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
 
     // Save active LiveWDF JSON document
     xml->setAttribute("livewdf_json", juce::String(currentDoc_.toJson()));
-    xml->setAttribute("level_standard", true);
-    xml->setAttribute("old_session_input_db", oldSessionInputDb_.load());
     for (const auto& slot : slots_)
         if (slot && slot->hasCircuit() && slot->slotIndex_ != chain::ampSlot) {
             juce::MemoryBlock slotState;
@@ -1857,28 +1862,12 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
             }
         }
-        // Sessions from before the studio standard took a track at the preset's own calibration and could end level
-        // matched; a hidden input offset keeps them sounding the same and leaves the trim knob where the user set it.
-        const auto shift = [this](const char* id, double db) {
-            auto* parameter = apvts_.getParameter(id);
-            parameter->setValueNotifyingHost(parameter->convertTo0to1(parameter->convertFrom0to1(parameter->getValue()) + static_cast<float>(db)));
-        };
-        constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
-        const auto oldSessionInputDb = static_cast<float>(juce::Decibels::gainToDecibels(inputVoltsPerFullScale_.load() / chainVolts));
-        oldSessionInputDb_.store(static_cast<float>(xmlState->getDoubleAttribute("old_session_input_db")));
-        // 0.1.34 wrote that offset, clamped to the knob's range, into the trim knob; take it back out.
-        const float trimmed = std::clamp(oldSessionInputDb, -24.f, 24.f);
-        if (xmlState->getBoolAttribute("level_standard") && !xmlState->hasAttribute("old_session_input_db")
-            && trimmed != 0.f && std::abs(*apvts_.getRawParameterValue("input_trim") - trimmed) < .05f) {
-            shift("input_trim", -trimmed);
-            oldSessionInputDb_.store(oldSessionInputDb);
-        }
-        if (!xmlState->getBoolAttribute("level_standard")) {
-            if (*apvts_.getRawParameterValue("chain_input") < 0.5f)
-                oldSessionInputDb_.store(oldSessionInputDb);
-            if (!chain::rig && *apvts_.getRawParameterValue("match_output") > 0.5f && !outputAtSpeakerLevel())
-                shift("output_master", juce::Decibels::gainToDecibels(chainVolts / getCircuitOutputFullScaleVolts()));
-        }
+        // 0.1.34 and 0.1.35 moved the trim by the preset's input calibration against 13.8 V; put it back.
+        const auto trimmed = std::clamp(static_cast<float>(juce::Decibels::gainToDecibels(
+            inputVoltsPerFullScale_.load() / wdf::LiveWDFDocument::kChainVoltsPerFullScale)), -24.f, 24.f);
+        if (auto* trim = apvts_.getParameter("input_trim"); xmlState->getBoolAttribute("level_standard")
+            && !xmlState->hasAttribute("old_session_input_db") && std::abs(trim->convertFrom0to1(trim->getValue()) - trimmed) < .05f)
+            trim->setValueNotifyingHost(trim->convertTo0to1(0.f));
         // A session from before the chain has no slot states and plays the amp alone.
         bool slotsChanged = false;
         for (auto& slot : slots_) {

@@ -108,6 +108,7 @@ private:
     VintageKnob mixKnob_ { "MIX", " %" };
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
     juce::TextButton recalibrateBtn_ { "Recalibrate CPU" };
+    juce::ComboBox inputRoute_ { "Input" };
     juce::ToggleButton experimentalBtn_ { "Experimental devices" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> experimentalAttach_;
 
@@ -151,7 +152,7 @@ private:
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
     std::unique_ptr<ButtonAttachment> previewPadAttach_;
-    std::unique_ptr<ComboBoxAttachment> powerAmpAttach_;
+    std::unique_ptr<ComboBoxAttachment> powerAmpAttach_, inputRouteAttach_;
     std::unique_ptr<SliderAttachment> mixAttach_, slotTrimAttach_;
     std::unique_ptr<ComboBoxAttachment> oversamplingAttach_;
     std::unique_ptr<ButtonAttachment> reportLatencyAttach_;

@@ -226,6 +226,9 @@ private:
     const std::atomic<float>* echoFeedback_ = apvts_.getRawParameterValue("echo_feedback");
     const std::atomic<float>* reverbSize_ = apvts_.getRawParameterValue("reverb_size");
     const std::atomic<float>* reverbPreDelay_ = apvts_.getRawParameterValue("reverb_predelay");
+    const std::atomic<float>* loopLevelDb_ = apvts_.getRawParameterValue("loop_level");
+    // -10 dBV RMS at -18 dBFS.
+    static constexpr double pedalVoltsPerFullScale = 0.3162 * 1.4142 * 7.943;
     const std::atomic<float>* chorus_ = apvts_.getRawParameterValue("chorus");
     const std::atomic<float>* chorusRate_ = apvts_.getRawParameterValue("chorus_rate");
     const std::atomic<float>* chorusDepth_ = apvts_.getRawParameterValue("chorus_depth");
@@ -256,7 +259,8 @@ private:
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
     bool attemptedLoopSplit_ = false, loopSplit_ = false, loopAtPreamp_ = false;
-    bool inLoop_ = false;
+    bool afterAmp_ = false;
+    double afterAmpVolts_ = 0.;
     std::atomic<float> liveLoad_{0}, livePeak_{0}, liveBudget_{0};
     long long busyNs_ = 0, tailBusyNs_ = 0;
     bool pipelinedBlock_ = false;
@@ -407,7 +411,6 @@ private:
     std::atomic<double> outputFullScaleVolts_{1.0}, outputFastTrim_{1.0}, outputPreviewTrim_{1.0};
     std::atomic<bool> outputAtSpeakerLevel_{false};
     std::atomic<double> inputVoltsPerFullScale_{1.0};
-    std::atomic<float> oldSessionInputDb_{0.f};
     std::atomic<double> previewPeakVolts_{2.0};
     double previewPadScale_ = 1.;
     double previewPadOutputBias_ = 0.;

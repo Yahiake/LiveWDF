@@ -50,6 +50,12 @@ ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters) : parameter
         knobAttachments_[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(parameters, id, knob->slider());
     }
     inputKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
+    if (chain::rig) {
+        loopLevelAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(parameters, "loop_level", loopLevel_);
+        loopLevel_.setTextValueSuffix(" dB");
+        loopLevel_.setTooltip("Loop level: drives the pedals in the loop hotter or cooler; the return makes it up again");
+        addChildComponent(loopLevel_);
+    }
     outputKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
 }
 
@@ -71,7 +77,17 @@ void ChainView::setOrder(const chain::Order& order) {
     if (dragged_ >= 0 || order == order_)
         return;
     order_ = shown_ = order;
+    placeLoopLevel();
     repaint();
+}
+
+void ChainView::placeLoopLevel() {
+    const int ampAt = place(shown_, amp), cabAt = place(shown_, cab);
+    loopLevel_.setVisible(chain::rig && cabAt > ampAt + 1);
+    if (loopLevel_.isVisible()) {
+        const auto loop = blockBounds(ampAt + 1, shown_).getUnion(blockBounds(cabAt - 1, shown_));
+        loopLevel_.setBounds(loop.withY(loop.getY() - loopLabel).withHeight(loopLabel).removeFromRight(72.0f).toNearestInt());
+    }
 }
 
 void ChainView::setFull(const std::array<juce::String, slotCount>& reasons) {
@@ -204,6 +220,7 @@ void ChainView::resized() {
     strip = strip.withSizeKeepingCentre(cell * count, strip.getHeight());
     for (auto* knob : {&inputKnob_, &outputKnob_, &echoKnob_, &reverbKnob_})
         knob->setBounds(strip.removeFromLeft(cell));
+    placeLoopLevel();
 }
 
 void ChainView::paint(juce::Graphics& g) {
@@ -335,6 +352,7 @@ void ChainView::mouseDrag(const juce::MouseEvent& event) {
     }
     if (const auto next = dropped(dragged_, event.position); next != shown_) {
         shown_ = next;
+        placeLoopLevel();
         repaint();
     }
 }

@@ -410,7 +410,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool fastLive = !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
 
     // Read audio gain parameters
-    const float inputTrimDb = *apvts_.getRawParameterValue("input_trim") + oldSessionInputDb_.load(std::memory_order_relaxed);
+    const float inputTrimDb = *apvts_.getRawParameterValue("input_trim");
     const float outputMasterDb = *apvts_.getRawParameterValue("output_master");
     const float mixPercent = *apvts_.getRawParameterValue("mix");
     const bool stereoRequested = *apvts_.getRawParameterValue("stereo") > 0.5f;
@@ -436,10 +436,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (chain::rig)
             inputGain *= juce::Decibels::decibelsToGain(apvts_.getRawParameterValue("amp_input_trim")->load(std::memory_order_relaxed));
     }
-    // Every input and output is at the studio standard, -18 dBFS = +4 dBu. A powered amp ends at speaker level,
-    // which is no input for a next LiveWDF, and the rig's amp always ends level matched.
-    constexpr bool chainInput = true;
-    const bool matchOutput = outputAtSpeakerLevel() || (chain::rig && !host_);
+    const auto& chainRoute = host_ ? host_->apvts_ : apvts_;
+    // A power amp alone is level matched to whatever feeds it, as it was when it was the only circuit.
+    const bool chainInput = (!firstInChain_ && ampSection_ != AmpSection::powerAmp)
+        || *chainRoute.getRawParameterValue("chain_input") > 0.5f;
+    // A powered amp ends at speaker level, which is no input for a next LiveWDF; the rig's amp always ends level matched,
+    // so what plays after it takes that level at pedal level and hands it back unchanged.
+    const bool matchOutput = !afterAmp_ && (outputAtSpeakerLevel() || (chain::rig && !host_)
+        || (lastInChain_ && *chainRoute.getRawParameterValue("match_output") > 0.5f));
 
     const bool wantStereo = stereoRequested && numChannels > 1;
 
@@ -447,10 +451,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     std::unique_lock<std::mutex> lock(engineMutex_, std::try_to_lock);
     const double presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
-    const double inputScale = chainInput ? chainVolts : presetInput;
+    const double inputScale = afterAmp_ ? afterAmpVolts_ : chainInput ? chainVolts : presetInput;
     // Carry a dry signal through the same change of units as a wire around the circuit.
     // At the matched output a bypassed preset keeps its original audition level.
-    const float dryScale = static_cast<float>(inputScale / (matchOutput ? presetInput : chainVolts));
+    const float dryScale = static_cast<float>(inputScale / (matchOutput ? presetInput : afterAmp_ ? afterAmpVolts_ : chainVolts));
     const int latency = processingLatencySamples_.load(std::memory_order_relaxed);
     auto* activeOversampler = lock.owns_lock() ? activePolyphaseOversampler() : nullptr;
     juce::dsp::AudioBlock<float> block(buffer);
@@ -521,8 +525,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     const double modeTrim = compiledPreview ? outputPreviewTrim_.load(std::memory_order_relaxed)
         : fastLive ? outputFastTrim_.load(std::memory_order_relaxed) : 1.0;
-    // A loop circuit keeps its preset's level match relative to the line level it gets, so at unity it changes nothing.
-    const float outputScale = static_cast<float>(1.0 / (inLoop_ ? engineOutputFullScaleVolts_ * modeTrim * inputScale / presetInput
+    const float outputScale = static_cast<float>(1.0 / (afterAmp_ ? afterAmpVolts_
                                                        : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
     const float dryMix = (1.0f - wetMix) * dryScale;
 
