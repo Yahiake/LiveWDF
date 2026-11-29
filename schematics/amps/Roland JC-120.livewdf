@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
+  "powerAmpProfile": "roland-jc-120.json",
   "components": [
     {
       "id": "IN1",

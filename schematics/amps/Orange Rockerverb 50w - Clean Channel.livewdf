@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF User",
   "category": "Custom",
+  "powerAmpProfile": "orange-rockerverb-50w-clean-channel.json",
   "components": [
     {
       "id": "IN1",

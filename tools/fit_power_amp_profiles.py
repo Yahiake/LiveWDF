@@ -114,6 +114,7 @@ def main():
     parser.add_argument("--null-threshold", type=float, default=-4.5)
     parser.add_argument("--spectral-threshold", type=float, default=8.0)
     parser.add_argument("--try-six-layer", action="store_true")
+    parser.add_argument("--skip-profiled", action="store_true")
     parser.add_argument("--only", action="append", default=[])
     args = parser.parse_args()
 
@@ -129,7 +130,8 @@ def main():
     for source in sorted(args.factory_dir.glob("*.livewdf")):
         document = json.loads(source.read_text())
         name = slug(document.get("name", source.stem))
-        if not has_power_section(document) or args.only and name not in args.only:
+        if (not has_power_section(document) or args.only and name not in args.only
+                or args.skip_profiled and document.get("powerAmpProfile")):
             continue
         directory = args.work_dir / name
         directory.mkdir(parents=True, exist_ok=True)

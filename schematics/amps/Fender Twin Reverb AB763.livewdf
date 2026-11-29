@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
+  "powerAmpProfile": "fender-twin-reverb-ab763.json",
   "components": [
     {
       "id": "IN1",

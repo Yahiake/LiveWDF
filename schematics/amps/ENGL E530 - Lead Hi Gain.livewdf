@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
+  "powerAmpProfile": "engl-e530-lead-hi-gain.json",
   "components": [
     {
       "id": "IN1",
