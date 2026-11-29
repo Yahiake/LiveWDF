@@ -2607,6 +2607,8 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
             }
             LiveWDFPluginProcessor processor(false);
             processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+            // The amp's own two-core split is a different solve from one core, so it stays out of this check.
+            processor.getAPVTS().getParameter("power_amp_profile")->setValueNotifyingHost(1.f);
             processor.prepareToPlay(48000., 128);
             ok = processor.loadCircuitFromFile(amp) && processor.slot(1).loadCircuitFromFile(drive)
                 && processor.slot(2).loadCircuitFromFile(distortion)
