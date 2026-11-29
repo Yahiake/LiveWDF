@@ -1772,6 +1772,8 @@ void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outpu
     double now = 0.;
     if (std::isfinite(staticDb) && grInputPower_ > floorPower && grOutputPower_ > 0.)
         now = std::min(0., 10. * std::log10(grOutputPower_ / grInputPower_ * voltsRatio * voltsRatio) - staticDb);
+    else if (gate_)
+        now = -60.; // a gate with nothing to pass is shut
     grVuDb_ += (1. - std::exp(-seconds / vuSeconds)) * (now - grVuDb_);
     instantGainReductionDb_.store(static_cast<float>(now), std::memory_order_relaxed);
     gainReductionDb_.store(static_cast<float>(grVuDb_), std::memory_order_relaxed);

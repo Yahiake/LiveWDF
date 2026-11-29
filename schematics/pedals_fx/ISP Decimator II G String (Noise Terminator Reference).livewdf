@@ -1297,6 +1297,7 @@
     {
       "id": "Trim",
       "properties": {
+        "internal": "true",
         "label": "Unity Trim",
         "taper": "Linear"
       },

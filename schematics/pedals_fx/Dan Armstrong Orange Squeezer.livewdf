@@ -318,6 +318,7 @@
     {
       "id": "VR2",
       "properties": {
+        "internal": "true",
         "label": "Bias",
         "taper": "Linear"
       },

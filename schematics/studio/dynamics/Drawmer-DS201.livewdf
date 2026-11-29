@@ -308,6 +308,7 @@
       "id": "BAL",
       "type": "pot",
       "properties": {
+        "internal": "true",
         "label": "DC balance trim",
         "taper": "Linear"
       },

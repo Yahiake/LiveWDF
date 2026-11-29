@@ -52,6 +52,9 @@ inline std::vector<LiveControlGroup> potControlGroups(const LiveWDFDocument& doc
     for (const auto& comp : doc.components) {
         if (comp.type != "pot" && comp.type != "varres")
             continue;
+        // A factory trimmer stays where the sheet sets it; it is no player's knob.
+        if (const auto internal = comp.properties.find("internal"); internal != comp.properties.end() && internal->second == "true")
+            continue;
 
         const auto label = comp.properties.find("label");
         const std::string name =
