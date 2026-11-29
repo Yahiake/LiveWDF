@@ -191,7 +191,7 @@ public:
     void useTriodePreview(bool enabled) noexcept { triodePreviewEnabled_ = enabled; }
     void useSlowLag(bool enabled) noexcept { slowLagEnabled_ = enabled; }
     void prepareSlowLag();
-    void prepareLampReplay();
+    void prepareLampReplay(bool quick = false);
     void stepLampReplay();
     void foldLamp();
     /// Make this clone stage 1 (the blocks before the first power-tube block) or

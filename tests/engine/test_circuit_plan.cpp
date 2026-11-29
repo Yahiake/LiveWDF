@@ -1206,7 +1206,7 @@ TEST_CASE("Loaded junction port capacity is bounded consistently",
     CHECK_FALSE(declined.prepareLoadedJunctionPreview(0, false));
 }
 
-TEST_CASE("Tube Preview follows the Soldano normal gain changes without rejected samples",
+TEST_CASE("Tube Preview follows the Soldano normal preamp changes without rejected samples",
           "[engine][circuit-plan][triode-preview]") {
     wdf::LiveWDFDocument full, document;
     std::string error;

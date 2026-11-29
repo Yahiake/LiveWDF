@@ -110,15 +110,18 @@ public:
 
     class LiveTransferSetup {
     public:
-        explicit LiveTransferSetup(const Circuit& circuit) : circuit_(circuit) {}
+        explicit LiveTransferSetup(const Circuit& circuit)
+            : circuit_(circuit), capState_(circuit.cap.size()), indState_(circuit.ind.size()) {}
         /// Create the other channel's snapshot from this same base circuit.
         LiveTransferSetup makePeer();
         void build(size_t inputSource, bool prepareAffine, bool prepareLag = false);
         void prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
-                                    double requestedPeak = 1.2, bool allowPad = false);
+                                    double requestedPeak = 1.2, bool allowPad = false,
+                                    const Engine* lampSource = nullptr);
         /// Prepare both channels. True means they share a qualification and own separate playback state.
         bool prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource, int outputNode,
                                         bool allowOutputOnly, double requestedPeak, bool allowPad);
+        bool needsLampRefinement() const noexcept;
         /// Compare the prepared channels on the worker and drop unprofitable plans.
         bool screenCircuitPlan(LiveTransferSetup& peer, size_t inputSource, int outputNode);
 
@@ -131,6 +134,8 @@ public:
         std::array<unsigned, planLimit> affineMasks_{};
         size_t maskCount_ = 0;
         long long linearRevision_ = 0, controlRevision_ = 0, affineRevision_ = 0;
+        bool refreshLamp_ = false;
+        std::vector<double> capState_, indState_;
         std::unique_ptr<Engine> prepared_;
         struct BaseCircuitIdentity {};
         std::shared_ptr<const BaseCircuitIdentity> baseCircuit_;
@@ -141,7 +146,8 @@ public:
     /// planOnly snapshots an unadjusted transfer and installs just its solver plan.
     bool captureLiveTransferSetup(LiveTransferSetup& setup, bool planOnly = false) const noexcept;
     void prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
-                                double requestedPeak = 1.2, bool allowPad = false);
+                                double requestedPeak = 1.2, bool allowPad = false, bool quickLamp = false,
+                                const Engine* lampSource = nullptr);
     bool canInstallLiveTransferSetup(const LiveTransferSetup& setup) const noexcept;
     bool installLiveTransferSetup(LiveTransferSetup& setup) noexcept;
 
