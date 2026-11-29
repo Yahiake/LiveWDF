@@ -20,6 +20,7 @@ private:
     static constexpr int maxLayers = 8;
     static constexpr int maxBiquads = 10;
     static constexpr int maxKnobs = 4;
+    static constexpr int curvePoints = 5;
     static constexpr int sharedControls = 3 + maxKnobs;
     static constexpr int layerControls = 4;
 
@@ -59,6 +60,8 @@ private:
     Control control_{};
     std::array<std::string, maxKnobs> knobNames_{};
     std::array<float, maxKnobs> knobDefaults_{};
+    std::array<std::array<float, curvePoints>, maxKnobs> knobCurves_{};
+    float knobCurve(int index, float position) const noexcept;
     int layerCount_ = 0, knobCount_ = 0;
     float gainScale_ = 1.f;
     bool loaded_ = false;
