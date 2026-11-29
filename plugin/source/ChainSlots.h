@@ -197,6 +197,13 @@ inline std::array<float, 2> costShares(int slot, std::string_view name) {
     return {light, light + (slot == ampSlot ? static_cast<float>(fullPowerUs) / static_cast<float>(stage.shareUs) : 0.0f)};
 }
 
+/// Devices whose model is unfinished or unverified; offered only with Experimental devices on, whatever the hardware.
+inline constexpr std::array<std::string_view, 0> experimentalDevices{};
+
+inline bool experimental(std::string_view name) {
+    return std::ranges::find(experimentalDevices, name) != experimentalDevices.end();
+}
+
 inline bool offers(const CircuitSlot& slot, std::string_view name) {
     for (const auto& option : slot.options)
         if (option.name == name && option.worstUs <= slot.shareUs)

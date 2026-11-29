@@ -112,6 +112,8 @@ private:
     VintageKnob mixKnob_ { "MIX", " %" };
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
     juce::TextButton recalibrateBtn_ { "Recalibrate CPU" };
+    juce::ToggleButton experimentalBtn_ { "Experimental devices" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> experimentalAttach_;
 
     ChainView chain_{processor_.getAPVTS()};
     LiveWDFPluginProcessor& circuit() const { return processor_.slot(circuitSlot_); }

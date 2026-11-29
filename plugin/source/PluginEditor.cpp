@@ -352,6 +352,11 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         recalibrateBtn_.setTooltip("Measure again how fast this computer runs circuits; the budgets follow it");
         recalibrateBtn_.onClick = [] { Calibration::start(true); };
         Calibration::start();
+        // Hidden until some device is flagged unfinished.
+        addChildComponent(experimentalBtn_);
+        experimentalBtn_.setVisible(!chain::experimentalDevices.empty());
+        experimentalBtn_.setTooltip("Also offer devices whose model is unfinished or unverified");
+        experimentalAttach_ = std::make_unique<ButtonAttachment>(processor_.getAPVTS(), "experimental_presets", experimentalBtn_);
     }
     slotTrimKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
     mixAttach_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "mix", mixKnob_.slider());
@@ -775,8 +780,13 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
     using Browser = editor::PresetLibraryPanel;
     browser_ = std::make_unique<Browser>(Browser::Mode::Factory);
     if (chain::rig) {
-        browser_->accepts = [&slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
-            return chain::offers(slot, file.getFileNameWithoutExtension().toStdString());
+        browser_->accepts = [this, &slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
+            const auto name = file.getFileNameWithoutExtension().toStdString();
+            return chain::offers(slot, name) && (!chain::experimental(name)
+                || processor_.getAPVTS().getRawParameterValue("experimental_presets")->load() > 0.5f);
+        };
+        browser_->note = [](const juce::File& file) {
+            return chain::experimental(file.getFileNameWithoutExtension().toStdString()) ? juce::String(" (experimental)") : juce::String();
         };
         browser_->blocked = [this, slot = circuitSlot_](const juce::File& file) { return overloadedThread(slot, file.getFileNameWithoutExtension()); };
         browser_->cost = [slot = circuitSlot_](const juce::File& file) {
@@ -1022,6 +1032,7 @@ void LiveWDFPluginEditor::timerCallback() {
         : "LiveWDF sends the circuit's output volts to another LiveWDF. Studio level applies the preset's listening level.");
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
+    recalibrateBtn_.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate CPU");
 
     // The parameter can move from automation or host state restore, not only
     // from the button, so the label follows the parameter rather than the click.
@@ -1183,8 +1194,9 @@ void LiveWDFPluginEditor::resized() {
     inputRoute_.setBounds(chainIn.removeFromTop(28));
     outputRouteLabel_.setBounds(chainOut.removeFromTop(24));
     outputRoute_.setBounds(chainOut.removeFromTop(28));
+    experimentalBtn_.setBounds(chainOut.removeFromTop(26));
     recalibrateBtn_.setBounds(chainIn.removeFromTop(26).withWidth(130).translated(0, 4));
-    for (auto* end : std::initializer_list<juce::Component*>{&inputRouteLabel_, &inputRoute_, &outputRouteLabel_, &outputRoute_, &recalibrateBtn_})
+    for (auto* end : std::initializer_list<juce::Component*>{&inputRouteLabel_, &inputRoute_, &outputRouteLabel_, &outputRoute_, &recalibrateBtn_, &experimentalBtn_})
         end->toFront(false);
     layoutSourceSelectors(bounds.removeFromTop(sourceRowsHeight).reduced(12, 0));
 

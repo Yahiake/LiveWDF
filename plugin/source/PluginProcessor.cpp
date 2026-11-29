@@ -186,6 +186,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     addOutputControl("reverb_predelay", "Reverb Pre-delay", 0.0f, OutputEffects::maxPreDelayMs, 1.0f, 0.0f, "ms");
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"circuit_bypass", 1}, "Circuit Bypass", false));
     if (chain::rig)
+        params.push_back(std::make_unique<juce::AudioParameterBool>(
+            juce::ParameterID{"experimental_presets", 4}, "Experimental devices", false,
+            juce::AudioParameterBoolAttributes().withAutomatable(false)));
+    if (chain::rig)
         params.push_back(std::make_unique<juce::AudioParameterFloat>(
             juce::ParameterID{"amp_input_trim", 4}, "Amp Input Trim",
             juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 0.0f,

@@ -121,6 +121,8 @@ public:
     std::function<Load(const juce::File*)> chainLoad;
     /// Why a file cannot be picked now; empty when it can. A blocked row is greyed and says why on hover.
     std::function<juce::String(const juce::File&)> blocked;
+    /// Words after a file's name, such as "(experimental)".
+    std::function<juce::String(const juce::File&)> note;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
