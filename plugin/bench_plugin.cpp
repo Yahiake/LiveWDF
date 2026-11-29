@@ -6,6 +6,7 @@
 // WDF engine -- so a plugin CPU regression can be separated from engine cost.
 
 #include "source/PluginProcessor.h"
+#include "source/Calibration.h"
 
 #include "format/AcSource.h"
 #include "format/Document.h"
@@ -2989,6 +2990,13 @@ static bool checkSingleLegPot() {
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI init;
 
+    if (argc == 2 && std::string(argv[1]) == "--calibrate") {
+        livewdf::Calibration::start(true);
+        while (livewdf::Calibration::running())
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::printf("speed factor %.3f, threads %d\n", livewdf::Calibration::factor(), livewdf::Calibration::threads());
+        return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "--check-output-effect-controls")
         return checkOutputEffectControls() ? 0 : 1;
     if (argc == 2 && std::string(argv[1]) == "--check-output-effects-state")

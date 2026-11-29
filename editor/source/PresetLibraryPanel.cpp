@@ -787,7 +787,7 @@ void PresetLibraryPanel::paintListBoxItem(int row, juce::Graphics& g, int width,
                       140.0f, juce::GlyphArrangement::getStringWidth(Fonts::mono(10.0f),
                                                                      detail) +
                                   8.0f));
-        g.drawText(entry.label + (note ? note(entry.file) : juce::String()), area.withTrimmedLeft(left).withTrimmedRight(detailW + 8),
+        g.drawText(entry.label, area.withTrimmedLeft(left).withTrimmedRight(detailW + 8),
                    juce::Justification::centredLeft, true);
 
         if (detail.isNotEmpty()) {
@@ -834,8 +834,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     auto bar = card.removeFromBottom(16.0f);
     g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary());
     g.setFont(Fonts::mono(10.5f));
-    g.drawFittedText(entry.label + (note ? note(entry.file) : juce::String()), card.removeFromBottom(28.0f).toNearestInt(),
-                     juce::Justification::centred, 2, 0.9f);
+    g.drawFittedText(entry.label, card.removeFromBottom(28.0f).toNearestInt(), juce::Justification::centred, 2, 0.9f);
     paintIcon(g, entry, card);
 
     if (!cost)

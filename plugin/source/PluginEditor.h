@@ -111,7 +111,7 @@ private:
     juce::ToggleButton previewPadBtn_{"Pad hack"};
     VintageKnob mixKnob_ { "MIX", " %" };
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
-    juce::ToggleButton experimentalBtn_ { "Experimental presets" };
+    juce::TextButton recalibrateBtn_ { "Recalibrate CPU" };
 
     ChainView chain_{processor_.getAPVTS()};
     LiveWDFPluginProcessor& circuit() const { return processor_.slot(circuitSlot_); }
@@ -157,7 +157,6 @@ private:
     std::unique_ptr<ButtonAttachment> previewPadAttach_;
     std::unique_ptr<ComboBoxAttachment> powerAmpAttach_;
     std::unique_ptr<SliderAttachment> mixAttach_, slotTrimAttach_;
-    std::unique_ptr<ButtonAttachment> experimentalAttach_;
     std::unique_ptr<ComboBoxAttachment> oversamplingAttach_;
     std::unique_ptr<ButtonAttachment> reportLatencyAttach_;
     std::unique_ptr<ButtonAttachment> oversampleExportAttach_;
@@ -184,7 +183,9 @@ private:
     void updateSwitchButton(int index, juce::TextButton& button);
     void openCircuitFileChooser();
     void showFactoryBrowser();
-    juce::String overloadedThread(int slot, const juce::File& file) const;
+    struct Thread { juce::String title; double us = 0; bool candidate = false; };
+    std::vector<Thread> chainThreads(int slot, const juce::String* name) const;
+    juce::String overloadedThread(int slot, const juce::String& name) const;
     void layoutSourceSelectors(juce::Rectangle<int> bounds);
     void refreshOutputSelectors();
     bool outputEnabled(bool reverb) const;

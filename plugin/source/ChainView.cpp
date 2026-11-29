@@ -74,6 +74,21 @@ void ChainView::setOrder(const chain::Order& order) {
     repaint();
 }
 
+void ChainView::setFull(const std::array<juce::String, slotCount>& reasons) {
+    if (reasons != full_) {
+        full_ = reasons;
+        repaint();
+    }
+}
+
+juce::String ChainView::getTooltip() {
+    const auto mouse = getMouseXYRelative().toFloat();
+    for (int at = 0; at < slotCount; ++at)
+        if (blockBounds(at, order_).contains(mouse))
+            return full_[static_cast<size_t>(order_[static_cast<size_t>(at)])];
+    return {};
+}
+
 void ChainView::setLoads(const std::array<Load, slotCount>& loads) {
     for (size_t i = 0; i < loads.size(); ++i) {
         // The peak holds and falls back slowly, so a single late block stays readable.
@@ -273,7 +288,7 @@ void ChainView::paint(juce::Graphics& g) {
         if (empty) {
             g.setColour(muted);
             g.drawRoundedRectangle(art, 6.0f, 1.5f);
-            g.setColour(gold);
+            g.setColour(full_[index].isEmpty() ? gold : muted.withAlpha(0.5f));
             g.setFont(editor::Fonts::bold(24.0f));
             g.drawText("+", art, juce::Justification::centred);
         } else {
@@ -353,7 +368,7 @@ void ChainView::mouseUp(const juce::MouseEvent& event) {
             continue;
         if (bypassBounds(block).contains(event.position) && !(slot < cab && models_[static_cast<size_t>(slot)].isEmpty()))
             toggleBypass(slot);
-        else if (onSelect)
+        else if (onSelect && full_[static_cast<size_t>(slot)].isEmpty())
             onSelect(slot);
         return;
     }

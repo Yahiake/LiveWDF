@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "Calibration.h"
 #include "FactorySchematics.h"
 #include "Fonts.h"
 #include "format/PortImpedance.h"
@@ -316,9 +317,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
     addAndMakeVisible(oscilloscope_);
 
-    inputRoute_.addItemList({"Track", "Previous LiveWDF"}, 1);
-    outputRoute_.addItemList({"Next LiveWDF", "Track (level matched)"}, 1);
-    inputRoute_.setTooltip("Track uses the preset's input voltage scale. Previous LiveWDF receives the preceding circuit's output voltage.");
+    inputRoute_.addItemList({"Studio level", "LiveWDF"}, 1);
+    outputRoute_.addItemList({"LiveWDF", "Studio level"}, 1);
+    inputRoute_.setTooltip("Studio level takes a track at the circuit's own input calibration. LiveWDF takes another LiveWDF's output volts.");
     addAndMakeVisible(inputRouteLabel_);
     addAndMakeVisible(inputRoute_);
     addChildComponent(previewPadBtn_);
@@ -347,9 +348,10 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     addAndMakeVisible(mixKnob_);
     if (chain::rig) {
         addAndMakeVisible(slotTrimKnob_);
-        addAndMakeVisible(experimentalBtn_);
-        experimentalBtn_.setTooltip("Also offer circuits that can overrun a block with their knobs up");
-        experimentalAttach_ = std::make_unique<ButtonAttachment>(processor_.getAPVTS(), "experimental_presets", experimentalBtn_);
+        addAndMakeVisible(recalibrateBtn_);
+        recalibrateBtn_.setTooltip("Measure again how fast this computer runs circuits; the budgets follow it");
+        recalibrateBtn_.onClick = [] { Calibration::start(true); };
+        Calibration::start();
     }
     slotTrimKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
     mixAttach_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "mix", mixKnob_.slider());
@@ -689,6 +691,13 @@ void LiveWDFPluginEditor::refreshChain() {
             loads[static_cast<size_t>(slot)] = {load.level, load.peak, load.budget};
         }
     chain_.setLoads(loads);
+    // An empty slot is full when even its lightest circuit would overload a thread.
+    std::array<juce::String, ChainView::slotCount> full{};
+    for (int slot = 0; slot < ChainView::cab; ++slot)
+        if (const auto& options = chain::circuitSlots[static_cast<size_t>(slot)].options;
+            !processor_.slot(slot).hasCircuit() && !options.empty())
+            full[static_cast<size_t>(slot)] = overloadedThread(slot, juce::String(std::string(options.front().name)));
+    chain_.setFull(full);
     chain_.setOrder(processor_.chainOrder());
     chain_.refresh();
 }
@@ -713,32 +722,48 @@ void LiveWDFPluginEditor::selectSlot(int slot) {
 
 // The pipeline's grouping with this file in its slot: cheap neighbours share a thread, and a thread over a block is
 // full. Names the first circuit on the thread it would overload, or nothing when it fits.
-juce::String LiveWDFPluginEditor::overloadedThread(int slot, const juce::File& file) const {
-    constexpr int stageUs = 300;
-    const double blockUs = processor_.blockMicros();
-    juce::String title;
-    double cost = 0.0, sum = 0.0;
-    bool touched = false;
+// The pipeline's threads in the chain's order, with circuit `name` in `slot` when given: cheap neighbours share a thread,
+// and every cost is the table's worst case scaled to this computer.
+std::vector<LiveWDFPluginEditor::Thread> LiveWDFPluginEditor::chainThreads(int slot, const juce::String* name) const {
+    constexpr double stageUs = 300.0;
+    const bool full = processor_.getAPVTS().getRawParameterValue("power_amp_profile")->load() < 0.5f;
+    std::vector<Thread> threads;
+    double cost = 0.0;
     for (const int unit : processor_.chainOrder()) {
         if (unit >= static_cast<int>(chain::circuitSlots.size()))
             continue;
-        const bool candidate = unit == slot;
-        if (!candidate && !processor_.slot(unit).hasCircuit())
+        const bool candidate = name != nullptr && unit == slot;
+        if (!candidate && (unit == slot || !processor_.slot(unit).hasCircuit()))
             continue;
-        const double us = candidate ? chain::worstUs(slot, file.getFileNameWithoutExtension().toStdString())
-                                    : processor_.slot(unit).costUs();
-        if (title.isEmpty() || cost >= stageUs) {
-            if (touched && sum > blockUs)
-                break;
-            title = chain::circuitSlots[static_cast<size_t>(unit)].title;
-            cost = sum = 0.0;
-            touched = false;
+        const double us = Calibration::factor()
+            * ((candidate ? chain::worstUs(slot, name->toStdString()) : processor_.slot(unit).costUs())
+               + (unit == chain::ampSlot && full ? chain::fullPowerUs : 0));
+        if (threads.empty() || cost >= stageUs) {
+            threads.push_back({});
+            cost = 0.0;
         }
+        auto& thread = threads.back();
+        thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(unit)].title;
+        thread.us += us;
+        thread.candidate |= candidate;
         cost += us;
-        sum += us;
-        touched |= candidate;
     }
-    return touched && sum > blockUs ? "Would overload the " + title + " thread" : juce::String();
+    return threads;
+}
+
+// Why circuit `name` cannot go in `slot` on this computer and this chain, or nothing when it can.
+juce::String LiveWDFPluginEditor::overloadedThread(int slot, const juce::String& name) const {
+    const double blockUs = processor_.blockMicros();
+    const bool full = slot == chain::ampSlot && processor_.getAPVTS().getRawParameterValue("power_amp_profile")->load() < 0.5f;
+    const double lightUs = full ? Calibration::factor() * chain::fullPowerUs : 0.0;
+    const juce::String light = lightUs > 0.0 ? "; fits with Power amp Light" : "";
+    const double alone = Calibration::factor() * chain::worstUs(slot, name.toStdString()) + lightUs;
+    if (alone > blockUs)
+        return "Too heavy for this computer" + (alone - lightUs <= blockUs ? light : juce::String());
+    for (const auto& thread : chainThreads(slot, &name))
+        if (thread.candidate && thread.us > blockUs)
+            return "Would overload the " + thread.title + " thread" + (thread.us - lightUs <= blockUs ? light : juce::String());
+    return {};
 }
 
 void LiveWDFPluginEditor::showFactoryBrowser() {
@@ -750,30 +775,21 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
     using Browser = editor::PresetLibraryPanel;
     browser_ = std::make_unique<Browser>(Browser::Mode::Factory);
     if (chain::rig) {
-        browser_->accepts = [this, &slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
-            const auto name = file.getFileNameWithoutExtension().toStdString();
-            return chain::offers(slot, name) && (!chain::experimental(name)
-                || processor_.getAPVTS().getRawParameterValue("experimental_presets")->load() > 0.5f);
+        browser_->accepts = [&slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
+            return chain::offers(slot, file.getFileNameWithoutExtension().toStdString());
         };
-        browser_->note = [](const juce::File& file) {
-            return chain::experimental(file.getFileNameWithoutExtension().toStdString()) ? juce::String(" (experimental)") : juce::String();
-        };
-        browser_->blocked = [this, slot = circuitSlot_](const juce::File& file) { return overloadedThread(slot, file); };
+        browser_->blocked = [this, slot = circuitSlot_](const juce::File& file) { return overloadedThread(slot, file.getFileNameWithoutExtension()); };
         browser_->cost = [slot = circuitSlot_](const juce::File& file) {
-            return chain::costShares(slot, file.getFileNameWithoutExtension().toStdString());
+            auto shares = chain::costShares(slot, file.getFileNameWithoutExtension().toStdString());
+            for (auto& share : shares)
+                share *= static_cast<float>(Calibration::factor());
+            return shares;
         };
         browser_->chainLoad = [this, slot = circuitSlot_](const juce::File* chosen) {
             editor::PresetLibraryPanel::Load load;
-            for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i) {
-                const bool added = chosen != nullptr && i == slot;
-                float share = 0.0f;
-                if (added || processor_.slot(i).hasCircuit()) {
-                    const auto name = (added ? *chosen : processor_.slot(i).getCurrentCircuitFile()).getFileNameWithoutExtension();
-                    const bool full = i == chain::ampSlot && *processor_.getAPVTS().getRawParameterValue("power_amp_profile") < 0.5f;
-                    share = chain::costShares(i, name.toStdString())[full];
-                }
-                load.emplace_back(chain::circuitSlots[static_cast<size_t>(i)].title, share);
-            }
+            const auto name = chosen != nullptr ? chosen->getFileNameWithoutExtension() : juce::String();
+            for (const auto& thread : chainThreads(slot, chosen != nullptr ? &name : nullptr))
+                load.emplace_back(thread.title, static_cast<float>(thread.us / processor_.blockMicros()));
             return load;
         };
     }
@@ -1002,8 +1018,8 @@ void LiveWDFPluginEditor::timerCallback() {
     outputRoute_.setSelectedItemIndex(speakerLevel || processor_.getAPVTS().getParameter("match_output")->getValue() > 0.5f,
                                       juce::dontSendNotification);
     outputRoute_.setTooltip(speakerLevel
-        ? "The power amp drives a speaker, so the output is always level matched. Choose Preamp to send to the next LiveWDF."
-        : "Next LiveWDF sends the circuit's output voltage. Track applies the preset's fixed listening gain.");
+        ? "The amp ends at speaker level, so the output is always at studio level."
+        : "LiveWDF sends the circuit's output volts to another LiveWDF. Studio level applies the preset's listening level.");
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
 
@@ -1167,8 +1183,8 @@ void LiveWDFPluginEditor::resized() {
     inputRoute_.setBounds(chainIn.removeFromTop(28));
     outputRouteLabel_.setBounds(chainOut.removeFromTop(24));
     outputRoute_.setBounds(chainOut.removeFromTop(28));
-    experimentalBtn_.setBounds(chainOut.removeFromTop(26));
-    for (auto* end : std::initializer_list<juce::Component*>{&inputRouteLabel_, &inputRoute_, &outputRouteLabel_, &outputRoute_, &experimentalBtn_})
+    recalibrateBtn_.setBounds(chainIn.removeFromTop(26).withWidth(130).translated(0, 4));
+    for (auto* end : std::initializer_list<juce::Component*>{&inputRouteLabel_, &inputRoute_, &outputRouteLabel_, &outputRoute_, &recalibrateBtn_})
         end->toFront(false);
     layoutSourceSelectors(bounds.removeFromTop(sourceRowsHeight).reduced(12, 0));
 

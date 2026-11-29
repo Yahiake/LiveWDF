@@ -197,14 +197,6 @@ inline std::array<float, 2> costShares(int slot, std::string_view name) {
     return {light, light + (slot == ampSlot ? static_cast<float>(fullPowerUs) / static_cast<float>(stage.shareUs) : 0.0f)};
 }
 
-/// Circuits that overrun a whole 128-sample block on their own stage when maxed; offered only when asked for.
-inline bool experimental(std::string_view name) {
-    for (const auto* heavy : {"Boss BD-2 Blues Driver", "Shin-ei Univox Uni-Vibe 915", "UREI-1176LN-Rev-D", "ZVEX Fuzz Factory"})
-        if (name == heavy)
-            return true;
-    return false;
-}
-
 inline bool offers(const CircuitSlot& slot, std::string_view name) {
     for (const auto& option : slot.options)
         if (option.name == name && option.worstUs <= slot.shareUs)

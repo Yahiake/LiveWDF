@@ -13,7 +13,7 @@ namespace livewdf {
 /// The rig as one signal path from IN to OUT in the player's order, under a strip of the chain-level controls.
 /// Blocks are dragged into place (a long press first on touch). The amp and its cab are one unit; a block dropped on
 /// it lands in the amp's effects loop, drawn between the two. Narrow widths wrap the path onto two rows.
-class ChainView final : public juce::Component {
+class ChainView final : public juce::Component, public juce::TooltipClient {
 public:
     enum Slot { compressor, overdrive, distortion, gate, amp, modulation, eq, cab, echo, reverb, slotCount };
     using Models = std::array<juce::String, slotCount>; // empty: nothing in a circuit slot
@@ -25,6 +25,9 @@ public:
     /// A circuit's live share of a block, its peak and its budget, drawn along the bottom of its block.
     struct Load { float level = 0, peak = 0, budget = 0; };
     void setLoads(const std::array<Load, slotCount>& loads);
+    /// Why an empty slot cannot take anything now; its "+" greys out and says so.
+    void setFull(const std::array<juce::String, slotCount>& reasons);
+    juce::String getTooltip() override;
     void setOrder(const chain::Order& order);
     std::function<void(const chain::Order&)> onOrder;
     /// Follow the bypass parameters, which hosts and the detail view also move.
@@ -57,6 +60,7 @@ private:
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4> knobAttachments_;
     Models models_;
     std::array<Load, slotCount> loads_{};
+    std::array<juce::String, slotCount> full_{};
     int selected_ = -1;
     chain::Order order_ = chain::defaultOrder, shown_ = chain::defaultOrder; // shown_: order_ with the drag dropped
     int pressed_ = -1, dragged_ = -1;
