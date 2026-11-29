@@ -45,11 +45,11 @@
 
     <section id="install" class="doc-section">
       <h2>Install and first sound</h2>
-      <p>Download a nightly build from the prereleases on <a href="https://github.com/Yahiake/LiveWDF/releases">GitHub Releases</a>. There are builds for Windows, macOS and Linux, each with the VST3 plugin, the standalone player and the schematic editor. Every nightly also has an Android APK, <code>LiveWDF-&lt;version&gt;-android-debug.apk</code>.</p>
+      <p>Download a nightly build from the prereleases on <a href="https://github.com/Yahiake/LiveWDF/releases">GitHub Releases</a>. There are builds for Windows, macOS and Linux, each with the VST3 plugin, the standalone player and the schematic editor. Every nightly also has an Android APK, <code>LiveWDF-&lt;version&gt;-android.apk</code>.</p>
       <p>Put the plugin on a guitar track in your DAW, or open the standalone player. Then pick a circuit, as below.</p>
       <p>Leave <strong>Input from</strong> on <strong>Track</strong> and <strong>Output to</strong> on <strong>Track (level matched)</strong>. Those are the defaults, and they make the circuit see a guitar-level signal and come back at a sensible level.</p>
       <p>Set the solve mode to <strong>Preview</strong> to play. The scope shows what goes in and what comes out.</p>
-      <p>On Android the standalone player is the preset player. It ships the factory circuits and imports <code>.livewdf</code> files through the file picker. The nightly APK is signed with a debug key, so Android will not install it over an app you built and signed yourself. Uninstall that one first.</p>
+      <p>On Android the standalone player is the preset player. It ships the factory circuits and imports <code>.livewdf</code> files through the file picker. The nightly APK is release-signed and updates in place from one nightly to the next. If you installed a locally built APK or an older debug-signed nightly, uninstall it first.</p>
     </section>
 
     <section id="circuit" class="doc-section">

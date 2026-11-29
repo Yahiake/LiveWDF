@@ -6,6 +6,12 @@ def juceModules = '../../modules/JUCE/modules'
 def livewdfVersion = providers.gradleProperty('livewdfVersion').getOrElse('0.1.3')
 def usbDriverDir = providers.gradleProperty('livewdfUsbDriverDir').orNull
 def usbDriverEnabled = providers.gradleProperty('livewdfDirectUsb').getOrElse('true').toBoolean()
+def signingValue = { name -> providers.gradleProperty(name).orElse(providers.environmentVariable(name)).orNull }
+def keystorePath = signingValue('ANDROID_KEYSTORE_PATH')
+def keystorePassword = signingValue('ANDROID_KEYSTORE_PASSWORD')
+def signingKeyAlias = signingValue('ANDROID_KEY_ALIAS')
+def signingKeyPassword = signingValue('ANDROID_KEY_PASSWORD')
+def releaseSigning = keystorePath && keystorePassword && signingKeyAlias && signingKeyPassword
 def legalAssets = layout.buildDirectory.dir('generated/livewdfAssets')
 def copyLegalAssets = tasks.register('copyLiveWdfLegalAssets', Copy) {
     from rootProject.file('../LICENSE'), rootProject.file('../THIRD-PARTY-NOTICES.md')
@@ -40,10 +46,24 @@ android {
         }
     }
 
+    signingConfigs {
+        release {
+            if (releaseSigning) {
+                storeFile file(keystorePath)
+                storePassword keystorePassword
+                keyAlias signingKeyAlias
+                keyPassword signingKeyPassword
+            }
+        }
+    }
+
     // A playable test APK with release DSP optimization and the local debug key.
     buildTypes {
         debug {
             externalNativeBuild.cmake.arguments '-DCMAKE_BUILD_TYPE=Release'
+        }
+        release {
+            if (releaseSigning) signingConfig signingConfigs.release
         }
     }
 
