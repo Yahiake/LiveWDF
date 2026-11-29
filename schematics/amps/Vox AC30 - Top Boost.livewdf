@@ -253,6 +253,7 @@
     {
       "id": "Volume",
       "properties": {
+        "label": "Brilliant Volume",
         "taper": "Log"
       },
       "type": "pot",
@@ -1162,7 +1163,7 @@
   },
   "layout": {
     "pots": [
-      "Volume",
+      "Brilliant Volume",
       "Treble",
       "Bass",
       "Cut"

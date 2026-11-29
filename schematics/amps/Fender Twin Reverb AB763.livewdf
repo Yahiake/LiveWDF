@@ -565,36 +565,6 @@
       }
     },
     {
-      "id": "INTENSITY",
-      "properties": {
-        "label": "Intensity",
-        "taper": "RevLog"
-      },
-      "type": "pot",
-      "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 162,
-        "y": 58
-      }
-    },
-    {
-      "id": "GND intensity",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 162,
-        "y": 64
-      }
-    },
-    {
       "id": "RL",
       "properties": {
         "label": "Preamp bypass load",
@@ -603,7 +573,7 @@
       },
       "type": "res",
       "values": {
-        "preampFullScaleVolts": 20.762523,
+        "preampFullScaleVolts": 21.406485,
         "value": 470000.0
       },
       "visual": {
@@ -618,8 +588,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 124.22298,
-        "powerAmpFullScaleVolts": 100.23592,
+        "fullScaleVolts": 128.14455,
+        "powerAmpFullScaleVolts": 103.59558,
         "powerAmpPreviewTrim": 1.007586,
         "previewTrim": 0.99140944
       },
@@ -1379,7 +1349,7 @@
       }
     }
   ],
-  "description": "Black-panel Twin Reverb Normal high input with the 120 pF Bright switch engaged and its three-band tone stack. The AB763 12AT7 phase inverter drives four fixed-bias 6L6GCs into the 4 Ω speaker output with global feedback.",
+  "description": "Black-panel Twin Reverb Normal high input with the 120 pF Bright switch engaged and its three-band tone stack. The AB763 12AT7 phase inverter drives four fixed-bias 6L6GCs into the 4 Ω speaker output with global feedback. The Vibrato channel, reverb and tremolo oscillator are not modelled.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1396,46 +1366,6 @@
   "name": "Fender Twin Reverb AB763",
   "version": 3,
   "wires": [
-    {
-      "points": [
-        {
-          "x": 106,
-          "y": 24
-        },
-        {
-          "x": 103,
-          "y": 24
-        },
-        {
-          "x": 103,
-          "y": 62
-        },
-        {
-          "x": 160,
-          "y": 62
-        },
-        {
-          "x": 160,
-          "y": 56
-        },
-        {
-          "x": 162,
-          "y": 56
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 162,
-          "y": 60
-        },
-        {
-          "x": 162,
-          "y": 62
-        }
-      ]
-    },
     {
       "points": [
         {
