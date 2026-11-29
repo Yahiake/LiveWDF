@@ -164,6 +164,12 @@ int main(int argc, char** argv) try {
     wdf::LiveWDFDocument document;
     std::string error;
     if (!document.loadFromFile(configuration["circuit"].asString(), error)) throw std::runtime_error(error);
+    if (!document.channels.empty()) {
+        wdf::LiveWDFDocument selected;
+        if (!document.makeChannelDocument(configuration["channel"].asInt(), selected, error))
+            throw std::runtime_error(error);
+        document = std::move(selected);
+    }
     setDocumentControls(document, configuration["switches"], true);
     const auto defaults = document;
     setDocumentControls(document, configuration["positions"], false);

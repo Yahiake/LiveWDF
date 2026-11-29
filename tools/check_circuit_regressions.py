@@ -101,7 +101,13 @@ def cases(root, suite):
     documents = factory_documents(root)
     if suite == 'smoke':
         for name, path in documents.items():
-            yield {'name': name, 'circuit': path, 'samples': 2048, 'positions': {}, 'moves': []}
+            channels = json.loads(path.read_text()).get('channels', [])
+            if channels:
+                for channel, entry in enumerate(channels):
+                    yield {'name': f'{name} / {entry["name"]}', 'circuit': path, 'channel': channel,
+                           'samples': 2048, 'positions': {}, 'moves': []}
+            else:
+                yield {'name': name, 'circuit': path, 'samples': 2048, 'positions': {}, 'moves': []}
         return
     for title, control, behavior, *switch in CONTROL_CASES:
         path = documents.get(title)
@@ -355,6 +361,11 @@ def main():
         definitions = []
     if args.record and not args.filter:
         reference['cases'] = {}
+    elif args.record and args.filter:
+        selected = {case['name'] + '/' + mode for case in definitions
+                    if args.filter in case['name'] for mode in MODES}
+        reference['cases'] = {name: saved for name, saved in reference['cases'].items()
+                              if args.filter not in name or name in selected}
     if args.record:
         reference['version'] = 2
         reference['provenance'] = recording_provenance(args.root.resolve(), args.renderer, args.reference_revision)
