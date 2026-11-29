@@ -16,6 +16,72 @@ env:
   MACOSX_DEPLOYMENT_TARGET: "10.15"
 
 jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android toolchain and host dependencies
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.31.6" "ndk;28.2.13676358" platform-tools
+          sudo apt-get update
+          sudo apt-get install -y $LINUX_DEPS
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Version
+        env:
+          INPUT: ${{ inputs.version }}
+        run: |
+          version=${INPUT:-$(sed -n 's/^set(LIVEWDF_VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)}
+          IFS=. read -r major minor patch <<< "$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$((10#$major * 1000000 + 10#$minor * 1000 + 10#$patch))" >> "$GITHUB_ENV"
+
+      - name: Build Android APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        working-directory: android
+        run: |
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]; then
+            keystore=$(mktemp)
+            trap 'rm -f "$keystore"' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+            ANDROID_KEYSTORE_PATH="$keystore" bash ./gradlew :app:assembleRelease -PlivewdfVersion="$VERSION" -PlivewdfVersionCode="$VERSION_CODE"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | sed -n '/certificate SHA-256 digest:/p'
+            echo "APK=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
+            echo "APK_NAME=LiveWDF-$VERSION-android.apk" >> "$GITHUB_ENV"
+          else
+            bash ./gradlew :app:assembleDebug -PlivewdfVersion="$VERSION" -PlivewdfVersionCode="$VERSION_CODE"
+            echo "APK=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+            echo "APK_NAME=LiveWDF-$VERSION-android-debug.apk" >> "$GITHUB_ENV"
+          fi
+
+      - name: Package
+        run: cp "$APK" "$APK_NAME"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: LiveWDF-*-android*.apk
+          if-no-files-found: error
+          retention-days: 7
+
   build:
     name: ${{ matrix.os }}-${{ matrix.arch }}
     strategy:
@@ -90,6 +156,14 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel 4 --target LiveWDF_Plugin_VST3 LiveWDF_Plugin_Standalone LiveWDF_Editor
 
+      - name: Sign macOS VST3
+        if: runner.os == 'macOS'
+        run: |
+          vst3=build/plugin/LiveWDF_Plugin_artefacts/Release/VST3/LiveWDF.vst3
+          codesign --force --deep --sign - "$vst3"
+          codesign -dv --verbose=2 "$vst3"
+          codesign --verify --deep --strict --verbose=2 "$vst3"
+
       - name: Run the unit tests on an emulated Pi Zero
         if: matrix.arch == 'armv6'
         run: |
@@ -108,11 +182,22 @@ jobs:
           cp -R build/editor/LiveWDF_Editor_artefacts/Release "$name/Editor"
           cp LICENSE THIRD-PARTY-NOTICES.md "$name"
           if [ "${{ runner.os }}" = Linux ]; then cp packaging/linux/install.sh "$name"; fi
+          if [ "${{ runner.os }}" = macOS ]; then cp packaging/macos/INSTALL.txt "$name"; fi
           # VST3 hosts look for the folder named after uname -m, which is armv6l or armv7l on a 32-bit Pi.
           if [ "${{ matrix.arch }}" = armv6 ]; then
             cp -R "$name/VST3/LiveWDF.vst3/Contents/armv6l-linux" "$name/VST3/LiveWDF.vst3/Contents/armv7l-linux"
           fi
           cmake -E tar cf "$name.zip" --format=zip "$name"
+
+      - name: Verify packaged macOS VST3
+        if: runner.os == 'macOS'
+        run: |
+          mkdir shipped
+          unzip -q "$NAME.zip" -d shipped
+          vst3="$PWD/shipped/$NAME/VST3/LiveWDF.vst3"
+          codesign -dv --verbose=2 "$vst3"
+          codesign --verify --deep --strict --verbose=2 "$vst3"
+          python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1])' "$vst3/Contents/MacOS/LiveWDF"
 
       - name: Windows installer
         if: runner.os == 'Windows'
