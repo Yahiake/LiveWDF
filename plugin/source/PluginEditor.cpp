@@ -69,8 +69,9 @@ bool loadImpulseFromUrl(LiveWDFPluginProcessor& processor, bool reverb, const ju
 class LiveWDFPluginEditor::OutputEffectsPanel final : public juce::Component {
 public:
     OutputEffectsPanel(juce::AudioProcessorValueTreeState& parameters, juce::Component& cabinet, juce::Component& reverb)
-        : selectors_{&cabinet, &reverb} {
+        : chorusAttachment_(parameters, "chorus", chorus_), selectors_{&cabinet, &reverb} {
         setOpaque(true);
+        addChildComponent(chorus_);
         addChildComponent(cabinet);
         addChildComponent(reverb);
         constexpr struct {
@@ -81,6 +82,8 @@ public:
             {"echo_delay", "Echo delay", " ms"},
             {"echo_feedback", "Echo feedback", " %"},
             {"echo_mix", "Echo level", " %"},
+            {"chorus_rate", "Chorus rate", " Hz"},
+            {"chorus_depth", "Chorus depth", " %"},
             {"reverb_size", "Reverb size", " %"},
             {"reverb_predelay", "Reverb pre-delay", " ms"},
             {"reverb_mix", "Reverb level", " %"},
@@ -103,8 +106,9 @@ public:
         slot_ = slot;
         selectors_[0]->setVisible(slot == ChainView::cab);
         selectors_[1]->setVisible(slot == ChainView::reverb);
+        chorus_.setVisible(slot == ChainView::echo);
         for (size_t i = 0; i < rows_.size(); ++i) {
-            const bool visible = slot == (i < 3 ? ChainView::echo : ChainView::reverb);
+            const bool visible = slot == (i < 5 ? ChainView::echo : ChainView::reverb);
             rows_[i].label.setVisible(visible);
             rows_[i].slider.setVisible(visible);
         }
@@ -126,9 +130,12 @@ public:
         for (auto* selector : selectors_)
             if (selector->isVisible())
                 selector->setBounds(bounds.removeFromTop(32).reduced(0, 2));
-        for (auto& row : rows_) {
+        for (size_t i = 0; i < rows_.size(); ++i) {
+            auto& row = rows_[i];
             if (!row.slider.isVisible())
                 continue;
+            if (i == 3)
+                chorus_.setBounds(bounds.removeFromTop(36).withTrimmedLeft(124));
             auto area = bounds.removeFromTop(36);
             row.label.setBounds(area.removeFromLeft(124));
             row.slider.setBounds(area);
@@ -141,7 +148,9 @@ private:
         juce::Slider slider;
         std::unique_ptr<SliderAttachment> attachment;
     };
-    std::array<Row, 6> rows_;
+    std::array<Row, 8> rows_;
+    juce::ToggleButton chorus_{"Chorus"};
+    ButtonAttachment chorusAttachment_;
     std::array<juce::Component*, 2> selectors_;
     int slot_ = ChainView::cab;
     juce::Rectangle<int> content() const { return getLocalBounds().reduced(16).withWidth(juce::jmin(560, getWidth() - 32)); }

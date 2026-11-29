@@ -206,6 +206,9 @@ private:
     const std::atomic<float>* echoFeedback_ = apvts_.getRawParameterValue("echo_feedback");
     const std::atomic<float>* reverbSize_ = apvts_.getRawParameterValue("reverb_size");
     const std::atomic<float>* reverbPreDelay_ = apvts_.getRawParameterValue("reverb_predelay");
+    const std::atomic<float>* chorus_ = apvts_.getRawParameterValue("chorus");
+    const std::atomic<float>* chorusRate_ = apvts_.getRawParameterValue("chorus_rate");
+    const std::atomic<float>* chorusDepth_ = apvts_.getRawParameterValue("chorus_depth");
     OutputEffects::Settings outputEffectSettings() const noexcept;
     void processOutputEffects(juce::AudioBuffer<float>&, float postGain) noexcept;
 
