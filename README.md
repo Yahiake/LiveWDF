@@ -140,6 +140,7 @@ Whether you're interested in the WDF engine, circuit models, numerical methods, 
 Found a bug? Have an idea? Want to work on something? Open an issue or join the discussion.
 
 - **Website:** [yahiake.github.io/LiveWDF](https://yahiake.github.io/LiveWDF/)
+- **Legal:** [privacy policy](https://yahiake.github.io/LiveWDF/privacy.html), [terms of use](https://yahiake.github.io/LiveWDF/terms.html), [disclaimer](https://yahiake.github.io/LiveWDF/disclaimer.html)
 - **GitHub:** [Yahiake/LiveWDF](https://github.com/Yahiake/LiveWDF)
 - **Discord:** [Join the LiveWDF community](https://discord.gg/ZJtGJQaPWh)
 
