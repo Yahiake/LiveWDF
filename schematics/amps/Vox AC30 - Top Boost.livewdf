@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
+  "powerAmpProfile": "vox-ac30-top-boost.json",
   "components": [
     {
       "id": "IN1",

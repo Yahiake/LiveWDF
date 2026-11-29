@@ -27,6 +27,8 @@ std::string LiveWDFDocument::toJson() const {
         root["category"] = category;
         root["author"] = author;
         root["description"] = description;
+        if (!powerAmpProfile.empty())
+            root["powerAmpProfile"] = powerAmpProfile;
         if (allowPreviewInputPad)
             root["allowPreviewInputPad"] = true;
         if (previewPadDb > 0. && validPreviewPadDb(previewPadDb))
@@ -141,6 +143,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         doc.category = root["category"].asString("Custom");
         doc.author = root["author"].asString("");
         doc.description = root["description"].asString("");
+        doc.powerAmpProfile = root["powerAmpProfile"].asString("");
         doc.allowPreviewInputPad = root["allowPreviewInputPad"].asBool(false);
         const double padDb = root["previewPadDb"].asDouble();
         doc.previewPadDb = validPreviewPadDb(padDb) ? padDb : 0.;

@@ -1,0 +1,61 @@
+#pragma once
+
+#include <array>
+#include <string>
+
+namespace livewdf {
+
+class SuperSimplePowerAmp {
+public:
+    bool load(const std::string& json);
+    void reset() noexcept;
+    void process(float* samples, int frames) noexcept;
+    bool loaded() const noexcept { return loaded_; }
+
+private:
+    static constexpr int maxBranches = 4;
+    static constexpr int maxKernel = 128;
+    static constexpr int maxLayers = 8;
+    static constexpr int maxBiquads = 10;
+    static constexpr int sharedControls = 3;
+    static constexpr int layerControls = 4;
+
+    struct Biquad {
+        float b0 = 1.f, b1 = 0.f, b2 = 0.f, a1 = 0.f, a2 = 0.f;
+        float z1 = 0.f, z2 = 0.f;
+        float process(float input) noexcept;
+        void reset() noexcept { z1 = z2 = 0.f; }
+    };
+
+    struct Layer {
+        int branches = 0, kernelSize = 0, biquadCount = 0;
+        bool fir = true, clip = true, biquad = false;
+        std::array<float, maxBranches> branchGain{}, branchBias{};
+        std::array<std::array<float, maxKernel>, maxBranches> taps{}, history{};
+        std::array<Biquad, maxBiquads> biquads{};
+        std::array<std::array<float, sharedControls>, layerControls> controlMix{};
+        float postClipLowLeak = 0.f, inputGain = 1.f, overshootBeta = 0.f;
+        float outputGain = 1.f, clipShape = 1.f, clipGateThreshold = .55f;
+        float clipGateSharpness = 6.f, textureAmount = 0.f;
+        float previous = 0.f, lowState = 0.f;
+        float process(float input, const std::array<float, sharedControls>& control,
+                      float lowInputGain, float lowAlpha) noexcept;
+        void reset() noexcept;
+    };
+
+    struct Control {
+        float lowInputGain = .3f, lowAlpha = .97f;
+        float fastAlpha = .65f, slowAlpha = .985f;
+        float lowState = 0.f, fastState = 0.f, slowState = 0.f;
+        std::array<float, sharedControls> process(float input) noexcept;
+        void reset() noexcept { lowState = fastState = slowState = 0.f; }
+    };
+
+    std::array<Layer, maxLayers> layers_{};
+    Control control_{};
+    int layerCount_ = 0;
+    float gainScale_ = 1.f;
+    bool loaded_ = false;
+};
+
+} // namespace livewdf

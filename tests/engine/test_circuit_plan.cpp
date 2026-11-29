@@ -1217,7 +1217,7 @@ TEST_CASE("Tube Preview follows the Soldano normal gain changes without rejected
     REQUIRE(source != circuit.src.end());
     const auto input = static_cast<size_t>(source - circuit.src.begin());
     const auto controls = wdf::potControlGroups(document);
-    const auto normal = std::ranges::find(controls, "Normal Gain", &wdf::LiveControlGroup::name);
+    const auto normal = std::ranges::find(controls, "Normal Preamp", &wdf::LiveControlGroup::name);
     REQUIRE(normal != controls.end());
     REQUIRE(normal->members.size() == 1);
 

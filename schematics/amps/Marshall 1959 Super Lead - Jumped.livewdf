@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
+  "powerAmpProfile": "marshall-1959-super-lead-jumped.json",
   "components": [
     {
       "id": "IN1",

@@ -73,6 +73,7 @@ private:
     juce::ToggleButton oversampleExportBtn_ { juce::String::fromUTF8("4× export") };
     juce::ComboBox solveQualityCombo_;
     juce::ToggleButton accurateExportBtn_ { "Accurate export" };
+    juce::ToggleButton powerAmpProfileBtn_ { "Power amp profile" };
 
     /// Mono is the default. One engine instead of two is the single largest
     /// saving on the plugin path, and a mono amp chain does not need a second
@@ -159,6 +160,7 @@ private:
     std::unique_ptr<juce::ParameterAttachment> solveQualityAttach_;
     std::unique_ptr<juce::ParameterAttachment> compiledPreviewAttach_;
     std::unique_ptr<ButtonAttachment> accurateExportAttach_;
+    std::unique_ptr<ButtonAttachment> powerAmpProfileAttach_;
     std::unique_ptr<ButtonAttachment> stereoAttach_, twoCoresAttach_;
     std::vector<std::unique_ptr<SliderAttachment>> dynamicPotAttachments_;
 
