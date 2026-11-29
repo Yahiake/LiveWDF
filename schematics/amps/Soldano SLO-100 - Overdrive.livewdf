@@ -1,7 +1,6 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
-  "powerAmpProfile": "soldano-slo-100.json",
   "components": [
     {
       "id": "IN1",

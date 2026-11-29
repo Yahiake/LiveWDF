@@ -1,7 +1,6 @@
 {
   "author": "LiveWDF User",
   "category": "Custom",
-  "powerAmpProfile": "mesa-boogie-dual-rectifier.json",
   "components": [
     {
       "id": "IN1",

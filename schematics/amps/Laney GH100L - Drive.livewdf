@@ -1,7 +1,6 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
-  "powerAmpProfile": "laney-gh100l.json",
   "components": [
     {
       "id": "IN1",

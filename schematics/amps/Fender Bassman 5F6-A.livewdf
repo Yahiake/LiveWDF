@@ -1,7 +1,6 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
-  "powerAmpProfile": "fender-bassman-5f6-a.json",
   "components": [
     {
       "id": "IN1",
