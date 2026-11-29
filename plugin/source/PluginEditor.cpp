@@ -14,7 +14,7 @@ namespace livewdf {
 namespace {
 
 constexpr int sourceRowHeight = 30;
-constexpr int sourceRowsHeight = 3 * sourceRowHeight + 8;
+constexpr int sourceRowsHeight = sourceRowHeight + 8;
 
 const char* outputParameter(bool reverb) { return reverb ? "reverb_mix" : "cab_enabled"; }
 
@@ -68,8 +68,11 @@ bool loadImpulseFromUrl(LiveWDFPluginProcessor& processor, bool reverb, const ju
 
 class LiveWDFPluginEditor::OutputEffectsPanel final : public juce::Component {
 public:
-    explicit OutputEffectsPanel(juce::AudioProcessorValueTreeState& parameters) {
+    OutputEffectsPanel(juce::AudioProcessorValueTreeState& parameters, juce::Component& cabinet, juce::Component& reverb)
+        : selectors_{&cabinet, &reverb} {
         setOpaque(true);
+        addChildComponent(cabinet);
+        addChildComponent(reverb);
         constexpr struct {
             const char* id;
             const char* name;
@@ -96,19 +99,38 @@ public:
         }
     }
 
-    void fitWidth(int editorWidth) { setSize(juce::jlimit(1, 340, editorWidth - 32), 220); }
+    void show(int slot) {
+        slot_ = slot;
+        selectors_[0]->setVisible(slot == ChainView::cab);
+        selectors_[1]->setVisible(slot == ChainView::reverb);
+        for (size_t i = 0; i < rows_.size(); ++i) {
+            const bool visible = slot == (i < 3 ? ChainView::echo : ChainView::reverb);
+            rows_[i].label.setVisible(visible);
+            rows_[i].slider.setVisible(visible);
+        }
+        resized();
+        repaint();
+    }
 
     void paint(juce::Graphics& g) override {
-        g.fillAll(findColour(juce::PopupMenu::backgroundColourId).withAlpha(1.0f));
+        g.fillAll(juce::Colour(0xFF152029));
+        g.setColour(juce::Colour(0xFFEDF3F6));
+        g.setFont(editor::Fonts::bold(16.0f));
+        g.drawText(slot_ == ChainView::cab ? "Cabinet" : slot_ == ChainView::echo ? "Echo" : "Reverb",
+                   content().removeFromTop(28), juce::Justification::centredLeft);
     }
 
     void resized() override {
-        auto bounds = getLocalBounds().reduced(10);
-        for (size_t i = 0; i < rows_.size(); ++i) {
-            if (i == 3) bounds.removeFromTop(8);
-            auto area = bounds.removeFromTop(32);
-            rows_[i].label.setBounds(area.removeFromLeft(124));
-            rows_[i].slider.setBounds(area);
+        auto bounds = content().withTrimmedTop(36);
+        for (auto* selector : selectors_)
+            if (selector->isVisible())
+                selector->setBounds(bounds.removeFromTop(32).reduced(0, 2));
+        for (auto& row : rows_) {
+            if (!row.slider.isVisible())
+                continue;
+            auto area = bounds.removeFromTop(36);
+            row.label.setBounds(area.removeFromLeft(124));
+            row.slider.setBounds(area);
         }
     }
 
@@ -119,6 +141,9 @@ private:
         std::unique_ptr<SliderAttachment> attachment;
     };
     std::array<Row, 6> rows_;
+    std::array<juce::Component*, 2> selectors_;
+    int slot_ = ChainView::cab;
+    juce::Rectangle<int> content() const { return getLocalBounds().reduced(16).withWidth(juce::jmin(560, getWidth() - 32)); }
 };
 
 LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
@@ -153,20 +178,15 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     factoryHint_.setJustificationType(juce::Justification::centred);
     factoryHint_.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(factoryHint_);
-    for (auto* label : {&circuitLabel_, &cabinetLabel_, &reverbLabel_})
-        addAndMakeVisible(*label);
+    addAndMakeVisible(circuitLabel_);
     cabinetSelector_.onOpen = [this] { showOutputImpulseMenu(false); };
     reverbSelector_.onOpen = [this] { showOutputImpulseMenu(true); };
-    addAndMakeVisible(cabinetSelector_);
-    addAndMakeVisible(reverbSelector_);
+    effectsPanel_ = std::make_unique<OutputEffectsPanel>(processor_.getAPVTS(), cabinetSelector_, reverbSelector_);
+    addChildComponent(*effectsPanel_);
     refreshOutputSelectors();
 
     loadFileBtn_.onClick = [this] { openCircuitFileChooser(); };
     addAndMakeVisible(loadFileBtn_);
-
-    effectsBtn_.onClick = [this] { showOutputEffects(); };
-    effectsBtn_.setTooltip("Adjust echo delay, feedback and level, and reverb size, pre-delay and level");
-    addAndMakeVisible(effectsBtn_);
 
     // 3. Reload Button
     reloadBtn_.onClick = [this] {
@@ -362,7 +382,6 @@ LiveWDFPluginEditor::~LiveWDFPluginEditor() {
     fileChooser_.reset();
     cabinetSelector_.hidePopup();
     reverbSelector_.hidePopup();
-    effectsBrowser_.reset();
     effectsPanel_.reset();
     if (factoryBrowser_ != nullptr)
         factoryBrowser_->dismiss();
@@ -641,8 +660,8 @@ void LiveWDFPluginEditor::selectSlot(int slot) {
     selectedSlot_ = slot;
 #if JUCE_ANDROID
     detailOpen_ = true;
-    resized();
 #endif
+    resized();
     refreshChain();
 }
 
@@ -788,29 +807,11 @@ void LiveWDFPluginEditor::showFactoryIrCredits(bool reverb) {
     document->setText(processor_.factoryOutputImpulseCredits(), false);
     document->setCaretPosition(0);
     document->setSize(juce::jlimit(1, 540, getWidth() - 32), juce::jlimit(1, 440, getHeight() - 50));
-    const auto bounds = (reverb ? reverbSelector_ : cabinetSelector_).getBounds();
+    auto& selector = reverb ? reverbSelector_ : cabinetSelector_;
+    const auto bounds = getLocalArea(&selector, selector.getLocalBounds());
     auto& popup = juce::CallOutBox::launchAsynchronously(std::move(document), bounds, this);
     popup.setDismissalMouseClicksAreAlwaysConsumed(true);
     factoryIrCredits_ = &popup;
-}
-
-void LiveWDFPluginEditor::showOutputEffects() {
-    if (effectsBrowser_ == nullptr) {
-        effectsPanel_ = std::make_unique<OutputEffectsPanel>(processor_.getAPVTS());
-        effectsPanel_->fitWidth(getWidth());
-        effectsBrowser_ = std::make_unique<juce::CallOutBox>(*effectsPanel_, effectsBtn_.getBounds(), this);
-        effectsBrowser_->setAlwaysOnTop(true);
-        effectsBrowser_->setDismissalMouseClicksAreAlwaysConsumed(true);
-    }
-    effectsBrowser_->setVisible(true);
-    effectsBrowser_->toFront(true);
-    if (!effectsBrowser_->isCurrentlyModal(false)) {
-        const juce::Component::SafePointer<juce::CallOutBox> popup(effectsBrowser_.get());
-        effectsBrowser_->enterModalState(true, juce::ModalCallbackFunction::create([popup](int) {
-            if (popup != nullptr && !popup->isCurrentlyModal(false))
-                popup->setVisible(false);
-        }));
-    }
 }
 
 void LiveWDFPluginEditor::openOutputImpulseChooser(bool reverb) {
@@ -1030,8 +1031,6 @@ void LiveWDFPluginEditor::layoutSourceSelectors(juce::Rectangle<int> bounds) {
     factoryBtn_.setBounds(circuit);
     factoryHint_.setBounds(circuit.removeFromRight(65));
     presetStepper_.setBounds(circuit.reduced(5, 2));
-    cabinetSelector_.setBounds(row(cabinetLabel_));
-    reverbSelector_.setBounds(row(reverbLabel_));
 }
 
 void LiveWDFPluginEditor::resized() {
@@ -1076,7 +1075,6 @@ void LiveWDFPluginEditor::resized() {
     inputRoute_.setBounds(routes.removeFromLeft(158));
     outputRoute_.setBounds(routes.removeFromRight(180));
     outputRouteLabel_.setBounds(routes.removeFromRight(72));
-    effectsBtn_.setBounds(routes.removeFromRight(92).reduced(6, 0));
     previewPadBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
 
     mixKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
@@ -1121,10 +1119,16 @@ void LiveWDFPluginEditor::resized() {
     // so there is no user pan/zoom to preserve.
     schematicCanvas_.frameAll();
 #endif
-    if (effectsBrowser_ != nullptr) {
-        effectsPanel_->fitWidth(getWidth());
-        effectsBrowser_->updatePosition(effectsBtn_.getBounds(), getLocalBounds());
-    }
+#if !JUCE_ANDROID
+    layoutChainPanel(getLocalBounds().withTop(chainBottom_));
+#endif
+}
+
+void LiveWDFPluginEditor::layoutChainPanel(juce::Rectangle<int> bounds) {
+    effectsPanel_->setVisible(selectedSlot_ >= ChainView::cab);
+    effectsPanel_->setBounds(bounds);
+    effectsPanel_->toFront(false);
+    effectsPanel_->show(selectedSlot_);
 }
 
 #if JUCE_ANDROID
@@ -1142,9 +1146,9 @@ void LiveWDFPluginEditor::resizedMobile() {
         return;
     }
     chain_.setBounds(bounds.removeFromTop(ChainView::stripHeight));
+    layoutChainPanel(bounds);
     layoutSourceSelectors(bounds.removeFromTop(sourceRowsHeight));
     auto actions = bounds.removeFromTop(39);
-    effectsBtn_.setBounds(actions.removeFromRight(84).reduced(3, 2));
     loadFileBtn_.setBounds(actions.reduced(3, 2));
     auto options = bounds.removeFromTop(38);
     oversamplingCombo_.setBounds(options.removeFromLeft(options.getWidth() * 3 / 5).reduced(3, 2));
