@@ -65,6 +65,14 @@ std::string describeRejection(const wdf::LiveWDFDocument& doc,
     return "circuit rejected: " + engineMessage;
 }
 
+bool isDynamicsCategory(const std::string& category) {
+    const auto name = juce::String(category).toLowerCase();
+    return name.contains("dynamics") || name.contains("compress") || name.contains("suppress");
+}
+
+// -60 dBFS, far below a compressor's threshold.
+constexpr double kStaticGainTestLevel = 1e-3;
+
 }  // namespace
 
 // ==============================================================================
@@ -373,6 +381,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (liveControlUpdateFailed_.exchange(false, std::memory_order_relaxed))
         lastError_ = "Could not apply a live control setting";
     applyPendingCircuitOptions();
+    measureStaticGain();
     if (!isNonRealtime() && !currentDoc_.components.empty()) {
         const auto audioRevision = audioTransferRevision_.exchange(noAudioSinceTick, std::memory_order_relaxed);
         prepareSettledLiveTransfer(audioRevision != noAudioSinceTick);
@@ -949,6 +958,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         previewPadGain_.setCurrentAndTargetValue(compiledPreviewRequested() && pad->getValue() > 0.5f
                                                  ? previewPadScale_ : 1.);
         inputVoltsPerFullScale_ = playbackDoc.inputVoltsPerFullScale();
+        dynamicsCircuit_.store(isDynamicsCategory(playbackDoc.category), std::memory_order_relaxed);
+        staticGainDb_.store(std::numeric_limits<double>::quiet_NaN(), std::memory_order_relaxed);
+        grInputPower_ = grOutputPower_ = grVuDb_ = 0.;
+        gainReductionDb_.store(0.f, std::memory_order_relaxed);
+        instantGainReductionDb_.store(0.f, std::memory_order_relaxed);
         previewPeakVolts_.store(playbackDoc.previewPeakVolts(), std::memory_order_relaxed);
         baseSourceValues_ = std::move(baseSources);
         svLeft_.assign(baseSourceValues_.size(), 0.0);
@@ -1371,16 +1385,8 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
             (t.varRes ? varResMoves_ : potMoves_).emplace_back(t.index, control.position.getCurrentValue());
         }
     }
-    if (switches) {
-        for (const auto& t : switchTargets_) {
-            const int selected = switchGroupStates_[t.group];
-            for (size_t position = 0; position < t.resistors.size(); ++position)
-                if (t.resistors[position] >= 0)
-                    resistorMoves_.emplace_back(t.resistors[position],
-                        static_cast<int>(position) == selected ? wdf::kSpdtClosedOhms
-                                                               : wdf::kSpdtOpenOhms);
-        }
-    }
+    if (switches)
+        appendSwitchMoves(resistorMoves_);
 
     const auto apply = [&](wdf::Engine& engine) {
         if (switches) {
@@ -1393,6 +1399,106 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
     apply(*leftEngine_);
     if (rightEngine_)
         apply(*rightEngine_);
+}
+
+void LiveWDFPluginProcessor::appendSwitchMoves(std::vector<std::pair<int, double>>& moves) const {
+    for (const auto& t : switchTargets_) {
+        const int selected = switchGroupStates_[t.group];
+        for (size_t position = 0; position < t.resistors.size(); ++position)
+            if (t.resistors[position] >= 0)
+                moves.emplace_back(t.resistors[position],
+                    static_cast<int>(position) == selected ? wdf::kSpdtClosedOhms
+                                                           : wdf::kSpdtOpenOhms);
+    }
+}
+
+void LiveWDFPluginProcessor::measureStaticGain() {
+    if (staticGainJob_.valid()) {
+        if (staticGainJob_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            return;
+        auto result = staticGainJob_.get();
+        if (result.key.front() == static_cast<double>(engineGeneration_))
+            staticGainDb_.store(result.db, std::memory_order_relaxed);
+        measuredStaticGainKey_ = std::move(result.key);
+    }
+    if (!dynamicsCircuit_.load(std::memory_order_relaxed) || !leftEngine_ || inSourceIndex_ < 0 || outNodeIndex_ < 0)
+        return;
+
+    const double inputScale = *apvts_.getRawParameterValue("chain_input") > 0.5f
+        ? wdf::LiveWDFDocument::kChainVoltsPerFullScale : inputVoltsPerFullScale_.load(std::memory_order_relaxed);
+    std::vector<double> key{static_cast<double>(engineGeneration_), inputScale};
+    std::vector<std::pair<int, double>> pots, varRes, resistors;
+    for (const auto& t : potTargets_) {
+        const auto& control = potControls_[static_cast<size_t>(t.group)];
+        double position = control.knob->load(std::memory_order_relaxed);
+        key.push_back(position);
+        if (control.impedance != nullptr) {
+            if (position <= 0.)
+                continue;
+            position = control.impedance->ohmsAt(position) / control.impedance->maxOhms;
+        }
+        (t.varRes ? varRes : pots).emplace_back(t.index, position);
+    }
+    appendSwitchMoves(resistors);
+    for (const auto& move : resistors)
+        key.push_back(move.second);
+    // Measure once the knobs have stood still for a timer tick.
+    const bool settled = key == observedStaticGainKey_;
+    observedStaticGainKey_ = key;
+    if (!settled || key == measuredStaticGainKey_)
+        return;
+
+    staticGainJob_ = std::async(std::launch::async,
+        [key = std::move(key), circuit = settledControlCircuit_, fs = sampleRate_, grid = attemptedGridCurrent_,
+         sources = baseSourceValues_, ac = acSources_, input = static_cast<size_t>(inSourceIndex_),
+         output = static_cast<size_t>(outNodeIndex_), pots = std::move(pots), varRes = std::move(varRes),
+         resistors = std::move(resistors), amplitude = kStaticGainTestLevel * inputScale]() mutable {
+            StaticGain result{std::move(key), std::numeric_limits<double>::quiet_NaN()};
+            try {
+                wdf::Engine engine(circuit, fs, grid);
+                if (!engine.setParametersByIndex(pots, varRes, resistors))
+                    return result;
+                engine.reset();
+                // Whole cycles of a tone near 1 kHz, so the output's DC level cancels from the sums.
+                const int settle = static_cast<int>(fs * .05), window = static_cast<int>(fs * .1);
+                const double w = 200. * juce::MathConstants<double>::pi / window;
+                auto values = sources;
+                double re = 0., im = 0.;
+                for (int n = -settle; n < window; ++n) {
+                    for (const auto& source : ac) {
+                        const auto index = static_cast<size_t>(source.index);
+                        values[index] = wdf::sourceValueAt(sources[index], source.ac, source.freq, fs, n + settle);
+                    }
+                    values[input] = amplitude * std::sin(w * n);
+                    const double volts = engine.step(values)[output];
+                    if (n >= 0) {
+                        re += volts * std::cos(w * n);
+                        im += volts * std::sin(w * n);
+                    }
+                }
+                result.db = 20. * std::log10(2. * std::hypot(re, im) / window / amplitude);
+            } catch (const std::exception&) {
+                // No reading: the meter stays at zero.
+            }
+            return result;
+        });
+}
+
+void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outputPower, double voltsRatio,
+                                                 int samples) noexcept {
+    constexpr double followSeconds = .01, vuSeconds = .065; // a VU needle is within 1 % after 300 ms
+    constexpr double floorPower = 1e-5;
+    const double seconds = samples / sampleRate_;
+    const double follow = 1. - std::exp(-seconds / followSeconds);
+    grInputPower_ += follow * (inputPower - grInputPower_);
+    grOutputPower_ += follow * (outputPower - grOutputPower_);
+    const double staticDb = staticGainDb_.load(std::memory_order_relaxed);
+    double now = 0.;
+    if (std::isfinite(staticDb) && grInputPower_ > floorPower && grOutputPower_ > 0.)
+        now = std::min(0., 10. * std::log10(grOutputPower_ / grInputPower_ * voltsRatio * voltsRatio) - staticDb);
+    grVuDb_ += (1. - std::exp(-seconds / vuSeconds)) * (now - grVuDb_);
+    instantGainReductionDb_.store(static_cast<float>(now), std::memory_order_relaxed);
+    gainReductionDb_.store(static_cast<float>(grVuDb_), std::memory_order_relaxed);
 }
 
 // ==============================================================================

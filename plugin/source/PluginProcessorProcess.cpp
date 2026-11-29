@@ -151,6 +151,20 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (latency != 0)
         conditionInput(block, inputGain, !wantStereo);
+    // Levels in and out of the circuit, without the DC its output may sit at.
+    const double meterHighPass = 1. - 20. * juce::MathConstants<double>::pi / sampleRate_;
+    const auto meanSquare = [&](std::array<double, 2>& state) {
+        const float* data = buffer.getReadPointer(0);
+        double sum = 0.;
+        for (int i = 0; i < numSamples; ++i) {
+            state[1] = data[i] - state[0] + meterHighPass * state[1];
+            state[0] = data[i];
+            sum += state[1] * state[1];
+        }
+        return sum / numSamples;
+    };
+    const bool meterGainReduction = canProcess && dynamicsCircuit_.load(std::memory_order_relaxed);
+    const double inputPower = meterGainReduction ? meanSquare(grInputFilter_) : 0.;
 
     inputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(numSamples));
     if (previewLoading) {
@@ -521,6 +535,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         juce::dsp::ProcessContextReplacing<float> context(block);
         halfBandPadding_.process(context);
     }
+    if (meterGainReduction)
+        updateGainReduction(inputPower, meanSquare(grOutputFilter_),
+                            (matchOutput ? getCircuitOutputFullScaleVolts() : chainVolts) / inputScale, numSamples);
 
     // Apply output master gain & dry/wet mix
     for (int ch = 0; ch < numChannels; ++ch) {

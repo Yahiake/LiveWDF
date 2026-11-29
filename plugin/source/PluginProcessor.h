@@ -14,6 +14,7 @@
 #include <array>
 #include <atomic>
 #include <future>
+#include <limits>
 #include <mutex>
 #include <memory>
 #include <map>
@@ -154,6 +155,11 @@ public:
     std::map<std::string, double> getLiveProbeVoltages() const;
     float getLiveSignalActivity() const noexcept { return signalActivity_.load(std::memory_order_relaxed); }
 
+    /// Compression in dB (0 or below) of a dynamics circuit: VU-averaged, and as the level followers read it now.
+    bool showsGainReduction() const noexcept { return dynamicsCircuit_.load(std::memory_order_relaxed); }
+    float getGainReductionDb() const noexcept { return gainReductionDb_.load(std::memory_order_relaxed); }
+    float getInstantGainReductionDb() const noexcept { return instantGainReductionDb_.load(std::memory_order_relaxed); }
+
     bool compiledPreviewRequested() const;
     enum class MainsSupply { drawn, sagging, stiff };
     MainsSupply mainsSupplyRequested() const;
@@ -178,6 +184,7 @@ private:
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
+    friend bool checkGainReduction(const juce::File& file);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;
@@ -404,6 +411,19 @@ private:
     std::vector<double> probeVoltages_;
     std::atomic<float> signalActivity_ { 0.0f };
 
+    /// Gain reduction: level followers on the circuit's input and output, against
+    /// the circuit's gain at a quiet tone that a worker measures for the current knobs.
+    std::atomic<bool> dynamicsCircuit_{false};
+    std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f};
+    std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()};
+    std::array<double, 2> grInputFilter_{}, grOutputFilter_{};
+    double grInputPower_ = 0., grOutputPower_ = 0., grVuDb_ = 0.;
+    struct StaticGain { std::vector<double> key; double db; };
+    std::future<StaticGain> staticGainJob_;
+    std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
+    void measureStaticGain();
+    void updateGainReduction(double inputPower, double outputPower, double voltsRatio, int samples) noexcept;
+
     // Circular buffers for dual-trace oscilloscope
     ScopeAudioBuffer inputScopeBuffer_;
     ScopeAudioBuffer outputScopeBuffer_;
@@ -423,6 +443,7 @@ private:
     void readLivePotTargets(int rampSamples);
     bool advanceLivePots();
     void applyLiveControlsToEngines(bool pots, bool switches);
+    void appendSwitchMoves(std::vector<std::pair<int, double>>& moves) const;
     void buildEngineFromDoc(const wdf::LiveWDFDocument& doc, double fs,
                             const std::array<double, numPorts>& portPositions,
                             std::array<std::string, numPorts>& fixtureNames,
