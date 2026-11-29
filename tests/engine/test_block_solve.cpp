@@ -306,7 +306,7 @@ TEST_CASE("runtime active-set block solve matches joint Newton",
     REQUIRE(fast.lastResidual() < 1e-9);
 }
 
-TEST_CASE("block solver keeps later couplings held for the sample",
+TEST_CASE("block solver falls back when the static graph is stale",
           "[blocksolve]") {
     const wdf::Circuit circuit = sharedCathodePairAndDiodes();
     BlockProbe block(circuit, kFs);
@@ -330,8 +330,9 @@ TEST_CASE("block solver keeps later couplings held for the sample",
     REQUIRE(block.blockFallbackCount() == 0);
 
     // Row 0 is the shared-cathode block's first triode plate; column K-1 is the
-    // last diode. This later-block coupling is held out by the forward pass,
-    // so certification must use that same triangular system for this sample.
+    // last diode. The real network has no such coupling, so the partition is
+    // stale once this entry is nonzero. The block pass must notice the full
+    // residual and hand the sample to the joint Newton.
     const int K = block.rootCount();
     REQUIRE(K >= 5);
     REQUIRE(std::abs(block.rootImpedance()[static_cast<size_t>(K - 1)]) < 1e-12);
@@ -341,9 +342,9 @@ TEST_CASE("block solver keeps later couplings held for the sample",
     block.solveBlocks(60, 1e-12);
     joint.solveJointFromCurrent(60, 1e-12);
 
-    REQUIRE_FALSE(block.lastBlockFallback());
-    REQUIRE(block.blockFallbackCount() == 0);
-    REQUIRE(block.lastBlockResidual() < 1e-9);
+    REQUIRE(block.lastBlockFallback());
+    REQUIRE(block.blockFallbackCount() == 1);
+    REQUIRE(block.lastBlockResidual() > 1e-9);
     REQUIRE(block.lastConverged());
     REQUIRE(joint.lastConverged());
     double worst = 0.0;
@@ -351,12 +352,12 @@ TEST_CASE("block solver keeps later couplings held for the sample",
         worst = std::max(worst, std::abs(block.rootVoltages()[static_cast<size_t>(r)] -
                                          joint.rootVoltages()[static_cast<size_t>(r)]));
     CAPTURE(worst, block.lastResidual(), joint.lastResidual());
-    REQUIRE(worst > 1e-8);
+    REQUIRE(worst < 1e-8);
 
     REQUIRE(block.setExplicitRoots(false));
     REQUIRE_FALSE(block.blockRoots());
     block.step(sv);
-    REQUIRE(block.blockFallbackCount() == 0);
+    REQUIRE(block.blockFallbackCount() == 1);
     REQUIRE_FALSE(block.lastBlockFallback());
 }
 

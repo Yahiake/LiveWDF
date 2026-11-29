@@ -110,38 +110,6 @@ public:
             return ctx.rootDevices[static_cast<size_t>(device)].kind == DeviceKind::Pentode;
         }) == 2;
     }
-
-    /// Remove the later-block couplings that the forward block pass held out.
-    /// Later triode grids are the exception: the pass used their captured
-    /// prediction, so retain that held contribution in the residual.
-    static inline void holdFutureCouplings(BlockSolveContext& ctx, const BlockView& view) noexcept
-    {
-        for (int s = 0; s < view.count; ++s) {
-            const NewtonBlock& block = (*view.blocks)[static_cast<size_t>((*view.order)[static_cast<size_t>(s)])];
-            for (int di : block.devices) {
-                const RootDevice& dev = ctx.rootDevices[static_cast<size_t>(di)];
-                for (int q = 0; q < dev.numPorts; ++q) {
-                    const int r = dev.portBase + q;
-                    if (view.frozen && view.frozen[r])
-                        continue;
-                    const double* row = ctx.Z.data() + static_cast<size_t>(r) * ctx.K;
-                    for (int p = s + 1; p < view.count; ++p) {
-                        const NewtonBlock& later = (*view.blocks)[static_cast<size_t>((*view.order)[static_cast<size_t>(p)])];
-                        for (size_t k = 0; k < later.ports.size(); ++k) {
-                            const int c = later.ports[k];
-                            const double z = row[c];
-                            if (z == 0.0)
-                                continue;
-                            ctx.F[static_cast<size_t>(r)] -= z * ctx.ii[static_cast<size_t>(c)];
-                            const RootDevice& source = ctx.rootDevices[static_cast<size_t>(later.portDevice[k])];
-                            if (source.kind == DeviceKind::Triode && c == source.portBase + 2)
-                                ctx.F[static_cast<size_t>(r)] += z * ctx.iv[static_cast<size_t>(c)];
-                        }
-                    }
-                }
-            }
-        }
-    }
     /// Use the current sample's exact scalar law before cached affine reduction.
     static bool hasDirectSingleton(const NewtonBlock& block, const std::vector<RootDevice>& devices,
                                    const Compiled& comp, const std::vector<OpAmpModel>& opAmps,
@@ -1250,7 +1218,6 @@ public:
     {
         if (!ctx.gridLag.empty())
             predictLaterGrids(ctx, view.frozen);
-        std::copy_n(ctx.ii.data(), ctx.K, ctx.iv.data());
         laggedIntoOpenCircuit(ctx, view, -1.0);
         RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
@@ -1273,8 +1240,8 @@ public:
                                  saveDeviceCurrentStatus);
 
         // A predicted grid current can warm-start later blocks and be resolved
-        // by resolveMissedGrids. Certification uses the same held, triangular
-        // coupling system as the block pass.
+        // by resolveMissedGrids. Regardless of prediction, the full system residual
+        // must ALWAYS be evaluated to verify convergence.
         if (!failed && relaxSweeps == 0 && !ctx.gridLag.empty())
             resolveMissedGrids(ctx, view, maxIter, tol, failed);
 
@@ -1294,7 +1261,9 @@ public:
                 if (view.frozen[r])
                     ctx.ii[static_cast<size_t>(r)] = ctx.F[static_cast<size_t>(r)];
             RootNewton::residualInto(newtonCtx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
-            holdFutureCouplings(ctx, view);
+            for (int s = 0; view.held && s < view.count; ++s)
+                for (const auto& [r, d] : (*view.blocks)[static_cast<size_t>((*view.order)[static_cast<size_t>(s)])].lagged)
+                    ctx.F[static_cast<size_t>(r)] -= d.z * ctx.ii[static_cast<size_t>(d.col)];
             for (int r = 0; view.frozen && r < ctx.K; ++r)
                 ctx.F[static_cast<size_t>(r)] *= !view.frozen[r];
             ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
@@ -1353,7 +1322,6 @@ public:
             // `ii`, not from the scratch `iv` buffer.
             RootNewton::currentsOnlyInto(newtonCtx, ctx.vv, ctx.ii);
             RootNewton::residualInto(newtonCtx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
-            holdFutureCouplings(ctx, view);
             ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
         }
 
@@ -1390,7 +1358,9 @@ public:
                     if (view.frozen[r])
                         ctx.ii[static_cast<size_t>(r)] = ctx.F[static_cast<size_t>(r)];
                 RootNewton::residualInto(newtonCtx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
-                holdFutureCouplings(ctx, view);
+                for (int s = 0; view.held && s < view.count; ++s)
+                    for (const auto& [r, d] : (*view.blocks)[static_cast<size_t>((*view.order)[static_cast<size_t>(s)])].lagged)
+                        ctx.F[static_cast<size_t>(r)] -= d.z * ctx.ii[static_cast<size_t>(d.col)];
                 for (int r = 0; view.frozen && r < ctx.K; ++r)
                     ctx.F[static_cast<size_t>(r)] *= !view.frozen[r];
                 ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
@@ -1406,7 +1376,7 @@ public:
             ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
         const bool acceptNearMiss = repairSweeps > 0 && ctx.dearJointFallback &&
             ctx.lastBlockResidual <= 3e-2;
-        if (!failed && (ctx.lastBlockResidual <= effTol || (!pinChanged && acceptNearMiss))) {
+        if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || acceptNearMiss)) {
             ctx.lastConverged = true;
             ctx.lastResidual = ctx.lastBlockResidual;
             ctx.vvPrev2 = ctx.vvPrev;
@@ -1456,7 +1426,6 @@ public:
         ctx.deviceEvals = 0;
         ctx.keptBest = false;
         ctx.runtimeBlockUsed = true;
-        std::copy_n(ctx.ii.data(), ctx.K, ctx.iv.data());
 
         bool failed = false;
         for (int s = 0; s < view.count; ++s) {
@@ -1485,7 +1454,6 @@ public:
             // voltages before certifying the residual.
             RootNewton::currentsOnlyInto(newtonCtx, ctx.vv, ctx.ii);
             RootNewton::residualInto(newtonCtx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
-            holdFutureCouplings(ctx, view);
             ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
         }
 
@@ -1542,14 +1510,16 @@ public:
                 // voltages; `iv` is scratch and is not what `step()` commits.
                 RootNewton::currentsOnlyInto(newtonCtx, ctx.vv, ctx.ii);
                 RootNewton::residualInto(newtonCtx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
-                holdFutureCouplings(ctx, view);
                 ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
             }
         }
 
         // The pin above is the previous sample's, so a block Newton may have
         // solved a triode in the wrong domain; the joint Newton re-decides it.
-        if (!failed && ctx.lastBlockResidual <= effTol) {
+        if (!failed && ctx.lastBlockResidual <= effTol &&
+            !RootClosedForms::pinTriodeDomains(
+                view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
+                ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K)) {
             ctx.lastConverged = true;
             ctx.lastResidual = ctx.lastBlockResidual;
             ctx.vvPrev2 = ctx.vvPrev;
