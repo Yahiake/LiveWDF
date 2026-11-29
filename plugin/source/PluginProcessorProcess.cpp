@@ -11,9 +11,6 @@ namespace livewdf {
 
 namespace {
 
-// The amp's own two-thread split crackles on the Deluxe until its fix lands.
-constexpr bool ampSplit = false;
-
 void conditionInput(juce::dsp::AudioBlock<float> block, float gain, bool foldToMono) noexcept {
     block.multiplyBy(gain);
     if (foldToMono && block.getNumChannels() > 1) {
@@ -72,75 +69,123 @@ OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noe
 }
 
 void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buffer, float postGain) noexcept {
+    if (pipelineChunk_)
+        return;
     playSlots(buffer, chain::ampSlot + 1, static_cast<int>(slots_.size()));
-    buffer.applyGain(postGain);
-    outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime());
+    finishOutput(buffer, postGain);
 }
 
-// The worker plays the pre-amp slots chunk by chunk while this thread plays the amp and the rest one chunk behind.
-bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, int first,
-                                                float inputGain) noexcept {
-    if (*apvts_.getRawParameterValue("two_cores") < 0.5f || isNonRealtime())
+void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, float postGain) noexcept {
+    buffer.applyGain(postGain);
+    outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime());
+    outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
+}
+
+// Every playing circuit runs on its own worker one chunk behind the circuit before it; this thread plays the last
+// one and the output effects. A thread that waits too long on the stage before its own takes that stage over.
+bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi,
+                                                float inputGain, float outputGain) noexcept {
+    if (isNonRealtime())
         return false;
-    const int numSamples = buffer.getNumSamples();
+    std::array<int, chain::circuitSlots.size()> stages{};
+    int count = 0, playing = 0;
+    for (int i = std::min(chainFirst_, chain::ampSlot); i <= std::max(chainLast_, chain::ampSlot); ++i)
+        if (const bool on = slotPlaying(i); on || i == chain::ampSlot) {
+            stages[static_cast<size_t>(count++)] = i;
+            playing += on;
+        }
+    if (playing < 2)
+        return false;
+    const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
     const auto channels = buffer.getArrayOfWritePointers();
-    const auto part = [&](int from, int to) {
-        return juce::AudioBuffer<float>(channels, buffer.getNumChannels(), from, to - from);
+    const float postGain = chainLast_ > chain::ampSlot ? outputGain : 1.0f;
+    const auto run = [&](int k, int from, int to) {
+        juce::AudioBuffer<float> chunk(channels, numChannels, from, to - from);
+        if (k == 0 && chainFirst_ < chain::ampSlot)
+            chunk.applyGain(inputGain);
+        if (const int unit = stages[static_cast<size_t>(k)]; unit == chain::ampSlot)
+            processBlock(chunk, midi);
+        else
+            slots_[static_cast<size_t>(unit)]->processBlock(chunk, slotMidi_);
+        if (k == count - 1)
+            finishOutput(chunk, postGain);
     };
-    const auto preAmp = [&](int from, int to) {
-        auto chunk = part(from, to);
-        chunk.applyGain(inputGain);
-        playSlots(chunk, first, chain::ampSlot);
-    };
-    // Relaxed: chainNext_ only decides who plays the next chunk. The samples and the slots' state reach this
-    // thread through chainReady_, and the starting values reach the worker through post()'s release.
-    chainNext_.store(0, std::memory_order_relaxed);
-    chainReady_.store(0, std::memory_order_relaxed);
-    auto job = [&] {
-        for (int from = 0, to; from < numSamples; from = to) {
+    // chainNext_[k] only decides which thread plays stage k's next chunk, so it is relaxed. Samples and circuit state
+    // reach the next thread through chainReady_[k]'s release/acquire, and these starting values through post()'s release.
+    for (int k = 0; k < count; ++k) {
+        chainNext_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
+        chainReady_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
+    }
+    const auto work = [&](int lo, int hi) {
+        for (int from = 0, to; from < numSamples && lo <= hi; from = to) {
             to = std::min(numSamples, from + PIPELINE_CHUNK);
-            if (!chainNext_.compare_exchange_strong(from, to, std::memory_order_relaxed))
-                return;
-            preAmp(from, to);
-            // Release: publishes the chunk's samples and the slots' state up to here.
-            chainReady_.store(to, std::memory_order_release);
+            while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
+                if (chainNext_[static_cast<size_t>(lo)].load(std::memory_order_relaxed) != from)
+                    return;
+                cpuRelax();
+            }
+            for (int k = lo; k <= hi; ++k) {
+                int claim = from;
+                if (!chainNext_[static_cast<size_t>(k)].compare_exchange_strong(claim, to, std::memory_order_relaxed)) {
+                    hi = k - 1;
+                    break;
+                }
+                run(k, from, to);
+                chainReady_[static_cast<size_t>(k)].store(to, std::memory_order_release);
+            }
         }
     };
-    if (!chainWorker_.post(job))
-        return false;
-    const auto spinLimit = std::chrono::nanoseconds(static_cast<long long>(4.0e9 / sampleRate_));
-    const auto deadline = std::chrono::steady_clock::now() + spinLimit;
-    while (!chainWorker_.claimed() && std::chrono::steady_clock::now() < deadline)
-        cpuRelax();
-    if (chainWorker_.takeBack()) {
-        chainWorker_.join();
-        return false;
-    }
-    const auto waitFor = [&](int to) {
-        if (chainReady_.load(std::memory_order_acquire) >= to)
-            return;
-        const auto late = std::chrono::steady_clock::now() + spinLimit;
-        while (chainReady_.load(std::memory_order_acquire) < to && std::chrono::steady_clock::now() < late)
-            cpuRelax();
-        if (chainReady_.load(std::memory_order_acquire) >= to)
-            return;
-        const int taken = chainNext_.exchange(numSamples, std::memory_order_relaxed);
-        // Acquire: the worker finishes the chunk it holds; after that it touches neither the slots nor the buffer.
-        while (chainReady_.load(std::memory_order_acquire) < taken)
-            cpuRelax();
-        if (taken < numSamples)
-            preAmp(taken, numSamples);
-        chainReady_.store(numSamples, std::memory_order_relaxed);
+    struct Job {
+        const decltype(work)* work = nullptr;
+        BlockWorker* worker = nullptr;
+        int lo = 0, hi = 0;
+        void operator()() const { (*work)(lo, hi); }
     };
+    // A stage whose worker cannot run (not started, not realtime) goes to the worker of the stage before it.
+    std::array<Job, chain::circuitSlots.size()> jobs{};
+    int workers = 0;
+    for (int k = 0; k < count - 1; ++k) {
+        auto& worker = chainWorkers_[static_cast<size_t>(stages[static_cast<size_t>(k)])];
+        if (slotPlaying(stages[static_cast<size_t>(k)]) && worker.canPost()) {
+            jobs[static_cast<size_t>(workers)] = {&work, &worker, workers == 0 ? 0 : k, k};
+            ++workers;
+        } else if (workers > 0) {
+            jobs[static_cast<size_t>(workers - 1)].hi = k;
+        }
+    }
+    if (workers == 0)
+        return false;
     pipelineChunk_ = true;
+    for (int w = 0; w < workers; ++w)
+        jobs[static_cast<size_t>(w)].worker->post(jobs[static_cast<size_t>(w)]);
+    const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
+    int lo = jobs[static_cast<size_t>(workers - 1)].hi + 1;
     for (int from = 0, to; from < numSamples; from = to) {
         to = std::min(numSamples, from + PIPELINE_CHUNK);
-        waitFor(to);
-        auto chunk = part(from, to);
-        processBlock(chunk, midi);
+        auto deadline = std::chrono::steady_clock::now() + lateLimit * (from == 0 ? lo : 1);
+        while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
+            if (std::chrono::steady_clock::now() < deadline) {
+                cpuRelax();
+                continue;
+            }
+            const int taken = chainNext_[static_cast<size_t>(lo - 1)].exchange(numSamples, std::memory_order_relaxed);
+            // Acquire: the stage's thread finishes the chunk it holds and then never touches it again.
+            while (chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < taken)
+                cpuRelax();
+            --lo;
+            deadline = std::chrono::steady_clock::now() + lateLimit;
+        }
+        for (int k = lo; k < count; ++k)
+            if (const int done = chainReady_[static_cast<size_t>(k)].load(std::memory_order_relaxed); done < to) {
+                run(k, done, to);
+                chainReady_[static_cast<size_t>(k)].store(to, std::memory_order_relaxed);
+            }
+    }
+    for (int w = 0; w < workers; ++w) {
+        jobs[static_cast<size_t>(w)].worker->takeBack();
+        jobs[static_cast<size_t>(w)].worker->join();
     }
     pipelineChunk_ = false;
-    chainWorker_.join();
     return true;
 }
 
@@ -195,7 +240,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (!host_) {
         int last = chainLast_;
         if (pipelineChunk_) {
-            inputGain = 1.0f;
+            if (chainFirst_ < chain::ampSlot)
+                inputGain = 1.0f;
         } else {
             // Only the first playing circuit takes the input from outside and only the last one sends to
             // outside; between them every circuit hands its output volts straight to the next.
@@ -208,10 +254,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 unit.firstInChain_ = i == first;
                 unit.lastInChain_ = i == last;
             }
+            chainFirst_ = first;
             chainLast_ = last;
+            if (playChainPipelined(buffer, midiMessages, inputGain, outputGain))
+                return;
             if (first < chain::ampSlot) {
-                if (playChainPipelined(buffer, midiMessages, first, inputGain))
-                    return;
                 buffer.applyGain(inputGain);
                 inputGain = 1.0f;
                 playSlots(buffer, first, chain::ampSlot);
@@ -294,7 +341,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const float fallbackGain = passThrough ? outputGain : (1.0f - wetMix) * dryScale;
         buffer.applyGain(fallbackGain);
         processOutputEffects(buffer, postGain);
-        outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(numSamples));
         return;
     }
 
@@ -315,7 +361,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const int pipeSteps = activeOversampler ? currentOversamplingFactor_ : 1;
     // Only a circuit with power tubes has a cut; anything else keeps its one-core Preview routes.
     const bool twoCores = !processStereo && numChannels > 1 && compiledPreview && rightEngine_ && !useHalfBand_ && pipeSteps <= 2 &&
-        leftEngine_->pentodeCount() > 0 && ampSplit && *apvts_.getRawParameterValue("two_cores") > 0.5f;
+        leftEngine_->pentodeCount() > 0 && kAmpTwoCores;
     const bool secondEngine = processStereo || twoCores;
 
     // In Fast Live, finish a gesture in the callback that first receives it.
@@ -689,8 +735,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
 
     processOutputEffects(buffer, postGain);
-    // Push output audio into circular scope buffer
-    outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(numSamples));
 }
 
 std::map<std::string, double> LiveWDFPluginProcessor::getLiveProbeVoltages() const {
