@@ -26,7 +26,7 @@ public:
     std::function<void(int)> onSelect;
 
     static constexpr int stripHeight = 112;
-    static int heightFor(int width) { return stripHeight + (narrow(width) ? 2 * blockHeight + 90 : blockHeight + 16); }
+    static int heightFor(int width);
     static constexpr const char* titles[slotCount] = {"COMP", "DRIVE", "DIST", "GATE", "AMP", "MOD", "EQ", "CAB", "ECHO", "REVERB"};
 
     void paint(juce::Graphics& g) override;
