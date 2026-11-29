@@ -180,8 +180,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     addOutputControl("echo_delay", "Echo Delay", 10.0f, OutputEffects::maxEchoDelayMs, 1.0f, 250.0f, "ms");
     addOutputControl("echo_feedback", "Echo Feedback", 0.0f, 95.0f, 0.5f, 42.0f, "%");
     addOutputControl("reverb_size", "Reverb Size", 50.0f, 150.0f, 1.0f, 100.0f, "%");
-    addOutputControl("cab_tightness", "Cab Tightness", 0.0f, 100.0f, 1.0f, 0.0f, "%");
-    addOutputControl("cab_transparency", "Cab Transparency", 0.0f, 100.0f, 1.0f, 0.0f, "%");
+    addOutputControl("cab_tightness", "Cab Tightness", 0.0f, 100.0f, 1.0f, 50.0f, "%");
+    addOutputControl("cab_transparency", "Cab Transparency", 0.0f, 100.0f, 1.0f, 15.0f, "%");
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"cab_adjust_on", 1}, "Cab Adjustments", false));
     addOutputControl("reverb_predelay", "Reverb Pre-delay", 0.0f, OutputEffects::maxPreDelayMs, 1.0f, 0.0f, "ms");
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"circuit_bypass", 1}, "Circuit Bypass", false));
@@ -1716,8 +1716,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             powerAmpState.setProperty("value", static_cast<float>(powerAmpState.getProperty("value")) > 0.5f ? 2.0f : 0.0f, nullptr);
         state.setProperty("power_amp_selector", true, nullptr);
         restoreMissing("cab_enabled", 0.0f);
-        restoreMissing("cab_tightness", 0.0f);
-        restoreMissing("cab_transparency", 0.0f);
+        restoreMissing("cab_tightness", 50.0f);
+        restoreMissing("cab_transparency", 15.0f);
         restoreMissing("cab_adjust_on", 0.0f);
         restoreMissing("echo_mix", 0.0f);
         restoreMissing("echo_delay", 250.0f);
