@@ -62,14 +62,6 @@ jobs:
       - name: Unit tests
         run: ctest --test-dir build --output-on-failure
 
-      - name: Gain reduction readings
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: |
-          for circuit in schematics/studio/dynamics/*.livewdf "schematics/pedals_fx/Boss CS-3 Compression Sustainer (August 1986).livewdf" "schematics/pedals_fx/MXR Dyna Comp CA3080.livewdf" "schematics/pedals_fx/Origin Effects Cali76 FET Compressor (Circuit Approximation).livewdf"; do
-            printf '== %s\n' "$circuit"
-            timeout 300 build/plugin/LiveWDF_PluginBench_artefacts/Release/LiveWDF_PluginBench "$circuit" --check-gain-reduction || true
-          done
-
       - name: Test CPU dispatch under QEMU
         run: |
           LIVEWDF_TEST_EXPECT_AVX2=0 qemu-x86_64 -cpu SandyBridge build/tests/livewdf_tests '[cpu-kernels]'
