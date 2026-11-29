@@ -99,6 +99,8 @@ void prepareFast(wdf::Engine& engine, const wdf::Circuit& circuit,
     engine.useCircuitPlan(true);
     engine.useCompiledOptical(compiled);
     engine.useLoadedJunctionPreview(compiled);
+    engine.useTriodePreview(compiled);
+    engine.useSlowLag(true);
     engine.usePreviewPentodes(compiled);
 }
 

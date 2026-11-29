@@ -10,12 +10,12 @@ const headers = Array.from(catalog.querySelectorAll("button[data-sort]"));
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const timings = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
 const schematicRoot = "https://github.com/Yahiake/LiveWDF/blob/main/schematics/";
-const timingColumns = ["mean_us", "median_us", "p99_us"];
+const timingColumns = ["mean_us", "median_us", "p99_us", "mean_max_us", "median_max_us", "p99_max_us"];
 const blockBudgetUs = 128 / 48000 * 1e6;
 
 let presets = [];
-let sortColumn = "median_us";
-let ascending = true;
+let sortColumn = "p99_max_us";
+let ascending = false;
 
 function appendOptions(select, key) {
   const values = Array.from(new Set(presets.map(preset => preset[key])));
@@ -41,7 +41,7 @@ function rowFor(preset) {
     const cell = row.insertCell();
     cell.className = "timing";
     cell.textContent = timings.format(preset[column]);
-    if (column === "p99_us" && preset[column] > blockBudgetUs) {
+    if (column === "p99_max_us" && preset[column] > blockBudgetUs) {
       cell.classList.add("over-budget");
       cell.title = "Over the 2.67 ms block budget";
     }
