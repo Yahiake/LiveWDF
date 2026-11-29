@@ -1215,7 +1215,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         // Make-up is only for a calibrated device without an output level control of its own.
         makeupOffered_ = playbackDoc.terminal("out") && playbackDoc.terminal("out")->values.contains("fullScaleVolts")
             && std::ranges::none_of(groups, [](const auto& group) {
-                   return juce::StringArray{"level", "volume", "output", "master"}.contains(juce::String(group.name), true);
+                   return juce::StringArray{"level", "volume", "output", "master", "make-up", "makeup", "out", "output gain", "fader",
+                                            "channel fader"}.contains(juce::String(group.name), true);
                });
         outputFullScaleVolts_.store(profileActive || loopSplit ? doc.outputFullScaleVolts()
                                                   : engineOutputFullScaleVolts_, std::memory_order_relaxed);
