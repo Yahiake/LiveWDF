@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <mutex>
+#include <thread>
 
 namespace livewdf {
 
@@ -142,11 +143,13 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         void operator()() const { (*work)(lo, hi); }
     };
     // A stage whose worker cannot run (not started, not realtime) goes to the worker of the stage before it.
+    // Spinning workers must not outnumber the free cores, or they starve the stage they wait on.
+    static const int freeCores = std::max(0, static_cast<int>(std::thread::hardware_concurrency()) - 2);
     std::array<Job, chain::circuitSlots.size()> jobs{};
     int workers = 0;
     for (int k = 0; k < count - 1; ++k) {
         auto& worker = chainWorkers_[static_cast<size_t>(stages[static_cast<size_t>(k)])];
-        if (slotPlaying(stages[static_cast<size_t>(k)]) && worker.canPost()) {
+        if (slotPlaying(stages[static_cast<size_t>(k)]) && workers < freeCores && worker.canPost()) {
             jobs[static_cast<size_t>(workers)] = {&work, &worker, workers == 0 ? 0 : k, k};
             ++workers;
         } else if (workers > 0) {
