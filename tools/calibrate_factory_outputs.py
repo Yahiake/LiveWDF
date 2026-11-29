@@ -199,6 +199,9 @@ def run():
                 row['amp_channel'] = args.amp_channel
             try:
                 doc = json.loads(path.read_text())
+                channel_entry = None
+                if args.amp_channel is not None:
+                    channel_entry = doc['channels'][args.amp_channel]
                 profile, gate = family(path, doc)
                 if args.amp_di:
                     profile = 'amp'
@@ -215,11 +218,16 @@ def run():
                     out, scale = terminal.setdefault('values', {}), 'fullScaleVolts'
                 row.update(profile=profile, input_full_scale_V_peak=vin)
                 load = path
+                channel_scale = ('outputFullScaleVolts' if channel_entry is not None and
+                                 not args.preamp_only and not args.power_amp_chain else None)
                 if not args.verify:
-                    out[scale] = 1.
+                    if channel_scale:
+                        channel_entry[channel_scale] = 1.
+                    else:
+                        out[scale] = 1.
                     load = work / f'{i}.livewdf'
                     load.write_text(json.dumps(doc))
-                volts = float(out[scale])
+                volts = float(channel_entry.get(channel_scale, out[scale]) if channel_scale else out[scale])
                 dest = work / f'{i}.f32'
                 mode = [*(['--fast-live'] if args.fast_live else []), *(['--live-preview'] if args.live_preview else [])]
                 source = work / (profile + '.f32')
@@ -240,7 +248,11 @@ def run():
                 if args.fast_live or args.live_preview:
                     # A mode whose level differs takes this as its fastTrim or previewTrim beside fullScaleVolts.
                     key = 'previewTrim' if args.live_preview else 'fastTrim'
-                    trim = out.get('powerAmp' + key[0].upper() + key[1:] if args.power_amp_chain else key, out.get(key, 1.))
+                    if channel_entry is not None and not args.preamp_only and not args.power_amp_chain:
+                        trim = channel_entry.get('output' + key[0].upper() + key[1:], out.get(key, 1.))
+                    else:
+                        trim = out.get('powerAmp' + key[0].upper() + key[1:] if args.power_amp_chain else key,
+                                       out.get(key, 1.))
                     row['recommended_trim'] = trim * row['recommended_output_divisor_V'] / volts
                 dest.unlink()
             except (ValueError, KeyError, RuntimeError, OSError, StopIteration,
@@ -248,7 +260,7 @@ def run():
                 row.update(status='error', error=str(e))
             return row
 
-        keys = ['schematic_path', 'profile', 'status', 'input_full_scale_V_peak',
+        keys = ['schematic_path', 'amp_channel', 'profile', 'status', 'input_full_scale_V_peak',
                 'measured_output_divisor_V', 'recommended_output_divisor_V',
                 'match_error_minus12_dB', 'match_error_minus9_dB', 'match_error_minus6_dB',
                 'median_match_error_dB', 'holdout_minus9_dB', 'max_output_peak_dBFS',
