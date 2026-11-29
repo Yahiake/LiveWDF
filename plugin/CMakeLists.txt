@@ -31,22 +31,27 @@ if(ANDROID)
         target_link_libraries(LiveWDF_Plugin PRIVATE android_usb_audio)
         set_property(SOURCE "${android_standalone}" APPEND PROPERTY COMPILE_DEFINITIONS LIVEWDF_ANDROID_USB=1)
     endif()
+    set(livewdf_plugins LiveWDF_Plugin)
+    target_compile_definitions(LiveWDF_Plugin PRIVATE LIVEWDF_RIG=1)
 else()
-    juce_add_plugin(LiveWDF_Plugin
+    # The same code ships twice: LiveWDF plays one circuit, LiveWDF Rig plays the whole chain.
+    set(plugin_options
         COMPANY_NAME "Yahia Kemari"
-        BUNDLE_ID "com.yahia.livewdf"
         PLUGIN_MANUFACTURER_CODE "LWDF"
-        PLUGIN_CODE "LWDF"
         FORMATS VST3 Standalone
-        PRODUCT_NAME "LiveWDF"
         IS_SYNTH FALSE
         NEEDS_MIDI_INPUT FALSE
         NEEDS_MIDI_OUTPUT FALSE
         IS_MIDI_EFFECT FALSE
         EDITOR_WANTS_KEYBOARD_FOCUS TRUE
         COPY_PLUGIN_AFTER_BUILD FALSE
-        VST3_AUTO_MANIFEST ${LIVEWDF_VST3_MANIFEST}
-    )
+        VST3_AUTO_MANIFEST ${LIVEWDF_VST3_MANIFEST})
+    juce_add_plugin(LiveWDF_Plugin ${plugin_options}
+        BUNDLE_ID "com.yahia.livewdf" PLUGIN_CODE "LWDF" PRODUCT_NAME "LiveWDF")
+    juce_add_plugin(LiveWDF_Rig ${plugin_options}
+        BUNDLE_ID "com.yahia.livewdf.rig" PLUGIN_CODE "LWDR" PRODUCT_NAME "LiveWDF Rig")
+    target_compile_definitions(LiveWDF_Rig PRIVATE LIVEWDF_RIG=1)
+    set(livewdf_plugins LiveWDF_Plugin LiveWDF_Rig)
 endif()
 
 file(GLOB factory_impulse_files CONFIGURE_DEPENDS
@@ -58,54 +63,56 @@ juce_add_binary_data(LiveWDF_FactoryImpulseData
     NAMESPACE FactoryImpulseData
     SOURCES ${factory_impulse_files})
 
-target_sources(LiveWDF_Plugin PRIVATE
-    source/PluginProcessor.cpp
-    source/PluginProcessorProcess.cpp
-    source/PluginProcessor.h
-    source/ChainView.cpp
-    source/ChainView.h
-    source/SuperSimplePowerAmp.cpp
-    source/SuperSimplePowerAmp.h
-    source/OutputEffects.cpp
-    source/OutputEffects.h
-    source/SplitReverb.cpp
-    source/SplitReverb.h
-    source/PluginEditor.cpp
-    source/PluginEditor.h
-    gui/VintageKnob.cpp
-    gui/VintageKnob.h
-    gui/DualOscilloscope.cpp
-    gui/DualOscilloscope.h
-)
+foreach(plugin IN LISTS livewdf_plugins)
+    target_sources(${plugin} PRIVATE
+        source/PluginProcessor.cpp
+        source/PluginProcessorProcess.cpp
+        source/PluginProcessor.h
+        source/ChainView.cpp
+        source/ChainView.h
+        source/SuperSimplePowerAmp.cpp
+        source/SuperSimplePowerAmp.h
+        source/OutputEffects.cpp
+        source/OutputEffects.h
+        source/SplitReverb.cpp
+        source/SplitReverb.h
+        source/PluginEditor.cpp
+        source/PluginEditor.h
+        gui/VintageKnob.cpp
+        gui/VintageKnob.h
+        gui/DualOscilloscope.cpp
+        gui/DualOscilloscope.h
+    )
 
-target_compile_definitions(LiveWDF_Plugin PRIVATE
-    JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
-    JUCE_VST3_CAN_REPLACE_VST2=0
-    $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>
-)
+    target_compile_definitions(${plugin} PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_VST3_CAN_REPLACE_VST2=0
+        $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>
+    )
 
-target_include_directories(LiveWDF_Plugin PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/source"
-    "${CMAKE_CURRENT_SOURCE_DIR}/gui"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../src"
-)
+    target_include_directories(${plugin} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source"
+        "${CMAKE_CURRENT_SOURCE_DIR}/gui"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../src"
+    )
 
-# The schematic is not a plugin-specific drawing: it is the editor's canvas,
-# linked in read-only. That is what keeps a file looking the same in both
-# windows, and it removes the second renderer that used to drift.
-target_link_libraries(LiveWDF_Plugin PRIVATE
-    LiveWDF_EditorCore
-    LiveWDF_FactoryImpulseData
-    livewdf
-    livewdf_options
-    juce::juce_audio_processors
-    juce::juce_audio_utils
-    juce::juce_dsp
-    juce::juce_gui_basics
-    juce::juce_gui_extra
-)
+    # The schematic is not a plugin-specific drawing: it is the editor's canvas,
+    # linked in read-only. That is what keeps a file looking the same in both
+    # windows, and it removes the second renderer that used to drift.
+    target_link_libraries(${plugin} PRIVATE
+        LiveWDF_EditorCore
+        LiveWDF_FactoryImpulseData
+        livewdf
+        livewdf_options
+        juce::juce_audio_processors
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_gui_basics
+        juce::juce_gui_extra
+    )
+endforeach()
 
 if(ANDROID)
     return()
@@ -136,11 +143,12 @@ target_include_directories(LiveWDF_PluginBench PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/../src"
 )
 target_compile_definitions(LiveWDF_PluginBench PRIVATE
+    LIVEWDF_RIG=1
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
 )
 target_link_libraries(LiveWDF_PluginBench PRIVATE
-    LiveWDF_Plugin
+    LiveWDF_Rig
     livewdf_options
     juce::juce_audio_processors
     juce::juce_audio_utils

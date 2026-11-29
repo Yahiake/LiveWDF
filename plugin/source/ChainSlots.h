@@ -4,7 +4,14 @@
 #include <span>
 #include <string_view>
 
+#ifndef LIVEWDF_RIG
+#define LIVEWDF_RIG 0
+#endif
+
 namespace livewdf::chain {
+
+/// LiveWDF Rig plays the whole chain; LiveWDF plays the amp slot alone.
+inline constexpr bool rig = LIVEWDF_RIG;
 
 /// A factory circuit a slot offers, with its worst-case cost per 128-sample block at 48 kHz in Preview:
 /// knobs at factory or dimed, the owner's take at +12 dB, measured on E-cores and scaled to the factory timing machine.
