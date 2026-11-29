@@ -85,6 +85,14 @@ inline constexpr std::array<CircuitSlot, 7> circuitSlots{{
 }};
 inline constexpr int ampSlot = 4;
 
+/// A circuit's worst case from the table; one the table does not know counts as a whole amp.
+inline int worstUs(int slot, std::string_view name) {
+    for (const auto& option : circuitSlots[static_cast<size_t>(slot)].options)
+        if (option.name == name)
+            return option.worstUs;
+    return circuitSlots[ampSlot].shareUs;
+}
+
 inline bool offers(const CircuitSlot& slot, std::string_view name) {
     for (const auto& option : slot.options)
         if (option.name == name && option.worstUs <= slot.shareUs)

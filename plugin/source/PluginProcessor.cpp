@@ -209,7 +209,8 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     : AudioProcessor(BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), true)
                                       .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       apvts_(*this, nullptr, "Parameters", createParameterLayout()), host_(host),
-      slotPrefix_(host ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()) {
+      slotPrefix_(host ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
+      slotIndex_(slotIndex) {
     if (host) {
         slotBypass_ = host->apvts_.getRawParameterValue(slotPrefix_ + "bypass");
         apvts_.getParameter("output_master")->setValueNotifyingHost(apvts_.getParameter("output_master")->convertTo0to1(0.f));
@@ -1099,6 +1100,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         ++engineGeneration_;
         currentDoc_ = doc;
         hasCircuit_.store(true, std::memory_order_release);
+        costUs_.store(chain::worstUs(slotIndex_, doc.name), std::memory_order_relaxed);
         inSourceIndex_ = inSrcIdx;
         outNodeIndex_ = outIdx;
         engineOutputFullScaleVolts_ = playbackDoc.outputFullScaleVolts();
@@ -1312,6 +1314,7 @@ bool LiveWDFPluginProcessor::loadCircuitFromFile(const juce::File& file) {
             // the reload button: the plugin is holding a copy from the moment
             // it was loaded, and the editor is where the circuit is drawn.
             currentFile_ = file;
+            costUs_.store(chain::worstUs(slotIndex_, file.getFileNameWithoutExtension().toStdString()), std::memory_order_relaxed);
             return true;
         }
         // `loadCircuitDocument` set its own reason; leave it standing.

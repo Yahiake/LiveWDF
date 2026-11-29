@@ -97,6 +97,26 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         }
     if (playing < 2)
         return false;
+    // Neighbours share a thread until a stage outweighs its chunk hand-offs; a cheap tail joins the stage before.
+    constexpr int stageUs = 300;
+    std::array<bool, chain::circuitSlots.size()> starts{};
+    int groups = 0, lastStart = 0, cost = 0;
+    for (int k = 0; k < count; ++k) {
+        if (k == 0 || cost >= stageUs) {
+            starts[static_cast<size_t>(k)] = true;
+            lastStart = k;
+            ++groups;
+            cost = 0;
+        }
+        cost += slot(stages[static_cast<size_t>(k)]).costUs_.load(std::memory_order_relaxed);
+    }
+    if (groups > 1 && cost < stageUs) {
+        starts[static_cast<size_t>(lastStart)] = false;
+        --groups;
+        while (!starts[static_cast<size_t>(lastStart)]) --lastStart;
+    }
+    if (groups < 2)
+        return false;
     const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
     const auto channels = buffer.getArrayOfWritePointers();
     const float postGain = chainLast_ > chain::ampSlot ? outputGain : 1.0f;
@@ -149,9 +169,10 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     static const int freeCores = std::max(0, static_cast<int>(std::thread::hardware_concurrency()) - 2);
     std::array<Job, chain::circuitSlots.size()> jobs{};
     int workers = 0;
-    for (int k = 0; k < count - 1; ++k) {
+    for (int k = 0; k < lastStart; ++k) {
         auto& worker = chainWorkers_[static_cast<size_t>(stages[static_cast<size_t>(k)])];
-        if (slotPlaying(stages[static_cast<size_t>(k)]) && workers < freeCores && worker.canPost()) {
+        if (starts[static_cast<size_t>(k)] && slotPlaying(stages[static_cast<size_t>(k)]) && workers < freeCores
+            && worker.canPost()) {
             jobs[static_cast<size_t>(workers)] = {&work, &worker, workers == 0 ? 0 : k, k};
             ++workers;
         } else if (workers > 0) {

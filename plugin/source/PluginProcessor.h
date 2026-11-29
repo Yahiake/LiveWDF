@@ -223,6 +223,8 @@ private:
     const std::atomic<float>* slotBypass_ = nullptr;
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
     std::atomic<bool> hasCircuit_{false};
+    int slotIndex_ = chain::ampSlot;
+    std::atomic<int> costUs_{0};
     bool firstInChain_ = true, lastInChain_ = true;
     juce::MidiBuffer slotMidi_;
     bool slotPlaying(int index) const noexcept;

@@ -2618,6 +2618,9 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
             processor.prepareToPlay(48000., 128);
             ok = processor.loadCircuitFromFile(amp) && processor.slot(1).loadCircuitFromFile(drive)
                 && processor.slot(2).loadCircuitFromFile(distortion);
+            // Dear enough that each circuit gets its own thread.
+            for (int slot : {1, 2, chain::ampSlot})
+                processor.slot(slot).costUs_ = 1000;
             processor.chainStall_ = [](int stage, int from) {
                 static thread_local std::minstd_rand random(static_cast<unsigned>(stage + 1));
                 const int mode = scenario.load();
