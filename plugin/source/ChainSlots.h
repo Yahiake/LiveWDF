@@ -15,11 +15,12 @@ namespace livewdf::chain {
 /// LiveWDF Rig plays the whole chain; LiveWDF plays the amp slot alone.
 inline constexpr bool rig = LIVEWDF_RIG;
 
-/// A factory circuit a slot offers, with its p99 cost per 128-sample block at 48 kHz in Preview with every knob at
-/// maximum from the factory preset timings; amps there are timed as preamps, which is what they cost with the profile on.
+/// A factory circuit a slot offers, with its p99.9 cost per 128-sample block at 48 kHz in Preview at recorded level past
+/// the first two seconds; an amp's is its preamp, which is what it costs on Light, and powerUs is what Full adds.
 struct Option {
     std::string_view name;
     int worstUs;
+    int powerUs = 0;
 };
 
 /// Each slot holds one kind of circuit; with every circuit on its own core, one that fits a stage's share fits the chain.
@@ -31,111 +32,111 @@ struct CircuitSlot {
 };
 
 inline constexpr Option compressors[] = {
-    {"Dan Armstrong Orange Squeezer", 53},
-    {"Origin Effects Cali76 FET Compressor (Circuit Approximation)", 104},
-    {"API-2500", 268},
-    {"dbx-160-VU", 274},
-    {"EMI-RS124", 278},
-    {"Altec-436C", 283},
-    {"MXR Dyna Comp CA3080", 301},
-    {"Pye-4060", 313},
-    {"Manley-Variable-Mu", 340},
-    {"SSL-4000-G-Bus-Compressor", 352},
-    {"Empirical Labs FATSO EL7", 359},
-    {"Neve-33609J", 449},
-    {"Diamond CPR-1 (Quartz Reference)", 460},
-    {"ADR-Compex-F760X-RS", 470},
-    {"Teletronix-LA-2A", 607},
-    {"Gates-Sta-Level-M5167", 641},
-    {"Fairchild-660", 676},
-    {"Boss CS-3 Compression Sustainer (August 1986)", 805},
-    {"UREI-1176LN-Rev-D", 1198},
+    {"Dan Armstrong Orange Squeezer", 149},
+    {"Altec-436C", 696},
+    {"dbx-160-VU", 788},
+    {"Manley-Variable-Mu", 791},
+    {"API-2500", 816},
+    {"Origin Effects Cali76 FET Compressor (Circuit Approximation)", 1003},
+    {"Empirical Labs FATSO EL7", 1035},
+    {"Pye-4060", 1087},
+    {"SSL-4000-G-Bus-Compressor", 1099},
+    {"Neve-33609J", 1160},
+    {"Gates-Sta-Level-M5167", 1672},
+    {"EMI-RS124", 1729},
+    {"Diamond CPR-1 (Quartz Reference)", 1747},
+    {"MXR Dyna Comp CA3080", 1916},
+    {"Fairchild-660", 2044},
+    {"Teletronix-LA-2A", 2233},
+    {"ADR-Compex-F760X-RS", 2545},
+    {"UREI-1176LN-Rev-D", 4176},
+    {"Boss CS-3 Compression Sustainer (August 1986)", 4806},
 };
 inline constexpr Option overdrives[] = {
-    {"MXR Micro Amp", 20},
-    {"Ibanez TS_808", 30},
-    {"DOD 250 Overdrive Preamp Gray", 34},
-    {"Klon Centaur", 67},
-    {"Boss SD-1 Super OverDrive", 80},
-    {"Colorsound Power Boost 18V", 93},
-    {"Marshall Bluesbreaker Mk I", 104},
-    {"Nobels ODR-1 Natural Overdrive", 130},
-    {"Boss BD-2 Blues Driver", 694},
+    {"MXR Micro Amp", 84},
+    {"Ibanez TS_808", 120},
+    {"DOD 250 Overdrive Preamp Gray", 132},
+    {"Klon Centaur", 246},
+    {"Boss SD-1 Super OverDrive", 277},
+    {"Colorsound Power Boost 18V", 309},
+    {"Marshall Bluesbreaker Mk I", 316},
+    {"Nobels ODR-1 Natural Overdrive", 511},
+    {"Boss BD-2 Blues Driver", 5573},
 };
 inline constexpr Option distortions[] = {
-    {"Mosrite Fuzzrite Silicon", 48},
-    {"Pro Co RAT LM308", 64},
-    {"Marshall Guv'nor", 96},
-    {"Fuzz Face", 126},
-    {"Boss DS-1A Distortion", 150},
-    {"Boss MT-2 Metal Zone", 239},
-    {"Boss HM-2 Heavy Metal", 282},
-    {"Roger Mayer Octavia Transistor", 340},
-    {"EHX Big Muff Pi Ram's Head Violet", 430},
-    {"Maestro FZ-1 Fuzz-Tone 1962", 432},
-    {"Sola Sound Tone Bender Professional Mk II", 458},
-    {"Boss DS-2 Turbo Distortion", 675},
-    {"ZVEX Fuzz Factory", 1361},
+    {"Mosrite Fuzzrite Silicon", 130},
+    {"Pro Co RAT LM308", 187},
+    {"Marshall Guv'nor", 322},
+    {"Boss DS-1A Distortion", 568},
+    {"Fuzz Face", 871},
+    {"Roger Mayer Octavia Transistor", 1185},
+    {"ZVEX Fuzz Factory", 1782},
+    {"Boss HM-2 Heavy Metal", 2075},
+    {"Boss MT-2 Metal Zone", 2473},
+    {"Boss DS-2 Turbo Distortion", 2974},
+    {"EHX Big Muff Pi Ram's Head Violet", 3220},
+    {"Sola Sound Tone Bender Professional Mk II", 4780},
+    {"Maestro FZ-1 Fuzz-Tone 1962", 4859},
 };
 inline constexpr Option gates[] = {
-    {"Drawmer-DS201", 286},
-    {"ISP Decimator II G String (Noise Terminator Reference)", 628},
-    {"Boss NS-2 Noise Suppressor", 1207},
+    {"Boss NS-2 Noise Suppressor", 1689},
+    {"ISP Decimator II G String (Noise Terminator Reference)", 2160},
+    {"Drawmer-DS201", 3778},
 };
 inline constexpr Option amps[] = {
-    {"Fender Tweed Champ 5F1 - Input 1", 154},
-    {"Roland JC-120", 216},
-    {"Fender Tweed Deluxe 5E3 - Instrument", 306},
-    {"Orange Rockerverb 50w - Clean Channel", 339},
-    {"ENGL E530 - Lead Hi Gain", 360},
-    {"Vox AC15 No. 3 - EF86 Normal", 398},
-    {"Ampeg B-15N Portaflex", 459},
-    {"Orange OR120 Graphic MkII", 484},
-    {"Marshall Valvestate 8100 - Boost Channel", 524},
-    {"Fender Princeton Reverb AA1164", 550},
-    {"Fender Bassman 5F6-A", 756},
-    {"Marshall 1959 Super Lead - Jumped", 858},
+    {"Ampeg B-15N Portaflex", 64, 1191},
+    {"Orange Rockerverb 50w - Clean Channel", 110, 1647},
+    {"Fender Tweed Champ 5F1 - Input 1", 114, 260},
+    {"Fender Princeton Reverb AA1164", 150, 1292},
+    {"Orange OR120 Graphic MkII", 214, 1122},
+    {"Vox AC30 - Top Boost", 309, 2115},
+    {"Marshall 1959 Super Lead - Jumped", 326, 2446},
+    {"Fender Bassman 5F6-A", 344, 2791},
+    {"Hiwatt DR103", 345, 2668},
+    {"Fender Twin Reverb AB763", 388, 2130},
+    {"Vox AC15 No. 3 - EF86 Normal", 411, 1008},
+    {"ENGL E530 - Lead Hi Gain", 582, 57},
+    {"Marshall JCM800 2203 - High Input", 614, 3246},
+    {"Roland JC-120", 637, 192},
+    {"Fender Deluxe Reverb AB763", 720, 4855},
     {"Marshall JTM45", 858},
-    {"Orange Rockerverb 50w - Dirty Channel", 918},
-    {"Fender Twin Reverb AB763", 978},
-    {"Fender Deluxe Reverb AB763", 1051},
+    {"Orange Rockerverb 50w - Dirty Channel", 874, 1669},
+    {"Mesa Boogie Dual Rectifier", 1008, 3200},
     {"Fender Super Reverb AB763", 1051},
-    {"Vox AC30 - Top Boost", 1105},
-    {"Marshall JCM800 2203 - High Input", 1145},
-    {"Hiwatt DR103", 1172},
-    {"Marshall 2555 Silver Jubilee - Lead", 1309},
-    {"Mesa Boogie Dual Rectifier", 1739},
+    {"Fender Tweed Deluxe 5E3 - Instrument", 1316, 298},
+    {"Marshall 2555 Silver Jubilee - Lead", 1390, 2036},
+    {"Marshall Valvestate 8100 - Boost Channel", 1632, 1357},
 };
 inline constexpr Option modulations[] = {
-    {"EHX Electric Mistress 9V", 229},
-    {"Boss TR-2 Tremolo", 279},
-    {"EHX Small Clone MN3007", 335},
-    {"Boss CE-2 Chorus", 347},
-    {"MXR Phase 90 Script", 540},
     {"Boss BF-2 Flanger", 613},
-    {"MXR M234 Analog Chorus", 722},
-    {"EHX Small Stone Issue J", 1276},
-    {"Shin-ei Univox Uni-Vibe 915", 1323},
+    {"EHX Electric Mistress 9V", 730},
+    {"EHX Small Clone MN3007", 932},
+    {"Boss CE-2 Chorus", 962},
+    {"Boss TR-2 Tremolo", 1490},
+    {"MXR Phase 90 Script", 1926},
+    {"MXR M234 Analog Chorus", 2551},
+    {"Shin-ei Univox Uni-Vibe 915", 3246},
+    {"EHX Small Stone Issue J", 3576},
 };
 inline constexpr Option eqs[] = {
-    {"Trident Series 80B Four-Band EQ S800", 60},
-    {"Maag EQ4-500 Parallel Circuit Model", 64},
-    {"Helios Type 69 Musicland EQ", 107},
-    {"Harrison 32-Series 3232 Channel EQ", 121},
-    {"Trident A-Range 1038 Four-Band EQ ED3001", 148},
-    {"SSL 4000 E 82E242 Black EQ", 154},
-    {"API 560 Graphic EQ Gyrator Model", 184},
-    {"Sontec MES-432C-9 Circuit Model", 214},
-    {"Pultec EQP-1A Program Equalizer", 221},
-    {"API 550A Proportional-Q Circuit Model", 269},
-    {"Pultec MEQ-5 Mid-Range Equalizer", 271},
-    {"GML 8200 Series II Circuit Model", 310},
-    {"UREI 545 Parametric Equalizer", 346},
-    {"Neve 1081 Gold Label Equalizer", 359},
-    {"MXR M108S Ten Band EQ (Rev E Reference)", 432},
-    {"Boss PQ-4 Parametric EQ", 498},
-    {"Boss GE-7 Equalizer", 508},
-    {"Manley Massive Passive Standard Circuit Model", 865},
+    {"Trident Series 80B Four-Band EQ S800", 163},
+    {"Maag EQ4-500 Parallel Circuit Model", 172},
+    {"Helios Type 69 Musicland EQ", 293},
+    {"Harrison 32-Series 3232 Channel EQ", 375},
+    {"Trident A-Range 1038 Four-Band EQ ED3001", 450},
+    {"SSL 4000 E 82E242 Black EQ", 502},
+    {"API 560 Graphic EQ Gyrator Model", 616},
+    {"Pultec MEQ-5 Mid-Range Equalizer", 691},
+    {"Neve 1081 Gold Label Equalizer", 692},
+    {"API 550A Proportional-Q Circuit Model", 812},
+    {"GML 8200 Series II Circuit Model", 882},
+    {"Pultec EQP-1A Program Equalizer", 1133},
+    {"Sontec MES-432C-9 Circuit Model", 1364},
+    {"MXR M108S Ten Band EQ (Rev E Reference)", 1545},
+    {"UREI 545 Parametric Equalizer", 1601},
+    {"Boss GE-7 Equalizer", 1846},
+    {"Boss PQ-4 Parametric EQ", 1898},
+    {"Manley Massive Passive Standard Circuit Model", 2162},
 };
 
 inline constexpr std::array<CircuitSlot, 7> circuitSlots{{
@@ -181,22 +182,31 @@ inline bool valid(const Order& order) {
     return std::ranges::find(order, ampSlot) < std::ranges::find(order, cabUnit);
 }
 
-/// A circuit's worst case from the table; one the table does not know counts as a whole amp.
+/// A circuit's worst case from the table, whichever slot plays it; one the table does not know counts as a whole amp.
 inline int worstUs(int slot, std::string_view name) {
-    for (const auto& option : circuitSlots[static_cast<size_t>(slot)].options)
-        if (option.name == name)
-            return option.worstUs;
-    return circuitSlots[ampSlot].shareUs;
+    for (const auto& stage : circuitSlots)
+        for (const auto& option : stage.options)
+            if (option.name == name)
+                return option.worstUs;
+    return circuitSlots[static_cast<size_t>(slot)].shareUs;
 }
 
-/// What a Full power amp costs on top of an amp's table timing, which is its Light one; to fill from the rig's timings.
-inline constexpr int fullPowerUs = 0;
+/// What a Full power amp costs on top of the amp's Light cost.
+inline int powerUs(std::string_view name) {
+    for (const auto& option : amps)
+        if (option.name == name)
+            return option.powerUs;
+    return 0;
+}
+
+/// The share of a block the pipeline plans per thread; the audio thread also plays the output effects.
+inline constexpr double helperShare = .8, audioShare = .6;
 
 /// A circuit's share of its stage's budget, Light then Full; only an amp has two.
 inline std::array<float, 2> costShares(int slot, std::string_view name) {
     const auto& stage = circuitSlots[static_cast<size_t>(slot)];
     const float light = static_cast<float>(worstUs(slot, name)) / static_cast<float>(stage.shareUs);
-    return {light, light + (slot == ampSlot ? static_cast<float>(fullPowerUs) / static_cast<float>(stage.shareUs) : 0.0f)};
+    return {light, light + (slot == ampSlot ? static_cast<float>(powerUs(name)) / static_cast<float>(stage.shareUs) : 0.0f)};
 }
 
 /// Devices whose model is unfinished or unverified; offered only with Experimental devices on, whatever the hardware.
@@ -208,7 +218,7 @@ inline bool experimental(std::string_view name) {
 
 inline bool offers(const CircuitSlot& slot, std::string_view name) {
     for (const auto& option : slot.options)
-        if (option.name == name && option.worstUs <= slot.shareUs)
+        if (option.name == name)
             return true;
     return false;
 }

@@ -3,6 +3,7 @@
 #include "PluginEditor.h"
 #include "FactorySchematics.h"
 #include "FastLiveCache.h"
+#include "Calibration.h"
 
 #include "format/AcSource.h"
 #include "format/MainsSupply.h"
@@ -12,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <numeric>
+#include <thread>
 
 namespace livewdf {
 
@@ -470,6 +472,82 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
     });
 }
 
+void LiveWDFPluginProcessor::setCost(std::string_view name) noexcept {
+    costUs_.store(chain::worstUs(slotIndex_, name), std::memory_order_relaxed);
+    powerUs_.store(chain::powerUs(name), std::memory_order_relaxed);
+}
+
+// Calibration counts the threads that keep full speed side by side; the audio thread is one of them.
+int LiveWDFPluginProcessor::helperThreads() noexcept {
+    return Calibration::threads() > 0 ? Calibration::threads() - 1 : std::max(0, static_cast<int>(std::thread::hardware_concurrency()) - 2);
+}
+
+// Grouped as playChainPipelined groups: cheap neighbours share a thread, a cheap tail joins the one before, stages past
+// the helpers join the last helper. With a loop the amp's power section is a stage of its own before the cab.
+std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads(int slot, const juce::String* name, bool full) {
+    constexpr double stageUs = 300.0;
+    const bool split = loopHas(chainOrder(), false);
+    std::vector<Thread> threads;
+    double cost = 0.0;
+    const auto join = [&](size_t i) {
+        threads[i - 1].title << "+" << threads[i].title;
+        threads[i - 1].us += threads[i].us;
+        threads[i - 1].candidate |= threads[i].candidate;
+        threads.erase(threads.begin() + static_cast<std::ptrdiff_t>(i));
+    };
+    for (const int unit : chainOrder()) {
+        const bool candidate = name != nullptr && unit == slot;
+        const int power = !full ? 0 : candidate && slot == chain::ampSlot ? chain::powerUs(name->toStdString()) : ampSection_ == AmpSection::both ? powerUs_.load() : 0;
+        double us = 0.0;
+        if (unit == chain::cabUnit && split && power > 0)
+            us = power;
+        else if (unit < chain::cabUnit && (candidate || (unit != slot && this->slot(unit).hasCircuit())))
+            us = (candidate ? chain::worstUs(slot, name->toStdString()) : this->slot(unit).costUs())
+                + (unit == chain::ampSlot && !split ? power : 0);
+        else
+            continue;
+        if (threads.empty() || cost >= stageUs) {
+            threads.push_back({});
+            cost = 0.0;
+        }
+        auto& thread = threads.back();
+        us *= Calibration::factor();
+        thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(unit == chain::cabUnit ? chain::ampSlot : unit)].title;
+        thread.us += us;
+        thread.candidate |= candidate;
+        cost += us;
+    }
+    if (threads.size() > 1 && cost < stageUs)
+        join(threads.size() - 1);
+    for (const auto helpers = static_cast<size_t>(helperThreads()); threads.size() > helpers + 1;)
+        join(std::max<size_t>(helpers, 1));
+    return threads;
+}
+
+juce::String LiveWDFPluginProcessor::overloaded(const std::vector<Thread>& threads) const {
+    for (size_t i = 0; i < threads.size(); ++i)
+        if (threads[i].us > blockMicros() * (i + 1 < threads.size() ? chain::helperShare : chain::audioShare))
+            return threads[i].title;
+    return {};
+}
+
+bool LiveWDFPluginProcessor::lightRequested() const noexcept {
+    return *apvts_.getRawParameterValue("power_amp_profile") > .5f || autoLight_.load(std::memory_order_relaxed);
+}
+
+// Light when Full does not fit by the table, or when a block missed on Full and the chain has not got lighter since.
+void LiveWDFPluginProcessor::updateAutoLight() {
+    int misses = 0;
+    for (const auto& thread : cpu_.thread)
+        misses += thread.misses.load(std::memory_order_relaxed);
+    const auto threads = chainThreads(-1, nullptr, true);
+    const double us = std::accumulate(threads.begin(), threads.end(), 0.0, [](double sum, const Thread& t) { return sum + t.us; });
+    if (misses > seenMisses_ && !powerAmpProfileActive_ && *apvts_.getRawParameterValue("power_amp_profile") < .5f)
+        overrunUs_ = us;
+    seenMisses_ = misses;
+    autoLight_.store(overloaded(threads).isNotEmpty() || us >= overrunUs_, std::memory_order_relaxed);
+}
+
 void LiveWDFPluginProcessor::arrangeChain() noexcept {
     order_ = chainOrder();
     std::array<int, chain::unitCount> at{};
@@ -581,6 +659,8 @@ void LiveWDFPluginProcessor::timerCallback() {
         applyCabinetShape();
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    if (chain::rig && !host_)
+        updateAutoLight();
     if (liveControlUpdateFailed_.exchange(false, std::memory_order_relaxed))
         lastError_ = "Could not apply a live control setting";
     applyPendingCircuitOptions();
@@ -613,7 +693,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const bool powerAmpChanged = ampSection_ && requestedSection != *ampSection_;
-    const bool profileChanged = attemptedPowerAmpProfile_ != (*apvts_.getRawParameterValue("power_amp_profile") > .5f);
+    const bool profileChanged = attemptedPowerAmpProfile_ != lightRequested();
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && powerAmpProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
@@ -1065,7 +1145,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const auto section = hasPowerAmp ? requestedSection : AmpSection::both;
-    attemptedPowerAmpProfile_ = *apvts_.getRawParameterValue("power_amp_profile") > .5f;
+    attemptedPowerAmpProfile_ = lightRequested();
     attemptedLoopSplit_ = loopHas(chainOrder(), false);
     SuperSimplePowerAmp newProfileLeft, newProfileRight;
     bool profileLoaded = false;
@@ -1216,7 +1296,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         ++engineGeneration_;
         currentDoc_ = doc;
         hasCircuit_.store(true, std::memory_order_release);
-        costUs_.store(chain::worstUs(slotIndex_, doc.name), std::memory_order_relaxed);
+        setCost(doc.name);
         inSourceIndex_ = inSrcIdx;
         outNodeIndex_ = outIdx;
         engineOutputFullScaleVolts_ = playbackDoc.outputFullScaleVolts();
@@ -1440,7 +1520,7 @@ bool LiveWDFPluginProcessor::loadCircuitFromFile(const juce::File& file) {
             // the reload button: the plugin is holding a copy from the moment
             // it was loaded, and the editor is where the circuit is drawn.
             currentFile_ = file;
-            costUs_.store(chain::worstUs(slotIndex_, file.getFileNameWithoutExtension().toStdString()), std::memory_order_relaxed);
+            setCost(file.getFileNameWithoutExtension().toStdString());
             return true;
         }
         // `loadCircuitDocument` set its own reason; leave it standing.

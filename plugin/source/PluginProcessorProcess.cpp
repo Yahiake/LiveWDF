@@ -159,7 +159,8 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
         circuit.liveLoad_.store(level, std::memory_order_relaxed);
         if (level > circuit.livePeak_.load(std::memory_order_relaxed))
             circuit.livePeak_.store(level, std::memory_order_relaxed);
-        circuit.liveBudget_.store(static_cast<float>(circuit.costUs_.load(std::memory_order_relaxed) * 1.0e3 / blockNs),
+        const int powerUs = i == chain::ampSlot && !powerAmpProfileActive_ ? powerUs_.load(std::memory_order_relaxed) : 0;
+        circuit.liveBudget_.store(static_cast<float>((circuit.costUs_.load(std::memory_order_relaxed) + powerUs) * 1.0e3 / blockNs),
                                   std::memory_order_relaxed);
         circuit.busyNs_ = 0;
     }
@@ -295,9 +296,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     };
     // A stage whose worker cannot run (not started, not realtime) goes to the worker of the stage before it.
     // Spinning workers must not outnumber the free cores, or they starve the stage they wait on.
-    // Calibration counts the threads that keep full speed side by side; this thread is one of them.
-    const int freeCores = Calibration::threads() > 0 ? Calibration::threads() - 1
-                                                     : std::max(0, static_cast<int>(std::thread::hardware_concurrency()) - 2);
+    const int freeCores = helperThreads();
     std::array<Job, chain::circuitSlots.size() + 1> jobs{};
     int workers = 0;
     for (int k = 0; k < lastStart; ++k) {

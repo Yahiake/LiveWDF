@@ -183,8 +183,6 @@ private:
     void updateSwitchButton(int index, juce::TextButton& button);
     void openCircuitFileChooser();
     void showFactoryBrowser();
-    struct Thread { juce::String title; double us = 0; bool candidate = false; };
-    std::vector<Thread> chainThreads(int slot, const juce::String* name) const;
     juce::String overloadedThread(int slot, const juce::String& name) const;
     void layoutSourceSelectors(juce::Rectangle<int> bounds);
     void refreshOutputSelectors();

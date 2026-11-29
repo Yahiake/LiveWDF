@@ -52,6 +52,13 @@ public:
     LiveWDFPluginProcessor& slot(int index) noexcept { return index == chain::ampSlot ? *this : *slots_[static_cast<size_t>(index)]; }
     bool hasCircuit() const noexcept { return hasCircuit_.load(std::memory_order_acquire); }
     int costUs() const noexcept { return costUs_.load(std::memory_order_relaxed); }
+    /// The pipeline's threads in the chain's order, the audio thread last, each with the table's cost on this computer.
+    struct Thread { juce::String title; double us = 0; bool candidate = false; };
+    std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
+    /// The first thread over its share of a block, or nothing when the chain fits.
+    juce::String overloaded(const std::vector<Thread>& threads) const;
+    /// The amp plays Light because the chain does not fit with it on Full.
+    bool autoLight() const noexcept { return autoLight_.load(std::memory_order_relaxed); }
     double blockMicros() const noexcept { return samplesPerBlock_ * 1.0e6 / sampleRate_; }
     void clearCircuit();
     /// The parameter that drives knob `index`: a slot's knobs are host parameters of the chain.
@@ -254,7 +261,14 @@ private:
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
     std::atomic<bool> hasCircuit_{false};
     int slotIndex_ = chain::ampSlot;
-    std::atomic<int> costUs_{0};
+    std::atomic<int> costUs_{0}, powerUs_{0};
+    void setCost(std::string_view name) noexcept;
+    std::atomic<bool> autoLight_{false};
+    int seenMisses_ = 0;
+    double overrunUs_ = std::numeric_limits<double>::infinity();
+    void updateAutoLight();
+    bool lightRequested() const noexcept;
+    static int helperThreads() noexcept;
     bool firstInChain_ = true, lastInChain_ = true;
     juce::MidiBuffer slotMidi_;
     bool slotPlaying(int index) const noexcept;

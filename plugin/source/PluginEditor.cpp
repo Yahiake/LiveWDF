@@ -759,50 +759,12 @@ void LiveWDFPluginEditor::selectSlot(int slot) {
     refreshChain();
 }
 
-// The pipeline's grouping with this file in its slot: cheap neighbours share a thread, and a thread over a block is
-// full. Names the first circuit on the thread it would overload, or nothing when it fits.
-// The pipeline's threads in the chain's order, with circuit `name` in `slot` when given: cheap neighbours share a thread,
-// and every cost is the table's worst case scaled to this computer.
-std::vector<LiveWDFPluginEditor::Thread> LiveWDFPluginEditor::chainThreads(int slot, const juce::String* name) const {
-    constexpr double stageUs = 300.0;
-    const bool full = processor_.getAPVTS().getRawParameterValue("power_amp_profile")->load() < 0.5f;
-    std::vector<Thread> threads;
-    double cost = 0.0;
-    for (const int unit : processor_.chainOrder()) {
-        if (unit >= static_cast<int>(chain::circuitSlots.size()))
-            continue;
-        const bool candidate = name != nullptr && unit == slot;
-        if (!candidate && (unit == slot || !processor_.slot(unit).hasCircuit()))
-            continue;
-        const double us = Calibration::factor()
-            * ((candidate ? chain::worstUs(slot, name->toStdString()) : processor_.slot(unit).costUs())
-               + (unit == chain::ampSlot && full ? chain::fullPowerUs : 0));
-        if (threads.empty() || cost >= stageUs) {
-            threads.push_back({});
-            cost = 0.0;
-        }
-        auto& thread = threads.back();
-        thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(unit)].title;
-        thread.us += us;
-        thread.candidate |= candidate;
-        cost += us;
-    }
-    return threads;
-}
-
-// Why circuit `name` cannot go in `slot` on this computer and this chain, or nothing when it can.
+// Why circuit `name` cannot go in `slot` on this computer and this chain even with the amp on Light, or nothing.
 juce::String LiveWDFPluginEditor::overloadedThread(int slot, const juce::String& name) const {
-    const double blockUs = processor_.blockMicros();
-    const bool full = slot == chain::ampSlot && processor_.getAPVTS().getRawParameterValue("power_amp_profile")->load() < 0.5f;
-    const double lightUs = full ? Calibration::factor() * chain::fullPowerUs : 0.0;
-    const juce::String light = lightUs > 0.0 ? "; fits with Power amp Light" : "";
-    const double alone = Calibration::factor() * chain::worstUs(slot, name.toStdString()) + lightUs;
-    if (alone > blockUs)
-        return "Too heavy for this computer" + (alone - lightUs <= blockUs ? light : juce::String());
-    for (const auto& thread : chainThreads(slot, &name))
-        if (thread.candidate && thread.us > blockUs)
-            return "Would overload the " + thread.title + " thread" + (thread.us - lightUs <= blockUs ? light : juce::String());
-    return {};
+    if (Calibration::factor() * chain::worstUs(slot, name.toStdString()) > chain::helperShare * processor_.blockMicros())
+        return "Too heavy for this computer";
+    const auto thread = processor_.overloaded(processor_.chainThreads(slot, &name, false));
+    return thread.isEmpty() ? thread : "Would overload the " + thread + " thread";
 }
 
 void LiveWDFPluginEditor::showFactoryBrowser() {
@@ -832,7 +794,8 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
         browser_->chainLoad = [this, slot = circuitSlot_](const juce::File* chosen) {
             editor::PresetLibraryPanel::Load load;
             const auto name = chosen != nullptr ? chosen->getFileNameWithoutExtension() : juce::String();
-            for (const auto& thread : chainThreads(slot, chosen != nullptr ? &name : nullptr))
+            const bool full = processor_.getAPVTS().getRawParameterValue("power_amp_profile")->load() < 0.5f && !processor_.autoLight();
+            for (const auto& thread : processor_.chainThreads(slot, chosen != nullptr ? &name : nullptr, full))
                 load.emplace_back(thread.title, static_cast<float>(thread.us / processor_.blockMicros()));
             return load;
         };
@@ -1077,6 +1040,13 @@ void LiveWDFPluginEditor::timerCallback() {
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
     recalibrateBtn_.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate CPU");
+    if (const juce::String full = processor_.autoLight() ? "Power amp: Light (auto)" : "Power amp: Full"; powerAmpModeBox_.getItemText(0) != full) {
+        powerAmpModeBox_.changeItemText(1, full);
+        if (powerAmpModeBox_.getSelectedId() == 1)
+            powerAmpModeBox_.setText(full, juce::dontSendNotification);
+        powerAmpModeBox_.setTooltip(processor_.autoLight() ? "Free some budget to use Full"
+                                                           : "Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
+    }
 
     // The parameter can move from automation or host state restore, not only
     // from the button, so the label follows the parameter rather than the click.
