@@ -87,9 +87,13 @@ public:
             {"reverb_predelay", "Reverb pre-delay", " ms"},
             {"reverb_mix", "Reverb level", " %"},
         };
-        cabHeader_.setText("Cab adjustments (0 % = original IR)", juce::dontSendNotification);
-        cabHeader_.setFont(editor::Fonts::bold(14.0f));
-        cabHeader_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
+        cabHeader_.setColour(juce::ToggleButton::textColourId, juce::Colour(0xFFEDF3F6));
+        cabHeader_.onClick = cabHeader_.onStateChange = [this] {
+            for (size_t i = 0; i < 2; ++i)
+                rows_[i].slider.setEnabled(cabHeader_.getToggleState());
+        };
+        cabHeaderAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+            parameters, "cab_adjust_on", cabHeader_);
         addChildComponent(cabHeader_);
         for (size_t i = 0; i < rows_.size(); ++i) {
             auto& row = rows_[i];
@@ -103,6 +107,7 @@ public:
             addAndMakeVisible(row.label);
             addAndMakeVisible(row.slider);
         }
+        cabHeader_.onClick();
     }
 
     void show(int slot) {
@@ -150,7 +155,8 @@ private:
         juce::Slider slider;
         std::unique_ptr<SliderAttachment> attachment;
     };
-    juce::Label cabHeader_;
+    juce::ToggleButton cabHeader_{"Cab adjustments (0 % = original IR)"};
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> cabHeaderAttachment_;
     std::array<Row, 8> rows_;
     std::array<juce::Component*, 2> selectors_;
     int slot_ = ChainView::cab;

@@ -189,6 +189,7 @@ private:
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;
     const std::atomic<float>* cabinetEnabled_ = apvts_.getRawParameterValue("cab_enabled");
+    const std::atomic<float>* cabinetAdjustOn_ = apvts_.getRawParameterValue("cab_adjust_on");
     const std::atomic<float>* cabinetTightness_ = apvts_.getRawParameterValue("cab_tightness");
     const std::atomic<float>* cabinetTransparency_ = apvts_.getRawParameterValue("cab_transparency");
     const std::atomic<float>* echoLevel_ = apvts_.getRawParameterValue("echo_mix");

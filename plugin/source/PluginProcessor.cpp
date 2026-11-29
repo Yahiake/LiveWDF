@@ -180,6 +180,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     addOutputControl("reverb_size", "Reverb Size", 50.0f, 150.0f, 1.0f, 100.0f, "%");
     addOutputControl("cab_tightness", "Cab Tightness", 0.0f, 100.0f, 1.0f, 0.0f, "%");
     addOutputControl("cab_transparency", "Cab Transparency", 0.0f, 100.0f, 1.0f, 0.0f, "%");
+    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"cab_adjust_on", 1}, "Cab Adjustments", false));
     addOutputControl("reverb_predelay", "Reverb Pre-delay", 0.0f, OutputEffects::maxPreDelayMs, 1.0f, 0.0f, "ms");
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"circuit_bypass", 1}, "Circuit Bypass", false));
 
@@ -314,8 +315,9 @@ void LiveWDFPluginProcessor::resetOutputImpulse(bool reverb) {
 }
 
 void LiveWDFPluginProcessor::applyCabinetShape() {
-    outputEffects_.applyCabinetShape(cabinetTightness_->load(std::memory_order_relaxed) * 0.01f,
-                                     cabinetTransparency_->load(std::memory_order_relaxed) * 0.01f);
+    const float on = cabinetAdjustOn_->load(std::memory_order_relaxed) > 0.5f ? 0.01f : 0.0f;
+    outputEffects_.applyCabinetShape(cabinetTightness_->load(std::memory_order_relaxed) * on,
+                                     cabinetTransparency_->load(std::memory_order_relaxed) * on);
 }
 
 bool LiveWDFPluginProcessor::selectSuggestedCabinet() {
@@ -1563,6 +1565,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("cab_enabled", 0.0f);
         restoreMissing("cab_tightness", 0.0f);
         restoreMissing("cab_transparency", 0.0f);
+        restoreMissing("cab_adjust_on", 0.0f);
         restoreMissing("echo_mix", 0.0f);
         restoreMissing("echo_delay", 250.0f);
         restoreMissing("echo_feedback", 42.0f);
