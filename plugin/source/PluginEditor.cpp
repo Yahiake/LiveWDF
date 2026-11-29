@@ -1040,7 +1040,8 @@ void LiveWDFPluginEditor::timerCallback() {
     if (slotMakeupAttach_) {
         // The last device is already level matched: shown on, nothing to switch.
         const bool matched = circuit().endsLevelMatched();
-        slotMakeupBtn_.setEnabled(!matched && circuit().levelMatchCalibrated());
+        slotMakeupBtn_.setVisible(circuit().makeupOffered());
+        slotMakeupBtn_.setEnabled(!matched);
         const auto id = juce::String(chain::circuitSlots[static_cast<size_t>(circuitSlot_)].id) + "_makeup";
         slotMakeupBtn_.setToggleState(matched || *processor_.getAPVTS().getRawParameterValue(id) > 0.5f, juce::dontSendNotification);
     }
