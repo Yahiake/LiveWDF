@@ -169,6 +169,7 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
+        "taperMid": 0.1,
         "totalR": 1000000.0
       },
       "visual": {
@@ -359,6 +360,7 @@
       "type": "pot",
       "values": {
         "pos": 0.55,
+        "taperMid": 0.1,
         "totalR": 1000000.0
       },
       "visual": {
@@ -409,7 +411,7 @@
       },
       "type": "res",
       "values": {
-        "preampFullScaleVolts": 145.28128,
+        "preampFullScaleVolts": 68.147571,
         "value": 1100000.0
       },
       "visual": {
@@ -424,10 +426,10 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 448.25376,
-        "powerAmpFullScaleVolts": 431.14929,
-        "powerAmpPreviewTrim": 0.99231759,
-        "previewTrim": 0.99394007
+        "fullScaleVolts": 307.62786,
+        "powerAmpFullScaleVolts": 290.88033,
+        "powerAmpPreviewTrim": 0.9966843,
+        "previewTrim": 0.99669353
       },
       "visual": {
         "flipped": true,
@@ -1098,6 +1100,7 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
+        "taperMid": 0.1,
         "totalR": 1000000.0
       },
       "visual": {
@@ -1162,9 +1165,24 @@
         "x": 17,
         "y": 75
       }
+    },
+    {
+      "id": "JUMPER",
+      "properties": {
+        "label": "Jumper",
+        "select": "1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 6,
+        "y": 12
+      }
     }
   ],
-  "description": "Marshall JTM45 (1965) with both channels jumped: ECC83 V1 with shared cathode, 100 pF bright cap and 56 pF mix cap on Volume I, ECC83 gain stage and cathode follower into the 5F6-A style stack, ECC83 long-tail splitter and two KT66 on fixed rails and bias into the Drake 8 kΩ:16 Ω output transformer with Presence feedback. Fixed rails stand in for the GZ34 supply; the KT66 uses the existing KT66 model. Source: https://www.drtube.com/schematics/marshall/jtm45tr.gif",
+  "description": "Marshall JTM45 (1965) with the Jumper switch joining the two channel inputs (on by default): ECC83 V1 with shared cathode, 100 pF bright cap and 56 pF mix cap on Volume I, ECC83 gain stage and cathode follower into the 5F6-A style stack, ECC83 long-tail splitter and two KT66 on fixed rails and bias into the Drake 8 kΩ:16 Ω output transformer with Presence feedback. Fixed rails stand in for the GZ34 supply; the KT66 uses the existing KT66 model. Source: https://www.drtube.com/schematics/marshall/jtm45tr.gif",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1177,7 +1195,7 @@
       "TREBLE",
       "MIDDLE",
       "BASS",
-      "PRESENCE"
+      "Presence"
     ]
   },
   "name": "Marshall JTM45",
@@ -1380,18 +1398,6 @@
         {
           "x": 105,
           "y": 44
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 8,
-          "y": 20
-        },
-        {
-          "x": 2,
-          "y": 20
         }
       ]
     },
@@ -2607,18 +2613,6 @@
       "points": [
         {
           "x": 8,
-          "y": 25
-        },
-        {
-          "x": 8,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 8,
           "y": 29
         },
         {
@@ -2744,6 +2738,62 @@
         {
           "x": 52,
           "y": 45
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 5,
+          "y": 20
+        },
+        {
+          "x": 8,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 8,
+          "y": 25
+        },
+        {
+          "x": 8,
+          "y": 23
+        },
+        {
+          "x": 2,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 2,
+          "y": 20
+        },
+        {
+          "x": 2,
+          "y": 12
+        },
+        {
+          "x": 4,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 8,
+          "y": 13
+        },
+        {
+          "x": 8,
+          "y": 20
         }
       ]
     }
