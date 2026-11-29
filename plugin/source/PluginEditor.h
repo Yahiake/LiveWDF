@@ -109,7 +109,7 @@ private:
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
     juce::TextButton recalibrateBtn_ { "Recalibrate CPU" };
     juce::ComboBox inputRoute_ { "Input" }, outputRoute_ { "Output to" };
-    juce::Label inputRouteLabel_{{}, "Chain input from"}, outputRouteLabel_{{}, "Chain output to"};
+    juce::Label inputRouteLabel_{{}, "Input from"}, outputRouteLabel_{{}, "Output to"};
     juce::ToggleButton experimentalBtn_ { "Experimental devices" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> experimentalAttach_;
 

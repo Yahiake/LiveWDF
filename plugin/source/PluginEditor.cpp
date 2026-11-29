@@ -352,9 +352,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         inputRoute_.addItemList({"Input: Instrument", "Input: Studio level"}, 1);
         inputRoute_.setTooltip("Instrument takes a guitar at each circuit's own input calibration. Studio level takes -18 dBFS as +4 dBu, for re-amping and line gear.");
     } else {
-        inputRoute_.addItemList({"Studio level", "LiveWDF"}, 1);
-        outputRoute_.addItemList({"LiveWDF", "Studio level"}, 1);
-        inputRoute_.setTooltip("Studio level takes a track at the circuit's own input calibration. LiveWDF takes another LiveWDF's output volts.");
+        inputRoute_.addItemList({"Track", "Previous LiveWDF"}, 1);
+        outputRoute_.addItemList({"Raw volume", "Level matched"}, 1);
+        inputRoute_.setTooltip("Track uses the preset's input voltage scale. Previous LiveWDF receives the preceding circuit's output voltage.");
         addAndMakeVisible(inputRouteLabel_);
         addAndMakeVisible(outputRouteLabel_);
         addAndMakeVisible(outputRoute_);
@@ -1037,8 +1037,8 @@ void LiveWDFPluginEditor::timerCallback() {
         outputRoute_.setSelectedItemIndex(speakerLevel || processor_.getAPVTS().getParameter("match_output")->getValue() > 0.5f,
                                           juce::dontSendNotification);
         outputRoute_.setTooltip(speakerLevel
-            ? "The amp ends at speaker level, so the output is always at studio level."
-            : "LiveWDF sends the circuit's output volts to another LiveWDF. Studio level applies the preset's listening level.");
+            ? "The power amp drives a speaker, so the output is always level matched. Choose Preamp to send to the next LiveWDF."
+            : "Raw volume sends the circuit's output voltage, for chaining into the next LiveWDF. Level matched applies the preset's fixed listening gain.");
     }
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
