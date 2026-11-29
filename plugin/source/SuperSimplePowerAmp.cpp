@@ -79,7 +79,7 @@ float SuperSimplePowerAmp::Layer::process(
 
     const float driveScale = std::max(.25f, 1.f + controls[0]);
     const float driven = mixed * inputGain * driveScale;
-    const float spiked = driven + overshootBeta * (driven - previous);
+    const float spiked = driven + overshootBeta * std::max(0.f, 1.f + controls[3]) * (driven - previous);
     previous = driven;
     const float shape = std::clamp(clipShape, .25f, 8.f);
     const float threshold = std::clamp(clipGateThreshold, .1f, 1.5f)
@@ -96,9 +96,32 @@ float SuperSimplePowerAmp::Layer::process(
 std::array<float, SuperSimplePowerAmp::sharedControls>
 SuperSimplePowerAmp::Control::process(float input) noexcept {
     const float magnitude = smoothAbs(input);
-    return {onePole(input * lowInputGain, lowAlpha, lowState),
-            onePole(magnitude, fastAlpha, fastState),
-            onePole(magnitude, slowAlpha, slowState)};
+    std::array<float, sharedControls> shared{onePole(input * lowInputGain, lowAlpha, lowState),
+                                             onePole(magnitude, fastAlpha, fastState),
+                                             onePole(magnitude, slowAlpha, slowState)};
+    std::ranges::copy(knobs, shared.begin() + 3);
+    return shared;
+}
+
+int SuperSimplePowerAmp::knobIndex(const std::string& name) const noexcept {
+    for (int index = 0; index < knobCount_; ++index)
+        if (knobNames_[static_cast<size_t>(index)] == name)
+            return index;
+    return -1;
+}
+
+// A knob drives its control through a fitted taper, sampled at evenly spaced positions.
+float SuperSimplePowerAmp::knobCurve(int index, float position) const noexcept {
+    const auto& curve = knobCurves_[static_cast<size_t>(index)];
+    const float scaled = std::clamp(position, 0.f, 1.f) * (curvePoints - 1);
+    const int point = std::min(static_cast<int>(scaled), curvePoints - 2);
+    const float frac = scaled - static_cast<float>(point);
+    return curve[static_cast<size_t>(point)] + (curve[static_cast<size_t>(point + 1)] - curve[static_cast<size_t>(point)]) * frac;
+}
+
+void SuperSimplePowerAmp::setKnob(int index, float position) noexcept {
+    control_.knobs[static_cast<size_t>(index)] =
+        knobCurve(index, position) - knobCurve(index, knobDefaults_[static_cast<size_t>(index)]);
 }
 
 bool SuperSimplePowerAmp::load(const std::string& json) {
@@ -123,6 +146,21 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
     next.control_.lowAlpha = number(control["low_alpha"], .97f);
     next.control_.fastAlpha = number(control["fast_env_alpha"], .65f);
     next.control_.slowAlpha = number(control["slow_env_alpha"], .985f);
+    if (const auto& knobs = root["knobs"]; knobs.isArray()) {
+        if (knobs.arrVal.size() > static_cast<size_t>(maxKnobs))
+            return false;
+        next.knobCount_ = static_cast<int>(knobs.arrVal.size());
+        for (int index = 0; index < next.knobCount_; ++index) {
+            next.knobNames_[static_cast<size_t>(index)] = knobs[static_cast<size_t>(index)]["name"].asString("");
+            next.knobDefaults_[static_cast<size_t>(index)] = number(knobs[static_cast<size_t>(index)]["default"], 0.f);
+            const auto& curve = knobs[static_cast<size_t>(index)]["curve"];
+            if (!curve.isArray() || curve.arrVal.size() != static_cast<size_t>(curvePoints))
+                return false;
+            for (int point = 0; point < curvePoints; ++point)
+                next.knobCurves_[static_cast<size_t>(index)][static_cast<size_t>(point)] =
+                    number(curve[static_cast<size_t>(point)], 0.f);
+        }
+    }
 
     for (int index = 0; index < count; ++index) {
         auto& layer = next.layers_[static_cast<size_t>(index)];

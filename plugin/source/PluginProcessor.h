@@ -234,6 +234,7 @@ private:
     bool powerAmpProfileActive_ = false;
     bool powerAmpProfileAvailable_ = false;
     std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
+    std::vector<std::pair<int, const std::atomic<float>*>> powerAmpProfileKnobs_;
     double engineOutputFullScaleVolts_ = 1.0;
     unsigned long long engineGeneration_ = 0;
 
