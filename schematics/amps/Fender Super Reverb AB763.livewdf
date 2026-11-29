@@ -35,6 +35,7 @@
     {
       "id": "RG",
       "properties": {
+        "enabledBy": "CHANNEL",
         "label": "Grid stopper"
       },
       "type": "res",
@@ -65,6 +66,7 @@
     {
       "id": "V1A",
       "properties": {
+        "enabledBy": "CHANNEL",
         "model": "7025"
       },
       "type": "triode",
@@ -78,7 +80,9 @@
     },
     {
       "id": "RPV1A",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 100000
@@ -92,7 +96,9 @@
     },
     {
       "id": "RKV1A",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 1500
@@ -106,7 +112,9 @@
     },
     {
       "id": "CKV1A",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -121,6 +129,7 @@
     {
       "id": "V1B",
       "properties": {
+        "enabledBy": "CHANNEL",
         "model": "7025"
       },
       "type": "triode",
@@ -134,7 +143,9 @@
     },
     {
       "id": "RPV1B",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 100000
@@ -148,7 +159,9 @@
     },
     {
       "id": "RKV1B",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 820
@@ -162,7 +175,9 @@
     },
     {
       "id": "CKV1B",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -176,7 +191,9 @@
     },
     {
       "id": "CT",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-10
@@ -190,7 +207,9 @@
     },
     {
       "id": "RSLOPE",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 100000.0
@@ -204,7 +223,9 @@
     },
     {
       "id": "CM",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-08
@@ -218,7 +239,9 @@
     },
     {
       "id": "CB",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 1e-07
@@ -233,12 +256,14 @@
     {
       "id": "TREBLE",
       "properties": {
-        "label": "TREBLE",
+        "enabledBy": "CHANNEL",
+        "label": "Vibrato Treble",
         "taper": "Log"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
+        "taperMid": 0.1,
         "totalR": 250000.0
       },
       "visual": {
@@ -251,12 +276,14 @@
     {
       "id": "BASS",
       "properties": {
-        "label": "BASS",
+        "enabledBy": "CHANNEL",
+        "label": "Vibrato Bass",
         "taper": "Log"
       },
       "type": "pot",
       "values": {
         "pos": 0.55,
+        "taperMid": 0.1,
         "totalR": 250000.0
       },
       "visual": {
@@ -269,12 +296,14 @@
     {
       "id": "VOLUME",
       "properties": {
-        "label": "VOLUME",
+        "enabledBy": "CHANNEL",
+        "label": "Vibrato Volume",
         "taper": "Log"
       },
       "type": "pot",
       "values": {
         "pos": 0.43,
+        "taperMid": 0.1,
         "totalR": 1000000.0
       },
       "visual": {
@@ -286,7 +315,9 @@
     },
     {
       "id": "CBRIGHT",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 1.2e-10
@@ -299,37 +330,10 @@
       }
     },
     {
-      "id": "VIdle",
-      "properties": {
-        "label": "Idle channel",
-        "model": "7025"
-      },
-      "type": "triode",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 70,
-        "y": 45
-      }
-    },
-    {
-      "id": "RPIdle",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 100000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 70,
-        "y": 37
-      }
-    },
-    {
       "id": "CDRY",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2e-08
@@ -343,7 +347,9 @@
     },
     {
       "id": "CREV",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 5e-10
@@ -358,6 +364,7 @@
     {
       "id": "RREV",
       "properties": {
+        "enabledBy": "CHANNEL",
         "label": "Reverb send load"
       },
       "type": "res",
@@ -373,7 +380,9 @@
     },
     {
       "id": "RMIX",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 3300000.0
@@ -387,7 +396,9 @@
     },
     {
       "id": "CMIX",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 1e-11
@@ -402,6 +413,7 @@
     {
       "id": "RRETURN",
       "properties": {
+        "enabledBy": "CHANNEL",
         "label": "Dry reverb return"
       },
       "type": "res",
@@ -418,6 +430,7 @@
     {
       "id": "RTREM",
       "properties": {
+        "enabledBy": "CHANNEL",
         "label": "Tremolo off load"
       },
       "type": "res",
@@ -434,6 +447,7 @@
     {
       "id": "V4B",
       "properties": {
+        "enabledBy": "CHANNEL",
         "model": "7025"
       },
       "type": "triode",
@@ -447,7 +461,9 @@
     },
     {
       "id": "RPV4B",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 100000
@@ -461,7 +477,9 @@
     },
     {
       "id": "RKV4B",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 820
@@ -475,7 +493,9 @@
     },
     {
       "id": "CKV4B",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -490,6 +510,7 @@
     {
       "id": "V4A",
       "properties": {
+        "enabledBy": "CHANNEL",
         "label": "Reverb return idle",
         "model": "7025"
       },
@@ -504,7 +525,9 @@
     },
     {
       "id": "RPReverb",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 100000.0
@@ -518,7 +541,9 @@
     },
     {
       "id": "COUT",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 1e-07
@@ -532,7 +557,9 @@
     },
     {
       "id": "ROUT",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 220000.0
@@ -545,34 +572,6 @@
       }
     },
     {
-      "id": "CNORM",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 4.7e-08
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 270,
-        "x": 100,
-        "y": 66
-      }
-    },
-    {
-      "id": "RNORM",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 220000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 270,
-        "x": 108,
-        "y": 66
-      }
-    },
-    {
       "id": "INTENSITY",
       "properties": {
         "label": "Intensity",
@@ -581,6 +580,7 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
+        "taperMid": 0.1,
         "totalR": 50000.0
       },
       "visual": {
@@ -723,6 +723,7 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
+        "taperMid": 0.1,
         "totalR": 3000000.0
       },
       "visual": {
@@ -1112,7 +1113,7 @@
       },
       "type": "res",
       "values": {
-        "preampFullScaleVolts": 38.662791,
+        "preampFullScaleVolts": 17.023699,
         "value": 470000.0
       },
       "visual": {
@@ -1127,10 +1128,10 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 129.30468,
-        "powerAmpFullScaleVolts": 114.66986,
-        "powerAmpPreviewTrim": 0.98040611,
-        "previewTrim": 0.97510875
+        "fullScaleVolts": 78.630868,
+        "powerAmpFullScaleVolts": 55.643074,
+        "powerAmpPreviewTrim": 0.99725117,
+        "previewTrim": 0.99670436
       },
       "visual": {
         "flipped": true,
@@ -1224,18 +1225,6 @@
       }
     },
     {
-      "id": "GND47",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 64,
-        "y": 49
-      }
-    },
-    {
       "id": "GND48",
       "properties": {},
       "type": "gnd",
@@ -1245,18 +1234,6 @@
         "rotation": 0,
         "x": 88,
         "y": 39
-      }
-    },
-    {
-      "id": "GND49",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 102,
-        "y": 31
       }
     },
     {
@@ -1293,18 +1270,6 @@
         "rotation": 0,
         "x": 131,
         "y": 35
-      }
-    },
-    {
-      "id": "GND53",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 112,
-        "y": 49
       }
     },
     {
@@ -1851,12 +1816,14 @@
     {
       "id": "MIDDLE",
       "properties": {
-        "label": "MIDDLE",
+        "enabledBy": "CHANNEL",
+        "label": "Vibrato Middle",
         "taper": "Log"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
+        "taperMid": 0.1,
         "totalR": 10000.0
       },
       "visual": {
@@ -1865,9 +1832,579 @@
         "x": 45,
         "y": 37
       }
+    },
+    {
+      "id": "BRIGHT",
+      "properties": {
+        "enabledBy": "CHANNEL",
+        "label": "Vibrato Bright",
+        "select": "1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 62,
+        "y": 16
+      }
+    },
+    {
+      "id": "RG N",
+      "properties": {
+        "enabledBy": "!CHANNEL",
+        "label": "Grid stopper"
+      },
+      "type": "res",
+      "values": {
+        "value": 34000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 10,
+        "y": -28
+      }
+    },
+    {
+      "id": "RIN N",
+      "properties": {
+        "label": "Input"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 5,
+        "y": -21
+      }
+    },
+    {
+      "id": "V1A N",
+      "properties": {
+        "enabledBy": "!CHANNEL",
+        "model": "7025"
+      },
+      "type": "triode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": -28
+      }
+    },
+    {
+      "id": "RPV1A N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": -37
+      }
+    },
+    {
+      "id": "RKV1A N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 1500
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": -19
+      }
+    },
+    {
+      "id": "CKV1A N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.5e-05
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 25,
+        "y": -19
+      }
+    },
+    {
+      "id": "CT N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.5e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 29,
+        "y": -34
+      }
+    },
+    {
+      "id": "RSLOPE N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 29,
+        "y": -24
+      }
+    },
+    {
+      "id": "CM N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 36,
+        "y": -19
+      }
+    },
+    {
+      "id": "CB N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1e-07
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 36,
+        "y": -26
+      }
+    },
+    {
+      "id": "TREBLE N",
+      "properties": {
+        "enabledBy": "!CHANNEL",
+        "label": "Normal Treble",
+        "taper": "Log"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "taperMid": 0.1,
+        "totalR": 250000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 45,
+        "y": -32
+      }
+    },
+    {
+      "id": "BASS N",
+      "properties": {
+        "enabledBy": "!CHANNEL",
+        "label": "Normal Bass",
+        "taper": "Log"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.55,
+        "taperMid": 0.1,
+        "totalR": 250000.0
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 180,
+        "x": 45,
+        "y": -21
+      }
+    },
+    {
+      "id": "VOLUME N",
+      "properties": {
+        "enabledBy": "!CHANNEL",
+        "label": "Normal Volume",
+        "taper": "Log"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.43,
+        "taperMid": 0.1,
+        "totalR": 1000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 56,
+        "y": -28
+      }
+    },
+    {
+      "id": "CBRIGHT N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1.2e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 56,
+        "y": -35
+      }
+    },
+    {
+      "id": "BRIGHT N",
+      "properties": {
+        "enabledBy": "!CHANNEL",
+        "label": "Normal Bright",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 62,
+        "y": -32
+      }
+    },
+    {
+      "id": "V1B N",
+      "properties": {
+        "enabledBy": "!CHANNEL",
+        "model": "7025"
+      },
+      "type": "triode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 69,
+        "y": -28
+      }
+    },
+    {
+      "id": "RPV1B N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 69,
+        "y": -37
+      }
+    },
+    {
+      "id": "RKV1B N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 820
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 69,
+        "y": -19
+      }
+    },
+    {
+      "id": "CKV1B N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.5e-05
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": -19
+      }
+    },
+    {
+      "id": "GND40 N",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 5,
+        "y": -15
+      }
+    },
+    {
+      "id": "GND41 N",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": -13
+      }
+    },
+    {
+      "id": "GND42 N",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 25,
+        "y": -13
+      }
+    },
+    {
+      "id": "GND43 N",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 66,
+        "y": -13
+      }
+    },
+    {
+      "id": "GND44 N",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": -13
+      }
+    },
+    {
+      "id": "GND46 N",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 56,
+        "y": -22
+      }
+    },
+    {
+      "id": "B+ N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "rail",
+      "values": {
+        "dc": 410
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": -45
+      }
+    },
+    {
+      "id": "RMID N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 6800
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 45,
+        "y": -11
+      }
+    },
+    {
+      "id": "CNORM N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 4.7e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 80,
+        "y": -31
+      }
+    },
+    {
+      "id": "RNORM N",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 88,
+        "y": -31
+      }
+    },
+    {
+      "id": "GND45 N",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 45,
+        "y": -5
+      }
+    },
+    {
+      "id": "CHANNEL",
+      "properties": {
+        "label": "Channel",
+        "select": "1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 6,
+        "y": 18
+      }
+    },
+    {
+      "id": "RGREV",
+      "properties": {
+        "enabledBy": "CHANNEL",
+        "label": "Reverb return grid"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 112,
+        "y": 47
+      }
+    },
+    {
+      "id": "GND RGREV",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 112,
+        "y": 53
+      }
+    },
+    {
+      "id": "CRET",
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 3e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 126,
+        "y": 41
+      }
+    },
+    {
+      "id": "REVERB",
+      "properties": {
+        "enabledBy": "CHANNEL",
+        "label": "Reverb",
+        "taper": "Linear"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.0,
+        "totalR": 100000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 131,
+        "y": 45
+      }
+    },
+    {
+      "id": "GND REVERB",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 131,
+        "y": 51
+      }
     }
   ],
-  "description": "Black-panel Super Reverb dry Vibrato channel, high input, 120 pF Bright, three-band stack with Middle and the reverb mixer recovery triode. The dry Vibrato path feeds the AB763 12AT7 phase inverter, fixed-bias 6L6GC pair and 2 Ω load of four 8 Ω speakers in parallel. Fixed rails stand in for the GZ34 supply and the Hammond 1750K output transformer. Source: https://schematicheaven.net/fenderamps/super_reverb_ab763_schem.pdf",
+  "description": "Black-panel Super Reverb with both channels: Normal (Volume, Treble, Bass, Bright) and Vibrato (Volume, Treble, Middle, Bass, Reverb, Speed, Intensity, Bright), chosen by the Channel switch, Vibrato by default. 120 pF Bright switches, AB763 12AT7 phase inverter, fixed-bias 6L6GC pair and the 2 Ω load of four 8 Ω speakers in parallel. The spring tank is not in the circuit, so Reverb sets only the return pot. Fixed rails stand in for the GZ34 supply and the Hammond 1750K output transformer. Source: https://schematicheaven.net/fenderamps/super_reverb_ab763_schem.pdf",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1875,10 +2412,16 @@
   },
   "layout": {
     "pots": [
-      "TREBLE",
-      "BASS",
-      "MIDDLE",
-      "VOLUME"
+      "Normal Volume",
+      "Normal Treble",
+      "Normal Bass",
+      "Vibrato Volume",
+      "Vibrato Treble",
+      "Vibrato Middle",
+      "Vibrato Bass",
+      "Reverb",
+      "Speed",
+      "Intensity"
     ]
   },
   "name": "Fender Super Reverb AB763",
@@ -2543,58 +3086,6 @@
     {
       "points": [
         {
-          "x": 70,
-          "y": 40
-        },
-        {
-          "x": 78,
-          "y": 40
-        },
-        {
-          "x": 78,
-          "y": 66
-        },
-        {
-          "x": 98,
-          "y": 66
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 102,
-          "y": 66
-        },
-        {
-          "x": 106,
-          "y": 66
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 110,
-          "y": 66
-        },
-        {
-          "x": 150,
-          "y": 66
-        },
-        {
-          "x": 150,
-          "y": 17
-        },
-        {
-          "x": 148,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 133,
           "y": 17
         },
@@ -2703,36 +3194,12 @@
     {
       "points": [
         {
-          "x": 70,
-          "y": 39
-        },
-        {
-          "x": 70,
-          "y": 42
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 88,
           "y": 37
         },
         {
           "x": 88,
           "y": 35
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 102,
-          "y": 29
-        },
-        {
-          "x": 102,
-          "y": 27
         }
       ]
     },
@@ -2797,38 +3264,6 @@
         {
           "x": 69,
           "y": 31
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 64,
-          "y": 47
-        },
-        {
-          "x": 64,
-          "y": 45
-        },
-        {
-          "x": 67,
-          "y": 45
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 112,
-          "y": 47
-        },
-        {
-          "x": 112,
-          "y": 45
-        },
-        {
-          "x": 115,
-          "y": 45
         }
       ]
     },
@@ -2935,18 +3370,6 @@
     {
       "points": [
         {
-          "x": 8,
-          "y": 20
-        },
-        {
-          "x": 2,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 5,
           "y": 25
         },
@@ -3000,22 +3423,6 @@
         },
         {
           "x": 69,
-          "y": 27
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 70,
-          "y": 48
-        },
-        {
-          "x": 73,
-          "y": 48
-        },
-        {
-          "x": 73,
           "y": 27
         }
       ]
@@ -3096,22 +3503,6 @@
         },
         {
           "x": 66,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 58,
-          "y": 13
-        },
-        {
-          "x": 58,
-          "y": 20
-        },
-        {
-          "x": 59,
           "y": 20
         }
       ]
@@ -3424,26 +3815,6 @@
         },
         {
           "x": 18,
-          "y": 9
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 70,
-          "y": 35
-        },
-        {
-          "x": 72,
-          "y": 35
-        },
-        {
-          "x": 72,
-          "y": 9
-        },
-        {
-          "x": 69,
           "y": 9
         }
       ]
@@ -4405,6 +4776,666 @@
         {
           "x": 45,
           "y": 39
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 58,
+          "y": 13
+        },
+        {
+          "x": 60,
+          "y": 13
+        },
+        {
+          "x": 60,
+          "y": 14
+        },
+        {
+          "x": 62,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 61,
+          "y": 18
+        },
+        {
+          "x": 61,
+          "y": 20
+        },
+        {
+          "x": 59,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 5,
+          "y": -17
+        },
+        {
+          "x": 5,
+          "y": -19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 18,
+          "y": -15
+        },
+        {
+          "x": 18,
+          "y": -17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 25,
+          "y": -15
+        },
+        {
+          "x": 25,
+          "y": -17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 76,
+          "y": -15
+        },
+        {
+          "x": 76,
+          "y": -17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 56,
+          "y": -24
+        },
+        {
+          "x": 56,
+          "y": -26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 15,
+          "y": -28
+        },
+        {
+          "x": 12,
+          "y": -28
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 66,
+          "y": -15
+        },
+        {
+          "x": 66,
+          "y": -17
+        },
+        {
+          "x": 69,
+          "y": -17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 45,
+          "y": -34
+        },
+        {
+          "x": 31,
+          "y": -34
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 34,
+          "y": -26
+        },
+        {
+          "x": 34,
+          "y": -24
+        },
+        {
+          "x": 31,
+          "y": -24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 34,
+          "y": -19
+        },
+        {
+          "x": 34,
+          "y": -24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 5,
+          "y": -23
+        },
+        {
+          "x": 5,
+          "y": -28
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 18,
+          "y": -21
+        },
+        {
+          "x": 18,
+          "y": -25
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 25,
+          "y": -21
+        },
+        {
+          "x": 18,
+          "y": -21
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 69,
+          "y": -21
+        },
+        {
+          "x": 69,
+          "y": -25
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 76,
+          "y": -21
+        },
+        {
+          "x": 69,
+          "y": -21
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 45,
+          "y": -23
+        },
+        {
+          "x": 45,
+          "y": -26
+        },
+        {
+          "x": 38,
+          "y": -26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 45,
+          "y": -30
+        },
+        {
+          "x": 45,
+          "y": -26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 59,
+          "y": -28
+        },
+        {
+          "x": 66,
+          "y": -28
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 54,
+          "y": -35
+        },
+        {
+          "x": 48,
+          "y": -35
+        },
+        {
+          "x": 48,
+          "y": -32
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 56,
+          "y": -30
+        },
+        {
+          "x": 54,
+          "y": -30
+        },
+        {
+          "x": 54,
+          "y": -35
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 18,
+          "y": -35
+        },
+        {
+          "x": 18,
+          "y": -31
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 27,
+          "y": -34
+        },
+        {
+          "x": 27,
+          "y": -35
+        },
+        {
+          "x": 18,
+          "y": -35
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 27,
+          "y": -24
+        },
+        {
+          "x": 27,
+          "y": -34
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 69,
+          "y": -35
+        },
+        {
+          "x": 69,
+          "y": -31
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 78,
+          "y": -31
+        },
+        {
+          "x": 69,
+          "y": -31
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 45,
+          "y": -19
+        },
+        {
+          "x": 38,
+          "y": -19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 48,
+          "y": -21
+        },
+        {
+          "x": 48,
+          "y": -19
+        },
+        {
+          "x": 45,
+          "y": -19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 45,
+          "y": -13
+        },
+        {
+          "x": 45,
+          "y": -19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 18,
+          "y": -39
+        },
+        {
+          "x": 18,
+          "y": -45
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 69,
+          "y": -39
+        },
+        {
+          "x": 18,
+          "y": -39
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 58,
+          "y": -35
+        },
+        {
+          "x": 60,
+          "y": -35
+        },
+        {
+          "x": 60,
+          "y": -34
+        },
+        {
+          "x": 62,
+          "y": -34
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 61,
+          "y": -30
+        },
+        {
+          "x": 61,
+          "y": -28
+        },
+        {
+          "x": 59,
+          "y": -28
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 45,
+          "y": -7
+        },
+        {
+          "x": 45,
+          "y": -9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 82,
+          "y": -31
+        },
+        {
+          "x": 86,
+          "y": -31
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 90,
+          "y": -31
+        },
+        {
+          "x": 148,
+          "y": -31
+        },
+        {
+          "x": 148,
+          "y": 3
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 72,
+          "y": 9
+        },
+        {
+          "x": 69,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 2,
+          "y": 20
+        },
+        {
+          "x": 2,
+          "y": 18
+        },
+        {
+          "x": 4,
+          "y": 18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 8,
+          "y": 19
+        },
+        {
+          "x": 8,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 8,
+          "y": 20
+        },
+        {
+          "x": 5,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 8,
+          "y": 17
+        },
+        {
+          "x": 8,
+          "y": -28
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 8,
+          "y": -28
+        },
+        {
+          "x": 5,
+          "y": -28
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 112,
+          "y": 45
+        },
+        {
+          "x": 115,
+          "y": 45
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 112,
+          "y": 49
+        },
+        {
+          "x": 112,
+          "y": 51
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 118,
+          "y": 41
+        },
+        {
+          "x": 124,
+          "y": 41
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 128,
+          "y": 41
+        },
+        {
+          "x": 131,
+          "y": 41
+        },
+        {
+          "x": 131,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 131,
+          "y": 47
+        },
+        {
+          "x": 131,
+          "y": 49
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 102,
+          "y": 27
+        },
+        {
+          "x": 102,
+          "y": 38
+        },
+        {
+          "x": 134,
+          "y": 38
+        },
+        {
+          "x": 134,
+          "y": 45
         }
       ]
     }
