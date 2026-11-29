@@ -357,7 +357,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     if (chain::rig) {
         addAndMakeVisible(slotTrimKnob_);
         addChildComponent(slotMakeupBtn_);
-        slotMakeupBtn_.setTooltip("Play this device at bypass loudness, as its level-matched output does");
+        slotMakeupBtn_.setTooltip("Play this device at its level-matched loudness instead of its raw volume");
         addAndMakeVisible(recalibrateBtn_);
         recalibrateBtn_.setTooltip("Measure again how fast this computer runs circuits; the budgets follow it");
         recalibrateBtn_.onClick = [] { Calibration::start(true); };
