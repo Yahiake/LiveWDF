@@ -95,6 +95,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (isNonRealtime()) {
         outputEffects_.reclaim();
         outputEffects_.applyReverbSize(reverbSize_->load(std::memory_order_relaxed) * 0.01f, true);
+        applyCabinetShape();
         applyPendingCircuitOptions();
     }
 

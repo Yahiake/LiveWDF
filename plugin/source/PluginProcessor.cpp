@@ -178,6 +178,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     addOutputControl("echo_delay", "Echo Delay", 10.0f, OutputEffects::maxEchoDelayMs, 1.0f, 250.0f, "ms");
     addOutputControl("echo_feedback", "Echo Feedback", 0.0f, 95.0f, 0.5f, 42.0f, "%");
     addOutputControl("reverb_size", "Reverb Size", 50.0f, 150.0f, 1.0f, 100.0f, "%");
+    addOutputControl("cab_tightness", "Cab Tightness", 0.0f, 100.0f, 1.0f, 0.0f, "%");
+    addOutputControl("cab_transparency", "Cab Transparency", 0.0f, 100.0f, 1.0f, 0.0f, "%");
     addOutputControl("reverb_predelay", "Reverb Pre-delay", 0.0f, OutputEffects::maxPreDelayMs, 1.0f, 0.0f, "ms");
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"circuit_bypass", 1}, "Circuit Bypass", false));
 
@@ -311,6 +313,11 @@ void LiveWDFPluginProcessor::resetOutputImpulse(bool reverb) {
         cabinetFollowsSuggestion_ = false;
 }
 
+void LiveWDFPluginProcessor::applyCabinetShape() {
+    outputEffects_.applyCabinetShape(cabinetTightness_->load(std::memory_order_relaxed) * 0.01f,
+                                     cabinetTransparency_->load(std::memory_order_relaxed) * 0.01f);
+}
+
 bool LiveWDFPluginProcessor::selectSuggestedCabinet() {
     const std::lock_guard lock(loadMutex_);
     const auto id = OutputEffects::suggestedCabinet(currentDoc_.name);
@@ -376,8 +383,10 @@ void LiveWDFPluginProcessor::timerCallback() {
     outputEffects_.reclaim();
     if (*apvts_.getRawParameterValue("stereo") > 0.5f || *apvts_.getRawParameterValue("two_cores") > 0.5f)
         rightWorker_.start();
-    if (!isNonRealtime())
+    if (!isNonRealtime()) {
         outputEffects_.applyReverbSize(reverbSize_->load(std::memory_order_relaxed) * 0.01f, false);
+        applyCabinetShape();
+    }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     if (liveControlUpdateFailed_.exchange(false, std::memory_order_relaxed))
         lastError_ = "Could not apply a live control setting";
@@ -1552,6 +1561,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             powerAmpState.setProperty("value", static_cast<float>(powerAmpState.getProperty("value")) > 0.5f ? 2.0f : 0.0f, nullptr);
         state.setProperty("power_amp_selector", true, nullptr);
         restoreMissing("cab_enabled", 0.0f);
+        restoreMissing("cab_tightness", 0.0f);
+        restoreMissing("cab_transparency", 0.0f);
         restoreMissing("echo_mix", 0.0f);
         restoreMissing("echo_delay", 250.0f);
         restoreMissing("echo_feedback", 42.0f);

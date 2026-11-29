@@ -28,6 +28,7 @@ public:
     void release();
     void reclaim();
     void applyReverbSize(float ratio, bool immediate);
+    void applyCabinetShape(float tightness, float transparency);
 
     bool loadImpulse(bool reverb, const juce::File&);
     bool selectFactoryImpulse(bool reverb, juce::StringRef id);
@@ -63,6 +64,11 @@ private:
     struct Prepared;
     struct PreparedRoom;
 
+    struct CabinetShape {
+        float tightness = 0.0f, transparency = 0.0f;
+        bool operator==(const CabinetShape&) const = default;
+    };
+    static juce::AudioBuffer<float> cabinetResponse(const Impulse&, CabinetShape, double rate);
     static Impulse decode(juce::MemoryBlock, const juce::String&, bool flac = false);
     static Impulse factoryImpulse(bool reverb, juce::StringRef id);
     static juce::AudioBuffer<float> atRate(const Impulse&, double rate);
@@ -77,6 +83,8 @@ private:
     std::unique_ptr<Prepared> active_;
     std::atomic<Prepared*> pending_{nullptr}, retired_{nullptr};
     std::atomic<PreparedRoom*> pendingRoom_{nullptr}, retiredRoom_{nullptr};
+    std::atomic<juce::AudioBuffer<float>*> pendingCabinet_{nullptr}, retiredCabinet_{nullptr};
+    CabinetShape cabinetShape_;
     std::uint64_t impulseRevision_ = 0;
     float reverbSize_ = 1.0f, requestedReverbSize_ = 1.0f;
     juce::uint32 reverbSizeChangedAt_ = 0;

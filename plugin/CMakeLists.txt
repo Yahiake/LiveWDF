@@ -66,6 +66,8 @@ target_sources(LiveWDF_Plugin PRIVATE
     source/ChainView.h
     source/OutputEffects.cpp
     source/OutputEffects.h
+    source/CabShape.cpp
+    source/CabShape.h
     source/SplitReverb.cpp
     source/SplitReverb.h
     source/PluginEditor.cpp
@@ -119,6 +121,12 @@ if(LIVEWDF_BUILD_TESTS)
     target_compile_definitions(livewdf_split_reverb_test PRIVATE JUCE_USE_CURL=0)
     target_link_libraries(livewdf_split_reverb_test PRIVATE livewdf_options juce::juce_dsp)
     add_test(NAME livewdf_split_reverb COMMAND livewdf_split_reverb_test)
+
+    add_executable(livewdf_cab_shape_test tests/test_cab_shape.cpp source/CabShape.cpp)
+    target_compile_definitions(livewdf_cab_shape_test PRIVATE JUCE_USE_CURL=0
+        CAB_IR="${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/cabinet/air-twin-oxford-sm57.wav")
+    target_link_libraries(livewdf_cab_shape_test PRIVATE livewdf_options juce::juce_dsp juce::juce_audio_formats)
+    add_test(NAME livewdf_cab_shape COMMAND livewdf_cab_shape_test)
 endif()
 
 # Manual instrument, not a test and not part of the default build: times the

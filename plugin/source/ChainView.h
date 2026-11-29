@@ -43,8 +43,9 @@ private:
     juce::AudioProcessorValueTreeState& parameters_;
     VintageKnob inputKnob_{"INPUT", " dB"}, outputKnob_{"OUTPUT", " dB"};
     VintageKnob echoKnob_{"ECHO", " %"}, reverbKnob_{"REVERB", " %"};
+    VintageKnob tightKnob_{"TIGHT", " %"}, transparentKnob_{"TRANSP", " %"};
     juce::TextButton cabButton_{"CAB"};
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4> knobAttachments_;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 6> knobAttachments_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> cabAttachment_;
     Models models_;
     int selected_ = -1;
