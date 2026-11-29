@@ -63,10 +63,6 @@ inline juce::Colour getColourGridMinor()        { return juce::Colour (0xff1f242
 inline juce::Colour getColourGridMajor()        { return juce::Colour (0xff2a313d); }
 
 // A share of a time budget, as the CPU meter colours it.
-inline juce::Colour getColourLoad(float share) {
-    return share < .6f ? juce::Colour(0xFF7FC48A) : share < .8f ? juce::Colour(0xFFE8C468)
-         : share < .95f ? juce::Colour(0xFFE59A56) : juce::Colour(0xFFE77870);
-}
 inline juce::Colour getColourInsetBackground()  { return getColourBackground(); }
 inline juce::Colour getColourHeaderBackground() { return getColourBackground(); }
 inline juce::Colour getColourHeaderText()       { return getColourTextPrimary(); }

@@ -436,13 +436,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (chain::rig)
             inputGain *= juce::Decibels::decibelsToGain(apvts_.getRawParameterValue("amp_input_trim")->load(std::memory_order_relaxed));
     }
-    const auto& chainRoute = host_ ? host_->apvts_ : apvts_;
-    // A power amp alone is level matched to whatever feeds it, as it was when it was the only circuit.
-    const bool chainInput = (!firstInChain_ && ampSection_ != AmpSection::powerAmp)
-        || *chainRoute.getRawParameterValue("chain_input") > 0.5f;
-    // A powered amp ends at speaker level, which is no input for a next LiveWDF; the rig's amp always ends level matched.
-    const bool matchOutput = outputAtSpeakerLevel() || (chain::rig && !host_)
-        || (lastInChain_ && *chainRoute.getRawParameterValue("match_output") > 0.5f);
+    // Every input and output is at the studio standard, -18 dBFS = +4 dBu. A powered amp ends at speaker level,
+    // which is no input for a next LiveWDF, and the rig's amp always ends level matched.
+    constexpr bool chainInput = true;
+    const bool matchOutput = outputAtSpeakerLevel() || (chain::rig && !host_);
 
     const bool wantStereo = stereoRequested && numChannels > 1;
 

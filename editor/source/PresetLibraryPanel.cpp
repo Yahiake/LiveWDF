@@ -1,4 +1,5 @@
 #include "PresetLibraryPanel.h"
+#include "gui/glow/LoadGlyphs.h"
 
 #include "FactorySchematics.h"
 #include "gui/Fonts.h"
@@ -673,7 +674,7 @@ void PresetLibraryPanel::paint(juce::Graphics& g) {
         const auto bar = strip.removeFromLeft(width).reduced(2.0f, 1.0f);
         g.setColour(glow::getColourBorder());
         g.fillRect(bar);
-        g.setColour(glow::getColourLoad(next[i].second));
+        g.setColour(glow::getColourCpu(next[i].second));
         g.fillRect(bar.withWidth(bar.getWidth() * std::min(1.0f, next[i].second)));
         if (next[i].second != now[i].second) {
             g.setColour(glow::getColourAccent());
@@ -841,10 +842,12 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     if (!cost)
         return;
     const auto share = cost(entry.file);
-    const auto track = bar.removeFromBottom(6.0f);
+    auto weight = bar.removeFromBottom(10.0f);
+    glow::drawChip(g, weight.removeFromLeft(10.0f), glow::getColourTextSecondary());
+    const auto track = weight.reduced(3.0f, 2.0f);
     g.setColour(glow::getColourBorder());
     g.fillRect(track);
-    g.setColour(glow::getColourLoad(share[1]));
+    g.setColour(glow::getColourCpu(share[1]));
     g.fillRect(track.withWidth(track.getWidth() * std::min(1.0f, share[1])));
     if (share[1] > share[0]) {
         g.setFont(Fonts::semiBold(8.0f));

@@ -317,20 +317,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
     addAndMakeVisible(oscilloscope_);
 
-    inputRoute_.addItemList({"Studio level", "LiveWDF"}, 1);
-    outputRoute_.addItemList({"LiveWDF", "Studio level"}, 1);
-    inputRoute_.setTooltip("Studio level takes a track at the circuit's own input calibration. LiveWDF takes another LiveWDF's output volts.");
-    addAndMakeVisible(inputRouteLabel_);
-    addAndMakeVisible(inputRoute_);
     addChildComponent(previewPadBtn_);
     previewPadAttach_ = std::make_unique<ButtonAttachment>(
         processor_.getAPVTS(), "preview_pad", previewPadBtn_);
-    addAndMakeVisible(outputRouteLabel_);
-    addAndMakeVisible(outputRoute_);
-    inputRouteAttach_ = std::make_unique<ComboBoxAttachment>(processor_.getAPVTS(), "chain_input", inputRoute_);
-    outputRouteAttach_ = std::make_unique<ComboBoxAttachment>(processor_.getAPVTS(), "match_output", outputRoute_);
-    inputRoute_.onChange = [this] { updateScopeScales(); };
-    outputRoute_.onChange = [this] { updateScopeScales(); };
 
     backBtn_.onClick = [this] {
 #if JUCE_ANDROID
@@ -432,10 +421,9 @@ LiveWDFPluginEditor::~LiveWDFPluginEditor() {
 }
 
 void LiveWDFPluginEditor::updateScopeScales() {
-    const auto& doc = schematicCanvas_.getDocument();
     constexpr auto chainVolts = static_cast<float>(wdf::LiveWDFDocument::kChainVoltsPerFullScale);
-    oscilloscope_.setTerminalScales(inputRoute_.getSelectedItemIndex() == 1 ? chainVolts : static_cast<float>(doc.inputVoltsPerFullScale()),
-                                   outputRoute_.getSelectedItemIndex() == 1 ? static_cast<float>(processor_.getCircuitOutputFullScaleVolts()) : chainVolts);
+    oscilloscope_.setTerminalScales(chainVolts, chain::rig || processor_.outputAtSpeakerLevel()
+                                                    ? static_cast<float>(processor_.getCircuitOutputFullScaleVolts()) : chainVolts);
 }
 
 void LiveWDFPluginEditor::addImpedanceKnob(const wdf::LiveWDFDocument& doc, bool input) {
@@ -1022,14 +1010,6 @@ void LiveWDFPluginEditor::timerCallback() {
     // host can change the device rate while it stays open, so reading this once
     // in the constructor is not enough: the scope's timebase is in samples.
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
-    // Show the processor's effective output mode without writing the stored choice.
-    const bool speakerLevel = chain::rig || processor_.outputAtSpeakerLevel();
-    outputRoute_.setEnabled(!speakerLevel);
-    outputRoute_.setSelectedItemIndex(speakerLevel || processor_.getAPVTS().getParameter("match_output")->getValue() > 0.5f,
-                                      juce::dontSendNotification);
-    outputRoute_.setTooltip(speakerLevel
-        ? "The amp ends at speaker level, so the output is always at studio level."
-        : "LiveWDF sends the circuit's output volts to another LiveWDF. Studio level applies the preset's listening level.");
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
     recalibrateBtn_.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate CPU");
@@ -1187,16 +1167,11 @@ void LiveWDFPluginEditor::resized() {
     titleLabel_.setBounds(16, 16, juce::jmin(240, juce::jmax(0, topBar.getWidth() - 22)), 20);
     chain_.setBounds(bounds.removeFromTop(ChainView::heightFor(bounds.getWidth())));
     chainBottom_ = chain_.getBottom();
-    // The chain's input and output sit at its two ends; the circuits between them are wired automatically.
     auto chainEnds = chain_.getBounds().removeFromTop(ChainView::stripHeight).reduced(16, 12);
     auto chainIn = chainEnds.removeFromLeft(170), chainOut = chainEnds.removeFromRight(190);
-    inputRouteLabel_.setBounds(chainIn.removeFromTop(24));
-    inputRoute_.setBounds(chainIn.removeFromTop(28));
-    outputRouteLabel_.setBounds(chainOut.removeFromTop(24));
-    outputRoute_.setBounds(chainOut.removeFromTop(28));
     experimentalBtn_.setBounds(chainOut.removeFromTop(26));
-    recalibrateBtn_.setBounds(chainIn.removeFromTop(26).withWidth(130).translated(0, 4));
-    for (auto* end : std::initializer_list<juce::Component*>{&inputRouteLabel_, &inputRoute_, &outputRouteLabel_, &outputRoute_, &recalibrateBtn_, &experimentalBtn_})
+    recalibrateBtn_.setBounds(chainIn.removeFromTop(26).withWidth(130));
+    for (auto* end : std::initializer_list<juce::Component*>{&recalibrateBtn_, &experimentalBtn_})
         end->toFront(false);
     layoutSourceSelectors(bounds.removeFromTop(sourceRowsHeight).reduced(12, 0));
 

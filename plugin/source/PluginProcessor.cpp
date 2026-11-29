@@ -1682,8 +1682,7 @@ void LiveWDFPluginProcessor::measureStaticGain() {
     if (!dynamicsCircuit_.load(std::memory_order_relaxed) || !leftEngine_ || inSourceIndex_ < 0 || outNodeIndex_ < 0)
         return;
 
-    const double inputScale = *apvts_.getRawParameterValue("chain_input") > 0.5f
-        ? wdf::LiveWDFDocument::kChainVoltsPerFullScale : inputVoltsPerFullScale_.load(std::memory_order_relaxed);
+    constexpr double inputScale = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
     std::vector<double> key{static_cast<double>(engineGeneration_), inputScale};
     std::vector<std::pair<int, double>> pots, varRes, resistors;
     for (const auto& t : potTargets_) {
@@ -1781,6 +1780,7 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
 
     // Save active LiveWDF JSON document
     xml->setAttribute("livewdf_json", juce::String(currentDoc_.toJson()));
+    xml->setAttribute("level_standard", true);
     for (const auto& slot : slots_)
         if (slot && slot->hasCircuit() && slot->slotIndex_ != chain::ampSlot) {
             juce::MemoryBlock slotState;
@@ -1854,6 +1854,19 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 if (loadCircuitDocument(doc, false) && documentChanged)
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
             }
+        }
+        // Sessions from before the studio standard took a track at the preset's own calibration and could end level
+        // matched; a one-time trim keeps them sounding the same.
+        if (!xmlState->getBoolAttribute("level_standard")) {
+            const auto shift = [this](const char* id, double db) {
+                auto* parameter = apvts_.getParameter(id);
+                parameter->setValueNotifyingHost(parameter->convertTo0to1(parameter->convertFrom0to1(parameter->getValue()) + static_cast<float>(db)));
+            };
+            constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
+            if (*apvts_.getRawParameterValue("chain_input") < 0.5f)
+                shift("input_trim", juce::Decibels::gainToDecibels(inputVoltsPerFullScale_.load() / chainVolts));
+            if (!chain::rig && *apvts_.getRawParameterValue("match_output") > 0.5f && !outputAtSpeakerLevel())
+                shift("output_master", juce::Decibels::gainToDecibels(chainVolts / getCircuitOutputFullScaleVolts()));
         }
         // A session from before the chain has no slot states and plays the amp alone.
         bool slotsChanged = false;

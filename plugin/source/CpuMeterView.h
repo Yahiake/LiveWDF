@@ -2,7 +2,7 @@
 
 #include "CpuMeter.h"
 #include "Fonts.h"
-#include "gui/glow/SchematicConstants.h"
+#include "gui/glow/LoadGlyphs.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -11,11 +11,11 @@
 
 namespace livewdf {
 
-// One thin bar per thread, filled to its smoothed load with a peak line; a red dot marks a recent miss.
+// A chip, the busiest thread's share, then one ring per thread: fill = load, outer mark = peak, dot = budget; a red dot marks a recent miss.
 // A click lists every thread.
 class CpuMeterView : public juce::Component, public juce::SettableTooltipClient, private juce::Timer {
 public:
-    static constexpr int width = 72;
+    static constexpr int width = 140;
 
     explicit CpuMeterView(CpuMeter& meter) : meter_(meter) {
         setTooltip("CPU per thread, share of the block's time. Click for details.");
@@ -25,23 +25,21 @@ public:
     void paint(juce::Graphics& g) override {
         const double now = juce::Time::getMillisecondCounterHiRes();
         auto rest = getLocalBounds().toFloat();
+        float busiest = 0.0f;
+        for (int i = 0; i < shown_; ++i)
+            busiest = std::max(busiest, state_[static_cast<size_t>(i)].level);
+        glow::drawChip(g, rest.removeFromLeft(16.0f), juce::Colour(0xFF91A1AC));
+        g.setColour(glow::getColourCpu(busiest));
+        g.setFont(editor::Fonts::monoSemiBold(11.0f));
+        g.drawText("CPU " + juce::String(juce::roundToInt(busiest * 100)) + "%", rest.removeFromLeft(52.0f), juce::Justification::centred);
+        const float ring = std::min(rest.getHeight(), rest.getWidth() / static_cast<float>(std::max(1, shown_)));
         for (int i = 0; i < shown_; ++i) {
             const auto& s = state_[static_cast<size_t>(i)];
-            const auto bar = rest.removeFromLeft(rest.getWidth() / static_cast<float>(shown_ - i)).reduced(1.5f, 2.0f);
-            g.setColour(juce::Colour(0xFF202D37));
-            g.fillRect(bar);
-            g.setColour(glow::getColourLoad(s.level));
-            g.fillRect(bar.withTop(bar.getBottom() - bar.getHeight() * std::min(1.0f, s.level)));
-            g.setColour(juce::Colour(0xFFEDF3F6));
-            g.fillRect(bar.getX(), bar.getBottom() - bar.getHeight() * std::min(1.0f, s.hold) - 1.0f, bar.getWidth(), 1.0f);
-            // The budget the table expects of this thread, as a tick on its left edge.
-            if (const float budget = meter_.thread[static_cast<size_t>(i)].budget.load(std::memory_order_relaxed); budget > 0.f) {
-                g.setColour(juce::Colour(0xFFE3B85E));
-                g.fillRect(bar.getX() - 1.5f, bar.getBottom() - bar.getHeight() * std::min(1.0f, budget) - 1.0f, 4.0f, 2.0f);
-            }
+            const auto area = rest.removeFromLeft(ring);
+            glow::drawCpuRing(g, area, s.level, s.hold, meter_.thread[static_cast<size_t>(i)].budget.load(std::memory_order_relaxed));
             if (now - s.missAt < 3000.0) {
                 g.setColour(juce::Colour(0xFFE77870));
-                g.fillEllipse(bar.getCentreX() - 2.0f, 0.0f, 4.0f, 4.0f);
+                g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre({area.getCentreX(), area.getBottom() - 2.0f}));
             }
         }
     }

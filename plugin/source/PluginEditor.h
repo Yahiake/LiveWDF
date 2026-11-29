@@ -104,10 +104,6 @@ private:
     juce::TooltipWindow tooltipWindow_{this};
     juce::Rectangle<int> controlStripBounds_;
     juce::Rectangle<int> grMeterBounds_;
-    juce::Label inputRouteLabel_{{}, "Chain input from"};
-    juce::Label outputRouteLabel_{{}, "Chain output to"};
-    juce::ComboBox inputRoute_{"Input from"};
-    juce::ComboBox outputRoute_{"Output to"};
     juce::ToggleButton previewPadBtn_{"Pad hack"};
     VintageKnob mixKnob_ { "MIX", " %" };
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
@@ -154,8 +150,6 @@ private:
     using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
-    std::unique_ptr<ComboBoxAttachment> inputRouteAttach_;
-    std::unique_ptr<ComboBoxAttachment> outputRouteAttach_;
     std::unique_ptr<ButtonAttachment> previewPadAttach_;
     std::unique_ptr<ComboBoxAttachment> powerAmpAttach_;
     std::unique_ptr<SliderAttachment> mixAttach_, slotTrimAttach_;
