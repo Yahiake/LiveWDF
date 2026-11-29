@@ -192,6 +192,7 @@ protected:
     /// `EngineCore` (topology) and `Engine` (transfer, buffers, seeding).
     using EngineCore::EngineCore;
     bool triodePreviewEnabled_ = false, slowLagEnabled_ = false;
+    bool dearJointFallback_ = false;
     std::vector<NewtonBlock> lagBlocks_;  ///< Preview partition with slow couplings read one sample late
     std::vector<int> lagOrder_;
     std::vector<double> lagHeld_;
@@ -264,7 +265,7 @@ protected:
             jfetFallbacks_, mosfetFallbacks_, gridLag_,
             mixedAffineEnabled_ && (blockCount_ == 1 || loadedJunctionEnabled_ || mixedAffineHolds_),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
-            triodePreviewEnabled_ && nPent_ > 0
+            triodePreviewEnabled_ && nPent_ > 0, true, dearJointFallback_
         };
     }
 
@@ -655,6 +656,13 @@ protected:
     void refreshRootGroups() {
         auto ctx = makeRootGroupsContext();
         solver::RootGroups::refreshRootGroups(ctx);
+        double blockWork = 0.0;
+        for (int block = 0; block < blockCount_; ++block) {
+            const double ports = static_cast<double>(newtonBlocks_[static_cast<size_t>(block)].ports.size());
+            blockWork += ports * ports * ports;
+        }
+        const double ports = static_cast<double>(K_);
+        dearJointFallback_ = blockCount_ > 1 && ports * ports * ports > 8.0 * blockWork;
         prepareLinearReductions();
         compileZred();
     }

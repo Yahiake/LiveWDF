@@ -98,11 +98,18 @@ struct BlockSolveContext {
     double modeTol;
     bool previewMode;
     bool reductions = true;
+    bool dearJointFallback = false;
 };
 
 class RootBlockSolve {
 public:
     static constexpr int kCostlyJointRootPorts = 30;
+    static bool isPushPullPentodeBlock(const NewtonBlock& block,
+                                       const BlockSolveContext& ctx) noexcept {
+        return std::ranges::count_if(block.devices, [&](int device) {
+            return ctx.rootDevices[static_cast<size_t>(device)].kind == DeviceKind::Pentode;
+        }) == 2;
+    }
     /// Use the current sample's exact scalar law before cached affine reduction.
     static bool hasDirectSingleton(const NewtonBlock& block, const std::vector<RootDevice>& devices,
                                    const Compiled& comp, const std::vector<OpAmpModel>& opAmps,
@@ -233,19 +240,14 @@ public:
         // sample's state converged and never advance a slewing or railed
         // stage.
         bool hasOpAmp = Reduced;
-        int pentodeCount = 0;
-        const bool capCandidate = ctx.previewMode &&
-            ctx.K >= kCostlyJointRootPorts && view.count > 1;
-        if (capCandidate)
-            for (int di : devices)
-                pentodeCount += ctx.rootDevices[di].kind == DeviceKind::Pentode;
+        const bool capCandidate = ctx.previewMode && view.count > 1;
         for (int di : devices) {
             if (ctx.rootDevices[di].kind == DeviceKind::OpAmp) {
                 hasOpAmp = true;
                 break;
             }
         }
-        const bool pushPullPreview = capCandidate && pentodeCount == 2;
+        const bool pushPullPreview = capCandidate && isPushPullPentodeBlock(block, ctx);
         if (hasOpAmp && n >= 4 && !relaxed) {
             // In coupled stages the preceding two samples give a useful
             // first iterate. Keep the guess local to the last accepted
@@ -1268,8 +1270,12 @@ public:
         }
 
         const double effTol = std::max(tol, 1e-9);
-        const bool resweepWorthwhile = ctx.previewMode &&
-            ctx.K >= kCostlyJointRootPorts && view.count > 1;
+        const bool dearPushPull = ctx.dearJointFallback &&
+            std::ranges::any_of(*view.blocks, [&](const NewtonBlock& block) {
+                return isPushPullPentodeBlock(block, ctx);
+            });
+        const bool resweepWorthwhile = ctx.previewMode && view.count > 1 &&
+            (ctx.K >= kCostlyJointRootPorts || dearPushPull);
 
         // Generalized fine blocks are a Gauss-Seidel splitting of a single
         // strongly-coupled SCC. The first pass is the usual forward sweep with
@@ -1319,6 +1325,7 @@ public:
             ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
         }
 
+        int repairSweeps = 0;
         if (resweepWorthwhile && !failed && ctx.lastBlockResidual > effTol) {
             for (int sweep = 0; sweep < 2 && ctx.lastBlockResidual > effTol && !failed; ++sweep) {
                 bool tried = false;
@@ -1357,6 +1364,7 @@ public:
                 for (int r = 0; view.frozen && r < ctx.K; ++r)
                     ctx.F[static_cast<size_t>(r)] *= !view.frozen[r];
                 ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
+                ++repairSweeps;
             }
         }
 
@@ -1366,7 +1374,9 @@ public:
         const bool pinChanged = RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
-        if (!failed && !pinChanged && ctx.lastBlockResidual <= effTol) {
+        const bool acceptNearMiss = repairSweeps > 0 && ctx.dearJointFallback &&
+            ctx.lastBlockResidual <= 3e-2;
+        if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || acceptNearMiss)) {
             ctx.lastConverged = true;
             ctx.lastResidual = ctx.lastBlockResidual;
             ctx.vvPrev2 = ctx.vvPrev;
