@@ -2465,6 +2465,11 @@ bool checkGainReduction(const juce::File& file) {
     processor.prepareToPlay(kSampleRate, 128);
     if (!processor.loadCircuitFromFile(file) || !processor.showsGainReduction())
         return false;
+    const auto switches = processor.getSwitchGroups();
+    const auto release = std::find_if(switches.begin(), switches.end(),
+        [](const auto& control) { return control.name.starts_with("Release "); });
+    if (release != switches.end())
+        processor.setSwitchGroupPosition(static_cast<int>(release - switches.begin()), 0);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
     while (!std::isfinite(processor.staticGainDb_.load())) {
         if (std::chrono::steady_clock::now() > deadline)
@@ -2497,13 +2502,47 @@ bool checkGainReduction(const juce::File& file) {
     };
     const auto [quietOut, quietLow, quietHigh] = play(-40.);
     bool ok = quietLow > -.5f;
+    float compressed = 0.f;
+    double compressedDrop = 0.;
     for (const double dbfs : {-20., 0.}) {
         const auto [out, low, high] = play(dbfs);
         const double drop = out - quietOut - (dbfs + 40.);
         std::printf("%+.0f dBFS: meter %.2f to %.2f dB, output drop %.2f dB\n", dbfs, low, high, drop);
-        if (dbfs == 0.)
+        if (dbfs == 0.) {
             ok = ok && high < -1.f && high - low < .5f && std::abs(high - drop) < 1.;
+            compressed = processor.getGainReductionDb();
+            compressedDrop = drop;
+        }
     }
+
+    const auto pots = processor.getPotGroups();
+    const auto makeup = std::find_if(pots.begin(), pots.end(),
+        [](const auto& control) { return control.name == "Make-up"; });
+    if (makeup == pots.end())
+        return false;
+    auto* knob = processor.getAPVTS().getParameter("pot_" + juce::String(static_cast<int>(makeup - pots.begin())));
+    knob->setValueNotifyingHost(0.f);
+    const auto [movingOut, movingLow, movingHigh] = play(0.);
+    juce::ignoreUnused(movingOut);
+    ok = ok && std::abs(movingLow - compressed) < .01f && std::abs(movingHigh - compressed) < .01f;
+
+    processor.timerCallback();
+    processor.timerCallback();
+    const auto referenceDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    while (processor.gainReductionHeld_.load(std::memory_order_relaxed)) {
+        if (std::chrono::steady_clock::now() > referenceDeadline)
+            return false;
+        processor.timerCallback();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    const auto [makeupQuietOut, makeupQuietLow, makeupQuietHigh] = play(-40.);
+    const auto [settledOut, settledLow, settledHigh] = play(0.);
+    const double makeupDrop = settledOut - makeupQuietOut - 40.;
+    ok = ok && makeupQuietLow > -.5f && std::abs(makeupDrop - compressedDrop) < .1
+        && std::abs(settledLow - compressed) < .5f && std::abs(settledHigh - compressed) < .5f;
+    std::printf("Make-up down: moving meter %.2f to %.2f dB, settled meter %.2f to %.2f dB, output drop %.2f dB\n",
+        movingLow, movingHigh, settledLow, settledHigh, makeupDrop);
+    juce::ignoreUnused(makeupQuietHigh);
     std::printf("-40 dBFS: meter %.2f to %.2f dB\nGain reduction meter: %s\n", quietLow, quietHigh, ok ? "PASS" : "FAIL");
     return ok;
 }
