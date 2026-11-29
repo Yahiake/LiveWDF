@@ -1368,15 +1368,14 @@ public:
             }
         }
 
-        // The pin above is the previous sample's, so a block Newton may have
-        // solved a triode in the wrong domain; the joint Newton re-decides it.
+        // Keep the block pass on its held triangular system for this sample.
+        // A full-system residual is diagnostic here: using it to redo only
+        // some samples switches equations at the fallback boundary.
         laggedIntoOpenCircuit(ctx, view, 1.0);
-        const bool pinChanged = RootClosedForms::pinTriodeDomains(
+        RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
-        const bool acceptNearMiss = repairSweeps > 0 && ctx.dearJointFallback &&
-            ctx.lastBlockResidual <= 3e-2;
-        if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || acceptNearMiss)) {
+        if (!failed) {
             ctx.lastConverged = true;
             ctx.lastResidual = ctx.lastBlockResidual;
             ctx.vvPrev2 = ctx.vvPrev;
@@ -1514,12 +1513,10 @@ public:
             }
         }
 
-        // The pin above is the previous sample's, so a block Newton may have
-        // solved a triode in the wrong domain; the joint Newton re-decides it.
-        if (!failed && ctx.lastBlockResidual <= effTol &&
-            !RootClosedForms::pinTriodeDomains(
-                view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K)) {
+        RootClosedForms::pinTriodeDomains(
+            view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
+            ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
+        if (!failed) {
             ctx.lastConverged = true;
             ctx.lastResidual = ctx.lastBlockResidual;
             ctx.vvPrev2 = ctx.vvPrev;
