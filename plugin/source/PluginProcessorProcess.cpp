@@ -117,11 +117,8 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
                 splitSettle_ = kFallbackSettle;
         }
         const bool lightOnly = covered && splitSettle_ > 0 && splitLightMix_ >= 1.f;
-        if (!lightOnly) {
-            buffer.applyGain(1.0f / (splitScale_.load(std::memory_order_relaxed)
-                                     * static_cast<float>(wdf::LiveWDFDocument::kChainVoltsPerFullScale)));
+        if (!lightOnly)
             slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
-        }
         for (int i = 0; covered && (splitSettle_ > 0 || splitLightMix_ > 0.f) && i < numSamples; ++i) {
             // One chunk of fade: a late tail has no block left to fade over.
             splitLightMix_ = std::clamp(splitLightMix_ + (splitSettle_ > 0 ? 1.f : -1.f) / PIPELINE_CHUNK, 0.f, 1.f);
@@ -947,19 +944,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         juce::dsp::ProcessContextReplacing<float> context(block);
         halfBandPadding_.process(context);
     }
-    // The loop runs at line level, as an amp's effects send does; a split amp's power section gets the preamp's
-    // volts back. A coupled amp that has not split yet plays it after its output instead.
+    // The loop runs at line level, as an amp's effects send does; a split amp's power section takes the
+    // preamp's level-matched return at its own input calibration. A coupled amp that has not split yet plays it after its output instead.
     const bool loopAtPreamp = loopSplit_ || (loopAtPreamp_ && loopHas(order_, true));
-    if (ampPart == AmpPart::head && !host_) {
-        splitScale_.store(outputScale, std::memory_order_relaxed);
+    if (ampPart == AmpPart::head && !host_)
         return;
-    }
     if (loopAtPreamp) {
         playUnits(buffer, ampAt_ + 1, cabAt_);
-        if (loopSplit_) {
-            buffer.applyGain(1.0f / (outputScale * static_cast<float>(chainVolts)));
+        if (loopSplit_)
             slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
-        }
     }
     if (powerAmpProfileActive_)
         playPowerProfile(buffer, wantStereo);
