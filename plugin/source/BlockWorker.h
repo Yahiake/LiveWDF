@@ -69,19 +69,23 @@ public:
     // Audio thread: hand `job` over; false when there is no worker to take it.
     template <class Job>
     bool post(Job& job) noexcept {
-        if (!started_.load(std::memory_order_acquire))
-            return false;
-        if (!priorityMatched_) {
-            priorityMatched_ = true;
-            realtime_ = matchCallerPriority();
-        }
-        if (!realtime_)
+        if (!canPost())
             return false;
         job_ = [](void* context) { (*static_cast<Job*>(context))(); };
         context_ = &job;
         state_.store(posted, std::memory_order_release);
         wake();
         return true;
+    }
+
+    bool canPost() noexcept {
+        if (!started_.load(std::memory_order_acquire))
+            return false;
+        if (!priorityMatched_) {
+            priorityMatched_ = true;
+            realtime_ = matchCallerPriority();
+        }
+        return realtime_;
     }
 
     bool claimed() const noexcept { return state_.load(std::memory_order_acquire) != posted; }

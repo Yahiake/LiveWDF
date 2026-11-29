@@ -208,6 +208,7 @@ private:
     const std::atomic<float>* reverbPreDelay_ = apvts_.getRawParameterValue("reverb_predelay");
     OutputEffects::Settings outputEffectSettings() const noexcept;
     void processOutputEffects(juce::AudioBuffer<float>&, float postGain) noexcept;
+    void finishOutput(juce::AudioBuffer<float>&, float postGain) noexcept;
 
     LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
     LiveWDFPluginProcessor* host_ = nullptr;
@@ -404,12 +405,15 @@ private:
     std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_;
     BlockWorker rightWorker_;
     static constexpr int PIPELINE_CHUNK = 16;
-    BlockWorker chainWorker_;
-    std::atomic<int> chainNext_{0}, chainReady_{0};
+    // The amp's own two-engine split stays off until its Deluxe crackle is fixed.
+    static constexpr bool kAmpTwoCores = false;
+    std::array<BlockWorker, chain::circuitSlots.size()> chainWorkers_;
+    std::array<std::atomic<int>, chain::circuitSlots.size()> chainNext_{}, chainReady_{};
     bool pipelineChunk_ = false;
+    int chainFirst_ = 0;
     int hostBlock_ = 0;
     int chainLast_ = 0;
-    bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, int first, float inputGain) noexcept;
+    bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, float inputGain, float outputGain) noexcept;
     /// Two-core Preview of one amp: the right engine is stage 1 (before the power
     /// tubes) on the worker, the left engine stage 2. Each publishes its port
     /// currents per engine step; stage 1 reads stage 2's from two steps back.

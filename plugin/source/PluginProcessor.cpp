@@ -466,10 +466,11 @@ int LiveWDFPluginProcessor::effectiveOversamplingChoice() const {
 void LiveWDFPluginProcessor::timerCallback() {
     syncSlotSettings();
     outputEffects_.reclaim();
-    if (*apvts_.getRawParameterValue("stereo") > 0.5f || *apvts_.getRawParameterValue("two_cores") > 0.5f)
+    if (*apvts_.getRawParameterValue("stereo") > 0.5f || kAmpTwoCores)
         rightWorker_.start();
-    if (*apvts_.getRawParameterValue("two_cores") > 0.5f)
-        chainWorker_.start();
+    for (int i = 0; i < static_cast<int>(chainWorkers_.size()); ++i)
+        if (slotPlaying(i))
+            chainWorkers_[static_cast<size_t>(i)].start();
     if (!isNonRealtime())
         outputEffects_.applyReverbSize(reverbSize_->load(std::memory_order_relaxed) * 0.01f, false);
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
