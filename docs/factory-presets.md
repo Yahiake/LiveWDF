@@ -14,241 +14,241 @@ Lower is lighter. All timings are in microseconds of CPU time per 128-sample blo
 
 | Preset | Collection | Type | Circuit | Mean µs | Median µs | p99 µs |
 | --- | --- | --- | --- | ---: | ---: | ---: |
-| [MXR Micro Amp][preset-38] | Pedals | Boost | TL061 boost with the original 50 pF feedback capacitor. | 21.2 | 21.0 | 25.0 |
-| [API 312 Preamp VP312 Rev A][preset-89] | Studio | Preamp | VP312 Rev A preamp with an AP2520 model and input and output transformers. | 27.0 | 27.0 | 38.0 |
-| [Orange Rockerverb 50w - Clean Channel][preset-4] | Amps | Preamp | Clean-channel preamp modeled with two 12AX7 triode sections. | 30.3 | 31.0 | 37.0 |
-| [Ampeg B-15N Portaflex][preset-92] | Amps | Preamp | Rev C Portaflex Channel One Normal jack through the 6SL7 stages and passive Bass/Treble network to the Ext. | 32.5 | 31.0 | 43.0 |
-| [Fender Princeton Reverb AA1164][preset-96] | Amps | Preamp | Black-panel Princeton Reverb dry high-input path through its two-band stack and the third recovery triode. | 32.7 | 32.0 | 58.0 |
-| [Orange OR120 Graphic MkII][preset-106] | Amps | Preamp | Orange Graphic MkII two-stage preamp from the January 1974 service drawing. | 32.7 | 32.0 | 48.0 |
-| [Ibanez TS_808][preset-32] | Pedals | Overdrive | Tube Screamer circuit with JRC4558 op-amps and 1N914 clipping diodes. | 36.1 | 36.0 | 46.0 |
-| [Hiwatt DR103][preset-100] | Amps | Preamp | Four-input DR103 Normal high path with the plate-driven three-band stack, master volume and V3A stage. | 36.9 | 35.0 | 46.0 |
-| [DOD 250 Overdrive Preamp Gray][preset-21] | Pedals | Overdrive | Gray-version LM741 overdrive with frequency-dependent gain and shunt diode clipping. | 40.1 | 39.0 | 56.0 |
-| [ENGL E530 - Lead Hi Gain][preset-93] | Amps | Preamp | Four ECC83 triodes in Lead Hi Gain mode, with its four-band tone network and instrument send divider. | 52.4 | 45.0 | 156.0 |
-| [Dan Armstrong Orange Squeezer][preset-22] | Pedals | Compressor | Feedback compressor with a JFET gain cell and germanium envelope detector. | 60.5 | 61.0 | 81.0 |
-| [Marshall Guv'nor][preset-42] | Pedals | Distortion | First-generation distortion with red LED clipping and a normalled effects loop. | 61.3 | 55.0 | 112.0 |
-| [Marshall JCM800 2203 - High Input][preset-104] | Amps | Preamp | High input through the JCM800 2203 cold clipper, cathode follower, passive EQ and master volume. | 65.8 | 51.0 | 180.0 |
-| [Maag EQ4-500 Parallel Circuit Model][preset-78] | Studio | EQ | Parallel RC equalizer with four fixed bells and five selectable Air frequencies. | 66.6 | 68.0 | 75.0 |
-| [Vox AC15 No. 3 - EF86 Normal][preset-110] | Amps | Preamp | Normal input 1 from Jennings OA/031 with the EF86, screen decoupling, Brilliance switch and 500 kΩ Volume. | 69.6 | 68.0 | 98.0 |
-| [Boss SD-1 Super OverDrive][preset-18] | Pedals | Overdrive | Asymmetric feedback clipping with one silicon junction against two. | 71.5 | 73.0 | 90.0 |
-| [Orange Rockerverb 50w - Dirty Channel][preset-5] | Amps | Preamp | Dirty-channel preamp modeled with four 12AX7 triode sections. | 72.4 | 50.0 | 180.0 |
-| [Trident Series 80B Four-Band EQ S800][preset-87] | Studio | EQ | Four-band active RC EQ with two swept mids, shared shelf stages, and low cut. | 75.6 | 75.0 | 93.0 |
-| [Klon Centaur][preset-33] | Pedals | Overdrive | S 698 circuit with a fixed clean summing feed and retained bypass-buffer loading. | 77.0 | 77.0 | 94.0 |
-| [Marshall Bluesbreaker Mk I][preset-41] | Pedals | Overdrive | Black-box overdrive with a TL072, linked gain stages, and series clipping diodes. | 77.0 | 70.0 | 143.0 |
-| [Pro Co RAT LM308][preset-47] | Pedals | Distortion | LM308 distortion with silicon clipping and an internal 30 pF compensation model. | 79.0 | 81.0 | 92.0 |
-| [Peavey 5150 - Lead][preset-107] | Amps | Preamp | Original 5150 high-input Lead path with the 39k cold clipper, parallel V5 feed, passive EQ and Post control. | 86.0 | 59.0 | 262.0 |
-| [Laney GH100L - Drive][preset-101] | Amps | Preamp | High input with Drive engaged, both gain controls, cold clipper and three-band EQ. | 97.5 | 54.0 | 316.0 |
-| [Mesa Boogie Mark IIC+ - Lead][preset-105] | Amps | Preamp | Vintage Mark IIC+ Lead mode with the early tone stack, cascaded lead stages, and parallel dry path. | 100.9 | 71.0 | 360.0 |
-| [Dunlop Cry Baby GCB-95][preset-24] | Pedals | Wah | Buffered transistor wah with separate AC treadle feedback and DC bias paths. | 106.0 | 104.0 | 167.0 |
-| [Mesa Boogie Dual Rectifier][preset-3] | Amps | Preamp | Dual Rectifier preamp modeled with five 12AX7 triode sections. | 113.1 | 82.0 | 281.0 |
-| [Origin Effects Cali76 FET Compressor (Circuit Approximation)][preset-46] | Pedals | Compressor | 1176-inspired JFET compressor approximation with independent attack, release, and dry and compressed levels. | 120.3 | 115.0 | 182.0 |
-| [Fender Twin Reverb AB763][preset-99] | Amps | Preamp | Black-panel Twin Reverb Normal high input with the 120 pF Bright switch engaged and its three-band tone stack. | 133.2 | 135.0 | 159.0 |
-| [Fender Tweed Deluxe 5E3 - Instrument][preset-98] | Amps | Preamp | Input 1 of the Instrument channel on Fender drawing 5E3, with both interactive volume controls, the shared 12AY7 cathode and the 12AX7 gain stage. | 134.3 | 132.0 | 177.0 |
-| [Fender Bassman 5F6-A][preset-94] | Amps | Preamp | Tweed Bassman Normal high jack, 12AY7 input and cathode-follower three-band preamp. | 148.8 | 144.0 | 218.0 |
-| [Mosrite Fuzzrite Silicon][preset-43] | Pedals | Fuzz | Two-stage silicon fuzz with a 22 kΩ load on the Depth blend. | 149.5 | 153.0 | 199.0 |
-| [Fuzz Face][preset-30] | Pedals | Fuzz | Two-transistor fuzz modeled with germanium AC128 devices. | 150.6 | 146.5 | 225.0 |
-| [MCI JH-400B Mic Preamp 43E241][preset-90] | Studio | Preamp | Microphone input to patch output with live input pad, gain, and representative 1:10 transformer. | 158.5 | 151.0 | 229.0 |
-| [Marshall 1959 Super Lead - Jumped][preset-102] | Amps | Preamp | Marshall 1959 Super Lead from the July 1970 Unicord drawing. Split-cathode V1, 500 pF bright mix, bypassed V2a, 47 kΩ feedback from the 16 Ω tap with the 5 kΩ Presence, four EL34s on fixed rails and bias. JCM800 era switches to the 1981 Lead Series values and its 100 kΩ feedback from the 4 Ω tap with the 22 kΩ Presence. | 160.2 | 138.0 | 272.0 |
-| [Harrison 32-Series 3232 Channel EQ][preset-76] | Studio | EQ | Four-band proportional-Q EQ with separate sweepable high-pass and low-pass filters. | 163.0 | 162.0 | 211.0 |
-| [Roland JC-120][preset-108] | Amps | Preamp | 1979 Jazz Chorus Channel 1 high input and four 2SK117-GR JFETs, with passive three-band EQ and switchable Bright. | 166.5 | 166.0 | 180.0 |
-| [Colorsound Power Boost 18V][preset-20] | Pedals | Boost | Three-transistor 18 V boost with an active Baxandall tone network. | 168.5 | 170.0 | 187.0 |
-| [Nobels ODR-1 Natural Overdrive][preset-45] | Pedals | Overdrive | Rev 5 overdrive with a Spectrum gyrator and feedback and shunt clipping. | 177.2 | 175.0 | 226.0 |
-| [Boss DS-1A Distortion][preset-11] | Pedals | Distortion | 1994 engaged distortion circuit with silicon clipping diodes and op-amp gain. | 182.3 | 178.0 | 272.0 |
-| [Fender Tweed Champ 5F1 - Input 1][preset-97] | Amps | Amplifier | Fender 5F1 high input, two 12AX7 stages and a cathode-biased 6V6 with transformer feedback. | 212.5 | 200.0 | 340.0 |
-| [Boss BF-2 Flanger][preset-7] | Pedals | Flanger | MN3207 flanger with diode limiting, adjustable delay bias, and post-filter resonance. | 221.1 | 222.0 | 288.0 |
-| [SPL Transient Designer 9842 DET Model][preset-63] | Studio | Transient shaper | Differential envelope model with independent Attack and Sustain driving a THAT2180 gain cell. | 221.2 | 218.0 | 295.0 |
-| [Vox AC30 - Top Boost][preset-111] | Amps | Preamp | Brilliant input from Jennings OS/065 with the OS/010 Top Boost add-on. | 221.6 | 216.0 | 395.0 |
-| [Roger Mayer Octavia Transistor][preset-48] | Pedals | Fuzz | Transistor octave fuzz with Darlington stages and opposite half-cycle silicon rectifiers. | 222.0 | 219.0 | 288.0 |
-| [Helios Type 69 Musicland EQ][preset-77] | Studio | EQ | Switched LC mids, independent bass cut, and discrete 2128 makeup. | 241.9 | 154.0 | 683.0 |
-| [EHX Electric Mistress 9V][preset-27] | Pedals | Flanger | SAD1024 flanger model with shaped feedback and a Filter Matrix switch. | 242.6 | 241.0 | 317.0 |
-| [Fender Deluxe Reverb AB763][preset-95] | Amps | Preamp | Black-panel Deluxe Reverb dry Vibrato channel, high input, 47 pF volume bright cap and reverb mixer recovery triode. | 255.8 | 251.0 | 336.0 |
-| [Sontec MES-432C-9 Circuit Model][preset-84] | Studio | EQ | Three adjustable bridged feedback resonators, two shelves, and a servo-stabilized output. | 263.3 | 263.0 | 313.0 |
-| [Neve 1073 Line Preamp EH10023][preset-91] | Studio | Preamp | Transformer-coupled line path with selectable input attenuation and a discrete BA283AV stage. | 263.9 | 154.0 | 657.0 |
-| [SSL 4000 E 82E242 Black EQ][preset-83] | Studio | EQ | Black EQ core with four two-op-amp filters and switchable low and high bell bands. | 264.5 | 263.0 | 327.0 |
-| [Trident A-Range 1038 Four-Band EQ ED3001][preset-86] | Studio | EQ | Four stepped-frequency EQ bands with two discrete class-A amplifiers. | 267.0 | 147.0 | 535.0 |
-| [Boss TR-2 Tremolo][preset-19] | Pedals | Tremolo | VCA tremolo with an analog oscillator and separate Rate, Wave, and Depth. | 275.8 | 269.0 | 367.0 |
-| [Boss MT-2 Metal Zone][preset-15] | Pedals | Distortion | Engaged distortion circuit with ganged Mid Frequency controls for swept mids. | 288.7 | 289.0 | 371.0 |
-| [Sola Sound Tone Bender Professional Mk II][preset-50] | Pedals | Fuzz | Early positive-ground fuzz with three germanium transistor stages. | 294.1 | 292.0 | 451.0 |
-| [Pultec EQP-1A Program Equalizer][preset-81] | Studio | EQ | Passive EQ with interacting bass boost and attenuation, switched resonators, and push-pull tube makeup. | 299.1 | 296.0 | 442.0 |
-| [EHX Big Muff Pi Ram's Head Violet][preset-25] | Pedals | Fuzz | 1973 Violet fuzz with two diode-feedback clipping stages and an asymmetric tone network. | 334.7 | 291.0 | 557.0 |
-| [Soldano SLO-100 - Overdrive][preset-109] | Amps | Preamp | Classic overdrive channel with the parallel clean branch, cold clipper, effects buffer and recovery, and cathode-follower tone stack. | 336.8 | 269.0 | 739.0 |
-| [ZVEX Fuzz Factory][preset-51] | Pedals | Fuzz | Five-control fuzz with an input transistor and two germanium AC128 stages. | 338.4 | 349.0 | 506.0 |
-| [API 550A Proportional-Q Circuit Model][preset-73] | Studio | EQ | Early 15-frequency proportional-Q approximation with Twin-T filters and transformer output. | 340.5 | 335.0 | 417.0 |
-| [UREI-1176LN-Rev-D][preset-66] | Studio | Compressor | Rev D FET compressor with dual-phase feedback detection and a transformer-loaded class-A output. | 343.9 | 338.0 | 476.0 |
-| [Boss HM-2 Heavy Metal][preset-14] | Pedals | Distortion | Germanium and silicon clipping with three active gyrators under two Color Mix controls. | 348.2 | 350.0 | 424.0 |
-| [API-2500][preset-53] | Studio | Compressor | Blackmer VCA compressor reconstruction with switchable feedforward or feedback detection and Thrust filtering. | 353.7 | 345.0 | 499.0 |
-| [Pultec MEQ-5 Mid-Range Equalizer][preset-82] | Studio | EQ | Passive midrange EQ with switched boost and dip bands and tube amplification. | 355.5 | 355.0 | 468.0 |
-| [BBE 482i Sonic Maximizer Channel B][preset-71] | Studio | Enhancer | Channel B with a pseudo state-variable filter and a level-dependent high-band stage. | 356.7 | 352.0 | 481.0 |
-| [Maestro FZ-1 Fuzz-Tone 1962][preset-40] | Pedals | Fuzz | Positive-ground 3 V fuzz with three 2N270 germanium transistor models. | 361.8 | 358.5 | 541.0 |
-| [dbx 902 De-Esser][preset-68] | Studio | De-esser | Dual RMS detectors and a Blackmer VCA with broadband or high-band-only reduction. | 366.7 | 353.0 | 531.0 |
-| [EVH 5150 III 100S Stealth - Channel 3][preset-1] | Amps | Preamp | Channel 3 preamp modeled with seven 12AX7 triode sections. | 374.2 | 374.0 | 505.0 |
-| [Boss CE-2 Chorus][preset-8] | Pedals | Chorus | MN3007 chorus with pre-emphasis, reconstruction filtering, and a TL022 modulation oscillator. | 390.7 | 384.0 | 489.0 |
-| [Empirical Labs FATSO EL7][preset-57] | Studio | Compressor | Single-channel reconstruction with feedback compression, soft clipping, Warmth, and a switchable transformer model. | 392.4 | 381.0 | 539.0 |
-| [Altec-436C][preset-54] | Studio | Compressor | Push-pull 6BC8 variable-mu gain stage with a 6CG7 line output. | 400.4 | 388.5 | 553.0 |
-| [GML 8200 Series II Circuit Model][preset-75] | Studio | EQ | Five parallel tracking-notch EQ branches with continuously variable Q. | 402.3 | 405.0 | 462.0 |
-| [EHX Small Clone MN3007][preset-28] | Pedals | Chorus | EH-460D chorus with MN3007 delay, switched depth, and the original wet mix. | 403.1 | 393.5 | 544.0 |
-| [EMI-RS124][preset-56] | Studio | Compressor | 6BC8 variable-mu compressor with continuous Recovery and a timing Hold switch. | 405.2 | 403.5 | 489.0 |
-| [Neve 1081 Gold Label Equalizer][preset-80] | Studio | EQ | Four Gold Label EQ stages with switched presence coils and shelf/peak selectors. | 411.9 | 404.0 | 532.0 |
-| [Marshall 2555 Silver Jubilee - Lead][preset-103] | Amps | Preamp | Silver Jubilee Lead path with asymmetric LED and silicon clipping, lead master, normalled effects loop and the ganged bass tone network. | 432.9 | 408.0 | 745.0 |
-| [Thermionic-Culture-Vulture][preset-72] | Studio | Tube saturator | Valve distortion reconstruction with selectable 6AS6 triode, pentode, and approximate P2 modes. | 441.6 | 427.0 | 584.0 |
-| [API 560 Graphic EQ Gyrator Model][preset-74] | Studio | EQ | Ten octave-spaced active bandpass cells with a shared boost/cut mixer and transformer output. | 450.9 | 446.0 | 612.0 |
-| [Aphex Aural Exciter Type B][preset-70] | Studio | Exciter | Tunable high-pass filter feeds a limiter detector and an OTA harmonic generator. | 451.4 | 446.0 | 575.0 |
-| [ADR-Compex-F760X-RS][preset-52] | Studio | Compressor | JFET gain control shared by separate compressor, peak limiter, and expander/gate circuits. | 460.5 | 433.0 | 714.0 |
-| [Pye-4060][preset-62] | Studio | Compressor | Baseband reconstruction of the transistor-chopper compressor with transformer equivalents and feedback timing. | 466.4 | 464.5 | 601.0 |
-| [SSL-4000-G-Bus-Compressor][preset-64] | Studio | Compressor | Single bus-compressor lane with Blackmer VCA equivalents, full-wave detection, and Auto Release. | 470.7 | 460.0 | 716.0 |
-| [EHX Deluxe Memory Man][preset-26] | Pedals | Analog delay | Dual-MN3005 echo with NE570 companding and selectable chorus or vibrato. | 476.0 | 466.0 | 618.0 |
-| [dbx-160-VU][preset-69] | Studio | Compressor | Hard-knee compression modeled with the dbx 200 VCA and 209 RMS detector. | 476.5 | 460.0 | 670.0 |
-| [Neve-33609J][preset-61] | Studio | Compressor | Diode-bridge dynamics with separate feedback paths for the compressor and limiter. | 478.7 | 466.0 | 649.0 |
-| [Boss GE-7 Equalizer][preset-13] | Pedals | EQ | Seven-band graphic EQ with six gyrator bands, a high shelf, and Level. | 482.0 | 470.0 | 685.0 |
-| [UREI-LA-3A][preset-67] | Studio | Compressor | T4B optical compression with transistor gain and a separate transformer-coupled optical driver. | 486.2 | 475.0 | 660.0 |
-| [UREI 545 Parametric Equalizer][preset-88] | Studio | EQ | Four state-variable bands with variable end cuts and a transformer line output. | 486.9 | 473.0 | 764.0 |
-| [MXR Dyna Comp CA3080][preset-35] | Pedals | Compressor | CA3080 compressor with a discrete full-wave detector and OTA Balance trim. | 489.1 | 479.5 | 1,135.0 |
-| [Manley-Variable-Mu][preset-60] | Studio | Compressor | Transformer-coupled reconstruction with paired 5670 gain stages and 5687 output tubes. | 492.9 | 486.5 | 686.0 |
-| [MXR M108S Ten Band EQ (Rev E Reference)][preset-36] | Pedals | EQ | Ten-band EQ with M108S-style dual outputs and a Rev E audio circuit. | 501.0 | 502.0 | 605.0 |
-| [Marshall Valvestate 8100 - Boost Channel][preset-2] | Amps | Preamp | Boost-channel preamp with op-amp gain, diode clipping, and a low-voltage ECC83 stage. | 537.6 | 495.5 | 890.0 |
-| [Diamond CPR-1 (Quartz Reference)][preset-23] | Pedals | Compressor | Quartz optical compressor with a VTL5C3 model and the original 900 Hz setting. | 555.2 | 534.0 | 817.0 |
-| [Boss BD-2 Blues Driver][preset-6] | Pedals | Overdrive | Two JFET differential gain stages with ganged Gain and silicon diode clipping. | 579.9 | 563.0 | 880.0 |
-| [Boss PQ-4 Parametric EQ][preset-17] | Pedals | EQ | Parametric EQ with linked tuning pairs for the High and Middle bands. | 587.6 | 586.0 | 762.0 |
-| [MXR Phase 90 Script][preset-39] | Pedals | Phaser | Script-era phaser with four matched 2N5952 all-pass stages and an LM741 oscillator. | 627.8 | 607.5 | 917.0 |
-| [Soundcraft Series 600 Mono Input][preset-85] | Studio | EQ | Mono line channel with transistor preamp, low cut, swept mids, and a fader amplifier. | 644.0 | 636.0 | 809.0 |
-| [Boss NS-2 Noise Suppressor][preset-16] | Pedals | Noise suppressor | Noise suppressor with return emphasis, peak detection, and analog threshold and decay. | 718.1 | 371.0 | 2,136.0 |
-| [Gates-Sta-Level-M5167][preset-59] | Studio | Compressor | 6386 broadcast leveler with a 6V6 output and Single or Double timing. | 725.7 | 708.0 | 1,113.0 |
-| [Musitronics Mu-Tron III][preset-44] | Pedals | Envelope filter | Envelope filter with paired photoresistors and low-pass, band-pass, or high-pass operation. | 752.3 | 768.0 | 1,000.0 |
-| [Boss DM-2 Analog Delay][preset-10] | Pedals | Analog delay | First-edition MN3005 delay with NE570 compression and expansion. | 764.3 | 741.0 | 1,217.0 |
-| [Teletronix-LA-2A][preset-65] | Studio | Compressor | Valve-driven T4 optical compression with fast and program-dependent release. | 771.4 | 768.0 | 1,017.0 |
-| [Boss DS-2 Turbo Distortion][preset-12] | Pedals | Distortion | Turbo I/II switches pre-emphasis, feedback bypass, and an output notch together. | 784.2 | 760.0 | 1,126.0 |
-| [Boss CS-3 Compression Sustainer (August 1986)][preset-9] | Pedals | Compressor | August 1986 compressor circuit with a differential VCA and analog detector. | 790.8 | 757.0 | 1,194.0 |
-| [MXR M234 Analog Chorus][preset-37] | Pedals | Chorus | Rev C approximation with 3207-family delay, wet/dry routing, and adjustable filters. | 929.5 | 907.0 | 1,402.0 |
-| [ISP Decimator II G String (Noise Terminator Reference)][preset-31] | Pedals | Noise suppressor | Noise Terminator reference with THAT2180 gain control and an internally patched Send and Return. | 993.6 | 976.5 | 1,453.0 |
-| [MXR Carbon Copy Analog Delay][preset-34] | Pedals | Analog delay | Four BL3208A delay lines with SA571 companding and switchable modulation. | 1,016.2 | 1,007.5 | 1,322.0 |
-| [Fairchild-660][preset-58] | Studio | Compressor | 6386 variable-mu limiter with tube feedback stages and a switchable release tail. | 1,027.3 | 1,003.0 | 1,506.0 |
-| [Manley Massive Passive Standard Circuit Model][preset-79] | Studio | EQ | Four parallel passive LC bands with selectable frequencies and tube makeup stages. | 1,072.1 | 1,072.0 | 1,355.0 |
-| [Shin-ei Univox Uni-Vibe 915][preset-49] | Pedals | Phaser | Four staggered phase stages driven by a modeled lamp and photocell response. | 1,378.7 | 1,443.0 | 2,101.0 |
-| [Drawmer-DS201][preset-55] | Studio | Noise gate | JFET gate with analog key filters, independent timing, and a Duck mode. | 1,577.6 | 1,558.5 | 2,276.0 |
-| [EHX Small Stone Issue J][preset-29] | Pedals | Phaser | Four-stage OTA phaser with linked Color feedback and sweep range. | 2,304.3 | 2,217.0 | 3,724.0 |
+| [MXR Micro Amp][preset-38] | Pedals | Boost | TL061 boost with the original 50 pF feedback capacitor. | 18.4 | 18.0 | 24.0 |
+| [API 312 Preamp VP312 Rev A][preset-89] | Studio | Preamp | VP312 Rev A preamp with an AP2520 model and input and output transformers. | 25.6 | 23.0 | 39.0 |
+| [Ibanez TS_808][preset-32] | Pedals | Overdrive | Tube Screamer circuit with JRC4558 op-amps and 1N914 clipping diodes. | 33.6 | 33.0 | 40.0 |
+| [DOD 250 Overdrive Preamp Gray][preset-21] | Pedals | Overdrive | Gray-version LM741 overdrive with frequency-dependent gain and shunt diode clipping. | 35.1 | 35.0 | 43.0 |
+| [Mosrite Fuzzrite Silicon][preset-43] | Pedals | Fuzz | Two-stage silicon fuzz with a 22 kΩ load on the Depth blend. | 53.0 | 52.0 | 70.0 |
+| [Marshall Guv'nor][preset-42] | Pedals | Distortion | First-generation distortion with red LED clipping and a normalled effects loop. | 53.1 | 49.0 | 99.0 |
+| [Dan Armstrong Orange Squeezer][preset-22] | Pedals | Compressor | Feedback compressor with a JFET gain cell and germanium envelope detector. | 53.3 | 54.0 | 65.0 |
+| [Dunlop Cry Baby GCB-95][preset-24] | Pedals | Wah | Buffered transistor wah with separate AC treadle feedback and DC bias paths. | 53.3 | 53.0 | 64.0 |
+| [Maag EQ4-500 Parallel Circuit Model][preset-78] | Studio | EQ | Parallel RC equalizer with four fixed bells and five selectable Air frequencies. | 59.5 | 59.0 | 71.0 |
+| [Trident Series 80B Four-Band EQ S800][preset-87] | Studio | EQ | Four-band active RC EQ with two swept mids, shared shelf stages, and low cut. | 62.3 | 62.0 | 75.0 |
+| [Marshall Bluesbreaker Mk I][preset-41] | Pedals | Overdrive | Black-box overdrive with a TL072, linked gain stages, and series clipping diodes. | 66.2 | 63.0 | 116.0 |
+| [Colorsound Power Boost 18V][preset-20] | Pedals | Boost | Three-transistor 18 V boost with an active Baxandall tone network. | 70.2 | 67.0 | 103.0 |
+| [Pro Co RAT LM308][preset-47] | Pedals | Distortion | LM308 distortion with silicon clipping and an internal 30 pF compensation model. | 71.4 | 72.0 | 85.0 |
+| [Klon Centaur][preset-33] | Pedals | Overdrive | S 698 circuit with a fixed clean summing feed and retained bypass-buffer loading. | 72.1 | 71.0 | 120.0 |
+| [Boss SD-1 Super OverDrive][preset-18] | Pedals | Overdrive | Asymmetric feedback clipping with one silicon junction against two. | 87.8 | 85.0 | 114.0 |
+| [Origin Effects Cali76 FET Compressor (Circuit Approximation)][preset-46] | Pedals | Compressor | 1176-inspired JFET compressor approximation with independent attack, release, and dry and compressed levels. | 106.2 | 103.0 | 138.0 |
+| [Fuzz Face][preset-30] | Pedals | Fuzz | Two-transistor fuzz modeled with germanium AC128 devices. | 110.6 | 105.0 | 176.0 |
+| [MCI JH-400B Mic Preamp 43E241][preset-90] | Studio | Preamp | Microphone input to patch output with live input pad, gain, and representative 1:10 transformer. | 125.2 | 124.0 | 157.0 |
+| [Nobels ODR-1 Natural Overdrive][preset-45] | Pedals | Overdrive | Rev 5 overdrive with a Spectrum gyrator and feedback and shunt clipping. | 144.1 | 141.0 | 187.0 |
+| [ENGL E530 - Lead Hi Gain][preset-93] | Amps | Preamp | Four ECC83 triodes in Lead Hi Gain mode, with its four-band tone network and instrument send divider. | 149.4 | 148.0 | 226.0 |
+| [Boss DS-1A Distortion][preset-11] | Pedals | Distortion | 1994 engaged distortion circuit with silicon clipping diodes and op-amp gain. | 152.2 | 150.0 | 208.0 |
+| [Harrison 32-Series 3232 Channel EQ][preset-76] | Studio | EQ | Four-band proportional-Q EQ with separate sweepable high-pass and low-pass filters. | 159.4 | 156.0 | 240.0 |
+| [Fender Tweed Champ 5F1 - Input 1][preset-97] | Amps | Amplifier | Fender 5F1 high input, two 12AX7 stages and a cathode-biased 6V6 with transformer feedback. | 162.8 | 161.0 | 220.0 |
+| [Roger Mayer Octavia Transistor][preset-48] | Pedals | Fuzz | Transistor octave fuzz with Darlington stages and opposite half-cycle silicon rectifiers. | 192.7 | 190.0 | 252.0 |
+| [SPL Transient Designer 9842 DET Model][preset-63] | Studio | Transient shaper | Differential envelope model with independent Attack and Sustain driving a THAT2180 gain cell. | 204.6 | 201.0 | 279.0 |
+| [SSL 4000 E 82E242 Black EQ][preset-83] | Studio | EQ | Black EQ core with four two-op-amp filters and switchable low and high bell bands. | 207.7 | 202.0 | 262.0 |
+| [Helios Type 69 Musicland EQ][preset-77] | Studio | EQ | Switched LC mids, independent bass cut, and discrete 2128 makeup. | 210.9 | 131.0 | 524.0 |
+| [Neve 1073 Line Preamp EH10023][preset-91] | Studio | Preamp | Transformer-coupled line path with selectable input attenuation and a discrete BA283AV stage. | 212.3 | 120.0 | 537.0 |
+| [Sontec MES-432C-9 Circuit Model][preset-84] | Studio | EQ | Three adjustable bridged feedback resonators, two shelves, and a servo-stabilized output. | 222.8 | 219.0 | 269.0 |
+| [Roland JC-120][preset-108] | Amps | Preamp | 1979 Jazz Chorus Channel 1 high input and four 2SK117-GR JFETs, with passive three-band EQ and switchable Bright. | 223.8 | 216.5 | 313.0 |
+| [Trident A-Range 1038 Four-Band EQ ED3001][preset-86] | Studio | EQ | Four stepped-frequency EQ bands with two discrete class-A amplifiers. | 232.6 | 132.0 | 482.0 |
+| [ZVEX Fuzz Factory][preset-51] | Pedals | Fuzz | Five-control fuzz with an input transistor and two germanium AC128 stages. | 236.3 | 231.0 | 382.0 |
+| [Boss BF-2 Flanger][preset-7] | Pedals | Flanger | MN3207 flanger with diode limiting, adjustable delay bias, and post-filter resonance. | 238.8 | 236.0 | 304.0 |
+| [Boss TR-2 Tremolo][preset-19] | Pedals | Tremolo | VCA tremolo with an analog oscillator and separate Rate, Wave, and Depth. | 253.1 | 248.0 | 342.0 |
+| [Boss MT-2 Metal Zone][preset-15] | Pedals | Distortion | Engaged distortion circuit with ganged Mid Frequency controls for swept mids. | 260.3 | 258.0 | 333.0 |
+| [Maestro FZ-1 Fuzz-Tone 1962][preset-40] | Pedals | Fuzz | Positive-ground 3 V fuzz with three 2N270 germanium transistor models. | 260.8 | 245.0 | 419.0 |
+| [EHX Electric Mistress 9V][preset-27] | Pedals | Flanger | SAD1024 flanger model with shaped feedback and a Filter Matrix switch. | 271.6 | 269.0 | 329.0 |
+| [Pultec EQP-1A Program Equalizer][preset-81] | Studio | EQ | Passive EQ with interacting bass boost and attenuation, switched resonators, and push-pull tube makeup. | 280.4 | 275.0 | 337.0 |
+| [API-2500][preset-53] | Studio | Compressor | Blackmer VCA compressor reconstruction with switchable feedforward or feedback detection and Thrust filtering. | 282.3 | 262.0 | 420.0 |
+| [Sola Sound Tone Bender Professional Mk II][preset-50] | Pedals | Fuzz | Early positive-ground fuzz with three germanium transistor stages. | 305.0 | 311.0 | 515.0 |
+| [Boss HM-2 Heavy Metal][preset-14] | Pedals | Distortion | Germanium and silicon clipping with three active gyrators under two Color Mix controls. | 316.3 | 310.0 | 409.0 |
+| [Aphex Aural Exciter Type B][preset-70] | Studio | Exciter | Tunable high-pass filter feeds a limiter detector and an OTA harmonic generator. | 319.0 | 317.0 | 390.0 |
+| [UREI-1176LN-Rev-D][preset-66] | Studio | Compressor | Rev D FET compressor with dual-phase feedback detection and a transformer-loaded class-A output. | 320.2 | 316.0 | 401.0 |
+| [EHX Big Muff Pi Ram's Head Violet][preset-25] | Pedals | Fuzz | 1973 Violet fuzz with two diode-feedback clipping stages and an asymmetric tone network. | 320.7 | 283.0 | 543.0 |
+| [API 550A Proportional-Q Circuit Model][preset-73] | Studio | EQ | Early 15-frequency proportional-Q approximation with Twin-T filters and transformer output. | 326.8 | 325.0 | 385.0 |
+| [dbx-160-VU][preset-69] | Studio | Compressor | Hard-knee compression modeled with the dbx 200 VCA and 209 RMS detector. | 330.8 | 329.0 | 386.0 |
+| [Pultec MEQ-5 Mid-Range Equalizer][preset-82] | Studio | EQ | Passive midrange EQ with switched boost and dip bands and tube amplification. | 330.9 | 331.0 | 382.0 |
+| [dbx 902 De-Esser][preset-68] | Studio | De-esser | Dual RMS detectors and a Blackmer VCA with broadband or high-band-only reduction. | 336.3 | 337.0 | 427.0 |
+| [Boss CE-2 Chorus][preset-8] | Pedals | Chorus | MN3007 chorus with pre-emphasis, reconstruction filtering, and a TL022 modulation oscillator. | 341.9 | 337.0 | 414.0 |
+| [BBE 482i Sonic Maximizer Channel B][preset-71] | Studio | Enhancer | Channel B with a pseudo state-variable filter and a level-dependent high-band stage. | 360.7 | 360.0 | 485.0 |
+| [EMI-RS124][preset-56] | Studio | Compressor | 6BC8 variable-mu compressor with continuous Recovery and a timing Hold switch. | 363.4 | 366.0 | 462.0 |
+| [EHX Small Clone MN3007][preset-28] | Pedals | Chorus | EH-460D chorus with MN3007 delay, switched depth, and the original wet mix. | 369.1 | 363.0 | 489.0 |
+| [Altec-436C][preset-54] | Studio | Compressor | Push-pull 6BC8 variable-mu gain stage with a 6CG7 line output. | 376.2 | 380.0 | 477.0 |
+| [Boss GE-7 Equalizer][preset-13] | Pedals | EQ | Seven-band graphic EQ with six gyrator bands, a high shelf, and Level. | 383.4 | 381.0 | 484.0 |
+| [GML 8200 Series II Circuit Model][preset-75] | Studio | EQ | Five parallel tracking-notch EQ branches with continuously variable Q. | 389.3 | 381.5 | 579.0 |
+| [Neve 1081 Gold Label Equalizer][preset-80] | Studio | EQ | Four Gold Label EQ stages with switched presence coils and shelf/peak selectors. | 389.8 | 387.0 | 450.0 |
+| [Empirical Labs FATSO EL7][preset-57] | Studio | Compressor | Single-channel reconstruction with feedback compression, soft clipping, Warmth, and a switchable transformer model. | 394.4 | 386.0 | 535.0 |
+| [UREI 545 Parametric Equalizer][preset-88] | Studio | EQ | Four state-variable bands with variable end cuts and a transformer line output. | 397.9 | 395.0 | 507.0 |
+| [Ampeg B-15N Portaflex][preset-92] | Amps | Preamp | Rev C Portaflex Channel One Normal jack through the 6SL7 stages and passive Bass/Treble network to the Ext. | 398.0 | 377.0 | 588.0 |
+| [MXR Dyna Comp CA3080][preset-35] | Pedals | Compressor | CA3080 compressor with a discrete full-wave detector and OTA Balance trim. | 404.3 | 392.0 | 732.0 |
+| [ADR-Compex-F760X-RS][preset-52] | Studio | Compressor | JFET gain control shared by separate compressor, peak limiter, and expander/gate circuits. | 407.5 | 378.5 | 617.0 |
+| [API 560 Graphic EQ Gyrator Model][preset-74] | Studio | EQ | Ten octave-spaced active bandpass cells with a shared boost/cut mixer and transformer output. | 421.6 | 422.0 | 466.0 |
+| [Fender Princeton Reverb AA1164][preset-96] | Amps | Preamp | Black-panel Princeton Reverb dry high-input path through its two-band stack and the third recovery triode. | 425.5 | 421.0 | 561.0 |
+| [Thermionic-Culture-Vulture][preset-72] | Studio | Tube saturator | Valve distortion reconstruction with selectable 6AS6 triode, pentode, and approximate P2 modes. | 428.6 | 418.0 | 529.0 |
+| [MXR M108S Ten Band EQ (Rev E Reference)][preset-36] | Pedals | EQ | Ten-band EQ with M108S-style dual outputs and a Rev E audio circuit. | 429.0 | 427.0 | 561.0 |
+| [SSL-4000-G-Bus-Compressor][preset-64] | Studio | Compressor | Single bus-compressor lane with Blackmer VCA equivalents, full-wave detection, and Auto Release. | 430.8 | 419.0 | 655.0 |
+| [Vox AC15 No. 3 - EF86 Normal][preset-110] | Amps | Preamp | Normal input 1 from Jennings OA/031 with the EF86, screen decoupling, Brilliance switch and 500 kΩ Volume. | 433.9 | 428.0 | 591.0 |
+| [Fender Tweed Deluxe 5E3 - Instrument][preset-98] | Amps | Preamp | Input 1 of the Instrument channel on Fender drawing 5E3, with both interactive volume controls, the shared 12AY7 cathode and the 12AX7 gain stage. | 439.5 | 434.0 | 601.0 |
+| [Pye-4060][preset-62] | Studio | Compressor | Baseband reconstruction of the transistor-chopper compressor with transformer equivalents and feedback timing. | 439.7 | 438.0 | 623.0 |
+| [Soundcraft Series 600 Mono Input][preset-85] | Studio | EQ | Mono line channel with transistor preamp, low cut, swept mids, and a fader amplifier. | 446.4 | 441.0 | 541.0 |
+| [Drawmer-DS201][preset-55] | Studio | Noise gate | JFET gate with analog key filters, independent timing, and a Duck mode. | 455.9 | 452.0 | 572.0 |
+| [Manley-Variable-Mu][preset-60] | Studio | Compressor | Transformer-coupled reconstruction with paired 5670 gain stages and 5687 output tubes. | 460.7 | 450.0 | 671.0 |
+| [Orange Rockerverb 50w - Clean Channel][preset-4] | Amps | Preamp | Clean-channel preamp modeled with two 12AX7 triode sections. | 461.7 | 455.0 | 618.0 |
+| [UREI-LA-3A][preset-67] | Studio | Compressor | T4B optical compression with transistor gain and a separate transformer-coupled optical driver. | 468.6 | 459.0 | 551.0 |
+| [Orange OR120 Graphic MkII][preset-106] | Amps | Preamp | Orange Graphic MkII two-stage preamp from the January 1974 service drawing. | 471.5 | 468.0 | 667.0 |
+| [Boss BD-2 Blues Driver][preset-6] | Pedals | Overdrive | Two JFET differential gain stages with ganged Gain and silicon diode clipping. | 476.3 | 454.0 | 714.0 |
+| [Diamond CPR-1 (Quartz Reference)][preset-23] | Pedals | Compressor | Quartz optical compressor with a VTL5C3 model and the original 900 Hz setting. | 477.4 | 459.0 | 671.0 |
+| [Neve-33609J][preset-61] | Studio | Compressor | Diode-bridge dynamics with separate feedback paths for the compressor and limiter. | 479.4 | 467.0 | 716.0 |
+| [Marshall Valvestate 8100 - Boost Channel][preset-2] | Amps | Preamp | Boost-channel preamp with op-amp gain, diode clipping, and a low-voltage ECC83 stage. | 480.4 | 452.0 | 732.0 |
+| [Boss PQ-4 Parametric EQ][preset-17] | Pedals | EQ | Parametric EQ with linked tuning pairs for the High and Middle bands. | 496.4 | 492.0 | 630.0 |
+| [Boss NS-2 Noise Suppressor][preset-16] | Pedals | Noise suppressor | Noise suppressor with return emphasis, peak detection, and analog threshold and decay. | 502.3 | 445.0 | 986.0 |
+| [EHX Deluxe Memory Man][preset-26] | Pedals | Analog delay | Dual-MN3005 echo with NE570 companding and selectable chorus or vibrato. | 530.7 | 525.0 | 615.0 |
+| [MXR Phase 90 Script][preset-39] | Pedals | Phaser | Script-era phaser with four matched 2N5952 all-pass stages and an LM741 oscillator. | 543.8 | 531.0 | 743.0 |
+| [Gates-Sta-Level-M5167][preset-59] | Studio | Compressor | 6386 broadcast leveler with a 6V6 output and Single or Double timing. | 592.9 | 587.0 | 759.0 |
+| [Boss CS-3 Compression Sustainer (August 1986)][preset-9] | Pedals | Compressor | August 1986 compressor circuit with a differential VCA and analog detector. | 604.4 | 581.5 | 915.0 |
+| [Musitronics Mu-Tron III][preset-44] | Pedals | Envelope filter | Envelope filter with paired photoresistors and low-pass, band-pass, or high-pass operation. | 616.2 | 624.0 | 823.0 |
+| [Boss DM-2 Analog Delay][preset-10] | Pedals | Analog delay | First-edition MN3005 delay with NE570 compression and expansion. | 643.2 | 634.0 | 784.0 |
+| [Boss DS-2 Turbo Distortion][preset-12] | Pedals | Distortion | Turbo I/II switches pre-emphasis, feedback bypass, and an output notch together. | 672.3 | 658.0 | 933.0 |
+| [Fender Bassman 5F6-A][preset-94] | Amps | Preamp | Tweed Bassman Normal high jack, 12AY7 input and cathode-follower three-band preamp. | 673.2 | 648.0 | 931.0 |
+| [Orange Rockerverb 50w - Dirty Channel][preset-5] | Amps | Preamp | Dirty-channel preamp modeled with four 12AX7 triode sections. | 692.7 | 672.5 | 983.0 |
+| [Vox AC30 - Top Boost][preset-111] | Amps | Preamp | Brilliant input from Jennings OS/065 with the OS/010 Top Boost add-on. | 729.6 | 677.0 | 1,238.0 |
+| [Teletronix-LA-2A][preset-65] | Studio | Compressor | Valve-driven T4 optical compression with fast and program-dependent release. | 741.6 | 733.5 | 956.0 |
+| [ISP Decimator II G String (Noise Terminator Reference)][preset-31] | Pedals | Noise suppressor | Noise Terminator reference with THAT2180 gain control and an internally patched Send and Return. | 742.9 | 731.0 | 978.0 |
+| [MXR M234 Analog Chorus][preset-37] | Pedals | Chorus | Rev C approximation with 3207-family delay, wet/dry routing, and adjustable filters. | 837.5 | 836.0 | 1,024.0 |
+| [Marshall JCM800 2203 - High Input][preset-104] | Amps | Preamp | High input through the JCM800 2203 cold clipper, cathode follower, passive EQ and master volume. | 852.0 | 795.0 | 1,528.0 |
+| [Fairchild-660][preset-58] | Studio | Compressor | 6386 variable-mu limiter with tube feedback stages and a switchable release tail. | 941.4 | 925.0 | 1,259.0 |
+| [Manley Massive Passive Standard Circuit Model][preset-79] | Studio | EQ | Four parallel passive LC bands with selectable frequencies and tube makeup stages. | 966.1 | 966.0 | 1,114.0 |
+| [MXR Carbon Copy Analog Delay][preset-34] | Pedals | Analog delay | Four BL3208A delay lines with SA571 companding and switchable modulation. | 983.0 | 983.0 | 1,165.0 |
+| [Marshall 1959 Super Lead - Jumped][preset-102] | Amps | Preamp | Marshall 1959 Super Lead from the July 1970 Unicord drawing. Split-cathode V1, 500 pF bright mix, bypassed V2a, 47 kΩ feedback from the 16 Ω tap with the 5 kΩ Presence, four EL34s on fixed rails and bias. JCM800 era switches to the 1981 Lead Series values and its 100 kΩ feedback from the 4 Ω tap with the 22 kΩ Presence. | 986.0 | 953.0 | 1,496.0 |
+| [Fender Twin Reverb AB763][preset-99] | Amps | Preamp | Black-panel Twin Reverb Normal high input with the 120 pF Bright switch engaged and its three-band tone stack. | 1,246.3 | 1,218.0 | 1,678.0 |
+| [Fender Deluxe Reverb AB763][preset-95] | Amps | Preamp | Black-panel Deluxe Reverb dry Vibrato channel, high input, 47 pF volume bright cap and reverb mixer recovery triode. | 1,258.1 | 1,188.5 | 2,088.0 |
+| [Hiwatt DR103][preset-100] | Amps | Preamp | Four-input DR103 Normal high path with the plate-driven three-band stack, master volume and V3A stage. | 1,306.3 | 1,292.0 | 1,675.0 |
+| [Laney GH100L - Drive][preset-101] | Amps | Preamp | High input with Drive engaged, both gain controls, cold clipper and three-band EQ. | 1,335.0 | 1,275.0 | 1,891.0 |
+| [Peavey 5150 - Lead][preset-107] | Amps | Preamp | Original 5150 high-input Lead path with the 39k cold clipper, parallel V5 feed, passive EQ and Post control. | 1,340.9 | 1,217.5 | 2,311.0 |
+| [Mesa Boogie Mark IIC+ - Lead][preset-105] | Amps | Preamp | Vintage Mark IIC+ Lead mode with the early tone stack, cascaded lead stages, and parallel dry path. | 1,383.1 | 1,269.0 | 2,461.0 |
+| [Shin-ei Univox Uni-Vibe 915][preset-49] | Pedals | Phaser | Four staggered phase stages driven by a modeled lamp and photocell response. | 1,399.7 | 1,385.0 | 1,838.0 |
+| [EHX Small Stone Issue J][preset-29] | Pedals | Phaser | Four-stage OTA phaser with linked Color feedback and sweep range. | 1,440.3 | 1,426.0 | 1,710.0 |
+| [Soldano SLO-100 - Overdrive][preset-109] | Amps | Preamp | Classic overdrive channel with the parallel clean branch, cold clipper, effects buffer and recovery, and cathode-follower tone stack. | 1,475.6 | 1,358.5 | 2,783.0 |
+| [Mesa Boogie Dual Rectifier][preset-3] | Amps | Preamp | Dual Rectifier preamp modeled with five 12AX7 triode sections. | 1,495.4 | 1,431.0 | 2,383.0 |
+| [Marshall 2555 Silver Jubilee - Lead][preset-103] | Amps | Preamp | Silver Jubilee Lead path with asymmetric LED and silicon clipping, lead master, normalled effects loop and the ganged bass tone network. | 1,853.2 | 1,895.0 | 2,585.0 |
+| [EVH 5150 III 100S Stealth - Channel 3][preset-1] | Amps | Preamp | Channel 3 preamp modeled with seven 12AX7 triode sections. | 2,096.5 | 2,100.0 | 2,764.0 |
 
 ## p99 CPU time
 
 | Preset | p99 µs |
 | --- | ---: |
-| [MXR Micro Amp][preset-38] | 25.0 |
-| [Orange Rockerverb 50w - Clean Channel][preset-4] | 37.0 |
-| [API 312 Preamp VP312 Rev A][preset-89] | 38.0 |
-| [Ampeg B-15N Portaflex][preset-92] | 43.0 |
-| [Ibanez TS_808][preset-32] | 46.0 |
-| [Hiwatt DR103][preset-100] | 46.0 |
-| [Orange OR120 Graphic MkII][preset-106] | 48.0 |
-| [DOD 250 Overdrive Preamp Gray][preset-21] | 56.0 |
-| [Fender Princeton Reverb AA1164][preset-96] | 58.0 |
-| [Maag EQ4-500 Parallel Circuit Model][preset-78] | 75.0 |
-| [Dan Armstrong Orange Squeezer][preset-22] | 81.0 |
-| [Boss SD-1 Super OverDrive][preset-18] | 90.0 |
-| [Pro Co RAT LM308][preset-47] | 92.0 |
-| [Trident Series 80B Four-Band EQ S800][preset-87] | 93.0 |
-| [Klon Centaur][preset-33] | 94.0 |
-| [Vox AC15 No. 3 - EF86 Normal][preset-110] | 98.0 |
-| [Marshall Guv'nor][preset-42] | 112.0 |
-| [Marshall Bluesbreaker Mk I][preset-41] | 143.0 |
-| [ENGL E530 - Lead Hi Gain][preset-93] | 156.0 |
-| [Fender Twin Reverb AB763][preset-99] | 159.0 |
-| [Dunlop Cry Baby GCB-95][preset-24] | 167.0 |
-| [Fender Tweed Deluxe 5E3 - Instrument][preset-98] | 177.0 |
-| [Orange Rockerverb 50w - Dirty Channel][preset-5] | 180.0 |
-| [Marshall JCM800 2203 - High Input][preset-104] | 180.0 |
-| [Roland JC-120][preset-108] | 180.0 |
-| [Origin Effects Cali76 FET Compressor (Circuit Approximation)][preset-46] | 182.0 |
-| [Colorsound Power Boost 18V][preset-20] | 187.0 |
-| [Mosrite Fuzzrite Silicon][preset-43] | 199.0 |
-| [Harrison 32-Series 3232 Channel EQ][preset-76] | 211.0 |
-| [Fender Bassman 5F6-A][preset-94] | 218.0 |
-| [Fuzz Face][preset-30] | 225.0 |
-| [Nobels ODR-1 Natural Overdrive][preset-45] | 226.0 |
-| [MCI JH-400B Mic Preamp 43E241][preset-90] | 229.0 |
-| [Peavey 5150 - Lead][preset-107] | 262.0 |
-| [Boss DS-1A Distortion][preset-11] | 272.0 |
-| [Marshall 1959 Super Lead - Jumped][preset-102] | 272.0 |
-| [Mesa Boogie Dual Rectifier][preset-3] | 281.0 |
-| [Boss BF-2 Flanger][preset-7] | 288.0 |
-| [Roger Mayer Octavia Transistor][preset-48] | 288.0 |
-| [SPL Transient Designer 9842 DET Model][preset-63] | 295.0 |
-| [Sontec MES-432C-9 Circuit Model][preset-84] | 313.0 |
-| [Laney GH100L - Drive][preset-101] | 316.0 |
-| [EHX Electric Mistress 9V][preset-27] | 317.0 |
-| [SSL 4000 E 82E242 Black EQ][preset-83] | 327.0 |
-| [Fender Deluxe Reverb AB763][preset-95] | 336.0 |
-| [Fender Tweed Champ 5F1 - Input 1][preset-97] | 340.0 |
-| [Mesa Boogie Mark IIC+ - Lead][preset-105] | 360.0 |
-| [Boss TR-2 Tremolo][preset-19] | 367.0 |
-| [Boss MT-2 Metal Zone][preset-15] | 371.0 |
-| [Vox AC30 - Top Boost][preset-111] | 395.0 |
-| [API 550A Proportional-Q Circuit Model][preset-73] | 417.0 |
-| [Boss HM-2 Heavy Metal][preset-14] | 424.0 |
-| [Pultec EQP-1A Program Equalizer][preset-81] | 442.0 |
-| [Sola Sound Tone Bender Professional Mk II][preset-50] | 451.0 |
-| [GML 8200 Series II Circuit Model][preset-75] | 462.0 |
-| [Pultec MEQ-5 Mid-Range Equalizer][preset-82] | 468.0 |
-| [UREI-1176LN-Rev-D][preset-66] | 476.0 |
-| [BBE 482i Sonic Maximizer Channel B][preset-71] | 481.0 |
-| [Boss CE-2 Chorus][preset-8] | 489.0 |
-| [EMI-RS124][preset-56] | 489.0 |
-| [API-2500][preset-53] | 499.0 |
-| [EVH 5150 III 100S Stealth - Channel 3][preset-1] | 505.0 |
-| [ZVEX Fuzz Factory][preset-51] | 506.0 |
-| [dbx 902 De-Esser][preset-68] | 531.0 |
-| [Neve 1081 Gold Label Equalizer][preset-80] | 532.0 |
-| [Trident A-Range 1038 Four-Band EQ ED3001][preset-86] | 535.0 |
-| [Empirical Labs FATSO EL7][preset-57] | 539.0 |
-| [Maestro FZ-1 Fuzz-Tone 1962][preset-40] | 541.0 |
-| [EHX Small Clone MN3007][preset-28] | 544.0 |
-| [Altec-436C][preset-54] | 553.0 |
-| [EHX Big Muff Pi Ram's Head Violet][preset-25] | 557.0 |
-| [Aphex Aural Exciter Type B][preset-70] | 575.0 |
-| [Thermionic-Culture-Vulture][preset-72] | 584.0 |
-| [Pye-4060][preset-62] | 601.0 |
-| [MXR M108S Ten Band EQ (Rev E Reference)][preset-36] | 605.0 |
-| [API 560 Graphic EQ Gyrator Model][preset-74] | 612.0 |
-| [EHX Deluxe Memory Man][preset-26] | 618.0 |
-| [Neve-33609J][preset-61] | 649.0 |
-| [Neve 1073 Line Preamp EH10023][preset-91] | 657.0 |
-| [UREI-LA-3A][preset-67] | 660.0 |
-| [dbx-160-VU][preset-69] | 670.0 |
-| [Helios Type 69 Musicland EQ][preset-77] | 683.0 |
-| [Boss GE-7 Equalizer][preset-13] | 685.0 |
-| [Manley-Variable-Mu][preset-60] | 686.0 |
-| [ADR-Compex-F760X-RS][preset-52] | 714.0 |
-| [SSL-4000-G-Bus-Compressor][preset-64] | 716.0 |
-| [Soldano SLO-100 - Overdrive][preset-109] | 739.0 |
-| [Marshall 2555 Silver Jubilee - Lead][preset-103] | 745.0 |
-| [Boss PQ-4 Parametric EQ][preset-17] | 762.0 |
-| [UREI 545 Parametric Equalizer][preset-88] | 764.0 |
-| [Soundcraft Series 600 Mono Input][preset-85] | 809.0 |
-| [Diamond CPR-1 (Quartz Reference)][preset-23] | 817.0 |
-| [Boss BD-2 Blues Driver][preset-6] | 880.0 |
-| [Marshall Valvestate 8100 - Boost Channel][preset-2] | 890.0 |
-| [MXR Phase 90 Script][preset-39] | 917.0 |
-| [Musitronics Mu-Tron III][preset-44] | 1,000.0 |
-| [Teletronix-LA-2A][preset-65] | 1,017.0 |
-| [Gates-Sta-Level-M5167][preset-59] | 1,113.0 |
-| [Boss DS-2 Turbo Distortion][preset-12] | 1,126.0 |
-| [MXR Dyna Comp CA3080][preset-35] | 1,135.0 |
-| [Boss CS-3 Compression Sustainer (August 1986)][preset-9] | 1,194.0 |
-| [Boss DM-2 Analog Delay][preset-10] | 1,217.0 |
-| [MXR Carbon Copy Analog Delay][preset-34] | 1,322.0 |
-| [Manley Massive Passive Standard Circuit Model][preset-79] | 1,355.0 |
-| [MXR M234 Analog Chorus][preset-37] | 1,402.0 |
-| [ISP Decimator II G String (Noise Terminator Reference)][preset-31] | 1,453.0 |
-| [Fairchild-660][preset-58] | 1,506.0 |
-| [Shin-ei Univox Uni-Vibe 915][preset-49] | 2,101.0 |
-| [Boss NS-2 Noise Suppressor][preset-16] | 2,136.0 |
-| [Drawmer-DS201][preset-55] | 2,276.0 |
-| [EHX Small Stone Issue J][preset-29] | 3,724.0 |
+| [MXR Micro Amp][preset-38] | 24.0 |
+| [API 312 Preamp VP312 Rev A][preset-89] | 39.0 |
+| [Ibanez TS_808][preset-32] | 40.0 |
+| [DOD 250 Overdrive Preamp Gray][preset-21] | 43.0 |
+| [Dunlop Cry Baby GCB-95][preset-24] | 64.0 |
+| [Dan Armstrong Orange Squeezer][preset-22] | 65.0 |
+| [Mosrite Fuzzrite Silicon][preset-43] | 70.0 |
+| [Maag EQ4-500 Parallel Circuit Model][preset-78] | 71.0 |
+| [Trident Series 80B Four-Band EQ S800][preset-87] | 75.0 |
+| [Pro Co RAT LM308][preset-47] | 85.0 |
+| [Marshall Guv'nor][preset-42] | 99.0 |
+| [Colorsound Power Boost 18V][preset-20] | 103.0 |
+| [Boss SD-1 Super OverDrive][preset-18] | 114.0 |
+| [Marshall Bluesbreaker Mk I][preset-41] | 116.0 |
+| [Klon Centaur][preset-33] | 120.0 |
+| [Origin Effects Cali76 FET Compressor (Circuit Approximation)][preset-46] | 138.0 |
+| [MCI JH-400B Mic Preamp 43E241][preset-90] | 157.0 |
+| [Fuzz Face][preset-30] | 176.0 |
+| [Nobels ODR-1 Natural Overdrive][preset-45] | 187.0 |
+| [Boss DS-1A Distortion][preset-11] | 208.0 |
+| [Fender Tweed Champ 5F1 - Input 1][preset-97] | 220.0 |
+| [ENGL E530 - Lead Hi Gain][preset-93] | 226.0 |
+| [Harrison 32-Series 3232 Channel EQ][preset-76] | 240.0 |
+| [Roger Mayer Octavia Transistor][preset-48] | 252.0 |
+| [SSL 4000 E 82E242 Black EQ][preset-83] | 262.0 |
+| [Sontec MES-432C-9 Circuit Model][preset-84] | 269.0 |
+| [SPL Transient Designer 9842 DET Model][preset-63] | 279.0 |
+| [Boss BF-2 Flanger][preset-7] | 304.0 |
+| [Roland JC-120][preset-108] | 313.0 |
+| [EHX Electric Mistress 9V][preset-27] | 329.0 |
+| [Boss MT-2 Metal Zone][preset-15] | 333.0 |
+| [Pultec EQP-1A Program Equalizer][preset-81] | 337.0 |
+| [Boss TR-2 Tremolo][preset-19] | 342.0 |
+| [ZVEX Fuzz Factory][preset-51] | 382.0 |
+| [Pultec MEQ-5 Mid-Range Equalizer][preset-82] | 382.0 |
+| [API 550A Proportional-Q Circuit Model][preset-73] | 385.0 |
+| [dbx-160-VU][preset-69] | 386.0 |
+| [Aphex Aural Exciter Type B][preset-70] | 390.0 |
+| [UREI-1176LN-Rev-D][preset-66] | 401.0 |
+| [Boss HM-2 Heavy Metal][preset-14] | 409.0 |
+| [Boss CE-2 Chorus][preset-8] | 414.0 |
+| [Maestro FZ-1 Fuzz-Tone 1962][preset-40] | 419.0 |
+| [API-2500][preset-53] | 420.0 |
+| [dbx 902 De-Esser][preset-68] | 427.0 |
+| [Neve 1081 Gold Label Equalizer][preset-80] | 450.0 |
+| [EMI-RS124][preset-56] | 462.0 |
+| [API 560 Graphic EQ Gyrator Model][preset-74] | 466.0 |
+| [Altec-436C][preset-54] | 477.0 |
+| [Trident A-Range 1038 Four-Band EQ ED3001][preset-86] | 482.0 |
+| [Boss GE-7 Equalizer][preset-13] | 484.0 |
+| [BBE 482i Sonic Maximizer Channel B][preset-71] | 485.0 |
+| [EHX Small Clone MN3007][preset-28] | 489.0 |
+| [UREI 545 Parametric Equalizer][preset-88] | 507.0 |
+| [Sola Sound Tone Bender Professional Mk II][preset-50] | 515.0 |
+| [Helios Type 69 Musicland EQ][preset-77] | 524.0 |
+| [Thermionic-Culture-Vulture][preset-72] | 529.0 |
+| [Empirical Labs FATSO EL7][preset-57] | 535.0 |
+| [Neve 1073 Line Preamp EH10023][preset-91] | 537.0 |
+| [Soundcraft Series 600 Mono Input][preset-85] | 541.0 |
+| [EHX Big Muff Pi Ram's Head Violet][preset-25] | 543.0 |
+| [UREI-LA-3A][preset-67] | 551.0 |
+| [Fender Princeton Reverb AA1164][preset-96] | 561.0 |
+| [MXR M108S Ten Band EQ (Rev E Reference)][preset-36] | 561.0 |
+| [Drawmer-DS201][preset-55] | 572.0 |
+| [GML 8200 Series II Circuit Model][preset-75] | 579.0 |
+| [Ampeg B-15N Portaflex][preset-92] | 588.0 |
+| [Vox AC15 No. 3 - EF86 Normal][preset-110] | 591.0 |
+| [Fender Tweed Deluxe 5E3 - Instrument][preset-98] | 601.0 |
+| [EHX Deluxe Memory Man][preset-26] | 615.0 |
+| [ADR-Compex-F760X-RS][preset-52] | 617.0 |
+| [Orange Rockerverb 50w - Clean Channel][preset-4] | 618.0 |
+| [Pye-4060][preset-62] | 623.0 |
+| [Boss PQ-4 Parametric EQ][preset-17] | 630.0 |
+| [SSL-4000-G-Bus-Compressor][preset-64] | 655.0 |
+| [Orange OR120 Graphic MkII][preset-106] | 667.0 |
+| [Diamond CPR-1 (Quartz Reference)][preset-23] | 671.0 |
+| [Manley-Variable-Mu][preset-60] | 671.0 |
+| [Boss BD-2 Blues Driver][preset-6] | 714.0 |
+| [Neve-33609J][preset-61] | 716.0 |
+| [Marshall Valvestate 8100 - Boost Channel][preset-2] | 732.0 |
+| [MXR Dyna Comp CA3080][preset-35] | 732.0 |
+| [MXR Phase 90 Script][preset-39] | 743.0 |
+| [Gates-Sta-Level-M5167][preset-59] | 759.0 |
+| [Boss DM-2 Analog Delay][preset-10] | 784.0 |
+| [Musitronics Mu-Tron III][preset-44] | 823.0 |
+| [Boss CS-3 Compression Sustainer (August 1986)][preset-9] | 915.0 |
+| [Fender Bassman 5F6-A][preset-94] | 931.0 |
+| [Boss DS-2 Turbo Distortion][preset-12] | 933.0 |
+| [Teletronix-LA-2A][preset-65] | 956.0 |
+| [ISP Decimator II G String (Noise Terminator Reference)][preset-31] | 978.0 |
+| [Orange Rockerverb 50w - Dirty Channel][preset-5] | 983.0 |
+| [Boss NS-2 Noise Suppressor][preset-16] | 986.0 |
+| [MXR M234 Analog Chorus][preset-37] | 1,024.0 |
+| [Manley Massive Passive Standard Circuit Model][preset-79] | 1,114.0 |
+| [MXR Carbon Copy Analog Delay][preset-34] | 1,165.0 |
+| [Vox AC30 - Top Boost][preset-111] | 1,238.0 |
+| [Fairchild-660][preset-58] | 1,259.0 |
+| [Marshall 1959 Super Lead - Jumped][preset-102] | 1,496.0 |
+| [Marshall JCM800 2203 - High Input][preset-104] | 1,528.0 |
+| [Hiwatt DR103][preset-100] | 1,675.0 |
+| [Fender Twin Reverb AB763][preset-99] | 1,678.0 |
+| [EHX Small Stone Issue J][preset-29] | 1,710.0 |
+| [Shin-ei Univox Uni-Vibe 915][preset-49] | 1,838.0 |
+| [Laney GH100L - Drive][preset-101] | 1,891.0 |
+| [Fender Deluxe Reverb AB763][preset-95] | 2,088.0 |
+| [Peavey 5150 - Lead][preset-107] | 2,311.0 |
+| [Mesa Boogie Dual Rectifier][preset-3] | 2,383.0 |
+| [Mesa Boogie Mark IIC+ - Lead][preset-105] | 2,461.0 |
+| [Marshall 2555 Silver Jubilee - Lead][preset-103] | 2,585.0 |
+| [EVH 5150 III 100S Stealth - Channel 3][preset-1] | 2,764.0 |
+| [Soldano SLO-100 - Overdrive][preset-109] | 2,783.0 |
 
 ## Benchmark method
 
-Release build at [`2f71c20`](https://github.com/Yahiake/LiveWDF/commit/2f71c20e2ce2c802906cf4b9b8bdfcd889007cc1) for the original 91 presets and on the factory amp collection branch for the 20 additions. Both runs used Linux and one logical CPU on an Intel Core Ultra 7 155H. [The circuit renderer](https://github.com/Yahiake/LiveWDF/blob/2f71c20e2ce2c802906cf4b9b8bdfcd889007cc1/tests/regression/render_circuit.cpp) ran Preview at factory control positions in mono, 1×, 48 kHz, with 128-sample blocks.
+Release build at [`a1d5c25`](https://github.com/Yahiake/LiveWDF/commit/a1d5c2578ca92cc4d44ba9d00ae5101bdf03955f), measured 29 November 2026 on Linux with an Intel Core Ultra 7 155H. The renderer was built with the normal CMake Release configuration (GCC 15.2, `-O3 -DNDEBUG`) and pinned to logical CPU 9 with its performance-core sibling, CPU 8, idle. [The circuit renderer](https://github.com/Yahiake/LiveWDF/blob/a1d5c2578ca92cc4d44ba9d00ae5101bdf03955f/tests/regression/render_circuit.cpp) ran Preview at factory control positions in mono, 1×, 48 kHz, with 128-sample blocks.
 
 Three takes used the Guitar-TECHS Sire T7 DI excerpt starting at 6 seconds, normalized to −6 dBFS before preset input calibration. Each take used 1,024 silent warm-up samples and discarded the first 32 audio blocks. Mean, median, and p99 pool the next 512 blocks from each take. [Recording and license](../tests/fixtures/guitar-techs-di/README.md)
 
-Mean is the arithmetic average. Median is the middle block CPU time. p99 is the nearest-rank 99th percentile. The block budget at these settings is 2.67 ms. These figures measure renderer CPU time.
+A five-preset repeat check reached 14.4% median spread and 110.1% p99 spread. The published value for each statistic is therefore the median of three complete catalog runs. Mean is the arithmetic average. Median is the middle block CPU time. p99 is the nearest-rank 99th percentile. The block budget at these settings is 2.67 ms. These figures measure renderer CPU time.
 
 [preset-1]: https://github.com/Yahiake/LiveWDF/blob/main/schematics/amps/EVH%205150%20III%20100S%20Stealth%20-%20Channel%203.livewdf
 [preset-2]: https://github.com/Yahiake/LiveWDF/blob/main/schematics/amps/Marshall%20Valvestate%208100%20-%20Boost%20Channel.livewdf
