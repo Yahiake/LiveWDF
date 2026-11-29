@@ -41,6 +41,7 @@ private:
     // Top Toolbar
     juce::Label titleLabel_;
     juce::TextButton factoryBtn_;
+    juce::ComboBox channelSelector_;
     juce::ComboBox powerAmpSelector_;
     juce::Label factoryHint_{{}, "Browse"};
     juce::TextButton loadFileBtn_ { "Load .livewdf..." };
@@ -143,6 +144,7 @@ private:
     std::unique_ptr<ComboBoxAttachment> inputRouteAttach_;
     std::unique_ptr<ComboBoxAttachment> outputRouteAttach_;
     std::unique_ptr<ButtonAttachment> previewPadAttach_;
+    std::unique_ptr<juce::ParameterAttachment> channelAttach_;
     std::unique_ptr<ComboBoxAttachment> powerAmpAttach_;
     std::unique_ptr<SliderAttachment> inTrimAttach_;
     std::unique_ptr<SliderAttachment> outMasterAttach_;

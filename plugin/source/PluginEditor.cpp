@@ -146,6 +146,16 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     factoryBtn_.setTooltip("Load a circuit shipped with LiveWDF");
     addAndMakeVisible(factoryBtn_);
     factoryBtn_.toBack();
+    addChildComponent(channelSelector_);
+    auto& channelParameter = *processor_.getAPVTS().getParameter("amp_channel");
+    channelAttach_ = std::make_unique<juce::ParameterAttachment>(channelParameter, [this](float value) {
+        channelSelector_.setSelectedId(static_cast<int>(std::lround(value)) + 1,
+                                       juce::dontSendNotification);
+    });
+    channelSelector_.onChange = [this] {
+        channelAttach_->setValueAsCompleteGesture(static_cast<float>(channelSelector_.getSelectedId() - 1));
+    };
+    channelAttach_->sendInitialUpdate();
     addChildComponent(powerAmpSelector_);
     powerAmpSelector_.addItemList({"Preamp", "Power amp", "Both"}, 1);
     powerAmpSelector_.setTooltip("Choose the preamp, power amp, or complete amp circuit.");
@@ -610,11 +620,21 @@ bool LiveWDFPluginEditor::loadCircuitFile(const juce::File& file) {
 
 void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     const auto doc = processor_.getDocumentSnapshot();
+    const auto master = processor_.getMasterDocumentSnapshot();
     schematicCanvas_.setDocument(doc);
     powerAmpSelector_.setVisible(doc.preampTap() != nullptr);
+    channelSelector_.clear(juce::dontSendNotification);
+    for (size_t channel = 0; channel < master.channels.size(); ++channel) {
+        auto name = juce::String(master.channels[channel].name);
+        if (master.channels[channel].experimental)
+            name += " (experimental)";
+        channelSelector_.addItem(name, static_cast<int>(channel) + 1);
+    }
+    channelSelector_.setVisible(master.channels.size() > 1);
+    channelAttach_->sendInitialUpdate();
     syncSchematicLiveState();
     rebuildDynamicControls(doc);
-    presetStepper_.setName(currentCircuitDescription(doc) + suffix);
+    presetStepper_.setName(currentCircuitDescription(master) + suffix);
     presetStepper_.setCurrentFile(processor_.getCurrentCircuitFile());
 }
 
@@ -998,6 +1018,8 @@ void LiveWDFPluginEditor::layoutSourceSelectors(juce::Rectangle<int> bounds) {
     auto circuit = row(circuitLabel_);
     if (powerAmpSelector_.isVisible())
         powerAmpSelector_.setBounds(circuit.removeFromRight(112).reduced(4, 2));
+    if (channelSelector_.isVisible())
+        channelSelector_.setBounds(circuit.removeFromRight(150).reduced(4, 2));
     factoryBtn_.setBounds(circuit);
     factoryHint_.setBounds(circuit.removeFromRight(65));
     presetStepper_.setBounds(circuit.reduced(5, 2));

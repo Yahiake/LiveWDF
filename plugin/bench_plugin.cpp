@@ -2233,6 +2233,87 @@ int runRuntimeCheck(const juce::File& file) {
 
 namespace livewdf {
 
+bool checkAmpChannels(const juce::File& file) {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    if (!doc.loadFromFile(file.getFullPathName().toStdString(), error))
+        return false;
+    const auto clean = std::ranges::find_if(doc.components, [](const auto& part) {
+        return part.type == "pot";
+    });
+    if (clean == doc.components.end())
+        return false;
+    clean->properties["channel"] = "Clean";
+    clean->values["pos"] = .2;
+    auto dirty = *clean;
+    dirty.id += "_dirty";
+    dirty.properties["channel"] = "Dirty";
+    dirty.values["pos"] = .8;
+    const auto cleanId = clean->id;
+    const auto dirtyId = dirty.id;
+    doc.components.push_back(std::move(dirty));
+    doc.channels = {{"Clean", {}, false, false, 0., 0., 0., 0.},
+                    {"Dirty", {}, true, false, 0., 0., 0., 0.}};
+
+    const auto prepare = [](LiveWDFPluginProcessor& processor) {
+        processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+        processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
+        processor.prepareToPlay(kSampleRate, 128);
+    };
+    LiveWDFPluginProcessor processor;
+    prepare(processor);
+    if (!processor.loadCircuitDocument(doc))
+        return false;
+    const auto groups = processor.getPotGroups();
+    const auto group = std::ranges::find_if(groups, [&](const auto& candidate) {
+        return std::ranges::any_of(candidate.members, [&](const auto& member) { return member.id == cleanId; });
+    });
+    if (group == groups.end())
+        return false;
+    const auto groupIndex = static_cast<int>(group - groups.begin());
+    auto* knob = processor.getAPVTS().getParameter("pot_" + juce::String(groupIndex));
+    auto* channel = processor.getAPVTS().getParameter("amp_channel");
+    const auto select = [&](int index) {
+        channel->setValueNotifyingHost(channel->convertTo0to1(static_cast<float>(index)));
+        processor.applyPendingCircuitOptions();
+    };
+    const auto position = [&](const std::string& id) {
+        const auto part = std::ranges::find(processor.currentDoc_.components, id,
+                                            &wdf::SchematicComponent::id);
+        return part == processor.currentDoc_.components.end() ? -1. : part->values.at("pos");
+    };
+
+    knob->setValueNotifyingHost(.21f);
+    select(1);
+    const auto active = processor.getDocumentSnapshot();
+    if (active.components.size() != doc.components.size() - 1 ||
+        processor.channelFade_.load() != LiveWDFPluginProcessor::ChannelFade::in ||
+        std::ranges::any_of(active.components, [&](const auto& part) { return part.id == cleanId; }) ||
+        !std::ranges::any_of(active.components, [&](const auto& part) { return part.id == dirtyId; }) ||
+        !juce::approximatelyEqual(knob->getValue(), .8f) ||
+        !juce::approximatelyEqual(static_cast<float>(position(cleanId)), .21f))
+        return false;
+
+    knob->setValueNotifyingHost(.63f);
+    select(0);
+    if (!juce::approximatelyEqual(knob->getValue(), .21f) ||
+        !juce::approximatelyEqual(static_cast<float>(position(dirtyId)), .63f))
+        return false;
+
+    juce::MemoryBlock state;
+    processor.getStateInformation(state);
+    LiveWDFPluginProcessor restored;
+    prepare(restored);
+    restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    auto* restoredKnob = restored.getAPVTS().getParameter("pot_" + juce::String(groupIndex));
+    auto* restoredChannel = restored.getAPVTS().getParameter("amp_channel");
+    if (!juce::approximatelyEqual(restoredKnob->getValue(), .21f))
+        return false;
+    restoredChannel->setValueNotifyingHost(restoredChannel->convertTo0to1(1.f));
+    restored.applyPendingCircuitOptions();
+    return juce::approximatelyEqual(restoredKnob->getValue(), .63f);
+}
+
 bool checkPowerAmp(const juce::File& file) {
     LiveWDFPluginProcessor processor;
     processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
@@ -2863,6 +2944,8 @@ int main(int argc, char** argv) {
         return checkFactoryOutputIrState(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-switch-state")
         return checkMultiThrowSwitchState(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-amp-channels")
+        return livewdf::checkAmpChannels(file) ? 0 : 1;
 
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
         return livewdf::checkPowerAmp(file) ? 0 : 1;

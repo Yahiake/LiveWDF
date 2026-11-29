@@ -185,6 +185,17 @@ struct ProbeMarker {
     std::string colorHex = "#00D4FF"; // Default cyan
 };
 
+struct AmpChannel {
+    std::string name;
+    std::vector<std::string> legacyPresets;
+    bool experimental = false;
+    bool allowPreviewInputPad = false;
+    double previewPadDb = 0.;
+    double outputFullScaleVolts = 0.;
+    double outputFastTrim = 0.;
+    double outputPreviewTrim = 0.;
+};
+
 // ============================================================================
 // The format version, and what a `.livewdf` file stores
 // ============================================================================
@@ -226,6 +237,8 @@ inline bool validNetLabelName(const std::string& name, const std::string& ground
 }
 
 struct LiveWDFDocument {
+    static constexpr int kMaxAmpChannels = 8;
+
     int version = kLiveWDFVersion;
     std::string name = "Untitled Circuit";
     std::string category = "Custom";
@@ -249,6 +262,10 @@ struct LiveWDFDocument {
 
     std::vector<SchematicComponent> components;
     std::vector<SchematicWire> wires;
+
+    /// Per-channel preamps share every untagged part. A part whose `channel`
+    /// property names one entry is compiled only when that channel is selected.
+    std::vector<AmpChannel> channels;
 
     /// Legacy probes -- see `ProbeMarker`. A v3 document's probes are `scope`
     /// parts in `components`, and a file that brings this array non-empty is
@@ -640,6 +657,7 @@ struct LiveWDFDocument {
     }
 
     const SchematicComponent* preampTap() const;
+    bool makeChannelDocument(int channel, LiveWDFDocument& selected, std::string& error) const;
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
     bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const;
 

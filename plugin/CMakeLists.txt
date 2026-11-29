@@ -154,6 +154,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_power_amp COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf"
         --check-power-amp)
+    add_test(NAME livewdf_amp_channels COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf"
+        --check-amp-channels)
     add_test(NAME livewdf_solid_state_power_amp COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/ENGL E530 - Lead Hi Gain.livewdf"
         --check-power-amp)

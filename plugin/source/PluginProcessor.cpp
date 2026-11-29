@@ -41,6 +41,29 @@ void nameLegacyAmp(wdf::LiveWDFDocument& doc, const juce::File& file) {
         doc.name = title;
 }
 
+struct FactoryChannelMigration {
+    wdf::LiveWDFDocument document;
+    int channel = 0;
+};
+
+std::optional<FactoryChannelMigration> migrateFactoryChannel(const wdf::LiveWDFDocument& legacy) {
+    if (!legacy.channels.empty() || FactorySchematics::ensureInstalled().failed())
+        return std::nullopt;
+    const auto folder = FactorySchematics::folder().getChildFile("amps");
+    for (const auto& entry : juce::RangedDirectoryIterator(folder, false, "*.livewdf", juce::File::findFiles)) {
+        wdf::LiveWDFDocument candidate;
+        std::string error;
+        if (!candidate.loadFromFile(entry.getFile().getFullPathName().toStdString(), error))
+            continue;
+        for (size_t channel = 0; channel < candidate.channels.size(); ++channel) {
+            const auto& names = candidate.channels[channel].legacyPresets;
+            if (std::ranges::find(names, legacy.name) != names.end())
+                return FactoryChannelMigration{std::move(candidate), static_cast<int>(channel)};
+        }
+    }
+    return std::nullopt;
+}
+
 struct AffineWorkerSlot {
     ~AffineWorkerSlot() { affineWorkerBusy.clear(std::memory_order_release); }
 };
@@ -168,6 +191,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{"power_amp", 3}, "Power Amp",
         juce::StringArray{"Preamp", "Power amp", "Both"}, 2));
+    params.push_back(std::make_unique<juce::AudioParameterInt>(
+        juce::ParameterID{"amp_channel", 1}, "Channel", 0,
+        wdf::LiveWDFDocument::kMaxAmpChannels - 1, 0,
+        juce::AudioParameterIntAttributes().withAutomatable(false)));
 
     const auto addOutputControl = [&](const char* id, const char* label, float min, float max,
                                       float step, float start, const char* units) {
@@ -410,11 +437,15 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const bool powerAmpChanged = ampSection_ && requestedSection != *ampSection_;
+    const int requestedChannel = currentDoc_.channels.empty() ? 0 : std::clamp(
+        static_cast<int>(std::lround(apvts_.getRawParameterValue("amp_channel")->load(std::memory_order_relaxed))),
+        0, static_cast<int>(currentDoc_.channels.size()) - 1);
+    const bool channelChanged = ampChannel_ && requestedChannel != *ampChannel_;
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
     if ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
         effectiveOversamplingChoice() != attemptedOversamplingChoice_ ||
         (*apvts_.getRawParameterValue("grid_current") > 0.5f) != attemptedGridCurrent_ ||
-        powerAmpChanged || mainsHumChanged || gatedSwitchChanged_.exchange(false)) {
+        powerAmpChanged || channelChanged || mainsHumChanged || gatedSwitchChanged_.exchange(false)) {
         const juce::File circuitFile = currentFile_;
         if (!loadCircuitDocument(currentDoc_, false)) {
             if (portTopologyChanged)
@@ -422,6 +453,11 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
             if (powerAmpChanged && requestedSection == static_cast<AmpSection>(std::lround(
                     apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed))))
                 powerAmp->setValueNotifyingHost(powerAmp->convertTo0to1(static_cast<float>(*ampSection_)));
+            if (channelChanged && requestedChannel == static_cast<int>(std::lround(
+                    apvts_.getRawParameterValue("amp_channel")->load(std::memory_order_relaxed)))) {
+                auto* channel = apvts_.getParameter("amp_channel");
+                channel->setValueNotifyingHost(channel->convertTo0to1(static_cast<float>(*ampChannel_)));
+            }
         }
         currentFile_ = circuitFile;
     }
@@ -436,7 +472,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
             const double peak = previewPeakVolts_.load(std::memory_order_relaxed);
             for (auto* engine : {leftEngine_.get(), rightEngine_.get()})
                 engine->prepareCompiledPreview(static_cast<size_t>(inSourceIndex_), outNodeIndex_,
-                                               outputOnlyPreviewAllowed_, peak, currentDoc_.allowPreviewInputPad);
+                                               outputOnlyPreviewAllowed_, peak, activeAllowPreviewInputPad_);
             previewPrepared_ = true;
             previewLinearRevision_ = leftEngine_->linearRebuilds();
             previewControlRevision_ = leftEngine_->liveControlRevision();
@@ -502,7 +538,7 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
     const auto fastLive = capture_.fastLive;
     const auto input = static_cast<size_t>(inSourceIndex_);
     const auto output = outNodeIndex_;
-    const bool allowOutputOnly = outputOnlyPreviewAllowed_, allowPad = currentDoc_.allowPreviewInputPad;
+    const bool allowOutputOnly = outputOnlyPreviewAllowed_, allowPad = activeAllowPreviewInputPad_;
     const auto peak = previewPeakVolts_.load(std::memory_order_relaxed);
     auto job = std::move(*capture_.work);
     capture_.work.reset();
@@ -838,8 +874,13 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
 
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc) {
     const std::lock_guard lock(loadMutex_);
-    if (!loadCircuitDocument(doc, true))
+    auto* channel = apvts_.getParameter("amp_channel");
+    const auto previousChannel = channel->getValue();
+    channel->setValueNotifyingHost(channel->convertTo0to1(0.f));
+    if (!loadCircuitDocument(doc, true)) {
+        channel->setValueNotifyingHost(previousChannel);
         return false;
+    }
     if (cabinetFollowsSuggestion_)
         selectSuggestedCabinet();
     updateReportedLatency();
@@ -852,16 +893,29 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     lastError_.clear();
     liveControlUpdateFailed_.store(false, std::memory_order_relaxed);
 
-    const bool hasPowerAmp = doc.preampTap() != nullptr;
+    const int requestedChannel = doc.channels.empty() ? 0 : std::clamp(
+        static_cast<int>(std::lround(apvts_.getRawParameterValue("amp_channel")->load(std::memory_order_relaxed))),
+        0, static_cast<int>(doc.channels.size()) - 1);
+    const bool channelChanged = !initializePotParameters && &doc == &currentDoc_ && ampChannel_
+        && requestedChannel != *ampChannel_;
+    if (channelChanged)
+        syncCurrentControlsToDocument();
+    const auto& masterDoc = &doc == &currentDoc_ ? currentDoc_ : doc;
+    wdf::LiveWDFDocument channelDoc;
+    if (!masterDoc.channels.empty() && !masterDoc.makeChannelDocument(requestedChannel, channelDoc, lastError_))
+        return false;
+    const auto& ampDoc = masterDoc.channels.empty() ? masterDoc : channelDoc;
+
+    const bool hasPowerAmp = ampDoc.preampTap() != nullptr;
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const auto section = hasPowerAmp ? requestedSection : AmpSection::both;
     wdf::LiveWDFDocument sectionDoc;
-    if (section == AmpSection::preamp && !doc.makePreampDocument(sectionDoc, lastError_))
+    if (section == AmpSection::preamp && !ampDoc.makePreampDocument(sectionDoc, lastError_))
         return false;
-    if (section == AmpSection::powerAmp && !doc.makePowerAmpDocument(sectionDoc, lastError_))
+    if (section == AmpSection::powerAmp && !ampDoc.makePowerAmpDocument(sectionDoc, lastError_))
         return false;
-    const auto& playbackDoc = section == AmpSection::both ? doc : sectionDoc;
+    const auto& playbackDoc = section == AmpSection::both ? ampDoc : sectionDoc;
 
     attemptedOversamplingChoice_ = effectiveOversamplingChoice();
     attemptedGridCurrent_ = *apvts_.getRawParameterValue("grid_current") > 0.5f;
@@ -941,7 +995,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         outputOnlyPreviewAllowed_ = acSources.empty() &&
             std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
         ++engineGeneration_;
-        currentDoc_ = doc;
+        currentDoc_ = masterDoc;
+        activeDoc_ = ampDoc;
+        ampChannel_ = masterDoc.channels.empty() ? std::nullopt : std::optional(requestedChannel);
+        activeAllowPreviewInputPad_ = playbackDoc.allowPreviewInputPad;
         inSourceIndex_ = inSrcIdx;
         outNodeIndex_ = outIdx;
         outputFullScaleVolts_.store(playbackDoc.outputFullScaleVolts(), std::memory_order_relaxed);
@@ -1013,8 +1070,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         {
             std::lock_guard<std::mutex> controlLock(controlMutex_);
 
-            potGroupsInCircuit_ = wdf::potControlGroups(doc);
-            switchGroupsInCircuit_ = wdf::switchControlGroups(doc);
+            potGroupsInCircuit_ = wdf::potControlGroups(ampDoc);
+            switchGroupsInCircuit_ = wdf::switchControlGroups(ampDoc);
 
             // The switch's starting throw is the one in the file. If a
             // hand-edited file has members of one group disagreeing, the first
@@ -1022,11 +1079,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             switchGroupStates_.assign(switchGroupsInCircuit_.size(), 0);
             for (size_t i = 0; i < switchGroupsInCircuit_.size(); ++i) {
                 for (const auto& member : switchGroupsInCircuit_[i].members) {
-                    const auto comp = std::find_if(doc.components.begin(), doc.components.end(),
+                    const auto comp = std::find_if(ampDoc.components.begin(), ampDoc.components.end(),
                                                    [&](const wdf::SchematicComponent& c) {
                                                        return c.id == member.id;
                                                    });
-                    if (comp != doc.components.end()) {
+                    if (comp != ampDoc.components.end()) {
                         switchGroupStates_[i] = wdf::switchResPosition(*comp);
                         break;
                     }
@@ -1067,9 +1124,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         switchTargets_.clear();
         for (size_t i = 0; i < switchGroupsInCircuit_.size(); ++i) {
             for (const auto& member : switchGroupsInCircuit_[i].members) {
-                const auto comp = std::ranges::find(doc.components, member.id,
+                const auto comp = std::ranges::find(ampDoc.components, member.id,
                                                     &wdf::SchematicComponent::id);
-                if (comp == doc.components.end())
+                if (comp == ampDoc.components.end())
                     continue;
                 std::vector<int> resistors;
                 for (int position = 0; position < wdf::switchResThrowCount(*comp); ++position)
@@ -1088,8 +1145,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         // not a sample-rate rebuild, so the saved `pos` becomes the knob value;
         // an oversampling change calls the private overload with `false` and
         // leaves the user's knob where it is.
-        if (initializePotParameters)
-            syncPotParametersFromDocument(doc);
+        if (initializePotParameters || channelChanged)
+            syncPotParametersFromDocument(ampDoc);
 
         // Start at the saved knob positions. Measure ramp progress in host
         // samples so oversampling does not change the feel of the controls.
@@ -1104,6 +1161,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         leftEngine_->prepareLiveControls();
         rightEngine_->prepareLiveControls();
     }
+
+    finishChannelSwap(channelChanged && !isNonRealtime());
+    if (channelChanged)
+        restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
 
     // A fresh document already has settled controls. Start its background
     // screen before a heavy circuit can saturate the playback callbacks.
@@ -1138,6 +1199,32 @@ void LiveWDFPluginProcessor::syncPotParametersFromDocument(const wdf::LiveWDFDoc
         if (auto* param = apvts_.getParameter(potId))
             param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(pos)));
     }
+}
+
+void LiveWDFPluginProcessor::syncCurrentControlsToDocument() {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    const int limit = std::min(kMaxPotKnobs, static_cast<int>(potGroupsInCircuit_.size()));
+    for (int group = 0; group < limit; ++group) {
+        const auto* value = apvts_.getRawParameterValue("pot_" + juce::String(group));
+        if (value == nullptr)
+            continue;
+        for (const auto& member : potGroupsInCircuit_[static_cast<size_t>(group)].members) {
+            const auto part = std::ranges::find(currentDoc_.components, member.id,
+                                                &wdf::SchematicComponent::id);
+            if (part != currentDoc_.components.end())
+                part->values["pos"] = value->load(std::memory_order_relaxed);
+        }
+    }
+}
+
+void LiveWDFPluginProcessor::finishChannelSwap(bool fade) {
+    if (!fade)
+        return;
+    for (size_t channel = 0; channel < channelFadeFrom_.size(); ++channel)
+        channelFadeFrom_[channel].store(lastChannelOutput_[channel].load(std::memory_order_relaxed),
+                                        std::memory_order_relaxed);
+    channelFadeSamples_.store(std::max(1, static_cast<int>(sampleRate_ * .005)), std::memory_order_relaxed);
+    channelFade_.store(ChannelFade::in, std::memory_order_release);
 }
 
 bool LiveWDFPluginProcessor::loadCircuitFromFile(const juce::File& file) {
@@ -1192,8 +1279,11 @@ bool LiveWDFPluginProcessor::reloadCircuit() {
     }
 
     nameLegacyAmp(doc, file);
-    if (!loadCircuitDocument(doc))
+    if (!loadCircuitDocument(doc, true))
         return false;
+    if (cabinetFollowsSuggestion_)
+        selectSuggestedCabinet();
+    updateReportedLatency();
 
     // `loadCircuitDocument` clears the file (a document might have come from
     // anywhere), so put it back: this *is* the file.
@@ -1515,6 +1605,7 @@ void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outpu
 // ==============================================================================
 void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    syncCurrentControlsToDocument();
     auto state = apvts_.copyState();
     state.setProperty("power_amp_selector", true, nullptr);
     outputEffects_.save(state);
@@ -1541,6 +1632,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         };
         restoreMissing("compiled_preview", 0.0f);
         restoreMissing("preview_pad", 0.0f);
+        restoreMissing("amp_channel", 0.0f);
         restoreMissing("chain_input", 0.0f);
         restoreMissing("match_output", 1.0f);
         restoreMissing("output_master", 0.0f);
@@ -1574,6 +1666,12 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             wdf::LiveWDFDocument doc;
             std::string err;
             if (wdf::LiveWDFDocument::fromJson(jsonStr, doc, err)) {
+                if (auto migration = migrateFactoryChannel(doc)) {
+                    doc = std::move(migration->document);
+                    state.getChildWithProperty("id", "amp_channel")
+                        .setProperty("value", static_cast<float>(migration->channel), nullptr);
+                    apvts_.replaceState(state);
+                }
                 // The APVTS state was restored above; that is the user's knob
                 // state. Do not overwrite it with the document's saved `pos`.
                 const bool documentChanged = currentDoc_.toJson() != jsonStr;

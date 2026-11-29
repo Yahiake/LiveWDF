@@ -231,3 +231,33 @@ TEST_CASE("External impedance ranges are optional per terminal and round-trip in
     values["externalMaxOhms"] = 50.;
     CHECK_FALSE(wdf::portImpedanceRange(doc, true));
 }
+
+TEST_CASE("An amp channel document contains only its preamp and the shared section", "[format][channels]") {
+    auto doc = terminalDocument();
+    doc.channels = {{"Clean", {"Old Clean"}, false, false, 0., 2., .9, 1.1},
+                    {"Lead", {"Old Lead"}, true, true, 12., 4., .8, 1.2}};
+    doc.components[1].properties["channel"] = "Clean";
+    auto lead = doc.components[1];
+    lead.id = "R2";
+    lead.properties["channel"] = "Lead";
+    doc.components.push_back(lead);
+
+    wdf::LiveWDFDocument saved;
+    std::string error;
+    REQUIRE(wdf::LiveWDFDocument::fromJson(doc.toJson(), saved, error));
+    REQUIRE(saved.channels.size() == 2);
+    CHECK(saved.channels[1].legacyPresets == std::vector<std::string>{"Old Lead"});
+    CHECK(saved.channels[1].experimental);
+
+    wdf::LiveWDFDocument selected;
+    REQUIRE(saved.makeChannelDocument(1, selected, error));
+    CHECK(selected.channels.empty());
+    CHECK(selected.components.size() == 3);
+    CHECK(std::ranges::none_of(selected.components, [](const auto& part) { return part.id == "R1"; }));
+    CHECK(std::ranges::any_of(selected.components, [](const auto& part) { return part.id == "R2"; }));
+    CHECK(selected.outputFullScaleVolts() == 4.);
+    CHECK(selected.outputTrim(false) == .8);
+    CHECK(selected.outputTrim(true) == 1.2);
+    CHECK(selected.allowPreviewInputPad);
+    CHECK(selected.previewPadDb == 12.);
+}

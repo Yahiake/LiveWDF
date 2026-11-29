@@ -120,6 +120,10 @@ public:
 
     wdf::LiveWDFDocument getDocumentSnapshot() const {
         std::lock_guard<std::recursive_mutex> lock(loadMutex_);
+        return activeDoc_;
+    }
+    wdf::LiveWDFDocument getMasterDocumentSnapshot() const {
+        std::lock_guard<std::recursive_mutex> lock(loadMutex_);
         return currentDoc_;
     }
     const wdf::LiveWDFDocument& getCurrentDocument() const { return currentDoc_; }
@@ -182,6 +186,7 @@ private:
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,
                                      juce::MidiBuffer&, bool preview);
     friend bool checkLivePreviewCapture(const juce::File& file);
+    friend bool checkAmpChannels(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
@@ -205,6 +210,7 @@ private:
     int attemptedOversamplingChoice_ = 0;
     bool attemptedGridCurrent_ = true;
     std::optional<AmpSection> ampSection_;
+    std::optional<int> ampChannel_;
     std::optional<bool> previewPentodePairs_;
     std::optional<MainsSupply> mainsSupply_;
     int currentOversamplingFactor_ = 1;
@@ -290,6 +296,7 @@ private:
     /// copies by this one.
     mutable std::mutex controlMutex_;
     wdf::LiveWDFDocument currentDoc_;
+    wdf::LiveWDFDocument activeDoc_;
     std::shared_ptr<const std::string> cacheDocument_;
 
     /// The file the circuit was loaded from, so it can be re-read. Empty when
@@ -362,6 +369,12 @@ private:
     bool potsMoving_ = false;
     std::atomic<bool> liveControlUpdateFailed_{false};
     std::atomic<bool> gatedSwitchChanged_{false};
+    enum class ChannelFade { idle, in };
+    std::atomic<ChannelFade> channelFade_{ChannelFade::idle};
+    std::atomic<int> channelFadeSamples_{0};
+    std::array<std::atomic<float>, 2> lastChannelOutput_{};
+    std::array<std::atomic<float>, 2> channelFadeFrom_{};
+    bool activeAllowPreviewInputPad_ = false;
     std::vector<PotTarget> potTargets_;
     std::vector<SwitchTarget> switchTargets_;
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;
@@ -436,6 +449,9 @@ private:
     bool shouldForceAccurate() const;
     int effectiveOversamplingChoice() const;
     void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc);
+    void syncCurrentControlsToDocument();
+    void finishChannelSwap(bool fade);
+    void processChannelFade(juce::dsp::AudioBlock<float>) noexcept;
     void timerCallback() override;
     void prepareFastLiveAffine(long long audioRevision);
     void prepareSettledLiveTransfer(bool audioActive = false);

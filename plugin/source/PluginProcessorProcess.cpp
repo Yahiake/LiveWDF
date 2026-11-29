@@ -71,6 +71,38 @@ void LiveWDFPluginProcessor::processOutputEffects(juce::dsp::AudioBlock<float> b
     outputEffects_.process(block, outputEffectSettings(), isNonRealtime());
 }
 
+void LiveWDFPluginProcessor::processChannelFade(juce::dsp::AudioBlock<float> block) noexcept {
+    const auto phase = channelFade_.load(std::memory_order_acquire);
+    if (phase == ChannelFade::idle) {
+        if (block.getNumSamples() > 0)
+            for (size_t channel = 0; channel < std::min(block.getNumChannels(), lastChannelOutput_.size()); ++channel)
+                lastChannelOutput_[channel].store(block.getChannelPointer(channel)[block.getNumSamples() - 1],
+                                                  std::memory_order_relaxed);
+        return;
+    }
+
+    const int length = std::max(1, static_cast<int>(sampleRate_ * .005));
+    int remaining = channelFadeSamples_.load(std::memory_order_relaxed);
+    for (size_t sample = 0; sample < block.getNumSamples(); ++sample) {
+        const float gain = 1.f - static_cast<float>(remaining) / static_cast<float>(length);
+        for (size_t channel = 0; channel < block.getNumChannels(); ++channel) {
+            const float from = channelFadeFrom_[std::min(channel, channelFadeFrom_.size() - 1)]
+                                   .load(std::memory_order_relaxed);
+            auto& value = block.getChannelPointer(channel)[sample];
+            value = from + std::clamp(gain, 0.f, 1.f) * (value - from);
+        }
+        if (remaining > 0)
+            --remaining;
+    }
+    if (block.getNumSamples() > 0)
+        for (size_t channel = 0; channel < std::min(block.getNumChannels(), lastChannelOutput_.size()); ++channel)
+            lastChannelOutput_[channel].store(block.getChannelPointer(channel)[block.getNumSamples() - 1],
+                                              std::memory_order_relaxed);
+    channelFadeSamples_.store(remaining, std::memory_order_relaxed);
+    if (remaining == 0)
+        channelFade_.store(ChannelFade::idle, std::memory_order_release);
+}
+
 void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
     // Denormals for the whole callback. The WDF state is a network of
     // capacitors and tube junctions; as a note decays the state can reach
@@ -180,6 +212,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const bool passThrough = (!chainInput && matchOutput) || (lock.owns_lock() && !leftEngine_);
         const float fallbackGain = passThrough ? outputGain : (1.0f - wetMix) * dryScale;
         buffer.applyGain(fallbackGain);
+        processChannelFade(block);
         processOutputEffects(block);
         outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(numSamples));
         return;
@@ -562,6 +595,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
     }
 
+    processChannelFade(block);
     processOutputEffects(block);
     // Push output audio into circular scope buffer
     outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(numSamples));

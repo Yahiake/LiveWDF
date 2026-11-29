@@ -38,6 +38,34 @@ std::string LiveWDFDocument::toJson() const {
         io["groundNode"] = groundNode;
         root["io"] = io;
 
+        if (!channels.empty()) {
+            json::Value list(json::Type::Array);
+            for (const auto& channel : channels) {
+                json::Value entry(json::Type::Object);
+                entry["name"] = channel.name;
+                if (!channel.legacyPresets.empty()) {
+                    json::Value legacy(json::Type::Array);
+                    for (const auto& name : channel.legacyPresets)
+                        legacy.arrVal.push_back(json::Value(name));
+                    entry["legacyPresets"] = legacy;
+                }
+                if (channel.experimental)
+                    entry["experimental"] = true;
+                if (channel.allowPreviewInputPad)
+                    entry["allowPreviewInputPad"] = true;
+                if (channel.previewPadDb > 0. && validPreviewPadDb(channel.previewPadDb))
+                    entry["previewPadDb"] = channel.previewPadDb;
+                if (std::isfinite(channel.outputFullScaleVolts) && channel.outputFullScaleVolts > 0.)
+                    entry["outputFullScaleVolts"] = channel.outputFullScaleVolts;
+                if (std::isfinite(channel.outputFastTrim) && channel.outputFastTrim > 0.)
+                    entry["outputFastTrim"] = channel.outputFastTrim;
+                if (std::isfinite(channel.outputPreviewTrim) && channel.outputPreviewTrim > 0.)
+                    entry["outputPreviewTrim"] = channel.outputPreviewTrim;
+                list.arrVal.push_back(std::move(entry));
+            }
+            root["channels"] = list;
+        }
+
         json::Value comps(json::Type::Array);
         for (const auto& c : components) {
             json::Value jc(json::Type::Object);
@@ -210,6 +238,41 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         doc.outputNode = io["outputNode"].asString("out");
         doc.groundNode = io["groundNode"].asString("0");
 
+        doc.channels.clear();
+        const auto& channels = root["channels"];
+        if (channels.isArray()) {
+            for (const auto& entry : channels.arrVal) {
+                if (doc.channels.size() == static_cast<size_t>(LiveWDFDocument::kMaxAmpChannels)) {
+                    error = "The document has too many amp channels";
+                    return false;
+                }
+                AmpChannel channel;
+                channel.name = entry["name"].asString();
+                if (channel.name.empty() || std::ranges::any_of(doc.channels, [&](const auto& existing) {
+                        return existing.name == channel.name;
+                    })) {
+                    error = "Amp channel names must be present and unique";
+                    return false;
+                }
+                const auto& legacy = entry["legacyPresets"];
+                if (legacy.isArray())
+                    for (const auto& name : legacy.arrVal)
+                        if (!name.asString().empty())
+                            channel.legacyPresets.push_back(name.asString());
+                channel.experimental = entry["experimental"].asBool(false);
+                channel.allowPreviewInputPad = entry["allowPreviewInputPad"].asBool(false);
+                const double pad = entry["previewPadDb"].asDouble();
+                channel.previewPadDb = validPreviewPadDb(pad) ? pad : 0.;
+                const auto positive = [](double value) {
+                    return std::isfinite(value) && value > 0. ? value : 0.;
+                };
+                channel.outputFullScaleVolts = positive(entry["outputFullScaleVolts"].asDouble());
+                channel.outputFastTrim = positive(entry["outputFastTrim"].asDouble());
+                channel.outputPreviewTrim = positive(entry["outputPreviewTrim"].asDouble());
+                doc.channels.push_back(std::move(channel));
+            }
+        }
+
         doc.components.clear();
         const auto& comps = root["components"];
         if (comps.isArray()) {
@@ -244,6 +307,16 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
                     c.visual.flipped = vis["flipped"].asBool();
                 }
                 doc.components.push_back(std::move(c));
+            }
+        }
+        for (const auto& part : doc.components) {
+            const auto tagged = part.properties.find("channel");
+            if (tagged != part.properties.end() &&
+                std::ranges::none_of(doc.channels, [&](const auto& channel) {
+                    return channel.name == tagged->second;
+                })) {
+                error = "Part \"" + part.id + "\" names an unavailable amp channel";
+                return false;
             }
         }
 
@@ -384,6 +457,40 @@ const SchematicComponent* LiveWDFDocument::preampTap() const {
             return &part;
     }
     return nullptr;
+}
+
+bool LiveWDFDocument::makeChannelDocument(int channel, LiveWDFDocument& selected,
+                                         std::string& error) const {
+    if (channel < 0 || channel >= static_cast<int>(channels.size())) {
+        error = "The amp channel is unavailable";
+        return false;
+    }
+
+    const auto& settings = channels[static_cast<size_t>(channel)];
+    auto drawing = *this;
+    std::erase_if(drawing.components, [&](const auto& part) {
+        const auto own = part.properties.find("channel");
+        return own != part.properties.end() && own->second != settings.name;
+    });
+    for (auto& part : drawing.components)
+        part.properties.erase("channel");
+    drawing.channels.clear();
+    drawing.allowPreviewInputPad = settings.allowPreviewInputPad;
+    drawing.previewPadDb = settings.previewPadDb;
+
+    if (!fromJson(drawing.toJson(), selected, error))
+        return false;
+    auto* output = selected.terminal("out");
+    if (output != nullptr) {
+        auto& values = selected.components[output - selected.components.data()].values;
+        if (settings.outputFullScaleVolts > 0.)
+            values["fullScaleVolts"] = settings.outputFullScaleVolts;
+        if (settings.outputFastTrim > 0.)
+            values["fastTrim"] = settings.outputFastTrim;
+        if (settings.outputPreviewTrim > 0.)
+            values["previewTrim"] = settings.outputPreviewTrim;
+    }
+    return true;
 }
 
 bool LiveWDFDocument::hasAcPowerSupply() const {
