@@ -523,8 +523,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     const double modeTrim = compiledPreview ? outputPreviewTrim_.load(std::memory_order_relaxed)
         : fastLive ? outputFastTrim_.load(std::memory_order_relaxed) : 1.0;
-    const float outputScale = static_cast<float>(1.0 / (afterAmp_ ? afterAmpVolts_
-                                                       : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
+    // Make-up plays a circuit at its level-matched loudness and still hands the next one volts.
+    const bool levelMakeup = !matchOutput && slotMakeup_ && *slotMakeup_ > 0.5f && levelMatchCalibrated();
+    const float outputScale = static_cast<float>((levelMakeup ? presetInput / (engineOutputFullScaleVolts_ * modeTrim) : 1.)
+        / (afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
     const float dryMix = (1.0f - wetMix) * dryScale;
 
     // Stereo needs a live right engine. Mono deliberately leaves it untouched,

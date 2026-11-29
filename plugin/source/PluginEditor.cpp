@@ -337,6 +337,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     addAndMakeVisible(mixKnob_);
     if (chain::rig) {
         addAndMakeVisible(slotTrimKnob_);
+        addChildComponent(slotMakeupBtn_);
+        slotMakeupBtn_.setTooltip("Play this device at bypass loudness, as its level-matched output does");
         addAndMakeVisible(recalibrateBtn_);
         recalibrateBtn_.setTooltip("Measure again how fast this computer runs circuits; the budgets follow it");
         recalibrateBtn_.onClick = [] { Calibration::start(true); };
@@ -511,6 +513,11 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         slotTrimAttach_.reset();
         slotTrimAttach_ = std::make_unique<SliderAttachment>(amp ? processor_.getAPVTS() : circuit().getAPVTS(),
                                                              amp ? "amp_input_trim" : "input_trim", slotTrimKnob_.slider());
+        slotMakeupAttach_.reset();
+        slotMakeupBtn_.setVisible(!amp);
+        if (!amp)
+            slotMakeupAttach_ = std::make_unique<ButtonAttachment>(
+                processor_.getAPVTS(), juce::String(chain::circuitSlots[static_cast<size_t>(circuitSlot_)].id) + "_makeup", slotMakeupBtn_);
     }
     addImpedanceKnob(doc, true);
     // **One knob per pot group.** The processor grouped pots and rheostats by
@@ -1030,6 +1037,13 @@ void LiveWDFPluginEditor::timerCallback() {
     // host can change the device rate while it stays open, so reading this once
     // in the constructor is not enough: the scope's timebase is in samples.
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
+    if (slotMakeupAttach_) {
+        // The last device is already level matched: shown on, nothing to switch.
+        const bool matched = circuit().endsLevelMatched();
+        slotMakeupBtn_.setEnabled(!matched && circuit().levelMatchCalibrated());
+        const auto id = juce::String(chain::circuitSlots[static_cast<size_t>(circuitSlot_)].id) + "_makeup";
+        slotMakeupBtn_.setToggleState(matched || *processor_.getAPVTS().getRawParameterValue(id) > 0.5f, juce::dontSendNotification);
+    }
     if (!chain::rig) {
         // Show the processor's effective output mode without writing the stored choice.
         const bool speakerLevel = processor_.outputAtSpeakerLevel();
@@ -1226,6 +1240,7 @@ void LiveWDFPluginEditor::resized() {
     auto knobStrip = controlStripBounds_.reduced(12, 4);
     auto routes = knobStrip.removeFromBottom(28).reduced(0, 2);
     previewPadBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
+    slotMakeupBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
 
     if (chain::rig)
         slotTrimKnob_.setBounds(knobStrip.removeFromLeft(fixedKnobWidth));
