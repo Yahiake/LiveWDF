@@ -290,6 +290,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     // Scratch for the dry/wet copy. Pre-size larger than the announced host
     // block so an oversized callback never has to allocate on the audio thread.
     dryBuffer_.setSize(2, std::max(samplesPerBlock, 4096), false, false, true);
+    profileFallback_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     outputEffects_.prepare({sampleRate, static_cast<juce::uint32>(std::max(1, samplesPerBlock)),
                             static_cast<juce::uint32>(std::max(1, getMainBusNumOutputChannels()))},
                            reverbSize_->load(std::memory_order_relaxed) * 0.01f);
@@ -508,6 +509,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     if (currentDoc_.components.empty())
         return;
+    profileFallbackAllowed_.store(powerAmpProfileControlsAtDefaults(), std::memory_order_relaxed);
 
     std::array<float, numPorts> requestedPorts{};
     bool portTopologyChanged = false;
@@ -978,14 +980,15 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const auto section = hasPowerAmp ? requestedSection : AmpSection::both;
     attemptedPowerAmpProfile_ = powerAmpProfileRequested(doc);
     SuperSimplePowerAmp newProfileLeft, newProfileRight;
-    bool profileAvailable = false;
-    if (attemptedPowerAmpProfile_ && hasPowerAmp && section == AmpSection::both
+    bool profileLoaded = false;
+    if (hasPowerAmp && section == AmpSection::both
         && !doc.powerAmpProfile.empty() && FactorySchematics::ensureInstalled().wasOk()) {
         const auto profileFile = FactorySchematics::folder().getChildFile("power-profiles")
             .getChildFile(doc.powerAmpProfile);
         const auto data = profileFile.loadFileAsString().toStdString();
-        profileAvailable = !data.empty() && newProfileLeft.load(data) && newProfileRight.load(data);
+        profileLoaded = !data.empty() && newProfileLeft.load(data) && newProfileRight.load(data);
     }
+    const bool profileAvailable = attemptedPowerAmpProfile_ && profileLoaded;
     std::vector<std::pair<int, float>> profileControlDefaults;
     std::vector<std::pair<int, const std::atomic<float>*>> profileKnobs;
     const auto groups = wdf::potControlGroups(doc);
@@ -1002,19 +1005,20 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             break;
         }
     }
-    const bool profileActive = profileAvailable && (initializePotParameters
+    const bool profileControlsAtDefaults = initializePotParameters
         || std::ranges::all_of(profileControlDefaults, [&](const auto& control) {
             const auto* value = apvts_.getRawParameterValue("pot_" + juce::String(control.first));
             return value != nullptr && std::abs(value->load(std::memory_order_relaxed) - control.second)
                 <= wdf::kLivePotStep * .5f;
-        }));
+        });
+    const bool profileActive = profileAvailable && profileControlsAtDefaults;
     wdf::LiveWDFDocument sectionDoc;
     if (section == AmpSection::preamp && !doc.makePreampDocument(sectionDoc, lastError_))
         return false;
     if (section == AmpSection::powerAmp && !doc.makePowerAmpDocument(sectionDoc, lastError_))
         return false;
-    if (profileActive && section == AmpSection::both
-        && !doc.makePreampDocument(sectionDoc, lastError_))
+    const bool cutReady = profileLoaded && doc.makePreampDocument(sectionDoc, lastError_);
+    if (profileActive && !cutReady)
         return false;
     const auto& playbackDoc = section == AmpSection::both && !profileActive ? doc : sectionDoc;
 
@@ -1097,6 +1101,15 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         powerAmpProfileAvailable_ = profileAvailable;
         powerAmpProfileControlDefaults_ = std::move(profileControlDefaults);
         powerAmpProfileKnobs_ = std::move(profileKnobs);
+        const auto* tap = doc.preampTap();
+        powerAmpTapIndex_ = cutReady && !profileActive
+            ? leftEngine_->nodeIndex(tap->pins.at(tap->properties.at("preampTap"))) : -1;
+        if (cutReady)
+            powerAmpCutVolts_ = {sectionDoc.outputFullScaleVolts(), sectionDoc.outputFullScaleVolts() * sectionDoc.outputTrim(false),
+                                 sectionDoc.outputFullScaleVolts() * sectionDoc.outputTrim(true)};
+        fallbackTapDc_ = std::numeric_limits<double>::quiet_NaN();
+        profileFallbackMix_ = 0.f;
+        profileFallbackAllowed_.store(profileControlsAtDefaults, std::memory_order_relaxed);
         previewPrepared_ = false;
         previewLoadOverruns_ = 0;
         outputOnlyPreviewAllowed_ = acSources.empty() &&

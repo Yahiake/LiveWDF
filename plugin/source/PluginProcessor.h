@@ -30,6 +30,7 @@ public:
 
     /// Two cores: blocks the worker did not take in time, and blocks it fell behind in.
     std::pair<long long, long long> twoCoreMisses() const noexcept { return {pipeUnclaimed_, pipeTimeouts_}; }
+    long long profileFallbacks() const noexcept { return profileFallbacks_; }
     /// The APVTS layout is fixed when the processor is constructed, so this is
     /// the ceiling on how many document pot groups can get a knob. A document
     /// with more groups than this still loads and plays -- the extra groups
@@ -267,6 +268,17 @@ private:
     bool powerAmpProfileAvailable_ = false;
     std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
     std::vector<std::pair<int, const std::atomic<float>*>> powerAmpProfileKnobs_;
+    // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
+    // and takes over spans the exact solve rejects or is about to miss the deadline in.
+    static constexpr int kFallbackFade = 128, kFallbackCheck = 32;
+    static constexpr double kFallbackBudget = .75;
+    juce::AudioBuffer<float> profileFallback_;
+    int powerAmpTapIndex_ = -1;
+    std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
+    double fallbackTapDc_ = 0.;
+    float profileFallbackMix_ = 0.f;
+    long long profileFallbacks_ = 0;
+    std::atomic<bool> profileFallbackAllowed_{false};
     double engineOutputFullScaleVolts_ = 1.0;
     unsigned long long engineGeneration_ = 0;
 
