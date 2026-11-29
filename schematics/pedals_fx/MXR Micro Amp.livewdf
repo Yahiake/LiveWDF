@@ -258,7 +258,6 @@
       "properties": {},
       "type": "out",
       "values": {
-        "offerLevelMatch": 1,
         "fullScaleVolts": 1.843695
       },
       "visual": {
