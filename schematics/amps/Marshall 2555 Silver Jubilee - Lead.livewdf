@@ -1,7 +1,6 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
-  "powerAmpProfile": "marshall-2555-silver-jubilee-lead.json",
   "components": [
     {
       "id": "IN1",
