@@ -546,7 +546,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (*apvts_.getRawParameterValue("stereo") > 0.5f || kAmpTwoCores)
         rightWorker_.start();
     for (int i = 0; i < static_cast<int>(chainWorkers_.size()); ++i)
-        if (slotPlaying(i))
+        if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
             chainWorkers_[static_cast<size_t>(i)].start();
     if (!isNonRealtime()) {
         outputEffects_.applyReverbSize(reverbSize_->load(std::memory_order_relaxed) * 0.01f, false);
@@ -1165,6 +1165,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         loopSplit_ = loopSplit;
         loopAtPreamp_ = loopSplit || profileActive || !hasPowerAmp || section == AmpSection::preamp;
         powerAmpProfileAvailable_ = profileAvailable;
+        profileLoaded_ = profileLoaded;
         powerAmpProfileControlDefaults_ = std::move(profileControlDefaults);
         powerAmpProfileKnobs_ = std::move(profileKnobs);
         const auto* tap = doc.preampTap();

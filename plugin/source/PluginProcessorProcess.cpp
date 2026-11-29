@@ -14,6 +14,7 @@ namespace {
 
 enum class AmpPart { whole, head, tail };
 thread_local AmpPart ampPart = AmpPart::whole;
+thread_local int tailChunkEnd = 0;
 
 void conditionInput(juce::dsp::AudioBlock<float> block, float gain, bool foldToMono) noexcept {
     block.multiplyBy(gain);
@@ -98,9 +99,38 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
     if (!tailLock.owns_lock())
         return buffer.clear();
     if (loopSplit_) {
-        buffer.applyGain(1.0f / (splitScale_.load(std::memory_order_relaxed)
-                                 * static_cast<float>(wdf::LiveWDFDocument::kChainVoltsPerFullScale)));
-        slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
+        // The profile plays the loop's return beside the exact power section and takes over while it runs late.
+        const int numSamples = buffer.getNumSamples();
+        const bool covered = profileLoaded_ && numSamples <= profileFallback_.getNumSamples();
+        float* light = covered ? profileFallback_.getWritePointer(0) : nullptr;
+        if (covered) {
+            std::copy_n(buffer.getReadPointer(0), numSamples, light);
+            for (const auto& [knob, position] : powerAmpProfileKnobs_)
+                powerAmpProfileLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
+            powerAmpProfileLeft_.process(light, numSamples);
+            const bool live = !isNonRealtime() && !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
+            const auto elapsed = std::chrono::steady_clock::now().time_since_epoch()
+                - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
+            if (live && hostBlock_ > 0 && std::chrono::duration<double>(elapsed).count()
+                    > kFallbackBudget * tailChunkEnd / sampleRate_)
+                splitSettle_ = kFallbackSettle;
+        }
+        const bool lightOnly = covered && splitSettle_ > 0 && splitLightMix_ >= 1.f;
+        if (!lightOnly) {
+            buffer.applyGain(1.0f / (splitScale_.load(std::memory_order_relaxed)
+                                     * static_cast<float>(wdf::LiveWDFDocument::kChainVoltsPerFullScale)));
+            slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
+        }
+        for (int i = 0; covered && (splitSettle_ > 0 || splitLightMix_ > 0.f) && i < numSamples; ++i) {
+            // One chunk of fade: a late tail has no block left to fade over.
+            splitLightMix_ = std::clamp(splitLightMix_ + (splitSettle_ > 0 ? 1.f : -1.f) / PIPELINE_CHUNK, 0.f, 1.f);
+            const float angle = splitLightMix_ * juce::MathConstants<float>::halfPi;
+            const float exact = lightOnly ? 0.f : buffer.getSample(0, i);
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                buffer.setSample(ch, i, std::cos(angle) * exact + std::sin(angle) * light[i]);
+        }
+        if (covered && splitSettle_ > 0)
+            splitSettle_ = std::max(0, splitSettle_ - numSamples);
     }
     if (powerAmpProfileActive_)
         playPowerProfile(buffer, *apvts_.getRawParameterValue("stereo") > 0.5f && buffer.getNumChannels() > 1);
@@ -148,7 +178,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     };
     const auto stageCost = [&](int k) {
         if (stages[static_cast<size_t>(k)] == tailPlace)
-            return 0;
+            return loopSplit_ ? slots_[chain::ampSlot]->costUs_.load(std::memory_order_relaxed) : 0;
         int us = slot(unitAt(k)).costUs_.load(std::memory_order_relaxed);
         for (int i = ampAt_ + 1; !split && unitAt(k) == chain::ampSlot && i < cabAt_; ++i)
             if (const int unit = order_[static_cast<size_t>(i)]; unit < chain::cabUnit && slotPlaying(unit))
@@ -165,8 +195,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     std::array<bool, chain::circuitSlots.size() + 1> starts{};
     int groups = 0, lastStart = 0, cost = 0;
     for (int k = 0; k < count; ++k) {
-        // The tail shares the amp's worker, so it always joins the stage before it.
-        if (k == 0 || (cost >= stageUs && stages[static_cast<size_t>(k)] != tailPlace)) {
+        if (k == 0 || cost >= stageUs) {
             starts[static_cast<size_t>(k)] = true;
             lastStart = k;
             ++groups;
@@ -192,6 +221,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         playUnits(chunk, k == 0 ? 0 : after(k - 1), at == tailPlace ? cabAt_ : at);
         if (at == ampAt_ || at == tailPlace) {
             ampPart = !split ? AmpPart::whole : at == ampAt_ ? AmpPart::head : AmpPart::tail;
+            tailChunkEnd = to;
             processBlock(chunk, midi);
             ampPart = AmpPart::whole;
         } else {
@@ -242,7 +272,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     std::array<Job, chain::circuitSlots.size()> jobs{};
     int workers = 0;
     for (int k = 0; k < lastStart; ++k) {
-        auto& worker = chainWorkers_[static_cast<size_t>(unitAt(k))];
+        auto& worker = stages[static_cast<size_t>(k)] == tailPlace ? chainWorkers_.back() : chainWorkers_[static_cast<size_t>(unitAt(k))];
         if (starts[static_cast<size_t>(k)] && slotPlaying(unitAt(k)) && workers < freeCores
             && worker.canPost()) {
             jobs[static_cast<size_t>(workers)] = {&work, &worker, workers == 0 ? 0 : k, k};
@@ -317,6 +347,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Two cores replays the chain in short chunks; ramps still follow the host's block.
     if (!host_ && !pipelineChunk_) {
         hostBlock_ = numSamples;
+        blockStartNs_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
         for (auto& unit : slots_)
             if (unit)
                 unit->hostBlock_ = numSamples;

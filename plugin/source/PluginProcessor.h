@@ -251,6 +251,10 @@ private:
     bool inLoop_ = false;
     // On two cores a loop's circuits get their own stages between the amp's head (to the cut) and its tail (power on).
     std::atomic<float> splitScale_{1.f};
+    std::atomic<std::int64_t> blockStartNs_{0};
+    bool profileLoaded_ = false;
+    int splitSettle_ = 0;
+    float splitLightMix_ = 0.f;
     std::mutex tailMutex_;
     void playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept;
     void finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept;
@@ -452,7 +456,7 @@ private:
     BlockWorker rightWorker_;
     static constexpr int PIPELINE_CHUNK = 16;
     static constexpr bool kAmpTwoCores = true;
-    std::array<BlockWorker, chain::circuitSlots.size()> chainWorkers_;
+    std::array<BlockWorker, chain::circuitSlots.size() + 1> chainWorkers_; // the last one plays a split amp's tail
     std::array<std::atomic<int>, chain::circuitSlots.size() + 1> chainNext_{}, chainReady_{};
     bool pipelineChunk_ = false;
     CpuMeter cpu_;
