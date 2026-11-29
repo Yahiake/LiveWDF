@@ -186,6 +186,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     addOutputControl("reverb_predelay", "Reverb Pre-delay", 0.0f, OutputEffects::maxPreDelayMs, 1.0f, 0.0f, "ms");
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"circuit_bypass", 1}, "Circuit Bypass", false));
     if (chain::rig)
+        params.push_back(std::make_unique<juce::AudioParameterBool>(
+            juce::ParameterID{"experimental_presets", 4}, "Experimental presets", false,
+            juce::AudioParameterBoolAttributes().withAutomatable(false)));
+    if (chain::rig)
         params.push_back(std::make_unique<juce::AudioParameterFloat>(
             juce::ParameterID{"amp_input_trim", 4}, "Amp Input Trim",
             juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 0.0f,
@@ -490,8 +494,12 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
         if (const int unit = order_[static_cast<size_t>(i)]; unit >= chain::cabUnit)
             outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime(),
                                    1 << (unit - chain::cabUnit));
-        else if (unit != chain::ampSlot && slotPlaying(unit))
-            slots_[static_cast<size_t>(unit)]->processBlock(buffer, slotMidi_);
+        else if (unit != chain::ampSlot && slotPlaying(unit)) {
+            auto& circuit = *slots_[static_cast<size_t>(unit)];
+            const auto begin = std::chrono::steady_clock::now();
+            circuit.processBlock(buffer, slotMidi_);
+            circuit.busyNs_ += (std::chrono::steady_clock::now() - begin).count();
+        }
         if (i == gainAt_)
             buffer.applyGain(postGain_);
     }

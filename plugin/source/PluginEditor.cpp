@@ -345,8 +345,12 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     mixKnob_.setAccentColor(juce::Colour(0xFFD8DEE9)); // Platinum
     mixKnob_.slider().setDoubleClickReturnValue(true, 100.0f);
     addAndMakeVisible(mixKnob_);
-    if (chain::rig)
+    if (chain::rig) {
         addAndMakeVisible(slotTrimKnob_);
+        addAndMakeVisible(experimentalBtn_);
+        experimentalBtn_.setTooltip("Also offer circuits that can overrun a block with their knobs up");
+        experimentalAttach_ = std::make_unique<ButtonAttachment>(processor_.getAPVTS(), "experimental_presets", experimentalBtn_);
+    }
     slotTrimKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
     mixAttach_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "mix", mixKnob_.slider());
 
@@ -678,6 +682,13 @@ void LiveWDFPluginEditor::refreshChain() {
     models[ChainView::echo] = "Echo";
     models[ChainView::reverb] = processor_.outputImpulseName(true);
     chain_.setModels(models, selectedSlot_);
+    std::array<ChainView::Load, ChainView::slotCount> loads{};
+    for (int slot = 0; slot < ChainView::cab; ++slot)
+        if (processor_.slot(slot).hasCircuit()) {
+            const auto load = processor_.slot(slot).takeLoad();
+            loads[static_cast<size_t>(slot)] = {load.level, load.peak, load.budget};
+        }
+    chain_.setLoads(loads);
     chain_.setOrder(processor_.chainOrder());
     chain_.refresh();
 }
@@ -700,6 +711,36 @@ void LiveWDFPluginEditor::selectSlot(int slot) {
     refreshChain();
 }
 
+// The pipeline's grouping with this file in its slot: cheap neighbours share a thread, and a thread over a block is
+// full. Names the first circuit on the thread it would overload, or nothing when it fits.
+juce::String LiveWDFPluginEditor::overloadedThread(int slot, const juce::File& file) const {
+    constexpr int stageUs = 300;
+    const double blockUs = processor_.blockMicros();
+    juce::String title;
+    double cost = 0.0, sum = 0.0;
+    bool touched = false;
+    for (const int unit : processor_.chainOrder()) {
+        if (unit >= static_cast<int>(chain::circuitSlots.size()))
+            continue;
+        const bool candidate = unit == slot;
+        if (!candidate && !processor_.slot(unit).hasCircuit())
+            continue;
+        const double us = candidate ? chain::worstUs(slot, file.getFileNameWithoutExtension().toStdString())
+                                    : processor_.slot(unit).costUs();
+        if (title.isEmpty() || cost >= stageUs) {
+            if (touched && sum > blockUs)
+                break;
+            title = chain::circuitSlots[static_cast<size_t>(unit)].title;
+            cost = sum = 0.0;
+            touched = false;
+        }
+        cost += us;
+        sum += us;
+        touched |= candidate;
+    }
+    return touched && sum > blockUs ? "Would overload the " + title + " thread" : juce::String();
+}
+
 void LiveWDFPluginEditor::showFactoryBrowser() {
     if (const auto factory = FactorySchematics::ensureInstalled(); factory.failed()) {
         presetStepper_.setName("Factory circuits unavailable -- " + factory.getErrorMessage());
@@ -709,9 +750,15 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
     using Browser = editor::PresetLibraryPanel;
     browser_ = std::make_unique<Browser>(Browser::Mode::Factory);
     if (chain::rig) {
-        browser_->accepts = [&slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
-            return chain::offers(slot, file.getFileNameWithoutExtension().toStdString());
+        browser_->accepts = [this, &slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
+            const auto name = file.getFileNameWithoutExtension().toStdString();
+            return chain::offers(slot, name) && (!chain::experimental(name)
+                || processor_.getAPVTS().getRawParameterValue("experimental_presets")->load() > 0.5f);
         };
+        browser_->note = [](const juce::File& file) {
+            return chain::experimental(file.getFileNameWithoutExtension().toStdString()) ? juce::String(" (experimental)") : juce::String();
+        };
+        browser_->blocked = [this, slot = circuitSlot_](const juce::File& file) { return overloadedThread(slot, file); };
         browser_->cost = [slot = circuitSlot_](const juce::File& file) {
             return chain::costShares(slot, file.getFileNameWithoutExtension().toStdString());
         };
@@ -734,6 +781,7 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
     browser_->setCurrentFile(circuit().getCurrentCircuitFile());
     auto view = factoryView_;
     view.scope = Browser::Scope::All;
+    view.search = {};
     browser_->setView(view);
     browser_->onDismiss = [this] { closeBrowser(); };
     browser_->onPresetChosen = [this](const juce::File& file) {
@@ -1119,7 +1167,8 @@ void LiveWDFPluginEditor::resized() {
     inputRoute_.setBounds(chainIn.removeFromTop(28));
     outputRouteLabel_.setBounds(chainOut.removeFromTop(24));
     outputRoute_.setBounds(chainOut.removeFromTop(28));
-    for (auto* end : std::initializer_list<juce::Component*>{&inputRouteLabel_, &inputRoute_, &outputRouteLabel_, &outputRoute_})
+    experimentalBtn_.setBounds(chainOut.removeFromTop(26));
+    for (auto* end : std::initializer_list<juce::Component*>{&inputRouteLabel_, &inputRoute_, &outputRouteLabel_, &outputRoute_, &experimentalBtn_})
         end->toFront(false);
     layoutSourceSelectors(bounds.removeFromTop(sourceRowsHeight).reduced(12, 0));
 

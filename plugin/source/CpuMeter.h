@@ -13,6 +13,7 @@ namespace livewdf {
 struct CpuMeter {
     struct Thread {
         std::atomic<float> load{0}, peak{0}; // the last block, and the worst one since the editor last took it
+        std::atomic<float> budget{0};        // what the table expects of the units it plays
         std::atomic<unsigned> units{0};      // bit per chain unit the thread plays
         std::atomic<int> misses{0};
     };

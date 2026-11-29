@@ -34,6 +34,11 @@ public:
             g.fillRect(bar.withTop(bar.getBottom() - bar.getHeight() * std::min(1.0f, s.level)));
             g.setColour(juce::Colour(0xFFEDF3F6));
             g.fillRect(bar.getX(), bar.getBottom() - bar.getHeight() * std::min(1.0f, s.hold) - 1.0f, bar.getWidth(), 1.0f);
+            // The budget the table expects of this thread, as a tick on its left edge.
+            if (const float budget = meter_.thread[static_cast<size_t>(i)].budget.load(std::memory_order_relaxed); budget > 0.f) {
+                g.setColour(juce::Colour(0xFFE3B85E));
+                g.fillRect(bar.getX() - 1.5f, bar.getBottom() - bar.getHeight() * std::min(1.0f, budget) - 1.0f, 4.0f, 2.0f);
+            }
             if (now - s.missAt < 3000.0) {
                 g.setColour(juce::Colour(0xFFE77870));
                 g.fillEllipse(bar.getCentreX() - 2.0f, 0.0f, 4.0f, 4.0f);

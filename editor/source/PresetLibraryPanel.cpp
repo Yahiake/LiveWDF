@@ -54,7 +54,7 @@ juce::Image devicePicture(const juce::String& name) {
 }
 }  // namespace
 
-class PresetLibraryPanel::Grid : public juce::Component {
+class PresetLibraryPanel::Grid : public juce::Component, public juce::TooltipClient {
 public:
     explicit Grid(PresetLibraryPanel& panel) : panel_(panel) {}
 
@@ -103,6 +103,7 @@ public:
     void mouseMove(const juce::MouseEvent& e) override { hover(e); }
     void mouseDown(const juce::MouseEvent& e) override { hover(e); }
     void mouseExit(const juce::MouseEvent&) override { panel_.setHovered(-1); }
+    juce::String getTooltip() override { return panel_.blockedReason(rowAt(getMouseXYRelative())); }
     void mouseUp(const juce::MouseEvent& e) override {
         if (e.mouseWasClicked())
             panel_.chooseRow(rowAt(e.getPosition()));
@@ -442,7 +443,7 @@ void PresetLibraryPanel::chooseRow(int row) {
         if (onStarterChosen) onStarterChosen();
         break;
     case Kind::File:
-        if (onPresetChosen) onPresetChosen(entry.file);
+        if (onPresetChosen && blockedReason(row).isEmpty()) onPresetChosen(entry.file);
         break;
     case Kind::ChooseFolder:
         if (onChooseFolder) onChooseFolder();
@@ -689,15 +690,19 @@ void PresetLibraryPanel::resized() {
         content.removeFromTop(5);
     }
     auto searchRow = content.removeFromTop(kSearchH);
-    effectSelector_.setBounds(searchRow.removeFromRight(juce::jmin(210, searchRow.getWidth() / 2)));
+    // A browser limited to one kind of circuit has no kinds to choose between.
+    const bool filters = !accepts;
+    effectSelector_.setVisible(filters);
+    effectSelector_.setBounds(filters ? searchRow.removeFromRight(juce::jmin(210, searchRow.getWidth() / 2)) : juce::Rectangle<int>());
     search_.setBounds(searchRow.withTrimmedRight(5));
     content.removeFromTop(5);
-    auto scopes = content.removeFromTop(kFilterH);
+    auto scopes = filters ? content.removeFromTop(kFilterH) : juce::Rectangle<int>();
     const auto count = mode_ == Mode::Editor ? kScopes.size() : kScopes.size() - 1;
     constexpr int gap = 4;
     const int buttonWidth = (scopes.getWidth() - gap * static_cast<int>(count - 1))
                           / static_cast<int>(count);
     for (size_t i = 0; i < count; ++i) {
+        scopeButtons_[i].setVisible(filters);
         scopeButtons_[i].setBounds(scopes.removeFromLeft(i + 1 == count ? scopes.getWidth() : buttonWidth));
         scopes.removeFromLeft(gap);
     }
@@ -770,7 +775,8 @@ void PresetLibraryPanel::paintListBoxItem(int row, juce::Graphics& g, int width,
             g.fillEllipse(4.0f, static_cast<float>(height) * 0.5f - 2.0f, 4.0f, 4.0f);
         }
 
-        g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary());
+        const bool greyed = blockedReason(row).isNotEmpty();
+        g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary().withAlpha(greyed ? 0.35f : 1.0f));
         g.setFont(Fonts::mono(12.0f));
 
         const int detailW =
@@ -780,7 +786,7 @@ void PresetLibraryPanel::paintListBoxItem(int row, juce::Graphics& g, int width,
                       140.0f, juce::GlyphArrangement::getStringWidth(Fonts::mono(10.0f),
                                                                      detail) +
                                   8.0f));
-        g.drawText(entry.label, area.withTrimmedLeft(left).withTrimmedRight(detailW + 8),
+        g.drawText(entry.label + (note ? note(entry.file) : juce::String()), area.withTrimmedLeft(left).withTrimmedRight(detailW + 8),
                    juce::Justification::centredLeft, true);
 
         if (detail.isNotEmpty()) {
@@ -811,6 +817,13 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     const auto& entry = shown_[static_cast<size_t>(row)];
     const bool current = isRowCurrent(row);
     auto card = area.toFloat();
+    struct Greyed {
+        juce::Graphics& g;
+        bool on;
+        ~Greyed() { if (on) g.endTransparencyLayer(); }
+    } greyed{g, blockedReason(row).isNotEmpty()};
+    if (greyed.on)
+        g.beginTransparencyLayer(0.35f);
     g.setColour(row == hovered_ ? glow::getColourElevated() : glow::getColourBackground());
     g.fillRoundedRectangle(card, 6.0f);
     g.setColour(current ? glow::getColourAccent() : glow::getColourBorder());
@@ -820,7 +833,8 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     auto bar = card.removeFromBottom(16.0f);
     g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary());
     g.setFont(Fonts::mono(10.5f));
-    g.drawFittedText(entry.label, card.removeFromBottom(28.0f).toNearestInt(), juce::Justification::centred, 2, 0.9f);
+    g.drawFittedText(entry.label + (note ? note(entry.file) : juce::String()), card.removeFromBottom(28.0f).toNearestInt(),
+                     juce::Justification::centred, 2, 0.9f);
     paintIcon(g, entry, card);
 
     if (!cost)
@@ -920,6 +934,14 @@ void PresetLibraryPanel::paintIcon(juce::Graphics& g, const Entry& entry, juce::
         g.setColour(dark);
         g.fillEllipse(juce::Rectangle<float>(12.0f, 12.0f).withCentre({pedal.getCentreX(), pedal.getBottom() - 12.0f}));
     }
+}
+
+juce::String PresetLibraryPanel::blockedReason(int row) const {
+    return blocked && isRowFile(row) ? blocked(shown_[static_cast<size_t>(row)].file) : juce::String();
+}
+
+juce::String PresetLibraryPanel::getTooltipForRow(int row) {
+    return blockedReason(row);
 }
 
 void PresetLibraryPanel::listBoxItemClicked(int row, const juce::MouseEvent&) {

@@ -1,6 +1,7 @@
 #include "ChainView.h"
 #include "ChainSlots.h"
 #include "Fonts.h"
+#include "gui/glow/SchematicConstants.h"
 
 #include <limits>
 #include <vector>
@@ -70,6 +71,15 @@ void ChainView::setOrder(const chain::Order& order) {
     if (dragged_ >= 0 || order == order_)
         return;
     order_ = shown_ = order;
+    repaint();
+}
+
+void ChainView::setLoads(const std::array<Load, slotCount>& loads) {
+    for (size_t i = 0; i < loads.size(); ++i) {
+        // The peak holds and falls back slowly, so a single late block stays readable.
+        const float peak = std::max(loads[i].peak, loads_[i].peak * .97f);
+        loads_[i] = {loads[i].level, peak, loads[i].budget};
+    }
     repaint();
 }
 
@@ -280,6 +290,17 @@ void ChainView::paint(juce::Graphics& g) {
         if (!empty) {
             g.setColour(bypassed_[index] ? juce::Colour(0xFFE77870) : juce::Colour(0xFF7FC48A));
             g.drawEllipse(bypassBounds(block).withSizeKeepingCentre(11.0f, 11.0f), 2.0f);
+        }
+        if (const auto& load = loads_[index]; !empty && slot < cab) {
+            const auto meter = block.reduced(9.0f, 0.0f).removeFromBottom(4.0f).translated(0.0f, -2.0f);
+            g.setColour(juce::Colour(0xFF202D37));
+            g.fillRect(meter);
+            g.setColour(glow::getColourLoad(load.level));
+            g.fillRect(meter.withWidth(meter.getWidth() * std::min(1.0f, load.level)));
+            g.setColour(juce::Colour(0xFFEDF3F6));
+            g.fillRect(meter.getX() + meter.getWidth() * std::min(1.0f, load.peak) - 1.0f, meter.getY(), 1.0f, meter.getHeight());
+            g.setColour(gold);
+            g.fillRect(meter.getX() + meter.getWidth() * std::min(1.0f, load.budget) - 1.0f, meter.getY() - 2.0f, 2.0f, meter.getHeight() + 4.0f);
         }
         g.endTransparencyLayer();
     }

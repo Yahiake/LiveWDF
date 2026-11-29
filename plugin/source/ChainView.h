@@ -22,6 +22,9 @@ public:
     ~ChainView() override;
 
     void setModels(const Models& models, int selected);
+    /// A circuit's live share of a block, its peak and its budget, drawn along the bottom of its block.
+    struct Load { float level = 0, peak = 0, budget = 0; };
+    void setLoads(const std::array<Load, slotCount>& loads);
     void setOrder(const chain::Order& order);
     std::function<void(const chain::Order&)> onOrder;
     /// Follow the bypass parameters, which hosts and the detail view also move.
@@ -53,6 +56,7 @@ private:
     VintageKnob echoKnob_{"ECHO", " %"}, reverbKnob_{"REVERB", " %"};
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4> knobAttachments_;
     Models models_;
+    std::array<Load, slotCount> loads_{};
     int selected_ = -1;
     chain::Order order_ = chain::defaultOrder, shown_ = chain::defaultOrder; // shown_: order_ with the drag dropped
     int pressed_ = -1, dragged_ = -1;

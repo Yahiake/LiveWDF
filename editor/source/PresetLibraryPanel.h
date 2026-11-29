@@ -119,6 +119,10 @@ public:
     /// Titled load shares of the chain with this circuit added, or as it is now for none; drawn above the search.
     using Load = std::vector<std::pair<juce::String, float>>;
     std::function<Load(const juce::File*)> chainLoad;
+    /// Why a file cannot be picked now; empty when it can. A blocked row is greyed and says why on hover.
+    std::function<juce::String(const juce::File&)> blocked;
+    /// Words after a file's name, such as "(experimental)".
+    std::function<juce::String(const juce::File&)> note;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -154,6 +158,8 @@ private:
     void paintListBoxItem(int row, juce::Graphics& g, int width, int height,
                           bool selected) override;
     void listBoxItemClicked(int row, const juce::MouseEvent& e) override;
+    juce::String getTooltipForRow(int row) override;
+    juce::String blockedReason(int row) const;
     void returnKeyPressed(int lastRowSelected) override;
 
     class Grid;

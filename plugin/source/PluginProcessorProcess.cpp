@@ -142,6 +142,32 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
                 *sample = 0.0f;
 }
 
+// Each circuit's busy time in this block; on one core the amp is what the circuits around it leave.
+void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
+    const double blockNs = hostBlock_ * 1.0e9 / sampleRate_;
+    long long circuitsNs = 0;
+    for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
+        if (i != chain::ampSlot && slots_[static_cast<size_t>(i)])
+            circuitsNs += slots_[static_cast<size_t>(i)]->busyNs_;
+    if (!pipelinedBlock_)
+        busyNs_ = std::max(0LL, callbackNs - circuitsNs);
+    busyNs_ += tailBusyNs_;
+    for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
+        if (i != chain::ampSlot && !slots_[static_cast<size_t>(i)])
+            continue;
+        auto& circuit = slot(i);
+        const auto level = static_cast<float>(circuit.busyNs_ / blockNs);
+        circuit.liveLoad_.store(level, std::memory_order_relaxed);
+        if (level > circuit.livePeak_.load(std::memory_order_relaxed))
+            circuit.livePeak_.store(level, std::memory_order_relaxed);
+        circuit.liveBudget_.store(static_cast<float>(circuit.costUs_.load(std::memory_order_relaxed) * 1.0e3 / blockNs),
+                                  std::memory_order_relaxed);
+        circuit.busyNs_ = 0;
+    }
+    tailBusyNs_ = 0;
+    pipelinedBlock_ = false;
+}
+
 void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, int from) noexcept {
     playUnits(buffer, from, chain::unitCount);
     outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
@@ -222,7 +248,9 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         if (at == ampAt_ || at == tailPlace) {
             ampPart = !split ? AmpPart::whole : at == ampAt_ ? AmpPart::head : AmpPart::tail;
             tailChunkEnd = to;
+            const auto ampBegin = std::chrono::steady_clock::now();
             processBlock(chunk, midi);
+            (at == tailPlace ? tailBusyNs_ : busyNs_) += (std::chrono::steady_clock::now() - ampBegin).count();
             ampPart = AmpPart::whole;
         } else {
             playUnits(chunk, at, at + 1);
@@ -320,9 +348,14 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
             units |= 1u << unitAt(k);
         cpu_.publish(1 + w, static_cast<double>(jobs[static_cast<size_t>(w)].busyNs), numSamples * 1.0e9 / sampleRate_, units);
+        float budget = 0.f;
+        for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
+            budget += static_cast<float>(stageCost(k) * 1.0e3 * sampleRate_ / 1.0e9 / numSamples);
+        cpu_.thread[static_cast<size_t>(1 + w)].budget.store(budget, std::memory_order_relaxed);
     }
     cpu_.active.store(1 + workers, std::memory_order_relaxed);
     pipelineChunk_ = false;
+    pipelinedBlock_ = true;
     return true;
 }
 
@@ -344,6 +377,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     if (numChannels == 0 || numSamples == 0) return;
     const CpuMeter::Scope cpuScope(cpu_, !host_ && !pipelineChunk_, numSamples * 1.0e9 / sampleRate_);
+    struct PublishLoads {
+        LiveWDFPluginProcessor* processor;
+        std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+        ~PublishLoads() { if (processor) processor->publishLoads((std::chrono::steady_clock::now() - begin).count()); }
+    } publishLoads{chain::rig && !host_ && !pipelineChunk_ && ampPart == AmpPart::whole ? this : nullptr};
     // Two cores replays the chain in short chunks; ramps still follow the host's block.
     if (!host_ && !pipelineChunk_) {
         hostBlock_ = numSamples;

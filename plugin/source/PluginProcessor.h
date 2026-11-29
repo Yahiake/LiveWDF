@@ -33,6 +33,12 @@ public:
     std::pair<long long, long long> twoCoreMisses() const noexcept { return {pipeUnclaimed_, pipeTimeouts_}; }
     long long profileFallbacks() const noexcept { return profileFallbacks_; }
     CpuMeter& cpuMeter() noexcept { return cpu_; }
+    /// This circuit's live share of a block, the worst since the last read, and its budget from the table.
+    struct Load { float level, peak, budget; };
+    Load takeLoad() noexcept {
+        return {liveLoad_.load(std::memory_order_relaxed), livePeak_.exchange(0.f, std::memory_order_relaxed),
+                liveBudget_.load(std::memory_order_relaxed)};
+    }
     /// The APVTS layout is fixed when the processor is constructed, so this is
     /// the ceiling on how many document pot groups can get a knob. A document
     /// with more groups than this still loads and plays -- the extra groups
@@ -45,6 +51,8 @@ public:
     /// The circuit in chain slot `index`; the processor itself plays the amp.
     LiveWDFPluginProcessor& slot(int index) noexcept { return index == chain::ampSlot ? *this : *slots_[static_cast<size_t>(index)]; }
     bool hasCircuit() const noexcept { return hasCircuit_.load(std::memory_order_acquire); }
+    int costUs() const noexcept { return costUs_.load(std::memory_order_relaxed); }
+    double blockMicros() const noexcept { return samplesPerBlock_ * 1.0e6 / sampleRate_; }
     void clearCircuit();
     /// The parameter that drives knob `index`: a slot's knobs are host parameters of the chain.
     juce::String potParameterId(int index) const { return slotPrefix_ + "pot_" + juce::String(index); }
@@ -249,6 +257,10 @@ private:
     float postGain_ = 1.0f;
     bool attemptedLoopSplit_ = false, loopSplit_ = false, loopAtPreamp_ = false;
     bool inLoop_ = false;
+    std::atomic<float> liveLoad_{0}, livePeak_{0}, liveBudget_{0};
+    long long busyNs_ = 0, tailBusyNs_ = 0;
+    bool pipelinedBlock_ = false;
+    void publishLoads(long long callbackNs) noexcept;
     // On two cores a loop's circuits get their own stages between the amp's head (to the cut) and its tail (power on).
     std::atomic<float> splitScale_{1.f};
     std::atomic<std::int64_t> blockStartNs_{0};
