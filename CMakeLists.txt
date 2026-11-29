@@ -82,7 +82,8 @@ endif()
 # transistor symbols live in `elements/transistors/`; a non-recursive glob
 # silently skipped them, which is exactly the "BJT is missing" symptom.
 file(GLOB_RECURSE LIVEWDF_ELEMENT_ASSETS CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/editor/assets/elements/*.svg")
+    "${CMAKE_CURRENT_SOURCE_DIR}/editor/assets/elements/*.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/editor/assets/devices/*.png")
 
 if(LIVEWDF_ELEMENT_ASSETS AND COMMAND juce_add_binary_data)
     juce_add_binary_data(LiveWDF_EditorArtwork

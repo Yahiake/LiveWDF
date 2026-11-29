@@ -708,10 +708,28 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
 
     using Browser = editor::PresetLibraryPanel;
     browser_ = std::make_unique<Browser>(Browser::Mode::Factory);
-    if (chain::rig)
+    if (chain::rig) {
         browser_->accepts = [&slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
             return chain::offers(slot, file.getFileNameWithoutExtension().toStdString());
         };
+        browser_->cost = [slot = circuitSlot_](const juce::File& file) {
+            return chain::costShares(slot, file.getFileNameWithoutExtension().toStdString());
+        };
+        browser_->chainLoad = [this, slot = circuitSlot_](const juce::File* chosen) {
+            editor::PresetLibraryPanel::Load load;
+            for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i) {
+                const bool added = chosen != nullptr && i == slot;
+                float share = 0.0f;
+                if (added || processor_.slot(i).hasCircuit()) {
+                    const auto name = (added ? *chosen : processor_.slot(i).getCurrentCircuitFile()).getFileNameWithoutExtension();
+                    const bool full = i == chain::ampSlot && *processor_.getAPVTS().getRawParameterValue("power_amp_profile") < 0.5f;
+                    share = chain::costShares(i, name.toStdString())[full];
+                }
+                load.emplace_back(chain::circuitSlots[static_cast<size_t>(i)].title, share);
+            }
+            return load;
+        };
+    }
     browser_->setFactoryFolder(FactorySchematics::folder());
     browser_->setCurrentFile(circuit().getCurrentCircuitFile());
     auto view = factoryView_;

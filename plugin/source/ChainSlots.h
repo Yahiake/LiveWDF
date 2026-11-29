@@ -187,6 +187,16 @@ inline int worstUs(int slot, std::string_view name) {
     return circuitSlots[ampSlot].shareUs;
 }
 
+/// What a Full power amp costs on top of an amp's table timing, which is its Light one; to fill from the rig's timings.
+inline constexpr int fullPowerUs = 0;
+
+/// A circuit's share of its stage's budget, Light then Full; only an amp has two.
+inline std::array<float, 2> costShares(int slot, std::string_view name) {
+    const auto& stage = circuitSlots[static_cast<size_t>(slot)];
+    const float light = static_cast<float>(worstUs(slot, name)) / static_cast<float>(stage.shareUs);
+    return {light, light + (slot == ampSlot ? static_cast<float>(fullPowerUs) / static_cast<float>(stage.shareUs) : 0.0f)};
+}
+
 inline bool offers(const CircuitSlot& slot, std::string_view name) {
     for (const auto& option : slot.options)
         if (option.name == name && option.worstUs <= slot.shareUs)

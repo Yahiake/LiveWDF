@@ -4,7 +4,10 @@
 #include "gui/Fonts.h"
 #include "gui/glow/Glow.h"
 
+#include <BinaryData.h>
+
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace livewdf::editor {
@@ -15,6 +18,10 @@ constexpr int kSearchH = 26;
 constexpr int kFilterH = 24;
 constexpr int kPad = 9;
 constexpr int kMaxFiles = 2000;
+constexpr int kBudgetH = 18;
+constexpr int kCardW = 168;
+constexpr int kCardH = 122;
+constexpr int kGap = 8;
 
 /** Natural order: "Bass 9" before "Bass 10". */
 void sortFiles(juce::Array<juce::File>& files, const juce::File& root) {
@@ -33,7 +40,87 @@ int phraseMatch(const juce::String& name, const juce::String& phrase) {
         return 2;
     return name.containsIgnoreCase(phrase) ? 1 : 0;
 }
+
+/** A device picture shipped as `<preset name>.png` among the editor's artwork, if there is one. */
+juce::Image devicePicture(const juce::String& name) {
+    for (int i = 0; i < ArtworkData::namedResourceListSize; ++i) {
+        const auto* resource = ArtworkData::namedResourceList[i];
+        int size = 0;
+        if (name + ".png" == ArtworkData::getNamedResourceOriginalFilename(resource))
+            if (const auto* data = ArtworkData::getNamedResource(resource, size))
+                return juce::ImageFileFormat::loadFrom(data, static_cast<size_t>(size));
+    }
+    return {};
+}
 }  // namespace
+
+class PresetLibraryPanel::Grid : public juce::Component {
+public:
+    explicit Grid(PresetLibraryPanel& panel) : panel_(panel) {}
+
+    void relayout() {
+        const int width = panel_.viewport_.getWidth() - panel_.viewport_.getScrollBarThickness();
+        if (width <= 0)
+            return;
+        const int columns = std::max(1, (width + kGap) / (kCardW + kGap));
+        const int cardW = (width - (columns - 1) * kGap) / columns;
+        int column = 0, y = 0;
+        rects_.clear();
+        for (const auto& entry : panel_.shown_) {
+            if (entry.kind == Kind::File) {
+                rects_.push_back({column * (cardW + kGap), y, cardW, kCardH});
+                if (++column == columns) {
+                    column = 0;
+                    y += kCardH + kGap;
+                }
+                continue;
+            }
+            if (column > 0)
+                y += kCardH + kGap;
+            column = 0;
+            rects_.push_back({0, y, width, kRowH});
+            y += kRowH;
+        }
+        setSize(width, y + (column > 0 ? kCardH : 0));
+        repaint();
+    }
+
+    void paint(juce::Graphics& g) override {
+        for (size_t i = 0; i < rects_.size(); ++i) {
+            const auto r = rects_[i];
+            if (!r.intersects(g.getClipBounds()))
+                continue;
+            const juce::Graphics::ScopedSaveState state(g);
+            g.setOrigin(r.getPosition());
+            g.reduceClipRegion(0, 0, r.getWidth(), r.getHeight());
+            if (panel_.isRowFile(static_cast<int>(i)))
+                panel_.paintCard(g, static_cast<int>(i), {r.getWidth(), r.getHeight()});
+            else
+                panel_.paintListBoxItem(static_cast<int>(i), g, r.getWidth(), r.getHeight(), false);
+        }
+    }
+
+    void mouseMove(const juce::MouseEvent& e) override { hover(e); }
+    void mouseDown(const juce::MouseEvent& e) override { hover(e); }
+    void mouseExit(const juce::MouseEvent&) override { panel_.setHovered(-1); }
+    void mouseUp(const juce::MouseEvent& e) override {
+        if (e.mouseWasClicked())
+            panel_.chooseRow(rowAt(e.getPosition()));
+    }
+
+private:
+    int rowAt(juce::Point<int> point) const {
+        const auto found = std::find_if(rects_.begin(), rects_.end(), [point](const auto& r) { return r.contains(point); });
+        return found == rects_.end() ? -1 : static_cast<int>(found - rects_.begin());
+    }
+    void hover(const juce::MouseEvent& e) {
+        const int row = rowAt(e.getPosition());
+        panel_.setHovered(panel_.isRowFile(row) ? row : -1);
+    }
+
+    PresetLibraryPanel& panel_;
+    std::vector<juce::Rectangle<int>> rects_;
+};
 
 FactoryPresetStepper::FactoryPresetStepper(juce::Component& parent, juce::Label& name)
     : name_(name) {
@@ -195,8 +282,37 @@ PresetLibraryPanel::PresetLibraryPanel(Mode mode) : mode_(mode) {
     list_.setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     list_.setColour(juce::ListBox::outlineColourId, juce::Colours::transparentBlack);
     addAndMakeVisible(list_);
+    if (mode_ == Mode::Factory) {
+        grid_ = std::make_unique<Grid>(*this);
+        viewport_.setViewedComponent(grid_.get(), false);
+        viewport_.setScrollBarsShown(true, false);
+        addChildComponent(viewport_);
+    }
 
     rebuild();
+}
+
+PresetLibraryPanel::~PresetLibraryPanel() = default;
+
+void PresetLibraryPanel::setHovered(int row) {
+    if (row == hovered_)
+        return;
+    hovered_ = row;
+    grid_->repaint();
+    repaint(budgetBounds_);
+}
+
+int PresetLibraryPanel::knobCount(const juce::File& file) {
+    const auto [at, added] = knobs_.try_emplace(file.getFullPathName());
+    if (added) {
+        juce::StringArray labels;
+        if (const auto* parts = juce::JSON::parse(file).getProperty("components", {}).getArray())
+            for (const auto& part : *parts)
+                if (const auto type = part["type"].toString(); type == "pot" || type == "varres")
+                    labels.addIfNotAlreadyThere(part["properties"]["label"].toString());
+        at->second = juce::jlimit(1, 8, labels.size());
+    }
+    return at->second;
 }
 
 void PresetLibraryPanel::setFolder(const juce::File& folder) {
@@ -521,6 +637,11 @@ void PresetLibraryPanel::applyFilter() {
     list_.updateContent();
     list_.scrollToEnsureRowIsOnscreen(0);
     list_.repaint();
+    if (grid_) {
+        hovered_ = -1;
+        grid_->relayout();
+        viewport_.setViewPosition(0, 0);
+    }
     repaint();
 }
 
@@ -536,10 +657,37 @@ void PresetLibraryPanel::paint(juce::Graphics& g) {
     // A tiny pointer notch toward the toolbar button would be nice, but the
     // panel is anchored under it and a notch that misses by two pixels is worse
     // than none. The border is enough.
+
+    if (!chainLoad)
+        return;
+    const auto now = chainLoad(nullptr);
+    const auto next = hovered_ >= 0 ? chainLoad(&shown_[static_cast<size_t>(hovered_)].file) : now;
+    auto strip = budgetBounds_.toFloat();
+    g.setFont(Fonts::semiBold(9.0f));
+    g.setColour(glow::getColourTextSecondary());
+    g.drawText("CHAIN", strip.removeFromLeft(44.0f), juce::Justification::centredLeft);
+    const float width = strip.getWidth() / static_cast<float>(next.size());
+    for (size_t i = 0; i < next.size(); ++i) {
+        const auto bar = strip.removeFromLeft(width).reduced(2.0f, 1.0f);
+        g.setColour(glow::getColourBorder());
+        g.fillRect(bar);
+        g.setColour(glow::getColourLoad(next[i].second));
+        g.fillRect(bar.withWidth(bar.getWidth() * std::min(1.0f, next[i].second)));
+        if (next[i].second != now[i].second) {
+            g.setColour(glow::getColourAccent());
+            g.drawRect(bar, 1.0f);
+        }
+        g.setColour(glow::getColourTextPrimary());
+        g.drawText(next[i].first, bar, juce::Justification::centred);
+    }
 }
 
 void PresetLibraryPanel::resized() {
     auto content = getLocalBounds().reduced(kPad);
+    if (chainLoad) {
+        budgetBounds_ = content.removeFromTop(kBudgetH);
+        content.removeFromTop(5);
+    }
     auto searchRow = content.removeFromTop(kSearchH);
     effectSelector_.setBounds(searchRow.removeFromRight(juce::jmin(210, searchRow.getWidth() / 2)));
     search_.setBounds(searchRow.withTrimmedRight(5));
@@ -555,6 +703,12 @@ void PresetLibraryPanel::resized() {
     }
     content.removeFromTop(5);
     list_.setBounds(content);
+    if (grid_) {
+        viewport_.setBounds(content);
+        list_.setVisible(!cardsShown());
+        viewport_.setVisible(cardsShown());
+        grid_->relayout();
+    }
 }
 
 bool PresetLibraryPanel::keyPressed(const juce::KeyPress& key) {
@@ -650,6 +804,121 @@ void PresetLibraryPanel::paintListBoxItem(int row, juce::Graphics& g, int width,
         g.drawText(entry.label, area.withTrimmedLeft(4).withTrimmedRight(6),
                    juce::Justification::centredLeft, true);
         break;
+    }
+}
+
+void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<int> area) {
+    const auto& entry = shown_[static_cast<size_t>(row)];
+    const bool current = isRowCurrent(row);
+    auto card = area.toFloat();
+    g.setColour(row == hovered_ ? glow::getColourElevated() : glow::getColourBackground());
+    g.fillRoundedRectangle(card, 6.0f);
+    g.setColour(current ? glow::getColourAccent() : glow::getColourBorder());
+    g.drawRoundedRectangle(card.reduced(0.5f), 6.0f, 1.0f);
+    card.reduce(6.0f, 6.0f);
+
+    auto bar = card.removeFromBottom(16.0f);
+    g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary());
+    g.setFont(Fonts::mono(10.5f));
+    g.drawFittedText(entry.label, card.removeFromBottom(28.0f).toNearestInt(), juce::Justification::centred, 2, 0.9f);
+    paintIcon(g, entry, card);
+
+    if (!cost)
+        return;
+    const auto share = cost(entry.file);
+    const auto track = bar.removeFromBottom(6.0f);
+    g.setColour(glow::getColourBorder());
+    g.fillRect(track);
+    g.setColour(glow::getColourLoad(share[1]));
+    g.fillRect(track.withWidth(track.getWidth() * std::min(1.0f, share[1])));
+    if (share[1] > share[0]) {
+        g.setFont(Fonts::semiBold(8.0f));
+        for (const auto& [at, label] : {std::pair{share[0], "Light"}, std::pair{share[1], "Full"}}) {
+            const float x = track.getX() + track.getWidth() * std::min(1.0f, at);
+            g.setColour(glow::getColourTextPrimary());
+            g.fillRect(x - 1.0f, track.getY() - 2.0f, 2.0f, track.getHeight() + 2.0f);
+            g.setColour(glow::getColourTextSecondary());
+            g.drawText(label, juce::Rectangle<float>(40.0f, bar.getHeight()).withCentre({x, bar.getCentreY()}),
+                       juce::Justification::centred);
+        }
+    }
+}
+
+// A picture when one ships for the circuit, else a generic drawing by kind and category, never a real product's.
+void PresetLibraryPanel::paintIcon(juce::Graphics& g, const Entry& entry, juce::Rectangle<float> area) {
+    const auto [picture, added] = pictures_.try_emplace(entry.file.getFileNameWithoutExtension());
+    if (added)
+        picture->second = devicePicture(picture->first);
+    if (picture->second.isValid())
+        return g.drawImage(picture->second, area, juce::RectanglePlacement::centred);
+
+    const auto body = juce::Colour::fromHSV(static_cast<float>(std::abs(entry.effect.hashCode() % 360)) / 360.0f, 0.45f, 0.7f, 1.0f);
+    const auto dark = juce::Colour(0xFF182128), pale = juce::Colour(0xFFEDF3F6);
+    const int knobs = knobCount(entry.file);
+    const auto knobRow = [&](juce::Rectangle<float> strip) {
+        const float step = strip.getWidth() / static_cast<float>(knobs), radius = std::min(5.0f, step * 0.4f);
+        for (int i = 0; i < knobs; ++i) {
+            const juce::Point<float> centre{strip.getX() + step * (static_cast<float>(i) + 0.5f), strip.getCentreY()};
+            const float angle = 1.2f * std::sin(static_cast<float>(i) * 2.1f);
+            g.setColour(dark);
+            g.fillEllipse(juce::Rectangle<float>(2.0f * radius, 2.0f * radius).withCentre(centre));
+            g.setColour(pale);
+            g.drawLine({centre, centre + juce::Point<float>(std::sin(angle), -std::cos(angle)) * radius}, 1.0f);
+        }
+    };
+
+    if (entry.scope == Scope::Amps) {
+        constexpr const char* heads[] = {"Marshall", "Orange", "ENGL", "Mesa", "Hiwatt"};
+        const bool head = std::any_of(std::begin(heads), std::end(heads),
+                                      [&entry](const char* brand) { return entry.label.startsWith(brand); });
+        auto unit = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight() * 1.6f), area.getHeight());
+        const auto speaker = [&](juce::Rectangle<float> grille) {
+            g.setColour(dark.brighter(0.15f));
+            g.fillRoundedRectangle(grille, 3.0f);
+            g.setColour(dark);
+            g.fillEllipse(grille.withSizeKeepingCentre(grille.getHeight() * 0.7f, grille.getHeight() * 0.7f));
+        };
+        g.setColour(body);
+        if (head) {
+            auto top = unit.removeFromTop(unit.getHeight() * 0.35f);
+            g.fillRoundedRectangle(top.reduced(6.0f, 0.0f), 3.0f);
+            knobRow(top.reduced(10.0f, 4.0f));
+            g.fillRoundedRectangle(unit.reduced(0.0f, 2.0f), 3.0f);
+            speaker(unit.reduced(5.0f, 6.0f));
+        } else {
+            g.fillRoundedRectangle(unit, 4.0f);
+            knobRow(unit.removeFromTop(unit.getHeight() * 0.28f).reduced(8.0f, 3.0f));
+            speaker(unit.reduced(5.0f, 4.0f));
+        }
+    } else if (entry.scope == Scope::Studio) {
+        const bool compressor = entry.effect.containsIgnoreCase("compress");
+        const auto unit = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight() * 3.0f),
+                                                     area.getHeight() * (compressor ? 0.95f : 0.55f));
+        g.setColour(body);
+        g.fillRoundedRectangle(unit, 2.0f);
+        g.setColour(dark);
+        for (const float x : {unit.getX() + 4.0f, unit.getRight() - 4.0f})
+            g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre({x, unit.getCentreY()}));
+        auto face = unit.reduced(10.0f, 4.0f);
+        if (compressor) {
+            const auto vu = face.removeFromLeft(face.getHeight() * 1.4f).reduced(0.0f, 2.0f);
+            g.setColour(pale);
+            g.fillRoundedRectangle(vu, 3.0f);
+            juce::Path arc;
+            arc.addCentredArc(vu.getCentreX(), vu.getBottom() - 3.0f, vu.getWidth() * 0.4f, vu.getHeight() * 0.7f, 0.0f, -0.9f, 0.9f, true);
+            g.setColour(dark);
+            g.strokePath(arc, juce::PathStrokeType(1.0f));
+            g.drawLine(vu.getCentreX(), vu.getBottom() - 3.0f, vu.getX() + vu.getWidth() * 0.75f, vu.getY() + 4.0f, 1.5f);
+        }
+        knobRow(face);
+    } else {
+        const auto pedal = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight() * 1.25f), area.getHeight());
+        g.setColour(body);
+        g.fillRoundedRectangle(pedal, 5.0f);
+        auto face = pedal.reduced(5.0f);
+        knobRow(face.removeFromTop(face.getHeight() * 0.4f));
+        g.setColour(dark);
+        g.fillEllipse(juce::Rectangle<float>(12.0f, 12.0f).withCentre({pedal.getCentreX(), pedal.getBottom() - 12.0f}));
     }
 }
 
