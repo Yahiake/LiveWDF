@@ -202,6 +202,7 @@ public:
     const ScopeAudioBuffer& getOutputScopeBuffer() const noexcept { return outputScopeBuffer_; }
 
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts_; }
+    std::function<void(int place, const juce::AudioBuffer<float>&)> unitTap_; // the chain levels bench reads each place's output
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
