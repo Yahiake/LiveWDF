@@ -30,13 +30,15 @@ double microsPerBlock(const wdf::LiveWDFDocument& document) {
     auto sources = engine.dcValues();
     const auto at = static_cast<size_t>(input - circuit.src.begin());
     double slowest = 0.;
-    for (int run = 0; run < 5; ++run) {
+    // One warm-up run first, so the slowest counted run is not just cold caches.
+    for (int run = -1; run < 5; ++run) {
         const auto begin = std::chrono::steady_clock::now();
         for (int sample = 0; sample < blockSize * blocks; ++sample) {
             sources[at] = document.inputVoltsPerFullScale() * .5 * std::sin(.05 * sample);
             engine.step(sources);
         }
-        slowest = std::max(slowest, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begin).count() / blocks);
+        if (run >= 0)
+            slowest = std::max(slowest, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begin).count() / blocks);
     }
     return slowest;
 }

@@ -489,6 +489,8 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
 
     if (chain::rig) {
         const bool amp = circuitSlot_ == ChainView::amp;
+        // Detach first: the new attachment sets the knob, and the old one would write that into the previous slot.
+        slotTrimAttach_.reset();
         slotTrimAttach_ = std::make_unique<SliderAttachment>(amp ? processor_.getAPVTS() : circuit().getAPVTS(),
                                                              amp ? "amp_input_trim" : "input_trim", slotTrimKnob_.slider());
     }

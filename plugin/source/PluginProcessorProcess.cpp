@@ -410,7 +410,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool fastLive = !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
 
     // Read audio gain parameters
-    const float inputTrimDb = *apvts_.getRawParameterValue("input_trim");
+    const float inputTrimDb = *apvts_.getRawParameterValue("input_trim") + oldSessionInputDb_.load(std::memory_order_relaxed);
     const float outputMasterDb = *apvts_.getRawParameterValue("output_master");
     const float mixPercent = *apvts_.getRawParameterValue("mix");
     const bool stereoRequested = *apvts_.getRawParameterValue("stereo") > 0.5f;

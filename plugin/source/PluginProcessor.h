@@ -407,6 +407,7 @@ private:
     std::atomic<double> outputFullScaleVolts_{1.0}, outputFastTrim_{1.0}, outputPreviewTrim_{1.0};
     std::atomic<bool> outputAtSpeakerLevel_{false};
     std::atomic<double> inputVoltsPerFullScale_{1.0};
+    std::atomic<float> oldSessionInputDb_{0.f};
     std::atomic<double> previewPeakVolts_{2.0};
     double previewPadScale_ = 1.;
     double previewPadOutputBias_ = 0.;
