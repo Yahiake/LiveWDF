@@ -48,6 +48,8 @@ public:
         bool chorus = false;
         float chorusRate = 0.8f, chorusDepth = 0.5f;
         bool tapeEcho = false;
+        bool leslie = false, leslieFast = false;
+        float leslieDrive = 0.3f, leslieMix = 1.0f;
     };
     static constexpr float maxEchoDelayMs = 1500.0f;
     static constexpr float maxPreDelayMs = 250.0f;

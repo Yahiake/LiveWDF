@@ -106,10 +106,7 @@ inline constexpr Option amps[] = {
     {"Marshall 2555 Silver Jubilee - Lead", 1309},
     {"Mesa Boogie Dual Rectifier", 1739},
 };
-/// The Mod slot's one option that is plain DSP, not a circuit; its stub sheet in schematics/ names the knobs.
-inline constexpr std::string_view leslie = "Leslie Rotary Speaker (DSP)";
 inline constexpr Option modulations[] = {
-    {leslie, 30},
     {"EHX Electric Mistress 9V", 229},
     {"Boss TR-2 Tremolo", 279},
     {"EHX Small Clone MN3007", 335},

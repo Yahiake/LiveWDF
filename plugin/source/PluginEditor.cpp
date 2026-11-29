@@ -70,9 +70,12 @@ bool loadImpulseFromUrl(LiveWDFPluginProcessor& processor, bool reverb, const ju
 class LiveWDFPluginEditor::OutputEffectsPanel final : public juce::Component {
 public:
     OutputEffectsPanel(juce::AudioProcessorValueTreeState& parameters, juce::Component& cabinet, juce::Component& reverb)
-        : chorusAttachment_(parameters, "chorus", chorus_), selectors_{&cabinet, &reverb} {
+        : chorusAttachment_(parameters, "chorus", chorus_), leslieAttachment_(parameters, "leslie", leslie_),
+          leslieFastAttachment_(parameters, "leslie_fast", leslieFast_), selectors_{&cabinet, &reverb} {
         setOpaque(true);
         addChildComponent(chorus_);
+        addChildComponent(leslie_);
+        addChildComponent(leslieFast_);
         echoType_.addItemList(dynamic_cast<juce::AudioParameterChoice&>(*parameters.getParameter("echo_type")).choices, 1);
         echoTypeAttachment_ = std::make_unique<ComboBoxAttachment>(parameters, "echo_type", echoType_);
         addChildComponent(echoType_);
@@ -90,6 +93,8 @@ public:
             {"echo_mix", "Echo level", " %"},
             {"chorus_rate", "Chorus rate", " Hz"},
             {"chorus_depth", "Chorus depth", " %"},
+            {"leslie_drive", "Leslie drive", " %"},
+            {"leslie_mix", "Leslie mix", " %"},
             {"reverb_size", "Reverb size", " %"},
             {"reverb_predelay", "Reverb pre-delay", " ms"},
             {"reverb_mix", "Reverb level", " %"},
@@ -121,11 +126,12 @@ public:
         slot_ = slot;
         selectors_[0]->setVisible(slot == ChainView::cab);
         selectors_[1]->setVisible(slot == ChainView::reverb);
-        chorus_.setVisible(slot == ChainView::echo);
+        for (auto* toggle : {&chorus_, &leslie_, &leslieFast_})
+            toggle->setVisible(slot == ChainView::echo);
         echoType_.setVisible(slot == ChainView::echo);
         cabHeader_.setVisible(slot == ChainView::cab);
         for (size_t i = 0; i < rows_.size(); ++i) {
-            const bool visible = slot == (i < 2 ? ChainView::cab : i < 7 ? ChainView::echo : ChainView::reverb);
+            const bool visible = slot == (i < 2 ? ChainView::cab : i < 9 ? ChainView::echo : ChainView::reverb);
             rows_[i].label.setVisible(visible);
             rows_[i].slider.setVisible(visible);
         }
@@ -157,6 +163,11 @@ public:
                 continue;
             if (i == 5)
                 chorus_.setBounds(bounds.removeFromTop(36).withTrimmedLeft(124));
+            if (i == 7) {
+                auto toggles = bounds.removeFromTop(36).withTrimmedLeft(124);
+                leslie_.setBounds(toggles.removeFromLeft(110));
+                leslieFast_.setBounds(toggles.removeFromLeft(110));
+            }
             auto area = bounds.removeFromTop(36);
             row.label.setBounds(area.removeFromLeft(124));
             row.slider.setBounds(area);
@@ -171,9 +182,9 @@ private:
     };
     juce::ToggleButton cabHeader_{"Cab adjustments (0 % = original IR)"};
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> cabHeaderAttachment_;
-    std::array<Row, 10> rows_;
-    juce::ToggleButton chorus_{"Chorus"};
-    ButtonAttachment chorusAttachment_;
+    std::array<Row, 12> rows_;
+    juce::ToggleButton chorus_{"Chorus"}, leslie_{"Leslie"}, leslieFast_{"Fast"};
+    ButtonAttachment chorusAttachment_, leslieAttachment_, leslieFastAttachment_;
     juce::ComboBox echoType_;
     std::unique_ptr<ComboBoxAttachment> echoTypeAttachment_;
     std::array<juce::Component*, 2> selectors_;
