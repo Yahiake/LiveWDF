@@ -234,6 +234,7 @@ int main(int argc, char** argv) try {
     const int warmup = configuration["warmup"].asInt(1024);
     for (int n = 0; n < warmup; ++n) step(0.0, n, false);
     const auto rejectedBefore = engine.stateRejectCount();
+    const auto fallbacksBefore = engine.blockFallbackCount();
     const auto loadedBefore = engine.loadedJunctionHits(), affineBefore = engine.affineRootHits(), planBefore = engine.circuitPlanHits();
     const auto affineNodeBefore = engine.affineNodePreviewHits();
     const auto& moves = configuration["moves"].arrVal;
@@ -245,6 +246,7 @@ int main(int argc, char** argv) try {
         const auto cpuStart = std::clock();
         const auto count = std::min(blockSize, wave.size() - start);
         const auto rejected = engine.stateRejectCount();
+        const auto fallbacks = engine.blockFallbackCount();
         for (size_t n = start; n < start + count; ++n) {
             while (nextMove < moves.size() && moves[nextMove]["sample"].asInt() == static_cast<int>(n)) {
                 moveControls(engine, groups, moves[nextMove]["positions"]);
@@ -257,6 +259,7 @@ int main(int argc, char** argv) try {
         block["cpu_us"] = 1e6 * (std::clock() - cpuStart) / CLOCKS_PER_SEC;
         block["wall_us"] = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - wallStart).count();
         block["rejected"] = double(engine.stateRejectCount() - rejected);
+        block["block_fallbacks"] = double(engine.blockFallbackCount() - fallbacks);
         blocks.arrVal.push_back(std::move(block));
     }
     if (nextMove != moves.size()) throw std::runtime_error("Control events were not consumed in sample order");
@@ -267,6 +270,7 @@ int main(int argc, char** argv) try {
     report["evaluations"] = double(evaluations);
     report["line_trials"] = double(trials);
     report["rejected"] = double(engine.stateRejectCount() - rejectedBefore);
+    report["block_fallbacks"] = double(engine.blockFallbackCount() - fallbacksBefore);
     report["loaded_hits"] = double(engine.loadedJunctionHits() - loadedBefore);
     report["affine_hits"] = double(engine.affineRootHits() - affineBefore);
     report["affine_node_hits"] = double(engine.affineNodePreviewHits() - affineNodeBefore);
