@@ -8,7 +8,8 @@
 
 namespace livewdf {
 
-juce::AudioBuffer<float> shapeCabinet(const juce::AudioBuffer<float>& ir, float tightness, float transparency) {
+juce::AudioBuffer<float> shapeCabinet(const juce::AudioBuffer<float>& ir, double sampleRate, float tightness,
+                                      float transparency) {
     using Complex = std::complex<float>;
     const auto length = static_cast<size_t>(ir.getNumSamples());
     // 4x zero padding keeps the cepstrum from aliasing and the phase step per bin small.
@@ -40,13 +41,13 @@ juce::AudioBuffer<float> shapeCabinet(const juce::AudioBuffer<float>& ir, float 
     for (int channel = 0; channel < ir.getNumChannels(); ++channel) {
         const auto* source = ir.getReadPointer(channel);
         std::fill(spectrum.begin(), spectrum.end(), Complex{});
-        double energy = 0.0, sum = 0.0;
+        double sum = 0.0, magnitudeSum = 0.0;
         for (size_t n = 0; n < length; ++n) {
             spectrum[n] = source[n];
-            energy += static_cast<double>(source[n]) * source[n];
             sum += source[n];
+            magnitudeSum += std::abs(source[n]);
         }
-        if (energy <= 0.0) continue;
+        if (magnitudeSum <= 0.0) continue;
         // Unwrap from a positive DC bin so the excess phase starts at zero.
         const float polarity = sum < 0.0 ? -1.0f : 1.0f;
         transform(spectrum, false);
@@ -56,10 +57,20 @@ juce::AudioBuffer<float> shapeCabinet(const juce::AudioBuffer<float>& ir, float 
         // Phase 60 dB down is noise, which a flat cab would bring up to full level.
         const float logFloor = std::log(peak * 1.0e-3f);
         std::vector<float> logMagnitude(half + 1), shaped(half + 1);
+        // Match the energy under a guitar amp's spectrum, a band peaking in the
+        // low mids, so loudness holds as the cab flattens.
+        double bandEnergy = 0.0, shapedBandEnergy = 0.0;
         for (size_t k = 0; k <= half; ++k) {
             logMagnitude[k] = std::log(std::max(std::abs(spectrum[k]), peak * 1.0e-5f));
             shaped[k] = (1.0f - transparency) * logMagnitude[k];
+            const double frequency = static_cast<double>(k) * sampleRate / static_cast<double>(size);
+            const double low = frequency * frequency / (200.0 * 200.0), high = frequency * frequency / (800.0 * 800.0);
+            const double weight = low / (1.0 + low) / ((1.0 + high) * (1.0 + high));
+            bandEnergy += weight * std::norm(spectrum[k]);
+            shapedBandEnergy += weight * std::exp(2.0 * shaped[k]);
         }
+        const auto bandGain = static_cast<float>(0.5 * std::log(bandEnergy / shapedBandEnergy));
+        for (auto& value : shaped) value += bandGain;
         // The cab's phase is its minimum phase plus an all-pass excess phase.
         // Unwrapping that smooth all-pass bin by bin avoids unwrapping the raw
         // phase through the noisy notches. The minimum phase follows the
@@ -88,16 +99,14 @@ juce::AudioBuffer<float> shapeCabinet(const juce::AudioBuffer<float>& ir, float 
         }
 
         auto* out = result.getWritePointer(channel);
-        double shapedEnergy = 0.0, alignment = 0.0;
+        double alignment = 0.0;
         for (size_t n = 0; n < length; ++n) {
             out[n] = polarity * work[n].real();
-            shapedEnergy += static_cast<double>(out[n]) * out[n];
             alignment += static_cast<double>(out[n]) * source[n];
         }
         // An excess phase near pi through the cab's band inverts it on the way
         // to minimum phase, so keep the sign that matches the original.
-        const float sign = alignment < 0.0 ? -1.0f : 1.0f;
-        result.applyGain(channel, 0, ir.getNumSamples(), sign * static_cast<float>(std::sqrt(energy / shapedEnergy)));
+        if (alignment < 0.0) result.applyGain(channel, 0, ir.getNumSamples(), -1.0f);
     }
     return result;
 }

@@ -505,9 +505,10 @@ Buffer OutputEffects::atRate(const Impulse& impulse, double rate) {
 }
 
 Buffer OutputEffects::cabinetResponse(const Impulse& cab, CabinetShape shape, double rate) {
-    auto response = cab.samples.getNumSamples() > 0 ? atRate(cab, rate) : cabinetImpulse();
+    const bool hasCabinet = cab.samples.getNumSamples() > 0;
+    auto response = hasCabinet ? atRate(cab, rate) : cabinetImpulse();
     if (shape != CabinetShape{})
-        response = shapeCabinet(response, shape.tightness, shape.transparency);
+        response = shapeCabinet(response, hasCabinet ? rate : cabinetRate, shape.tightness, shape.transparency);
     const auto makeupDb = cab.name.isEmpty() ? factoryCabinets[0].makeupDb : cab.makeupDb;
     response.applyGain(juce::Decibels::decibelsToGain(makeupDb));
     return response;

@@ -42,9 +42,9 @@ int main() {
     Buffer cab(1, static_cast<int>(reader->lengthInSamples));
     reader->read(&cab, 0, cab.getNumSamples(), 0, true, false);
 
-    const auto tight = livewdf::shapeCabinet(cab, 1.0f, 0.0f);
+    const auto tight = livewdf::shapeCabinet(cab, reader->sampleRate, 1.0f, 0.0f);
     const auto original = magnitudeDb(cab), tightDb = magnitudeDb(tight);
-    const auto flatDb = magnitudeDb(livewdf::shapeCabinet(cab, 0.0f, 1.0f));
+    const auto flatDb = magnitudeDb(livewdf::shapeCabinet(cab, reader->sampleRate, 0.0f, 1.0f));
     const float peakDb = *std::max_element(original.begin(), original.end());
     float tightError = 0.0f, flatLow = 1.0e9f, flatHigh = -1.0e9f;
     // An 84 ms IR resolves nothing below about 50 Hz.
