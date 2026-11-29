@@ -215,7 +215,8 @@ private:
     float head(std::array<float, 2>& state, float x) const noexcept {
         state[0] += headLowpass_ * (x - state[0]);
         state[1] += bumpLowpass_ * (state[0] - state[1]);
-        return softClip(state[0] + 0.259f * state[1]); // the bump is +2 dB below about 100 Hz
+        // A +2 dB bump below about 100 Hz, scaled to unity there so a repeat never comes back louder.
+        return softClip((state[0] + 0.259f * state[1]) / 1.259f);
     }
 
     Buffer ring_;
