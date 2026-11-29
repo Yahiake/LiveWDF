@@ -1190,9 +1190,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit
             ? leftEngine_->nodeIndex(tap->pins.at(tap->properties.at("preampTap"))) : -1;
-        if (cutReady)
-            powerAmpCutVolts_ = {sectionDoc.outputFullScaleVolts(), sectionDoc.outputFullScaleVolts() * sectionDoc.outputTrim(false),
-                                 sectionDoc.outputFullScaleVolts() * sectionDoc.outputTrim(true)};
+        if (cutReady) {
+            // The power stage loads the full circuit's tap unlike the preamp-only circuit the profile learned from.
+            const auto loaded = tap->values.find("fullCircuitTapGain");
+            const double cut = sectionDoc.outputFullScaleVolts() * (loaded != tap->values.end() ? loaded->second : 1.);
+            powerAmpCutVolts_ = {cut, cut * sectionDoc.outputTrim(false), cut * sectionDoc.outputTrim(true)};
+        }
         fallbackTapDc_ = std::numeric_limits<double>::quiet_NaN();
         profileFallbackMix_ = 0.f;
         fallbackSettle_ = 0;

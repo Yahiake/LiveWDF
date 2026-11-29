@@ -1366,6 +1366,7 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
+        "fullCircuitTapGain": 0.93,
         "preampFullScaleVolts": 0.60686578,
         "totalR": 10000
       },
