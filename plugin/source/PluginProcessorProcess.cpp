@@ -300,7 +300,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool chainInput = (!firstInChain_ && ampSection_ != AmpSection::powerAmp)
         || *chainRoute.getRawParameterValue("chain_input") > 0.5f;
     // A powered amp ends at speaker level, which is no input for a next LiveWDF.
-    const bool matchOutput = outputAtSpeakerLevel() || (lastInChain_ && *chainRoute.getRawParameterValue("match_output") > 0.5f);
+    // A circuit after the amp hands back the level it was given, not its preset's guitar-level match.
+    const bool matchOutput = outputAtSpeakerLevel() || (lastInChain_ && (firstInChain_ || slotIndex_ <= chain::ampSlot)
+        && *chainRoute.getRawParameterValue("match_output") > 0.5f);
 
     const bool wantStereo = stereoRequested && numChannels > 1;
 
