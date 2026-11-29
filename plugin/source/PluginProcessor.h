@@ -197,6 +197,9 @@ public:
     double getHostSampleRate() const noexcept { return sampleRate_; }
     double getCircuitOutputFullScaleVolts() const noexcept { return outputFullScaleVolts_.load(std::memory_order_relaxed); }
     bool outputAtSpeakerLevel() const noexcept { return outputAtSpeakerLevel_.load(std::memory_order_relaxed); }
+    bool levelMatchCalibrated() const noexcept { return levelMatchCalibrated_.load(std::memory_order_relaxed); }
+    /// The last circuit already ends level matched, so its Make-up has nothing to add.
+    bool endsLevelMatched() const noexcept { return lastInChain_ && !afterAmp_; }
 
     const ScopeAudioBuffer& getInputScopeBuffer() const noexcept { return inputScopeBuffer_; }
     const ScopeAudioBuffer& getOutputScopeBuffer() const noexcept { return outputScopeBuffer_; }
@@ -246,6 +249,7 @@ private:
     LiveWDFPluginProcessor* host_ = nullptr;
     juce::String slotPrefix_;
     const std::atomic<float>* slotBypass_ = nullptr;
+    const std::atomic<float>* slotMakeup_ = nullptr;
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
     std::atomic<bool> hasCircuit_{false};
@@ -333,6 +337,7 @@ private:
     double fallbackHoldSeconds_ = kFallbackHoldSeconds;
     double fallbackSampleCost_ = 0.;
     double engineOutputFullScaleVolts_ = 1.0;
+    std::atomic<bool> levelMatchCalibrated_{false};
     unsigned long long engineGeneration_ = 0;
 
     struct AffineKey {

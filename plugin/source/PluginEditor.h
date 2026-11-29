@@ -105,6 +105,7 @@ private:
     juce::Rectangle<int> controlStripBounds_;
     juce::Rectangle<int> grMeterBounds_;
     juce::ToggleButton previewPadBtn_{"Pad hack"};
+    juce::ToggleButton slotMakeupBtn_{"Make-up"};
     VintageKnob mixKnob_ { "MIX", " %" };
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
     juce::TextButton recalibrateBtn_ { "Recalibrate CPU" };
@@ -155,6 +156,7 @@ private:
     std::unique_ptr<ButtonAttachment> previewPadAttach_;
     std::unique_ptr<ComboBoxAttachment> powerAmpAttach_, inputRouteAttach_, outputRouteAttach_;
     std::unique_ptr<SliderAttachment> mixAttach_, slotTrimAttach_;
+    std::unique_ptr<ButtonAttachment> slotMakeupAttach_;
     std::unique_ptr<ComboBoxAttachment> oversamplingAttach_;
     std::unique_ptr<ButtonAttachment> reportLatencyAttach_;
     std::unique_ptr<ButtonAttachment> oversampleExportAttach_;

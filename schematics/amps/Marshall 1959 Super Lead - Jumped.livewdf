@@ -755,6 +755,7 @@
       },
       "type": "cap",
       "values": {
+        "fullCircuitTapGain": 1.1194,
         "preampFullScaleVolts": 252.8321,
         "value": 2.2e-08
       },

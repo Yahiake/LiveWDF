@@ -364,7 +364,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
                       bool fastLive, bool livePreview, bool preampOnly, bool powerAmpOnly,
                       bool chainInput, bool chainOutput, bool powerAmpProfile,
                       const juce::String& cabinet, const std::vector<std::pair<int, juce::File>>& slots,
-                      const std::string& order, const std::string& taps) {
+                      const std::string& order, const std::string& taps,
+                      const std::vector<std::pair<std::string, float>>& settings) {
     constexpr int blockSize = 128;
     std::ifstream source(inPath, std::ios::binary);
     std::ofstream dest(outPath, std::ios::binary);
@@ -425,6 +426,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     set("mix", 100);
     set("match_output", chainOutput ? 0.f : 1.f);
     set("chain_input", chainInput ? 1.f : 0.f);
+    for (const auto& [id, value] : settings)
+        set(id.c_str(), value);
     // Keep bypass calls from draining the wet processor's effect history.
     livewdf::LiveWDFPluginProcessor bypassProcessor;
     bypassProcessor.setPlayConfigDetails(2, 2, kSampleRate, blockSize);
@@ -3028,7 +3031,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>]] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -3062,6 +3065,7 @@ int main(int argc, char** argv) {
         juce::String cabinet;
         std::vector<std::pair<int, juce::File>> slots;
         std::string order, taps;
+        std::vector<std::pair<std::string, float>> settings;
         for (int i = 5; i < argc; ++i) {
             const std::string flag(argv[i]);
             if (flag == "--fast-live") fastLive = true;
@@ -3079,6 +3083,10 @@ int main(int argc, char** argv) {
             else if (flag == "--cabinet" && i + 1 < argc) cabinet = argv[++i];
             else if (flag == "--order" && i + 1 < argc) order = argv[++i];
             else if (flag == "--taps" && i + 1 < argc) taps = argv[++i];
+            else if (flag == "--set" && i + 2 < argc) {
+                const std::string id = argv[++i];
+                settings.emplace_back(id, std::stof(argv[++i]));
+            }
             else if (flag == "--slot" && i + 2 < argc) {
                 const int index = std::stoi(argv[++i]);
                 slots.emplace_back(index, juce::File(argv[++i]));
@@ -3087,7 +3095,7 @@ int main(int argc, char** argv) {
         }
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
                                  preampOnly, powerAmpOnly, chainInput, chainOutput,
-                                 powerAmpProfile, cabinet, slots, order, taps);
+                                 powerAmpProfile, cabinet, slots, order, taps, settings);
     }
 
     bool validate = false;

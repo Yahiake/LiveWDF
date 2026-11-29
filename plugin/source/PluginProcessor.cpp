@@ -206,6 +206,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
             continue;
         const juce::String id(slot.id), name = juce::String(slot.title) + " ";
         params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id + "_bypass", 4}, name + "Bypass", false));
+        params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id + "_makeup", 5}, name + "Make-up", false));
         for (int i = 0; i < kMaxPotKnobs; ++i)
             params.push_back(std::make_unique<juce::AudioParameterFloat>(
                 juce::ParameterID{id + "_pot_" + juce::String(i), 4}, name + "Pot " + juce::String(i + 1),
@@ -234,6 +235,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
       slotIndex_(slotIndex) {
     if (host) {
         slotBypass_ = host->apvts_.getRawParameterValue(slotPrefix_ + "bypass");
+        slotMakeup_ = host->apvts_.getRawParameterValue(slotPrefix_ + "makeup");
         apvts_.getParameter("output_master")->setValueNotifyingHost(apvts_.getParameter("output_master")->convertTo0to1(0.f));
     } else if (chain::rig) {
         for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
@@ -1197,9 +1199,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit
             ? leftEngine_->nodeIndex(tap->pins.at(tap->properties.at("preampTap"))) : -1;
-        if (cutReady)
-            powerAmpCutVolts_ = {sectionDoc.outputFullScaleVolts(), sectionDoc.outputFullScaleVolts() * sectionDoc.outputTrim(false),
-                                 sectionDoc.outputFullScaleVolts() * sectionDoc.outputTrim(true)};
+        if (cutReady) {
+            // The power stage loads the full circuit's tap unlike the preamp-only circuit the profile learned from.
+            const auto loaded = tap->values.find("fullCircuitTapGain");
+            const double cut = sectionDoc.outputFullScaleVolts() * (loaded != tap->values.end() ? loaded->second : 1.);
+            powerAmpCutVolts_ = {cut, cut * sectionDoc.outputTrim(false), cut * sectionDoc.outputTrim(true)};
+        }
         fallbackTapDc_ = std::numeric_limits<double>::quiet_NaN();
         profileFallbackMix_ = 0.f;
         fallbackSettle_ = 0;
@@ -1215,6 +1220,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         inSourceIndex_ = inSrcIdx;
         outNodeIndex_ = outIdx;
         engineOutputFullScaleVolts_ = playbackDoc.outputFullScaleVolts();
+        levelMatchCalibrated_ = playbackDoc.terminal("out") && playbackDoc.terminal("out")->values.contains("fullScaleVolts");
         outputFullScaleVolts_.store(profileActive || loopSplit ? doc.outputFullScaleVolts()
                                                   : engineOutputFullScaleVolts_, std::memory_order_relaxed);
         outputFastTrim_.store(playbackDoc.outputTrim(false), std::memory_order_relaxed);
@@ -1832,6 +1838,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("chain_input", 0.0f);
         restoreMissing("match_output", 1.0f);
         restoreMissing("output_master", 0.0f);
+        for (const auto& slot : chain::circuitSlots)
+            restoreMissing((juce::String(slot.id) + "_makeup").toRawUTF8(), 0.0f);
         auto powerAmpState = state.getChildWithProperty("id", "power_amp");
         if (!powerAmpState.isValid())
             state.appendChild(juce::ValueTree{"PARAM", {{"id", "power_amp"}, {"value", 2.0f}}}, nullptr);
