@@ -67,8 +67,10 @@ OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noe
             load(echoDelay_), load(echoFeedback_) * 0.01f, load(reverbPreDelay_)};
 }
 
-void LiveWDFPluginProcessor::processOutputEffects(juce::dsp::AudioBlock<float> block) noexcept {
-    outputEffects_.process(block, outputEffectSettings(), isNonRealtime());
+void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buffer, float postGain) noexcept {
+    playSlots(buffer, chain::ampSlot + 1, static_cast<int>(slots_.size()));
+    buffer.applyGain(postGain);
+    outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime());
 }
 
 void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
@@ -106,12 +108,33 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const float mixPercent = *apvts_.getRawParameterValue("mix");
     const bool stereoRequested = *apvts_.getRawParameterValue("stereo") > 0.5f;
 
-    const float inputGain = juce::Decibels::decibelsToGain(inputTrimDb);
-    const float outputGain = juce::Decibels::decibelsToGain(outputMasterDb);
+    float inputGain = juce::Decibels::decibelsToGain(inputTrimDb);
+    float outputGain = juce::Decibels::decibelsToGain(outputMasterDb);
     const float wetMix = mixPercent * 0.01f;
-    const bool chainInput = *apvts_.getRawParameterValue("chain_input") > 0.5f;
+    float postGain = 1.0f;
+    if (!host_) {
+        // Only the first playing circuit takes the input from outside and only the last one sends to
+        // outside; between them every circuit hands its output volts straight to the next.
+        int first = 0, last = static_cast<int>(slots_.size()) - 1;
+        while (first <= last && !slotPlaying(first)) ++first;
+        while (last >= first && !slotPlaying(last)) --last;
+        for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
+            auto& unit = slot(i);
+            unit.firstInChain_ = i == first;
+            unit.lastInChain_ = i == last;
+        }
+        if (first < chain::ampSlot) {
+            buffer.applyGain(inputGain);
+            inputGain = 1.0f;
+            playSlots(buffer, first, chain::ampSlot);
+        }
+        if (last > chain::ampSlot)
+            std::swap(postGain, outputGain);
+    }
+    const auto& chainRoute = host_ ? host_->apvts_ : apvts_;
+    const bool chainInput = !firstInChain_ || *chainRoute.getRawParameterValue("chain_input") > 0.5f;
     // A powered amp ends at speaker level, which is no input for a next LiveWDF.
-    const bool matchOutput = outputAtSpeakerLevel() || *apvts_.getRawParameterValue("match_output") > 0.5f;
+    const bool matchOutput = outputAtSpeakerLevel() || (lastInChain_ && *chainRoute.getRawParameterValue("match_output") > 0.5f);
 
     const bool wantStereo = stereoRequested && numChannels > 1;
 
@@ -181,7 +204,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const bool passThrough = circuitBypassed || (!chainInput && matchOutput) || (lock.owns_lock() && !leftEngine_);
         const float fallbackGain = passThrough ? outputGain : (1.0f - wetMix) * dryScale;
         buffer.applyGain(fallbackGain);
-        processOutputEffects(block);
+        processOutputEffects(buffer, postGain);
         outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(numSamples));
         return;
     }
@@ -572,7 +595,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
     }
 
-    processOutputEffects(block);
+    processOutputEffects(buffer, postGain);
     // Push output audio into circular scope buffer
     outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(numSamples));
 }

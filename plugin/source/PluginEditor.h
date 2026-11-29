@@ -103,15 +103,15 @@ private:
     juce::TooltipWindow tooltipWindow_{this};
     juce::Rectangle<int> controlStripBounds_;
     juce::Rectangle<int> grMeterBounds_;
-    juce::Label inputRouteLabel_{{}, "Input from"};
-    juce::Label outputRouteLabel_{{}, "Output to"};
+    juce::Label inputRouteLabel_{{}, "Chain input from"};
+    juce::Label outputRouteLabel_{{}, "Chain output to"};
     juce::ComboBox inputRoute_{"Input from"};
     juce::ComboBox outputRoute_{"Output to"};
     juce::ToggleButton previewPadBtn_{"Pad hack"};
     VintageKnob mixKnob_ { "MIX", " %" };
 
     ChainView chain_{processor_.getAPVTS()};
-    juce::String circuitName_;
+    LiveWDFPluginProcessor& circuit() const { return processor_.slot(circuitSlot_); }
     int circuitSlot_ = ChainView::amp;
     int selectedSlot_ = ChainView::amp;
     int chainBottom_ = 52;

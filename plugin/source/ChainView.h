@@ -9,12 +9,12 @@
 
 namespace livewdf {
 
-/// The rig as one signal path, IN -> Pedal 1-3 -> Amp -> Cab -> Echo -> Reverb -> OUT,
+/// The rig as one signal path, IN -> Comp -> Drive -> Dist -> Gate -> Amp -> Mod -> EQ -> Cab -> Echo -> Reverb -> OUT,
 /// under a strip of the chain-level controls. Narrow widths wrap the path onto
-/// two rows, pedals and amp first, joined by a return line.
+/// two rows, the circuits up to the amp first, joined by a return line.
 class ChainView final : public juce::Component {
 public:
-    enum Slot { pedal1, pedal2, pedal3, amp, cab, echo, reverb, slotCount };
+    enum Slot { compressor, overdrive, distortion, gate, amp, modulation, eq, cab, echo, reverb, slotCount };
     using Models = std::array<juce::String, slotCount>; // empty: nothing in a circuit slot
 
     explicit ChainView(juce::AudioProcessorValueTreeState& parameters);
@@ -27,6 +27,7 @@ public:
 
     static constexpr int stripHeight = 80;
     static int heightFor(int width) { return stripHeight + (narrow(width) ? 2 * blockHeight + 90 : blockHeight + 16); }
+    static constexpr const char* titles[slotCount] = {"COMP", "DRIVE", "DIST", "GATE", "AMP", "MOD", "EQ", "CAB", "ECHO", "REVERB"};
 
     void paint(juce::Graphics& g) override;
     void resized() override;

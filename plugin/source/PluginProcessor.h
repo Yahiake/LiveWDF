@@ -11,6 +11,7 @@
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
 #include "gui/DualOscilloscope.h"
+#include "ChainSlots.h"
 
 #include <array>
 #include <atomic>
@@ -35,8 +36,17 @@ public:
     /// keep their saved positions, they just have no parameter to drive them.
     static constexpr int kMaxPotKnobs = wdf::kLivePotSlots;
 
-    explicit LiveWDFPluginProcessor(bool loadDefaultAmp = true);
+    explicit LiveWDFPluginProcessor(bool loadDefaultAmp = true) : LiveWDFPluginProcessor(nullptr, chain::ampSlot, loadDefaultAmp) {}
     ~LiveWDFPluginProcessor() override;
+
+    /// The circuit in chain slot `index`; the processor itself plays the amp.
+    LiveWDFPluginProcessor& slot(int index) noexcept { return index == chain::ampSlot ? *this : *slots_[static_cast<size_t>(index)]; }
+    bool hasCircuit() const noexcept { return hasCircuit_.load(std::memory_order_acquire); }
+    void clearCircuit();
+    /// The parameter that drives knob `index`: a slot's knobs are host parameters of the chain.
+    juce::String potParameterId(int index) const { return slotPrefix_ + "pot_" + juce::String(index); }
+    juce::AudioProcessorValueTreeState& knobParameters() noexcept { return host_ ? host_->apvts_ : apvts_; }
+    void setNonRealtime(bool nonRealtime) noexcept override;
 
     // -------------------------------------------------------------------------
     // AudioProcessor Overrides
@@ -197,7 +207,19 @@ private:
     const std::atomic<float>* reverbSize_ = apvts_.getRawParameterValue("reverb_size");
     const std::atomic<float>* reverbPreDelay_ = apvts_.getRawParameterValue("reverb_predelay");
     OutputEffects::Settings outputEffectSettings() const noexcept;
-    void processOutputEffects(juce::dsp::AudioBlock<float>) noexcept;
+    void processOutputEffects(juce::AudioBuffer<float>&, float postGain) noexcept;
+
+    LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
+    LiveWDFPluginProcessor* host_ = nullptr;
+    juce::String slotPrefix_;
+    const std::atomic<float>* slotBypass_ = nullptr;
+    std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
+    std::atomic<bool> hasCircuit_{false};
+    bool firstInChain_ = true, lastInChain_ = true;
+    juce::MidiBuffer slotMidi_;
+    bool slotPlaying(int index) const noexcept;
+    void playSlots(juce::AudioBuffer<float>& buffer, int begin, int end) noexcept;
+    void syncSlotSettings();
 
     // Oversampling (1x bypass, 2x, 4x, 8x polyphase IIR, 2x/4x Halfband Butterworth IIR)
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler2x_;

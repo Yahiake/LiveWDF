@@ -415,6 +415,8 @@ void PresetLibraryPanel::selectScope(Scope scope) {
 }
 
 bool PresetLibraryPanel::matchesScope(const Entry& entry) const {
+    if (accepts && !accepts(entry.file))
+        return false;
     if (scope_ == Scope::Featured)
         return entry.featured;
     return scope_ == Scope::All || entry.scope == scope_;
@@ -454,7 +456,7 @@ void PresetLibraryPanel::applyFilter() {
     if (browsingAll) {
         bool featured = false;
         for (const auto& entry : files_) {
-            if (!entry.featured)
+            if (!entry.featured || (accepts && !accepts(entry.file)))
                 continue;
             if (!featured)
                 addRow(Kind::Section, "FEATURED");

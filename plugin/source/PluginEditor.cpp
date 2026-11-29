@@ -191,13 +191,13 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
 
     // 3. Reload Button
     reloadBtn_.onClick = [this] {
-        if (processor_.reloadCircuit()) {
+        if (circuit().reloadCircuit()) {
             refreshCircuitView(" · Reloaded");
         } else {
             // **A reload that went dead says why**, because the usual reason
             // now is a file the format refuses outright, and the fix is in the
             // reason's words.
-            const juce::String reason = processor_.lastError();
+            const juce::String reason = circuit().lastError();
             presetStepper_.setName(reason.isEmpty() ? juce::String("Reload failed")
                                                     : "Reload failed -- " + reason);
         }
@@ -369,7 +369,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
 }
 
 juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDocument& doc) const {
-    const auto file = processor_.getCurrentCircuitFile();
+    const auto file = circuit().getCurrentCircuitFile();
 
     juce::String base;
     if (file.existsAsFile())
@@ -414,7 +414,7 @@ void LiveWDFPluginEditor::addImpedanceKnob(const wdf::LiveWDFDocument& doc, bool
     knob->setAccentColor(juce::Colour(input ? 0xFF00E5A0 : 0xFFFFB800));
     auto& slider = knob->slider();
     slider.setName(name);
-    auto attachment = std::make_unique<SliderAttachment>(processor_.getAPVTS(), parameter, slider);
+    auto attachment = std::make_unique<SliderAttachment>(circuit().getAPVTS(), parameter, slider);
 
     const auto ohmSymbol = juce::String::charToString(0x03a9);
     const auto ohms = [ohmSymbol](double value) {
@@ -469,7 +469,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
     // **One knob per pot group.** The processor grouped pots and rheostats by
     // their label; the group order is the parameter order (`pot_0`, ...), so a
     // ganged pair is one knob and one parameter driving both members.
-    const auto potGroups = processor_.getPotGroups();
+    const auto potGroups = circuit().getPotGroups();
     for (size_t i = 0; i < potGroups.size() && i < static_cast<size_t>(kMaxDynamicPots); ++i) {
         const juce::String potLabel = juce::String(potGroups[i].name).toUpperCase();
 
@@ -477,8 +477,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         knob->setAccentColor(juce::Colour(0xFFFFB800)); // Warm Amber
         knob->slider().setDoubleClickReturnValue(true, 0.5f);
 
-        const juce::String paramId = "pot_" + juce::String(static_cast<int>(i));
-        auto attach = std::make_unique<SliderAttachment>(processor_.getAPVTS(), paramId,
+        auto attach = std::make_unique<SliderAttachment>(processor_.getAPVTS(), circuit().potParameterId(static_cast<int>(i)),
                                                          knob->slider());
 
 #if JUCE_ANDROID
@@ -496,11 +495,11 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
     // **One button per switch group.** Clicking any ganged switch throws all of
     // them: the processor owns the state and writes every member's controlled
     // resistors, so the drawing, the document and the sound agree.
-    const auto switchGroups = processor_.getSwitchGroups();
+    const auto switchGroups = circuit().getSwitchGroups();
     for (size_t i = 0; i < switchGroups.size() && i < static_cast<size_t>(kMaxDynamicSwitches); ++i) {
         const int groupIndex = static_cast<int>(i);
         dynamicSwitchNames_.push_back(juce::String(switchGroups[i].name).toUpperCase());
-        const int throws = processor_.getSwitchGroupThrowCount(groupIndex);
+        const int throws = circuit().getSwitchGroupThrowCount(groupIndex);
         dynamicSwitchThrowCounts_.push_back(throws);
 
         auto button = std::make_unique<juce::TextButton>();
@@ -519,8 +518,8 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         auto* raw = button.get();
         button->onClick = [this, groupIndex, raw, throws] {
             const int position = throws == 2 ? static_cast<int>(raw->getToggleState())
-                                             : (processor_.getSwitchGroupPosition(groupIndex) + 1) % throws;
-            processor_.setSwitchGroupPosition(groupIndex, position);
+                                             : (circuit().getSwitchGroupPosition(groupIndex) + 1) % throws;
+            circuit().setSwitchGroupPosition(groupIndex, position);
             updateSwitchButton(groupIndex, *raw);
             // The canvas would catch up on the next timer tick; repainting it
             // now makes the throw land visually with the click.
@@ -543,7 +542,7 @@ void LiveWDFPluginEditor::updateSwitchButton(int index, juce::TextButton& button
     if (index < 0 || index >= static_cast<int>(dynamicSwitchNames_.size()))
         return;
 
-    const int position = processor_.getSwitchGroupPosition(index);
+    const int position = circuit().getSwitchGroupPosition(index);
     const int throws = dynamicSwitchThrowCounts_[static_cast<size_t>(index)];
     button.setButtonText(dynamicSwitchNames_[static_cast<size_t>(index)]
                          + (throws > 2 ? " " + juce::String::charToString(
@@ -552,8 +551,8 @@ void LiveWDFPluginEditor::updateSwitchButton(int index, juce::TextButton& button
 }
 
 void LiveWDFPluginEditor::syncSchematicLiveState() {
-    schematicCanvas_.setLiveControlState(processor_.getLivePotPositions(),
-                                         processor_.getLiveSwitchPositions());
+    schematicCanvas_.setLiveControlState(circuit().getLivePotPositions(),
+                                         circuit().getLiveSwitchPositions());
 }
 
 void LiveWDFPluginEditor::openCircuitFileChooser() {
@@ -612,13 +611,13 @@ void LiveWDFPluginEditor::openCircuitFileChooser() {
 }
 
 bool LiveWDFPluginEditor::loadCircuitFile(const juce::File& file) {
-    if (!processor_.loadCircuitFromFile(file)) {
+    if (!circuit().loadCircuitFromFile(file)) {
         // **Say why.** A file that does not load used to fail silently, which is
         // the worst way to fail: the user picked a file and nothing happened.
         // The reason is in the user's words -- which part is joined to nothing,
         // or which legacy sheet the format refuses outright -- and not the
         // engine's.
-        const juce::String reason = processor_.lastError();
+        const juce::String reason = circuit().lastError();
         presetStepper_.setName(reason.isEmpty() ? juce::String("Could not open circuit")
                                                 : "Could not open circuit -- " + reason);
         return false;
@@ -629,27 +628,24 @@ bool LiveWDFPluginEditor::loadCircuitFile(const juce::File& file) {
 }
 
 void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
-    const auto doc = processor_.getDocumentSnapshot();
+    const auto doc = circuit().getDocumentSnapshot();
     schematicCanvas_.setDocument(doc);
     powerAmpSelector_.setVisible(doc.preampTap() != nullptr);
     syncSchematicLiveState();
     rebuildDynamicControls(doc);
     presetStepper_.setName(currentCircuitDescription(doc) + suffix);
-    presetStepper_.setCurrentFile(processor_.getCurrentCircuitFile());
-    const auto file = processor_.getCurrentCircuitFile();
-    circuitName_ = doc.components.empty() ? juce::String()
-                 : file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(doc.name);
-    const bool amp = juce::String(doc.category).startsWithIgnoreCase("amp")
-                  || file.isAChildOf(FactorySchematics::folder().getChildFile("amps"));
-    circuitSlot_ = amp ? ChainView::amp : ChainView::pedal1;
-    if (selectedSlot_ < ChainView::cab)
-        selectedSlot_ = circuitSlot_;
+    presetStepper_.setCurrentFile(circuit().getCurrentCircuitFile());
     refreshChain();
 }
 
 void LiveWDFPluginEditor::refreshChain() {
     ChainView::Models models;
-    models[static_cast<size_t>(circuitSlot_)] = circuitName_;
+    for (int slot = 0; slot < ChainView::cab; ++slot) {
+        auto& circuit = processor_.slot(slot);
+        const auto file = circuit.getCurrentCircuitFile();
+        models[static_cast<size_t>(slot)] = !circuit.hasCircuit() ? juce::String()
+            : file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(circuit.getDocumentSnapshot().name);
+    }
     models[ChainView::cab] = processor_.outputImpulseName(false);
     models[ChainView::echo] = "Echo";
     models[ChainView::reverb] = processor_.outputImpulseName(true);
@@ -658,12 +654,15 @@ void LiveWDFPluginEditor::refreshChain() {
 }
 
 void LiveWDFPluginEditor::selectSlot(int slot) {
-    // One circuit engine plays at a time, so an empty circuit slot picks the circuit.
     browser_.reset();
     selectedSlot_ = slot;
-    if (slot < ChainView::cab && (slot != circuitSlot_ || circuitName_.isEmpty())) {
-        showFactoryBrowser();
-        return;
+    if (slot < ChainView::cab) {
+        circuitSlot_ = slot;
+        refreshCircuitView();
+        if (!circuit().hasCircuit()) {
+            showFactoryBrowser();
+            return;
+        }
     }
 #if JUCE_ANDROID
     detailOpen_ = true;
@@ -680,10 +679,13 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
 
     using Browser = editor::PresetLibraryPanel;
     browser_ = std::make_unique<Browser>(Browser::Mode::Factory);
+    browser_->accepts = [&slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
+        return chain::offers(slot, file.getFileNameWithoutExtension().toStdString());
+    };
     browser_->setFactoryFolder(FactorySchematics::folder());
-    browser_->setCurrentFile(processor_.getCurrentCircuitFile());
+    browser_->setCurrentFile(circuit().getCurrentCircuitFile());
     auto view = factoryView_;
-    view.scope = selectedSlot_ == ChainView::amp ? Browser::Scope::Amps : Browser::Scope::Pedals;
+    view.scope = Browser::Scope::All;
     browser_->setView(view);
     browser_->onDismiss = [this] { closeBrowser(); };
     browser_->onPresetChosen = [this](const juce::File& file) {
@@ -920,10 +922,10 @@ void LiveWDFPluginEditor::timerCallback() {
 
     #if !JUCE_ANDROID
     // 1. Pass live probe voltages to the shared editor canvas
-    schematicCanvas_.setNodeVoltages(processor_.getLiveProbeVoltages());
+    schematicCanvas_.setNodeVoltages(circuit().getLiveProbeVoltages());
 
     // 2. Pass live audio signal activity for glowing signal flow pulses
-    schematicCanvas_.setSignalActivity(processor_.getLiveSignalActivity());
+    schematicCanvas_.setSignalActivity(circuit().getLiveSignalActivity());
 
     // 3. The knobs and switches are APVTS parameters, not edits to the loaded
     //    document. Overlay them on the canvas so the drawing follows the sound.
@@ -936,13 +938,13 @@ void LiveWDFPluginEditor::timerCallback() {
     //    restored from host state has none, so the button is dead -- and says
     //    why in its tooltip, rather than being a grey rectangle with no
     //    explanation.
-    const bool canReload = processor_.canReload();
-    presetStepper_.setCurrentFile(processor_.getCurrentCircuitFile());
+    const bool canReload = circuit().canReload();
+    presetStepper_.setCurrentFile(circuit().getCurrentCircuitFile());
     if (reloadBtn_.isEnabled() != canReload)
         reloadBtn_.setEnabled(canReload);
 
     reloadBtn_.setTooltip(canReload
-                              ? "Re-read " + processor_.getCurrentCircuitFile().getFileName() +
+                              ? "Re-read " + circuit().getCurrentCircuitFile().getFileName() +
                                     " from disk -- use this after saving in the editor"
                               : "No file loaded: load a .livewdf circuit to begin");
 }
@@ -990,14 +992,14 @@ void LiveWDFPluginEditor::paint(juce::Graphics& g) {
         g.setFont(editor::Fonts::monoSemiBold(12.5f));
         g.setColour(juce::Colour(0xFFF8FAFC));
         g.drawText("GR", area.removeFromTop(16), juce::Justification::centred);
-        const float reduction = juce::jlimit(0.f, rangeDb, -processor_.getGainReductionDb());
+        const float reduction = juce::jlimit(0.f, rangeDb, -circuit().getGainReductionDb());
         g.drawText(juce::String(reduction, 1), area.removeFromBottom(16), juce::Justification::centred);
         auto bar = area.removeFromLeft(14).reduced(0, 4).toFloat();
         g.setColour(juce::Colour(0xFF0C0E13));
         g.fillRoundedRectangle(bar, 2.f);
         g.setColour(juce::Colour(0xFFFFB800));
         g.fillRect(bar.withHeight(bar.getHeight() * reduction / rangeDb).reduced(2.f, 0.f));
-        const float now = juce::jlimit(0.f, rangeDb, -processor_.getInstantGainReductionDb());
+        const float now = juce::jlimit(0.f, rangeDb, -circuit().getInstantGainReductionDb());
         g.setColour(juce::Colour(0xFFFFFFFF));
         g.fillRect(bar.getX() + 2.f, bar.getY() + bar.getHeight() * now / rangeDb - 1.f, bar.getWidth() - 4.f, 2.f);
         g.setColour(juce::Colour(0xFF262E3B));
@@ -1062,6 +1064,15 @@ void LiveWDFPluginEditor::resized() {
     titleLabel_.setBounds(16, 16, juce::jmin(240, juce::jmax(0, topBar.getWidth() - 22)), 20);
     chain_.setBounds(bounds.removeFromTop(ChainView::heightFor(bounds.getWidth())));
     chainBottom_ = chain_.getBottom();
+    // The chain's input and output sit at its two ends; the circuits between them are wired automatically.
+    auto chainEnds = chain_.getBounds().removeFromTop(ChainView::stripHeight).reduced(16, 12);
+    auto chainIn = chainEnds.removeFromLeft(170), chainOut = chainEnds.removeFromRight(190);
+    inputRouteLabel_.setBounds(chainIn.removeFromTop(24));
+    inputRoute_.setBounds(chainIn.removeFromTop(28));
+    outputRouteLabel_.setBounds(chainOut.removeFromTop(24));
+    outputRoute_.setBounds(chainOut.removeFromTop(28));
+    for (auto* end : std::initializer_list<juce::Component*>{&inputRouteLabel_, &inputRoute_, &outputRouteLabel_, &outputRoute_})
+        end->toFront(false);
     layoutSourceSelectors(bounds.removeFromTop(sourceRowsHeight).reduced(12, 0));
 
     // Keep the schematic visible when the host gives the selectors a short window.
@@ -1069,7 +1080,7 @@ void LiveWDFPluginEditor::resized() {
     oscilloscope_.setBounds(bottomScope.reduced(4));
 
     constexpr int fixedKnobWidth = 92;
-    const int meterWidth = processor_.showsGainReduction() ? 56 : 0;
+    const int meterWidth = circuit().showsGainReduction() ? 56 : 0;
     const int count = static_cast<int>(dynamicPotKnobs_.size());
     const int centreWidth = bounds.getWidth() - 24 - fixedKnobWidth - meterWidth;
     const int maxPerRow = std::max(1, centreWidth / kMinDynamicKnobWidth);
@@ -1077,10 +1088,6 @@ void LiveWDFPluginEditor::resized() {
     controlStripBounds_ = bounds.removeFromBottom(140 + (rows - 1) * 76);
     auto knobStrip = controlStripBounds_.reduced(12, 4);
     auto routes = knobStrip.removeFromBottom(28).reduced(0, 2);
-    inputRouteLabel_.setBounds(routes.removeFromLeft(76));
-    inputRoute_.setBounds(routes.removeFromLeft(158));
-    outputRoute_.setBounds(routes.removeFromRight(180));
-    outputRouteLabel_.setBounds(routes.removeFromRight(72));
     previewPadBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
 
     mixKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));

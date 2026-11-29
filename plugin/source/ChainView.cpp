@@ -1,4 +1,5 @@
 #include "ChainView.h"
+#include "ChainSlots.h"
 #include "Fonts.h"
 
 namespace livewdf {
@@ -7,11 +8,12 @@ namespace {
 
 constexpr float gap = 16.0f;
 const juce::Colour gold{0xFFE3B85E}, muted{0xFF91A1AC}, line{0xFF354956};
-constexpr const char* slotNames[] = {"PEDAL 1", "PEDAL 2", "PEDAL 3", "AMP", "CAB", "ECHO", "REVERB"};
-constexpr const char* shortNames[] = {"P1", "P2", "P3", "AMP", "CAB", "ECHO", "VERB"};
-const juce::Colour artColours[] = {juce::Colour(0xFF6BA59B), juce::Colour(0xFF6BA59B), juce::Colour(0xFF6BA59B),
-                                   juce::Colour(0xFF8D775A), juce::Colour(0xFF58636A), juce::Colour(0xFF5F7199),
-                                   juce::Colour(0xFF816E91)};
+const juce::Colour pedal{0xFF6BA59B};
+const juce::Colour artColours[] = {pedal, pedal, pedal, pedal, juce::Colour(0xFF8D775A), pedal, pedal,
+                                   juce::Colour(0xFF58636A), juce::Colour(0xFF5F7199), juce::Colour(0xFF816E91)};
+juce::String circuitBypassId(int slot) {
+    return slot == ChainView::amp ? juce::String("circuit_bypass") : juce::String(chain::circuitSlots[static_cast<size_t>(slot)].id) + "_bypass";
+}
 
 } // namespace
 
@@ -47,12 +49,12 @@ void ChainView::setModels(const Models& models, int selected) {
 }
 
 bool ChainView::bypassed(int slot) const {
-    const auto value = [this](const char* id) { return parameters_.getRawParameterValue(id)->load(); };
+    const auto value = [this](const juce::String& id) { return parameters_.getRawParameterValue(id)->load(); };
     switch (slot) {
         case cab: return value("cab_enabled") < 0.5f;
         case echo: return value("echo_mix") <= 0.0f;
         case reverb: return value("reverb_mix") <= 0.0f;
-        default: return models_[static_cast<size_t>(slot)].isNotEmpty() && value("circuit_bypass") > 0.5f;
+        default: return models_[static_cast<size_t>(slot)].isNotEmpty() && value(circuitBypassId(slot)) > 0.5f;
     }
 }
 
@@ -68,7 +70,7 @@ void ChainView::refresh() {
 
 void ChainView::toggleBypass(int slot) {
     const bool level = slot == echo || slot == reverb;
-    const char* id = slot == cab ? "cab_enabled" : slot == echo ? "echo_mix" : slot == reverb ? "reverb_mix" : "circuit_bypass";
+    const juce::String id = slot == cab ? "cab_enabled" : slot == echo ? "echo_mix" : slot == reverb ? "reverb_mix" : circuitBypassId(slot);
     auto& parameter = *parameters_.getParameter(id);
     float target = parameter.getValue() > 0.5f ? 0.0f : 1.0f;
     if (level) {
@@ -89,12 +91,12 @@ juce::Rectangle<float> ChainView::blockBounds(int slot) const {
     if (!narrow(getWidth())) {
         area.removeFromLeft(30.0f);
         area.removeFromRight(38.0f);
-        const float width = (area.getWidth() - 6.0f * gap) / 7.0f;
+        const float width = (area.getWidth() - (slotCount - 1) * gap) / slotCount;
         return {area.getX() + static_cast<float>(slot) * (width + gap), area.getY(), width, static_cast<float>(blockHeight)};
     }
-    const bool first = slot < cab;
-    const float count = first ? 4.0f : 3.0f;
-    const float column = static_cast<float>(first ? slot : slot - cab);
+    const bool first = slot <= amp;
+    const float count = first ? amp + 1.0f : slotCount - amp - 1.0f;
+    const float column = static_cast<float>(first ? slot : slot - amp - 1);
     const float width = (area.getWidth() - (count - 1.0f) * gap) / count;
     const float y = area.getY() + (first ? 14.0f : static_cast<float>(blockHeight) + 42.0f);
     return {area.getX() + column * (width + gap), y, width, static_cast<float>(blockHeight)};
@@ -124,11 +126,11 @@ void ChainView::paint(juce::Graphics& g) {
     const bool twoRows = narrow(getWidth());
     g.setFont(editor::Fonts::bold(11.0f));
     g.setColour(gold);
-    const auto first = blockBounds(pedal1), last = blockBounds(reverb);
+    const auto first = blockBounds(compressor), last = blockBounds(reverb);
     if (twoRows) {
         g.drawText("IN", first.withY(first.getY() - 18.0f).withHeight(14.0f), juce::Justification::centredLeft);
         g.drawText("OUT", last.withY(last.getBottom() + 4.0f).withHeight(14.0f), juce::Justification::centredRight);
-        const auto ampBlock = blockBounds(amp), cabBlock = blockBounds(cab);
+        const auto ampBlock = blockBounds(amp), cabBlock = blockBounds(modulation);
         const float top = ampBlock.getBottom(), run = top + 16.0f, bottom = cabBlock.getY();
         juce::Path back;
         back.startNewSubPath(ampBlock.getCentreX(), top);
@@ -164,7 +166,7 @@ void ChainView::paint(juce::Graphics& g) {
         auto content = block.reduced(4.0f, 6.0f);
         g.setColour(muted);
         g.setFont(editor::Fonts::semiBold(10.0f));
-        g.drawText(twoRows ? shortNames[index] : slotNames[index], content.removeFromTop(14.0f), juce::Justification::centred);
+        g.drawText(titles[index], content.removeFromTop(14.0f), juce::Justification::centred);
         const auto art = content.removeFromTop(40.0f).withSizeKeepingCentre(juce::jmin(52.0f, content.getWidth()), 36.0f);
         if (empty) {
             g.setColour(muted);
@@ -177,7 +179,7 @@ void ChainView::paint(juce::Graphics& g) {
             g.fillRoundedRectangle(art, 6.0f);
             g.setColour(juce::Colour(0xFF182128));
             g.setFont(editor::Fonts::bold(17.0f));
-            g.drawText((slot < cab ? model : juce::String(slotNames[index])).substring(0, 1), art, juce::Justification::centred);
+            g.drawText((slot < cab ? model : juce::String(titles[index])).substring(0, 1), art, juce::Justification::centred);
         }
         g.setColour(juce::Colour(0xFFEDF3F6));
         g.setFont(editor::Fonts::semiBold(11.0f));
