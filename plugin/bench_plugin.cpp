@@ -249,7 +249,8 @@ bool selectGridCurrent(livewdf::LiveWDFPluginProcessor& processor, bool gridCurr
 // Plays a WAV through processBlock() one callback at a time and reports the
 // spread of callback cost against the block's real-time budget (--wav).
 int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gridCurrent, BenchMode mode,
-           std::optional<float> peakDb, bool dimed, bool powerProfile, const std::vector<std::pair<int, juce::File>>& slots) {
+           std::optional<float> peakDb, bool dimed, bool powerProfile, const std::vector<std::pair<int, juce::File>>& slots,
+           const std::vector<std::pair<juce::String, float>>& settings) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -279,6 +280,8 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         std::printf("load failed: %s\n", processor.lastError().c_str());
         return 1;
     }
+    for (const auto& [id, value] : settings)
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(processor.getAPVTS().getParameter(id)->convertTo0to1(value));
     for (const auto& [index, slotFile] : slots)
         if (!processor.slot(index).loadCircuitFromFile(slotFile)) {
             std::printf("slot load failed: %s\n", processor.slot(index).lastError().c_str());
@@ -328,6 +331,15 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::printf("\n");
     missed.print(wall.size());
     std::printf("profile fallbacks: %lld\n", processor.profileFallbacks());
+    for (size_t i = 0; i < processor.cpuMeter().thread.size(); ++i) {
+        const auto& thread = processor.cpuMeter().thread[i];
+        juce::StringArray units;
+        for (size_t unit = 0; unit < livewdf::chain::circuitSlots.size(); ++unit)
+            if (thread.units.load() >> unit & 1)
+                units.add(livewdf::chain::circuitSlots[unit].title);
+        if (i == 0 || !units.isEmpty())
+            std::printf("thread %s: peak %.0f%%\n", i == 0 ? "audio" : units.joinIntoString("+").toRawUTF8(), 100. * thread.peak.load());
+    }
     if (const auto [unclaimed, late] = processor.twoCoreMisses(); unclaimed || late)
         std::printf("two cores: %lld blocks not taken by the worker, %lld blocks it fell behind in\n", unclaimed, late);
     if (const auto spans = processor.profileFallbacks())
@@ -2982,7 +2994,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--set <parameter> <value>]... [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -3057,6 +3069,7 @@ int main(int argc, char** argv) {
     bool dimed = false;
     bool wavPowerProfile = true;
     std::vector<std::pair<int, juce::File>> slots;
+    std::vector<std::pair<juce::String, float>> settings;
     bool gridCurrent = true;
     double probeRate = kSampleRate;
     double probeDrive = 0.001;
@@ -3116,6 +3129,10 @@ int main(int argc, char** argv) {
             wavPeakDb = std::stof(argv[++i]);
         else if (arg == "--dimed")
             dimed = true;
+        else if (arg == "--set" && i + 2 < argc) {
+            const juce::String id = argv[++i];
+            settings.emplace_back(id, std::stof(argv[++i]));
+        }
         else if (arg == "--no-power-profile")
             wavPowerProfile = false;
         else if (arg == "--slot" && i + 2 < argc) {
@@ -3144,7 +3161,7 @@ int main(int argc, char** argv) {
         return runPluginProbe(file, pluginProbeCsv, probeDrive, probeFreq);
     if (!wavPath.empty())
         return runWav(file, juce::File(wavPath), wavBlock, gridCurrent, mode.value_or(BenchMode::FastLive),
-                      wavPeakDb, dimed, wavPowerProfile, slots);
+                      wavPeakDb, dimed, wavPowerProfile, slots, settings);
 
     livewdf::LiveWDFPluginProcessor processor;
     if (!selectGridCurrent(processor, gridCurrent))

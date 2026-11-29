@@ -95,7 +95,7 @@ private:
     }
 
     CpuMeter& meter_;
-    std::array<State, chain::circuitSlots.size()> state_;
+    std::array<State, std::tuple_size_v<decltype(CpuMeter::thread)>> state_;
     int shown_ = 1;
 };
 

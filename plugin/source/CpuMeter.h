@@ -16,7 +16,7 @@ struct CpuMeter {
         std::atomic<unsigned> units{0};      // bit per chain unit the thread plays
         std::atomic<int> misses{0};
     };
-    std::array<Thread, chain::circuitSlots.size()> thread;
+    std::array<Thread, chain::circuitSlots.size() + 2> thread; // the callback, then one per worker
     std::atomic<int> active{1};
 
     void publish(int i, double busyNs, double budgetNs, unsigned units = 0) noexcept {

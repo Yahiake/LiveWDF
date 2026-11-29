@@ -269,7 +269,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     // A stage whose worker cannot run (not started, not realtime) goes to the worker of the stage before it.
     // Spinning workers must not outnumber the free cores, or they starve the stage they wait on.
     static const int freeCores = std::max(0, static_cast<int>(std::thread::hardware_concurrency()) - 2);
-    std::array<Job, chain::circuitSlots.size()> jobs{};
+    std::array<Job, chain::circuitSlots.size() + 1> jobs{};
     int workers = 0;
     for (int k = 0; k < lastStart; ++k) {
         auto& worker = stages[static_cast<size_t>(k)] == tailPlace ? chainWorkers_.back() : chainWorkers_[static_cast<size_t>(unitAt(k))];
