@@ -4,6 +4,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "PluginProcessor.h"
+#include "ChainView.h"
 #include "gui/VintageKnob.h"
 #include "gui/DualOscilloscope.h"
 #include "PresetLibraryPanel.h"
@@ -109,11 +110,19 @@ private:
     juce::ComboBox inputRoute_{"Input from"};
     juce::ComboBox outputRoute_{"Output to"};
     juce::ToggleButton previewPadBtn_{"Pad hack"};
-    VintageKnob inTrimKnob_ { "TRIM", " dB" };
-    VintageKnob outMasterKnob_ { "OUTPUT", " dB" };
     VintageKnob mixKnob_ { "MIX", " %" };
 
+    ChainView chain_{processor_.getAPVTS()};
+    juce::String circuitName_;
+    int circuitSlot_ = ChainView::amp;
+    int selectedSlot_ = ChainView::amp;
+    int chainBottom_ = 52;
+    void refreshChain();
+    void selectSlot(int slot);
+
 #if JUCE_ANDROID
+    bool detailOpen_ = false;
+    juce::TextButton backBtn_{"Back"};
     juce::Component mobileControls_;
     juce::Viewport mobileControlsViewport_;
     void resizedMobile();
@@ -144,8 +153,6 @@ private:
     std::unique_ptr<ComboBoxAttachment> outputRouteAttach_;
     std::unique_ptr<ButtonAttachment> previewPadAttach_;
     std::unique_ptr<ComboBoxAttachment> powerAmpAttach_;
-    std::unique_ptr<SliderAttachment> inTrimAttach_;
-    std::unique_ptr<SliderAttachment> outMasterAttach_;
     std::unique_ptr<SliderAttachment> mixAttach_;
     std::unique_ptr<ComboBoxAttachment> oversamplingAttach_;
     std::unique_ptr<ButtonAttachment> reportLatencyAttach_;

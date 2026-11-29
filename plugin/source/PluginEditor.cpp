@@ -286,16 +286,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     inputRoute_.onChange = [this] { updateScopeScales(); };
     outputRoute_.onChange = [this] { updateScopeScales(); };
 
-    // 7. Input Trim & Output Knobs
-    inTrimKnob_.setAccentColor(juce::Colour(0xFF00E5A0)); // Teal
-    inTrimKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
-    addAndMakeVisible(inTrimKnob_);
-    inTrimAttach_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "input_trim", inTrimKnob_.slider());
-
-    outMasterKnob_.setAccentColor(juce::Colour(0xFFFFB800)); // Amber
-    outMasterKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
-    addAndMakeVisible(outMasterKnob_);
-    outMasterAttach_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "output_master", outMasterKnob_.slider());
+    addAndMakeVisible(chain_);
+    chain_.onSelect = [this](int slot) { selectSlot(slot); };
 
     mixKnob_.setAccentColor(juce::Colour(0xFFD8DEE9)); // Platinum
     mixKnob_.slider().setDoubleClickReturnValue(true, 100.0f);
@@ -307,10 +299,13 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     mobileControlsViewport_.setScrollBarsShown(true, false);
     mobileControlsViewport_.setScrollBarThickness(10);
     mobileControlsViewport_.setViewportIgnoreDragFlag(true);
-    for (auto* knob : {&inTrimKnob_, &mixKnob_, &outMasterKnob_}) {
-        knob->setViewportIgnoreDragFlag(true);
-        mobileControls_.addAndMakeVisible(*knob);
-    }
+    mixKnob_.setViewportIgnoreDragFlag(true);
+    mobileControls_.addAndMakeVisible(mixKnob_);
+    backBtn_.onClick = [this] {
+        detailOpen_ = false;
+        resized();
+    };
+    addChildComponent(backBtn_);
     addAndMakeVisible(mobileControlsViewport_);
     for (auto* control : {static_cast<juce::Component*>(&reportLatencyBtn_),
                           static_cast<juce::Component*>(&accurateExportBtn_),
@@ -330,9 +325,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
 #if JUCE_ANDROID
     setSize(380, 550);
 #else
-    setSize(1080, 750);
+    setSize(1080, 900);
     setResizable(true, true);
-    setResizeLimits(1000, 620, 1800, 1300);
+    setResizeLimits(1000, 820, 1800, 1500);
 #endif
 
     // 10. Start UI update timer at 30 Hz
@@ -422,8 +417,8 @@ void LiveWDFPluginEditor::addImpedanceKnob(const wdf::LiveWDFDocument& doc, bool
         return limits.positionForOhms(value);
     };
     slider.updateText();
-    knob->setViewportIgnoreDragFlag(inTrimKnob_.getViewportIgnoreDragFlag());
-    inTrimKnob_.getParentComponent()->addAndMakeVisible(*knob);
+    knob->setViewportIgnoreDragFlag(mixKnob_.getViewportIgnoreDragFlag());
+    mixKnob_.getParentComponent()->addAndMakeVisible(*knob);
     dynamicPotKnobs_.push_back(std::move(knob));
     dynamicPotAttachments_.push_back(std::move(attachment));
 }
@@ -616,6 +611,39 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     rebuildDynamicControls(doc);
     presetStepper_.setName(currentCircuitDescription(doc) + suffix);
     presetStepper_.setCurrentFile(processor_.getCurrentCircuitFile());
+    const auto file = processor_.getCurrentCircuitFile();
+    circuitName_ = doc.components.empty() ? juce::String()
+                 : file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(doc.name);
+    const bool amp = juce::String(doc.category).startsWithIgnoreCase("amp")
+                  || file.isAChildOf(FactorySchematics::folder().getChildFile("amps"));
+    circuitSlot_ = amp ? ChainView::amp : ChainView::pedal1;
+    if (selectedSlot_ < ChainView::cab)
+        selectedSlot_ = circuitSlot_;
+    refreshChain();
+}
+
+void LiveWDFPluginEditor::refreshChain() {
+    ChainView::Models models;
+    models[static_cast<size_t>(circuitSlot_)] = circuitName_;
+    models[ChainView::cab] = processor_.outputImpulseName(false);
+    models[ChainView::echo] = "Echo";
+    models[ChainView::reverb] = processor_.outputImpulseName(true);
+    chain_.setModels(models, selectedSlot_);
+    chain_.refresh();
+}
+
+void LiveWDFPluginEditor::selectSlot(int slot) {
+    // One circuit engine plays at a time, so an empty circuit slot picks the circuit.
+    if (slot < ChainView::cab && (slot != circuitSlot_ || circuitName_.isEmpty())) {
+        showFactoryBrowser();
+        return;
+    }
+    selectedSlot_ = slot;
+#if JUCE_ANDROID
+    detailOpen_ = true;
+    resized();
+#endif
+    refreshChain();
 }
 
 void LiveWDFPluginEditor::showFactoryBrowser() {
@@ -854,6 +882,7 @@ void LiveWDFPluginEditor::refreshSolveQuality() {
 
 void LiveWDFPluginEditor::timerCallback() {
     refreshOutputSelectors();
+    refreshChain();
     const auto revision = processor_.getRestoredDocumentRevision();
     if (revision != restoredDocumentRevision_) {
         restoredDocumentRevision_ = revision;
@@ -924,11 +953,11 @@ void LiveWDFPluginEditor::paint(juce::Graphics& g) {
     // Toolbar background
     auto bounds = getLocalBounds();
     g.setColour(juce::Colour(0xFF12151A));
-    g.fillRect(bounds.removeFromTop(52 + sourceRowsHeight));
+    g.fillRect(bounds.removeFromTop(chainBottom_ + sourceRowsHeight));
 
     // Divider line below top bar
     g.setColour(juce::Colour(0xFF262E3B));
-    g.drawHorizontalLine(52 + sourceRowsHeight, 0.0f, static_cast<float>(getWidth()));
+    g.drawHorizontalLine(chainBottom_ + sourceRowsHeight, 0.0f, static_cast<float>(getWidth()));
 
     // Divider lines around control strip
     const int knobStripY = controlStripBounds_.getY();
@@ -1026,6 +1055,8 @@ void LiveWDFPluginEditor::resized() {
     reloadBtn_.setBounds(topBar.removeFromRight(78).reduced(6, 10));
     loadFileBtn_.setBounds(topBar.removeFromRight(128).reduced(6, 10));
     titleLabel_.setBounds(16, 16, juce::jmin(240, juce::jmax(0, topBar.getWidth() - 22)), 20);
+    chain_.setBounds(bounds.removeFromTop(ChainView::heightFor(bounds.getWidth())));
+    chainBottom_ = chain_.getBottom();
     layoutSourceSelectors(bounds.removeFromTop(sourceRowsHeight).reduced(12, 0));
 
     // Keep the schematic visible when the host gives the selectors a short window.
@@ -1035,7 +1066,7 @@ void LiveWDFPluginEditor::resized() {
     constexpr int fixedKnobWidth = 92;
     const int meterWidth = processor_.showsGainReduction() ? 56 : 0;
     const int count = static_cast<int>(dynamicPotKnobs_.size());
-    const int centreWidth = bounds.getWidth() - 24 - 3 * fixedKnobWidth - meterWidth;
+    const int centreWidth = bounds.getWidth() - 24 - fixedKnobWidth - meterWidth;
     const int maxPerRow = std::max(1, centreWidth / kMinDynamicKnobWidth);
     const int rows = std::max(1, (count + maxPerRow - 1) / maxPerRow);
     controlStripBounds_ = bounds.removeFromBottom(140 + (rows - 1) * 76);
@@ -1048,8 +1079,6 @@ void LiveWDFPluginEditor::resized() {
     effectsBtn_.setBounds(routes.removeFromRight(92).reduced(6, 0));
     previewPadBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
 
-    inTrimKnob_.setBounds(knobStrip.removeFromLeft(fixedKnobWidth));
-    outMasterKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
     mixKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
     grMeterBounds_ = knobStrip.removeFromRight(meterWidth).reduced(meterWidth > 0 ? 6 : 0, 4);
 
@@ -1101,12 +1130,23 @@ void LiveWDFPluginEditor::resized() {
 #if JUCE_ANDROID
 void LiveWDFPluginEditor::resizedMobile() {
     auto bounds = getLocalBounds().reduced(4);
+    auto header = bounds.removeFromTop(38);
+    backBtn_.setVisible(detailOpen_);
+    if (detailOpen_)
+        backBtn_.setBounds(header.removeFromLeft(72).reduced(3, 2));
+    solveQualityCombo_.setBounds(header.removeFromRight(120).reduced(3, 2));
+    if (!detailOpen_) {
+        // The overview covers the detail controls rather than hiding each one.
+        chain_.setBounds(bounds);
+        chain_.toFront(false);
+        return;
+    }
+    chain_.setBounds(bounds.removeFromTop(ChainView::stripHeight));
     layoutSourceSelectors(bounds.removeFromTop(sourceRowsHeight));
     auto actions = bounds.removeFromTop(39);
     effectsBtn_.setBounds(actions.removeFromRight(84).reduced(3, 2));
     loadFileBtn_.setBounds(actions.reduced(3, 2));
     auto options = bounds.removeFromTop(38);
-    solveQualityCombo_.setBounds(options.removeFromLeft(options.getWidth() * 3 / 8).reduced(3, 2));
     oversamplingCombo_.setBounds(options.removeFromLeft(options.getWidth() * 3 / 5).reduced(3, 2));
     stereoBtn_.setBounds(options.reduced(3, 2));
 
@@ -1114,7 +1154,7 @@ void LiveWDFPluginEditor::resizedMobile() {
     const int width = juce::jmax(0, bounds.getWidth() - mobileControlsViewport_.getScrollBarThickness());
     const int knobColumns = juce::jmax(1, width / 84);
     const int switchColumns = juce::jmax(1, width / 105);
-    const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + 3;
+    const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + 1;
     const int switchCount = static_cast<int>(dynamicSwitchButtons_.size());
     constexpr int knobHeight = 92;
     constexpr int switchHeight = 40;
@@ -1136,11 +1176,9 @@ void LiveWDFPluginEditor::resizedMobile() {
     const auto placeKnob = [&](VintageKnob& knob) {
         knob.setBounds(cell(knobIndex++, knobColumns, knobHeight).translated(0, switchesHeight));
     };
-    placeKnob(inTrimKnob_);
     for (auto& knob : dynamicPotKnobs_)
         placeKnob(*knob);
     placeKnob(mixKnob_);
-    placeKnob(outMasterKnob_);
 }
 #endif
 

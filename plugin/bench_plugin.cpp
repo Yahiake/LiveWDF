@@ -2596,18 +2596,20 @@ static bool checkOutputEffectsState() {
         source.getStateInformation(saved);
     }
     auto old = juce::ValueTree::fromXml(*juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize())));
-    for (const auto* id : {"output_master", "echo_delay", "echo_feedback", "reverb_size", "reverb_predelay"})
+    for (const auto* id : {"output_master", "echo_delay", "echo_feedback", "reverb_size", "reverb_predelay", "circuit_bypass"})
         old.removeChild(old.getChildWithProperty("id", id), nullptr);
     juce::AudioProcessor::copyXmlToBinary(*old.createXml(), saved);
     livewdf::LiveWDFPluginProcessor restored;
     restored.getAPVTS().getParameter("echo_delay")->setValueNotifyingHost(1.0f);
     restored.getAPVTS().getParameter("echo_feedback")->setValueNotifyingHost(1.0f);
+    restored.getAPVTS().getParameter("circuit_bypass")->setValueNotifyingHost(1.0f);
     restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     restored.setNonRealtime(true);
     restored.prepareToPlay(sampleRate, blockSize);
     const auto audio = render(restored);
     const auto close = [](float value, float expected) { return std::abs(value - expected) < 1e-5f; };
-    const bool customRestored = restored.outputImpulseName(false) == irName && restored.outputImpulseName(true) == irName
+    const bool customRestored = restored.getAPVTS().getRawParameterValue("circuit_bypass")->load() < 0.5f
+        && restored.outputImpulseName(false) == irName && restored.outputImpulseName(true) == irName
         && restored.getTailLengthSeconds() > 4.0 && restored.getLatencySamples() == 0
         && close(audio.getSample(0, 0), 0.1875f)
         && close(audio.getSample(0, lateSample), 0.125f)

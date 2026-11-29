@@ -62,6 +62,8 @@ target_sources(LiveWDF_Plugin PRIVATE
     source/PluginProcessor.cpp
     source/PluginProcessorProcess.cpp
     source/PluginProcessor.h
+    source/ChainView.cpp
+    source/ChainView.h
     source/OutputEffects.cpp
     source/OutputEffects.h
     source/SplitReverb.cpp

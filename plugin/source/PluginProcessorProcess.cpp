@@ -131,7 +131,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // so once it misses the deadline Preview treats the wait for its first plan like a rebuild.
     const bool previewLoading = lock.owns_lock() && leftEngine_ && compiledPreview && !isNonRealtime() &&
         outputOnlyPreviewAllowed_ && !previewPrepared_ && previewLoadOverruns_ >= 4;
-    const bool canProcess = lock.owns_lock() && leftEngine_ && outNodeIndex_ >= 0
+    const bool circuitBypassed = *apvts_.getRawParameterValue("circuit_bypass") > 0.5f;
+    const bool canProcess = !circuitBypassed && lock.owns_lock() && leftEngine_ && outNodeIndex_ >= 0
         && !(activeOversampler && numSamples > samplesPerBlock_) && !previewLoading;
 
     // Keep untrimmed separate channels in the history, including at Mix 100%.
@@ -177,7 +178,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (!canProcess) {
         // A voltage-chain return may have a large dry conversion (e.g. a mic preamp).
         // During a rebuild only pass the dry contribution the player actually requested.
-        const bool passThrough = (!chainInput && matchOutput) || (lock.owns_lock() && !leftEngine_);
+        const bool passThrough = circuitBypassed || (!chainInput && matchOutput) || (lock.owns_lock() && !leftEngine_);
         const float fallbackGain = passThrough ? outputGain : (1.0f - wetMix) * dryScale;
         buffer.applyGain(fallbackGain);
         processOutputEffects(block);
