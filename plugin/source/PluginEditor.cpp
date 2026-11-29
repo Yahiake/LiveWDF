@@ -73,6 +73,9 @@ public:
         : chorusAttachment_(parameters, "chorus", chorus_), selectors_{&cabinet, &reverb} {
         setOpaque(true);
         addChildComponent(chorus_);
+        echoType_.addItemList(dynamic_cast<juce::AudioParameterChoice&>(*parameters.getParameter("echo_type")).choices, 1);
+        echoTypeAttachment_ = std::make_unique<ComboBoxAttachment>(parameters, "echo_type", echoType_);
+        addChildComponent(echoType_);
         addChildComponent(cabinet);
         addChildComponent(reverb);
         constexpr struct {
@@ -119,6 +122,7 @@ public:
         selectors_[0]->setVisible(slot == ChainView::cab);
         selectors_[1]->setVisible(slot == ChainView::reverb);
         chorus_.setVisible(slot == ChainView::echo);
+        echoType_.setVisible(slot == ChainView::echo);
         cabHeader_.setVisible(slot == ChainView::cab);
         for (size_t i = 0; i < rows_.size(); ++i) {
             const bool visible = slot == (i < 2 ? ChainView::cab : i < 7 ? ChainView::echo : ChainView::reverb);
@@ -145,6 +149,8 @@ public:
                 selector->setBounds(bounds.removeFromTop(32).reduced(0, 2));
         if (cabHeader_.isVisible())
             cabHeader_.setBounds(bounds.removeFromTop(28));
+        if (echoType_.isVisible())
+            echoType_.setBounds(bounds.removeFromTop(36).withTrimmedLeft(124).reduced(0, 2));
         for (size_t i = 0; i < rows_.size(); ++i) {
             auto& row = rows_[i];
             if (!row.slider.isVisible())
@@ -168,6 +174,8 @@ private:
     std::array<Row, 10> rows_;
     juce::ToggleButton chorus_{"Chorus"};
     ButtonAttachment chorusAttachment_;
+    juce::ComboBox echoType_;
+    std::unique_ptr<ComboBoxAttachment> echoTypeAttachment_;
     std::array<juce::Component*, 2> selectors_;
     int slot_ = ChainView::cab;
     juce::Rectangle<int> content() const { return getLocalBounds().reduced(16).withWidth(juce::jmin(560, getWidth() - 32)); }

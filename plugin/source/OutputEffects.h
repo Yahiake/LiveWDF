@@ -47,6 +47,7 @@ public:
         float echoDelayMs = 250.0f, echoFeedback = 0.42f, preDelayMs = 0.0f;
         bool chorus = false;
         float chorusRate = 0.8f, chorusDepth = 0.5f;
+        bool tapeEcho = false;
     };
     static constexpr float maxEchoDelayMs = 1500.0f;
     static constexpr float maxPreDelayMs = 250.0f;

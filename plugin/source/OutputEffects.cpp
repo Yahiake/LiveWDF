@@ -1,4 +1,5 @@
 #include "OutputEffects.h"
+#include "Leslie.h"
 #include "SplitReverb.h"
 #include "CabShape.h"
 #include "FactoryImpulseData.h"
@@ -158,11 +159,17 @@ class Delay {
 public:
     Delay(const juce::dsp::ProcessSpec& spec, float maxMs)
         : ring_(static_cast<int>(spec.numChannels), std::max(1, delaySamples(spec.sampleRate, maxMs) + 1)),
-          rampLength_(std::max(1, delaySamples(spec.sampleRate, 15.0f))) {}
+          rampLength_(std::max(1, delaySamples(spec.sampleRate, 15.0f))), tape_(spec.numChannels),
+          headLowpass_(1.0f - std::exp(-juce::MathConstants<float>::twoPi * 3500.0f / static_cast<float>(spec.sampleRate))),
+          bumpLowpass_(1.0f - std::exp(-juce::MathConstants<float>::twoPi * 100.0f / static_cast<float>(spec.sampleRate))) {}
 
-    void reset() noexcept { position_ = filled_ = 0; }
+    void reset() noexcept {
+        position_ = filled_ = 0;
+        std::fill(tape_.begin(), tape_.end(), std::array<float, 2>{});
+    }
 
-    void process(Block block, int delay, float feedback, const float* wobble = nullptr) noexcept {
+    // With `tape`, every pass over the head loses highs, gains a little low end and saturates, so repeats get darker.
+    void process(Block block, int delay, float feedback, const float* wobble = nullptr, bool tape = false) noexcept {
         const int capacity = ring_.getNumSamples();
         delay = std::clamp(delay, 0, capacity - 1);
         if (filled_ == 0) {
@@ -193,7 +200,8 @@ public:
                     return wobble ? early + lateFraction * (read(ring, offset + late + 1, input) - early) : early;
                 };
                 const float newSample = tap(target_);
-                const float delayed = moving ? std::lerp(tap(previous_), newSample, fraction) : newSample;
+                float delayed = moving ? std::lerp(tap(previous_), newSample, fraction) : newSample;
+                if (tape) delayed = head(tape_[ch], delayed);
                 ring[position_] = input + feedback * delayed;
                 audio[i] = delayed;
             }
@@ -204,9 +212,17 @@ public:
     }
 
 private:
+    float head(std::array<float, 2>& state, float x) const noexcept {
+        state[0] += headLowpass_ * (x - state[0]);
+        state[1] += bumpLowpass_ * (state[0] - state[1]);
+        return softClip(state[0] + 0.259f * state[1]); // the bump is +2 dB below about 100 Hz
+    }
+
     Buffer ring_;
     int rampLength_, position_ = 0, filled_ = 0;
     int previous_ = 0, target_ = 0, remaining_ = 0;
+    std::vector<std::array<float, 2>> tape_;
+    float headLowpass_, bumpLowpass_;
 };
 
 // A short delay swept by a triangle and darkened like a bucket-brigade line, mixed with the dry signal.
@@ -378,8 +394,11 @@ struct OutputEffects::Prepared {
                     chorus.process(block, settings.chorusRate, settings.chorusDepth, echoWobble.data());
                 else
                     chorus.reset();
+                if (settings.tapeEcho)
+                    tapeWobble(frames);
                 wet.copyFrom(block);
-                echo.process(wet, echoDelay, settings.echoFeedback, settings.chorus ? echoWobble.data() : nullptr);
+                echo.process(wet, echoDelay, settings.echoFeedback, settings.chorus || settings.tapeEcho ? echoWobble.data() : nullptr,
+                             settings.tapeEcho);
                 block.add(wet.multiplyBy(settings.echoLevel));
             } else if (echoing) {
                 echo.reset();
@@ -423,12 +442,24 @@ struct OutputEffects::Prepared {
         }
     }
 
+    // Wow and flutter: slow and fast sines on the echo's delay, in samples, replacing the chorus's sweep.
+    void tapeWobble(size_t frames) noexcept {
+        const float rate = static_cast<float>(sampleRate), wow = 0.0005f * rate, flutter = 0.00005f * rate;
+        for (size_t i = 0; i < frames; ++i) {
+            if ((wowPhase += 0.5f / rate) >= 1.0f) wowPhase -= 1.0f;
+            if ((flutterPhase += 6.0f / rate) >= 1.0f) flutterPhase -= 1.0f;
+            echoWobble[i] = wow * (1.0f + std::sin(juce::MathConstants<float>::twoPi * wowPhase))
+                          + flutter * (1.0f + std::sin(juce::MathConstants<float>::twoPi * flutterPhase));
+        }
+    }
+
     double sampleRate, cabinetResponseRate;
     Convolution cabinet;
     Delay echo;
     Chorus chorus;
     Delay preDelay;
     std::array<float, 256> echoWobble{};
+    float wowPhase = 0.0f, flutterPhase = 0.0f;
     Buffer scratch, fadeScratch;
     std::unique_ptr<PreparedRoom> reverb, fading;
     size_t cabinetHistory = 0, cabDrain = 0;
