@@ -250,7 +250,7 @@ bool selectGridCurrent(livewdf::LiveWDFPluginProcessor& processor, bool gridCurr
 // spread of callback cost against the block's real-time budget (--wav).
 int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gridCurrent, BenchMode mode,
            std::optional<float> peakDb, bool dimed, bool powerProfile, const std::vector<std::pair<int, juce::File>>& slots,
-           const std::vector<std::pair<juce::String, float>>& settings) {
+           const std::vector<std::pair<juce::String, float>>& settings, const juce::String& seriesPath) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -300,6 +300,13 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             !waitForBenchmarkPlan(processor.slot(index), buffer, midi, mode == BenchMode::CompiledPreview))
             return 1;
     const double budgetNs = blockSize / fs * 1.0e9;
+    // One line per callback, cpu and wall microseconds, so stage costs can be summed block by block later.
+    std::unique_ptr<juce::FileOutputStream> series;
+    if (seriesPath.isNotEmpty()) {
+        juce::File(seriesPath).deleteFile();
+        series = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath));
+        *series << "cpu_us,wall_us\n";
+    }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
     long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0;
@@ -308,6 +315,8 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
         const auto cost = measureBlock(processor, buffer, midi);
         missed.count(cost, budgetNs);
+        if (series)
+            *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << "\n";
         wall.push_back(100.0 * cost.wallNs / budgetNs);
         cpu.push_back(100.0 * cost.cpuNs / budgetNs);
         allocs += cost.allocs;
@@ -2994,7 +3003,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--set <parameter> <value>]... [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -3070,6 +3079,7 @@ int main(int argc, char** argv) {
     bool wavPowerProfile = true;
     std::vector<std::pair<int, juce::File>> slots;
     std::vector<std::pair<juce::String, float>> settings;
+    juce::String seriesPath;
     bool gridCurrent = true;
     double probeRate = kSampleRate;
     double probeDrive = 0.001;
@@ -3129,6 +3139,8 @@ int main(int argc, char** argv) {
             wavPeakDb = std::stof(argv[++i]);
         else if (arg == "--dimed")
             dimed = true;
+        else if (arg == "--series" && i + 1 < argc)
+            seriesPath = argv[++i];
         else if (arg == "--set" && i + 2 < argc) {
             const juce::String id = argv[++i];
             settings.emplace_back(id, std::stof(argv[++i]));
@@ -3161,7 +3173,7 @@ int main(int argc, char** argv) {
         return runPluginProbe(file, pluginProbeCsv, probeDrive, probeFreq);
     if (!wavPath.empty())
         return runWav(file, juce::File(wavPath), wavBlock, gridCurrent, mode.value_or(BenchMode::FastLive),
-                      wavPeakDb, dimed, wavPowerProfile, slots, settings);
+                      wavPeakDb, dimed, wavPowerProfile, slots, settings, seriesPath);
 
     livewdf::LiveWDFPluginProcessor processor;
     if (!selectGridCurrent(processor, gridCurrent))

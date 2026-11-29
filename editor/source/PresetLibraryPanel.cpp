@@ -307,7 +307,8 @@ int PresetLibraryPanel::knobCount(const juce::File& file) {
     const auto [at, added] = knobs_.try_emplace(file.getFullPathName());
     if (added) {
         juce::StringArray labels;
-        if (const auto* parts = juce::JSON::parse(file).getProperty("components", {}).getArray())
+        const auto document = juce::JSON::parse(file);
+        if (const auto* parts = document.getProperty("components", {}).getArray())
             for (const auto& part : *parts)
                 if (const auto type = part["type"].toString(); type == "pot" || type == "varres")
                     labels.addIfNotAlreadyThere(part["properties"]["label"].toString());
