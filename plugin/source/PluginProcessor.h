@@ -197,7 +197,7 @@ public:
     double getHostSampleRate() const noexcept { return sampleRate_; }
     double getCircuitOutputFullScaleVolts() const noexcept { return outputFullScaleVolts_.load(std::memory_order_relaxed); }
     bool outputAtSpeakerLevel() const noexcept { return outputAtSpeakerLevel_.load(std::memory_order_relaxed); }
-    bool levelMatchCalibrated() const noexcept { return levelMatchCalibrated_.load(std::memory_order_relaxed); }
+    bool makeupOffered() const noexcept { return makeupOffered_.load(std::memory_order_relaxed); }
     /// The last circuit already ends level matched, so its Make-up has nothing to add.
     bool endsLevelMatched() const noexcept { return lastInChain_ && !afterAmp_; }
 
@@ -337,7 +337,7 @@ private:
     double fallbackHoldSeconds_ = kFallbackHoldSeconds;
     double fallbackSampleCost_ = 0.;
     double engineOutputFullScaleVolts_ = 1.0;
-    std::atomic<bool> levelMatchCalibrated_{false};
+    std::atomic<bool> makeupOffered_{false};
     unsigned long long engineGeneration_ = 0;
 
     struct AffineKey {
