@@ -6,8 +6,6 @@
 #include "wdf/Engine.h"
 
 #include <algorithm>
-#include <array>
-#include <fstream>
 #include <chrono>
 #include <cmath>
 #include <thread>
@@ -20,8 +18,9 @@ namespace {
 // The JCM800 preamp on a loud sine, timed per 128-sample block on the machine the cost table
 // was measured on (an idle P-core of a Core Ultra 7 155H).
 constexpr double referenceUs = 162.0;
-constexpr int blockSize = 128, blocks = 600;
+constexpr int blockSize = 128, blocks = 150;
 
+// The slowest of five short runs, so the budgets hold when other work slows this computer down.
 double microsPerBlock(const wdf::LiveWDFDocument& document) {
     const auto circuit = wdf::circuitWithPortImpedances(document);
     wdf::Engine engine(circuit, 48000.);
@@ -30,22 +29,16 @@ double microsPerBlock(const wdf::LiveWDFDocument& document) {
         return 0.;
     auto sources = engine.dcValues();
     const auto at = static_cast<size_t>(input - circuit.src.begin());
-    const auto begin = std::chrono::steady_clock::now();
-    for (int sample = 0; sample < blockSize * blocks; ++sample) {
-        sources[at] = document.inputVoltsPerFullScale() * .5 * std::sin(.05 * sample);
-        engine.step(sources);
+    double slowest = 0.;
+    for (int run = 0; run < 5; ++run) {
+        const auto begin = std::chrono::steady_clock::now();
+        for (int sample = 0; sample < blockSize * blocks; ++sample) {
+            sources[at] = document.inputVoltsPerFullScale() * .5 * std::sin(.05 * sample);
+            engine.step(sources);
+        }
+        slowest = std::max(slowest, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begin).count() / blocks);
     }
-    return std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begin).count() / blocks;
-}
-
-// Timings on a busy machine are not this computer's speed; where the load is unknown, assume quiet.
-bool quiet() {
-#if JUCE_LINUX || JUCE_ANDROID
-    double load = 0.;
-    if (std::ifstream loadavg("/proc/loadavg"); loadavg >> load)
-        return load < std::max(1.0, .1 * std::thread::hardware_concurrency());
-#endif
-    return true;
+    return slowest;
 }
 
 } // namespace
@@ -65,8 +58,6 @@ void Calibration::start(bool again) {
         return;
     }
     std::thread([] {
-        for (int tries = 0; tries < 40 && !quiet(); ++tries)
-            std::this_thread::sleep_for(std::chrono::seconds(30));
         measure();
         running_.store(false);
     }).detach();
@@ -79,12 +70,7 @@ void Calibration::measure() {
     if (!FactorySchematics::ensureInstalled().wasOk() || !full.loadFromFile(file.getFullPathName().toStdString(), error)
         || !full.makePreampDocument(preamp, error))
         return;
-    // The median of five short runs, so one run on a slow core or behind a burst of other work does not count.
-    std::array<double, 5> runs{};
-    for (auto& run : runs)
-        run = microsPerBlock(preamp);
-    std::ranges::nth_element(runs, runs.begin() + 2);
-    const double alone = runs[2];
+    const double alone = microsPerBlock(preamp);
     if (alone <= 0.)
         return;
     // Side by side every thread runs the same work; the ones that keep near the best speed are usable for stages.
@@ -99,8 +85,6 @@ void Calibration::measure() {
     // All cores loaded run slower than one alone, so the fast class is measured against the best of them.
     const double best = std::ranges::min(together);
     const auto usable = static_cast<int>(std::ranges::count_if(together, [&](double us) { return us <= 1.3 * best; }));
-    if (!quiet())
-        return;
     factor_.store(alone / referenceUs);
     threads_.store(std::max(1, usable));
     store().create();
