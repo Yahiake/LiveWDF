@@ -467,6 +467,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         double volts;
         const std::vector<double>* nodes;
     };
+    int iterations = maxIterations;
     const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
         const double input = sample * scale;
         if (inIdx >= 0)
@@ -474,11 +475,50 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         double volts;
         if (tryBipolar && engine.stepBipolarPreview(input, volts))
             return {volts, nullptr};
-        const auto& nodes = engine.step(sources, maxIterations, solveTolerance);
+        const auto& nodes = engine.step(sources, iterations, solveTolerance);
         return {nodes[static_cast<size_t>(outIdx)], &nodes};
     };
     OutputSample lastLeft{};
     float maxAbsOut = 0.0f;
+    bool pipelined = false;
+
+    const bool fallback = !powerAmpProfileActive_ && powerAmpTapIndex_ >= 0 && !processStereo
+        && numSamples <= profileFallback_.getNumSamples() && profileFallbackAllowed_.load(std::memory_order_relaxed);
+    float* fallbackTap = fallback ? profileFallback_.getWritePointer(0) : nullptr;
+    float* fallbackFlag = fallback ? profileFallback_.getWritePointer(1) : nullptr;
+    const double tapScale = 1. / (matchOutput ? powerAmpCutVolts_[compiledPreview ? 2 : fastLive ? 1 : 0] : chainVolts);
+    const double tapDcAlpha = 10. * juce::MathConstants<double>::pi / sampleRate_;
+    const auto fallbackBudget = std::chrono::duration<double>(kFallbackBudget * numSamples / sampleRate_);
+    double tapVolts = 0., tapSum = 0.;
+    int tapSteps = 0;
+    bool rejected = false, missed = false;
+    const auto watchTap = [&](const wdf::Engine& engine, const OutputSample& result) {
+        if (result.nodes) {
+            tapVolts = (*result.nodes)[static_cast<size_t>(powerAmpTapIndex_)];
+            rejected |= engine.lastStateRejected();
+        }
+        tapSum += tapVolts;
+        ++tapSteps;
+    };
+    // The real power stage loads the cut to its own DC, so only the swing goes to the profile.
+    const auto recordTap = [&](int s, double gainMakeup) {
+        const double volts = tapSum / std::max(tapSteps, 1);
+        if (std::isnan(fallbackTapDc_))
+            fallbackTapDc_ = volts;
+        fallbackTapDc_ += tapDcAlpha * (volts - fallbackTapDc_);
+        fallbackTap[s] = static_cast<float>((volts - fallbackTapDc_) * gainMakeup * tapScale);
+        fallbackFlag[s] = rejected || missed ? 1.f : 0.f;
+        tapSum = 0.;
+        tapSteps = 0;
+        rejected = false;
+        // One clock read per check; from a quarter of the block on, a solve running behind its share of the
+        // budget finishes the block on single iterations and the profile covers it.
+        if ((s + 1) % kFallbackCheck == 0 && (s + 1) * 4 >= numSamples && !missed && !pipelined
+            && std::chrono::steady_clock::now() - solveStart > fallbackBudget * ((s + 1.) / numSamples)) {
+            missed = true;
+            iterations = 1;
+        }
+    };
 
     juce::dsp::AudioBlock<float> processed = block;
     if (!useHalfBand_ && activeOversampler)
@@ -511,8 +551,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                         setAcSources();
                     const auto result = solveStep(engine, sources, osIn, scale);
                     if (last) *last = result;
+                    if (last && fallbackTap) watchTap(engine, result);
                     return compensate(result.volts, gainMakeup) * outputScale;
                 });
+                if (last && fallbackTap) recordTap(s, gainMakeup);
                 data[s] = static_cast<float>(out);
                 peak = std::max(peak, std::abs(data[s]));
             }
@@ -525,13 +567,17 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 setAcSources();
             const auto result = solveStep(engine, sources, data[s], scale);
             if (last) *last = result;
+            if (last && fallbackTap) {
+                watchTap(engine, result);
+                if ((s + 1) % static_cast<size_t>(oversampling) == 0)
+                    recordTap(static_cast<int>(s) / oversampling, gainMakeup);
+            }
             data[s] = static_cast<float>(compensate(result.volts, gainMakeup)) * outputScale;
             peak = std::max(peak, std::abs(data[s]));
         }
         return peak;
     };
 
-    bool pipelined = false;
     // A moving control runs on one core: stage 1's copied blocks hold the settled transfer.
     // The split comes back once the settled rebuild is installed and stage 1 is re-copied from stage 2.
     const bool split = twoCores && !potsMoving_ && !leftEngine_->hasAdjustedLiveTransfer();
@@ -722,11 +768,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         juce::dsp::ProcessContextReplacing<float> context(block);
         halfBandPadding_.process(context);
     }
-    if (powerAmpProfileActive_) {
+    if (powerAmpProfileActive_ || fallback)
         for (const auto& [knob, position] : powerAmpProfileKnobs_) {
             powerAmpProfileLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
             powerAmpProfileRight_.setKnob(knob, position->load(std::memory_order_relaxed));
         }
+    if (powerAmpProfileActive_) {
         powerAmpProfileLeft_.process(buffer.getWritePointer(0), numSamples);
         if (numChannels > 1) {
             if (wantStereo)
@@ -734,6 +781,28 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             else
                 buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
         }
+    }
+    if (fallback) {
+        powerAmpProfileLeft_.process(fallbackTap, numSamples);
+        // Flags become fade targets that reach the profile at each flagged sample, then it fades back out.
+        for (int i = numSamples - 1, untilFlag = kFallbackFade; i >= 0; --i) {
+            untilFlag = fallbackFlag[i] > 0.f ? 0 : std::min(untilFlag + 1, kFallbackFade);
+            fallbackFlag[i] = 1.f - static_cast<float>(untilFlag) / kFallbackFade;
+        }
+        float* out = buffer.getWritePointer(0);
+        bool mixed = false;
+        for (int i = 0; i < numSamples; ++i) {
+            const bool spanOpen = profileFallbackMix_ > 0.f;
+            profileFallbackMix_ = std::max(fallbackFlag[i], profileFallbackMix_ - 1.f / kFallbackFade);
+            if (profileFallbackMix_ <= 0.f)
+                continue;
+            profileFallbacks_ += !spanOpen;
+            const float angle = profileFallbackMix_ * juce::MathConstants<float>::halfPi;
+            out[i] = std::cos(angle) * out[i] + std::sin(angle) * fallbackTap[i];
+            mixed = true;
+        }
+        if (mixed && numChannels > 1)
+            buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
     }
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(grOutputFilter_),
