@@ -12,6 +12,9 @@ namespace livewdf {
 
 namespace {
 
+enum class AmpPart { whole, head, tail };
+thread_local AmpPart ampPart = AmpPart::whole;
+
 void conditionInput(juce::dsp::AudioBlock<float> block, float gain, bool foldToMono) noexcept {
     block.multiplyBy(gain);
     if (foldToMono && block.getNumChannels() > 1) {
@@ -74,6 +77,41 @@ void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buff
         finishOutput(buffer, cabAt_);
 }
 
+void LiveWDFPluginProcessor::playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept {
+    const int numSamples = buffer.getNumSamples();
+    for (const auto& [knob, position] : powerAmpProfileKnobs_) {
+        powerAmpProfileLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
+        powerAmpProfileRight_.setKnob(knob, position->load(std::memory_order_relaxed));
+    }
+    powerAmpProfileLeft_.process(buffer.getWritePointer(0), numSamples);
+    if (buffer.getNumChannels() > 1) {
+        if (wantStereo)
+            powerAmpProfileRight_.process(buffer.getWritePointer(1), numSamples);
+        else
+            buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
+    }
+}
+
+// The amp after its loop: the power section, then the master when nothing after the amp carries it.
+void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept {
+    const std::unique_lock tailLock(tailMutex_, std::try_to_lock);
+    if (!tailLock.owns_lock())
+        return buffer.clear();
+    if (loopSplit_) {
+        buffer.applyGain(1.0f / (splitScale_.load(std::memory_order_relaxed)
+                                 * static_cast<float>(wdf::LiveWDFDocument::kChainVoltsPerFullScale)));
+        slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
+    }
+    if (powerAmpProfileActive_)
+        playPowerProfile(buffer, *apvts_.getRawParameterValue("stereo") > 0.5f && buffer.getNumChannels() > 1);
+    if (gainAt_ < 0)
+        buffer.applyGain(juce::Decibels::decibelsToGain(apvts_.getRawParameterValue("output_master")->load(std::memory_order_relaxed)));
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        for (auto* sample = buffer.getWritePointer(ch); sample != buffer.getWritePointer(ch) + buffer.getNumSamples(); ++sample)
+            if (!std::isfinite(*sample))
+                *sample = 0.0f;
+}
+
 void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, int from) noexcept {
     playUnits(buffer, from, chain::unitCount);
     outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
@@ -86,32 +124,49 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     if (isNonRealtime())
         return false;
     // Stages are the order places of the playing circuits; the amp's stage also plays its loop.
-    std::array<int, chain::circuitSlots.size()> stages{};
+    // A loop that sits at the cut gets stages of its own between the amp's head and its tail.
+    const bool split = (powerAmpProfileActive_ || loopSplit_) && loopHas(order_, true) && !dynamicsCircuit_.load()
+        && *apvts_.getRawParameterValue("mix") >= 99.9f;
+    constexpr int tailPlace = chain::unitCount;
+    std::array<int, chain::circuitSlots.size() + 1> stages{};
     int count = 0, playing = 0;
-    for (int i = 0; i < chain::unitCount; ++i)
-        if (const int unit = order_[static_cast<size_t>(i)]; unit < chain::cabUnit && !(i > ampAt_ && i < cabAt_))
+    for (int i = 0; i < chain::unitCount; ++i) {
+        const int unit = order_[static_cast<size_t>(i)];
+        if (unit < chain::cabUnit && (split || !(i > ampAt_ && i < cabAt_)))
             if (const bool on = slotPlaying(unit); on || unit == chain::ampSlot) {
                 stages[static_cast<size_t>(count++)] = i;
                 playing += on;
             }
+        if (split && i + 1 == cabAt_)
+            stages[static_cast<size_t>(count++)] = tailPlace;
+    }
     if (playing < 2)
         return false;
-    const auto unitAt = [&](int k) { return order_[static_cast<size_t>(stages[static_cast<size_t>(k)])]; };
+    const auto unitAt = [&](int k) {
+        const int at = stages[static_cast<size_t>(k)];
+        return at == tailPlace ? chain::ampSlot : order_[static_cast<size_t>(at)];
+    };
     const auto stageCost = [&](int k) {
+        if (stages[static_cast<size_t>(k)] == tailPlace)
+            return 0;
         int us = slot(unitAt(k)).costUs_.load(std::memory_order_relaxed);
-        for (int i = ampAt_ + 1; unitAt(k) == chain::ampSlot && i < cabAt_; ++i)
+        for (int i = ampAt_ + 1; !split && unitAt(k) == chain::ampSlot && i < cabAt_; ++i)
             if (const int unit = order_[static_cast<size_t>(i)]; unit < chain::cabUnit && slotPlaying(unit))
                 us += slot(unit).costUs_.load(std::memory_order_relaxed);
         return us;
     };
-    // The places after stage k up to the next stage: the amp's loop is already inside it.
-    const auto after = [&](int k) { return stages[static_cast<size_t>(k)] == ampAt_ ? cabAt_ : stages[static_cast<size_t>(k)] + 1; };
+    // The places after stage k up to the next stage: without a split the amp's loop is already inside it.
+    const auto after = [&](int k) {
+        const int at = stages[static_cast<size_t>(k)];
+        return at == tailPlace || (at == ampAt_ && !split) ? cabAt_ : at + 1;
+    };
     // Neighbours share a thread until a stage outweighs its chunk hand-offs; a cheap tail joins the stage before.
     constexpr int stageUs = 300;
-    std::array<bool, chain::circuitSlots.size()> starts{};
+    std::array<bool, chain::circuitSlots.size() + 1> starts{};
     int groups = 0, lastStart = 0, cost = 0;
     for (int k = 0; k < count; ++k) {
-        if (k == 0 || cost >= stageUs) {
+        // The tail shares the amp's worker, so it always joins the stage before it.
+        if (k == 0 || (cost >= stageUs && stages[static_cast<size_t>(k)] != tailPlace)) {
             starts[static_cast<size_t>(k)] = true;
             lastStart = k;
             ++groups;
@@ -133,11 +188,14 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         if (k == 0 && trimBeforeAmp_)
             chunk.applyGain(inputGain);
         const int at = stages[static_cast<size_t>(k)];
-        playUnits(chunk, k == 0 ? 0 : after(k - 1), at);
-        if (at == ampAt_)
+        playUnits(chunk, k == 0 ? 0 : after(k - 1), at == tailPlace ? cabAt_ : at);
+        if (at == ampAt_ || at == tailPlace) {
+            ampPart = !split ? AmpPart::whole : at == ampAt_ ? AmpPart::head : AmpPart::tail;
             processBlock(chunk, midi);
-        else
+            ampPart = AmpPart::whole;
+        } else {
             playUnits(chunk, at, at + 1);
+        }
         if (k == count - 1)
             finishOutput(chunk, after(k));
     };
@@ -233,6 +291,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // deadline -- which is exactly why this belongs to the plugin and not to
     // the engine. Cathodyne's processBlock opens with the same guard.
     juce::ScopedNoDenormals noDenormals;
+    if (ampPart == AmpPart::tail)
+        return finishSplitAmp(buffer);
 
     juce::ignoreUnused(midiMessages);
 
@@ -377,7 +437,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     const double modeTrim = compiledPreview ? outputPreviewTrim_.load(std::memory_order_relaxed)
         : fastLive ? outputFastTrim_.load(std::memory_order_relaxed) : 1.0;
-    const float outputScale = static_cast<float>(1.0 / (matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
+    // A loop circuit keeps its preset's level match relative to the line level it gets, so at unity it changes nothing.
+    const float outputScale = static_cast<float>(1.0 / (inLoop_ ? engineOutputFullScaleVolts_ * modeTrim * inputScale / presetInput
+                                                       : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
     const float dryMix = (1.0f - wetMix) * dryScale;
 
     // Stereo needs a live right engine. Mono deliberately leaves it untouched,
@@ -788,6 +850,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // The loop runs at line level, as an amp's effects send does; a split amp's power section gets the preamp's
     // volts back. A coupled amp that has not split yet plays it after its output instead.
     const bool loopAtPreamp = loopSplit_ || (loopAtPreamp_ && loopHas(order_, true));
+    if (ampPart == AmpPart::head) {
+        splitScale_.store(outputScale, std::memory_order_relaxed);
+        return;
+    }
     if (loopAtPreamp) {
         playUnits(buffer, ampAt_ + 1, cabAt_);
         if (loopSplit_) {
@@ -795,21 +861,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
         }
     }
-    if (powerAmpProfileActive_ || fallback)
-        for (const auto& [knob, position] : powerAmpProfileKnobs_) {
-            powerAmpProfileLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
-            powerAmpProfileRight_.setKnob(knob, position->load(std::memory_order_relaxed));
-        }
-    if (powerAmpProfileActive_) {
-        powerAmpProfileLeft_.process(buffer.getWritePointer(0), numSamples);
-        if (numChannels > 1) {
-            if (wantStereo)
-                powerAmpProfileRight_.process(buffer.getWritePointer(1), numSamples);
-            else
-                buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
-        }
-    }
+    if (powerAmpProfileActive_)
+        playPowerProfile(buffer, wantStereo);
     if (fallback) {
+        for (const auto& [knob, position] : powerAmpProfileKnobs_)
+            powerAmpProfileLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
         powerAmpProfileLeft_.process(fallbackTap, numSamples);
         // Flags become fade targets that reach the profile at each flagged sample, then it fades back out.
         for (int i = numSamples - 1, untilFlag = kFallbackFade; i >= 0; --i) {

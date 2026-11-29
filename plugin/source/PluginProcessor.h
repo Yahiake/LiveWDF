@@ -202,7 +202,7 @@ private:
     friend bool checkPowerAmp(const juce::File& file);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
-    friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion);
+    friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;
@@ -246,6 +246,12 @@ private:
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
     bool attemptedLoopSplit_ = false, loopSplit_ = false, loopAtPreamp_ = false;
+    bool inLoop_ = false;
+    // On two cores a loop's circuits get their own stages between the amp's head (to the cut) and its tail (power on).
+    std::atomic<float> splitScale_{1.f};
+    std::mutex tailMutex_;
+    void playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept;
+    void finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept;
     void syncSlotSettings();
 
     // Oversampling (1x bypass, 2x, 4x, 8x polyphase IIR, 2x/4x Halfband Butterworth IIR)
@@ -445,7 +451,7 @@ private:
     static constexpr int PIPELINE_CHUNK = 16;
     static constexpr bool kAmpTwoCores = true;
     std::array<BlockWorker, chain::circuitSlots.size()> chainWorkers_;
-    std::array<std::atomic<int>, chain::circuitSlots.size()> chainNext_{}, chainReady_{};
+    std::array<std::atomic<int>, chain::circuitSlots.size() + 1> chainNext_{}, chainReady_{};
     bool pipelineChunk_ = false;
     int hostBlock_ = 0;
     void (*chainStall_)(int stage, int from) = nullptr; // the takeover check delays workers with it
@@ -513,7 +519,6 @@ private:
     bool loadCircuitDocument(const wdf::LiveWDFDocument& doc, bool initializePotParameters);
     bool shouldForceAccurate() const;
     bool powerAmpProfileControlsAtDefaults() const;
-    bool powerAmpProfileRequested(const wdf::LiveWDFDocument& doc) const;
     int effectiveOversamplingChoice() const;
     void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc);
     void timerCallback() override;

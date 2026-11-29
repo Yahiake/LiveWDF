@@ -2592,7 +2592,7 @@ namespace livewdf {
 
 // The chain on worker threads plays exactly what it plays on one thread, however late its workers are:
 // random stalls, workers that never start, and workers that stop halfway through a block.
-bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion) {
+bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop) {
     static std::atomic<int> scenario{0};
     const auto render = [&](bool pipelined) {
         juce::AudioBuffer<float> result(2, 64 * 128);
@@ -2609,9 +2609,10 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
             processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
             processor.prepareToPlay(48000., 128);
             ok = processor.loadCircuitFromFile(amp) && processor.slot(1).loadCircuitFromFile(drive)
-                && processor.slot(2).loadCircuitFromFile(distortion);
+                && processor.slot(2).loadCircuitFromFile(distortion)
+                && (loop == juce::File() || processor.slot(5).loadCircuitFromFile(loop));
             // Dear enough that each circuit gets its own thread.
-            for (int slot : {1, 2, chain::ampSlot})
+            for (int slot : {1, 2, chain::ampSlot, 5})
                 processor.slot(slot).costUs_ = 1000;
             processor.chainStall_ = [](int stage, int from) {
                 static thread_local std::minstd_rand random(static_cast<unsigned>(stage + 1));
@@ -2996,8 +2997,8 @@ int main(int argc, char** argv) {
     if (argc == 3 && std::string(argv[2]) == "--check-switch-state")
         return checkMultiThrowSwitchState(file) ? 0 : 1;
 
-    if (argc == 5 && std::string(argv[2]) == "--check-chain-takeover")
-        return livewdf::checkChainTakeover(file, juce::File(argv[3]), juce::File(argv[4])) ? 0 : 1;
+    if ((argc == 5 || argc == 6) && std::string(argv[2]) == "--check-chain-takeover")
+        return livewdf::checkChainTakeover(file, juce::File(argv[3]), juce::File(argv[4]), argc == 6 ? juce::File(argv[5]) : juce::File()) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-amp-only-session")
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
