@@ -45,10 +45,7 @@ private:
     juce::ComboBox powerAmpSelector_;
     juce::Label factoryHint_{{}, "Browse"};
     juce::TextButton loadFileBtn_ { "Load .livewdf..." };
-    juce::TextButton effectsBtn_ { "Effects" };
     juce::Label circuitLabel_{{}, "Circuit"};
-    juce::Label cabinetLabel_{{}, "Cabinet"};
-    juce::Label reverbLabel_{{}, "Reverb"};
     class ImpulseSelector : public juce::ComboBox {
     public:
         using juce::ComboBox::ComboBox;
@@ -168,7 +165,7 @@ private:
     juce::Component::SafePointer<juce::CallOutBox> factoryIrCredits_;
     class OutputEffectsPanel;
     std::unique_ptr<OutputEffectsPanel> effectsPanel_;
-    std::unique_ptr<juce::CallOutBox> effectsBrowser_;
+    void layoutChainPanel(juce::Rectangle<int> bounds);
     void refreshSolveQuality();
     editor::PresetLibraryPanel::View factoryView_;
     bool isDraggingFile_ = false;
@@ -186,7 +183,6 @@ private:
     void setOutputEnabled(bool reverb, bool enabled);
     void showOutputImpulseMenu(bool reverb);
     void showFactoryIrCredits(bool reverb);
-    void showOutputEffects();
     void openOutputImpulseChooser(bool reverb);
 
     /// Load a file and update every part of the editor that depends on it.
