@@ -139,10 +139,10 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         }
     };
     struct Job {
-        const decltype(work)* work = nullptr;
+        const decltype(work)* stages = nullptr;
         BlockWorker* worker = nullptr;
         int lo = 0, hi = 0;
-        void operator()() const { (*work)(lo, hi); }
+        void operator()() const { (*stages)(lo, hi); }
     };
     // A stage whose worker cannot run (not started, not realtime) goes to the worker of the stage before it.
     // Spinning workers must not outnumber the free cores, or they starve the stage they wait on.
