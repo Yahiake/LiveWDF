@@ -59,19 +59,23 @@ void EngineStep::swapLoadedJunctionPreview(EngineStep& prepared) noexcept {
 bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBenefit) {
     loadedJunction_ = {};
     const bool onlyBjtRoots = nBjt_ > 0 && static_cast<size_t>(nBjt_) == rootDevices_.size();
+    const bool fullJunctions = screenBenefit && !photoresistors_.empty();
     if ((!nD_ && !onlyBjtRoots) || K_ > LoadedJunctionPlan::maxPorts || hasAdjustedLiveTransfer() || powerSagEnabled_ ||
         !vcas_.empty() || !otas_.empty() || !dbx200Biases_.empty())
         return false;
 
     std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
-    screenJunctionDevices(inputSource, linearAmps, bufferTransistors);
+    if (!fullJunctions)
+        screenJunctionDevices(inputSource, linearAmps, bufferTransistors);
     bool negativeReverse = false;
     if (!buildLoadedJunctionPlan(linearAmps, bufferTransistors, false, negativeReverse)) {
         if (!negativeReverse || !buildLoadedJunctionPlan(linearAmps, bufferTransistors, true, negativeReverse))
             return false;
     }
-    if (!screenBenefit)
+    if (!screenBenefit || fullJunctions) {
+        loadedJunction_.fullJunctions = fullJunctions;
         return true;
+    }
     std::vector<std::uint8_t> crossed(loadedJunction_.reverseCutoffs.empty() ? 0 : nBjt_);
     if (screenJunctionBenefit(inputSource, crossed))
         return true;
@@ -354,7 +358,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         p.seed = true;
         p.cooldown = p.misses = 0;
     }
-    if (p.cooldown > 0) { --p.cooldown; return false; }
+    if (p.cooldown > 0 && !p.fullJunctions) { --p.cooldown; return false; }
     ++loadedJunctionAttempts_;
     p.misses = std::min(6, p.misses + 1);
     p.cooldown = (1 << (p.misses - 1)) - 1;
@@ -555,7 +559,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
     }
     // The diagnostic is in port volts. The table interpolates intervals of
     // 1 mV and the FET guard bounds its loaded tangent error at 1 mV.
-    if (changed || hasAdjustedLiveTransfer()) {
+    if (p.fullJunctions || changed || hasAdjustedLiveTransfer()) {
         for (int row = 0; row < k; ++row) {
             double residual = vt_[row] - vOc_[row];
             for (const int col : rootLayout_.redCol)

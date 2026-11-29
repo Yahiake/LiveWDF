@@ -60,7 +60,7 @@ struct LoadedJunctionPlan {
     std::vector<int> pivots;
     std::vector<double> impedance;
     int misses = 0, cooldown = 0;
-    bool seed = true;
+    bool seed = true, fullJunctions = false;
     long long revision = -1, controlRevision = -1;
 
     void packAffineColumns(int ports) noexcept {
