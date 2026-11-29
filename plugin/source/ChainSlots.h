@@ -14,10 +14,11 @@ namespace livewdf::chain {
 inline constexpr bool rig = LIVEWDF_RIG;
 
 /// A factory circuit a slot offers, with its p99 cost per 128-sample block at 48 kHz in Preview with every knob
-/// at maximum, from the factory preset timings (amps there are timed as preamps, where the power-amp profile stands in).
+/// at maximum: pedals from the factory preset timings, amps timed with the profile on at the recorded level.
 struct Option {
     std::string_view name;
     int worstUs;
+    int exactPowerAmpUs = 0; // an amp with its exact power section instead of the profile
 };
 
 /// Each slot holds one kind of circuit within a fixed share of the block, so every slot on at its dearest option still fits.
@@ -51,25 +52,26 @@ inline constexpr Option gates[] = {
     {"Drawmer-DS201", 286},
 };
 inline constexpr Option amps[] = {
-    {"Fender Tweed Champ 5F1 - Input 1", 154},
-    {"Roland JC-120", 216},
-    {"Fender Tweed Deluxe 5E3 - Instrument", 306},
-    {"Orange Rockerverb 50w - Clean Channel", 339},
-    {"ENGL E530 - Lead Hi Gain", 360},
-    {"Vox AC15 No. 3 - EF86 Normal", 398},
-    {"Ampeg B-15N Portaflex", 459},
-    {"Orange OR120 Graphic MkII", 484},
-    {"Marshall Valvestate 8100 - Boost Channel", 524},
-    {"Fender Princeton Reverb AA1164", 550},
-    {"Fender Bassman 5F6-A", 756},
-    {"Marshall 1959 Super Lead - Jumped", 858},
-    {"Orange Rockerverb 50w - Dirty Channel", 918},
-    {"Fender Twin Reverb AB763", 978},
-    {"Fender Deluxe Reverb AB763", 1051},
-    {"Vox AC30 - Top Boost", 1105},
-    {"Marshall JCM800 2203 - High Input", 1145},
-    {"Hiwatt DR103", 1172},
-    {"Marshall 2555 Silver Jubilee - Lead", 1309},
+    {"Orange Rockerverb 50w - Clean Channel", 69, 677},
+    {"Hiwatt DR103", 77, 891},
+    {"Ampeg B-15N Portaflex", 115, 955},
+    {"Fender Tweed Deluxe 5E3 - Instrument", 141, 611},
+    {"Fender Tweed Champ 5F1 - Input 1", 189, 195},
+    {"Fender Twin Reverb AB763", 208, 1024},
+    {"Orange Rockerverb 50w - Dirty Channel", 237, 2021},
+    {"Fender Deluxe Reverb AB763", 240, 1611},
+    {"Roland JC-120", 267, 320},
+    {"Marshall JCM800 2203 - High Input", 291, 2000},
+    {"Soldano SLO-100 - Overdrive", 344, 2189},
+    {"Mesa Boogie Dual Rectifier", 352, 1744},
+    {"Vox AC15 No. 3 - EF86 Normal", 389, 416},
+    {"ENGL E530 - Lead Hi Gain", 419, 512},
+    {"Laney GH100L - Drive", 424, 2984},
+    {"Fender Princeton Reverb AA1164", 691, 747},
+    {"Orange OR120 Graphic MkII", 755, 765},
+    {"Vox AC30 - Top Boost", 907, 947},
+    {"Fender Bassman 5F6-A", 995, 1021},
+    {"Marshall Valvestate 8100 - Boost Channel", 1064, 1160},
 };
 inline constexpr Option modulations[] = {
     {"EHX Electric Mistress 9V", 229},
@@ -97,6 +99,14 @@ inline int worstUs(int slot, std::string_view name) {
         if (option.name == name)
             return option.worstUs;
     return circuitSlots[ampSlot].shareUs;
+}
+
+/// The rig keeps the power-amp profile on for an amp whose exact power section would overrun the amp slot.
+inline bool needsPowerAmpProfile(std::string_view name) {
+    for (const auto& option : amps)
+        if (option.name == name)
+            return option.exactPowerAmpUs > circuitSlots[ampSlot].shareUs;
+    return false;
 }
 
 inline bool offers(const CircuitSlot& slot, std::string_view name) {

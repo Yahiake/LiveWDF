@@ -486,6 +486,7 @@ private:
     bool loadCircuitDocument(const wdf::LiveWDFDocument& doc, bool initializePotParameters);
     bool shouldForceAccurate() const;
     bool powerAmpProfileControlsAtDefaults() const;
+    bool powerAmpProfileRequested(const wdf::LiveWDFDocument& doc) const;
     int effectiveOversamplingChoice() const;
     void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc);
     void timerCallback() override;

@@ -521,8 +521,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const bool powerAmpChanged = ampSection_ && requestedSection != *ampSection_;
-    const bool profileChanged = attemptedPowerAmpProfile_ !=
-        (*apvts_.getRawParameterValue("power_amp_profile") > .5f);
+    const bool profileChanged = attemptedPowerAmpProfile_ != powerAmpProfileRequested(currentDoc_);
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && powerAmpProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
@@ -962,6 +961,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     return true;
 }
 
+bool LiveWDFPluginProcessor::powerAmpProfileRequested(const wdf::LiveWDFDocument& doc) const {
+    return *apvts_.getRawParameterValue("power_amp_profile") > .5f || (chain::rig && chain::needsPowerAmpProfile(doc.name));
+}
+
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc,
                                                  bool initializePotParameters) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
@@ -972,7 +975,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const auto section = hasPowerAmp ? requestedSection : AmpSection::both;
-    attemptedPowerAmpProfile_ = *apvts_.getRawParameterValue("power_amp_profile") > .5f;
+    attemptedPowerAmpProfile_ = powerAmpProfileRequested(doc);
     SuperSimplePowerAmp newProfileLeft, newProfileRight;
     bool profileAvailable = false;
     if (attemptedPowerAmpProfile_ && hasPowerAmp && section == AmpSection::both
