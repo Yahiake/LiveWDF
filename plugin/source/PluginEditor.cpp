@@ -893,6 +893,8 @@ void LiveWDFPluginEditor::timerCallback() {
     // 3. The knobs and switches are APVTS parameters, not edits to the loaded
     //    document. Overlay them on the canvas so the drawing follows the sound.
     syncSchematicLiveState();
+    if (!grMeterBounds_.isEmpty())
+        repaint(grMeterBounds_);
     #endif
 
     // 4. The Reload button follows whether there is a file to reload. A circuit
@@ -945,6 +947,32 @@ void LiveWDFPluginEditor::paint(juce::Graphics& g) {
         g.fillRect(0, switchStripY, getWidth(), switchStripHeight);
         g.setColour(juce::Colour(0xFF262E3B));
         g.drawHorizontalLine(switchStripY, 0.0f, static_cast<float>(getWidth()));
+    }
+
+    if (!grMeterBounds_.isEmpty()) {
+        constexpr float rangeDb = 20.f;
+        auto area = grMeterBounds_;
+        g.setFont(editor::Fonts::monoSemiBold(12.5f));
+        g.setColour(juce::Colour(0xFFF8FAFC));
+        g.drawText("GR", area.removeFromTop(16), juce::Justification::centred);
+        const float reduction = juce::jlimit(0.f, rangeDb, -processor_.getGainReductionDb());
+        g.drawText(juce::String(reduction, 1), area.removeFromBottom(16), juce::Justification::centred);
+        auto bar = area.removeFromLeft(14).reduced(0, 4).toFloat();
+        g.setColour(juce::Colour(0xFF0C0E13));
+        g.fillRoundedRectangle(bar, 2.f);
+        g.setColour(juce::Colour(0xFFFFB800));
+        g.fillRect(bar.withHeight(bar.getHeight() * reduction / rangeDb).reduced(2.f, 0.f));
+        const float now = juce::jlimit(0.f, rangeDb, -processor_.getInstantGainReductionDb());
+        g.setColour(juce::Colour(0xFFFFFFFF));
+        g.fillRect(bar.getX() + 2.f, bar.getY() + bar.getHeight() * now / rangeDb - 1.f, bar.getWidth() - 4.f, 2.f);
+        g.setColour(juce::Colour(0xFF262E3B));
+        g.drawRoundedRectangle(bar, 2.f, 1.f);
+        g.setFont(editor::Fonts::monoSemiBold(10.f));
+        g.setColour(juce::Colour(0xFF94A3B8));
+        const auto scale = area.toFloat().withTrimmedLeft(3.f);
+        for (int db = 0; db <= static_cast<int>(rangeDb); db += 5)
+            g.drawText(juce::String(db), scale.withY(bar.getY() + bar.getHeight() * db / rangeDb - 6.f).withHeight(12.f),
+                       juce::Justification::centredLeft);
     }
 
     // File Drag & Drop visual indicator
@@ -1005,8 +1033,9 @@ void LiveWDFPluginEditor::resized() {
     oscilloscope_.setBounds(bottomScope.reduced(4));
 
     constexpr int fixedKnobWidth = 92;
+    const int meterWidth = processor_.showsGainReduction() ? 56 : 0;
     const int count = static_cast<int>(dynamicPotKnobs_.size());
-    const int centreWidth = bounds.getWidth() - 24 - 3 * fixedKnobWidth;
+    const int centreWidth = bounds.getWidth() - 24 - 3 * fixedKnobWidth - meterWidth;
     const int maxPerRow = std::max(1, centreWidth / kMinDynamicKnobWidth);
     const int rows = std::max(1, (count + maxPerRow - 1) / maxPerRow);
     controlStripBounds_ = bounds.removeFromBottom(140 + (rows - 1) * 76);
@@ -1022,6 +1051,7 @@ void LiveWDFPluginEditor::resized() {
     inTrimKnob_.setBounds(knobStrip.removeFromLeft(fixedKnobWidth));
     outMasterKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
     mixKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
+    grMeterBounds_ = knobStrip.removeFromRight(meterWidth).reduced(meterWidth > 0 ? 6 : 0, 4);
 
     if (!dynamicPotKnobs_.empty()) {
         const int available = knobStrip.getWidth();

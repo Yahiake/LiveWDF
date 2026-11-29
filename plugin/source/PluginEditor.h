@@ -103,6 +103,7 @@ private:
     // Knobs
     juce::TooltipWindow tooltipWindow_{this};
     juce::Rectangle<int> controlStripBounds_;
+    juce::Rectangle<int> grMeterBounds_;
     juce::Label inputRouteLabel_{{}, "Input from"};
     juce::Label outputRouteLabel_{{}, "Output to"};
     juce::ComboBox inputRoute_{"Input from"};

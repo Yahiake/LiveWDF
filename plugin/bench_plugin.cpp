@@ -2457,6 +2457,57 @@ bool checkLivePreviewPotMotion(const juce::File& file) {
     return true;
 }
 
+// A steady sine above threshold: the meter settles on the drop in output against the same sine below it.
+bool checkGainReduction(const juce::File& file) {
+    LiveWDFPluginProcessor processor;
+    processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
+    processor.prepareToPlay(kSampleRate, 128);
+    if (!processor.loadCircuitFromFile(file) || !processor.showsGainReduction())
+        return false;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    while (!std::isfinite(processor.staticGainDb_.load())) {
+        if (std::chrono::steady_clock::now() > deadline)
+            return false;
+        processor.measureStaticGain();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    long long sample = 0;
+    const auto play = [&](double dbfs) {
+        const int blocks = static_cast<int>(3. * kSampleRate) / 128, measured = static_cast<int>(kSampleRate) / 128;
+        double power = 0.;
+        float low = 0.f, high = -100.f;
+        for (int b = 0; b < blocks; ++b) {
+            for (int i = 0; i < 128; ++i, ++sample)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, static_cast<float>(std::pow(10., dbfs / 20.) *
+                                                              std::sin(2. * kPi * 1000. * sample / kSampleRate)));
+            processor.processBlock(block, midi);
+            if (b < blocks - measured)
+                continue;
+            for (int i = 0; i < 128; ++i)
+                power += block.getSample(0, i) * block.getSample(0, i);
+            low = std::min(low, processor.getGainReductionDb());
+            high = std::max(high, processor.getGainReductionDb());
+        }
+        return std::tuple{10. * std::log10(power / (measured * 128)), low, high};
+    };
+    const auto [quietOut, quietLow, quietHigh] = play(-40.);
+    bool ok = quietLow > -.5f;
+    for (const double dbfs : {-20., 0.}) {
+        const auto [out, low, high] = play(dbfs);
+        const double drop = out - quietOut - (dbfs + 40.);
+        std::printf("%+.0f dBFS: meter %.2f to %.2f dB, output drop %.2f dB\n", dbfs, low, high, drop);
+        if (dbfs == 0.)
+            ok = ok && high < -1.f && high - low < .5f && std::abs(high - drop) < 1.;
+    }
+    std::printf("-40 dBFS: meter %.2f to %.2f dB\nGain reduction meter: %s\n", quietLow, quietHigh, ok ? "PASS" : "FAIL");
+    return ok;
+}
+
 } // namespace livewdf
 
 static bool checkOutputEffectsState() {
@@ -2776,6 +2827,8 @@ int main(int argc, char** argv) {
 
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
         return livewdf::checkPowerAmp(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-gain-reduction")
+        return livewdf::checkGainReduction(file) ? 0 : 1;
 
     if (argc >= 5 && std::string(argv[2]) == "--calibration-render") {
         bool fastLive = false, livePreview = false;
