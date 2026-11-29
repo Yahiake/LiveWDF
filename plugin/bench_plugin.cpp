@@ -284,20 +284,9 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             std::printf("slot load failed: %s\n", processor.slot(index).lastError().c_str());
             return 1;
         }
-    // Dimed keeps a profiled power section at its profile's settings, where the profile plays.
-    for (int index = 0; dimed && index < static_cast<int>(livewdf::chain::circuitSlots.size()); ++index) {
-        const auto& doc = processor.slot(index).getCurrentDocument();
-        const auto groups = wdf::potControlGroups(doc);
-        for (int i = 0; i < std::min(livewdf::LiveWDFPluginProcessor::kMaxPotKnobs, static_cast<int>(groups.size())); ++i) {
-            const bool profiled = powerProfile && !doc.powerAmpProfile.empty()
-                && std::ranges::any_of(groups[static_cast<size_t>(i)].members, [&](const auto& member) {
-                       const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
-                       return part != doc.components.end() && part->properties.contains("powerAmp");
-                   });
-            if (!profiled)
-                processor.getAPVTS().getParameter(processor.slot(index).potParameterId(i))->setValueNotifyingHost(1.f);
-        }
-    }
+    for (int index = 0; dimed && index < static_cast<int>(livewdf::chain::circuitSlots.size()); ++index)
+        for (int i = 0; i < livewdf::LiveWDFPluginProcessor::kMaxPotKnobs; ++i)
+            processor.getAPVTS().getParameter(processor.slot(index).potParameterId(i))->setValueNotifyingHost(1.f);
     juce::AudioBuffer<float> buffer(2, blockSize);
     juce::MidiBuffer midi;
     if (mode != BenchMode::Accurate &&
