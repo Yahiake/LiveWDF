@@ -1199,9 +1199,9 @@ void LiveWDFPluginEditor::resized() {
     auto routes = knobStrip.removeFromBottom(28).reduced(0, 2);
     previewPadBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
 
-    mixKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
     if (chain::rig)
-        slotTrimKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
+        slotTrimKnob_.setBounds(knobStrip.removeFromLeft(fixedKnobWidth));
+    mixKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
     grMeterBounds_ = knobStrip.removeFromRight(meterWidth).reduced(meterWidth > 0 ? 6 : 0, 4);
 
     if (!dynamicPotKnobs_.empty()) {

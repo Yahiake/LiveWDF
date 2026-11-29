@@ -72,6 +72,8 @@ bool isDynamicsCategory(const std::string& category) {
 
 // -60 dBFS, far below a compressor's threshold.
 constexpr double kStaticGainTestLevel = 1e-3;
+// -18 dBFS: a gate's reference is its open gain, above its threshold.
+constexpr double kOpenGateTestLevel = .125;
 
 }  // namespace
 
@@ -1219,6 +1221,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                                                  ? previewPadScale_ : 1.);
         inputVoltsPerFullScale_ = playbackDoc.inputVoltsPerFullScale();
         dynamicsCircuit_.store(isDynamicsCategory(playbackDoc.category), std::memory_order_relaxed);
+        const auto title = juce::String(playbackDoc.name).toLowerCase();
+        gate_ = title.contains("gate") || title.contains("suppress") || title.contains("noise");
         gainReductionHeld_.store(false, std::memory_order_relaxed);
         staticGainDb_.store(std::numeric_limits<double>::quiet_NaN(), std::memory_order_relaxed);
         grInputPower_ = grOutputPower_ = grVuDb_ = 0.;
@@ -1689,8 +1693,8 @@ void LiveWDFPluginProcessor::measureStaticGain() {
     if (!dynamicsCircuit_.load(std::memory_order_relaxed) || !leftEngine_ || inSourceIndex_ < 0 || outNodeIndex_ < 0)
         return;
 
-    const double inputScale = *apvts_.getRawParameterValue("chain_input") > 0.5f
-        ? wdf::LiveWDFDocument::kChainVoltsPerFullScale : inputVoltsPerFullScale_.load(std::memory_order_relaxed);
+    // The scale the circuit last played at, so a slot in the middle of the chain measures at the volts it gets.
+    const double inputScale = playedInputScale_.load(std::memory_order_relaxed);
     std::vector<double> key{static_cast<double>(engineGeneration_), inputScale};
     std::vector<std::pair<int, double>> pots, varRes, resistors;
     for (const auto& t : potTargets_) {
@@ -1722,7 +1726,7 @@ void LiveWDFPluginProcessor::measureStaticGain() {
         [key = std::move(key), circuit = settledControlCircuit_, fs = sampleRate_, grid = attemptedGridCurrent_,
          sources = baseSourceValues_, ac = acSources_, input = static_cast<size_t>(inSourceIndex_),
          output = static_cast<size_t>(outNodeIndex_), pots = std::move(pots), varRes = std::move(varRes),
-         resistors = std::move(resistors), amplitude = kStaticGainTestLevel * inputScale]() mutable {
+         resistors = std::move(resistors), amplitude = (gate_ ? kOpenGateTestLevel : kStaticGainTestLevel) * inputScale]() mutable {
             StaticGain result{std::move(key), std::numeric_limits<double>::quiet_NaN()};
             try {
                 wdf::Engine engine(circuit, fs, grid);
@@ -1788,6 +1792,7 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
 
     // Save active LiveWDF JSON document
     xml->setAttribute("livewdf_json", juce::String(currentDoc_.toJson()));
+    xml->setAttribute("trim_fixed", true);
     for (const auto& slot : slots_)
         if (slot && slot->hasCircuit() && slot->slotIndex_ != chain::ampSlot) {
             juce::MemoryBlock slotState;
@@ -1862,12 +1867,11 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
             }
         }
-        // 0.1.34 and 0.1.35 moved the trim by the preset's input calibration against 13.8 V; put it back.
-        const auto trimmed = std::clamp(static_cast<float>(juce::Decibels::gainToDecibels(
-            inputVoltsPerFullScale_.load() / wdf::LiveWDFDocument::kChainVoltsPerFullScale)), -24.f, 24.f);
-        if (auto* trim = apvts_.getParameter("input_trim"); xmlState->getBoolAttribute("level_standard")
-            && !xmlState->hasAttribute("old_session_input_db") && std::abs(trim->convertFrom0to1(trim->getValue()) - trimmed) < .05f)
-            trim->setValueNotifyingHost(trim->convertTo0to1(0.f));
+        // Builds up to 0.1.37 could leave a trim at -24 dB, a level correction that never belonged in the knob.
+        for (const auto* id : {"input_trim", "amp_input_trim"})
+            if (auto* trim = apvts_.getParameter(id); trim && !xmlState->hasAttribute("trim_fixed")
+                && trim->convertFrom0to1(trim->getValue()) <= -24.f)
+                trim->setValueNotifyingHost(trim->convertTo0to1(0.f));
         // A session from before the chain has no slot states and plays the amp alone.
         bool slotsChanged = false;
         for (auto& slot : slots_) {

@@ -452,6 +452,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const double presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
     const double inputScale = afterAmp_ ? afterAmpVolts_ : chainInput ? chainVolts : presetInput;
+    playedInputScale_.store(inputScale, std::memory_order_relaxed);
     // Carry a dry signal through the same change of units as a wire around the circuit.
     // At the matched output a bypassed preset keeps its original audition level.
     const float dryScale = static_cast<float>(inputScale / (matchOutput ? presetInput : afterAmp_ ? afterAmpVolts_ : chainVolts));
@@ -977,7 +978,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(grOutputFilter_),
-                            (matchOutput ? getCircuitOutputFullScaleVolts() : chainVolts) / inputScale, numSamples);
+                            (matchOutput ? getCircuitOutputFullScaleVolts() : afterAmp_ ? afterAmpVolts_ : chainVolts) / inputScale, numSamples);
 
     // Apply output master gain & dry/wet mix
     for (int ch = 0; ch < numChannels; ++ch) {
