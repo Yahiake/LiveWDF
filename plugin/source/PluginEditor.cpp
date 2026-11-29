@@ -342,6 +342,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     mixKnob_.setAccentColor(juce::Colour(0xFFD8DEE9)); // Platinum
     mixKnob_.slider().setDoubleClickReturnValue(true, 100.0f);
     addAndMakeVisible(mixKnob_);
+    if (chain::rig)
+        addAndMakeVisible(slotTrimKnob_);
+    slotTrimKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
     mixAttach_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "mix", mixKnob_.slider());
 
 #if JUCE_ANDROID
@@ -482,6 +485,11 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
     dynamicSwitchNames_.clear();
     dynamicSwitchThrowCounts_.clear();
 
+    if (chain::rig) {
+        const bool amp = circuitSlot_ == ChainView::amp;
+        slotTrimAttach_ = std::make_unique<SliderAttachment>(amp ? processor_.getAPVTS() : circuit().getAPVTS(),
+                                                             amp ? "amp_input_trim" : "input_trim", slotTrimKnob_.slider());
+    }
     addImpedanceKnob(doc, true);
     // **One knob per pot group.** The processor grouped pots and rheostats by
     // their label; the group order is the parameter order (`pot_0`, ...), so a
@@ -1099,7 +1107,7 @@ void LiveWDFPluginEditor::resized() {
     constexpr int fixedKnobWidth = 92;
     const int meterWidth = circuit().showsGainReduction() ? 56 : 0;
     const int count = static_cast<int>(dynamicPotKnobs_.size());
-    const int centreWidth = bounds.getWidth() - 24 - fixedKnobWidth - meterWidth;
+    const int centreWidth = bounds.getWidth() - 24 - (chain::rig ? 2 : 1) * fixedKnobWidth - meterWidth;
     const int maxPerRow = std::max(1, centreWidth / kMinDynamicKnobWidth);
     const int rows = std::max(1, (count + maxPerRow - 1) / maxPerRow);
     controlStripBounds_ = bounds.removeFromBottom(140 + (rows - 1) * 76);
@@ -1108,6 +1116,8 @@ void LiveWDFPluginEditor::resized() {
     previewPadBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
 
     mixKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
+    if (chain::rig)
+        slotTrimKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
     grMeterBounds_ = knobStrip.removeFromRight(meterWidth).reduced(meterWidth > 0 ? 6 : 0, 4);
 
     if (!dynamicPotKnobs_.empty()) {

@@ -108,6 +108,7 @@ private:
     juce::ComboBox outputRoute_{"Output to"};
     juce::ToggleButton previewPadBtn_{"Pad hack"};
     VintageKnob mixKnob_ { "MIX", " %" };
+    VintageKnob slotTrimKnob_ { "TRIM", " dB" };
 
     ChainView chain_{processor_.getAPVTS()};
     LiveWDFPluginProcessor& circuit() const { return processor_.slot(circuitSlot_); }
@@ -152,7 +153,7 @@ private:
     std::unique_ptr<ComboBoxAttachment> outputRouteAttach_;
     std::unique_ptr<ButtonAttachment> previewPadAttach_;
     std::unique_ptr<ComboBoxAttachment> powerAmpAttach_;
-    std::unique_ptr<SliderAttachment> mixAttach_;
+    std::unique_ptr<SliderAttachment> mixAttach_, slotTrimAttach_;
     std::unique_ptr<ComboBoxAttachment> oversamplingAttach_;
     std::unique_ptr<ButtonAttachment> reportLatencyAttach_;
     std::unique_ptr<ButtonAttachment> oversampleExportAttach_;
