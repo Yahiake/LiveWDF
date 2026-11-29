@@ -24,7 +24,7 @@ ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters) : parameter
     setOpaque(true);
     const std::array<std::pair<VintageKnob*, const char*>, 4> knobs{{
         {&inputKnob_, "input_trim"}, {&outputKnob_, "output_master"}, {&echoKnob_, "echo_mix"}, {&reverbKnob_, "reverb_mix"}}};
-    for (size_t i = 0; i < knobs.size(); ++i) {
+    for (size_t i = 0; i < (chain::rig ? knobs.size() : 2); ++i) {
         auto& [knob, id] = knobs[i];
         knob->setAccentColor(gold);
         knob->setViewportIgnoreDragFlag(true);
@@ -36,6 +36,10 @@ ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters) : parameter
 }
 
 ChainView::~ChainView() = default;
+
+int ChainView::heightFor(int width) {
+    return stripHeight + (!chain::rig ? 0 : narrow(width) ? 2 * blockHeight + 90 : blockHeight + 16);
+}
 
 void ChainView::setModels(const Models& models, int selected) {
     if (models == models_ && selected == selected_)
@@ -106,8 +110,9 @@ juce::Rectangle<float> ChainView::bypassBounds(juce::Rectangle<float> block) {
 void ChainView::resized() {
     auto strip = getLocalBounds().removeFromTop(stripHeight).reduced(4, 3);
     // The size of the circuit's own knobs, or as large as four fit across a phone.
-    const int cell = juce::jmin(92, strip.getWidth() / 4);
-    strip = strip.withSizeKeepingCentre(cell * 4, strip.getHeight());
+    const int count = chain::rig ? 4 : 2;
+    const int cell = juce::jmin(92, strip.getWidth() / count);
+    strip = strip.withSizeKeepingCentre(cell * count, strip.getHeight());
     for (auto* knob : {&inputKnob_, &outputKnob_, &echoKnob_, &reverbKnob_})
         knob->setBounds(strip.removeFromLeft(cell));
 }
@@ -118,6 +123,8 @@ void ChainView::paint(juce::Graphics& g) {
     g.fillRect(getLocalBounds().removeFromTop(stripHeight));
     g.setColour(line);
     g.drawHorizontalLine(stripHeight, 0.0f, static_cast<float>(getWidth()));
+    if (!chain::rig)
+        return;
 
     const bool twoRows = narrow(getWidth());
     g.setFont(editor::Fonts::bold(titleSize));

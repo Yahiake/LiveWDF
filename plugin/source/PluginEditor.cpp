@@ -679,9 +679,10 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
 
     using Browser = editor::PresetLibraryPanel;
     browser_ = std::make_unique<Browser>(Browser::Mode::Factory);
-    browser_->accepts = [&slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
-        return chain::offers(slot, file.getFileNameWithoutExtension().toStdString());
-    };
+    if (chain::rig)
+        browser_->accepts = [&slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
+            return chain::offers(slot, file.getFileNameWithoutExtension().toStdString());
+        };
     browser_->setFactoryFolder(FactorySchematics::folder());
     browser_->setCurrentFile(circuit().getCurrentCircuitFile());
     auto view = factoryView_;

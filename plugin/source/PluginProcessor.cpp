@@ -183,7 +183,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     addOutputControl("reverb_predelay", "Reverb Pre-delay", 0.0f, OutputEffects::maxPreDelayMs, 1.0f, 0.0f, "ms");
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"circuit_bypass", 1}, "Circuit Bypass", false));
     for (const auto& slot : chain::circuitSlots) {
-        if (&slot == &chain::circuitSlots[chain::ampSlot])
+        if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
             continue;
         const juce::String id(slot.id), name = juce::String(slot.title) + " ";
         params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id + "_bypass", 4}, name + "Bypass", false));
@@ -207,7 +207,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     if (host) {
         slotBypass_ = host->apvts_.getRawParameterValue(slotPrefix_ + "bypass");
         apvts_.getParameter("output_master")->setValueNotifyingHost(apvts_.getParameter("output_master")->convertTo0to1(0.f));
-    } else {
+    } else if (chain::rig) {
         for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
             if (i != chain::ampSlot)
                 slots_[static_cast<size_t>(i)].reset(new LiveWDFPluginProcessor(this, i, false));
