@@ -35,7 +35,7 @@ public:
     /// keep their saved positions, they just have no parameter to drive them.
     static constexpr int kMaxPotKnobs = wdf::kLivePotSlots;
 
-    LiveWDFPluginProcessor();
+    explicit LiveWDFPluginProcessor(bool loadDefaultAmp = true);
     ~LiveWDFPluginProcessor() override;
 
     // -------------------------------------------------------------------------

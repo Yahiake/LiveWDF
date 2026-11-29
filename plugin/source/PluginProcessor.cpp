@@ -188,7 +188,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
 // ==============================================================================
 // Processor Construction & Audio Callbacks
 // ==============================================================================
-LiveWDFPluginProcessor::LiveWDFPluginProcessor()
+LiveWDFPluginProcessor::LiveWDFPluginProcessor(bool loadDefaultAmp)
     : AudioProcessor(BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), true)
                                       .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       apvts_(*this, nullptr, "Parameters", createParameterLayout()) {
@@ -204,11 +204,13 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor()
     oversampler8x_ = std::make_unique<juce::dsp::Oversampling<float>>(
         2, 3, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
 
-    if (const auto installed = FactorySchematics::ensureInstalled(); installed.failed())
-        juce::Logger::writeToLog("Factory schematics: " + installed.getErrorMessage());
-    else
-        loadCircuitFromFile(FactorySchematics::folder().getChildFile("amps")
-            .getChildFile("Marshall JCM800 2203 - High Input.livewdf"));
+    if (loadDefaultAmp) {
+        if (const auto installed = FactorySchematics::ensureInstalled(); installed.failed())
+            juce::Logger::writeToLog("Factory schematics: " + installed.getErrorMessage());
+        else
+            loadCircuitFromFile(FactorySchematics::folder().getChildFile("amps")
+                .getChildFile("Marshall JCM800 2203 - High Input.livewdf"));
+    }
 }
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {

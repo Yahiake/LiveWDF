@@ -2562,7 +2562,7 @@ static bool checkOutputEffectsState() {
             return false;
         writer.reset();
 
-        livewdf::LiveWDFPluginProcessor source;
+        livewdf::LiveWDFPluginProcessor source(false);
         if (!source.loadOutputImpulse(false, file.getFile()) || !source.loadOutputImpulse(true, file.getFile()))
             return false;
         source.getAPVTS().getParameter("cab_enabled")->setValueNotifyingHost(1.0f);
@@ -2574,7 +2574,7 @@ static bool checkOutputEffectsState() {
     for (const auto* id : {"output_master", "echo_delay", "echo_feedback", "reverb_size", "reverb_predelay"})
         old.removeChild(old.getChildWithProperty("id", id), nullptr);
     juce::AudioProcessor::copyXmlToBinary(*old.createXml(), saved);
-    livewdf::LiveWDFPluginProcessor restored;
+    livewdf::LiveWDFPluginProcessor restored(false);
     restored.getAPVTS().getParameter("echo_delay")->setValueNotifyingHost(1.0f);
     restored.getAPVTS().getParameter("echo_feedback")->setValueNotifyingHost(1.0f);
     restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
@@ -2633,7 +2633,7 @@ static bool checkOutputEffectControls() {
     };
     const auto close = [](float value, float expected) { return std::abs(value - expected) < 1.e-5f; };
 
-    Processor echo;
+    Processor echo(false);
     echo.setNonRealtime(true);
     set(echo, "output_master", 0.0f);
     set(echo, "echo_delay", 80.0f);
@@ -2671,7 +2671,7 @@ static bool checkOutputEffectControls() {
         echo.getStateInformation(state);
     }
 
-    Processor room;
+    Processor room(false);
     room.setNonRealtime(true);
     room.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
     if (!close(room.getAPVTS().getRawParameterValue("echo_delay")->load(), 80.0f) ||
