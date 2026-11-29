@@ -637,10 +637,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 late = true;
                 ++pipeTimeouts_;
                 pipeAbort_.store(true, std::memory_order_relaxed);
-                leftEngine_->pausePipeline();
+                rightWorker_.join();
+                pipeAbort_.store(false, std::memory_order_relaxed);
             }
-            if (late)
-                return solve(engine, sources, sample, scale);
+            // Without the worker this thread solves stage 1 too, so the result never depends on its timing.
+            if (late && pipeEarlyDone_.load(std::memory_order_relaxed) <= n) {
+                earlyStep = n;
+                std::copy(sources.begin(), sources.end(), svRight_.begin());
+                earlyStage(*rightEngine_, svRight_, sample, scale);
+            }
             const auto& early = pipeEarly_[static_cast<size_t>(n) & 3];
             std::copy_n(early.begin(), engine.pipelineInputSize(), engine.pipelineInput());
             const auto result = solve(engine, sources, sample, scale);
@@ -678,15 +683,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         };
         if (!pipelined) {
             rightWorker_.runBeside([&] { runLeft(from, to); }, runRightBlock);
-        } else if (pipeAbort_.load(std::memory_order_relaxed)) {
-            runLeft(from, to);
-        } else if (pipePosted(runRightBlock)) {
+        } else {
+            late = !pipePosted(runRightBlock);
             runLeft(from, to);
             rightWorker_.join();
-        } else {
-            late = true;
-            leftEngine_->pausePipeline();
-            runLeft(from, to);
         }
         pipeStep_ = lateStep;
         maxAbsOut = std::max({maxAbsOut, leftPeak, pipelined ? 0.0f : rightPeak});
