@@ -649,6 +649,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         ++tapSteps;
     };
     // The real power stage loads the cut to its own DC, so only the swing goes to the profile.
+    auto lastTap = solveStart;
     const auto recordTap = [&](int s, double gainMakeup) {
         const double volts = tapSum / std::max(tapSteps, 1);
         if (std::isnan(fallbackTapDc_))
@@ -661,17 +662,27 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         tapSum = 0.;
         tapSteps = 0;
         rejected = false;
-        // One clock read per check; from a quarter of the block on, a solve running behind its share of the
-        // budget leaves the rest of the block to the profile. On two cores the power section holds its last
-        // good step; one core has no cut without the whole solve, so it finishes on single iterations.
-        // The exact solve then settles from its held state while the profile still plays.
-        // Right after a fallback the profile is still playing, so a late resume may skip from the first check.
-        if ((s + 1) % kFallbackCheck == 0 && ((s + 1) * 4 >= numSamples || fallbackSettle_ > 0) && !missed && !isNonRealtime()
-            && std::chrono::steady_clock::now() - solveStart > fallbackBudget * ((s + 1.) / numSamples)) {
+        if (isNonRealtime())
+            return;
+        // The exact solve keeps the block while its measured cost per sample still fits the rest of the budget,
+        // else the rest goes to the profile: on two cores the power section holds its last good step, one core
+        // finishes on single iterations. It comes back on a chunk boundary once the rest fits again, and the
+        // profile keeps playing until the exact solve has settled from its held state.
+        const auto now = std::chrono::steady_clock::now();
+        if (missed)
+            fallbackSampleCost_ *= .99;
+        else
+            fallbackSampleCost_ += .05 * (std::chrono::duration<double>(now - lastTap).count() - fallbackSampleCost_);
+        lastTap = now;
+        const auto finish = now - solveStart + std::chrono::duration<double>(fallbackSampleCost_ * (numSamples - s - 1));
+        if (!missed && finish > fallbackBudget) {
             missed = true;
             fallbackSettle_ = kFallbackSettle;
             if (!pipelined)
                 iterations = 1;
+        } else if (missed && (s + 1) % kFallbackCheck == 0 && finish < fallbackBudget) {
+            missed = false;
+            iterations = maxIterations;
         }
     };
 
@@ -953,9 +964,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             powerAmpProfileLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
         powerAmpProfileLeft_.process(fallbackTap, numSamples);
         // Flags become fade targets that reach the profile at each flagged sample, then it fades back out.
+        // A fade toward a flag at the start of the block starts there; the block before is already played.
         for (int i = numSamples - 1, untilFlag = kFallbackFade; i >= 0; --i) {
             untilFlag = fallbackFlag[i] > 0.f ? 0 : std::min(untilFlag + 1, kFallbackFade);
-            fallbackFlag[i] = 1.f - static_cast<float>(untilFlag) / kFallbackFade;
+            fallbackFlag[i] = 1.f - static_cast<float>(untilFlag) / std::min(kFallbackFade, untilFlag + i + 1);
         }
         float* out = buffer.getWritePointer(0);
         bool mixed = false;

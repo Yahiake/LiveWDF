@@ -310,7 +310,7 @@ private:
     std::vector<std::pair<int, const std::atomic<float>*>> powerAmpProfileKnobs_;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
-    static constexpr int kFallbackFade = 128, kFallbackCheck = 32, kFallbackSettle = 256;
+    static constexpr int kFallbackFade = 32, kFallbackCheck = 16, kFallbackSettle = 256;
     static constexpr double kFallbackBudget = .75;
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
@@ -319,6 +319,7 @@ private:
     float profileFallbackMix_ = 0.f;
     long long profileFallbacks_ = 0;
     int fallbackSettle_ = 0;
+    double fallbackSampleCost_ = 0.;
     double engineOutputFullScaleVolts_ = 1.0;
     unsigned long long engineGeneration_ = 0;
 
