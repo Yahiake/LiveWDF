@@ -46,18 +46,19 @@ bool EngineStep::hasLoadedJunctionPreview() const noexcept {
 
 void EngineStep::swapLoadedJunctionPreview(EngineStep& prepared) noexcept {
     std::swap(loadedJunction_, prepared.loadedJunction_);
+    std::swap(railedJunction_, prepared.railedJunction_);
     // The caller installs the worker's matching linear transfer first. Check
     // the complete port impedance (also catches the wrong knob position).
-    if (K_ != prepared.K_ || fs_ != prepared.fs_ || Z_ != loadedJunction_.impedance)
-        loadedJunction_.revision = -1;
-    else {
-        loadedJunction_.revision = linearRebuilds();
-        loadedJunction_.controlRevision = liveControlRevision();
+    const bool same = K_ == prepared.K_ && fs_ == prepared.fs_ && Z_ == loadedJunction_.impedance;
+    for (auto* plan : {&loadedJunction_, &railedJunction_}) {
+        plan->revision = same ? linearRebuilds() : -1;
+        if (same) plan->controlRevision = liveControlRevision();
     }
 }
 
 bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBenefit) {
     loadedJunction_ = {};
+    railedJunction_ = {};
     const bool onlyBjtRoots = nBjt_ > 0 && static_cast<size_t>(nBjt_) == rootDevices_.size();
     const bool fullJunctions = screenBenefit && !photoresistors_.empty();
     if ((!nD_ && !onlyBjtRoots) || K_ > LoadedJunctionPlan::maxPorts || hasAdjustedLiveTransfer() || powerSagEnabled_ ||
@@ -67,24 +68,37 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
     if (!fullJunctions)
         screenJunctionDevices(inputSource, linearAmps, bufferTransistors);
-    bool negativeReverse = false;
+    bool negativeReverse = false, omitReverse = false;
+    // A linear-pole op-amp that rails during play swaps to a plan that clamps it, built here off the audio thread.
+    const auto finish = [&](std::span<const std::uint8_t> retained) {
+        if (loadedJunction_.linearPoles.empty()) return true;
+        auto primary = std::move(loadedJunction_);
+        bool unused = false;
+        if (buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false), bufferTransistors, omitReverse, unused, retained))
+            railedJunction_ = std::move(loadedJunction_);
+        loadedJunction_ = std::move(primary);
+        return true;
+    };
     if (!buildLoadedJunctionPlan(linearAmps, bufferTransistors, false, negativeReverse)) {
+        omitReverse = true;
         if (!negativeReverse || !buildLoadedJunctionPlan(linearAmps, bufferTransistors, true, negativeReverse))
             return false;
     }
     if (!screenBenefit || fullJunctions) {
         loadedJunction_.fullJunctions = fullJunctions;
-        return true;
+        return finish({});
     }
     std::vector<std::uint8_t> crossed(loadedJunction_.reverseCutoffs.empty() ? 0 : nBjt_);
     if (screenJunctionBenefit(inputSource, crossed))
-        return true;
+        return finish({});
     // A transistor that comes out of reverse cutoff during the physical
     // sweep needs its full junction law. Retry once, keeping every other guard.
     if (std::ranges::any_of(crossed, [](auto v) { return v != 0; }) &&
         buildLoadedJunctionPlan(linearAmps, bufferTransistors, true, negativeReverse, crossed) &&
-        screenJunctionBenefit(inputSource))
-        return true;
+        screenJunctionBenefit(inputSource)) {
+        omitReverse = true;
+        return finish(crossed);
+    }
     loadedJunction_ = {};
     return false;
 }
@@ -515,8 +529,13 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         const double previous = opAmpVp_[pole.device];
         const double demand = pole.sourceGain * (vt_[pole.port+1] - vt_[pole.port+2]) + pole.historyGain * previous;
         const double slew = opAmpMaxDv_[pole.device];
-        if (demand < a.railLow() || demand > a.railHigh() || (slew > 0.0 && std::abs(demand - previous) > slew))
-            return false;
+        if (demand < a.railLow() || demand > a.railHigh() || (slew > 0.0 && std::abs(demand - previous) > slew)) {
+            if (railedJunction_.laws.empty()) return false;
+            std::swap(loadedJunction_, railedJunction_);
+            loadedJunction_.seed = true;
+            loadedJunction_.cooldown = loadedJunction_.misses = 0;
+            return tryLoadedJunctionRoot();
+        }
         iv_[pole.port] += pole.currentGain * pole.historyGain * previous;
     }
     for (const auto& guard : p.reverseCutoffs) {
