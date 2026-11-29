@@ -180,6 +180,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     addOutputControl("reverb_size", "Reverb Size", 50.0f, 150.0f, 1.0f, 100.0f, "%");
     addOutputControl("reverb_predelay", "Reverb Pre-delay", 0.0f, OutputEffects::maxPreDelayMs, 1.0f, 0.0f, "ms");
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"circuit_bypass", 1}, "Circuit Bypass", false));
+    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"chorus", 1}, "Chorus", false));
+    addOutputControl("chorus_rate", "Chorus Rate", 0.1f, 5.0f, 0.01f, 0.8f, "Hz");
+    addOutputControl("chorus_depth", "Chorus Depth", 0.0f, 100.0f, 0.5f, 50.0f, "%");
 
     return { params.begin(), params.end() };
 }
@@ -1559,6 +1562,9 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("reverb_size", 100.0f);
         restoreMissing("reverb_predelay", 0.0f);
         restoreMissing("circuit_bypass", 0.0f);
+        restoreMissing("chorus", 0.0f);
+        restoreMissing("chorus_rate", 0.8f);
+        restoreMissing("chorus_depth", 50.0f);
         for (const auto id : portParameterIds) restoreMissing(id, 0.f);
         // A retired factory cabinet id follows the circuit's suggestion instead.
         const auto storedCabinet = state.getProperty("cabinet_ir_factory").toString();

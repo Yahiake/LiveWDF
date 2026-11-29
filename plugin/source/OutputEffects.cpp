@@ -161,7 +161,7 @@ public:
 
     void reset() noexcept { position_ = filled_ = 0; }
 
-    void process(Block block, int delay, float feedback) noexcept {
+    void process(Block block, int delay, float feedback, const float* wobble = nullptr) noexcept {
         const int capacity = ring_.getNumSamples();
         delay = std::clamp(delay, 0, capacity - 1);
         if (filled_ == 0) {
@@ -181,12 +181,18 @@ public:
         for (size_t i = 0; i < block.getNumSamples(); ++i) {
             const bool moving = remaining_ != 0;
             const float fraction = 1.0f - static_cast<float>(remaining_) / static_cast<float>(rampLength_);
+            const int late = wobble ? static_cast<int>(wobble[i]) : 0;
+            const float lateFraction = wobble ? wobble[i] - static_cast<float>(late) : 0.0f;
             for (size_t ch = 0; ch < block.getNumChannels(); ++ch) {
                 auto* audio = block.getChannelPointer(ch);
                 auto* ring = ring_.getWritePointer(static_cast<int>(ch));
                 const float input = audio[i];
-                const float newSample = read(ring, target_, input);
-                const float delayed = moving ? std::lerp(read(ring, previous_, input), newSample, fraction) : newSample;
+                const auto tap = [&](int offset) {
+                    const float early = read(ring, offset + late, input);
+                    return wobble ? early + lateFraction * (read(ring, offset + late + 1, input) - early) : early;
+                };
+                const float newSample = tap(target_);
+                const float delayed = moving ? std::lerp(tap(previous_), newSample, fraction) : newSample;
                 ring[position_] = input + feedback * delayed;
                 audio[i] = delayed;
             }
@@ -200,6 +206,60 @@ private:
     Buffer ring_;
     int rampLength_, position_ = 0, filled_ = 0;
     int previous_ = 0, target_ = 0, remaining_ = 0;
+};
+
+// A short delay swept by a triangle and darkened like a bucket-brigade line, mixed with the dry signal.
+class Chorus {
+public:
+    static constexpr float baseMs = 7.0f, sweepMs = 5.0f, echoSweepMs = 1.5f;
+
+    explicit Chorus(const juce::dsp::ProcessSpec& spec)
+        : ring_(static_cast<int>(spec.numChannels), juce::nextPowerOfTwo(delaySamples(spec.sampleRate, baseMs + sweepMs) + 2)),
+          lowpassState_(spec.numChannels), rate_(static_cast<float>(spec.sampleRate)),
+          lowpass_(1.0f - std::exp(-juce::MathConstants<float>::twoPi * 4000.0f / rate_)) {
+        ring_.clear();
+    }
+
+    void reset() noexcept {
+        if (!used_) return;
+        ring_.clear();
+        std::fill(lowpassState_.begin(), lowpassState_.end(), 0.0f);
+        used_ = false;
+    }
+
+    // Leaves the echo's extra delay in samples for each frame in echoWobble.
+    void process(Block block, float rateHz, float depth, float* echoWobble) noexcept {
+        used_ = true;
+        const int mask = ring_.getNumSamples() - 1;
+        const float base = baseMs * 0.001f * rate_, sweep = depth * sweepMs * 0.001f * rate_;
+        const float echoSweep = depth * echoSweepMs * 0.001f * rate_, step = rateHz / rate_;
+        for (size_t i = 0; i < block.getNumSamples(); ++i) {
+            if ((phase_ += step) >= 1.0f) phase_ -= 1.0f;
+            echoWobble[i] = echoSweep * std::abs(2.0f * phase_ - 1.0f);
+            for (size_t ch = 0; ch < block.getNumChannels(); ++ch) {
+                auto* audio = block.getChannelPointer(ch);
+                auto* ring = ring_.getWritePointer(static_cast<int>(ch));
+                float phase = phase_ + 0.25f * static_cast<float>(ch & 3);
+                if (phase >= 1.0f) phase -= 1.0f;
+                const float read = static_cast<float>(position_ + mask + 1) - base - sweep * std::abs(2.0f * phase - 1.0f);
+                const int index = static_cast<int>(read);
+                ring[position_] = audio[i];
+                const float earlier = ring[index & mask];
+                const float wet = earlier + (read - static_cast<float>(index)) * (ring[(index + 1) & mask] - earlier);
+                auto& state = lowpassState_[ch];
+                state += lowpass_ * (wet - state);
+                audio[i] = juce::MathConstants<float>::sqrt2 * 0.5f * (audio[i] + state);
+            }
+            position_ = (position_ + 1) & mask;
+        }
+    }
+
+private:
+    Buffer ring_;
+    std::vector<float> lowpassState_;
+    float rate_, lowpass_, phase_ = 0.0f;
+    int position_ = 0;
+    bool used_ = false;
 };
 
 int retainedEarlySamples(const Buffer& room, double rate) {
@@ -265,7 +325,7 @@ struct OutputEffects::PreparedRoom {
 struct OutputEffects::Prepared {
     Prepared(const juce::dsp::ProcessSpec& spec, const Impulse& cab, const Impulse& room,
              float size, std::uint64_t revision)
-        : sampleRate(spec.sampleRate), echo(spec, maxEchoDelayMs), preDelay(spec, maxPreDelayMs),
+        : sampleRate(spec.sampleRate), echo(spec, maxEchoDelayMs + Chorus::echoSweepMs + 1.0f), chorus(spec), preDelay(spec, maxPreDelayMs),
           scratch(static_cast<int>(spec.numChannels), static_cast<int>(std::min(spec.maximumBlockSize, 256u))),
           fadeScratch(scratch.getNumChannels(), scratch.getNumSamples()),
           reverb(std::make_unique<PreparedRoom>(spec, room, size, revision)) {
@@ -310,11 +370,16 @@ struct OutputEffects::Prepared {
                 cabDrain -= std::min(cabDrain, frames);
             }
             if (settings.echoLevel > 0.0f) {
+                if (settings.chorus)
+                    chorus.process(block, settings.chorusRate, settings.chorusDepth, echoWobble.data());
+                else
+                    chorus.reset();
                 wet.copyFrom(block);
-                echo.process(wet, echoDelay, settings.echoFeedback);
+                echo.process(wet, echoDelay, settings.echoFeedback, settings.chorus ? echoWobble.data() : nullptr);
                 block.add(wet.multiplyBy(settings.echoLevel));
             } else {
                 echo.reset();
+                chorus.reset();
             }
 
             if (settings.reverbLevel > 0.0f) {
@@ -355,7 +420,10 @@ struct OutputEffects::Prepared {
 
     double sampleRate;
     Convolution cabinet;
-    Delay echo, preDelay;
+    Delay echo;
+    Chorus chorus;
+    Delay preDelay;
+    std::array<float, 256> echoWobble{};
     Buffer scratch, fadeScratch;
     std::unique_ptr<PreparedRoom> reverb, fading;
     size_t cabinetHistory = 0, cabDrain = 0;
