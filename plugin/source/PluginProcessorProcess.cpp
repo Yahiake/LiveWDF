@@ -183,7 +183,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         return false;
     const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
     const auto channels = buffer.getArrayOfWritePointers();
-    const auto run = [&](int k, int from, int to) {
+    const auto run = [&](int k, int from, int to, long long* busyNs = nullptr) {
+        const auto begin = std::chrono::steady_clock::now();
         juce::AudioBuffer<float> chunk(channels, numChannels, from, to - from);
         if (k == 0 && trimBeforeAmp_)
             chunk.applyGain(inputGain);
@@ -198,6 +199,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         }
         if (k == count - 1)
             finishOutput(chunk, after(k));
+        if (busyNs)
+            *busyNs += (std::chrono::steady_clock::now() - begin).count();
     };
     // chainNext_[k] only decides which thread plays stage k's next chunk, so it is relaxed. Samples and circuit state
     // reach the next thread through chainReady_[k]'s release/acquire, and these starting values through post()'s release.
@@ -205,7 +208,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         chainNext_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
         chainReady_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
     }
-    const auto work = [&](int lo, int hi) {
+    const auto work = [&](int lo, int hi, long long& busyNs) {
         for (int from = 0, to; from < numSamples && lo <= hi; from = to) {
             to = std::min(numSamples, from + PIPELINE_CHUNK);
             while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
@@ -221,7 +224,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                     hi = k - 1;
                     break;
                 }
-                run(k, from, to);
+                run(k, from, to, &busyNs);
                 chainReady_[static_cast<size_t>(k)].store(to, std::memory_order_release);
             }
         }
@@ -230,7 +233,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         const decltype(work)* stages = nullptr;
         BlockWorker* worker = nullptr;
         int lo = 0, hi = 0;
-        void operator()() const { (*stages)(lo, hi); }
+        long long busyNs = 0;
+        void operator()() { (*stages)(lo, hi, busyNs); }
     };
     // A stage whose worker cannot run (not started, not realtime) goes to the worker of the stage before it.
     // Spinning workers must not outnumber the free cores, or they starve the stage they wait on.
@@ -262,6 +266,10 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 cpuRelax();
                 continue;
             }
+            int late = workers - 1;
+            while (late > 0 && jobs[static_cast<size_t>(late)].lo > lo - 1)
+                --late;
+            cpu_.miss(1 + late);
             const int taken = chainNext_[static_cast<size_t>(lo - 1)].exchange(numSamples, std::memory_order_relaxed);
             // Acquire: the stage's thread finishes the chunk it holds and then never touches it again.
             while (chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < taken)
@@ -278,7 +286,12 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     for (int w = 0; w < workers; ++w) {
         jobs[static_cast<size_t>(w)].worker->takeBack();
         jobs[static_cast<size_t>(w)].worker->join();
+        unsigned units = 0;
+        for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
+            units |= 1u << unitAt(k);
+        cpu_.publish(1 + w, static_cast<double>(jobs[static_cast<size_t>(w)].busyNs), numSamples * 1.0e9 / sampleRate_, units);
     }
+    cpu_.active.store(1 + workers, std::memory_order_relaxed);
     pipelineChunk_ = false;
     return true;
 }
@@ -300,6 +313,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const int numSamples = buffer.getNumSamples();
 
     if (numChannels == 0 || numSamples == 0) return;
+    const CpuMeter::Scope cpuScope(cpu_, !host_ && !pipelineChunk_, numSamples * 1.0e9 / sampleRate_);
     // Two cores replays the chain in short chunks; ramps still follow the host's block.
     if (!host_ && !pipelineChunk_) {
         hostBlock_ = numSamples;
@@ -338,6 +352,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             postGain_ = gainAt_ >= 0 ? outputGain : 1.0f;
             if (playChainPipelined(buffer, midiMessages, inputGain))
                 return;
+            cpu_.active.store(1, std::memory_order_relaxed);
             if (trimBeforeAmp_)
                 buffer.applyGain(inputGain);
             playUnits(buffer, 0, ampAt_);
