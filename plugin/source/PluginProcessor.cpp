@@ -1203,6 +1203,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         fallbackTapDc_ = std::numeric_limits<double>::quiet_NaN();
         profileFallbackMix_ = 0.f;
         fallbackSettle_ = 0;
+        fallbackHold_ = 0;
         previewPrepared_ = false;
         previewLoadOverruns_ = 0;
         outputOnlyPreviewAllowed_ = acSources.empty() &&
