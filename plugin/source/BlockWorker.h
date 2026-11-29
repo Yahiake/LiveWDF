@@ -75,6 +75,8 @@ public:
             priorityMatched_ = true;
             realtime_ = matchCallerPriority();
         }
+        if (!realtime_)
+            return false;
         job_ = [](void* context) { (*static_cast<Job*>(context))(); };
         context_ = &job;
         state_.store(posted, std::memory_order_release);
@@ -103,8 +105,7 @@ public:
 private:
     enum : int { idle, posted, running, callerRuns, done, stopping };
 
-    // Just below the audio thread when it is realtime and the system allows
-    // it; otherwise the worker stays at normal priority and the claim covers it.
+    // Just below the audio thread when it is realtime and the system allows it.
     bool matchCallerPriority() noexcept {
 #if !JUCE_WINDOWS
         int policy = 0;
