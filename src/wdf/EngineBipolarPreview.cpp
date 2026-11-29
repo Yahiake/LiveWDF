@@ -694,7 +694,10 @@ bool Engine::stepBipolarPreview(double inputVolts, double& outputVolts) noexcept
     };
     // The worker uses double test voltages and the host supplies rounded float samples.
     const double peak = p.movingCount ? std::min(p.peak, BipolarPreview::movingPeak) : p.peak;
-    if (!(std::abs(input) <= std::max(peak, double(static_cast<float>(peak))))) return reject();
+    if (!(std::abs(input) <= std::max(peak, double(static_cast<float>(peak))))) {
+        releaseBipolarPreview();
+        return false;
+    }
 
     const int nx = p.states, defect = nx + 2;
     const int control = p.transition.width - int(p.ports.size());
