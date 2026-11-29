@@ -1206,7 +1206,7 @@ TEST_CASE("Loaded junction port capacity is bounded consistently",
     CHECK_FALSE(declined.prepareLoadedJunctionPreview(0, false));
 }
 
-TEST_CASE("Tube Preview follows the Soldano normal gain changes without rejected samples",
+TEST_CASE("Tube Preview follows the Soldano normal preamp changes without rejected samples",
           "[engine][circuit-plan][triode-preview]") {
     wdf::LiveWDFDocument full, document;
     std::string error;
@@ -1217,7 +1217,7 @@ TEST_CASE("Tube Preview follows the Soldano normal gain changes without rejected
     REQUIRE(source != circuit.src.end());
     const auto input = static_cast<size_t>(source - circuit.src.begin());
     const auto controls = wdf::potControlGroups(document);
-    const auto normal = std::ranges::find(controls, "Normal Gain", &wdf::LiveControlGroup::name);
+    const auto normal = std::ranges::find(controls, "Normal Preamp", &wdf::LiveControlGroup::name);
     REQUIRE(normal != controls.end());
     REQUIRE(normal->members.size() == 1);
 
