@@ -189,6 +189,9 @@ private:
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;
     const std::atomic<float>* cabinetEnabled_ = apvts_.getRawParameterValue("cab_enabled");
+    const std::atomic<float>* cabinetAdjustOn_ = apvts_.getRawParameterValue("cab_adjust_on");
+    const std::atomic<float>* cabinetTightness_ = apvts_.getRawParameterValue("cab_tightness");
+    const std::atomic<float>* cabinetTransparency_ = apvts_.getRawParameterValue("cab_transparency");
     const std::atomic<float>* echoLevel_ = apvts_.getRawParameterValue("echo_mix");
     const std::atomic<float>* reverbLevel_ = apvts_.getRawParameterValue("reverb_mix");
     const std::atomic<float>* echoDelay_ = apvts_.getRawParameterValue("echo_delay");
@@ -423,6 +426,7 @@ private:
     std::future<StaticGain> staticGainJob_;
     std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
     void measureStaticGain();
+    void applyCabinetShape();
     void updateGainReduction(double inputPower, double outputPower, double voltsRatio, int samples) noexcept;
 
     // Circular buffers for dual-trace oscilloscope

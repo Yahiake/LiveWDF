@@ -78,6 +78,8 @@ public:
             const char* name;
             const char* units;
         } controls[] = {
+            {"cab_tightness", "Tightness", " %"},
+            {"cab_transparency", "Transparency", " %"},
             {"echo_delay", "Echo delay", " ms"},
             {"echo_feedback", "Echo feedback", " %"},
             {"echo_mix", "Echo level", " %"},
@@ -85,6 +87,14 @@ public:
             {"reverb_predelay", "Reverb pre-delay", " ms"},
             {"reverb_mix", "Reverb level", " %"},
         };
+        cabHeader_.setColour(juce::ToggleButton::textColourId, juce::Colour(0xFFEDF3F6));
+        cabHeader_.onClick = cabHeader_.onStateChange = [this] {
+            for (size_t i = 0; i < 2; ++i)
+                rows_[i].slider.setEnabled(cabHeader_.getToggleState());
+        };
+        cabHeaderAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+            parameters, "cab_adjust_on", cabHeader_);
+        addChildComponent(cabHeader_);
         for (size_t i = 0; i < rows_.size(); ++i) {
             auto& row = rows_[i];
             const auto& control = controls[i];
@@ -97,14 +107,16 @@ public:
             addAndMakeVisible(row.label);
             addAndMakeVisible(row.slider);
         }
+        cabHeader_.onClick();
     }
 
     void show(int slot) {
         slot_ = slot;
         selectors_[0]->setVisible(slot == ChainView::cab);
         selectors_[1]->setVisible(slot == ChainView::reverb);
+        cabHeader_.setVisible(slot == ChainView::cab);
         for (size_t i = 0; i < rows_.size(); ++i) {
-            const bool visible = slot == (i < 3 ? ChainView::echo : ChainView::reverb);
+            const bool visible = slot == (i < 2 ? ChainView::cab : i < 5 ? ChainView::echo : ChainView::reverb);
             rows_[i].label.setVisible(visible);
             rows_[i].slider.setVisible(visible);
         }
@@ -126,6 +138,8 @@ public:
         for (auto* selector : selectors_)
             if (selector->isVisible())
                 selector->setBounds(bounds.removeFromTop(32).reduced(0, 2));
+        if (cabHeader_.isVisible())
+            cabHeader_.setBounds(bounds.removeFromTop(28));
         for (auto& row : rows_) {
             if (!row.slider.isVisible())
                 continue;
@@ -141,7 +155,9 @@ private:
         juce::Slider slider;
         std::unique_ptr<SliderAttachment> attachment;
     };
-    std::array<Row, 6> rows_;
+    juce::ToggleButton cabHeader_{"Cab adjustments (0 % = original IR)"};
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> cabHeaderAttachment_;
+    std::array<Row, 8> rows_;
     std::array<juce::Component*, 2> selectors_;
     int slot_ = ChainView::cab;
     juce::Rectangle<int> content() const { return getLocalBounds().reduced(16).withWidth(juce::jmin(560, getWidth() - 32)); }

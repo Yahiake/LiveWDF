@@ -1,5 +1,6 @@
 #include "OutputEffects.h"
 #include "SplitReverb.h"
+#include "CabShape.h"
 #include "FactoryImpulseData.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -263,18 +264,15 @@ struct OutputEffects::PreparedRoom {
 };
 
 struct OutputEffects::Prepared {
-    Prepared(const juce::dsp::ProcessSpec& spec, const Impulse& cab, const Impulse& room,
+    Prepared(const juce::dsp::ProcessSpec& spec, const Impulse& cab, CabinetShape shape, const Impulse& room,
              float size, std::uint64_t revision)
         : sampleRate(spec.sampleRate), echo(spec, maxEchoDelayMs), preDelay(spec, maxPreDelayMs),
           scratch(static_cast<int>(spec.numChannels), static_cast<int>(std::min(spec.maximumBlockSize, 256u))),
           fadeScratch(scratch.getNumChannels(), scratch.getNumSamples()),
           reverb(std::make_unique<PreparedRoom>(spec, room, size, revision)) {
         const auto stereo = Convolution::Stereo::yes;
-        const bool hasCabinet = cab.samples.getNumSamples() > 0;
-        auto cabinetResponse = hasCabinet ? OutputEffects::atRate(cab, spec.sampleRate) : cabinetImpulse();
-        const auto makeupDb = cab.name.isEmpty() ? factoryCabinets[0].makeupDb : cab.makeupDb;
-        cabinetResponse.applyGain(juce::Decibels::decibelsToGain(makeupDb));
-        cabinet.loadImpulseResponse(std::move(cabinetResponse), hasCabinet ? spec.sampleRate : cabinetRate,
+        cabinetResponseRate = cab.samples.getNumSamples() > 0 ? spec.sampleRate : cabinetRate;
+        cabinet.loadImpulseResponse(cabinetResponse(cab, shape, spec.sampleRate), cabinetResponseRate,
                                     stereo, Convolution::Trim::no, Convolution::Normalise::no);
         cabinet.prepare({spec.sampleRate, static_cast<juce::uint32>(scratch.getNumSamples()), spec.numChannels});
         cabinetHistory = static_cast<size_t>(cabinet.getCurrentIRSize()) + spec.maximumBlockSize;
@@ -353,7 +351,7 @@ struct OutputEffects::Prepared {
         }
     }
 
-    double sampleRate;
+    double sampleRate, cabinetResponseRate;
     Convolution cabinet;
     Delay echo, preDelay;
     Buffer scratch, fadeScratch;
@@ -371,7 +369,7 @@ void OutputEffects::prepare(const juce::dsp::ProcessSpec& spec, float reverbSize
     spec_ = spec;
     reverbSize_ = requestedReverbSize_ = validRoomSize(reverbSize);
     reverbSizeFailed_ = false;
-    active_ = std::make_unique<Prepared>(spec_, cabinet_, reverb_, reverbSize_, impulseRevision_);
+    active_ = std::make_unique<Prepared>(spec_, cabinet_, cabinetShape_, reverb_, reverbSize_, impulseRevision_);
     updateTailLengths(active_->reverb->frames);
 }
 
@@ -384,6 +382,7 @@ void OutputEffects::release() {
 void OutputEffects::releasePrepared() {
     delete pending_.exchange(nullptr);
     delete pendingRoom_.exchange(nullptr);
+    delete pendingCabinet_.exchange(nullptr);
     reclaim();
     active_.reset();
 }
@@ -391,10 +390,13 @@ void OutputEffects::releasePrepared() {
 void OutputEffects::reclaim() {
     delete retired_.exchange(nullptr, std::memory_order_acq_rel);
     delete retiredRoom_.exchange(nullptr, std::memory_order_acq_rel);
+    delete retiredCabinet_.exchange(nullptr, std::memory_order_acq_rel);
 }
 
 void OutputEffects::publish(std::unique_ptr<Prepared> next) {
     delete pendingRoom_.exchange(nullptr, std::memory_order_acq_rel);
+    // A queued shape belongs to the impulse this one replaces.
+    delete pendingCabinet_.exchange(nullptr, std::memory_order_acq_rel);
     if (next) {
         impulseRevision_ = next->reverb->impulseRevision;
         reclaim();
@@ -502,11 +504,32 @@ Buffer OutputEffects::atRate(const Impulse& impulse, double rate) {
     return result;
 }
 
+Buffer OutputEffects::cabinetResponse(const Impulse& cab, CabinetShape shape, double rate) {
+    const bool hasCabinet = cab.samples.getNumSamples() > 0;
+    auto response = hasCabinet ? atRate(cab, rate) : cabinetImpulse();
+    if (shape != CabinetShape{})
+        response = shapeCabinet(response, hasCabinet ? rate : cabinetRate, shape.tightness, shape.transparency);
+    const auto makeupDb = cab.name.isEmpty() ? factoryCabinets[0].makeupDb : cab.makeupDb;
+    response.applyGain(juce::Decibels::decibelsToGain(makeupDb));
+    return response;
+}
+
+void OutputEffects::applyCabinetShape(float tightness, float transparency) {
+    const CabinetShape shape{std::clamp(tightness, 0.0f, 1.0f), std::clamp(transparency, 0.0f, 1.0f)};
+    std::lock_guard lock(setupMutex_);
+    if (shape == cabinetShape_)
+        return;
+    cabinetShape_ = shape;
+    if (spec_.sampleRate > 0.0)
+        delete pendingCabinet_.exchange(new Buffer(cabinetResponse(cabinet_, shape, spec_.sampleRate)),
+                                        std::memory_order_acq_rel);
+}
+
 void OutputEffects::setImpulse(bool room, Impulse impulse) {
     std::lock_guard lock(setupMutex_);
     std::unique_ptr<Prepared> next;
     if (spec_.sampleRate > 0.0)
-        next = std::make_unique<Prepared>(spec_, room ? cabinet_ : impulse, room ? impulse : reverb_, reverbSize_, impulseRevision_ + 1);
+        next = std::make_unique<Prepared>(spec_, room ? cabinet_ : impulse, cabinetShape_, room ? impulse : reverb_, reverbSize_, impulseRevision_ + 1);
     (room ? reverb_ : cabinet_) = std::move(impulse);
     if (room) reverbSizeFailed_ = false;
     updateTailLengths(next ? next->reverb->frames : 0);
@@ -576,7 +599,7 @@ void OutputEffects::restore(juce::ValueTree& state) {
     std::lock_guard lock(setupMutex_);
     std::unique_ptr<Prepared> next;
     if (spec_.sampleRate > 0.0)
-        next = std::make_unique<Prepared>(spec_, cabinet, reverb, size, impulseRevision_ + 1);
+        next = std::make_unique<Prepared>(spec_, cabinet, cabinetShape_, reverb, size, impulseRevision_ + 1);
     cabinet_ = std::move(cabinet);
     reverb_ = std::move(reverb);
     reverbSize_ = requestedReverbSize_ = size;
@@ -646,6 +669,15 @@ void OutputEffects::process(Block block, const Settings& settings, bool offline)
         }
     }
     if (!active_) return;
+    // Wait for a pending impulse swap, whose cabinet is already shaped.
+    if (pending_.load(std::memory_order_acquire) == nullptr && retiredCabinet_.load(std::memory_order_acquire) == nullptr) {
+        if (auto* response = pendingCabinet_.exchange(nullptr, std::memory_order_acq_rel)) {
+            // The convolution crossfades to the new response itself.
+            active_->cabinet.loadImpulseResponse(std::move(*response), active_->cabinetResponseRate, Convolution::Stereo::yes,
+                                                 Convolution::Trim::no, Convolution::Normalise::no);
+            retiredCabinet_.store(response, std::memory_order_release);
+        }
+    }
     if (!active_->fading && retiredRoom_.load(std::memory_order_acquire) == nullptr) {
         if (auto* room = pendingRoom_.exchange(nullptr, std::memory_order_acq_rel)) {
             const auto revision = active_->reverb->impulseRevision;
