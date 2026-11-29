@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include "wdf/Engine.h"
 #include "dsp/HalfBandOversampler.h"
+#include "Leslie.h"
 #include "OutputEffects.h"
 #include "BlockWorker.h"
 #include "CpuMeter.h"
@@ -224,6 +225,7 @@ private:
     const std::atomic<float>* reverbLevel_ = apvts_.getRawParameterValue("reverb_mix");
     const std::atomic<float>* echoDelay_ = apvts_.getRawParameterValue("echo_delay");
     const std::atomic<float>* echoFeedback_ = apvts_.getRawParameterValue("echo_feedback");
+    const std::atomic<float>* echoType_ = apvts_.getRawParameterValue("echo_type");
     const std::atomic<float>* reverbSize_ = apvts_.getRawParameterValue("reverb_size");
     const std::atomic<float>* reverbPreDelay_ = apvts_.getRawParameterValue("reverb_predelay");
     const std::atomic<float>* loopLevelDb_ = apvts_.getRawParameterValue("loop_level");
@@ -243,6 +245,10 @@ private:
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
     std::atomic<bool> hasCircuit_{false};
+    // The Mod slot plays this instead of an engine while its sheet is the Leslie stub.
+    Leslie leslie_;
+    std::atomic<bool> leslieOn_{false};
+    std::array<const std::atomic<float>*, 3> leslieKnobs_{};
     int slotIndex_ = chain::ampSlot;
     std::atomic<int> costUs_{0};
     bool firstInChain_ = true, lastInChain_ = true;
@@ -252,6 +258,7 @@ private:
     bool loopHas(const chain::Order& order, bool playing) const noexcept;
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
+    void playLeslie(juce::AudioBuffer<float>& buffer) noexcept;
     std::atomic<std::uint64_t> chainOrder_{chain::pack(chain::defaultOrder)};
     // This block's order and the places in it, set by the audio thread before the chain plays.
     chain::Order order_ = chain::defaultOrder;

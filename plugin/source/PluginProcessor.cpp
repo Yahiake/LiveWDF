@@ -182,6 +182,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
             juce::ParameterID{id, 3}, label, juce::NormalisableRange<float>(min, max, step), start,
             juce::AudioParameterFloatAttributes().withLabel(units)));
     };
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{"echo_type", 5}, "Echo Type", juce::StringArray{"Digital", "Tape"}, 0));
     addOutputControl("echo_delay", "Echo Delay", 10.0f, OutputEffects::maxEchoDelayMs, 1.0f, 250.0f, "ms");
     addOutputControl("echo_feedback", "Echo Feedback", 0.0f, 95.0f, 0.5f, 42.0f, "%");
     addOutputControl("reverb_size", "Reverb Size", 50.0f, 150.0f, 1.0f, 100.0f, "%");
@@ -281,6 +283,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     std::unique_lock<std::mutex> engineLock(engineMutex_);
     sampleRate_ = sampleRate;
     samplesPerBlock_ = samplesPerBlock;
+    leslie_.prepare(sampleRate);
     syncSlotSettings();
     for (auto& slot : slots_)
         if (slot)
@@ -1050,6 +1053,33 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     lastError_.clear();
     liveControlUpdateFailed_.store(false, std::memory_order_relaxed);
 
+    if (doc.name == chain::leslie) {
+        {
+            const std::lock_guard engineLock(engineMutex_);
+            const std::lock_guard controlLock(controlMutex_);
+            leslie_.prepare(sampleRate_);
+            leftEngine_.reset();
+            rightEngine_.reset();
+            potGroupsInCircuit_ = wdf::potControlGroups(doc);
+            switchGroupsInCircuit_.clear();
+            switchGroupStates_.clear();
+            potTargets_.clear();
+            switchTargets_.clear();
+            potControlCount_ = 0;
+            for (size_t i = 0; i < leslieKnobs_.size(); ++i)
+                leslieKnobs_[i] = knobParameters().getRawParameterValue(potParameterId(static_cast<int>(i)));
+            currentFile_ = juce::File();
+            currentDoc_ = doc;
+            costUs_.store(chain::worstUs(slotIndex_, doc.name), std::memory_order_relaxed);
+            processingLatencySamples_.store(0, std::memory_order_relaxed);
+            leslieOn_.store(true, std::memory_order_relaxed);
+            hasCircuit_.store(true, std::memory_order_release);
+        }
+        if (initializePotParameters)
+            syncPotParametersFromDocument(doc);
+        return true;
+    }
+
     const bool hasPowerAmp = doc.preampTap() != nullptr;
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
@@ -1200,6 +1230,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
         ++engineGeneration_;
         currentDoc_ = doc;
+        leslieOn_.store(false, std::memory_order_relaxed);
         hasCircuit_.store(true, std::memory_order_release);
         costUs_.store(chain::worstUs(slotIndex_, doc.name), std::memory_order_relaxed);
         inSourceIndex_ = inSrcIdx;
@@ -1835,6 +1866,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("echo_mix", 0.0f);
         restoreMissing("echo_delay", 250.0f);
         restoreMissing("echo_feedback", 42.0f);
+        restoreMissing("echo_type", 0.0f);
         restoreMissing("reverb_mix", 0.0f);
         restoreMissing("reverb_size", 100.0f);
         restoreMissing("reverb_predelay", 0.0f);
