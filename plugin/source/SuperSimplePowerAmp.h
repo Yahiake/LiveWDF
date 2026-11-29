@@ -11,13 +11,16 @@ public:
     void reset() noexcept;
     void process(float* samples, int frames) noexcept;
     bool loaded() const noexcept { return loaded_; }
+    int knobIndex(const std::string& name) const noexcept;
+    void setKnob(int index, float position) noexcept;
 
 private:
     static constexpr int maxBranches = 4;
     static constexpr int maxKernel = 128;
     static constexpr int maxLayers = 8;
     static constexpr int maxBiquads = 10;
-    static constexpr int sharedControls = 3;
+    static constexpr int maxKnobs = 4;
+    static constexpr int sharedControls = 3 + maxKnobs;
     static constexpr int layerControls = 4;
 
     struct Biquad {
@@ -47,13 +50,16 @@ private:
         float lowInputGain = .3f, lowAlpha = .97f;
         float fastAlpha = .65f, slowAlpha = .985f;
         float lowState = 0.f, fastState = 0.f, slowState = 0.f;
+        std::array<float, maxKnobs> knobs{};
         std::array<float, sharedControls> process(float input) noexcept;
         void reset() noexcept { lowState = fastState = slowState = 0.f; }
     };
 
     std::array<Layer, maxLayers> layers_{};
     Control control_{};
-    int layerCount_ = 0;
+    std::array<std::string, maxKnobs> knobNames_{};
+    std::array<float, maxKnobs> knobDefaults_{};
+    int layerCount_ = 0, knobCount_ = 0;
     float gainScale_ = 1.f;
     bool loaded_ = false;
 };

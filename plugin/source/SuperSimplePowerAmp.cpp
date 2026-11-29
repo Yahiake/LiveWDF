@@ -96,9 +96,22 @@ float SuperSimplePowerAmp::Layer::process(
 std::array<float, SuperSimplePowerAmp::sharedControls>
 SuperSimplePowerAmp::Control::process(float input) noexcept {
     const float magnitude = smoothAbs(input);
-    return {onePole(input * lowInputGain, lowAlpha, lowState),
-            onePole(magnitude, fastAlpha, fastState),
-            onePole(magnitude, slowAlpha, slowState)};
+    std::array<float, sharedControls> shared{onePole(input * lowInputGain, lowAlpha, lowState),
+                                             onePole(magnitude, fastAlpha, fastState),
+                                             onePole(magnitude, slowAlpha, slowState)};
+    std::ranges::copy(knobs, shared.begin() + 3);
+    return shared;
+}
+
+int SuperSimplePowerAmp::knobIndex(const std::string& name) const noexcept {
+    for (int index = 0; index < knobCount_; ++index)
+        if (knobNames_[static_cast<size_t>(index)] == name)
+            return index;
+    return -1;
+}
+
+void SuperSimplePowerAmp::setKnob(int index, float position) noexcept {
+    control_.knobs[static_cast<size_t>(index)] = position - knobDefaults_[static_cast<size_t>(index)];
 }
 
 bool SuperSimplePowerAmp::load(const std::string& json) {
@@ -123,6 +136,15 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
     next.control_.lowAlpha = number(control["low_alpha"], .97f);
     next.control_.fastAlpha = number(control["fast_env_alpha"], .65f);
     next.control_.slowAlpha = number(control["slow_env_alpha"], .985f);
+    if (const auto& knobs = root["knobs"]; knobs.isArray()) {
+        if (knobs.arrVal.size() > static_cast<size_t>(maxKnobs))
+            return false;
+        next.knobCount_ = static_cast<int>(knobs.arrVal.size());
+        for (int index = 0; index < next.knobCount_; ++index) {
+            next.knobNames_[static_cast<size_t>(index)] = knobs[static_cast<size_t>(index)]["name"].asString("");
+            next.knobDefaults_[static_cast<size_t>(index)] = number(knobs[static_cast<size_t>(index)]["default"], 0.f);
+        }
+    }
 
     for (int index = 0; index < count; ++index) {
         auto& layer = next.layers_[static_cast<size_t>(index)];

@@ -881,19 +881,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const auto section = hasPowerAmp ? requestedSection : AmpSection::both;
     attemptedPowerAmpProfile_ = *apvts_.getRawParameterValue("power_amp_profile") > .5f;
-    std::vector<std::pair<int, float>> profileControlDefaults;
-    const auto groups = wdf::potControlGroups(doc);
-    for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group) {
-        for (const auto& member : groups[static_cast<size_t>(group)].members) {
-            const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
-            if (part == doc.components.end() || !part->properties.contains("powerAmp"))
-                continue;
-            const auto position = part->values.find("pos");
-            if (position != part->values.end())
-                profileControlDefaults.emplace_back(group, static_cast<float>(position->second));
-            break;
-        }
-    }
     SuperSimplePowerAmp newProfileLeft, newProfileRight;
     bool profileAvailable = false;
     if (attemptedPowerAmpProfile_ && hasPowerAmp && section == AmpSection::both
@@ -902,6 +889,22 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             .getChildFile(doc.powerAmpProfile);
         const auto data = profileFile.loadFileAsString().toStdString();
         profileAvailable = !data.empty() && newProfileLeft.load(data) && newProfileRight.load(data);
+    }
+    std::vector<std::pair<int, float>> profileControlDefaults;
+    std::vector<std::pair<int, const std::atomic<float>*>> profileKnobs;
+    const auto groups = wdf::potControlGroups(doc);
+    for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group) {
+        for (const auto& member : groups[static_cast<size_t>(group)].members) {
+            const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
+            if (part == doc.components.end() || !part->properties.contains("powerAmp"))
+                continue;
+            const auto position = part->values.find("pos");
+            if (const int knob = newProfileLeft.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
+                profileKnobs.emplace_back(knob, apvts_.getRawParameterValue("pot_" + juce::String(group)));
+            else if (position != part->values.end())
+                profileControlDefaults.emplace_back(group, static_cast<float>(position->second));
+            break;
+        }
     }
     const bool profileActive = profileAvailable && (initializePotParameters
         || std::ranges::all_of(profileControlDefaults, [&](const auto& control) {
@@ -997,6 +1000,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         powerAmpProfileActive_ = profileActive;
         powerAmpProfileAvailable_ = profileAvailable;
         powerAmpProfileControlDefaults_ = std::move(profileControlDefaults);
+        powerAmpProfileKnobs_ = std::move(profileKnobs);
         previewPrepared_ = false;
         previewLoadOverruns_ = 0;
         outputOnlyPreviewAllowed_ = acSources.empty() &&
