@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
+  "powerAmpProfile": "mesa-boogie-mark-iic-lead.json",
   "components": [
     {
       "id": "IN1",

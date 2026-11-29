@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
+  "powerAmpProfile": "hiwatt-dr103.json",
   "components": [
     {
       "id": "IN1",
