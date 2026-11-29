@@ -233,6 +233,11 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     accurateExportAttach_ = std::make_unique<ButtonAttachment>(
         processor_.getAPVTS(), "accurate_export", accurateExportBtn_);
 
+    powerAmpProfileBtn_.setTooltip("Use the fitted power section when this factory amp has one.");
+    addAndMakeVisible(powerAmpProfileBtn_);
+    powerAmpProfileAttach_ = std::make_unique<ButtonAttachment>(
+        processor_.getAPVTS(), "power_amp_profile", powerAmpProfileBtn_);
+
     // 4b. Mono / stereo. Off (mono) is the default; the processor runs one
     // engine and folds the input to mono. Turning it on runs the right-hand
     // engine as well, at roughly twice the CPU.
@@ -1021,6 +1026,7 @@ void LiveWDFPluginEditor::resized() {
     auto qualityControls = topBar.removeFromRight(128).reduced(6, 3);
     solveQualityCombo_.setBounds(qualityControls.removeFromTop(27));
     accurateExportBtn_.setBounds(qualityControls);
+    powerAmpProfileBtn_.setBounds(topBar.removeFromRight(138).reduced(6, 10));
     stereoBtn_.setBounds(topBar.removeFromRight(88).reduced(6, 10));
     twoCoresBtn_.setBounds(topBar.removeFromRight(88).reduced(6, 10));
     reloadBtn_.setBounds(topBar.removeFromRight(78).reduced(6, 10));
@@ -1108,6 +1114,7 @@ void LiveWDFPluginEditor::resizedMobile() {
     auto options = bounds.removeFromTop(38);
     solveQualityCombo_.setBounds(options.removeFromLeft(options.getWidth() * 3 / 8).reduced(3, 2));
     oversamplingCombo_.setBounds(options.removeFromLeft(options.getWidth() * 3 / 5).reduced(3, 2));
+    powerAmpProfileBtn_.setBounds(options.removeFromLeft(options.getWidth() / 2).reduced(3, 2));
     stereoBtn_.setBounds(options.reduced(3, 2));
 
     mobileControlsViewport_.setBounds(bounds);

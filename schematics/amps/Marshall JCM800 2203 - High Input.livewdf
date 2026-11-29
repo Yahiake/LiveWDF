@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
+  "powerAmpProfile": "marshall-jcm800-2203.json",
   "components": [
     {
       "id": "IN1",

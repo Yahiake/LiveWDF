@@ -319,7 +319,8 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
 // bypass as the digital reference, including the final short callback.
 int renderCalibration(const juce::File& file, const char* inPath, const char* outPath,
                       bool fastLive, bool livePreview, bool preampOnly, bool powerAmpOnly,
-                      bool chainInput, bool chainOutput, const juce::String& cabinet) {
+                      bool chainInput, bool chainOutput, bool powerAmpProfile,
+                      const juce::String& cabinet) {
     constexpr int blockSize = 128;
     std::ifstream source(inPath, std::ios::binary);
     std::ofstream dest(outPath, std::ios::binary);
@@ -334,6 +335,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     };
     processor.setNonRealtime(!fastLive);
     set("power_amp", preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f);
+    set("power_amp_profile", powerAmpProfile ? 1.f : 0.f);
     set("export_4x", 0);
     set("accurate_export", 1);
     set("oversampling", 0);
@@ -2235,6 +2237,9 @@ namespace livewdf {
 
 bool checkPowerAmp(const juce::File& file) {
     LiveWDFPluginProcessor processor;
+    if (processor.getCurrentDocument().name != "Marshall JCM800 2203 - High Input"
+        || !processor.powerAmpProfileActive_)
+        return false;
     processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
     processor.prepareToPlay(kSampleRate, 128);
@@ -2268,26 +2273,35 @@ bool checkPowerAmp(const juce::File& file) {
                (actual[1] == expected[1] || (expected[1] % 2 == 0 && actual[1] == expected[1] / 2));
     };
 
-    const auto checkMode = [&](LiveWDFPluginProcessor::AmpSection section) {
-        const auto& expected = section == LiveWDFPluginProcessor::AmpSection::both ? doc
+    const auto checkMode = [&](LiveWDFPluginProcessor::AmpSection section, bool profiled = false) {
+        const auto& expected = profiled ? preamp
+            : section == LiveWDFPluginProcessor::AmpSection::both ? doc
             : section == LiveWDFPluginProcessor::AmpSection::preamp ? preamp : powerAmpDoc;
-        const auto expectedDevices = section == LiveWDFPluginProcessor::AmpSection::both ? fullDevices
+        const auto expectedDevices = profiled ? preampDevices
+            : section == LiveWDFPluginProcessor::AmpSection::both ? fullDevices
             : section == LiveWDFPluginProcessor::AmpSection::preamp ? preampDevices : powerAmpDevices;
         const auto& circuit = processor.settledControlCircuit_;
         if (devicesMatch(activeDevices(circuit), expectedDevices) &&
             processor.outNodeIndex_ >= 0 &&
             processor.leftEngine_->nodeIndex(expected.outputNet()) == processor.outNodeIndex_ &&
-            processor.getCircuitOutputFullScaleVolts() == expected.outputFullScaleVolts() &&
+            processor.getCircuitOutputFullScaleVolts() == (profiled ? doc : expected).outputFullScaleVolts() &&
             processor.inputVoltsPerFullScale_.load() == expected.inputVoltsPerFullScale())
             return true;
         std::fprintf(stderr, "Unexpected topology or level in amp section %d\n", static_cast<int>(section));
         return false;
     };
-    if (!checkMode(LiveWDFPluginProcessor::AmpSection::both))
+    const bool hasProfile = !doc.powerAmpProfile.empty();
+    if (!checkMode(LiveWDFPluginProcessor::AmpSection::both, hasProfile)
+        || processor.powerAmpProfileActive_ != hasProfile)
         return false;
 
     auto& parameters = processor.getAPVTS();
     auto* powerAmp = parameters.getParameter("power_amp");
+    auto* powerAmpProfile = parameters.getParameter("power_amp_profile");
+    powerAmpProfile->setValueNotifyingHost(0.f);
+    processor.applyPendingCircuitOptions();
+    if (!checkMode(LiveWDFPluginProcessor::AmpSection::both) || processor.powerAmpProfileActive_)
+        return false;
     auto* volume = parameters.getParameter("pot_0");
     volume->setValueNotifyingHost(.42f);
     const float savedVolume = volume->getValue();
@@ -2810,7 +2824,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>]] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--cabinet <id>]] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>]] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>]] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -2836,6 +2850,7 @@ int main(int argc, char** argv) {
         bool powerAmpOnly = false;
         bool chainInput = false;
         bool chainOutput = false;
+        bool powerAmpProfile = true;
         juce::String cabinet;
         for (int i = 5; i < argc; ++i) {
             const std::string flag(argv[i]);
@@ -2845,11 +2860,18 @@ int main(int argc, char** argv) {
             else if (flag == "--power-amp-only") powerAmpOnly = true;
             else if (flag == "--chain-input") chainInput = true;
             else if (flag == "--chain-output") chainOutput = true;
+            else if (flag == "--power-profile" && i + 1 < argc) {
+                const std::string value(argv[++i]);
+                if (value == "on") powerAmpProfile = true;
+                else if (value == "off") powerAmpProfile = false;
+                else return 1;
+            }
             else if (flag == "--cabinet" && i + 1 < argc) cabinet = argv[++i];
             else return 1;
         }
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
-                                 preampOnly, powerAmpOnly, chainInput, chainOutput, cabinet);
+                                 preampOnly, powerAmpOnly, chainInput, chainOutput,
+                                 powerAmpProfile, cabinet);
     }
 
     bool validate = false;

@@ -192,7 +192,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     const double modeTrim = compiledPreview ? outputPreviewTrim_.load(std::memory_order_relaxed)
         : fastLive ? outputFastTrim_.load(std::memory_order_relaxed) : 1.0;
-    const float outputScale = static_cast<float>(1.0 / (matchOutput ? getCircuitOutputFullScaleVolts() * modeTrim : chainVolts));
+    const float outputScale = static_cast<float>(1.0 / (matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
     const float dryMix = (1.0f - wetMix) * dryScale;
 
     // Stereo needs a live right engine. Mono deliberately leaves it untouched,
@@ -536,6 +536,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     } else if (useHalfBand_) {
         juce::dsp::ProcessContextReplacing<float> context(block);
         halfBandPadding_.process(context);
+    }
+    if (powerAmpProfileActive_) {
+        powerAmpProfileLeft_.process(buffer.getWritePointer(0), numSamples);
+        if (numChannels > 1) {
+            if (wantStereo)
+                powerAmpProfileRight_.process(buffer.getWritePointer(1), numSamples);
+            else
+                buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
+        }
     }
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(grOutputFilter_),
