@@ -407,6 +407,7 @@ private:
     BlockWorker chainWorker_;
     std::atomic<int> chainNext_{0}, chainReady_{0};
     bool pipelineChunk_ = false;
+    int hostBlock_ = 0;
     int chainLast_ = 0;
     bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, int first, float inputGain) noexcept;
     /// Two-core Preview of one amp: the right engine is stage 1 (before the power

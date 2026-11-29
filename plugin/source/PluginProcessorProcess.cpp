@@ -155,6 +155,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const int numSamples = buffer.getNumSamples();
 
     if (numChannels == 0 || numSamples == 0) return;
+    // Two cores replays the chain in short chunks; ramps still follow the host's block.
+    if (!host_ && !pipelineChunk_) {
+        hostBlock_ = numSamples;
+        for (auto& unit : slots_)
+            if (unit)
+                unit->hostBlock_ = numSamples;
+    }
+    const int hostSamples = hostBlock_ > 0 ? hostBlock_ : numSamples;
 
     for (int ch = getMainBusNumInputChannels(); ch < numChannels; ++ch)
         buffer.clear(ch, 0, numSamples);
@@ -268,7 +276,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     inputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(numSamples));
     if (previewLoading) {
-        readLivePotTargets(numSamples);
+        readLivePotTargets(hostSamples);
         for (int s = 0; s < numSamples; ++s)
             advanceLivePots();
         applySettledLiveTransfer(wantStereo && rightEngine_);
@@ -308,7 +316,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // In Fast Live, finish a gesture in the callback that first receives it.
     // Measure the ramp in host frames for every oversampling setting.
     const int normalRamp = std::max(1, static_cast<int>(sampleRate_ * .015));
-    const int rampSamples = fastLive && !isNonRealtime() ? std::min(numSamples, normalRamp) : normalRamp;
+    const int rampSamples = fastLive && !isNonRealtime() ? std::min(hostSamples, normalRamp) : normalRamp;
     readLivePotTargets(rampSamples);
     applySettledLiveTransfer(secondEngine);
     audioTransferRevision_.store(potsMoving_ || leftEngine_->hasAdjustedLiveTransfer()
