@@ -164,7 +164,7 @@
       },
       "type": "res",
       "values": {
-        "value": 820
+        "value": 1640
       },
       "visual": {
         "flipped": false,
@@ -180,7 +180,7 @@
       },
       "type": "cap",
       "values": {
-        "value": 2.5e-05
+        "value": 1.25e-05
       },
       "visual": {
         "flipped": false,
@@ -1113,7 +1113,7 @@
       },
       "type": "res",
       "values": {
-        "preampFullScaleVolts": 17.023699,
+        "preampFullScaleVolts": 16.005238,
         "value": 470000.0
       },
       "visual": {
@@ -1128,7 +1128,7 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 78.630868,
+        "fullScaleVolts": 74.882721,
         "powerAmpFullScaleVolts": 55.643074,
         "powerAmpPreviewTrim": 0.99725117,
         "previewTrim": 0.99670436
@@ -2139,7 +2139,7 @@
       },
       "type": "res",
       "values": {
-        "value": 820
+        "value": 1640
       },
       "visual": {
         "flipped": false,
@@ -2155,7 +2155,7 @@
       },
       "type": "cap",
       "values": {
-        "value": 2.5e-05
+        "value": 1.25e-05
       },
       "visual": {
         "flipped": false,
