@@ -208,7 +208,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
             continue;
         const juce::String id(slot.id), name = juce::String(slot.title) + " ";
         params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id + "_bypass", 4}, name + "Bypass", false));
-        params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id + "_makeup", 5}, name + "Make-up", false));
+        params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id + "_makeup", 5}, name + "Level match", false));
         for (int i = 0; i < kMaxPotKnobs; ++i)
             params.push_back(std::make_unique<juce::AudioParameterFloat>(
                 juce::ParameterID{id + "_pot_" + juce::String(i), 4}, name + "Pot " + juce::String(i + 1),
@@ -1300,12 +1300,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         inSourceIndex_ = inSrcIdx;
         outNodeIndex_ = outIdx;
         engineOutputFullScaleVolts_ = playbackDoc.outputFullScaleVolts();
-        // Make-up is only for a calibrated device without an output level control of its own.
-        makeupOffered_ = playbackDoc.terminal("out") && playbackDoc.terminal("out")->values.contains("fullScaleVolts")
-            && std::ranges::none_of(groups, [](const auto& group) {
-                   return juce::StringArray{"level", "volume", "output", "master", "make-up", "makeup", "out", "output gain", "fader",
-                                            "channel fader"}.contains(juce::String(group.name), true);
-               });
+        const auto* out = playbackDoc.terminal("out");
+        makeupOffered_ = out && out->values.contains("offerLevelMatch") && out->values.at("offerLevelMatch") > 0.5;
         outputFullScaleVolts_.store(profileActive || loopSplit ? doc.outputFullScaleVolts()
                                                   : engineOutputFullScaleVolts_, std::memory_order_relaxed);
         outputFastTrim_.store(playbackDoc.outputTrim(false), std::memory_order_relaxed);

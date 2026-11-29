@@ -105,7 +105,7 @@ private:
     juce::Rectangle<int> controlStripBounds_;
     juce::Rectangle<int> grMeterBounds_;
     juce::ToggleButton previewPadBtn_{"Pad hack"};
-    juce::ToggleButton slotMakeupBtn_{"Make-up"};
+    juce::ToggleButton slotMakeupBtn_{"Level match"};
     VintageKnob mixKnob_ { "MIX", " %" };
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
     juce::TextButton recalibrateBtn_ { "Recalibrate CPU" };

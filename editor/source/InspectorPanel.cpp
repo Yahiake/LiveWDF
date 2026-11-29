@@ -504,7 +504,7 @@ void InspectorPanel::rebuild() {
             order.push_back(k);
     for (const auto& [k, v] : comp.values)
         if (!(comp.type == "in" && k == "fullScaleVolts") && k != "externalDefaultOhms" &&
-            k != "preampFullScaleVolts" &&
+            k != "preampFullScaleVolts" && k != "offerLevelMatch" &&
             k != primary && std::find(order.begin(), order.end(), k) == order.end())
             order.push_back(k);
 
@@ -665,6 +665,19 @@ void InspectorPanel::rebuild() {
         calibrationLabel_ = label;
         refreshCalibrationControls();
         editors.add(button);
+
+        // The Rig offers a Level match switch on a device that plays far off its level match and has no level knob.
+        content_.addAndMakeVisible(labels.add(new juce::Label({}, "Offer level match:")));
+        auto* offer = new juce::ToggleButton();
+        const auto stored = comp.values.find("offerLevelMatch");
+        offer->setToggleState(stored != comp.values.end() && stored->second > 0.5, juce::dontSendNotification);
+        offer->onClick = [this, offer] {
+            if (auto out = std::ranges::find(doc_->components, id_, &wdf::SchematicComponent::id); out != doc_->components.end())
+                out->values.try_emplace("offerLevelMatch", 0.);
+            commitEdit("offerLevelMatch", offer->getToggleState() ? "1" : "0");
+        };
+        content_.addAndMakeVisible(offer);
+        editors.add(offer);
     }
 
     // **The SPDT throw is an intrinsic control, not a generic property field.**
