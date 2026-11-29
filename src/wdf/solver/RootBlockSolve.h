@@ -103,6 +103,7 @@ struct BlockSolveContext {
 
 class RootBlockSolve {
 public:
+    static constexpr int kCostlyJointRootPorts = 30;
     static bool isPushPullPentodeBlock(const NewtonBlock& block,
                                        const BlockSolveContext& ctx) noexcept {
         return std::ranges::count_if(block.devices, [&](int device) {
@@ -1269,10 +1270,12 @@ public:
         }
 
         const double effTol = std::max(tol, 1e-9);
-        const bool resweepWorthwhile = ctx.previewMode && view.count > 1 &&
+        const bool dearPushPull = ctx.dearJointFallback &&
             std::ranges::any_of(*view.blocks, [&](const NewtonBlock& block) {
                 return isPushPullPentodeBlock(block, ctx);
             });
+        const bool resweepWorthwhile = ctx.previewMode && view.count > 1 &&
+            (ctx.K >= kCostlyJointRootPorts || dearPushPull);
 
         // Generalized fine blocks are a Gauss-Seidel splitting of a single
         // strongly-coupled SCC. The first pass is the usual forward sweep with
