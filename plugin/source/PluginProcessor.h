@@ -202,6 +202,7 @@ public:
     const ScopeAudioBuffer& getOutputScopeBuffer() const noexcept { return outputScopeBuffer_; }
 
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts_; }
+    std::function<void(int place, const juce::AudioBuffer<float>&)> unitTap_; // the chain levels bench reads each place's output
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
@@ -271,7 +272,6 @@ private:
     bool pipelinedBlock_ = false;
     void publishLoads(long long callbackNs) noexcept;
     // On two cores a loop's circuits get their own stages between the amp's head (to the cut) and its tail (power on).
-    std::atomic<float> splitScale_{1.f};
     std::atomic<std::int64_t> blockStartNs_{0};
     bool profileLoaded_ = false;
     int splitSettle_ = 0;

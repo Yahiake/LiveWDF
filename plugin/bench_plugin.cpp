@@ -34,6 +34,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -362,7 +363,8 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
 int renderCalibration(const juce::File& file, const char* inPath, const char* outPath,
                       bool fastLive, bool livePreview, bool preampOnly, bool powerAmpOnly,
                       bool chainInput, bool chainOutput, bool powerAmpProfile,
-                      const juce::String& cabinet, const std::vector<std::pair<int, juce::File>>& slots) {
+                      const juce::String& cabinet, const std::vector<std::pair<int, juce::File>>& slots,
+                      const std::string& order, const std::string& taps) {
     constexpr int blockSize = 128;
     std::ifstream source(inPath, std::ios::binary);
     std::ofstream dest(outPath, std::ios::binary);
@@ -385,6 +387,21 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     set("compiled_preview", livePreview ? 1.f : 0.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, blockSize);
     processor.prepareToPlay(kSampleRate, blockSize);
+    if (!order.empty()) {
+        livewdf::chain::Order places{};
+        std::istringstream list(order);
+        for (auto& unit : places)
+            if (!(list >> unit) || (list.peek() == ',' && !list.ignore()))
+                return 1;
+        processor.setChainOrder(places);
+    }
+    // Every order place's output as its own float32 stream, for tools/chain_levels.py.
+    std::map<int, std::ofstream> tapStreams;
+    if (!taps.empty())
+        processor.unitTap_ = [&](int place, const juce::AudioBuffer<float>& buffer) {
+            auto& stream = tapStreams.try_emplace(place, taps + std::to_string(place) + ".f32", std::ios::binary).first->second;
+            stream.write(reinterpret_cast<const char*>(buffer.getReadPointer(0)), buffer.getNumSamples() * static_cast<std::streamsize>(sizeof(float)));
+        };
     if (!processor.loadCircuitFromFile(file)) {
         std::fprintf(stderr, "%s\n", processor.lastError().c_str());
         return 1;
@@ -3011,7 +3028,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>]] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -3041,9 +3058,10 @@ int main(int argc, char** argv) {
         bool powerAmpOnly = false;
         bool chainInput = false;
         bool chainOutput = false;
-        bool powerAmpProfile = true;
+        bool powerAmpProfile = false;
         juce::String cabinet;
         std::vector<std::pair<int, juce::File>> slots;
+        std::string order, taps;
         for (int i = 5; i < argc; ++i) {
             const std::string flag(argv[i]);
             if (flag == "--fast-live") fastLive = true;
@@ -3059,6 +3077,8 @@ int main(int argc, char** argv) {
                 else return 1;
             }
             else if (flag == "--cabinet" && i + 1 < argc) cabinet = argv[++i];
+            else if (flag == "--order" && i + 1 < argc) order = argv[++i];
+            else if (flag == "--taps" && i + 1 < argc) taps = argv[++i];
             else if (flag == "--slot" && i + 2 < argc) {
                 const int index = std::stoi(argv[++i]);
                 slots.emplace_back(index, juce::File(argv[++i]));
@@ -3067,7 +3087,7 @@ int main(int argc, char** argv) {
         }
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
                                  preampOnly, powerAmpOnly, chainInput, chainOutput,
-                                 powerAmpProfile, cabinet, slots);
+                                 powerAmpProfile, cabinet, slots, order, taps);
     }
 
     bool validate = false;

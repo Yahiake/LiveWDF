@@ -518,6 +518,8 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
         }
         if (i == gainAt_)
             buffer.applyGain(postGain_);
+        if (unitTap_)
+            unitTap_(i, buffer);
     }
 }
 
