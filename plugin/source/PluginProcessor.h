@@ -6,10 +6,12 @@
 #include "dsp/HalfBandOversampler.h"
 #include "OutputEffects.h"
 #include "BlockWorker.h"
+#include "SuperSimplePowerAmp.h"
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
 #include "gui/DualOscilloscope.h"
+#include "ChainSlots.h"
 
 #include <array>
 #include <atomic>
@@ -34,8 +36,17 @@ public:
     /// keep their saved positions, they just have no parameter to drive them.
     static constexpr int kMaxPotKnobs = wdf::kLivePotSlots;
 
-    LiveWDFPluginProcessor();
+    explicit LiveWDFPluginProcessor(bool loadDefaultAmp = true) : LiveWDFPluginProcessor(nullptr, chain::ampSlot, loadDefaultAmp) {}
     ~LiveWDFPluginProcessor() override;
+
+    /// The circuit in chain slot `index`; the processor itself plays the amp.
+    LiveWDFPluginProcessor& slot(int index) noexcept { return index == chain::ampSlot ? *this : *slots_[static_cast<size_t>(index)]; }
+    bool hasCircuit() const noexcept { return hasCircuit_.load(std::memory_order_acquire); }
+    void clearCircuit();
+    /// The parameter that drives knob `index`: a slot's knobs are host parameters of the chain.
+    juce::String potParameterId(int index) const { return slotPrefix_ + "pot_" + juce::String(index); }
+    juce::AudioProcessorValueTreeState& knobParameters() noexcept { return host_ ? host_->apvts_ : apvts_; }
+    void setNonRealtime(bool nonRealtime) noexcept override;
 
     // -------------------------------------------------------------------------
     // AudioProcessor Overrides
@@ -196,7 +207,19 @@ private:
     const std::atomic<float>* reverbSize_ = apvts_.getRawParameterValue("reverb_size");
     const std::atomic<float>* reverbPreDelay_ = apvts_.getRawParameterValue("reverb_predelay");
     OutputEffects::Settings outputEffectSettings() const noexcept;
-    void processOutputEffects(juce::dsp::AudioBlock<float>) noexcept;
+    void processOutputEffects(juce::AudioBuffer<float>&, float postGain) noexcept;
+
+    LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
+    LiveWDFPluginProcessor* host_ = nullptr;
+    juce::String slotPrefix_;
+    const std::atomic<float>* slotBypass_ = nullptr;
+    std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
+    std::atomic<bool> hasCircuit_{false};
+    bool firstInChain_ = true, lastInChain_ = true;
+    juce::MidiBuffer slotMidi_;
+    bool slotPlaying(int index) const noexcept;
+    void playSlots(juce::AudioBuffer<float>& buffer, int begin, int end) noexcept;
+    void syncSlotSettings();
 
     // Oversampling (1x bypass, 2x, 4x, 8x polyphase IIR, 2x/4x Halfband Butterworth IIR)
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler2x_;
@@ -204,6 +227,7 @@ private:
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler8x_;
     int attemptedOversamplingChoice_ = 0;
     bool attemptedGridCurrent_ = true;
+    bool attemptedPowerAmpProfile_ = true;
     std::optional<AmpSection> ampSection_;
     std::optional<bool> previewPentodePairs_;
     std::optional<MainsSupply> mainsSupply_;
@@ -228,6 +252,11 @@ private:
     mutable std::mutex engineMutex_;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
+    SuperSimplePowerAmp powerAmpProfileLeft_, powerAmpProfileRight_;
+    bool powerAmpProfileActive_ = false;
+    bool powerAmpProfileAvailable_ = false;
+    std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
+    double engineOutputFullScaleVolts_ = 1.0;
     unsigned long long engineGeneration_ = 0;
 
     struct AffineKey {
@@ -434,6 +463,7 @@ private:
 
     bool loadCircuitDocument(const wdf::LiveWDFDocument& doc, bool initializePotParameters);
     bool shouldForceAccurate() const;
+    bool powerAmpProfileControlsAtDefaults() const;
     int effectiveOversamplingChoice() const;
     void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc);
     void timerCallback() override;

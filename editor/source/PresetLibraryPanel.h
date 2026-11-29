@@ -108,6 +108,8 @@ public:
     std::function<void()> onChooseFolder;
     std::function<void()> onSaveCurrent;
     std::function<void()> onDismiss;
+    /// Limits the list to the files this accepts; set before the folder.
+    std::function<bool(const juce::File&)> accepts;
 
     void paint(juce::Graphics& g) override;
     void resized() override;

@@ -231,6 +231,7 @@ struct LiveWDFDocument {
     std::string category = "Custom";
     std::string author = "LiveWDF User";
     std::string description = "";
+    std::string powerAmpProfile;
     // Permit Preview to test a compensated input pad over a verified clean range.
     bool allowPreviewInputPad = false;
     // Optional user-selectable Preview attenuation with reciprocal wet output gain, in dB.

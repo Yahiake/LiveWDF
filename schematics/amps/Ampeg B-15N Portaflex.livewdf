@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
+  "powerAmpProfile": "ampeg-b-15n-portaflex.json",
   "components": [
     {
       "id": "IN1",

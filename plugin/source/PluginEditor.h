@@ -73,6 +73,7 @@ private:
     juce::ToggleButton oversampleExportBtn_ { juce::String::fromUTF8("4× export") };
     juce::ComboBox solveQualityCombo_;
     juce::ToggleButton accurateExportBtn_ { "Accurate export" };
+    juce::ToggleButton powerAmpProfileBtn_ { "Power amp profile" };
 
     /// Mono is the default. One engine instead of two is the single largest
     /// saving on the plugin path, and a mono amp chain does not need a second
@@ -102,15 +103,15 @@ private:
     juce::TooltipWindow tooltipWindow_{this};
     juce::Rectangle<int> controlStripBounds_;
     juce::Rectangle<int> grMeterBounds_;
-    juce::Label inputRouteLabel_{{}, "Input from"};
-    juce::Label outputRouteLabel_{{}, "Output to"};
+    juce::Label inputRouteLabel_{{}, "Chain input from"};
+    juce::Label outputRouteLabel_{{}, "Chain output to"};
     juce::ComboBox inputRoute_{"Input from"};
     juce::ComboBox outputRoute_{"Output to"};
     juce::ToggleButton previewPadBtn_{"Pad hack"};
     VintageKnob mixKnob_ { "MIX", " %" };
 
     ChainView chain_{processor_.getAPVTS()};
-    juce::String circuitName_;
+    LiveWDFPluginProcessor& circuit() const { return processor_.slot(circuitSlot_); }
     int circuitSlot_ = ChainView::amp;
     int selectedSlot_ = ChainView::amp;
     int chainBottom_ = 52;
@@ -159,6 +160,7 @@ private:
     std::unique_ptr<juce::ParameterAttachment> solveQualityAttach_;
     std::unique_ptr<juce::ParameterAttachment> compiledPreviewAttach_;
     std::unique_ptr<ButtonAttachment> accurateExportAttach_;
+    std::unique_ptr<ButtonAttachment> powerAmpProfileAttach_;
     std::unique_ptr<ButtonAttachment> stereoAttach_, twoCoresAttach_;
     std::vector<std::unique_ptr<SliderAttachment>> dynamicPotAttachments_;
 

@@ -64,6 +64,8 @@ target_sources(LiveWDF_Plugin PRIVATE
     source/PluginProcessor.h
     source/ChainView.cpp
     source/ChainView.h
+    source/SuperSimplePowerAmp.cpp
+    source/SuperSimplePowerAmp.h
     source/OutputEffects.cpp
     source/OutputEffects.h
     source/SplitReverb.cpp
@@ -156,6 +158,12 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_power_amp COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf"
         --check-power-amp)
+    add_test(NAME livewdf_power_amp_profile COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
+        --check-power-amp)
+    add_test(NAME livewdf_amp_only_session COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Deluxe Reverb AB763.livewdf"
+        --check-amp-only-session "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
     add_test(NAME livewdf_solid_state_power_amp COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/ENGL E530 - Lead Hi Gain.livewdf"
         --check-power-amp)

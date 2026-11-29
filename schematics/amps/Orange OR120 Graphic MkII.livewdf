@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
+  "powerAmpProfile": "orange-or120-graphic-mkii.json",
   "components": [
     {
       "id": "IN1",

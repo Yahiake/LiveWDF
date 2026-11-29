@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
+  "powerAmpProfile": "vox-ac15-no-3-ef86-normal.json",
   "components": [
     {
       "id": "IN1",

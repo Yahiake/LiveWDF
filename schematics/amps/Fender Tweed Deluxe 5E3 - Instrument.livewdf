@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
+  "powerAmpProfile": "fender-tweed-deluxe-5e3-instrument.json",
   "components": [
     {
       "id": "IN1",
