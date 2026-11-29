@@ -325,7 +325,6 @@ private:
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
     static constexpr int kFallbackFade = 32, kFallbackCheck = 16, kFallbackSettle = 256;
     static constexpr double kFallbackBudget = .75;
-    static constexpr double kFallbackHoldSeconds = .05;
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
     std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
@@ -333,8 +332,6 @@ private:
     float profileFallbackMix_ = 0.f;
     long long profileFallbacks_ = 0;
     int fallbackSettle_ = 0;
-    int fallbackHold_ = 0;
-    double fallbackHoldSeconds_ = kFallbackHoldSeconds;
     double fallbackSampleCost_ = 0.;
     double engineOutputFullScaleVolts_ = 1.0;
     std::atomic<bool> makeupOffered_{false};
