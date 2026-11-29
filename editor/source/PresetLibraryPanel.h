@@ -16,6 +16,9 @@
 
 #include <array>
 #include <functional>
+#include <map>
+#include <memory>
+#include <utility>
 #include <vector>
 
 namespace livewdf::editor {
@@ -65,6 +68,7 @@ public:
     };
 
     explicit PresetLibraryPanel(Mode mode = Mode::Editor);
+    ~PresetLibraryPanel() override;
 
     /// The folder to list. An empty or missing folder still shows the built-in
     /// rows, plus a way to choose a real one.
@@ -110,6 +114,11 @@ public:
     std::function<void()> onDismiss;
     /// Limits the list to the files this accepts; set before the folder.
     std::function<bool(const juce::File&)> accepts;
+    /// Factory cards' weight bars: a circuit's share of a stage's budget, Light then Full (a second mark if they differ).
+    std::function<std::array<float, 2>(const juce::File&)> cost;
+    /// Titled load shares of the chain with this circuit added, or as it is now for none; drawn above the search.
+    using Load = std::vector<std::pair<juce::String, float>>;
+    std::function<Load(const juce::File*)> chainLoad;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -147,6 +156,13 @@ private:
     void listBoxItemClicked(int row, const juce::MouseEvent& e) override;
     void returnKeyPressed(int lastRowSelected) override;
 
+    class Grid;
+    void paintCard(juce::Graphics& g, int row, juce::Rectangle<int> area);
+    void paintIcon(juce::Graphics& g, const Entry& entry, juce::Rectangle<float> area);
+    int knobCount(const juce::File& file);
+    void setHovered(int row);
+    bool cardsShown() const { return mode_ == Mode::Factory && getWidth() >= 600; }
+
     void rebuild();
     void selectScope(Scope scope);
     void updateEffects();
@@ -169,6 +185,13 @@ private:
     juce::ComboBox effectSelector_;
     std::array<juce::TextButton, kScopes.size()> scopeButtons_;
     juce::ListBox list_{"preset library", nullptr};
+    // Factory mode: a wrapping grid of cards in place of the list, which stays as the phone-width fallback.
+    juce::Viewport viewport_;
+    std::unique_ptr<Grid> grid_;
+    juce::Rectangle<int> budgetBounds_;
+    int hovered_ = -1;
+    std::map<juce::String, int> knobs_;
+    std::map<juce::String, juce::Image> pictures_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PresetLibraryPanel)
 };

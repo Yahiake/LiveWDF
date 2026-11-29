@@ -2,6 +2,7 @@
 
 #include "CpuMeter.h"
 #include "Fonts.h"
+#include "gui/glow/SchematicConstants.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -29,7 +30,7 @@ public:
             const auto bar = rest.removeFromLeft(rest.getWidth() / static_cast<float>(shown_ - i)).reduced(1.5f, 2.0f);
             g.setColour(juce::Colour(0xFF202D37));
             g.fillRect(bar);
-            g.setColour(colourFor(s.level));
+            g.setColour(glow::getColourLoad(s.level));
             g.fillRect(bar.withTop(bar.getBottom() - bar.getHeight() * std::min(1.0f, s.level)));
             g.setColour(juce::Colour(0xFFEDF3F6));
             g.fillRect(bar.getX(), bar.getBottom() - bar.getHeight() * std::min(1.0f, s.hold) - 1.0f, bar.getWidth(), 1.0f);
@@ -66,11 +67,6 @@ private:
         int seenMisses = 0;
         std::vector<double> missTimes;
     };
-
-    static juce::Colour colourFor(float share) {
-        return share < .6f ? juce::Colour(0xFF7FC48A) : share < .8f ? juce::Colour(0xFFE8C468)
-             : share < .95f ? juce::Colour(0xFFE59A56) : juce::Colour(0xFFE77870);
-    }
 
     void timerCallback() override {
         const double now = juce::Time::getMillisecondCounterHiRes();
