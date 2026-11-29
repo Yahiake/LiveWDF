@@ -475,7 +475,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         double volts;
         const std::vector<double>* nodes;
     };
-    int iterations = maxIterations;
+    // The audio thread can drop to single iterations while the two-core worker is mid-block.
+    std::atomic<int> iterations{maxIterations};
     const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
         const double input = sample * scale;
         if (inIdx >= 0)
@@ -483,7 +484,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         double volts;
         if (tryBipolar && engine.stepBipolarPreview(input, volts))
             return {volts, nullptr};
-        const auto& nodes = engine.step(sources, iterations, solveTolerance);
+        const auto& nodes = engine.step(sources, iterations.load(std::memory_order_relaxed), solveTolerance);
         return {nodes[static_cast<size_t>(outIdx)], &nodes};
     };
     OutputSample lastLeft{};
@@ -521,10 +522,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         rejected = false;
         // One clock read per check; from a quarter of the block on, a solve running behind its share of the
         // budget finishes the block on single iterations and the profile covers it.
-        if ((s + 1) % kFallbackCheck == 0 && (s + 1) * 4 >= numSamples && !missed && !pipelined
+        if ((s + 1) % kFallbackCheck == 0 && (s + 1) * 4 >= numSamples && !missed && !isNonRealtime()
             && std::chrono::steady_clock::now() - solveStart > fallbackBudget * ((s + 1.) / numSamples)) {
             missed = true;
-            iterations = 1;
+            iterations.store(1, std::memory_order_relaxed);
         }
     };
 
