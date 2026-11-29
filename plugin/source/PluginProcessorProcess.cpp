@@ -518,7 +518,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         // budget leaves the rest of the block to the profile. On two cores the power section holds its last
         // good step; one core has no cut without the whole solve, so it finishes on single iterations.
         // The exact solve then settles from its held state while the profile still plays.
-        if ((s + 1) % kFallbackCheck == 0 && (s + 1) * 4 >= numSamples && !missed && !isNonRealtime()
+        // Right after a fallback the profile is still playing, so a late resume may skip from the first check.
+        if ((s + 1) % kFallbackCheck == 0 && ((s + 1) * 4 >= numSamples || fallbackSettle_ > 0) && !missed && !isNonRealtime()
             && std::chrono::steady_clock::now() - solveStart > fallbackBudget * ((s + 1.) / numSamples)) {
             missed = true;
             fallbackSettle_ = kFallbackSettle;
@@ -784,17 +785,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         juce::dsp::ProcessContextReplacing<float> context(block);
         halfBandPadding_.process(context);
     }
-    // The loop sees the preamp's own volts, as a pedal between two LiveWDFs would. A coupled amp that has not split
-    // yet plays it after its output instead.
+    // The loop runs at line level, as an amp's effects send does; a split amp's power section gets the preamp's
+    // volts back. A coupled amp that has not split yet plays it after its output instead.
     const bool loopAtPreamp = loopSplit_ || (loopAtPreamp_ && loopHas(order_, true));
     if (loopAtPreamp) {
-        const float toChain = 1.0f / (outputScale * static_cast<float>(chainVolts));
-        buffer.applyGain(toChain);
         playUnits(buffer, ampAt_ + 1, cabAt_);
-        if (loopSplit_)
+        if (loopSplit_) {
+            buffer.applyGain(1.0f / (outputScale * static_cast<float>(chainVolts)));
             slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
-        else
-            buffer.applyGain(1.0f / toChain);
+        }
     }
     if (powerAmpProfileActive_ || fallback)
         for (const auto& [knob, position] : powerAmpProfileKnobs_) {
