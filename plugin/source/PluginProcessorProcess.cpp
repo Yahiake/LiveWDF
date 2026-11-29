@@ -616,7 +616,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         double volts;
         const std::vector<double>* nodes;
     };
-    int iterations = maxIterations;
     const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
         const double input = sample * scale;
         if (inIdx >= 0)
@@ -624,15 +623,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         double volts;
         if (tryBipolar && engine.stepBipolarPreview(input, volts))
             return {volts, nullptr};
-        const auto& nodes = engine.step(sources, iterations, solveTolerance);
+        const auto& nodes = engine.step(sources, maxIterations, solveTolerance);
         return {nodes[static_cast<size_t>(outIdx)], &nodes};
     };
     OutputSample lastLeft{};
     float maxAbsOut = 0.0f;
     bool pipelined = false;
 
-    // Only a live Fast or Preview solve may hand a late span to the profile; Accurate and exports stay exact.
-    const bool fallback = fastLive && !isNonRealtime() && !powerAmpProfileActive_ && powerAmpTapIndex_ >= 0 && !processStereo
+    // Only a live Preview solve may hand a late span to the profile; Fast, Accurate and exports stay exact.
+    const bool fallback = compiledPreview && !isNonRealtime() && !powerAmpProfileActive_ && powerAmpTapIndex_ >= 0 && !processStereo
         && numSamples <= profileFallback_.getNumSamples();
     float* fallbackTap = fallback ? profileFallback_.getWritePointer(0) : nullptr;
     float* fallbackFlag = fallback ? profileFallback_.getWritePointer(1) : nullptr;
@@ -667,32 +666,17 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         rejected = false;
         if (isNonRealtime())
             return;
-        // The exact solve keeps the block while its measured cost per sample still fits the rest of the budget,
-        // else the rest goes to the profile: on two cores the power section holds its last good step, one core
-        // finishes on single iterations. Every switch steps the cut the profile plays, so it holds a while
-        // before it may come back on a chunk boundary once the rest fits again, and the profile keeps playing
-        // until the exact solve has settled from its held state.
+        // On two cores a chunk whose exact solve would no longer fit the rest of the budget goes to the profile
+        // while the power section holds its last good step, and the profile keeps playing until it has settled.
         const auto now = std::chrono::steady_clock::now();
-        if (missed) {
-            fallbackSampleCost_ *= .9997;
-            fallbackHold_ = std::max(0, fallbackHold_ - 1);
-        }
-        else
-            fallbackSampleCost_ += .05 * (std::chrono::duration<double>(now - lastTap).count() - fallbackSampleCost_);
+        if (!missed)
+            fallbackSampleCost_ += (std::chrono::duration<double>(now - lastTap).count() - fallbackSampleCost_) / 4096.;
         lastTap = now;
         const auto finish = now - solveStart + std::chrono::duration<double>(fallbackSampleCost_ * (numSamples - s - 1));
-        if (!missed && finish > fallbackBudget) {
-            missed = true;
-            // A miss before the exact solve has settled holds twice as long, up to a second.
-            fallbackHoldSeconds_ = fallbackSettle_ > 0 ? std::min(1., 2. * fallbackHoldSeconds_) : kFallbackHoldSeconds;
-            fallbackHold_ = static_cast<int>(sampleRate_ * fallbackHoldSeconds_);
+        if (pipelined && (s + 1) % kFallbackCheck == 0)
+            missed = finish > fallbackBudget;
+        if (missed)
             fallbackSettle_ = kFallbackSettle;
-            if (!pipelined)
-                iterations = 1;
-        } else if (missed && fallbackHold_ == 0 && (s + 1) % kFallbackCheck == 0 && finish < fallbackBudget) {
-            missed = false;
-            iterations = maxIterations;
-        }
     };
 
     juce::dsp::AudioBlock<float> processed = block;
@@ -774,7 +758,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             pipeEarlyDone_.store(pipeStep_, std::memory_order_relaxed);
             pipeLateDone_.store(pipeStep_, std::memory_order_relaxed);
             pipeAbort_.store(false, std::memory_order_relaxed);
-            fallbackHold_ = 0;
         }
         pipelined = true;
     } else {
@@ -782,9 +765,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (rightEngine_) rightEngine_->pausePipeline();
         if (!twoCores) pipeTried_ = -1;
     }
-    missed = fallbackTap && fallbackHold_ > 0;
-    if (missed && !pipelined)
-        iterations = 1;
     if (!processStereo && !pipelined) {
         maxAbsOut = runChannel(*leftEngine_, svLeft_, halfBandOversamplerL_, leftData, 0, numSamples, acSampleCounter_,
                                &lastLeft, [&](int, double& scale, double& gainMakeup) {
