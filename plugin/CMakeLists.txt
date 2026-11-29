@@ -108,6 +108,11 @@ if(ANDROID)
 endif()
 
 if(LIVEWDF_BUILD_TESTS)
+    add_executable(livewdf_block_worker_test tests/test_block_worker.cpp)
+    target_compile_definitions(livewdf_block_worker_test PRIVATE JUCE_USE_CURL=0)
+    target_link_libraries(livewdf_block_worker_test PRIVATE livewdf_options juce::juce_audio_basics)
+    add_test(NAME livewdf_block_worker COMMAND livewdf_block_worker_test)
+
     add_executable(livewdf_split_reverb_test tests/test_split_reverb.cpp source/SplitReverb.cpp)
     target_compile_definitions(livewdf_split_reverb_test PRIVATE JUCE_USE_CURL=0)
     target_link_libraries(livewdf_split_reverb_test PRIVATE livewdf_options juce::juce_dsp)
