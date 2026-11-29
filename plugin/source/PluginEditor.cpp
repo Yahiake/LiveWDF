@@ -116,7 +116,8 @@ public:
         g.fillAll(juce::Colour(0xFF152029));
         g.setColour(juce::Colour(0xFFEDF3F6));
         g.setFont(editor::Fonts::bold(16.0f));
-        g.drawText(slot_ == ChainView::cab ? "Cabinet" : slot_ == ChainView::echo ? "Echo" : "Reverb",
+        g.drawText(slot_ == ChainView::cab ? "Cabinet" : slot_ == ChainView::echo ? "Echo"
+                   : slot_ == ChainView::reverb ? "Reverb" : "Choose a block",
                    content().removeFromTop(28), juce::Justification::centredLeft);
     }
 
@@ -306,6 +307,13 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     inputRoute_.onChange = [this] { updateScopeScales(); };
     outputRoute_.onChange = [this] { updateScopeScales(); };
 
+    backBtn_.onClick = [this] {
+#if JUCE_ANDROID
+        detailOpen_ = browser_ != nullptr;
+#endif
+        closeBrowser();
+    };
+    addChildComponent(backBtn_);
     addAndMakeVisible(chain_);
     chain_.onSelect = [this](int slot) { selectSlot(slot); };
 
@@ -321,11 +329,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     mobileControlsViewport_.setViewportIgnoreDragFlag(true);
     mixKnob_.setViewportIgnoreDragFlag(true);
     mobileControls_.addAndMakeVisible(mixKnob_);
-    backBtn_.onClick = [this] {
-        detailOpen_ = false;
-        resized();
-    };
-    addChildComponent(backBtn_);
     addAndMakeVisible(mobileControlsViewport_);
     for (auto* control : {static_cast<juce::Component*>(&reportLatencyBtn_),
                           static_cast<juce::Component*>(&accurateExportBtn_),
@@ -383,8 +386,6 @@ LiveWDFPluginEditor::~LiveWDFPluginEditor() {
     cabinetSelector_.hidePopup();
     reverbSelector_.hidePopup();
     effectsPanel_.reset();
-    if (factoryBrowser_ != nullptr)
-        factoryBrowser_->dismiss();
     if (factoryIrCredits_ != nullptr)
         factoryIrCredits_->dismiss();
     setLookAndFeel(nullptr);
@@ -653,11 +654,12 @@ void LiveWDFPluginEditor::refreshChain() {
 
 void LiveWDFPluginEditor::selectSlot(int slot) {
     // One circuit engine plays at a time, so an empty circuit slot picks the circuit.
+    browser_.reset();
+    selectedSlot_ = slot;
     if (slot < ChainView::cab && (slot != circuitSlot_ || circuitName_.isEmpty())) {
         showFactoryBrowser();
         return;
     }
-    selectedSlot_ = slot;
 #if JUCE_ANDROID
     detailOpen_ = true;
 #endif
@@ -666,49 +668,47 @@ void LiveWDFPluginEditor::selectSlot(int slot) {
 }
 
 void LiveWDFPluginEditor::showFactoryBrowser() {
-    if (factoryBrowser_ != nullptr)
-        return;
-
     if (const auto factory = FactorySchematics::ensureInstalled(); factory.failed()) {
         presetStepper_.setName("Factory circuits unavailable -- " + factory.getErrorMessage());
         return;
     }
 
     using Browser = editor::PresetLibraryPanel;
-    auto browser = std::make_unique<Browser>(Browser::Mode::Factory);
-#if JUCE_ANDROID
-    browser->setSize(juce::jmin(500, getWidth() - 32), juce::jlimit(160, 460, getHeight() - 58));
-#else
-    browser->setSize(500, juce::jmax(320, juce::jmin(480, getHeight() - 100)));
-#endif
-    browser->setFactoryFolder(FactorySchematics::folder());
-    browser->setCurrentFile(processor_.getCurrentCircuitFile());
-    browser->setView(factoryView_);
-
-    const juce::Component::SafePointer<Browser> panel(browser.get());
-    auto& callout = juce::CallOutBox::launchAsynchronously(std::move(browser),
-                                                           factoryBtn_.getBounds(), this);
-    callout.setDismissalMouseClicksAreAlwaysConsumed(true);
-    factoryBrowser_ = &callout;
-    panel->onDismiss = [popup = factoryBrowser_] {
-        if (popup != nullptr)
-            popup->dismiss();
-    };
-    panel->onPresetChosen = [safe = juce::Component::SafePointer<LiveWDFPluginEditor>(this),
-                             popup = factoryBrowser_, panel](const juce::File& file) {
-        if (safe != nullptr && panel != nullptr && safe->loadCircuitFile(file)) {
-            safe->factoryView_ = panel->view();
-            safe->presetStepper_.setBrowseOrder(panel->visibleFactoryOrder());
+    browser_ = std::make_unique<Browser>(Browser::Mode::Factory);
+    browser_->setFactoryFolder(FactorySchematics::folder());
+    browser_->setCurrentFile(processor_.getCurrentCircuitFile());
+    auto view = factoryView_;
+    view.scope = selectedSlot_ == ChainView::amp ? Browser::Scope::Amps : Browser::Scope::Pedals;
+    browser_->setView(view);
+    browser_->onDismiss = [this] { closeBrowser(); };
+    browser_->onPresetChosen = [this](const juce::File& file) {
+        if (loadCircuitFile(file)) {
+            factoryView_ = browser_->view();
+            presetStepper_.setBrowseOrder(browser_->visibleFactoryOrder());
         }
-        if (popup != nullptr)
-            popup->dismiss();
+        closeBrowser();
     };
-#if !JUCE_ANDROID
-    juce::MessageManager::callAsync([panel] {
-        if (panel != nullptr)
-            panel->focusSearch();
-    });
+    addAndMakeVisible(*browser_);
+#if JUCE_ANDROID
+    detailOpen_ = true;
+#else
+    browser_->focusSearch();
 #endif
+    resized();
+    refreshChain();
+}
+
+void LiveWDFPluginEditor::closeBrowser() {
+    // Deferred: the browser calls this from its own click handlers.
+    juce::MessageManager::callAsync([safe = juce::Component::SafePointer<LiveWDFPluginEditor>(this)] {
+        if (safe == nullptr)
+            return;
+        safe->browser_.reset();
+        if (safe->selectedSlot_ < ChainView::cab)
+            safe->selectedSlot_ = safe->circuitSlot_;
+        safe->resized();
+        safe->refreshChain();
+    });
 }
 
 bool LiveWDFPluginEditor::outputEnabled(bool reverb) const {
@@ -1125,10 +1125,21 @@ void LiveWDFPluginEditor::resized() {
 }
 
 void LiveWDFPluginEditor::layoutChainPanel(juce::Rectangle<int> bounds) {
-    effectsPanel_->setVisible(selectedSlot_ >= ChainView::cab);
+    effectsPanel_->setVisible(selectedSlot_ >= ChainView::cab || browser_ != nullptr);
     effectsPanel_->setBounds(bounds);
     effectsPanel_->toFront(false);
     effectsPanel_->show(selectedSlot_);
+#if !JUCE_ANDROID
+    backBtn_.setVisible(browser_ != nullptr);
+    if (browser_ != nullptr) {
+        backBtn_.setBounds(bounds.withHeight(52).removeFromRight(100).reduced(10, 10));
+        backBtn_.toFront(false);
+    }
+#endif
+    if (browser_ != nullptr) {
+        browser_->setBounds(bounds.withTrimmedTop(52).reduced(8, 0));
+        browser_->toFront(false);
+    }
 }
 
 #if JUCE_ANDROID
