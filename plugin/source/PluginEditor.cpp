@@ -279,10 +279,11 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     accurateExportAttach_ = std::make_unique<ButtonAttachment>(
         processor_.getAPVTS(), "accurate_export", accurateExportBtn_);
 
-    powerAmpProfileBtn_.setTooltip("Use the fitted power section when this factory amp has one.");
-    addAndMakeVisible(powerAmpProfileBtn_);
-    powerAmpProfileAttach_ = std::make_unique<ButtonAttachment>(
-        processor_.getAPVTS(), "power_amp_profile", powerAmpProfileBtn_);
+    powerAmpModeBox_.addItemList({"Power amp: Full", "Power amp: Light (less CPU)"}, 1);
+    powerAmpModeBox_.setTooltip("Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
+    addAndMakeVisible(powerAmpModeBox_);
+    powerAmpProfileAttach_ = std::make_unique<ComboBoxAttachment>(
+        processor_.getAPVTS(), "power_amp_profile", powerAmpModeBox_);
 
     // 4b. Mono / stereo. Off (mono) is the default; the processor runs one
     // engine and folds the input to mono. Turning it on runs the right-hand
@@ -1084,7 +1085,7 @@ void LiveWDFPluginEditor::resized() {
     auto qualityControls = topBar.removeFromRight(128).reduced(6, 3);
     solveQualityCombo_.setBounds(qualityControls.removeFromTop(27));
     accurateExportBtn_.setBounds(qualityControls);
-    powerAmpProfileBtn_.setBounds(topBar.removeFromRight(138).reduced(6, 10));
+    powerAmpModeBox_.setBounds(topBar.removeFromRight(138).reduced(6, 10));
     stereoBtn_.setBounds(topBar.removeFromRight(88).reduced(6, 10));
     reloadBtn_.setBounds(topBar.removeFromRight(78).reduced(6, 10));
     loadFileBtn_.setBounds(topBar.removeFromRight(128).reduced(6, 10));
@@ -1205,7 +1206,7 @@ void LiveWDFPluginEditor::resizedMobile() {
     loadFileBtn_.setBounds(actions.reduced(3, 2));
     auto options = bounds.removeFromTop(38);
     oversamplingCombo_.setBounds(options.removeFromLeft(options.getWidth() * 3 / 5).reduced(3, 2));
-    powerAmpProfileBtn_.setBounds(options.removeFromLeft(options.getWidth() / 2).reduced(3, 2));
+    powerAmpModeBox_.setBounds(options.removeFromLeft(options.getWidth() / 2).reduced(3, 2));
     stereoBtn_.setBounds(options.reduced(3, 2));
 
     mobileControlsViewport_.setBounds(bounds);
