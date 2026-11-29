@@ -415,7 +415,6 @@ private:
     std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_;
     BlockWorker rightWorker_;
     static constexpr int PIPELINE_CHUNK = 16;
-    // The amp's own two-engine split stays off until its Deluxe crackle is fixed.
     static constexpr bool kAmpTwoCores = true;
     std::array<BlockWorker, chain::circuitSlots.size()> chainWorkers_;
     std::array<std::atomic<int>, chain::circuitSlots.size()> chainNext_{}, chainReady_{};
