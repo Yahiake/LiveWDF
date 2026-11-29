@@ -648,6 +648,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         halfBandPadding_.process(context);
     }
     if (powerAmpProfileActive_) {
+        for (const auto& [knob, position] : powerAmpProfileKnobs_) {
+            powerAmpProfileLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
+            powerAmpProfileRight_.setKnob(knob, position->load(std::memory_order_relaxed));
+        }
         powerAmpProfileLeft_.process(buffer.getWritePointer(0), numSamples);
         if (numChannels > 1) {
             if (wantStereo)

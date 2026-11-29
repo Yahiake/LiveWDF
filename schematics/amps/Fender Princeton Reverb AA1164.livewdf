@@ -1,7 +1,6 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
-  "powerAmpProfile": "fender-princeton-reverb-aa1164.json",
   "components": [
     {
       "id": "IN1",

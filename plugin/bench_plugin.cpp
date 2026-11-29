@@ -601,6 +601,8 @@ AuditStats runOne(const juce::File& file, int blockSize, const AuditCase& testCa
     quality->setValueNotifyingHost(quality->convertTo0to1(0.0f));
     auto* outputGain = processor.getAPVTS().getParameter("output_master");
     outputGain->setValueNotifyingHost(outputGain->convertTo0to1(0.0f));
+    auto* powerAmpProfile = processor.getAPVTS().getParameter("power_amp_profile");
+    powerAmpProfile->setValueNotifyingHost(powerAmpProfile->convertTo0to1(0.0f));
     processor.prepareToPlay(kSampleRate, blockSize);
     if (!processor.loadCircuitFromFile(file)) {
         st.error = "load failed: " + processor.lastError();
