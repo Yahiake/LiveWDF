@@ -64,7 +64,8 @@ void LiveWDFPluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buff
 OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noexcept {
     const auto load = [](const std::atomic<float>* parameter) { return parameter->load(std::memory_order_relaxed); };
     return {load(cabinetEnabled_) > 0.5f, load(echoLevel_) * 0.01f, load(reverbLevel_) * 0.01f,
-            load(echoDelay_), load(echoFeedback_) * 0.01f, load(reverbPreDelay_)};
+            load(echoDelay_), load(echoFeedback_) * 0.01f, load(reverbPreDelay_),
+            load(chorus_) > 0.5f, load(chorusRate_), load(chorusDepth_) * 0.01f};
 }
 
 void LiveWDFPluginProcessor::processOutputEffects(juce::dsp::AudioBlock<float> block) noexcept {
