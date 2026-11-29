@@ -300,9 +300,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool chainInput = (!firstInChain_ && ampSection_ != AmpSection::powerAmp)
         || *chainRoute.getRawParameterValue("chain_input") > 0.5f;
     // A powered amp ends at speaker level, which is no input for a next LiveWDF.
-    // A circuit after the amp hands back the level it was given, not its preset's guitar-level match.
-    const bool matchOutput = outputAtSpeakerLevel() || (lastInChain_ && (firstInChain_ || slotIndex_ <= chain::ampSlot)
-        && *chainRoute.getRawParameterValue("match_output") > 0.5f);
+    const bool matchOutput = outputAtSpeakerLevel() || (lastInChain_ && *chainRoute.getRawParameterValue("match_output") > 0.5f);
+    // A circuit after the amp gets line level, not the guitar level its preset is matched for,
+    // so it keeps its match relative to that: a pedal at unity hands the amp's level on.
+    const bool afterAmp = slotIndex_ > chain::ampSlot && !firstInChain_;
 
     const bool wantStereo = stereoRequested && numChannels > 1;
 
@@ -383,7 +384,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     const double modeTrim = compiledPreview ? outputPreviewTrim_.load(std::memory_order_relaxed)
         : fastLive ? outputFastTrim_.load(std::memory_order_relaxed) : 1.0;
-    const float outputScale = static_cast<float>(1.0 / (matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
+    const float outputScale = static_cast<float>(1.0 / (afterAmp ? engineOutputFullScaleVolts_ * modeTrim * inputScale / presetInput
+                                                       : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
     const float dryMix = (1.0f - wetMix) * dryScale;
 
     // Stereo needs a live right engine. Mono deliberately leaves it untouched,
