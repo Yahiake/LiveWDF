@@ -13,15 +13,15 @@ namespace livewdf::chain {
 /// LiveWDF Rig plays the whole chain; LiveWDF plays the amp slot alone.
 inline constexpr bool rig = LIVEWDF_RIG;
 
-/// A factory circuit a slot offers, with its p99 cost per 128-sample block at 48 kHz in Preview with every knob
-/// at maximum: pedals from the factory preset timings, amps timed with the profile on at the recorded level.
+/// A factory circuit a slot offers, with its p99 cost per 128-sample block at 48 kHz in Preview with every knob at
+/// maximum from the factory preset timings; amps there are timed as preamps, which is what they cost with the profile on.
 struct Option {
     std::string_view name;
     int worstUs;
     int exactPowerAmpUs = 0; // an amp with its exact power section instead of the profile
 };
 
-/// Each slot holds one kind of circuit within a fixed share of the block, so every slot on at its dearest option still fits.
+/// Each slot holds one kind of circuit; with every circuit on its own core, one that fits a stage's share fits the chain.
 struct CircuitSlot {
     const char* id;
     const char* title;
@@ -32,6 +32,23 @@ struct CircuitSlot {
 inline constexpr Option compressors[] = {
     {"Dan Armstrong Orange Squeezer", 53},
     {"Origin Effects Cali76 FET Compressor (Circuit Approximation)", 104},
+    {"API-2500", 268},
+    {"dbx-160-VU", 274},
+    {"EMI-RS124", 278},
+    {"Altec-436C", 283},
+    {"MXR Dyna Comp CA3080", 301},
+    {"Pye-4060", 313},
+    {"Manley-Variable-Mu", 340},
+    {"SSL-4000-G-Bus-Compressor", 352},
+    {"Empirical Labs FATSO EL7", 359},
+    {"Neve-33609J", 449},
+    {"Diamond CPR-1 (Quartz Reference)", 460},
+    {"ADR-Compex-F760X-RS", 470},
+    {"Teletronix-LA-2A", 607},
+    {"Gates-Sta-Level-M5167", 641},
+    {"Fairchild-660", 676},
+    {"Boss CS-3 Compression Sustainer (August 1986)", 805},
+    {"UREI-1176LN-Rev-D", 1198},
 };
 inline constexpr Option overdrives[] = {
     {"MXR Micro Amp", 20},
@@ -40,6 +57,9 @@ inline constexpr Option overdrives[] = {
     {"Klon Centaur", 67},
     {"Boss SD-1 Super OverDrive", 80},
     {"Colorsound Power Boost 18V", 93},
+    {"Marshall Bluesbreaker Mk I", 104},
+    {"Nobels ODR-1 Natural Overdrive", 130},
+    {"Boss BD-2 Blues Driver", 694},
 };
 inline constexpr Option distortions[] = {
     {"Mosrite Fuzzrite Silicon", 48},
@@ -47,49 +67,82 @@ inline constexpr Option distortions[] = {
     {"Marshall Guv'nor", 96},
     {"Fuzz Face", 126},
     {"Boss DS-1A Distortion", 150},
+    {"Boss MT-2 Metal Zone", 239},
+    {"Boss HM-2 Heavy Metal", 282},
+    {"Roger Mayer Octavia Transistor", 340},
+    {"EHX Big Muff Pi Ram's Head Violet", 430},
+    {"Maestro FZ-1 Fuzz-Tone 1962", 432},
+    {"Sola Sound Tone Bender Professional Mk II", 458},
+    {"Boss DS-2 Turbo Distortion", 675},
+    {"ZVEX Fuzz Factory", 1361},
 };
 inline constexpr Option gates[] = {
     {"Drawmer-DS201", 286},
+    {"ISP Decimator II G String (Noise Terminator Reference)", 628},
+    {"Boss NS-2 Noise Suppressor", 1207},
 };
 inline constexpr Option amps[] = {
-    {"Orange Rockerverb 50w - Clean Channel", 69, 677},
-    {"Hiwatt DR103", 77, 891},
-    {"Ampeg B-15N Portaflex", 115, 955},
-    {"Fender Tweed Deluxe 5E3 - Instrument", 141, 611},
-    {"Fender Tweed Champ 5F1 - Input 1", 189, 195},
-    {"Fender Twin Reverb AB763", 208, 1024},
-    {"Orange Rockerverb 50w - Dirty Channel", 237, 2021},
-    {"Fender Deluxe Reverb AB763", 240, 1611},
-    {"Roland JC-120", 267, 320},
-    {"Marshall JCM800 2203 - High Input", 291, 2000},
-    {"Soldano SLO-100 - Overdrive", 344, 2189},
-    {"Mesa Boogie Dual Rectifier", 352, 1744},
-    {"Vox AC15 No. 3 - EF86 Normal", 389, 416},
-    {"ENGL E530 - Lead Hi Gain", 419, 512},
-    {"Laney GH100L - Drive", 424, 2984},
-    {"Fender Princeton Reverb AA1164", 691, 747},
-    {"Orange OR120 Graphic MkII", 755, 765},
-    {"Vox AC30 - Top Boost", 907, 947},
-    {"Fender Bassman 5F6-A", 995, 1021},
-    {"Marshall Valvestate 8100 - Boost Channel", 1064, 1160},
+    {"Fender Tweed Champ 5F1 - Input 1", 154, 195},
+    {"Roland JC-120", 216, 320},
+    {"Fender Tweed Deluxe 5E3 - Instrument", 306, 611},
+    {"Orange Rockerverb 50w - Clean Channel", 339, 677},
+    {"ENGL E530 - Lead Hi Gain", 360, 512},
+    {"Vox AC15 No. 3 - EF86 Normal", 398, 416},
+    {"Ampeg B-15N Portaflex", 459, 955},
+    {"Orange OR120 Graphic MkII", 484, 765},
+    {"Marshall Valvestate 8100 - Boost Channel", 524, 1160},
+    {"Fender Princeton Reverb AA1164", 550, 747},
+    {"Fender Bassman 5F6-A", 756, 1021},
+    {"Marshall 1959 Super Lead - Jumped", 858, 1589},
+    {"Orange Rockerverb 50w - Dirty Channel", 918, 2021},
+    {"Fender Twin Reverb AB763", 978, 1024},
+    {"Fender Deluxe Reverb AB763", 1051, 1611},
+    {"Vox AC30 - Top Boost", 1105, 947},
+    {"Marshall JCM800 2203 - High Input", 1145, 2000},
+    {"Hiwatt DR103", 1172, 891},
+    {"Marshall 2555 Silver Jubilee - Lead", 1309, 2323},
+    {"Mesa Boogie Dual Rectifier", 1739, 1744},
 };
 inline constexpr Option modulations[] = {
     {"EHX Electric Mistress 9V", 229},
+    {"Boss TR-2 Tremolo", 279},
+    {"EHX Small Clone MN3007", 335},
+    {"Boss CE-2 Chorus", 347},
+    {"MXR Phase 90 Script", 540},
+    {"Boss BF-2 Flanger", 613},
+    {"MXR M234 Analog Chorus", 722},
+    {"EHX Small Stone Issue J", 1276},
+    {"Shin-ei Univox Uni-Vibe 915", 1323},
 };
 inline constexpr Option eqs[] = {
     {"Trident Series 80B Four-Band EQ S800", 60},
     {"Maag EQ4-500 Parallel Circuit Model", 64},
     {"Helios Type 69 Musicland EQ", 107},
+    {"Harrison 32-Series 3232 Channel EQ", 121},
+    {"Trident A-Range 1038 Four-Band EQ ED3001", 148},
+    {"SSL 4000 E 82E242 Black EQ", 154},
+    {"API 560 Graphic EQ Gyrator Model", 184},
+    {"Sontec MES-432C-9 Circuit Model", 214},
+    {"Pultec EQP-1A Program Equalizer", 221},
+    {"API 550A Proportional-Q Circuit Model", 269},
+    {"Pultec MEQ-5 Mid-Range Equalizer", 271},
+    {"GML 8200 Series II Circuit Model", 310},
+    {"UREI 545 Parametric Equalizer", 346},
+    {"Neve 1081 Gold Label Equalizer", 359},
+    {"MXR M108S Ten Band EQ (Rev E Reference)", 432},
+    {"Boss PQ-4 Parametric EQ", 498},
+    {"Boss GE-7 Equalizer", 508},
+    {"Manley Massive Passive Standard Circuit Model", 865},
 };
 
 inline constexpr std::array<CircuitSlot, 7> circuitSlots{{
-    {"compressor", "COMP", 110, compressors},
-    {"overdrive", "DRIVE", 100, overdrives},
-    {"distortion", "DIST", 160, distortions},
-    {"gate", "GATE", 290, gates},
-    {"amp", "AMP", 1400, amps},
-    {"modulation", "MOD", 230, modulations},
-    {"eq", "EQ", 110, eqs},
+    {"compressor", "COMP", 2000, compressors},
+    {"overdrive", "DRIVE", 2000, overdrives},
+    {"distortion", "DIST", 2000, distortions},
+    {"gate", "GATE", 2000, gates},
+    {"amp", "AMP", 2000, amps},
+    {"modulation", "MOD", 2000, modulations},
+    {"eq", "EQ", 2000, eqs},
 }};
 inline constexpr int ampSlot = 4;
 
