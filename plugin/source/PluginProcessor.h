@@ -270,7 +270,7 @@ private:
     std::vector<std::pair<int, const std::atomic<float>*>> powerAmpProfileKnobs_;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
-    static constexpr int kFallbackFade = 128, kFallbackCheck = 32;
+    static constexpr int kFallbackFade = 128, kFallbackCheck = 32, kFallbackSettle = 256;
     static constexpr double kFallbackBudget = .75;
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
@@ -278,7 +278,7 @@ private:
     double fallbackTapDc_ = 0.;
     float profileFallbackMix_ = 0.f;
     long long profileFallbacks_ = 0;
-    std::atomic<bool> profileFallbackAllowed_{false};
+    int fallbackSettle_ = 0;
     double engineOutputFullScaleVolts_ = 1.0;
     unsigned long long engineGeneration_ = 0;
 
@@ -440,7 +440,8 @@ private:
     /// tubes) on the worker, the left engine stage 2. Each publishes its port
     /// currents per engine step; stage 1 reads stage 2's from two steps back.
     static constexpr size_t kPipePorts = 128;
-    std::array<std::array<double, kPipePorts>, 4> pipeEarly_{}, pipeLate_{};
+    // Stage 1 also hands over the cut voltage, in the last slot, for the profile fallback.
+    std::array<std::array<double, kPipePorts + 1>, 4> pipeEarly_{}, pipeLate_{};
     alignas(64) std::atomic<long long> pipeEarlyDone_{0};
     alignas(64) std::atomic<long long> pipeLateDone_{0};
     long long pipeStep_ = 0, pipeStart_ = 0, pipeTried_ = -1, pipeUnclaimed_ = 0, pipeTimeouts_ = 0;

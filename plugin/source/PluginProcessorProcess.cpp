@@ -475,8 +475,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         double volts;
         const std::vector<double>* nodes;
     };
-    // The audio thread can drop to single iterations while the two-core worker is mid-block.
-    std::atomic<int> iterations{maxIterations};
+    int iterations = maxIterations;
     const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
         const double input = sample * scale;
         if (inIdx >= 0)
@@ -484,7 +483,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         double volts;
         if (tryBipolar && engine.stepBipolarPreview(input, volts))
             return {volts, nullptr};
-        const auto& nodes = engine.step(sources, iterations.load(std::memory_order_relaxed), solveTolerance);
+        const auto& nodes = engine.step(sources, iterations, solveTolerance);
         return {nodes[static_cast<size_t>(outIdx)], &nodes};
     };
     OutputSample lastLeft{};
@@ -492,7 +491,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     bool pipelined = false;
 
     const bool fallback = !powerAmpProfileActive_ && powerAmpTapIndex_ >= 0 && !processStereo
-        && numSamples <= profileFallback_.getNumSamples() && profileFallbackAllowed_.load(std::memory_order_relaxed);
+        && numSamples <= profileFallback_.getNumSamples();
     float* fallbackTap = fallback ? profileFallback_.getWritePointer(0) : nullptr;
     float* fallbackFlag = fallback ? profileFallback_.getWritePointer(1) : nullptr;
     const double tapScale = 1. / (matchOutput ? powerAmpCutVolts_[compiledPreview ? 2 : fastLive ? 1 : 0] : chainVolts);
@@ -503,7 +502,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     bool rejected = false, missed = false;
     const auto watchTap = [&](const wdf::Engine& engine, const OutputSample& result) {
         if (result.nodes) {
-            tapVolts = (*result.nodes)[static_cast<size_t>(powerAmpTapIndex_)];
+            if (!pipelined)
+                tapVolts = (*result.nodes)[static_cast<size_t>(powerAmpTapIndex_)];
             rejected |= engine.lastStateRejected();
         }
         tapSum += tapVolts;
@@ -516,16 +516,22 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             fallbackTapDc_ = volts;
         fallbackTapDc_ += tapDcAlpha * (volts - fallbackTapDc_);
         fallbackTap[s] = static_cast<float>((volts - fallbackTapDc_) * gainMakeup * tapScale);
-        fallbackFlag[s] = rejected || missed ? 1.f : 0.f;
+        fallbackFlag[s] = rejected || missed || fallbackSettle_ > 0 ? 1.f : 0.f;
+        if (!missed && fallbackSettle_ > 0)
+            --fallbackSettle_;
         tapSum = 0.;
         tapSteps = 0;
         rejected = false;
         // One clock read per check; from a quarter of the block on, a solve running behind its share of the
-        // budget finishes the block on single iterations and the profile covers it.
+        // budget leaves the rest of the block to the profile. On two cores the power section holds its last
+        // good step; one core has no cut without the whole solve, so it finishes on single iterations.
+        // The exact solve then settles from its held state while the profile still plays.
         if ((s + 1) % kFallbackCheck == 0 && (s + 1) * 4 >= numSamples && !missed && !isNonRealtime()
             && std::chrono::steady_clock::now() - solveStart > fallbackBudget * ((s + 1.) / numSamples)) {
             missed = true;
-            iterations.store(1, std::memory_order_relaxed);
+            fallbackSettle_ = kFallbackSettle;
+            if (!pipelined)
+                iterations = 1;
         }
     };
 
@@ -683,6 +689,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             }
             const auto result = solve(engine, sources, sample, scale);
             engine.pipelineOutput(pipeEarly_[static_cast<size_t>(n) & 3].data());
+            if (powerAmpTapIndex_ >= 0 && result.nodes)
+                pipeEarly_[static_cast<size_t>(n) & 3][kPipePorts] = (*result.nodes)[static_cast<size_t>(powerAmpTapIndex_)];
             pipeEarlyDone_.store(n + 1, std::memory_order_release);
             return result;
         };
@@ -702,6 +710,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 earlyStage(*rightEngine_, svRight_, sample, scale);
             }
             const auto& early = pipeEarly_[static_cast<size_t>(n) & 3];
+            tapVolts = early[kPipePorts];
+            if (missed && fallbackTap) {
+                // Stage 1 keeps reading the held power section's currents.
+                pipeLate_[static_cast<size_t>(n) & 3] = pipeLate_[static_cast<size_t>(n - 1) & 3];
+                pipeLateDone_.store(n + 1, std::memory_order_release);
+                return OutputSample{lastLeft.volts, nullptr};
+            }
             std::copy_n(early.begin(), engine.pipelineInputSize(), engine.pipelineInput());
             const auto result = solve(engine, sources, sample, scale);
             engine.pipelineOutput(pipeLate_[static_cast<size_t>(n) & 3].data());

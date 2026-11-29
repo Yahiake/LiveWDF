@@ -514,7 +514,6 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     if (currentDoc_.components.empty())
         return;
-    profileFallbackAllowed_.store(powerAmpProfileControlsAtDefaults(), std::memory_order_relaxed);
 
     std::array<float, numPorts> requestedPorts{};
     bool portTopologyChanged = false;
@@ -1010,13 +1009,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             break;
         }
     }
-    const bool profileControlsAtDefaults = initializePotParameters
+    const bool profileActive = profileAvailable && (initializePotParameters
         || std::ranges::all_of(profileControlDefaults, [&](const auto& control) {
             const auto* value = apvts_.getRawParameterValue("pot_" + juce::String(control.first));
             return value != nullptr && std::abs(value->load(std::memory_order_relaxed) - control.second)
                 <= wdf::kLivePotStep * .5f;
-        });
-    const bool profileActive = profileAvailable && profileControlsAtDefaults;
+        }));
     wdf::LiveWDFDocument sectionDoc;
     if (section == AmpSection::preamp && !doc.makePreampDocument(sectionDoc, lastError_))
         return false;
@@ -1114,7 +1112,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                                  sectionDoc.outputFullScaleVolts() * sectionDoc.outputTrim(true)};
         fallbackTapDc_ = std::numeric_limits<double>::quiet_NaN();
         profileFallbackMix_ = 0.f;
-        profileFallbackAllowed_.store(profileControlsAtDefaults, std::memory_order_relaxed);
+        fallbackSettle_ = 0;
         previewPrepared_ = false;
         previewLoadOverruns_ = 0;
         outputOnlyPreviewAllowed_ = acSources.empty() &&
