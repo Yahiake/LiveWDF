@@ -35,6 +35,9 @@ bool Engine::captureLiveTransferSetup(LiveTransferSetup& setup, bool planOnly) c
     setup.gridCurrent_ = gridCurrent_;
     setup.linearRevision_ = linearRebuilds();
     setup.controlRevision_ = liveControlRevision();
+    setup.refreshLamp_ = lamp_.period > 0 && !lamp_.quick;
+    setup.capState_ = capState_;
+    setup.indState_ = indState_;
     return true;
 }
 
@@ -61,14 +64,20 @@ void Engine::LiveTransferSetup::build(size_t inputSource, bool prepareAffine, bo
 }
 
 void Engine::LiveTransferSetup::prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
-                                                       double requestedPeak, bool allowPad) {
+                                                       double requestedPeak, bool allowPad,
+                                                       const Engine* lampSource) {
     if (!prepared_)
         return;
     compiledPreview_ = true;
     // Performance screening may leave the worker at the end of its test signal.
     // Compile each channel at its physical DC point. Live histories stay on the recipient.
     prepared_->reset();
-    prepared_->prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad);
+    if (!lampSource && refreshLamp_) {
+        prepared_->capState_ = capState_;
+        prepared_->indState_ = indState_;
+    }
+    prepared_->prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad,
+                                      refreshLamp_, lampSource);
 }
 
 bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource,
@@ -81,13 +90,19 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
     };
     // Only these three sets of values can differ between snapshots of a shared
     // base circuit. Model cards, wiring and the other components came from the same copy.
-    if (fresh && prepared_ && prepared_->bipolarPreview_ && peer.prepared_ &&
+    const bool sameSnapshot = fresh && prepared_ && peer.prepared_ &&
         baseCircuit_ && baseCircuit_ == peer.baseCircuit_ &&
         rate_ == peer.rate_ && gridCurrent_ == peer.gridCurrent_ && planOnly_ == peer.planOnly_ &&
         maskCount_ == peer.maskCount_ && affineMasks_ == peer.affineMasks_ &&
         sameValues(circuit_.res, peer.circuit_.res, &Res::value) &&
         sameValues(circuit_.pots, peer.circuit_.pots, &Pot::position) &&
-        sameValues(circuit_.varRes, peer.circuit_.varRes, &VarRes::position)) {
+        sameValues(circuit_.varRes, peer.circuit_.varRes, &VarRes::position);
+    if (sameSnapshot && prepared_->lamp_.period) {
+        peer.prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad,
+                                    prepared_.get());
+        return false;
+    }
+    if (sameSnapshot && prepared_->bipolarPreview_) {
         peer.prepared_->reset();
         peer.prepared_->copyBipolarPreviewFrom(*prepared_);
         peer.prepared_->preparePackedDrive();
@@ -98,8 +113,13 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
     return false;
 }
 
+bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
+    return prepared_ && prepared_->lamp_.period && prepared_->lamp_.quick;
+}
+
 void Engine::prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
-                                    double requestedPeak, bool allowPad) {
+                                    double requestedPeak, bool allowPad, bool quickLamp,
+                                    const Engine* lampSource) {
     preparePackedDrive();
     if (prepareAffineNodePreview(inputSource, outputNode))
         return;
@@ -109,15 +129,19 @@ void Engine::prepareCompiledPreview(size_t inputSource, int outputNode, bool all
     sharedNewtonColumns_.prepare(Zred_, K_, nRed_, rootDevices_);
     triodeDomainTransfer_.prepare(Z_, K_, rootDevices_);
     prepareSlowLag();
-    prepareLampReplay();
+    if (lampSource && lampSource->lamp_.period)
+        lamp_ = lampSource->lamp_;
+    else
+        prepareLampReplay(quickLamp);
     if (lamp_.held > 0.0) {
         sharedNewtonColumns_.prepare(lamp_.Zred, K_, lamp_.nRed, lamp_.devices);
         triodeDomainTransfer_.prepare(lamp_.Z, K_, rootDevices_);
     }
 }
 
-void EngineStep::prepareLampReplay() {
+void EngineStep::prepareLampReplay(bool quick) {
     lamp_ = {};
+    lamp_.quick = quick;
     std::vector<int> side(static_cast<size_t>(K_));
     std::iota(side.begin(), side.end(), 0);
     const auto find = [&](int p) { while (side[p] != p) p = side[p] = side[side[p]]; return p; };
@@ -259,9 +283,10 @@ void EngineStep::stepLampReplay() {
             return v[v.size() / 2];
         };
         bool clean = L.alone.empty() && L.previous && std::abs(p - L.previous) <= 1 && L.deviation <= 0.02;
-        if (!L.alone.empty() && L.crossing >= 2 * L.length) {
-            clean = L.lengths.size() >= 16 && std::abs(p - median(L.lengths)) <= 0.01 * median(L.lengths) &&
-                    std::abs(L.hi - L.lo - median(L.spans)) <= 0.05 * median(L.spans);
+        if (!L.alone.empty() && (L.quick ? L.crossing >= 0 : L.crossing >= 2 * L.length)) {
+            clean = L.quick ? !L.lengths.empty()
+                            : L.lengths.size() >= 16 && std::abs(p - median(L.lengths)) <= 0.01 * median(L.lengths) &&
+                              std::abs(L.hi - L.lo - median(L.spans)) <= 0.05 * median(L.spans);
             L.lengths.push_back(double(p));
             L.spans.push_back(L.hi - L.lo);
         }

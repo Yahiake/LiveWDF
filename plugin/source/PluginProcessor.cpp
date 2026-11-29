@@ -575,12 +575,13 @@ void LiveWDFPluginProcessor::applySettledLiveTransfer(bool stereo) noexcept {
     if (!potsMoving_ && rightEngine_ && ready->generation == engineGeneration_ &&
         leftEngine_->canInstallLiveTransferSetup(ready->left) &&
         rightEngine_->canInstallLiveTransferSetup(ready->right)) {
+        const bool refineLamp = ready->left.needsLampRefinement();
         leftEngine_->installLiveTransferSetup(ready->left);
         rightEngine_->installLiveTransferSetup(ready->right);
         if (ready->compilePreview) {
             previewPrepared_ = true;
             previewLinearRevision_ = leftEngine_->linearRebuilds();
-            previewControlRevision_ = leftEngine_->liveControlRevision();
+            previewControlRevision_ = refineLamp ? -1 : leftEngine_->liveControlRevision();
         }
         ready->installedRevision = leftEngine_->linearRebuilds();
         ready->stereo = stereo;
