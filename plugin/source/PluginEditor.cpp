@@ -234,6 +234,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         editor::AboutDialog::show(this, editor::AboutDialog::Mode::Plugin);
     };
     addAndMakeVisible(aboutBtn_);
+    addAndMakeVisible(cpuMeter_);
 
     // 4. Oversampling ComboBox
     oversamplingCombo_.addItem("1x Direct", 1);
@@ -1077,6 +1078,7 @@ void LiveWDFPluginEditor::resized() {
     // 1. Top Bar (height 52px)
     auto topBar = bounds.removeFromTop(52);
     aboutBtn_.setBounds(topBar.removeFromRight(70).reduced(6, 10));
+    cpuMeter_.setBounds(topBar.removeFromRight(CpuMeterView::width).reduced(0, 10));
     reportLatencyBtn_.setBounds(topBar.removeFromRight(122).reduced(6, 10));
     auto oversamplingControls = topBar.removeFromRight(120).reduced(6, 3);
     oversamplingCombo_.setBounds(oversamplingControls.removeFromTop(27));
@@ -1192,6 +1194,7 @@ void LiveWDFPluginEditor::resizedMobile() {
     if (detailOpen_)
         backBtn_.setBounds(header.removeFromLeft(72).reduced(3, 2));
     solveQualityCombo_.setBounds(header.removeFromRight(120).reduced(3, 2));
+    cpuMeter_.setBounds(header.removeFromRight(CpuMeterView::width).reduced(0, 4));
     if (!detailOpen_) {
         // The overview covers the detail controls rather than hiding each one.
         chain_.setBounds(bounds);

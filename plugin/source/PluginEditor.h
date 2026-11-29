@@ -5,6 +5,7 @@
 
 #include "PluginProcessor.h"
 #include "ChainView.h"
+#include "CpuMeterView.h"
 #include "gui/VintageKnob.h"
 #include "gui/DualOscilloscope.h"
 #include "PresetLibraryPanel.h"
@@ -67,6 +68,7 @@ private:
     /// silently dead.
     juce::TextButton reloadBtn_ { "Reload" };
     juce::TextButton aboutBtn_ { "ABOUT" };
+    CpuMeterView cpuMeter_{processor_.cpuMeter()};
 
     juce::ComboBox oversamplingCombo_;
     juce::ToggleButton reportLatencyBtn_{"Report latency"};

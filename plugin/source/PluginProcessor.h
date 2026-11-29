@@ -6,6 +6,7 @@
 #include "dsp/HalfBandOversampler.h"
 #include "OutputEffects.h"
 #include "BlockWorker.h"
+#include "CpuMeter.h"
 #include "SuperSimplePowerAmp.h"
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
@@ -31,6 +32,7 @@ public:
     /// Two cores: blocks the worker did not take in time, and blocks it fell behind in.
     std::pair<long long, long long> twoCoreMisses() const noexcept { return {pipeUnclaimed_, pipeTimeouts_}; }
     long long profileFallbacks() const noexcept { return profileFallbacks_; }
+    CpuMeter& cpuMeter() noexcept { return cpu_; }
     /// The APVTS layout is fixed when the processor is constructed, so this is
     /// the ceiling on how many document pot groups can get a knob. A document
     /// with more groups than this still loads and plays -- the extra groups
@@ -447,6 +449,7 @@ private:
     std::array<BlockWorker, chain::circuitSlots.size()> chainWorkers_;
     std::array<std::atomic<int>, chain::circuitSlots.size()> chainNext_{}, chainReady_{};
     bool pipelineChunk_ = false;
+    CpuMeter cpu_;
     int hostBlock_ = 0;
     void (*chainStall_)(int stage, int from) = nullptr; // the takeover check delays workers with it
     bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, float inputGain) noexcept;
