@@ -382,7 +382,6 @@ private:
     alignas(64) std::atomic<long long> pipeEarlyDone_{0};
     alignas(64) std::atomic<long long> pipeLateDone_{0};
     long long pipeStep_ = 0, pipeStart_ = 0, pipeTried_ = -1, pipeUnclaimed_ = 0, pipeTimeouts_ = 0;
-    std::atomic<bool> pipeAbort_{false};
 
     /// A source that is running an AC signal: which source, how big, how fast.
     ///

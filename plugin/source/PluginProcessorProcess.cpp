@@ -367,7 +367,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             pipeStart_ = pipeStep_;
             pipeEarlyDone_.store(pipeStep_, std::memory_order_relaxed);
             pipeLateDone_.store(pipeStep_, std::memory_order_relaxed);
-            pipeAbort_.store(false, std::memory_order_relaxed);
         }
         pipelined = true;
     } else {
@@ -430,14 +429,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         // Stage 1 reads stage 2's currents two steps back, so the two run one step apart.
         const auto earlyStage = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
             const long long n = earlyStep++;
-            if (pipeAbort_.load(std::memory_order_relaxed))
-                return OutputSample{0.0, nullptr};
             if (n - 2 >= pipeStart_) {
                 while (pipeLateDone_.load(std::memory_order_acquire) < n - 1)
-                    if (pipeAbort_.load(std::memory_order_relaxed))
-                        return OutputSample{0.0, nullptr};
-                    else
-                        cpuRelax();
+                    cpuRelax();
                 const auto& late = pipeLate_[static_cast<size_t>(n - 2) & 3];
                 std::copy_n(late.begin(), engine.pipelineInputSize(), engine.pipelineInput());
             }
@@ -448,14 +442,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         };
         const auto lateStage = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
             const long long n = lateStep++;
-            if (!late && !arrived(pipeEarlyDone_, n + 1)) {
+            if (!arrived(pipeEarlyDone_, n + 1)) {
+                if (!late)
+                    ++pipeTimeouts_;
                 late = true;
-                ++pipeTimeouts_;
-                pipeAbort_.store(true, std::memory_order_relaxed);
-                leftEngine_->pausePipeline();
+                while (pipeEarlyDone_.load(std::memory_order_acquire) < n + 1)
+                    cpuRelax();
             }
-            if (late)
-                return solve(engine, sources, sample, scale);
             const auto& early = pipeEarly_[static_cast<size_t>(n) & 3];
             std::copy_n(early.begin(), engine.pipelineInputSize(), engine.pipelineInput());
             const auto result = solve(engine, sources, sample, scale);
@@ -478,7 +471,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                                    [&](int s, double& scale, double& gainMakeup) { replay(*rightEngine_, rightPotMoves_, rightVarResMoves_, s, scale, gainMakeup); }, step));
         };
         auto runRightBlock = [&] { runRight(from, to); };
-        // Spin only against a realtime worker that takes the block at once; otherwise solve the block on one core.
+        // A worker miss still runs the split equation; stage 1 reads stage 2 two samples back,
+        // so the caller interleaves them instead of switching routes mid-block.
         const auto pipePosted = [&](auto& job) {
             if (!rightWorker_.post(job))
                 return false;
@@ -493,15 +487,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         };
         if (!pipelined) {
             rightWorker_.runBeside([&] { runLeft(from, to); }, runRightBlock);
-        } else if (pipeAbort_.load(std::memory_order_relaxed)) {
-            runLeft(from, to);
         } else if (pipePosted(runRightBlock)) {
             runLeft(from, to);
             rightWorker_.join();
         } else {
-            late = true;
-            leftEngine_->pausePipeline();
-            runLeft(from, to);
+            for (int s = from; s < to; ++s) {
+                runRight(s, s + 1);
+                runLeft(s, s + 1);
+            }
         }
         pipeStep_ = lateStep;
         maxAbsOut = std::max({maxAbsOut, leftPeak, pipelined ? 0.0f : rightPeak});

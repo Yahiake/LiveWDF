@@ -319,7 +319,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
 // bypass as the digital reference, including the final short callback.
 int renderCalibration(const juce::File& file, const char* inPath, const char* outPath,
                       bool fastLive, bool livePreview, bool preampOnly, bool powerAmpOnly,
-                      bool chainInput, bool chainOutput, const juce::String& cabinet) {
+                      bool chainInput, bool chainOutput, bool twoCores, const juce::String& cabinet) {
     constexpr int blockSize = 128;
     std::ifstream source(inPath, std::ios::binary);
     std::ofstream dest(outPath, std::ios::binary);
@@ -339,6 +339,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     set("oversampling", 0);
     set("solve_quality", fastLive ? 1.f : 0.f);
     set("compiled_preview", livePreview ? 1.f : 0.f);
+    set("two_cores", twoCores ? 1.f : 0.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, blockSize);
     processor.prepareToPlay(kSampleRate, blockSize);
     if (!processor.loadCircuitFromFile(file)) {
@@ -390,6 +391,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         dest.write(reinterpret_cast<const char*>(wet.getReadPointer(0)), frames * sizeof(float));
     }
     dest.close();
+    if (const auto [unclaimed, late] = processor.twoCoreMisses(); twoCores)
+        std::printf("two cores: %lld blocks not taken by the worker, %lld blocks it fell behind in\n", unclaimed, late);
     return source.eof() && !source.bad() && dest ? 0 : 1;
 }
 
@@ -2849,7 +2852,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>]] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--cabinet <id>]] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>]] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--two-cores] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--cabinet <id>]] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -2875,6 +2878,7 @@ int main(int argc, char** argv) {
         bool powerAmpOnly = false;
         bool chainInput = false;
         bool chainOutput = false;
+        bool twoCores = false;
         juce::String cabinet;
         for (int i = 5; i < argc; ++i) {
             const std::string flag(argv[i]);
@@ -2884,11 +2888,12 @@ int main(int argc, char** argv) {
             else if (flag == "--power-amp-only") powerAmpOnly = true;
             else if (flag == "--chain-input") chainInput = true;
             else if (flag == "--chain-output") chainOutput = true;
+            else if (flag == "--two-cores") twoCores = true;
             else if (flag == "--cabinet" && i + 1 < argc) cabinet = argv[++i];
             else return 1;
         }
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
-                                 preampOnly, powerAmpOnly, chainInput, chainOutput, cabinet);
+                                 preampOnly, powerAmpOnly, chainInput, chainOutput, twoCores, cabinet);
     }
 
     bool validate = false;
