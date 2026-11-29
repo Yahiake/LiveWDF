@@ -51,7 +51,11 @@ public:
     static constexpr float maxEchoDelayMs = 1500.0f;
     static constexpr float maxPreDelayMs = 250.0f;
 
-    void process(juce::dsp::AudioBlock<float>, const Settings&, bool offline) noexcept;
+    /// The rig plays each part at its own place in the chain, possibly on several threads at once.
+    enum Part { cabinetPart = 1, echoPart = 2, reverbPart = 4, allParts = 7 };
+    void process(juce::dsp::AudioBlock<float>, const Settings&, bool offline, int parts = allParts) noexcept;
+    /// Before the parts play on their own: takes a new prepared set, once per block.
+    void takePending() noexcept;
     double tailSeconds(const Settings&) const noexcept;
 
 private:

@@ -2,6 +2,9 @@
 #include "ChainSlots.h"
 #include "Fonts.h"
 
+#include <limits>
+#include <vector>
+
 namespace livewdf {
 
 namespace {
@@ -13,6 +16,20 @@ const juce::Colour artColours[] = {pedal, pedal, pedal, pedal, juce::Colour(0xFF
                                    juce::Colour(0xFF58636A), juce::Colour(0xFF5F7199), juce::Colour(0xFF816E91)};
 // Slot titles and the strip's knob labels share the size of the circuit's knob labels.
 constexpr float titleSize = 12.5f, nameSize = 14.0f;
+constexpr float loopLabel = 14.0f;
+static_assert(ChainView::cab == chain::cabUnit && ChainView::slotCount == chain::unitCount);
+constexpr int longPressMs = 350;
+
+template <class List>
+int place(const List& list, int slot) {
+    return static_cast<int>(std::ranges::find(list, slot) - list.begin());
+}
+
+// Two rows break in the middle, but never inside the amp unit.
+int rowBreak(const chain::Order& order) {
+    const int amp = place(order, ChainView::amp), cab = place(order, ChainView::cab), middle = ChainView::slotCount / 2;
+    return amp >= middle || cab < middle ? middle : amp > 0 ? amp : cab + 1;
+}
 
 juce::String circuitBypassId(int slot) {
     return slot == ChainView::amp ? juce::String("circuit_bypass") : juce::String(chain::circuitSlots[static_cast<size_t>(slot)].id) + "_bypass";
@@ -46,6 +63,13 @@ void ChainView::setModels(const Models& models, int selected) {
         return;
     models_ = models;
     selected_ = selected;
+    repaint();
+}
+
+void ChainView::setOrder(const chain::Order& order) {
+    if (dragged_ >= 0 || order == order_)
+        return;
+    order_ = shown_ = order;
     repaint();
 }
 
@@ -87,20 +111,60 @@ void ChainView::toggleBypass(int slot) {
     refresh();
 }
 
-juce::Rectangle<float> ChainView::blockBounds(int slot) const {
+// The block at place `at`; one in the amp's effects loop leaves room above it for the loop's label.
+juce::Rectangle<float> ChainView::blockBounds(int at, const chain::Order& order) const {
     auto area = getLocalBounds().toFloat().withTrimmedTop(static_cast<float>(stripHeight)).reduced(8.0f, 8.0f);
+    juce::Rectangle<float> block;
     if (!narrow(getWidth())) {
         area.removeFromLeft(30.0f);
         area.removeFromRight(38.0f);
         const float width = (area.getWidth() - (slotCount - 1) * gap) / slotCount;
-        return {area.getX() + static_cast<float>(slot) * (width + gap), area.getY(), width, static_cast<float>(blockHeight)};
+        block = {area.getX() + static_cast<float>(at) * (width + gap), area.getY(), width, static_cast<float>(blockHeight)};
+    } else {
+        const int split = rowBreak(order);
+        const bool first = at < split;
+        const float count = static_cast<float>(std::max(1, first ? split : slotCount - split));
+        const float column = static_cast<float>(first ? at : at - split);
+        const float width = (area.getWidth() - (count - 1.0f) * gap) / count;
+        const float y = area.getY() + (first ? 14.0f : static_cast<float>(blockHeight) + 42.0f);
+        block = {area.getX() + column * (width + gap), y, width, static_cast<float>(blockHeight)};
     }
-    const bool first = slot <= amp;
-    const float count = first ? amp + 1.0f : slotCount - amp - 1.0f;
-    const float column = static_cast<float>(first ? slot : slot - amp - 1);
-    const float width = (area.getWidth() - (count - 1.0f) * gap) / count;
-    const float y = area.getY() + (first ? 14.0f : static_cast<float>(blockHeight) + 42.0f);
-    return {area.getX() + column * (width + gap), y, width, static_cast<float>(blockHeight)};
+    if (at > place(order, amp) && at < place(order, cab))
+        block.removeFromTop(loopLabel);
+    return block;
+}
+
+int ChainView::nearest(juce::Point<float> point) const {
+    int best = 0;
+    float distance = std::numeric_limits<float>::max();
+    for (int at = 0; at < slotCount; ++at) {
+        const auto centre = blockBounds(at, order_).getCentre();
+        if (const float d = std::abs(point.x - centre.x) + 4.0f * std::abs(point.y - centre.y); d < distance) {
+            distance = d;
+            best = at;
+        }
+    }
+    return best;
+}
+
+// The order with `slot` dropped at `point`: beside the block nearest to it, on the side the point is. The amp and
+// the cab move as one unit with their loop, and the amp's right or the cab's left half drops into the loop.
+chain::Order ChainView::dropped(int slot, juce::Point<float> point) const {
+    const int ampAt = place(order_, amp), cabAt = place(order_, cab), target = nearest(point);
+    const bool unit = slot == amp || slot == cab;
+    const int from = unit ? ampAt : place(order_, slot), to = unit ? cabAt + 1 : from + 1;
+    if (target >= from && target < to)
+        return order_;
+    std::vector<int> rest;
+    for (int at = 0; at < slotCount; ++at)
+        if (at < from || at >= to)
+            rest.push_back(order_[static_cast<size_t>(at)]);
+    const bool after = point.x > blockBounds(target, order_).getCentreX();
+    rest.insert(rest.begin() + place(rest, order_[static_cast<size_t>(target)]) + (after ? 1 : 0),
+                order_.begin() + from, order_.begin() + to);
+    chain::Order next{};
+    std::copy(rest.begin(), rest.end(), next.begin());
+    return next;
 }
 
 juce::Rectangle<float> ChainView::bypassBounds(juce::Rectangle<float> block) {
@@ -126,45 +190,70 @@ void ChainView::paint(juce::Graphics& g) {
     if (!chain::rig)
         return;
 
+    const auto& order = shown_;
     const bool twoRows = narrow(getWidth());
+    const int ampAt = place(order, amp), cabAt = place(order, cab), split = twoRows ? rowBreak(order) : slotCount;
     g.setFont(editor::Fonts::bold(titleSize));
     g.setColour(gold);
-    const auto first = blockBounds(compressor), last = blockBounds(reverb);
+    const auto first = blockBounds(0, order), last = blockBounds(slotCount - 1, order);
     if (twoRows) {
         g.drawText("IN", first.withY(first.getY() - 18.0f).withHeight(14.0f), juce::Justification::centredLeft);
         g.drawText("OUT", last.withY(last.getBottom() + 4.0f).withHeight(14.0f), juce::Justification::centredRight);
-        const auto ampBlock = blockBounds(amp), cabBlock = blockBounds(modulation);
-        const float top = ampBlock.getBottom(), run = top + 16.0f, bottom = cabBlock.getY();
+    }
+    if (twoRows && split < slotCount) {
+        const auto rowEnd = blockBounds(split - 1, order), rowStart = blockBounds(split, order);
+        const float top = rowEnd.getBottom(), run = top + 16.0f, bottom = rowStart.getY();
         juce::Path back;
-        back.startNewSubPath(ampBlock.getCentreX(), top);
-        back.lineTo(ampBlock.getCentreX(), run);
-        back.lineTo(cabBlock.getCentreX(), run);
-        back.lineTo(cabBlock.getCentreX(), bottom - 6.0f);
+        back.startNewSubPath(rowEnd.getCentreX(), top);
+        back.lineTo(rowEnd.getCentreX(), run);
+        back.lineTo(rowStart.getCentreX(), run);
+        back.lineTo(rowStart.getCentreX(), bottom - 6.0f);
         g.strokePath(back, juce::PathStrokeType(2.0f));
-        g.fillPath(juce::Path([&] { juce::Path p; p.addTriangle(cabBlock.getCentreX() - 5.0f, bottom - 7.0f,
-                                                                cabBlock.getCentreX() + 5.0f, bottom - 7.0f,
-                                                                cabBlock.getCentreX(), bottom - 1.0f); return p; }()));
-    } else {
+        g.fillPath(juce::Path([&] { juce::Path p; p.addTriangle(rowStart.getCentreX() - 5.0f, bottom - 7.0f,
+                                                                rowStart.getCentreX() + 5.0f, bottom - 7.0f,
+                                                                rowStart.getCentreX(), bottom - 1.0f); return p; }()));
+    } else if (!twoRows) {
         g.drawText("IN", first.withX(first.getX() - 32.0f).withWidth(28.0f), juce::Justification::centred);
         g.drawText("OUT", last.withX(last.getRight() + 4.0f).withWidth(36.0f), juce::Justification::centred);
     }
 
-    for (int slot = 0; slot < slotCount; ++slot) {
+    // The amp and its cab are one unit, widened around the blocks in its effects loop.
+    const auto ampUnit = blockBounds(ampAt, order).getUnion(blockBounds(cabAt, order)).expanded(3.0f);
+    g.setColour(juce::Colour(0xFF1D2A34));
+    g.fillRoundedRectangle(ampUnit, 11.0f);
+    g.setColour(line);
+    g.drawRoundedRectangle(ampUnit.reduced(0.5f), 11.0f, 1.0f);
+    if (cabAt > ampAt + 1) {
+        const auto loop = blockBounds(ampAt + 1, order).getUnion(blockBounds(cabAt - 1, order));
+        g.setColour(muted);
+        g.setFont(editor::Fonts::semiBold(11.0f));
+        g.drawText("Amp effects loop", loop.withY(loop.getY() - loopLabel).withHeight(loopLabel), juce::Justification::centred);
+    }
+
+    for (int at = 0; at < slotCount; ++at) {
+        const int slot = order[static_cast<size_t>(at)];
         const auto index = static_cast<size_t>(slot);
-        const auto block = blockBounds(slot);
+        const auto block = blockBounds(at, order);
         const auto& model = models_[index];
-        if (slot != reverb && !(twoRows && slot == amp)) {
+        const bool inUnit = at >= ampAt && at <= cabAt, ampOrCab = slot == amp || slot == cab;
+        if (at != slotCount - 1 && at != split - 1 && !(at >= ampAt && at < cabAt)) {
             g.setColour(gold);
             g.setFont(editor::Fonts::bold(14.0f));
             g.drawText(juce::String::charToString(0x2192), block.withX(block.getRight()).withWidth(gap), juce::Justification::centred);
         }
         const bool empty = slot < cab && model.isEmpty();
-        g.beginTransparencyLayer(bypassed_[index] ? 0.42f : 1.0f);
+        const bool moving = dragged_ == slot || (inUnit && (dragged_ == amp || dragged_ == cab));
+        g.beginTransparencyLayer((bypassed_[index] ? 0.42f : 1.0f) * (moving ? 0.6f : 1.0f));
         const bool selected = slot == selected_;
-        g.setColour(selected ? juce::Colour(0xFF302C24) : juce::Colour(0xFF1D2A34));
-        g.fillRoundedRectangle(block, 9.0f);
-        g.setColour(selected ? gold : line);
-        g.drawRoundedRectangle(block.reduced(0.5f), 9.0f, selected ? 2.0f : 1.0f);
+        // The amp and the cab draw on the unit's own background, joined.
+        if (!ampOrCab) {
+            g.setColour(selected ? juce::Colour(0xFF302C24) : juce::Colour(0xFF1D2A34));
+            g.fillRoundedRectangle(block, 9.0f);
+        }
+        if (!ampOrCab || selected) {
+            g.setColour(selected ? gold : line);
+            g.drawRoundedRectangle(block.reduced(0.5f), 9.0f, selected ? 2.0f : 1.0f);
+        }
 
         auto content = block.reduced(4.0f, 6.0f);
         g.setColour(muted);
@@ -196,11 +285,49 @@ void ChainView::paint(juce::Graphics& g) {
     }
 }
 
+void ChainView::mouseDown(const juce::MouseEvent& event) {
+    pressed_ = dragged_ = -1;
+    for (int at = 0; at < slotCount; ++at)
+        if (blockBounds(at, order_).contains(event.position))
+            pressed_ = order_[static_cast<size_t>(at)];
+}
+
+void ChainView::mouseDrag(const juce::MouseEvent& event) {
+    if (pressed_ < 0 || !chain::rig)
+        return;
+    if (dragged_ < 0) {
+        const bool touch = event.source.isTouch(), held = event.getLengthOfMousePress() >= longPressMs;
+        const bool moved = event.getDistanceFromDragStart() > (touch ? 10 : 5);
+        // On touch only a long press picks a block up; a quick swipe drops the press.
+        if (touch && moved && !held)
+            pressed_ = -1;
+        if (!(touch ? held : moved) || pressed_ < 0)
+            return;
+        dragged_ = pressed_;
+    }
+    if (const auto next = dropped(dragged_, event.position); next != shown_) {
+        shown_ = next;
+        repaint();
+    }
+}
+
 void ChainView::mouseUp(const juce::MouseEvent& event) {
+    pressed_ = -1;
+    if (dragged_ >= 0) {
+        dragged_ = -1;
+        if (shown_ != order_) {
+            order_ = shown_;
+            if (onOrder)
+                onOrder(order_);
+        }
+        repaint();
+        return;
+    }
     if (!event.mouseWasClicked())
         return;
-    for (int slot = 0; slot < slotCount; ++slot) {
-        const auto block = blockBounds(slot);
+    for (int at = 0; at < slotCount; ++at) {
+        const int slot = order_[static_cast<size_t>(at)];
+        const auto block = blockBounds(at, order_);
         if (!block.contains(event.position))
             continue;
         if (bypassBounds(block).contains(event.position) && !(slot < cab && models_[static_cast<size_t>(slot)].isEmpty()))

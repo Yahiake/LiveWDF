@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "gui/VintageKnob.h"
+#include "ChainSlots.h"
 
 #include <array>
 #include <functional>
@@ -9,9 +10,9 @@
 
 namespace livewdf {
 
-/// The rig as one signal path, IN -> Comp -> Drive -> Dist -> Gate -> Amp -> Mod -> EQ -> Cab -> Echo -> Reverb -> OUT,
-/// under a strip of the chain-level controls. Narrow widths wrap the path onto
-/// two rows, the circuits up to the amp first, joined by a return line.
+/// The rig as one signal path from IN to OUT in the player's order, under a strip of the chain-level controls.
+/// Blocks are dragged into place (a long press first on touch). The amp and its cab are one unit; a block dropped on
+/// it lands in the amp's effects loop, drawn between the two. Narrow widths wrap the path onto two rows.
 class ChainView final : public juce::Component {
 public:
     enum Slot { compressor, overdrive, distortion, gate, amp, modulation, eq, cab, echo, reverb, slotCount };
@@ -21,6 +22,8 @@ public:
     ~ChainView() override;
 
     void setModels(const Models& models, int selected);
+    void setOrder(const chain::Order& order);
+    std::function<void(const chain::Order&)> onOrder;
     /// Follow the bypass parameters, which hosts and the detail view also move.
     void refresh();
     std::function<void(int)> onSelect;
@@ -31,12 +34,16 @@ public:
 
     void paint(juce::Graphics& g) override;
     void resized() override;
+    void mouseDown(const juce::MouseEvent& event) override;
+    void mouseDrag(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
 
 private:
     static constexpr int blockHeight = 122;
     static bool narrow(int width) { return width < 600; }
-    juce::Rectangle<float> blockBounds(int slot) const;
+    juce::Rectangle<float> blockBounds(int at, const chain::Order& order) const;
+    int nearest(juce::Point<float> point) const;
+    chain::Order dropped(int slot, juce::Point<float> point) const;
     static juce::Rectangle<float> bypassBounds(juce::Rectangle<float> block);
     bool bypassed(int slot) const;
     void toggleBypass(int slot);
@@ -47,6 +54,8 @@ private:
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4> knobAttachments_;
     Models models_;
     int selected_ = -1;
+    chain::Order order_ = chain::defaultOrder, shown_ = chain::defaultOrder; // shown_: order_ with the drag dropped
+    int pressed_ = -1, dragged_ = -1;
     std::array<bool, slotCount> bypassed_{};
     std::array<float, 2> restoreLevels_{20.0f, 20.0f};
 };

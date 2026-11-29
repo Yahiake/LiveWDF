@@ -338,6 +338,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     addChildComponent(backBtn_);
     addAndMakeVisible(chain_);
     chain_.onSelect = [this](int slot) { selectSlot(slot); };
+    chain_.onOrder = [this](const chain::Order& order) { processor_.setChainOrder(order); };
 
     mixKnob_.setAccentColor(juce::Colour(0xFFD8DEE9)); // Platinum
     mixKnob_.slider().setDoubleClickReturnValue(true, 100.0f);
@@ -675,6 +676,7 @@ void LiveWDFPluginEditor::refreshChain() {
     models[ChainView::echo] = "Echo";
     models[ChainView::reverb] = processor_.outputImpulseName(true);
     chain_.setModels(models, selectedSlot_);
+    chain_.setOrder(processor_.chainOrder());
     chain_.refresh();
 }
 
@@ -927,7 +929,7 @@ void LiveWDFPluginEditor::timerCallback() {
     // in the constructor is not enough: the scope's timebase is in samples.
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
     // Show the processor's effective output mode without writing the stored choice.
-    const bool speakerLevel = processor_.outputAtSpeakerLevel();
+    const bool speakerLevel = chain::rig || processor_.outputAtSpeakerLevel();
     outputRoute_.setEnabled(!speakerLevel);
     outputRoute_.setSelectedItemIndex(speakerLevel || processor_.getAPVTS().getParameter("match_output")->getValue() > 0.5f,
                                       juce::dontSendNotification);

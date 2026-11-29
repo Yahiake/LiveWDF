@@ -47,6 +47,11 @@ public:
     /// The parameter that drives knob `index`: a slot's knobs are host parameters of the chain.
     juce::String potParameterId(int index) const { return slotPrefix_ + "pot_" + juce::String(index); }
     juce::AudioProcessorValueTreeState& knobParameters() noexcept { return host_ ? host_->apvts_ : apvts_; }
+    chain::Order chainOrder() const noexcept { return chain::unpack(chainOrder_.load(std::memory_order_relaxed)); }
+    void setChainOrder(const chain::Order& order) noexcept {
+        if (chain::valid(order))
+            chainOrder_.store(chain::pack(order), std::memory_order_relaxed);
+    }
     void setNonRealtime(bool nonRealtime) noexcept override;
 
     // -------------------------------------------------------------------------
@@ -215,13 +220,14 @@ private:
     const std::atomic<float>* chorusRate_ = apvts_.getRawParameterValue("chorus_rate");
     const std::atomic<float>* chorusDepth_ = apvts_.getRawParameterValue("chorus_depth");
     OutputEffects::Settings outputEffectSettings() const noexcept;
-    void processOutputEffects(juce::AudioBuffer<float>&, float postGain) noexcept;
-    void finishOutput(juce::AudioBuffer<float>&, float postGain) noexcept;
+    void processOutputEffects(juce::AudioBuffer<float>&) noexcept;
+    void finishOutput(juce::AudioBuffer<float>&, int from) noexcept;
 
     LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
     LiveWDFPluginProcessor* host_ = nullptr;
     juce::String slotPrefix_;
     const std::atomic<float>* slotBypass_ = nullptr;
+    // The amp's entry is its power section, played on its own while the effects loop holds a block.
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
     std::atomic<bool> hasCircuit_{false};
     int slotIndex_ = chain::ampSlot;
@@ -229,7 +235,17 @@ private:
     bool firstInChain_ = true, lastInChain_ = true;
     juce::MidiBuffer slotMidi_;
     bool slotPlaying(int index) const noexcept;
-    void playSlots(juce::AudioBuffer<float>& buffer, int begin, int end) noexcept;
+    bool unitPlaying(int unit) const noexcept;
+    bool loopHas(const chain::Order& order, bool playing) const noexcept;
+    void arrangeChain() noexcept;
+    void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
+    std::atomic<std::uint64_t> chainOrder_{chain::pack(chain::defaultOrder)};
+    // This block's order and the places in it, set by the audio thread before the chain plays.
+    chain::Order order_ = chain::defaultOrder;
+    int ampAt_ = chain::ampSlot, cabAt_ = chain::cabUnit, gainAt_ = -1;
+    bool trimBeforeAmp_ = false;
+    float postGain_ = 1.0f;
+    bool attemptedLoopSplit_ = false, loopSplit_ = false, loopAtPreamp_ = false;
     void syncSlotSettings();
 
     // Oversampling (1x bypass, 2x, 4x, 8x polyphase IIR, 2x/4x Halfband Butterworth IIR)
@@ -431,11 +447,9 @@ private:
     std::array<BlockWorker, chain::circuitSlots.size()> chainWorkers_;
     std::array<std::atomic<int>, chain::circuitSlots.size()> chainNext_{}, chainReady_{};
     bool pipelineChunk_ = false;
-    int chainFirst_ = 0;
     int hostBlock_ = 0;
     void (*chainStall_)(int stage, int from) = nullptr; // the takeover check delays workers with it
-    int chainLast_ = 0;
-    bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, float inputGain, float outputGain) noexcept;
+    bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, float inputGain) noexcept;
     /// Two-core Preview of one amp: the right engine is stage 1 (before the power
     /// tubes) on the worker, the left engine stage 2. Each publishes its port
     /// currents per engine step; stage 1 reads stage 2's from two steps back.
