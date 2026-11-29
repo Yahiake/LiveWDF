@@ -169,7 +169,7 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "taperMid": 0.1,
+        "taperMid": 0.15,
         "totalR": 1000000.0
       },
       "visual": {
@@ -360,7 +360,7 @@
       "type": "pot",
       "values": {
         "pos": 0.55,
-        "taperMid": 0.1,
+        "taperMid": 0.15,
         "totalR": 1000000.0
       },
       "visual": {
@@ -411,7 +411,7 @@
       },
       "type": "res",
       "values": {
-        "preampFullScaleVolts": 68.147571,
+        "preampFullScaleVolts": 100.06369,
         "value": 1100000.0
       },
       "visual": {
@@ -426,10 +426,10 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 307.62786,
-        "powerAmpFullScaleVolts": 290.88033,
-        "powerAmpPreviewTrim": 0.9966843,
-        "previewTrim": 0.99669353
+        "fullScaleVolts": 373.94335,
+        "powerAmpFullScaleVolts": 357.56989,
+        "powerAmpPreviewTrim": 0.99471592,
+        "previewTrim": 0.99545083
       },
       "visual": {
         "flipped": true,
@@ -1100,7 +1100,7 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "taperMid": 0.1,
+        "taperMid": 0.15,
         "totalR": 1000000.0
       },
       "visual": {
