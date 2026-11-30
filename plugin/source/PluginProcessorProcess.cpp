@@ -479,7 +479,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     } publishLoads{chain::rig && !host_ && !pipelineChunk_ && ampPart == AmpPart::whole ? this : nullptr};
     // Two cores replays the chain in short chunks; ramps still follow the host's block.
     if (!host_ && !pipelineChunk_) {
-        if (Calibration::audioCpu() < 0 && Calibration::threads() > 0 && !isNonRealtime())
+        if (!Calibration::notedHere() && Calibration::threads() > 0 && !isNonRealtime())
             Calibration::noteAudioCpu(wrapperType == wrapperType_Standalone);
         hostBlock_ = numSamples;
         blockStartNs_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
