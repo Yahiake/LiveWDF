@@ -480,7 +480,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Two cores replays the chain in short chunks; ramps still follow the host's block.
     if (!host_ && !pipelineChunk_) {
         if (!Calibration::notedHere() && Calibration::threads() > 0 && !isNonRealtime())
+           #if JUCE_ANDROID
+            Calibration::noteAudioCpu(true); // the app drives the processor itself, so no wrapper marks it standalone
+           #else
             Calibration::noteAudioCpu(wrapperType == wrapperType_Standalone);
+           #endif
         hostBlock_ = numSamples;
         blockStartNs_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
         for (auto& unit : slots_)
