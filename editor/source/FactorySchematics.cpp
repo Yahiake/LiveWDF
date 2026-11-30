@@ -23,7 +23,7 @@ const char* pedalEffect(std::string_view name) {
         std::initializer_list<std::string_view> names;
     };
     static const Category categories[] = {
-        {"Drive & Fuzz", {"Colorsound Power Boost 18V", "MXR Micro Amp",
+        {"Drive & Fuzz", {"Colorsound Power Boost 18V", "Dallas Rangemaster Treble Booster", "MXR Micro Amp",
                           "Boss BD-2 Blues Driver", "Boss SD-1 Super OverDrive", "DOD 250 Overdrive Preamp Gray",
                           "Ibanez TS_808", "Klon Centaur", "Marshall Bluesbreaker Mk I",
                           "Nobels ODR-1 Natural Overdrive", "Boss DS-1A Distortion",

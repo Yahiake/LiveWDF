@@ -15,7 +15,7 @@ The player shows these controls on presets that define a range. **Source R** set
 | Factory preset | Source default (adjustment range) | Output load default (adjustment range) |
 | --- | --- | --- |
 | Cry Baby GCB-95, Mu-Tron III | 5.9 kΩ (100 Ω–150 kΩ) | 1 MΩ (10 kΩ–1 MΩ) |
-| Fuzz Face, Tone Bender Mk II, FZ-1, Fuzzrite, Big Muff, Colorsound Power Boost | 5.9 kΩ (100 Ω–150 kΩ) | 1 MΩ (5 kΩ–1 MΩ) |
+| Fuzz Face, Tone Bender Mk II, FZ-1, Fuzzrite, Big Muff, Colorsound Power Boost, Rangemaster | 5.9 kΩ (100 Ω–150 kΩ) | 1 MΩ (5 kΩ–1 MΩ) |
 | ZVEX Fuzz Factory, Roger Mayer Octavia | 5.9 kΩ (100 Ω–150 kΩ) | — |
 | API 312 Preamp VP312 Rev A | 150 Ω (20–600 Ω) | 600 Ω (600 Ω–100 kΩ) |
 | Neve 1073 line preamp | 150 Ω (10–600 Ω) | 600 Ω (600 Ω–100 kΩ) |

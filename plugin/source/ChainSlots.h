@@ -67,6 +67,7 @@ inline constexpr Option overdrives[] = {
     {"Boss SD-1 Super OverDrive", 335},
     {"API 312 Preamp VP312 Rev A", 301},
     {"Colorsound Power Boost 18V", 291},
+    {"Dallas Rangemaster Treble Booster", 120}, // estimated from its one transistor, not measured
     {"Marshall Bluesbreaker Mk I", 244},
     {"Nobels ODR-1 Natural Overdrive", 930},
     {"Neve 1073 Line Preamp EH10023", 832},
