@@ -1311,11 +1311,12 @@
       "id": "Rate",
       "properties": {
         "label": "Rate",
-        "taper": "Log"
+        "taper": "RevLog"
       },
       "type": "pot",
       "values": {
-        "pos": 0.895,
+        "pos": 0.42002147279409763,
+        "taperMid": 0.15,
         "totalR": 1000000.0
       },
       "visual": {
