@@ -2022,6 +2022,50 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
     }
 }
 
+bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& preset) {
+    if (!preset.hasTagName(apvts_.state.getType()))
+        return false;
+    const auto setsChain = [](const juce::String& id) {
+        return std::any_of(chain::circuitSlots.begin(), chain::circuitSlots.end(), [&](const auto& slot) { return id.startsWith(juce::String(slot.id) + "_"); })
+            || id.startsWith("pot_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
+            || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id == "loop_level";
+    };
+    std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    juce::MemoryBlock current;
+    getStateInformation(current);
+    const auto player = getXmlFromBinary(current.getData(), static_cast<int>(current.getSize()));
+    juce::XmlElement state(preset);
+    state.deleteAllChildElements();
+    for (const juce::XmlElement* source : {&preset, static_cast<const juce::XmlElement*>(player.get())})
+        for (const auto* param : source->getChildWithTagNameIterator("PARAM"))
+            if (setsChain(param->getStringAttribute("id")) == (source == &preset))
+                state.addChildElement(new juce::XmlElement(*param));
+    state.setAttribute("trim_fixed", true);
+    juce::MemoryBlock block;
+    copyXmlToBinary(state, block);
+    setStateInformation(block.getData(), static_cast<int>(block.getSize()));
+
+    for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i)
+        if (const auto file = preset.getStringAttribute(juce::String(chain::circuitSlots[static_cast<size_t>(i)].id) + "_file");
+            file.isNotEmpty() && !slot(i).loadCircuitFromFile(FactorySchematics::folder().getChildFile(file)))
+            return false;
+    for (const auto* knob : preset.getChildWithTagNameIterator("KNOB")) {
+        const auto at = std::find_if(chain::circuitSlots.begin(), chain::circuitSlots.end(),
+                                     [&](const auto& slot) { return knob->getStringAttribute("slot") == slot.id; });
+        if (at == chain::circuitSlots.end())
+            return false;
+        auto& circuit = slot(static_cast<int>(at - chain::circuitSlots.begin()));
+        const auto groups = circuit.getPotGroups();
+        const auto group = std::find_if(groups.begin(), groups.end(),
+                                        [&](const auto& g) { return knob->getStringAttribute("name").equalsIgnoreCase(juce::String(g.name)); });
+        if (group == groups.end() || group - groups.begin() >= kMaxPotKnobs)
+            return false;
+        auto* parameter = circuit.knobParameters().getParameter(circuit.potParameterId(static_cast<int>(group - groups.begin())));
+        parameter->setValueNotifyingHost(static_cast<float>(knob->getDoubleAttribute("value") / 10.0));
+    }
+    return true;
+}
+
 juce::AudioProcessorEditor* LiveWDFPluginProcessor::createEditor() {
     return new LiveWDFPluginEditor(*this);
 }

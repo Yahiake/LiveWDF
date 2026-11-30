@@ -80,6 +80,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/CabShape.h
         source/SplitReverb.cpp
         source/SplitReverb.h
+        source/RigPresets.cpp
+        source/RigPresets.h
         source/PluginEditor.cpp
         source/PluginEditor.h
         gui/VintageKnob.cpp
