@@ -5,8 +5,8 @@
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="reverb_mix" value="10"/>
-  <KNOB slot="amp" name="VOLUME" value="5"/>
-  <KNOB slot="amp" name="TREBLE" value="6"/>
-  <KNOB slot="amp" name="MIDDLE" value="5"/>
-  <KNOB slot="amp" name="BASS" value="5"/>
+  <KNOB slot="amp" name="VOLUME" value="6.43"/>
+  <KNOB slot="amp" name="TREBLE" value="6.98"/>
+  <KNOB slot="amp" name="MIDDLE" value="6.43"/>
+  <KNOB slot="amp" name="BASS" value="6.43"/>
 </Parameters>

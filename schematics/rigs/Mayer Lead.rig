@@ -8,8 +8,8 @@
   <KNOB slot="overdrive" name="GAIN" value="4"/>
   <KNOB slot="overdrive" name="TREBLE" value="6"/>
   <KNOB slot="overdrive" name="OUTPUT" value="4"/>
-  <KNOB slot="amp" name="VOLUME" value="5"/>
-  <KNOB slot="amp" name="TREBLE" value="5"/>
-  <KNOB slot="amp" name="MIDDLE" value="5"/>
-  <KNOB slot="amp" name="BASS" value="4"/>
+  <KNOB slot="amp" name="VOLUME" value="6.43"/>
+  <KNOB slot="amp" name="TREBLE" value="6.43"/>
+  <KNOB slot="amp" name="MIDDLE" value="6.43"/>
+  <KNOB slot="amp" name="BASS" value="5.83"/>
 </Parameters>
