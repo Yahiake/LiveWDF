@@ -115,6 +115,7 @@
       "type": "pot",
       "values": {
         "pos": 1.0,
+        "taperMid": 0.15,
         "totalR": 10000
       },
       "visual": {
