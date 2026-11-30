@@ -99,9 +99,16 @@ struct BlockSolveContext {
     bool previewMode;
     bool reductions = true;
     bool dearJointFallback = false;
+    // Preview takes a block that missed the tolerance but got within kPreviewAccept.
+    bool looseAccept = false;
+    bool looseAccepted = false;
 };
 
 class RootBlockSolve {
+    // A diode on a loud pick stalls or runs out of steps just above the strict
+    // tolerance; Preview keeps that answer instead of the joint Newton fallback.
+    static constexpr double kPreviewAccept = 1e-4;
+
 public:
     static constexpr int kCostlyJointRootPorts = 30;
     static bool isPushPullPentodeBlock(const NewtonBlock& block,
@@ -685,7 +692,9 @@ public:
         if constexpr (Reduced) {
             return converged || landing; // Caller reconstructs and certifies the original block.
         } else if (!converged && !landing) {
-            return false;
+            if (!ctx.looseAccept || !(maxF < kPreviewAccept))
+                return false;
+            ctx.looseAccepted = true;
         }
 
 
@@ -1269,7 +1278,7 @@ public:
             ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
         }
 
-        const double effTol = std::max(tol, 1e-9);
+        const double effTol = ctx.looseAccepted ? kPreviewAccept : std::max(tol, 1e-9);
         const bool dearPushPull = ctx.dearJointFallback &&
             std::ranges::any_of(*view.blocks, [&](const NewtonBlock& block) {
                 return isPushPullPentodeBlock(block, ctx);
@@ -1458,7 +1467,7 @@ public:
         }
 
         // Pass 2: Gauss-Seidel relaxation sweep if inter-stage coupling left residual
-        const double effTol = std::max(tol, 1e-9);
+        const double effTol = ctx.looseAccepted ? kPreviewAccept : std::max(tol, 1e-9);
         if (!failed && ctx.lastBlockResidual > effTol) {
             for (int s = 0; s < view.count; ++s) {
                 const int b = (*view.order)[static_cast<size_t>(s)];

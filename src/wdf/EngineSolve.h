@@ -266,7 +266,7 @@ protected:
             jfetFallbacks_, mosfetFallbacks_, gridLag_,
             mixedAffineEnabled_ && (blockCount_ == 1 || loadedJunctionEnabled_ || mixedAffineHolds_),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
-            triodePreviewEnabled_ && nPent_ > 0, true, dearJointFallback_
+            triodePreviewEnabled_ && nPent_ > 0, true, dearJointFallback_, loadedJunctionEnabled_
         };
     }
 
