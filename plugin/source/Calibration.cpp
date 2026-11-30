@@ -83,7 +83,33 @@ juce::StringArray speeds(const juce::File& store) {
     return saved;
 }
 
+// How big the OS says a core is: its capacity, then whether it is an Intel hybrid performance core; 0 when unknown.
+int performance(int cpu) {
+#if JUCE_LINUX || JUCE_ANDROID
+    int score = juce::File("/sys/devices/system/cpu/cpu" + juce::String(cpu) + "/cpu_capacity").loadFileAsString().getIntValue() * 2;
+    for (const auto& range : juce::StringArray::fromTokens(juce::File("/sys/devices/cpu_core/cpus").loadFileAsString(), ",", ""))
+        if (cpu >= range.getIntValue() && cpu <= range.fromLastOccurrenceOf("-", false, false).getIntValue())
+            score |= 1;
+    return score;
+#else
+    juce::ignoreUnused(cpu);
+    return 0;
+#endif
+}
+
+std::array<std::atomic<int>, 64> performances{};
+
 } // namespace
+
+// Speeds within 5% of the fastest are noise, so among those the OS's performance cores come first, then the lowest
+// number; slower cores by speed.
+bool Calibration::before(int a, int b) noexcept {
+    const double fast = factor() * 1.05, speedA = factor(a), speedB = factor(b);
+    if ((speedA <= fast) != (speedB <= fast) || speedA > fast)
+        return speedA < speedB;
+    const int bigA = performances[static_cast<size_t>(a)].load(std::memory_order_relaxed), bigB = performances[static_cast<size_t>(b)].load(std::memory_order_relaxed);
+    return bigA != bigB ? bigA > bigB : a < b;
+}
 
 juce::File Calibration::store() {
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
@@ -119,7 +145,7 @@ int Calibration::helperCpu(int index) noexcept {
     for (int cpu = 0; cpu < static_cast<int>(factors_.size()); ++cpu)
         if (factors_[static_cast<size_t>(cpu)].load(std::memory_order_relaxed) > 0. && cpu != audio)
             cpus[static_cast<size_t>(count++)] = cpu;
-    std::stable_sort(cpus.begin(), cpus.begin() + count, [](int a, int b) { return factor(a) < factor(b); });
+    std::sort(cpus.begin(), cpus.begin() + count, before);
     return index < count ? cpus[static_cast<size_t>(index)] : -1;
 }
 
@@ -147,18 +173,20 @@ void Calibration::noteAudioCpu(bool ownApp) noexcept {
     int cpu = currentCpu();
     // One core, not the fast class: helpers are pinned to the other fast cores, and an audio thread the scheduler
     // moved onto a helper's core would spin there and starve the stage it waits for.
-    const auto fastest = std::ranges::min_element(factors_, {}, [](const auto& speed) {
-        const double own = speed.load(std::memory_order_relaxed);
-        return own > 0. ? own : std::numeric_limits<double>::max();
-    });
-    if (ownApp && pin(selfHandle(), static_cast<int>(fastest - factors_.begin())))
-        cpu = static_cast<int>(fastest - factors_.begin());
+    int best = -1;
+    for (int own = 0; own < static_cast<int>(factors_.size()); ++own)
+        if (factors_[static_cast<size_t>(own)].load(std::memory_order_relaxed) > 0. && (best < 0 || before(own, best)))
+            best = own;
+    if (ownApp && pin(selfHandle(), best))
+        cpu = best;
     audioCpu_.store(cpu, std::memory_order_relaxed);
 }
 
 void Calibration::start(bool again) {
     if (running())
         return;
+    for (int cpu = 0; cpu < static_cast<int>(performances.size()); ++cpu)
+        performances[static_cast<size_t>(cpu)].store(performance(cpu), std::memory_order_relaxed);
     if (const auto saved = speeds(store());
         !again && !saved.isEmpty() && saved.size() <= static_cast<int>(factors_.size())) {
         for (int i = 0; i < saved.size(); ++i)
