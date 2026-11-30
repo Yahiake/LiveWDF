@@ -518,6 +518,10 @@ void PresetLibraryPanel::rebuild() {
         files_.push_back({Kind::File, preset.file.getFileNameWithoutExtension(), preset.file,
                           {}, scope, preset.effect, featured ? featured(preset.file) : preset.featured});
     }
+    if (cost)
+        std::ranges::stable_sort(files_, {}, [this](const Entry& entry) {
+            return std::pair{entry.scope, entry.scope == Scope::User ? 0.0f : cost(entry.file)[0]};
+        });
     auto availableScope = scope_;
     for (size_t i = 0; i < kScopes.size(); ++i) {
         const auto scope = kScopes[i];
@@ -862,6 +866,11 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     card.reduce(6.0f, 6.0f);
 
     auto bar = card.removeFromBottom(16.0f);
+    if (lightOnly && lightOnly(entry.file)) {
+        g.setColour(glow::getColourTextSecondary());
+        g.setFont(Fonts::semiBold(8.0f));
+        g.drawText("Light only", card.removeFromBottom(10.0f), juce::Justification::centred);
+    }
     g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary());
     g.setFont(Fonts::mono(10.5f));
     g.drawFittedText(entry.label + (note ? note(entry.file) : juce::String()), card.removeFromBottom(28.0f).toNearestInt(),
@@ -878,7 +887,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     const auto track = weight.reduced(3.0f, 2.0f);
     g.setColour(glow::getColourBorder());
     g.fillRect(track);
-    g.setColour(glow::getColourCpu(share[1]));
+    g.setColour(glow::getColourCpu(share[0]));
     g.fillRect(track.withWidth(track.getWidth() * std::min(1.0f, share[1])));
     if (share[1] > share[0]) {
         g.setFont(Fonts::semiBold(8.0f));

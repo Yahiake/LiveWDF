@@ -841,6 +841,10 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
                 share *= static_cast<float>(Calibration::factor());
             return shares;
         };
+        browser_->lightOnly = [this, slot = circuitSlot_](const juce::File& file) {
+            const auto name = file.getFileNameWithoutExtension();
+            return slot == chain::ampSlot && processor_.overloaded(processor_.chainThreads(slot, &name, true)).isNotEmpty();
+        };
         browser_->chainLoad = [this, slot = circuitSlot_](const juce::File* chosen) {
             editor::PresetLibraryPanel::Load load;
             const auto name = chosen != nullptr ? chosen->getFileNameWithoutExtension() : juce::String();

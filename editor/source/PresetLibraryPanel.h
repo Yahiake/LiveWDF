@@ -117,6 +117,8 @@ public:
     std::function<bool(const juce::File&)> accepts;
     /// Factory cards' weight bars: a circuit's share of a stage's budget, Light then Full (a second mark if they differ).
     std::function<std::array<float, 2>(const juce::File&)> cost;
+    /// Whether an amp fits this chain only on Light; its card says so.
+    std::function<bool(const juce::File&)> lightOnly;
     /// Titled load shares of the chain with this circuit added, or as it is now for none; drawn above the search.
     using Load = std::vector<std::pair<juce::String, float>>;
     std::function<Load(const juce::File*)> chainLoad;
