@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include "wdf/Engine.h"
 #include "dsp/HalfBandOversampler.h"
+#include "Leslie.h"
 #include "OutputEffects.h"
 #include "BlockWorker.h"
 #include "CpuMeter.h"
@@ -258,10 +259,6 @@ private:
     const std::atomic<float>* chorus_ = apvts_.getRawParameterValue("chorus");
     const std::atomic<float>* chorusRate_ = apvts_.getRawParameterValue("chorus_rate");
     const std::atomic<float>* chorusDepth_ = apvts_.getRawParameterValue("chorus_depth");
-    const std::atomic<float>* leslie_ = apvts_.getRawParameterValue("leslie");
-    const std::atomic<float>* leslieFast_ = apvts_.getRawParameterValue("leslie_fast");
-    const std::atomic<float>* leslieDrive_ = apvts_.getRawParameterValue("leslie_drive");
-    const std::atomic<float>* leslieMix_ = apvts_.getRawParameterValue("leslie_mix");
     OutputEffects::Settings outputEffectSettings() const noexcept;
     void processOutputEffects(juce::AudioBuffer<float>&) noexcept;
     void finishOutput(juce::AudioBuffer<float>&, int from) noexcept;
@@ -274,6 +271,10 @@ private:
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
     std::atomic<bool> hasCircuit_{false};
+    // The Mod slot plays this instead of an engine while its sheet is the Leslie stub.
+    Leslie leslie_;
+    std::atomic<bool> leslieOn_{false};
+    std::array<const std::atomic<float>*, 3> leslieKnobs_{};
     int slotIndex_ = chain::ampSlot;
     std::atomic<int> costUs_{0}, powerUs_{0};
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
@@ -292,6 +293,7 @@ private:
     bool loopHas(const chain::Order& order, bool playing) const noexcept;
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
+    void playLeslie(juce::AudioBuffer<float>& buffer) noexcept;
     std::atomic<std::uint64_t> chainOrder_{chain::pack(chain::defaultOrder)};
     // This block's order and the places in it, set by the audio thread before the chain plays.
     chain::Order order_ = chain::defaultOrder;

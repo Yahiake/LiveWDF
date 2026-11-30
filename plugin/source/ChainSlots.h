@@ -123,7 +123,10 @@ inline constexpr Option amps[] = {
     {"Marshall Valvestate 8100 - Boost Channel", 1324, 37},
     {"Mesa Boogie Mark IIC+ - Lead", 1338, 435},
 };
+/// The Mod slot's one option that is plain DSP, not a circuit; its stub sheet in schematics/ names the knobs.
+inline constexpr std::string_view leslie = "Leslie Rotary Speaker (DSP)";
 inline constexpr Option modulations[] = {
+    {leslie, 50}, // estimated from its code, not measured
     {"Boss BF-2 Flanger", 776},
     {"EHX Electric Mistress 9V", 1370},
     {"EHX Small Clone MN3007", 933},
@@ -179,7 +182,7 @@ inline constexpr std::array<CircuitSlot, 9> circuitSlots{{
     {"wah", "WAH", 2000, wahs},
     {"delay", "DELAY", 2000, delays},
 }};
-inline constexpr int ampSlot = 4;
+inline constexpr int ampSlot = 4, modulationSlot = 5;
 
 /// The rig's blocks: the circuit slots, then the cab, echo and reverb, played in the player's order. The cab plays
 /// right after the amp's power section; blocks between the amp and the cab sit in the amp's effects loop.
