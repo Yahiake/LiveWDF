@@ -282,8 +282,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.017,
-        "totalR": 1000000.0
+        "pos": 0.1998553319754322,
+        "totalR": 1000000.0,
+        "taperMid": 0.05
       },
       "visual": {
         "flipped": false,
@@ -1197,7 +1198,8 @@
       "type": "varres",
       "values": {
         "maxR": 1000000.0,
-        "pos": 0.48
+        "pos": 0.569025358601619,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -1272,8 +1274,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.56,
-        "totalR": 1000000.0
+        "pos": 0.6172177191529578,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -2282,12 +2285,13 @@
       "properties": {
         "label": "Resonance",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Log"
       },
       "type": "varres",
       "values": {
         "maxR": 1000000,
-        "pos": 0.5
+        "pos": 0.8394550818241258,
+        "taperMid": 0.05
       },
       "visual": {
         "flipped": false,
@@ -2395,12 +2399,13 @@
       "properties": {
         "label": "Presence",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Log"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 10000
+        "pos": 0.726014534440514,
+        "totalR": 10000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
