@@ -28,6 +28,7 @@ public:
 
     void paint(juce::Graphics& g) override;
     void resized() override;
+    void mouseDown(const juce::MouseEvent& event) override;
     void timerCallback() override;
 
     // File Drag and Drop

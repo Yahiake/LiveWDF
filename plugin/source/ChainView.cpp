@@ -329,14 +329,15 @@ void ChainView::paint(juce::Graphics& g) {
             g.setColour(bypassed_[index] ? juce::Colour(0xFFE77870) : juce::Colour(0xFF7FC48A));
             g.drawEllipse(bypassBounds(block).withSizeKeepingCentre(11.0f, 11.0f), 2.0f);
         }
-        if (clearable(slot)) {
-            g.setColour(muted);
-            g.setFont(editor::Fonts::bold(14.0f));
-            g.drawText(juce::String::charToString(0x00D7), clearBounds(block), juce::Justification::centred);
-        }
         if (const auto& load = loads_[index]; !empty && slot < cab)
             glow::drawCpuRing(g, cpuRingBounds(block), load.level, load.peak, load.budget);
         g.endTransparencyLayer();
+        // Outside the dimmed layer: removing a device is how a greyed chain gets back within budget.
+        if (clearable(slot)) {
+            g.setColour(juce::Colour(0xFFEDF3F6));
+            g.setFont(editor::Fonts::bold(14.0f));
+            g.drawText(juce::String::charToString(0x00D7), clearBounds(block), juce::Justification::centred);
+        }
     }
 }
 
