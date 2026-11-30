@@ -98,10 +98,12 @@ inline constexpr Option gates[] = {
 };
 inline constexpr Option amps[] = {
     {"Ampeg B-15N Portaflex", 64, 380},
+    {"Ampeg VT-40", 862, 350}, // estimated from the 5150 and Twin, not measured
     {"Orange Rockerverb 50w - Clean Channel", 120, 383},
     {"Fender Tweed Champ 5F1 - Input 1", 114, 64},
     {"Fender Princeton Reverb AA1164", 150, 257},
     {"Orange OR120 Graphic MkII", 121, 462},
+    {"Orange OR100", 121, 462}, // the OR120's cost, not measured
     {"Vox AC30 - Top Boost", 337, 392},
     {"Marshall 1959 Super Lead - Jumped", 318, 435},
     {"Marshall Major 1967 - Jumped", 318, 435}, // the 1959's cost, not measured
@@ -111,6 +113,7 @@ inline constexpr Option amps[] = {
     {"Fender Dual Showman AB763", 388, 350}, // the Twin's cost, not measured
     {"Vox AC15 No. 3 - EF86 Normal", 151, 432},
     {"ENGL E530 - Lead Hi Gain", 582, 50},
+    {"Diezel VH4 - Channel 3", 813, 435}, // the Dual Rectifier's preamp and the 1959's power, not measured
     {"Marshall JCM800 2203 - High Input", 486, 435},
     {"Roland JC-120", 574, 46},
     {"Fender Deluxe Reverb AB763", 720, 476},
@@ -120,6 +123,7 @@ inline constexpr Option amps[] = {
     {"Orange Rockerverb 50w - Dirty Channel", 548, 417},
     {"Laney GH100L - Drive", 929, 435},
     {"Mesa Boogie Dual Rectifier", 813, 557},
+    {"Mesa Boogie Triple Rectifier", 813, 836}, // the Dual's, power scaled by six tubes over four, not measured
     {"Fender Super Reverb AB763", 396, 273},
     {"Fender Tweed Deluxe 5E3 - Instrument", 1316, 248},
     {"Marshall 2555 Silver Jubilee - Lead", 1827, 317},

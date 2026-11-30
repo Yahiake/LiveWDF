@@ -75,6 +75,8 @@ constexpr FactoryImpulse factoryReverbs[] = {
 // of the original combo speaker or the amp is a head or preamp.
 constexpr std::pair<std::string_view, const char*> cabinetSuggestions[] = {
     {"Ampeg B-15N", "air-ampeg-810-md421"},
+    {"Ampeg VT-40", "air-princeton-p10r-sm57"},
+    {"Diezel VH4", "air-engl-v30-sm57"},
     {"ENGL E530", "air-engl-v30-sm57"},
     {"EVH 5150 III", "air-evh-g12-sm57"},
     {"Fender Bassman", "air-bassman-c12na-sm57"},
@@ -95,6 +97,8 @@ constexpr std::pair<std::string_view, const char*> cabinetSuggestions[] = {
     {"Marshall Valvestate", "air-g12t75-212-sm57"},
     {"Mesa Boogie Dual Rectifier", "air-mesa-recto-v30-sm57"},
     {"Mesa Boogie Mark IIC+", "air-mesa-recto-v30-sm57"},
+    {"Mesa Boogie Triple Rectifier", "air-mesa-recto-v30-sm57"},
+    {"Orange OR100", "air-orange-ppc412-sm57"},
     {"Orange OR120", "air-orange-ppc412-sm57"},
     {"Orange Rockerverb 50w - Clean", "air-orange-ppc412-sm57"},
     {"Orange Rockerverb 50w - Dirty", "air-orange-ppc412-sm57"},
