@@ -3105,7 +3105,7 @@ static int uiSnapshot(int argc, char** argv) {
         std::printf("cannot load rig preset %s\n", rig.getFullPathName().toRawUTF8());
         return 1;
     }
-    livewdf::LiveWDFPluginEditor::compactLayout = android;
+    livewdf::LiveWDFPluginEditor::compactLayout = android && width < 1000;
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
     std::unique_ptr<AndroidFrame> frame = android ? std::make_unique<AndroidFrame>(*editor, insets) : nullptr;
     juce::Component& shown = frame ? static_cast<juce::Component&>(*frame) : *editor;

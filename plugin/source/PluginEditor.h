@@ -209,7 +209,8 @@ private:
     void openCircuitFileChooser();
     /// Load the chosen rig preset, or put it on quick rig `block`.
     void showRigPresets(juce::Component& from, int block = -1);
-    void saveRigPreset();
+    /// Save the rig as a preset, and put it on quick rig `block`.
+    void saveRigPreset(int block = -1);
     void showFactoryBrowser();
     juce::String overloadedThread(int slot, const juce::String& name) const;
     void layoutSourceSelectors(juce::Rectangle<int> bounds);

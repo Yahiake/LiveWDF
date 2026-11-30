@@ -242,6 +242,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
                     return processor_.selectQuickRig(i);
                 juce::PopupMenu menu;
                 menu.addItem("Pick rig preset...", [this, i, &block] { showRigPresets(block, i); });
+                menu.addItem("Save this rig here...", [this, i] { saveRigPreset(i); });
                 menu.addItem("Clear", [this, i] { processor_.assignQuickRig(i, {}); });
                 menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&block));
             };
@@ -745,7 +746,7 @@ void LiveWDFPluginEditor::showRigPresets(juce::Component& from, int block) {
             safe->presetStepper_.setName((loaded ? "" : "Could not load rig preset ") + file.getFileNameWithoutExtension());
         });
     };
-    panel->onSave = [this] { saveRigPreset(); };
+    panel->onSave = [this, block] { saveRigPreset(block); };
     if (compactLayout && block < 0) {
         rigPresetPage_ = std::move(panel);
         addAndMakeVisible(*rigPresetPage_);
@@ -755,13 +756,13 @@ void LiveWDFPluginEditor::showRigPresets(juce::Component& from, int block) {
     juce::CallOutBox::launchAsynchronously(std::move(panel), from.getBounds(), this);
 }
 
-void LiveWDFPluginEditor::saveRigPreset() {
+void LiveWDFPluginEditor::saveRigPreset(int block) {
     auto* window = new juce::AlertWindow("Save rig preset", "Name", juce::MessageBoxIconType::NoIcon, this);
     window->addTextEditor("name", {});
     window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
     window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     window->enterModalState(true, juce::ModalCallbackFunction::create(
-        [safe = juce::Component::SafePointer<LiveWDFPluginEditor>(this), window](int result) {
+        [safe = juce::Component::SafePointer<LiveWDFPluginEditor>(this), window, block](int result) {
             const auto name = juce::File::createLegalFileName(window->getTextEditorContents("name").trim());
             if (safe == nullptr || result != 1 || name.isEmpty())
                 return;
@@ -771,6 +772,8 @@ void LiveWDFPluginEditor::saveRigPreset() {
             const auto file = RigPresetPanel::userFolder().getChildFile(name + ".rig");
             const bool saved = xml != nullptr && RigPresetPanel::userFolder().createDirectory().wasOk() && xml->writeTo(file);
             safe->presetStepper_.setName(saved ? "Saved rig preset " + name : "Could not save rig preset " + name);
+            if (saved && block >= 0)
+                safe->processor_.assignQuickRig(block, file);
         }), true);
 }
 
@@ -1511,6 +1514,12 @@ void LiveWDFPluginEditor::resizedMobile() {
     oversamplingCombo_.setBounds(options.removeFromLeft(124).reduced(3, 2));
     powerAmpModeBox_.setBounds(options.removeFromLeft(options.getWidth() / 2).reduced(3, 2));
     stereoBtn_.setBounds(options.reduced(3, 2));
+    if (chain::rig) {
+        auto routes = bounds.removeFromTop(48);
+        if (slotMakeupBtn_.isVisible())
+            slotMakeupBtn_.setBounds(routes.removeFromRight(routes.getWidth() / 2).reduced(6, 2));
+        inputRoute_.setBounds(routes.reduced(3, 2));
+    }
 
     mobileControlsViewport_.setBounds(bounds);
     const int width = juce::jmax(0, bounds.getWidth() - mobileControlsViewport_.getScrollBarThickness());
