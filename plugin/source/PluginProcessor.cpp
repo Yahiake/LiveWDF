@@ -1977,9 +1977,11 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         state.removeProperty("cabinet_follow_suggested", nullptr);
         outputEffects_.restore(state);
         apvts_.replaceState(state);
-        const auto order = chain::unpack(static_cast<std::uint64_t>(static_cast<juce::int64>(
-            state.getProperty("chain_order", static_cast<juce::int64>(chain::pack(chain::defaultOrder))))));
-        chainOrder_.store(chain::pack(chain::valid(order) ? order : chain::defaultOrder), std::memory_order_relaxed);
+        const auto word = static_cast<std::uint64_t>(static_cast<juce::int64>(
+            state.getProperty("chain_order", static_cast<juce::int64>(chain::pack(chain::defaultOrder)))));
+        const auto order = chain::unpack(word), withWah = chain::addWah(word);
+        chainOrder_.store(chain::pack(chain::valid(order) ? order : chain::valid(withWah) ? withWah : chain::defaultOrder),
+                          std::memory_order_relaxed);
 
         // Restore custom LiveWDF JSON document
         if (xmlState->hasAttribute("livewdf_json")) {

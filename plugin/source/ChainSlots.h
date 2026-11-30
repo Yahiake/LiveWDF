@@ -198,6 +198,19 @@ inline constexpr Order unpack(std::uint64_t word) {
     return order;
 }
 
+/// An order saved before the Wah slot, with the wah put in after the gate and the units numbered after it moved up.
+inline constexpr Order addWah(std::uint64_t word) {
+    constexpr int gate = 3, wah = 7;
+    Order order{};
+    for (size_t i = 0, at = 0; at < order.size(); ++i) {
+        const int unit = static_cast<int>((word >> (4 * i)) & 15);
+        order[at++] = unit >= wah ? unit + 1 : unit;
+        if (unit == gate && at < order.size())
+            order[at++] = wah;
+    }
+    return order;
+}
+
 inline bool valid(const Order& order) {
     std::array<bool, unitCount> seen{};
     for (const int unit : order) {
