@@ -893,7 +893,8 @@
       "type": "pot",
       "values": {
         "totalR": 500000,
-        "pos": 0.38
+        "pos": 0.34709289289862166,
+        "taperMid": 0.15
       },
       "properties": {
         "taper": "RevLog"
