@@ -59,11 +59,7 @@ private:
     static bool narrow(int width) { return width < 1000; }
     /// Where each row of blocks starts, then the end.
     std::vector<int> rowStarts(const chain::Order& order) const;
-    float loopHeader() const { return narrow(getWidth()) ? 34.0f : 18.0f; }
-    /// The loop level knob, with its value beside it on touch.
-    float loopKnobWidth() const { return loopHeader() + (narrow(getWidth()) ? 56.0f : 0.0f); }
     juce::Rectangle<float> blockBounds(int at, const chain::Order& order) const;
-    juce::Rectangle<float> loopRow(const chain::Order& order) const;
     int nearest(juce::Point<float> point) const;
     chain::Order dropped(int slot, juce::Point<float> point) const;
     juce::Rectangle<float> bypassBounds(juce::Rectangle<float> block) const;
@@ -77,9 +73,6 @@ private:
     VintageKnob inputKnob_{"INPUT", " dB"}, outputKnob_{"OUTPUT", " dB"};
     VintageKnob echoKnob_{"ECHO", " %"}, reverbKnob_{"REVERB", " %"};
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4> knobAttachments_;
-    juce::Slider loopLevel_{juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox};
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> loopLevelAttachment_;
-    void placeLoopLevel();
     Models models_;
     std::array<Load, slotCount> loads_{};
     std::array<juce::String, slotCount> full_{};

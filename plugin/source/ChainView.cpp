@@ -75,17 +75,6 @@ ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters) : parameter
         knobAttachments_[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(parameters, id, knob->slider());
     }
     inputKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
-    if (chain::rig) {
-        loopLevelAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(parameters, "loop_level", loopLevel_);
-        loopLevel_.setTextValueSuffix(" dB");
-        loopLevel_.setPopupDisplayEnabled(true, true, this);
-        loopLevel_.setColour(juce::Slider::rotarySliderFillColourId, gold);
-        loopLevel_.setColour(juce::Slider::rotarySliderOutlineColourId, line);
-        loopLevel_.setColour(juce::Slider::thumbColourId, gold);
-        loopLevel_.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-        loopLevel_.setTooltip("Loop level: drives the pedals in the loop hotter or cooler; the return makes it up again");
-        addChildComponent(loopLevel_);
-    }
     outputKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
 }
 
@@ -107,18 +96,7 @@ void ChainView::setOrder(const chain::Order& order) {
     if (dragged_ >= 0 || order == order_)
         return;
     order_ = shown_ = order;
-    placeLoopLevel();
     repaint();
-}
-
-void ChainView::placeLoopLevel() {
-    const int ampAt = place(shown_, amp), cabAt = place(shown_, cab);
-    loopLevel_.setVisible(chain::rig && cabAt > ampAt + 1 && getHeight() > topStrip());
-    if (loopLevel_.isVisible()) {
-        const auto loop = loopRow(shown_);
-        loopLevel_.setTextBoxStyle(narrow(getWidth()) ? juce::Slider::TextBoxRight : juce::Slider::NoTextBox, true, 56, 18);
-        loopLevel_.setBounds(loop.withY(loop.getY() - loopHeader()).removeFromRight(loopKnobWidth()).withHeight(loopHeader()).toNearestInt());
-    }
 }
 
 void ChainView::setFull(const std::array<juce::String, slotCount>& reasons) {
@@ -185,15 +163,6 @@ void ChainView::toggleBypass(int slot) {
     refresh();
 }
 
-// The loop's blocks on the row it starts on; its level knob and label sit over them, at the right.
-juce::Rectangle<float> ChainView::loopRow(const chain::Order& order) const {
-    const int ampAt = place(order, amp), cabAt = place(order, cab);
-    auto loop = blockBounds(ampAt + 1, order);
-    for (int at = ampAt + 2; at < cabAt && std::abs(blockBounds(at, order).getY() - loop.getY()) < 1.0f; ++at)
-        loop = loop.getUnion(blockBounds(at, order));
-    return loop;
-}
-
 // Rows: one on a desktop window. Narrower, three when the height lets blocks stay tall enough for two lines of name,
 // else two that break in the middle but never inside the amp unit. Three rows may split the unit's box.
 std::vector<int> ChainView::rowStarts(const chain::Order& order) const {
@@ -204,7 +173,7 @@ std::vector<int> ChainView::rowStarts(const chain::Order& order) const {
     return {0, rowBreak(order), slotCount};
 }
 
-// The block at place `at`; one in the amp's effects loop leaves room above it for the loop's header.
+// The block at place `at`.
 juce::Rectangle<float> ChainView::blockBounds(int at, const chain::Order& order) const {
     auto area = getLocalBounds().toFloat().withTrimmedTop(static_cast<float>(topStrip())).reduced(8.0f, 8.0f);
     const auto starts = rowStarts(order);
@@ -213,6 +182,7 @@ juce::Rectangle<float> ChainView::blockBounds(int at, const chain::Order& order)
     if (rows == 1) {
         area.removeFromLeft(30.0f);
         area.removeFromRight(38.0f);
+        area.removeFromTop(4.0f);
     } else {
         area.removeFromTop(14.0f);
     }
@@ -221,10 +191,7 @@ juce::Rectangle<float> ChainView::blockBounds(int at, const chain::Order& order)
     const float count = static_cast<float>(starts[static_cast<size_t>(row) + 1] - starts[static_cast<size_t>(row)]);
     const float column = static_cast<float>(at - starts[static_cast<size_t>(row)]);
     const float width = (area.getWidth() - (count - 1.0f) * gap) / count;
-    juce::Rectangle<float> block{area.getX() + column * (width + gap), area.getY() + static_cast<float>(row) * (height + 28.0f), width, height};
-    if (at > place(order, amp) && at < place(order, cab))
-        block.removeFromTop(loopHeader());
-    return block;
+    return {area.getX() + column * (width + gap), area.getY() + static_cast<float>(row) * (height + 28.0f), width, height};
 }
 
 int ChainView::nearest(juce::Point<float> point) const {
@@ -290,7 +257,6 @@ void ChainView::resized() {
                                          : strip.withSizeKeepingCentre(cell * count, strip.getHeight());
     for (auto* knob : {&inputKnob_, &outputKnob_, &echoKnob_, &reverbKnob_})
         knob->setBounds(strip.removeFromLeft(cell));
-    placeLoopLevel();
 }
 
 void ChainView::paint(juce::Graphics& g) {
@@ -333,35 +299,30 @@ void ChainView::paint(juce::Graphics& g) {
     }
 
     // The amp and its cab are one unit, widened around the blocks in its effects loop; a row break splits its box.
+    // The loop is named on the box's top line, where that fits.
     for (int row = 0; row < rows; ++row) {
         const int rowFirst = starts[static_cast<size_t>(row)], rowLast = starts[static_cast<size_t>(row) + 1] - 1;
         if (std::max(ampAt, rowFirst) > std::min(cabAt, rowLast))
             continue;
-        auto unit = blockBounds(std::max(ampAt, rowFirst), order).getUnion(blockBounds(std::min(cabAt, rowLast), order)).expanded(3.0f);
-        const int loopFirst = std::max(ampAt + 1, rowFirst), loopLast = std::min(cabAt - 1, rowLast);
-        if (loopFirst <= loopLast)
-            unit = unit.getUnion(unit.withY(blockBounds(loopFirst, order).getY() - loopHeader() - 3.0f).withHeight(1.0f));
+        const auto unit = blockBounds(std::max(ampAt, rowFirst), order).getUnion(blockBounds(std::min(cabAt, rowLast), order))
+                              .expanded(3.0f).withTrimmedTop(-4.0f);
         g.setColour(juce::Colour(0xFF1D2A34));
         g.fillRoundedRectangle(unit, 11.0f);
         g.setColour(line);
         g.drawRoundedRectangle(unit.reduced(0.5f), 11.0f, 1.0f);
+        const int loopFirst = std::max(ampAt + 1, rowFirst), loopLast = std::min(cabAt - 1, rowLast);
         if (loopFirst > loopLast)
             continue;
         const auto loop = blockBounds(loopFirst, order).getUnion(blockBounds(loopLast, order));
-        auto header = loop.withY(loop.getY() - loopHeader()).withHeight(loopHeader()).withTrimmedLeft(6.0f);
+        g.setFont(editor::Fonts::bold(9.5f));
+        const float width = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), "LOOP") + 8.0f;
+        if (width > loop.getWidth())
+            continue;
+        const juce::Rectangle<float> legend{loop.getCentreX() - width / 2.0f, unit.getY() - 5.0f, width, 10.0f};
+        g.setColour(juce::Colour(0xFF17212A));
+        g.fillRect(legend);
         g.setColour(muted);
-        if (loopFirst == ampAt + 1) {
-            header.removeFromRight(loopKnobWidth() + 4.0f);
-            g.setFont(editor::Fonts::semiBold(11.0f));
-            g.drawText("Loop level", header.removeFromRight(56.0f), juce::Justification::centredRight);
-        }
-        // A title that would not fit whole is left out; the box and the level say it is the loop.
-        g.setFont(editor::Fonts::bold(11.5f));
-        for (const auto* title : {"EFFECTS LOOP", "LOOP"})
-            if (juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), title) <= header.getWidth()) {
-                g.drawText(title, header, juce::Justification::centredLeft);
-                break;
-            }
+        g.drawText("LOOP", legend, juce::Justification::centred);
     }
 
     const bool touch = narrow(getWidth());
@@ -462,7 +423,6 @@ void ChainView::mouseDrag(const juce::MouseEvent& event) {
     }
     if (const auto next = dropped(dragged_, event.position); next != shown_) {
         shown_ = next;
-        placeLoopLevel();
         repaint();
     }
 }
