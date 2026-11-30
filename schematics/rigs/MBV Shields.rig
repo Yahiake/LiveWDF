@@ -1,16 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<Parameters artist="My Bloody Valentine (Kevin Shields)" overdrive_file="pedals_fx/Roger Mayer Octavia Transistor.livewdf" distortion_file="pedals_fx/Marshall Guv'nor.livewdf" amp_file="amps/Marshall JCM800 2203 - High Input.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" modulation_file="pedals_fx/EHX Small Stone Issue J.livewdf" reverb_ir_factory="church-st-albans">
+<Parameters artist="My Bloody Valentine (Kevin Shields)" overdrive_file="pedals_fx/Roger Mayer Octavia Transistor.livewdf" distortion_file="pedals_fx/Marshall Guv'nor.livewdf" amp_file="amps/Marshall JCM800 2203 - High Input.livewdf" delay_file="pedals_fx/Digital Echo (DSP).livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" modulation_file="pedals_fx/EHX Small Stone Issue J.livewdf" reverb_ir_factory="church-st-albans">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
-  <PARAM id="echo_mix" value="40"/>
-  <PARAM id="echo_delay" value="260"/>
-  <PARAM id="echo_feedback" value="50"/>
-  <PARAM id="echo_type" value="0"/>
-  <PARAM id="chorus" value="1"/>
-  <PARAM id="chorus_depth" value="60"/>
-  <PARAM id="chorus_rate" value="1.5"/>
   <PARAM id="reverb_mix" value="80"/>
   <PARAM id="overdrive_bypass" value="1"/>
   <PARAM id="modulation_bypass" value="1"/>
@@ -28,4 +21,10 @@
   <KNOB slot="amp" name="Treble" value="6"/>
   <KNOB slot="amp" name="Presence" value="4"/>
   <KNOB slot="modulation" name="Rate" value="2"/>
+  <KNOB slot="delay" name="Time" value="1.733333"/>
+  <KNOB slot="delay" name="Feedback" value="5.263158"/>
+  <KNOB slot="delay" name="Chorus" value="10"/>
+  <KNOB slot="delay" name="Rate" value="2.857143"/>
+  <KNOB slot="delay" name="Depth" value="6"/>
+  <KNOB slot="delay" name="Mix" value="4"/>
 </Parameters>

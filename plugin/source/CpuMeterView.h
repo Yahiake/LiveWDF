@@ -97,7 +97,7 @@ private:
                 names.add(name.isNotEmpty() ? name : tags[static_cast<size_t>(unit)]);
             }
         if (i == 0 && chain::rig && (full || names.isEmpty()))
-            names.add(full ? "cab, echo, reverb and output" : "OUT");
+            names.add(full ? "cab, reverb and output" : "OUT");
         return names.joinIntoString(full ? ", " : "+");
     }
 

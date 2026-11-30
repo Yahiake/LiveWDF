@@ -69,13 +69,13 @@ bool loadImpulseFromUrl(LiveWDFPluginProcessor& processor, bool reverb, const ju
 
 } // anonymous
 
-// The cab, echo and reverb pages, laid out as a circuit's: the slot bar, the device's picture where a circuit shows
+// The cab and reverb pages, laid out as a circuit's: the slot bar, the device's picture where a circuit shows
 // its schematic, and the knob row at the same height. Browse swaps the picture and knobs for a grid of the choices.
 class LiveWDFPluginEditor::OutputEffectsPanel final : public juce::Component {
 public:
     explicit OutputEffectsPanel(LiveWDFPluginEditor& editor)
         : editor_(editor), parameters_(editor.processor_.getAPVTS()),
-          cabAdjustAttachment_(parameters_, "cab_adjust_on", cabAdjust_), chorusAttachment_(parameters_, "chorus", chorus_) {
+          cabAdjustAttachment_(parameters_, "cab_adjust_on", cabAdjust_) {
         setOpaque(true);
         constexpr struct {
             const char* id;
@@ -83,8 +83,6 @@ public:
             const char* units;
         } controls[] = {
             {"cab_tightness", "TIGHTNESS", " %"}, {"cab_transparency", "TRANSPARENCY", " %"},
-            {"echo_delay", "DELAY", " ms"}, {"echo_feedback", "FEEDBACK", " %"}, {"echo_mix", "LEVEL", " %"},
-            {"chorus_rate", "CHORUS RATE", " Hz"}, {"chorus_depth", "CHORUS DEPTH", " %"},
             {"reverb_size", "SIZE", " %"}, {"reverb_predelay", "PRE-DELAY", " ms"}, {"reverb_mix", "LEVEL", " %"},
         };
         for (size_t i = 0; i < knobs_.size(); ++i) {
@@ -100,8 +98,7 @@ public:
                 knobs_[i].setEnabled(cabAdjust_.getToggleState());
         };
         cabAdjust_.onClick();
-        for (auto* toggle : {&cabAdjust_, &chorus_})
-            addChildComponent(*toggle);
+        addChildComponent(cabAdjust_);
         title_.setFont(editor::Fonts::bold(compactLayout ? 15.0f : 13.0f));
         name_.setFont(editor::Fonts::bold(compactLayout ? 18.0f : 15.0f));
         name_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
@@ -111,7 +108,6 @@ public:
             picking_ = !picking_;
             refresh(true);
         };
-        chorus_.onClick = [this] { resized(); };
         more_.setTooltip("Suggested cabinet, your own WAV, credits");
         more_.onClick = [this] { editor_.showOutputImpulseMenu(slot_ == ChainView::reverb, more_); };
         for (auto* child : std::initializer_list<juce::Component*>{&title_, &name_, &previous_, &next_, &browse_, &more_})
@@ -125,14 +121,13 @@ public:
         refresh(true);
     }
 
-    /// Follows the chosen impulse or echo type; cheap when nothing changed, as the editor's timer calls it.
+    /// Follows the chosen impulse; cheap when nothing changed, as the editor's timer calls it.
     void refresh(bool force = false) {
         if (!force && currentName() == name_.getText())
             return;
         const bool output = slot_ >= ChainView::cab;
         for (auto* child : getChildren())
             child->setVisible(output);
-        more_.setVisible(output && slot_ != ChainView::echo);
         title_.setText(output ? ChainView::titles[slot_] : "", juce::dontSendNotification);
         name_.setText(currentName(), juce::dontSendNotification);
         browse_.setButtonText(picking_ ? "Done" : "Browse");
@@ -148,7 +143,7 @@ public:
         g.fillRect(bar_);
         g.setColour(juce::Colour(0xFF262E3B));
         g.drawHorizontalLine(bar_.getBottom(), 0.0f, static_cast<float>(getWidth()));
-        const auto kind = slot_ == ChainView::cab ? "Cabinet: " : slot_ == ChainView::echo ? "Echo: " : "Reverb: ";
+        const auto kind = slot_ == ChainView::cab ? "Cabinet: " : "Reverb: ";
         if (!picking_) {
             g.setColour(juce::Colour(0xFF14171C));
             g.fillRect(knobRow_);
@@ -198,12 +193,11 @@ public:
         for (auto& knob : knobs_)
             knob.setVisible(!picking_ && std::find(shown.begin(), shown.end(), &knob) != shown.end());
         cabAdjust_.setVisible(!picking_ && slot_ == ChainView::cab);
-        chorus_.setVisible(!picking_ && slot_ == ChainView::echo);
         cards_.clear();
         if (picking_)
             return layoutCards(area.reduced(12, 8));
 
-        juce::Component* toggle = cabAdjust_.isVisible() ? &cabAdjust_ : chorus_.isVisible() ? &chorus_ : nullptr;
+        juce::Component* toggle = cabAdjust_.isVisible() ? &cabAdjust_ : nullptr;
         if (compactLayout) {
             picture_ = area.removeFromTop(juce::jmin(180, area.getHeight() / 3)).reduced(12, 8).toFloat();
             if (toggle != nullptr)
@@ -237,8 +231,7 @@ public:
 
 private:
     std::vector<VintageKnob*> knobsShown() {
-        const size_t from = slot_ == ChainView::cab ? 0 : slot_ == ChainView::echo ? 2 : 7;
-        const size_t to = slot_ == ChainView::cab ? 2 : slot_ == ChainView::echo ? (chorus_.getToggleState() ? 7 : 5) : 10;
+        const size_t from = slot_ == ChainView::cab ? 0 : 2, to = slot_ == ChainView::cab ? 2 : 5;
         std::vector<VintageKnob*> shown;
         for (size_t i = from; slot_ >= ChainView::cab && i < to; ++i)
             shown.push_back(&knobs_[i]);
@@ -247,16 +240,12 @@ private:
 
     juce::StringArray choices() const {
         juce::StringArray names;
-        if (slot_ == ChainView::echo)
-            return dynamic_cast<juce::AudioParameterChoice&>(*parameters_.getParameter("echo_type")).choices;
         for (const auto& entry : editor_.processor_.factoryOutputImpulses(slot_ == ChainView::reverb))
             names.add(entry.name);
         return names;
     }
 
     int current() const {
-        if (slot_ == ChainView::echo)
-            return dynamic_cast<juce::AudioParameterChoice&>(*parameters_.getParameter("echo_type")).getIndex();
         const auto id = editor_.processor_.outputImpulseId(slot_ == ChainView::reverb);
         const auto entries = editor_.processor_.factoryOutputImpulses(slot_ == ChainView::reverb);
         const auto at = std::find_if(entries.begin(), entries.end(), [&](const auto& entry) { return id == entry.id; });
@@ -276,13 +265,6 @@ private:
     }
 
     void choose(int index) {
-        if (slot_ == ChainView::echo) {
-            auto& parameter = *parameters_.getParameter("echo_type");
-            parameter.beginChangeGesture();
-            parameter.setValueNotifyingHost(parameter.convertTo0to1(static_cast<float>(index)));
-            parameter.endChangeGesture();
-            return;
-        }
         const bool reverb = slot_ == ChainView::reverb;
         if (editor_.processor_.selectFactoryOutputImpulse(reverb, editor_.processor_.factoryOutputImpulses(reverb)[static_cast<size_t>(index)].id))
             editor_.setOutputEnabled(reverb, true);
@@ -314,10 +296,10 @@ private:
     juce::Label title_, name_;
     juce::TextButton previous_{juce::String::charToString(0x2039)}, next_{juce::String::charToString(0x203a)}, browse_{"Browse"};
     juce::TextButton more_{juce::String::fromUTF8("•••")};
-    juce::ToggleButton cabAdjust_{"Cab adjustments"}, chorus_{"Chorus"};
-    ButtonAttachment cabAdjustAttachment_, chorusAttachment_;
-    std::array<VintageKnob, 10> knobs_;
-    std::array<std::unique_ptr<SliderAttachment>, 10> attachments_;
+    juce::ToggleButton cabAdjust_{"Cab adjustments"};
+    ButtonAttachment cabAdjustAttachment_;
+    std::array<VintageKnob, 5> knobs_;
+    std::array<std::unique_ptr<SliderAttachment>, 5> attachments_;
     juce::Rectangle<int> bar_, knobRow_;
     juce::Rectangle<float> picture_;
     std::vector<juce::Rectangle<float>> cards_;
@@ -361,7 +343,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     loadFileBtn_.onClick = [this] { openCircuitFileChooser(); };
     addAndMakeVisible(loadFileBtn_);
     if (chain::rig) {
-        rigPresetsBtn_.setTooltip("Load a whole rig: every device, its knobs, the cab, echo and reverb");
+        rigPresetsBtn_.setTooltip("Load a whole rig: every device, its knobs, the cab and reverb");
         rigPresetsBtn_.onClick = [this] { showRigPresets(); };
         if (compactLayout)
             addAndMakeVisible(rigPresetsBtn_);
@@ -960,7 +942,6 @@ void LiveWDFPluginEditor::refreshChain() {
             : file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(circuit.getDocumentSnapshot().name);
     }
     models[ChainView::cab] = processor_.outputImpulseName(false);
-    models[ChainView::echo] = processor_.getAPVTS().getRawParameterValue("echo_type")->load() > 0.5f ? "Tape Echo" : "Digital Echo";
     models[ChainView::reverb] = processor_.outputImpulseName(true);
     chain_.setModels(models, selectedSlot_);
     std::array<ChainView::Load, ChainView::slotCount> loads{};
@@ -1562,7 +1543,7 @@ void LiveWDFPluginEditor::TunerButton::paintButton(juce::Graphics& g, bool over,
 void LiveWDFPluginEditor::layoutChainPanel(juce::Rectangle<int> bounds) {
     const bool page = browser_ != nullptr || rigPresetPage_ != nullptr;
     effectsPanel_->setVisible(selectedSlot_ >= ChainView::cab || page);
-    // The cab, echo and reverb pages leave the scope showing, as a circuit's does.
+    // The cab and reverb pages leave the scope showing, as a circuit's does.
     effectsPanel_->setBounds(page || compactLayout ? bounds : bounds.withBottom(oscilloscope_.getY() - 4));
     effectsPanel_->toFront(false);
     effectsPanel_->show(page ? -1 : selectedSlot_);

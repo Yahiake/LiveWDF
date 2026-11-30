@@ -532,7 +532,7 @@ var guessedLook(const juce::String& name) {
     return var(look);
 }
 
-/** The cabinet, echo or reverb look for a name like "Cabinet: Marshall Greenback": the entry of that kind whose
+/** The cabinet or reverb look for a name like "Cabinet: Marshall Greenback": the entry of that kind whose
     match words say most about the name, else the kind's entry without match words. */
 var outputLook(const juce::String& name) {
     const auto kind = name.upToFirstOccurrenceOf(": ", true, false);

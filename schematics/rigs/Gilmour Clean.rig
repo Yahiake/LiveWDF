@@ -1,13 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<Parameters artist="David Gilmour" compressor_file="pedals_fx/Dan Armstrong Orange Squeezer.livewdf" modulation_file="pedals_fx/Leslie Rotary Speaker (DSP).livewdf" amp_file="amps/Hiwatt DR103.livewdf" cabinet_ir_factory="air-hiwatt-fane-f25-sm57" reverb_ir_factory="plate-studio">
+<Parameters artist="David Gilmour" compressor_file="pedals_fx/Dan Armstrong Orange Squeezer.livewdf" modulation_file="pedals_fx/Leslie Rotary Speaker (DSP).livewdf" amp_file="amps/Hiwatt DR103.livewdf" delay_file="pedals_fx/Tape Echo (DSP).livewdf" cabinet_ir_factory="air-hiwatt-fane-f25-sm57" reverb_ir_factory="plate-studio">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
-  <PARAM id="echo_mix" value="30"/>
-  <PARAM id="echo_delay" value="380"/>
-  <PARAM id="echo_feedback" value="30"/>
-  <PARAM id="echo_type" value="1"/>
   <PARAM id="reverb_mix" value="30"/>
   <PARAM id="modulation_bypass" value="1"/>
   <KNOB slot="compressor" name="Volume" value="5"/>
@@ -17,4 +13,7 @@
   <KNOB slot="amp" name="TREBLE" value="5"/>
   <KNOB slot="amp" name="Presence" value="6"/>
   <KNOB slot="amp" name="Master Volume" value="5"/>
+  <KNOB slot="delay" name="Time" value="2.533333"/>
+  <KNOB slot="delay" name="Feedback" value="3.157895"/>
+  <KNOB slot="delay" name="Mix" value="3"/>
 </Parameters>

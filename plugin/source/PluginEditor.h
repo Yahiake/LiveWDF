@@ -129,7 +129,7 @@ private:
     juce::ToggleButton experimentalBtn_ { "Experimental devices" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> experimentalAttach_;
 
-    ChainView chain_{processor_.getAPVTS()};
+    ChainView chain_{processor_.getAPVTS(), chain::rig ? &processor_.slot(chain::delaySlot).getAPVTS() : nullptr};
     LiveWDFPluginProcessor& circuit() const { return processor_.shown().slot(circuitSlot_); }
     int circuitSlot_ = ChainView::amp;
     int selectedSlot_ = ChainView::amp;
