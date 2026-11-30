@@ -65,13 +65,6 @@ private:
     };
     std::array<QuickRigButton, LiveWDFPluginProcessor::kQuickRigs> quickRigBtns_;
     juce::Label circuitLabel_{{}, "Circuit"};
-    class ImpulseSelector : public juce::ComboBox {
-    public:
-        using juce::ComboBox::ComboBox;
-        std::function<void()> onOpen;
-        void showPopup() override { if (isEnabled() && onOpen) onOpen(); }
-    };
-    ImpulseSelector cabinetSelector_{"Cabinet"}, reverbSelector_{"Reverb"};
 
     /// Re-read the file the circuit came from.
     ///
@@ -211,8 +204,8 @@ private:
     void refreshOutputSelectors();
     bool outputEnabled(bool reverb) const;
     void setOutputEnabled(bool reverb, bool enabled);
-    void showOutputImpulseMenu(bool reverb);
-    void showFactoryIrCredits(bool reverb);
+    void showOutputImpulseMenu(bool reverb, juce::Component& target);
+    void showFactoryIrCredits();
     void openOutputImpulseChooser(bool reverb);
 
     /// Load a file on the processor's worker and update every part of the editor
