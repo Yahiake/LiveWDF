@@ -24,15 +24,16 @@ public:
     /// Loads the stored result, or measures when there is none or when asked to again.
     static void start(bool again = false);
 
-    /// Audio thread, once calibrated: in our own app first pins it to the fastest core, then remembers its core,
+    /// Audio thread, once calibrated: in our own app first pins it to the best core, then remembers its core,
     /// which no helper is pinned to. A host's audio thread is never moved.
     static void noteAudioCpu(bool ownApp) noexcept;
     static int audioCpu() noexcept { return audioCpu_.load(std::memory_order_relaxed); }
-    /// The core chain helper `index` is pinned to: the index-th fastest beside the audio thread's, or -1.
+    /// The core chain helper `index` is pinned to: the index-th best beside the audio thread's, or -1.
     static int helperCpu(int index) noexcept;
     static bool pin(std::thread::native_handle_type thread, int cpu) noexcept;
 
 private:
+    static bool before(int a, int b) noexcept;
     static void measure();
     static juce::File store();
     static inline std::array<std::atomic<double>, 64> factors_{}; // per logical cpu; 0: unusable or a sibling

@@ -168,6 +168,15 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
     pipelinedBlock_ = false;
 }
 
+// The amp's second engine plays on a worker of its own, so it gets a ring after the chain's; the rings it adds.
+int LiveWDFPluginProcessor::publishRightWorker(int ring) noexcept {
+    if (rightBusyNs_ == 0)
+        return 0;
+    cpu_.publish(ring, static_cast<double>(std::exchange(rightBusyNs_, 0)), hostBlock_ * 1.0e9 / sampleRate_, 1u << chain::ampSlot);
+    cpu_.thread[static_cast<size_t>(ring)].budget.store(0.f, std::memory_order_relaxed);
+    return 1;
+}
+
 void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, int from) noexcept {
     playUnits(buffer, from, chain::unitCount);
     outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
@@ -353,7 +362,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             budget += static_cast<float>(stageCost(k) * 1.0e3 * sampleRate_ / 1.0e9 / numSamples);
         cpu_.thread[static_cast<size_t>(1 + w)].budget.store(budget, std::memory_order_relaxed);
     }
-    cpu_.active.store(1 + workers, std::memory_order_relaxed);
+    cpu_.active.store(1 + workers + publishRightWorker(1 + workers), std::memory_order_relaxed);
     pipelineChunk_ = false;
     pipelinedBlock_ = true;
     return true;
@@ -442,7 +451,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             postGain_ = gainAt_ >= 0 ? outputGain : 1.0f;
             if (playChainPipelined(buffer, midiMessages, inputGain))
                 return;
-            cpu_.active.store(1, std::memory_order_relaxed);
+            cpu_.active.store(1 + publishRightWorker(1), std::memory_order_relaxed);
             if (trimBeforeAmp_)
                 buffer.applyGain(inputGain);
             playUnits(buffer, 0, ampAt_);
@@ -941,7 +950,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             rightPeak = std::max(rightPeak, runChannel(*rightEngine_, svRight_, halfBandOversamplerR_, rightData, a, b, rightAcSample, nullptr,
                                    [&](int s, double& scale, double& gainMakeup) { replay(*rightEngine_, rightPotMoves_, rightVarResMoves_, s, scale, gainMakeup); }, step));
         };
-        auto runRightBlock = [&] { runRight(from, to); };
+        auto runRightBlock = [&] {
+            const auto begin = std::chrono::steady_clock::now();
+            runRight(from, to);
+            if (rightWorker_.realtime())
+                rightBusyNs_ += (std::chrono::steady_clock::now() - begin).count();
+        };
         // Spin only against a realtime worker that takes the block at once; otherwise solve the block on one core.
         const auto pipePosted = [&](auto& job) {
             if (!rightWorker_.post(job))

@@ -293,9 +293,10 @@ private:
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;
     std::atomic<float> liveLoad_{0}, livePeak_{0}, liveBudget_{0};
-    long long busyNs_ = 0, tailBusyNs_ = 0;
+    long long busyNs_ = 0, tailBusyNs_ = 0, rightBusyNs_ = 0;
     bool pipelinedBlock_ = false;
     void publishLoads(long long callbackNs) noexcept;
+    int publishRightWorker(int ring) noexcept;
     // On two cores a loop's circuits get their own stages between the amp's head (to the cut) and its tail (power on).
     std::atomic<std::int64_t> blockStartNs_{0};
     bool profileLoaded_ = false;
