@@ -458,7 +458,8 @@
       "id": "R5-A",
       "properties": {
         "label": "Low Cut",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local (URL 404); low cut 50K dual Linear kept, law unverified"
       },
       "type": "pot",
       "values": {
@@ -488,7 +489,8 @@
       "id": "R5-B",
       "properties": {
         "label": "Low Cut",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local (URL 404); low cut 50K dual Linear kept, law unverified"
       },
       "type": "pot",
       "values": {
@@ -621,7 +623,8 @@
       "id": "R7",
       "properties": {
         "label": "Low Width",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; Low width 10K Linear kept"
       },
       "type": "pot",
       "values": {
@@ -679,7 +682,8 @@
       "id": "R9-C",
       "properties": {
         "label": "Low Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; Low gain 10K B centre-detent; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -810,7 +814,8 @@
       "id": "R9-A",
       "properties": {
         "label": "Low Frequency",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; Low freq 10K divider into SVF integrator, Linear gives linear dial; kept"
       },
       "type": "pot",
       "values": {
@@ -953,7 +958,8 @@
       "id": "R9-B",
       "properties": {
         "label": "Low Frequency",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; Low freq 10K divider into SVF integrator, Linear gives linear dial; kept"
       },
       "type": "pot",
       "values": {
@@ -1197,7 +1203,8 @@
       "id": "R15",
       "properties": {
         "label": "Mid Width",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; Mid width 10K Linear kept"
       },
       "type": "pot",
       "values": {
@@ -1255,7 +1262,8 @@
       "id": "R17-C",
       "properties": {
         "label": "Mid Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; Mid gain 10K B centre-detent; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -1386,7 +1394,8 @@
       "id": "R17-A",
       "properties": {
         "label": "Mid Frequency",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; Mid freq 10K divider into SVF integrator, Linear gives linear dial; kept"
       },
       "type": "pot",
       "values": {
@@ -1529,7 +1538,8 @@
       "id": "R17-B",
       "properties": {
         "label": "Mid Frequency",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; Mid freq 10K divider into SVF integrator, Linear gives linear dial; kept"
       },
       "type": "pot",
       "values": {
@@ -1773,7 +1783,8 @@
       "id": "R23",
       "properties": {
         "label": "High Width",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; High width 10K Linear kept"
       },
       "type": "pot",
       "values": {
@@ -1831,7 +1842,8 @@
       "id": "R25-C",
       "properties": {
         "label": "High Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; High gain 10K B centre-detent; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -1962,7 +1974,8 @@
       "id": "R25-A",
       "properties": {
         "label": "High Frequency",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; High freq 10K divider into SVF integrator, Linear gives linear dial; kept"
       },
       "type": "pot",
       "values": {
@@ -2105,7 +2118,8 @@
       "id": "R25-B",
       "properties": {
         "label": "High Frequency",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; High freq 10K divider into SVF integrator, Linear gives linear dial; kept"
       },
       "type": "pot",
       "values": {
@@ -2349,7 +2363,8 @@
       "id": "R31",
       "properties": {
         "label": "Multiband Width",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; Multiband width 10K Linear kept"
       },
       "type": "pot",
       "values": {
@@ -2407,7 +2422,8 @@
       "id": "R33-C",
       "properties": {
         "label": "Multiband Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; Multiband gain 10K B centre-detent; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -2538,7 +2554,8 @@
       "id": "R33-A",
       "properties": {
         "label": "Multiband Frequency",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; Multiband freq 10K divider into SVF integrator, Linear gives linear dial; kept"
       },
       "type": "pot",
       "values": {
@@ -2739,7 +2756,8 @@
       "id": "R33-B",
       "properties": {
         "label": "Multiband Frequency",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; Multiband freq 10K divider into SVF integrator, Linear gives linear dial; kept"
       },
       "type": "pot",
       "values": {
@@ -2954,7 +2972,8 @@
       "id": "R39-A",
       "properties": {
         "label": "High Cut",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; high cut 50K dual Linear kept, law unverified"
       },
       "type": "pot",
       "values": {
@@ -2972,7 +2991,8 @@
       "id": "R39-B",
       "properties": {
         "label": "High Cut",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Drawing 12759 not local; high cut 50K dual Linear kept, law unverified"
       },
       "type": "pot",
       "values": {

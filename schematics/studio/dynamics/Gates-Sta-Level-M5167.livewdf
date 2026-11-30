@@ -38,7 +38,8 @@
       "type": "pot",
       "properties": {
         "label": "Input",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "C-19530: R1A/B dual 100K on T1 secondary; model 10K is a source-level single-ended equivalent, left"
       },
       "values": {
         "totalR": 10000,
@@ -680,7 +681,8 @@
       "properties": {
         "internal": "true",
         "label": "Balance",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "internal: C-19530 R41 100 ohm output balance, matches"
       },
       "values": {
         "totalR": 100,
@@ -806,7 +808,8 @@
       "type": "pot",
       "properties": {
         "label": "Output",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "C-19530: output H-pad with R27 1K variable shunt; 5K single-ended equivalent, synthesized, left"
       },
       "values": {
         "totalR": 5000,

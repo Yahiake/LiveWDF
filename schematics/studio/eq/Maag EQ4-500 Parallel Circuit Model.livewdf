@@ -194,7 +194,8 @@
       "id": "P_S_36",
       "properties": {
         "label": "Sub 10 Hz Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized Sub gain rheostat, calibrated odd value standing in for factory detents; RevLog kept"
       },
       "type": "pot",
       "values": {
@@ -320,7 +321,8 @@
       "id": "P_L_36",
       "properties": {
         "label": "40 Hz Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized 40 Hz gain rheostat, calibrated odd value standing in for factory detents; RevLog kept"
       },
       "type": "pot",
       "values": {
@@ -446,7 +448,8 @@
       "id": "P_M_36",
       "properties": {
         "label": "160 Hz Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized 160 Hz gain rheostat, calibrated odd value standing in for factory detents; RevLog kept"
       },
       "type": "pot",
       "values": {
@@ -572,7 +575,8 @@
       "id": "P_H_36",
       "properties": {
         "label": "650 Hz Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized 650 Hz gain rheostat, calibrated odd value standing in for factory detents; RevLog kept"
       },
       "type": "pot",
       "values": {
@@ -684,7 +688,8 @@
       "id": "P_T_36",
       "properties": {
         "label": "2.5 kHz Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized 2.5 kHz gain rheostat, calibrated odd value standing in for factory detents; RevLog kept"
       },
       "type": "pot",
       "values": {
@@ -946,7 +951,8 @@
       "id": "P_AIR_GAIN",
       "properties": {
         "label": "Air Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Synthesized calibrated Air gain (production parts unverified); 10K Log generic law kept"
       },
       "type": "pot",
       "values": {

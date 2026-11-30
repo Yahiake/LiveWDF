@@ -1022,7 +1022,8 @@
       "type": "pot",
       "properties": {
         "label": "Threshold",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "T82027: front-panel threshold, value/code not printed; pin 40 CW, bench CW = higher threshold; Linear kept"
       },
       "values": {
         "totalR": 100000.0,
@@ -1072,7 +1073,8 @@
       "type": "pot",
       "properties": {
         "label": "Make-up",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "T82027: MAKE UP 25K LIN; model 100K is a DC-command equivalent between sources, behaviour same, left"
       },
       "values": {
         "totalR": 100000.0,

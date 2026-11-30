@@ -281,7 +281,8 @@
       "id": "VR2",
       "properties": {
         "label": "Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "CAPI VP312 Rev A: RV2 25k CCW Log rheostat, no maker \u2192 RevLog 15%; CW less R = more gain, matches"
       },
       "type": "pot",
       "values": {

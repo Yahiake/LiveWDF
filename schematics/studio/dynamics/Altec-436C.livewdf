@@ -36,7 +36,8 @@
       "type": "pot",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Altec 8192-1: P1A/B ganged 50K \"volume control\"; 25K single-ended equivalent; Log no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 25000,
@@ -510,7 +511,8 @@
       "type": "pot",
       "properties": {
         "label": "Threshold",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Altec 8192-1: P3 25K threshold, CW toward R15 end = model high end; Linear no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 25000.0,
@@ -594,7 +596,8 @@
       "type": "varres",
       "properties": {
         "label": "Release",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Altec 8192-1: P2 1M release rheostat, CW = more R = slower; Linear no code, kept \u2014 undecidable"
       },
       "values": {
         "maxR": 1000000.0,

@@ -446,7 +446,8 @@
       "id": "R104",
       "properties": {
         "label": "Mic gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "JH-400B manual not fetchable (404); 10K gain rheostat RevLog no code, kept — undecidable"
       },
       "type": "pot",
       "values": {

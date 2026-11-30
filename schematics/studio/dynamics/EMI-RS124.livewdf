@@ -39,7 +39,8 @@
       "type": "pot",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "RS124: no local drawing; ganged input attenuator equivalent (Altec-style), synthesized, left"
       },
       "values": {
         "totalR": 25000,
@@ -251,7 +252,8 @@
       "properties": {
         "internal": "true",
         "label": "Balance",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "internal balance trimmer; no local drawing"
       },
       "values": {
         "totalR": 100,
@@ -515,7 +517,8 @@
       "type": "pot",
       "properties": {
         "label": "Output",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "RS124: stepped output attenuator equivalent, synthesized, left"
       },
       "values": {
         "totalR": 20000,
@@ -670,7 +673,8 @@
       "type": "varres",
       "properties": {
         "label": "Recovery",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "RS124: continuous stand-in for the recovery ladder, synthesized, left"
       },
       "values": {
         "maxR": 12580000.0,

@@ -91,7 +91,8 @@
       "id": "R_HF_BOOST",
       "properties": {
         "label": "High Boost",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EQP-1A manual: High Boost A-B JU-1031 10K linear → Linear 10K; kept"
       },
       "type": "pot",
       "values": {
@@ -109,7 +110,8 @@
       "id": "R_HF_CUT",
       "properties": {
         "label": "High Attenuation",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EQP-1A manual: High Atten A-B JU-1021 1K linear → Linear 1K; kept"
       },
       "type": "pot",
       "values": {
@@ -141,7 +143,8 @@
       "id": "R_LF_CUT",
       "properties": {
         "label": "Low Attenuation",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "EQP-1A manual: Low Atten A-B JA-1041 100K audio → Log, A-B A curve 10%"
       },
       "type": "varres",
       "values": {
@@ -174,7 +177,8 @@
       "id": "R_LF_BOOST",
       "properties": {
         "label": "Low Boost",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "EQP-1A manual: Low Boost A-B JA-1031 10K audio → Log, A-B A curve 10%"
       },
       "type": "varres",
       "values": {
@@ -905,7 +909,8 @@
       "id": "R_HF_WIDTH",
       "properties": {
         "label": "High Bandwidth",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EQP-1A manual: Bandwidth A-B JU-2521 2500 linear → Linear 2.5K; kept"
       },
       "type": "varres",
       "values": {

@@ -38,7 +38,8 @@
       "type": "pot",
       "properties": {
         "label": "Input",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "1176: input is a 600 ohm T ladder attenuator; continuous substitute (per description), synthesized, left"
       },
       "values": {
         "totalR": 600,
@@ -520,7 +521,8 @@
       "type": "pot",
       "properties": {
         "label": "Output",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Rev D drawing not local (local sheet is Rev H, R27 100K); 250K Log no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 250000.0,
@@ -1014,7 +1016,8 @@
       "type": "pot",
       "properties": {
         "label": "Ratio",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "1176 ratio is pushbuttons; continuous detector-drive equivalent, synthesized, left"
       },
       "values": {
         "totalR": 47000.0,
@@ -1480,7 +1483,8 @@
       "type": "pot",
       "properties": {
         "label": "Attack",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "1176 drawing: attack 25K, code not printed; CW = less R = faster, turned round, curve mirrored"
       },
       "values": {
         "pos": 0.7,
@@ -1498,7 +1502,8 @@
       "type": "pot",
       "properties": {
         "label": "Release",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "1176 drawing: release 5M, code not printed; CW = less R = faster, turned round, Linear"
       },
       "values": {
         "pos": 0.75,
