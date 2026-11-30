@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="Rage Against the Machine (Tom Morello)" amp_file="amps/Marshall JCM800 2203 - High Input.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" modulation_file="pedals_fx/MXR Phase 90 Script.livewdf">
+  <PARAM id="power_amp_profile" value="1"/>
+  <PARAM id="chain_input" value="0"/>
+  <PARAM id="cab_enabled" value="1"/>
+  <PARAM id="echo_mix" value="20"/>
+  <PARAM id="echo_delay" value="300"/>
+  <PARAM id="echo_feedback" value="30"/>
+  <PARAM id="echo_type" value="0"/>
+  <KNOB slot="amp" name="Preamp Volume" value="9"/>
+  <KNOB slot="amp" name="Master Volume" value="3"/>
+  <KNOB slot="amp" name="Bass" value="9"/>
+  <KNOB slot="amp" name="Middle" value="9"/>
+  <KNOB slot="amp" name="Treble" value="7"/>
+  <KNOB slot="amp" name="Presence" value="7"/>
+  <KNOB slot="modulation" name="Rate" value="3"/>
+</Parameters>

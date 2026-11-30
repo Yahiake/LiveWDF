@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="Jimmy Page" distortion_file="pedals_fx/Sola Sound Tone Bender Professional Mk II.livewdf" amp_file="amps/Marshall 1959 Super Lead - Jumped.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" reverb_ir_factory="plate-studio">
+  <PARAM id="power_amp_profile" value="1"/>
+  <PARAM id="chain_input" value="0"/>
+  <PARAM id="cab_enabled" value="1"/>
+  <PARAM id="echo_mix" value="30"/>
+  <PARAM id="echo_delay" value="170"/>
+  <PARAM id="echo_feedback" value="30"/>
+  <PARAM id="echo_type" value="1"/>
+  <PARAM id="reverb_mix" value="10"/>
+  <KNOB slot="distortion" name="Attack" value="7"/>
+  <KNOB slot="distortion" name="Level" value="6"/>
+  <KNOB slot="amp" name="Loudness I" value="8"/>
+  <KNOB slot="amp" name="Loudness II" value="0"/>
+  <KNOB slot="amp" name="Treble" value="6"/>
+  <KNOB slot="amp" name="Middle" value="6"/>
+  <KNOB slot="amp" name="Bass" value="6"/>
+  <KNOB slot="amp" name="Presence" value="5"/>
+</Parameters>
