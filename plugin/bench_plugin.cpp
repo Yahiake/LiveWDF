@@ -3014,6 +3014,7 @@ static bool checkSingleLegPot() {
 // buttons, the USB buffer and the status over the editor, which scrolls below 440 in portrait.
 struct AndroidFrame final : juce::Component {
     AndroidFrame(juce::Component& editor, juce::BorderSize<int> insets) : editor_(editor), insets_(insets) {
+        setLookAndFeel(&lookAndFeel_);
         status_.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
         status_.setFont(juce::FontOptions(13.0f));
         usbBlockSize_.addItem("USB 128 samples", 128);
@@ -3026,6 +3027,7 @@ struct AndroidFrame final : juce::Component {
         for (auto* child : std::initializer_list<juce::Component*>{&audio_, &usb_, &stop_, &usbBlockSize_, &status_, &viewport_})
             addAndMakeVisible(child);
     }
+    ~AndroidFrame() override { setLookAndFeel(nullptr); }
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff161d27)); }
     void resized() override {
         auto area = insets_.subtractedFrom(getLocalBounds());
@@ -3042,6 +3044,7 @@ struct AndroidFrame final : juce::Component {
         const int scrollbar = area.getHeight() < minimum ? viewport_.getScrollBarThickness() : 0;
         editor_.setSize(juce::jmax(0, area.getWidth() - scrollbar), juce::jmax(minimum, area.getHeight()));
     }
+    livewdf::editor::UiLookAndFeel lookAndFeel_;
     juce::Component& editor_;
     juce::BorderSize<int> insets_;
     juce::TextButton audio_{"Android audio"}, usb_{"USB direct"}, stop_{"Stop audio"};

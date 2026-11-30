@@ -37,6 +37,7 @@ bool callActivity(const char* method) {
 class StandalonePlayer final : public juce::Component, private juce::Timer {
 public:
     StandalonePlayer() {
+        setLookAndFeel(&lookAndFeel);
         juce::MemoryBlock saved;
         if (sessionFile().loadFileAsData(saved))
             processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
@@ -83,6 +84,7 @@ public:
     ~StandalonePlayer() override {
         stopAudio(false);
         saveSession();
+        setLookAndFeel(nullptr);
     }
 
     void resized() override {
@@ -378,6 +380,7 @@ private:
     static constexpr int buttonCount = 2;
 #endif
 
+    livewdf::editor::UiLookAndFeel lookAndFeel; // the editor's, so the audio row reads like its header
     livewdf::LiveWDFPluginProcessor processor;
     juce::AudioProcessorPlayer player;
     juce::AudioDeviceManager deviceManager;
