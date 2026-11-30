@@ -1477,14 +1477,14 @@
     },
     {
       "id": "R55",
-      "type": "varres",
+      "type": "pot",
       "properties": {
         "label": "Attack",
-        "taper": "RevLog"
+        "taper": "Log"
       },
       "values": {
-        "maxR": 25000,
-        "pos": 0.3
+        "pos": 0.7,
+        "totalR": 25000
       },
       "visual": {
         "x": 188,
@@ -1495,14 +1495,14 @@
     },
     {
       "id": "R56",
-      "type": "varres",
+      "type": "pot",
       "properties": {
         "label": "Release",
         "taper": "Linear"
       },
       "values": {
-        "maxR": 5000000.0,
-        "pos": 0.25
+        "pos": 0.75,
+        "totalR": 5000000.0
       },
       "visual": {
         "x": 197,
@@ -4262,6 +4262,38 @@
         {
           "x": 202,
           "y": 48
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 191,
+          "y": 89
+        },
+        {
+          "x": 191,
+          "y": 91
+        },
+        {
+          "x": 188,
+          "y": 91
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 200,
+          "y": 98
+        },
+        {
+          "x": 200,
+          "y": 100
+        },
+        {
+          "x": 197,
+          "y": 100
         }
       ]
     }
