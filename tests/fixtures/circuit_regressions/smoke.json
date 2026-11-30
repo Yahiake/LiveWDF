@@ -11862,7 +11862,7 @@
         "peak": 37.65668596176166,
         "max_step": 10.441267983336289
       },
-      "circuit_sha256": "1a58ef9c11f491ae51c5e999419727f3897f990eb98c656da34ba7f9c43ec586",
+      "circuit_sha256": "167686daa5f62302f7b4d17998541ac3f0dc8551bc75d0f8eab1171418dfee9e",
       "case": "Ampeg VT-40",
       "wave": "5b4e5e9bb3fd43f90756fe9016c1718a20e641535e3fb034f72f8eb75e00e341.f32.gz",
       "wave_sha256": "5b4e5e9bb3fd43f90756fe9016c1718a20e641535e3fb034f72f8eb75e00e341",
@@ -11896,7 +11896,7 @@
         "peak": 37.656685961429424,
         "max_step": 10.441267973685367
       },
-      "circuit_sha256": "1a58ef9c11f491ae51c5e999419727f3897f990eb98c656da34ba7f9c43ec586",
+      "circuit_sha256": "167686daa5f62302f7b4d17998541ac3f0dc8551bc75d0f8eab1171418dfee9e",
       "case": "Ampeg VT-40",
       "wave": "31b63d11118a11d7c5c511935b74440cfd55ba891e24208c7b3da51c2dd002a1.f32.gz",
       "wave_sha256": "31b63d11118a11d7c5c511935b74440cfd55ba891e24208c7b3da51c2dd002a1",
@@ -11906,34 +11906,34 @@
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 131025,
+      "evaluations": 128170,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "preview",
       "moves": 0,
-      "newton": 11530,
+      "newton": 11357,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 13.273913628507486,
-        "mean": 0.01170974577373158,
-        "peak": 37.241136849902425,
-        "max_step": 10.518235157941275,
-        "band_375": 11.582238170218865,
-        "band_1500": 8.233882807226585,
-        "band_6000": 5.257487797590494
+        "ac_rms": 13.04417246280844,
+        "mean": 0.0026302257978930692,
+        "peak": 37.65668470731436,
+        "max_step": 10.441271558695002,
+        "band_375": 11.324403022120235,
+        "band_1500": 8.080834501818403,
+        "band_6000": 5.158881137839435
       },
       "wave_bounds": {
-        "ac_rms": 13.273913628507486,
-        "mean": 0.01170974577373158,
-        "peak": 37.241136849902425,
-        "max_step": 10.518235157941275
+        "ac_rms": 13.04417246280844,
+        "mean": 0.0026302257978930692,
+        "peak": 37.65668470731436,
+        "max_step": 10.441271558695002
       },
-      "circuit_sha256": "1a58ef9c11f491ae51c5e999419727f3897f990eb98c656da34ba7f9c43ec586",
+      "circuit_sha256": "167686daa5f62302f7b4d17998541ac3f0dc8551bc75d0f8eab1171418dfee9e",
       "case": "Ampeg VT-40",
-      "wave": "16edf99fa0eaf145c5f10fffdc494389e290bfae16b6ebf79414735d8f5dc040.f32.gz",
-      "wave_sha256": "16edf99fa0eaf145c5f10fffdc494389e290bfae16b6ebf79414735d8f5dc040",
+      "wave": "55fc69c03706303a08bc988cd135f7d8ce404bbe481ddc9914dda062ed4e3255.f32.gz",
+      "wave_sha256": "55fc69c03706303a08bc988cd135f7d8ce404bbe481ddc9914dda062ed4e3255",
       "reference_stride": 7
     },
     "Diezel VH4 - Channel 3/accurate": {
@@ -12066,7 +12066,7 @@
         "peak": 63.32578418843749,
         "max_step": 51.794563736573075
       },
-      "circuit_sha256": "d81646e800f11e9ebb2710686f76ccd4bbbb610c9dd45a37282835e2aa997b2d",
+      "circuit_sha256": "5cffaa32e17aeb4840ed314fecd37207d456967dff1bc292fe4637845fedaf59",
       "case": "Mesa Boogie Triple Rectifier",
       "wave": "ddb1bd452588405bfd4d63c15f1021b25bd1ee5fa4af6968581307d28b6f65ba.f32.gz",
       "wave_sha256": "ddb1bd452588405bfd4d63c15f1021b25bd1ee5fa4af6968581307d28b6f65ba",
@@ -12100,7 +12100,7 @@
         "peak": 63.32578419233225,
         "max_step": 51.7945635768083
       },
-      "circuit_sha256": "d81646e800f11e9ebb2710686f76ccd4bbbb610c9dd45a37282835e2aa997b2d",
+      "circuit_sha256": "5cffaa32e17aeb4840ed314fecd37207d456967dff1bc292fe4637845fedaf59",
       "case": "Mesa Boogie Triple Rectifier",
       "wave": "d3e9cbb24aa9d5ac95af0eed834a7aaf5b96e5f3074a969bf14433545f6bc083.f32.gz",
       "wave_sha256": "d3e9cbb24aa9d5ac95af0eed834a7aaf5b96e5f3074a969bf14433545f6bc083",
@@ -12134,7 +12134,7 @@
         "peak": 63.32578432324,
         "max_step": 51.79456486146297
       },
-      "circuit_sha256": "d81646e800f11e9ebb2710686f76ccd4bbbb610c9dd45a37282835e2aa997b2d",
+      "circuit_sha256": "5cffaa32e17aeb4840ed314fecd37207d456967dff1bc292fe4637845fedaf59",
       "case": "Mesa Boogie Triple Rectifier",
       "wave": "17c00c8edf81e20f1fe069637fcce8090cf1323f3423a2acc987d8c07baa5c43.f32.gz",
       "wave_sha256": "17c00c8edf81e20f1fe069637fcce8090cf1323f3423a2acc987d8c07baa5c43",
@@ -12346,7 +12346,7 @@
     }
   },
   "provenance": {
-    "declared_core_revision": "14bae957639e0d894d5a07c6fb17949d67fca80f",
+    "declared_core_revision": "291bc38a7331582f9fb6059f64250150791d4a98",
     "renderer_sha256": "2664e96b3423ebd31bdb865081d5868f923d263a7036757eec9ee9096c077c14",
     "sample_rate": 48000,
     "block_size": 128,
