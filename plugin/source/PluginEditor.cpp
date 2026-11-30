@@ -247,10 +247,10 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             block.setColour(juce::TextButton::textColourOffId, juce::Colour(0xFFE2E8F0));
             block.setColour(juce::TextButton::textColourOnId, juce::Colour(0xFF00E5FF));
             block.setTooltip("Click to play this rig, right-click to change or clear it");
-            block.onPress = [this, i, &block](bool menu) {
+            block.onPress = [this, i, &block](bool rightClick) {
                 if (processor_.quickRigFile(i) == juce::File())
                     return showRigPresets(block, i);
-                if (!menu)
+                if (!rightClick)
                     return processor_.selectQuickRig(i);
                 juce::PopupMenu menu;
                 menu.addItem("Pick rig preset...", [this, i, &block] { showRigPresets(block, i); });
