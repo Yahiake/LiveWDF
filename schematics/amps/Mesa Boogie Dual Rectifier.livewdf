@@ -1492,9 +1492,9 @@
       "values": {
         "fullScaleVolts": 551.37944,
         "powerAmpFullScaleVolts": 562.87735,
-        "powerAmpPreviewTrim": 0.9757198,
+        "powerAmpPreviewTrim": 0.99745852,
         "fastTrim": 0.99602412,
-        "previewTrim": 0.9806674
+        "previewTrim": 0.99986838
       },
       "visual": {
         "flipped": false,
