@@ -683,7 +683,7 @@ void PresetLibraryPanel::paint(juce::Graphics& g) {
         g.fillRect(bar);
         g.setColour(glow::getColourCpu(next[i].second));
         g.fillRect(bar.withWidth(bar.getWidth() * std::min(1.0f, next[i].second)));
-        if (next[i].second != now[i].second) {
+        if (i >= now.size() || next[i].second != now[i].second) {
             g.setColour(glow::getColourAccent());
             g.drawRect(bar, 1.0f);
         }
