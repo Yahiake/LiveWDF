@@ -159,8 +159,12 @@ inline constexpr Option eqs[] = {
     {"Aphex Aural Exciter Type B", 6507},
     {"Soundcraft Series 600 Mono Input", 21792},
 };
+inline constexpr Option wahs[] = {
+    {"Dunlop Cry Baby GCB-95", 274},
+    {"Musitronics Mu-Tron III", 3145},
+};
 
-inline constexpr std::array<CircuitSlot, 7> circuitSlots{{
+inline constexpr std::array<CircuitSlot, 8> circuitSlots{{
     {"compressor", "COMP", 2000, compressors},
     {"overdrive", "DRIVE", 2000, overdrives},
     {"distortion", "DIST", 2000, distortions},
@@ -168,6 +172,7 @@ inline constexpr std::array<CircuitSlot, 7> circuitSlots{{
     {"amp", "AMP", 2000, amps},
     {"modulation", "MOD", 2000, modulations},
     {"eq", "EQ", 2000, eqs},
+    {"wah", "WAH", 2000, wahs},
 }};
 inline constexpr int ampSlot = 4;
 
@@ -176,7 +181,7 @@ inline constexpr int ampSlot = 4;
 inline constexpr int cabUnit = static_cast<int>(circuitSlots.size()), echoUnit = cabUnit + 1, reverbUnit = cabUnit + 2,
                      unitCount = cabUnit + 3;
 using Order = std::array<int, unitCount>;
-inline constexpr Order defaultOrder{3, 0, 1, 2, ampSlot, 5, 6, cabUnit, echoUnit, reverbUnit};
+inline constexpr Order defaultOrder{3, 7, 0, 1, 2, ampSlot, 5, 6, cabUnit, echoUnit, reverbUnit};
 
 // One word, so the audio thread takes a whole order with one atomic load.
 inline constexpr std::uint64_t pack(const Order& order) {
