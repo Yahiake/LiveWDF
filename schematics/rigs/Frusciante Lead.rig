@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="Red Hot Chili Peppers (John Frusciante)" distortion_file="pedals_fx/Boss DS-2 Turbo Distortion.livewdf" amp_file="amps/Marshall 2555 Silver Jubilee - Lead.livewdf" modulation_file="pedals_fx/EHX Electric Mistress 9V.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" reverb_ir_factory="plate-studio">
+  <PARAM id="power_amp_profile" value="1"/>
+  <PARAM id="chain_input" value="0"/>
+  <PARAM id="cab_enabled" value="1"/>
+  <PARAM id="reverb_mix" value="10"/>
+  <PARAM id="modulation_bypass" value="1"/>
+  <KNOB slot="distortion" name="Distortion" value="5"/>
+  <KNOB slot="distortion" name="Tone" value="5"/>
+  <KNOB slot="distortion" name="Level" value="6"/>
+  <KNOB slot="amp" name="Input Gain" value="4"/>
+  <KNOB slot="amp" name="Lead Master" value="6"/>
+  <KNOB slot="amp" name="Bass" value="5"/>
+  <KNOB slot="amp" name="Middle" value="6"/>
+  <KNOB slot="amp" name="Treble" value="6"/>
+  <KNOB slot="amp" name="Output Master" value="6"/>
+  <KNOB slot="amp" name="Presence" value="5"/>
+  <KNOB slot="modulation" name="Rate" value="4"/>
+  <KNOB slot="modulation" name="Color" value="5"/>
+  <KNOB slot="modulation" name="Range" value="3"/>
+</Parameters>

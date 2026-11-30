@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="Within Temptation (Robert Westerholt / Ruud Jolie)" gate_file="pedals_fx/Boss NS-2 Noise Suppressor.livewdf" amp_file="amps/ENGL E530 - Lead Hi Gain.livewdf" cabinet_ir_factory="air-engl-v30-sm57" reverb_ir_factory="hall-small">
+  <PARAM id="power_amp_profile" value="1"/>
+  <PARAM id="chain_input" value="0"/>
+  <PARAM id="cab_enabled" value="1"/>
+  <PARAM id="reverb_mix" value="15"/>
+  <KNOB slot="gate" name="Threshold" value="4"/>
+  <KNOB slot="gate" name="Decay" value="3"/>
+  <KNOB slot="amp" name="Lead Gain" value="7"/>
+  <KNOB slot="amp" name="Treble" value="6"/>
+  <KNOB slot="amp" name="Bass" value="6"/>
+  <KNOB slot="amp" name="Lo Mid" value="5"/>
+  <KNOB slot="amp" name="Hi Mid" value="6"/>
+  <KNOB slot="amp" name="Lead Volume" value="5"/>
+  <KNOB slot="amp" name="Line Level" value="5"/>
+</Parameters>
