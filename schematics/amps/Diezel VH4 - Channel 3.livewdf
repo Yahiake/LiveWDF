@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
+  "powerAmpProfile": "diezel-vh4-channel-3.json",
   "components": [
     {
       "id": "IN1",
