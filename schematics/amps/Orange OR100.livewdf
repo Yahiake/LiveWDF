@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
+  "powerAmpProfile": "orange-or100.json",
   "components": [
     {
       "id": "B+",
