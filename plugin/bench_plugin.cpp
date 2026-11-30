@@ -813,8 +813,10 @@ bool checkPhysicalRouting() {
             std::fill_n(audio.getWritePointer(ch), frames, sample);
         processor.processBlock(audio, midi);
         const double inputVolts = sample * (receive ? doc.kChainVoltsPerFullScale : inputRef);
-        const double dry = inputVolts / (receive ? inputRef : doc.kChainVoltsPerFullScale);
-        const double wet = .5 * inputVolts / (receive ? matchedRef : doc.kChainVoltsPerFullScale);
+        // The rig's amp always ends level matched.
+        const bool matched = receive || livewdf::chain::rig;
+        const double dry = inputVolts / (matched ? inputRef : doc.kChainVoltsPerFullScale);
+        const double wet = .5 * inputVolts / (matched ? matchedRef : doc.kChainVoltsPerFullScale);
         if (!(std::abs(audio.getSample(0, frames - 1) - .5 * (dry + wet)) < 1e-6))
             return false;
     }
