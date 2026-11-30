@@ -268,13 +268,21 @@ void VintageKnob::setAccentColor(juce::Colour color) {
     repaint();
 }
 
+void VintageKnob::setCompact(bool compact) {
+    compact_ = compact;
+    slider_.setTextBoxStyle(compact ? juce::Slider::NoTextBox : juce::Slider::TextBoxBelow, false, 74, 20);
+    slider_.setPopupDisplayEnabled(compact, compact, nullptr);
+    label_.setFont(editor::Fonts::semiBold(compact ? 10.5f : 12.5f));
+    resized();
+}
+
 void VintageKnob::paint(juce::Graphics& g) {
     juce::ignoreUnused(g);
 }
 
 void VintageKnob::resized() {
     auto bounds = getLocalBounds();
-    const int labelHeight = 20;
+    const int labelHeight = compact_ ? 14 : 20;
     label_.setBounds(bounds.removeFromTop(labelHeight));
     slider_.setBounds(bounds);
 }

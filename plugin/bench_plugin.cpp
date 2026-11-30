@@ -3010,31 +3010,43 @@ static bool checkSingleLegPot() {
         && engine.resistors()[static_cast<size_t>(leg)].value == expected;
 }
 
-// AndroidStandalone.cpp's frame without USB: audio buttons and a status row over the editor, which scrolls below 440.
+// AndroidStandalone.cpp's frame as the shipped USB build lays it out with USB audio stopped: the segmented audio
+// buttons, the USB buffer and the status over the editor, which scrolls below 440 in portrait.
 struct AndroidFrame final : juce::Component {
     AndroidFrame(juce::Component& editor, juce::BorderSize<int> insets) : editor_(editor), insets_(insets) {
         status_.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
         status_.setFont(juce::FontOptions(13.0f));
+        usbBlockSize_.addItem("USB 128 samples", 128);
+        usbBlockSize_.setSelectedId(128);
+        audio_.setConnectedEdges(juce::Button::ConnectedOnRight);
+        usb_.setConnectedEdges(juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight);
+        stop_.setConnectedEdges(juce::Button::ConnectedOnLeft);
         viewport_.setViewedComponent(&editor_, false);
         viewport_.setScrollBarsShown(true, false);
-        for (auto* child : std::initializer_list<juce::Component*>{&audio_, &stop_, &status_, &viewport_})
+        for (auto* child : std::initializer_list<juce::Component*>{&audio_, &usb_, &stop_, &usbBlockSize_, &status_, &viewport_})
             addAndMakeVisible(child);
     }
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff161d27)); }
     void resized() override {
         auto area = insets_.subtractedFrom(getLocalBounds());
-        auto controls = area.removeFromTop(45).reduced(5, 3);
-        audio_.setBounds(controls.removeFromLeft(controls.getWidth() / 2).reduced(3, 0));
-        stop_.setBounds(controls.reduced(3, 0));
-        status_.setBounds(area.removeFromTop(20).reduced(7, 0));
+        const bool wide = area.getWidth() > area.getHeight();
+        auto controls = area.removeFromTop(48).reduced(4, 2);
+        const int buttonWidth = wide ? 120 : controls.getWidth() / 3;
+        for (auto* button : {&audio_, &usb_, &stop_})
+            button->setBounds(controls.removeFromLeft(button == &stop_ && !wide ? controls.getWidth() : buttonWidth));
+        auto statusRow = wide ? controls.withTrimmedLeft(8) : area.removeFromTop(32).reduced(4, 2);
+        usbBlockSize_.setBounds(statusRow.removeFromLeft(150).reduced(0, wide ? 4 : 0));
+        status_.setBounds(statusRow.withTrimmedLeft(8));
         viewport_.setBounds(area);
-        const int scrollbar = area.getHeight() < 440 ? viewport_.getScrollBarThickness() : 0;
-        editor_.setSize(juce::jmax(0, area.getWidth() - scrollbar), juce::jmax(440, area.getHeight()));
+        const int minimum = wide ? 0 : 440;
+        const int scrollbar = area.getHeight() < minimum ? viewport_.getScrollBarThickness() : 0;
+        editor_.setSize(juce::jmax(0, area.getWidth() - scrollbar), juce::jmax(minimum, area.getHeight()));
     }
     juce::Component& editor_;
     juce::BorderSize<int> insets_;
-    juce::TextButton audio_{"Android audio"}, stop_{"Stop audio"};
-    juce::Label status_{{}, "Audio stopped. Connect headphones before monitoring."};
+    juce::TextButton audio_{"Android audio"}, usb_{"USB direct"}, stop_{"Stop audio"};
+    juce::ComboBox usbBlockSize_;
+    juce::Label status_{{}, "Audio stopped. Connect headphones first."};
     juce::Viewport viewport_;
 };
 

@@ -48,7 +48,7 @@ public:
             addAndMakeVisible(editorViewport);
         }
 
-        status.setText("Audio stopped. Connect headphones before monitoring.", juce::dontSendNotification);
+        status.setText("Audio stopped. Connect headphones first.", juce::dontSendNotification);
         status.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
         status.setFont(juce::FontOptions(13.0f));
         addAndMakeVisible(status);
@@ -57,6 +57,9 @@ public:
         addAndMakeVisible(androidAudio);
         stop.onClick = [this] { stopAudio(); };
         addAndMakeVisible(stop);
+        androidAudio.setConnectedEdges(juce::Button::ConnectedOnRight);
+        usbAudio.setConnectedEdges(juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight);
+        stop.setConnectedEdges(juce::Button::ConnectedOnLeft);
 
 #if LIVEWDF_ANDROID_USB
         usbAudio.onClick = [this] { requestAudio(true); };
@@ -87,26 +90,28 @@ public:
         const auto& displays = juce::Desktop::getInstance().getDisplays();
         if (const auto* display = displays.getDisplayForRect(getScreenBounds()))
             area = display->safeAreaInsets.subtractedFrom(area);
-        auto controls = area.removeFromTop(45).reduced(5, 3);
-        androidAudio.setBounds(controls.removeFromLeft(controls.getWidth() / buttonCount).reduced(3, 0));
-        if (usbAudio.isVisible())
-            usbAudio.setBounds(controls.removeFromLeft(controls.getWidth() / 2).reduced(3, 0));
-        stop.setBounds(controls.reduced(3, 0));
+        // One segmented row of audio buttons; in landscape the USB buffer and the status share it, so the rig
+        // keeps the height.
+        const bool wide = area.getWidth() > area.getHeight();
+        auto controls = area.removeFromTop(48).reduced(4, 2);
+        const int buttonWidth = wide ? 120 : controls.getWidth() / buttonCount;
+        for (auto* button : {&androidAudio, &usbAudio, &stop})
+            if (button->isVisible())
+                button->setBounds(controls.removeFromLeft(button == &stop && !wide ? controls.getWidth() : buttonWidth));
+        auto statusRow = wide ? controls.withTrimmedLeft(8) : area.removeFromTop(32).reduced(4, 2);
 #if LIVEWDF_ANDROID_USB
-        auto statusRow = area.removeFromTop(testUsbOutput.isVisible() ? 37 : 20);
+        usbBlockSize.setBounds(statusRow.removeFromLeft(150).reduced(0, wide ? 4 : 0));
+        statusRow.removeFromLeft(8);
         if (testUsbOutput.isVisible())
-            testUsbOutput.setBounds(statusRow.removeFromRight(97).reduced(4, 2));
-        auto diagnosticsRow = area.removeFromTop(37).reduced(5, 2);
-        usbBlockSize.setBounds(diagnosticsRow.removeFromLeft(132));
-        usbPriority.setBounds(diagnosticsRow.reduced(4, 0));
-        usbDiagnostics.setBounds(area.removeFromTop(22).reduced(7, 0));
-        captureDiagnostics.setBounds(area.removeFromTop(22).reduced(7, 0));
-#else
-        auto statusRow = area.removeFromTop(20);
+            testUsbOutput.setBounds(statusRow.removeFromRight(97));
+        // The USB counters only mean something while USB audio runs.
+        const auto diagnostics = [&] { return usbPrepared ? area.removeFromTop(20).reduced(7, 0) : juce::Rectangle<int>(); };
+        for (auto* label : {&usbPriority, &usbDiagnostics, &captureDiagnostics})
+            label->setBounds(diagnostics());
 #endif
-        status.setBounds(statusRow.reduced(7, 0));
+        status.setBounds(statusRow);
         if (editor != nullptr) {
-            constexpr int minimumEditorHeight = 440;
+            const int minimumEditorHeight = wide ? 0 : 440;
             editorViewport.setBounds(area);
             const int scrollbarWidth = area.getHeight() < minimumEditorHeight
                 ? editorViewport.getScrollBarThickness() : 0;
@@ -291,6 +296,7 @@ private:
             refreshUsbDiagnostics();
             processor.releaseResources();
             usbPrepared = false;
+            resized();
         }
     }
 
