@@ -69,9 +69,14 @@ void LiveWDFPluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buff
 
 OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noexcept {
     const auto load = [](const std::atomic<float>* parameter) { return parameter->load(std::memory_order_relaxed); };
-    return {load(cabinetEnabled_) > 0.5f, load(echoLevel_) * 0.01f, load(reverbLevel_) * 0.01f,
-            load(echoDelay_), load(echoFeedback_) * 0.01f, load(reverbPreDelay_),
-            load(chorus_) > 0.5f, load(chorusRate_), load(chorusDepth_) * 0.01f, load(echoType_) > 0.5f};
+    // An echo device's level is its slot's Mix; its knobs span the echo's old controls in their steps, so sessions
+    // from before the echo moved into the Delay slot play the same: ms, half percents and hundredths of a hertz.
+    const bool echo = echoDevice() && slotBypass_ != nullptr && load(slotBypass_) < 0.5f;
+    const auto steps = [&](size_t i, float count) { return echo ? std::round(load(dspKnobs_[i]) * count) : 0.0f; };
+    return {load(cabinetEnabled_) > 0.5f, echo ? load(mix_) * 0.01f : 0.0f, load(reverbLevel_) * 0.01f,
+            steps(0, OutputEffects::maxEchoDelayMs), steps(1, 190.0f) * 0.5f * 0.01f, load(reverbPreDelay_),
+            steps(2, 1.0f) > 0.5f, 0.1f + 0.01f * steps(3, 490.0f), steps(4, 200.0f) * 0.5f * 0.01f,
+            dsp_.load(std::memory_order_relaxed) == Dsp::tapeEcho};
 }
 
 void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buffer) noexcept {
@@ -79,11 +84,13 @@ void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buff
         finishOutput(buffer, cabAt_);
 }
 
-void LiveWDFPluginProcessor::playLeslie(juce::AudioBuffer<float>& buffer) noexcept {
+void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept {
     const std::unique_lock lock(engineMutex_, std::try_to_lock);
     if (!lock.owns_lock())
         return;
-    const auto knob = [&](size_t i) { return leslieKnobs_[i]->load(std::memory_order_relaxed); };
+    if (echoDevice())
+        return outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime(), OutputEffects::echoPart);
+    const auto knob = [&](size_t i) { return dspKnobs_[i]->load(std::memory_order_relaxed); };
     leslie_.process(juce::dsp::AudioBlock<float>(buffer), knob(0) > 0.5f, knob(1), knob(2));
 }
 
@@ -226,6 +233,8 @@ void LiveWDFPluginProcessor::ringOut(juce::AudioBuffer<float>& buffer) noexcept 
         if (const int unit = order_[static_cast<size_t>(i)]; unit >= chain::cabUnit)
             outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime(),
                                    1 << (unit - chain::cabUnit));
+        else if (slot(unit).echoDevice())
+            slot(unit).playDsp(buffer);
         if (i == gainAt_)
             buffer.applyGain(postGain_);
     }
@@ -486,8 +495,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const int numSamples = buffer.getNumSamples();
 
     if (numChannels == 0 || numSamples == 0) return;
-    if (host_ && leslieOn_.load(std::memory_order_relaxed))
-        return playLeslie(buffer);
+    if (host_ && dsp_.load(std::memory_order_relaxed) != Dsp::none)
+        return playDsp(buffer);
     const CpuMeter::Scope cpuScope(cpu_, !host_ && !pipelineChunk_, numSamples * 1.0e9 / sampleRate_);
     struct PublishLoads {
         LiveWDFPluginProcessor* processor;

@@ -16,10 +16,11 @@ namespace livewdf {
 /// it lands in the amp's effects loop, drawn between the two. Narrow widths wrap the path onto two rows.
 class ChainView final : public juce::Component, public juce::TooltipClient {
 public:
-    enum Slot { compressor, overdrive, distortion, gate, amp, modulation, eq, wah, delay, cab, echo, reverb, slotCount };
+    enum Slot { compressor, overdrive, distortion, gate, amp, modulation, eq, wah, delay, cab, reverb, slotCount };
     using Models = std::array<juce::String, slotCount>; // empty: nothing in a circuit slot
 
-    explicit ChainView(juce::AudioProcessorValueTreeState& parameters);
+    /// The DELAY knob is the Delay slot's Mix, from its own parameters; the plain LiveWDF has no slot and passes none.
+    ChainView(juce::AudioProcessorValueTreeState& parameters, juce::AudioProcessorValueTreeState* delaySlot);
     ~ChainView() override;
 
     void setModels(const Models& models, int selected);
@@ -45,7 +46,7 @@ public:
     /// Above zero the knobs end this far from the right edge, so the editor can group its quick rigs left of them.
     int knobsRightInset = 0;
     int knobsLeft() const { return inputKnob_.getX(); }
-    static constexpr const char* titles[slotCount] = {"COMP", "DRIVE", "DIST", "GATE", "AMP", "MOD", "EQ", "WAH", "DELAY", "CAB", "ECHO", "REVERB"};
+    static constexpr const char* titles[slotCount] = {"COMP", "DRIVE", "DIST", "GATE", "AMP", "MOD", "EQ", "WAH", "DELAY", "CAB", "REVERB"};
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -71,7 +72,7 @@ private:
 
     juce::AudioProcessorValueTreeState& parameters_;
     VintageKnob inputKnob_{"INPUT", " dB"}, outputKnob_{"OUTPUT", " dB"};
-    VintageKnob echoKnob_{"ECHO", " %"}, reverbKnob_{"REVERB", " %"};
+    VintageKnob delayKnob_{"DELAY", " %"}, reverbKnob_{"REVERB", " %"};
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4> knobAttachments_;
     Models models_;
     std::array<Load, slotCount> loads_{};
@@ -81,7 +82,7 @@ private:
     int pressed_ = -1, dragged_ = -1;
     bool slim_ = false;
     std::array<bool, slotCount> bypassed_{};
-    std::array<float, 2> restoreLevels_{20.0f, 20.0f};
+    float restoreLevel_ = 20.0f;
 };
 
 } // namespace livewdf

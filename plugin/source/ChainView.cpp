@@ -60,16 +60,18 @@ juce::String circuitBypassId(int slot) {
 
 } // namespace
 
-ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters) : parameters_(parameters) {
+ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters, juce::AudioProcessorValueTreeState* delaySlot)
+    : parameters_(parameters) {
     setOpaque(true);
-    const std::array<std::pair<VintageKnob*, const char*>, 4> knobs{{
-        {&inputKnob_, "input_trim"}, {&outputKnob_, "output_master"}, {&echoKnob_, "echo_mix"}, {&reverbKnob_, "reverb_mix"}}};
+    const std::array<std::tuple<VintageKnob*, juce::AudioProcessorValueTreeState*, const char*>, 4> knobs{{
+        {&inputKnob_, &parameters, "input_trim"}, {&outputKnob_, &parameters, "output_master"},
+        {&delayKnob_, delaySlot, "mix"}, {&reverbKnob_, &parameters, "reverb_mix"}}};
     for (size_t i = 0; i < (chain::rig ? knobs.size() : 2); ++i) {
-        auto& [knob, id] = knobs[i];
+        auto& [knob, tree, id] = knobs[i];
         knob->setAccentColor(gold);
         knob->setViewportIgnoreDragFlag(true);
         addAndMakeVisible(*knob);
-        knobAttachments_[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(parameters, id, knob->slider());
+        knobAttachments_[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(*tree, id, knob->slider());
     }
     inputKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
     outputKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
@@ -86,6 +88,7 @@ void ChainView::setModels(const Models& models, int selected) {
         return;
     models_ = models;
     selected_ = selected;
+    delayKnob_.setEnabled(models[delay].isNotEmpty());
     repaint();
 }
 
@@ -126,7 +129,6 @@ bool ChainView::bypassed(int slot) const {
     const auto value = [this](const juce::String& id) { return parameters_.getRawParameterValue(id)->load(); };
     switch (slot) {
         case cab: return value("cab_enabled") < 0.5f;
-        case echo: return value("echo_mix") <= 0.0f;
         case reverb: return value("reverb_mix") <= 0.0f;
         default: return models_[static_cast<size_t>(slot)].isNotEmpty() && value(circuitBypassId(slot)) > 0.5f;
     }
@@ -143,16 +145,15 @@ void ChainView::refresh() {
 }
 
 void ChainView::toggleBypass(int slot) {
-    const bool level = slot == echo || slot == reverb;
-    const juce::String id = slot == cab ? "cab_enabled" : slot == echo ? "echo_mix" : slot == reverb ? "reverb_mix" : circuitBypassId(slot);
+    const bool level = slot == reverb;
+    const juce::String id = slot == cab ? "cab_enabled" : slot == reverb ? "reverb_mix" : circuitBypassId(slot);
     auto& parameter = *parameters_.getParameter(id);
     float target = parameter.getValue() > 0.5f ? 0.0f : 1.0f;
     if (level) {
-        auto& restore = restoreLevels_[slot == reverb ? 1 : 0];
         const float current = parameters_.getRawParameterValue(id)->load();
         if (current > 0.0f)
-            restore = current;
-        target = parameter.convertTo0to1(current > 0.0f ? 0.0f : restore);
+            restoreLevel_ = current;
+        target = parameter.convertTo0to1(current > 0.0f ? 0.0f : restoreLevel_);
     }
     parameter.beginChangeGesture();
     parameter.setValueNotifyingHost(target);
@@ -239,7 +240,7 @@ void ChainView::setSlimStrip(bool slim) {
     if (slim == slim_)
         return;
     slim_ = slim;
-    for (auto* knob : {&inputKnob_, &outputKnob_, &echoKnob_, &reverbKnob_})
+    for (auto* knob : {&inputKnob_, &outputKnob_, &delayKnob_, &reverbKnob_})
         knob->setCompact(slim);
     resized();
     repaint();
@@ -252,7 +253,7 @@ void ChainView::resized() {
     const int cell = slim_ ? 60 : juce::jmin(92, strip.getWidth() / count);
     strip = knobsRightInset > 0 || slim_ ? strip.withTrimmedRight(knobsRightInset).removeFromRight(cell * count)
                                          : strip.withSizeKeepingCentre(cell * count, strip.getHeight());
-    for (auto* knob : {&inputKnob_, &outputKnob_, &echoKnob_, &reverbKnob_})
+    for (auto* knob : {&inputKnob_, &outputKnob_, &delayKnob_, &reverbKnob_})
         knob->setBounds(strip.removeFromLeft(cell));
 }
 
@@ -363,7 +364,7 @@ void ChainView::paint(juce::Graphics& g) {
         const float artHeight = juce::jlimit(22.0f, 72.0f, content.getHeight() - 4.0f);
         const auto art = content.withSizeKeepingCentre(empty ? juce::jmin(artHeight * 1.45f, content.getWidth()) : content.getWidth(), artHeight);
         if (!empty) {
-            const auto kind = slot == cab ? "Cabinet: " : slot == echo ? "Echo: " : slot == reverb ? "Reverb: " : "";
+            const auto kind = slot == cab ? "Cabinet: " : slot == reverb ? "Reverb: " : "";
             editor::DevicePicture::draw(g, art, kind + model);
         } else {
             g.setColour(muted);

@@ -7,6 +7,7 @@
 
 #include "Fonts.h"
 #include "DevicePicture.h"
+#include "FactorySchematics.h"
 #include "source/PluginProcessor.h"
 #include "source/Calibration.h"
 #include "source/ChainView.h"
@@ -2769,17 +2770,14 @@ static bool checkOutputEffectsState() {
         if (!source.loadOutputImpulse(false, file.getFile()) || !source.loadOutputImpulse(true, file.getFile()))
             return false;
         source.getAPVTS().getParameter("cab_enabled")->setValueNotifyingHost(1.0f);
-        source.getAPVTS().getParameter("echo_mix")->setValueNotifyingHost(0.5f);
         source.getAPVTS().getParameter("reverb_mix")->setValueNotifyingHost(1.0f);
         source.getStateInformation(saved);
     }
     auto old = juce::ValueTree::fromXml(*juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize())));
-    for (const auto* id : {"output_master", "echo_delay", "echo_feedback", "reverb_size", "reverb_predelay", "circuit_bypass"})
+    for (const auto* id : {"output_master", "reverb_size", "reverb_predelay", "circuit_bypass"})
         old.removeChild(old.getChildWithProperty("id", id), nullptr);
     juce::AudioProcessor::copyXmlToBinary(*old.createXml(), saved);
     livewdf::LiveWDFPluginProcessor restored(false);
-    restored.getAPVTS().getParameter("echo_delay")->setValueNotifyingHost(1.0f);
-    restored.getAPVTS().getParameter("echo_feedback")->setValueNotifyingHost(1.0f);
     restored.getAPVTS().getParameter("circuit_bypass")->setValueNotifyingHost(1.0f);
     restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     restored.setNonRealtime(true);
@@ -2788,20 +2786,17 @@ static bool checkOutputEffectsState() {
     const auto close = [](float value, float expected) { return std::abs(value - expected) < 1e-5f; };
     const bool customRestored = restored.getAPVTS().getRawParameterValue("circuit_bypass")->load() < 0.5f
         && restored.outputImpulseName(false) == irName && restored.outputImpulseName(true) == irName
-        && restored.getTailLengthSeconds() > 4.0 && restored.getLatencySamples() == 0
+        && restored.getTailLengthSeconds() > 0.0 && restored.getLatencySamples() == 0
         && close(audio.getSample(0, 0), 0.1875f)
         && close(audio.getSample(0, lateSample), 0.125f)
         && close(audio.getSample(1, lateSample), 0.0f)
         && close(audio.getSample(1, lateSample + 1), 0.125f)
-        && close(audio.getSample(0, 2 * lateSample), 0.015625f)
-        && close(audio.getSample(0, echoSample), 0.09375f)
-        && close(audio.getSample(0, 2 * echoSample), 0.039375f);
+        && close(audio.getSample(0, 2 * lateSample), 0.015625f);
     if (!customRestored)
         return false;
 
     restored.resetOutputImpulse(true);
     restored.getAPVTS().getParameter("cab_enabled")->setValueNotifyingHost(0.0f);
-    restored.getAPVTS().getParameter("echo_mix")->setValueNotifyingHost(0.0f);
     const auto hall = render(restored);
     const auto* wet = hall.getReadPointer(0);
     return close(wet[0], 0.25f) && std::any_of(wet + 1, wet + hall.getNumSamples(),
@@ -2838,12 +2833,25 @@ static bool checkOutputEffectControls() {
     };
     const auto close = [](float value, float expected) { return std::abs(value - expected) < 1.e-5f; };
 
+    // A session from before the echo was a Delay slot device plays it there, as it played on its own.
     Processor echo(false);
     echo.setNonRealtime(true);
     set(echo, "output_master", 0.0f);
-    set(echo, "echo_delay", 80.0f);
-    set(echo, "echo_feedback", 55.0f);
-    set(echo, "echo_mix", 100.0f);
+    {
+        juce::MemoryBlock old;
+        echo.getStateInformation(old);
+        auto xml = juce::AudioProcessor::getXmlFromBinary(old.getData(), static_cast<int>(old.getSize()));
+        xml->removeAttribute("chain_order");
+        for (const auto& [id, value] : {std::pair{"echo_mix", 100.0}, std::pair{"echo_delay", 80.0}, std::pair{"echo_feedback", 55.0}}) {
+            auto* parameter = xml->createNewChildElement("PARAM");
+            parameter->setAttribute("id", id);
+            parameter->setAttribute("value", value);
+        }
+        juce::AudioProcessor::copyXmlToBinary(*xml, old);
+        if (livewdf::FactorySchematics::ensureInstalled().failed())
+            return false;
+        echo.setStateInformation(old.getData(), static_cast<int>(old.getSize()));
+    }
     echo.prepareToPlay(rate, blockSize);
     const auto repeats = render(echo);
     if (!close(repeats.getSample(0, 0), 0.25f) ||
@@ -2879,12 +2887,10 @@ static bool checkOutputEffectControls() {
     Processor room(false);
     room.setNonRealtime(true);
     room.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
-    if (!close(room.getAPVTS().getRawParameterValue("echo_delay")->load(), 80.0f) ||
-        !close(room.getAPVTS().getRawParameterValue("echo_feedback")->load(), 55.0f) ||
-        !close(room.getAPVTS().getRawParameterValue("reverb_size")->load(), 150.0f) ||
+    if (!close(room.getAPVTS().getRawParameterValue("reverb_size")->load(), 150.0f) ||
         !close(room.getAPVTS().getRawParameterValue("reverb_predelay")->load(), 50.0f))
         return false;
-    set(room, "echo_mix", 0.0f);
+    set(room, "delay_bypass", 1.0f);
     room.prepareToPlay(rate, blockSize);
     const auto stretched = render(room);
     if (room.getLatencySamples() != 0 ||

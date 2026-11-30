@@ -262,18 +262,12 @@ private:
     const std::atomic<float>* cabinetAdjustOn_ = apvts_.getRawParameterValue("cab_adjust_on");
     const std::atomic<float>* cabinetTightness_ = apvts_.getRawParameterValue("cab_tightness");
     const std::atomic<float>* cabinetTransparency_ = apvts_.getRawParameterValue("cab_transparency");
-    const std::atomic<float>* echoLevel_ = apvts_.getRawParameterValue("echo_mix");
     const std::atomic<float>* reverbLevel_ = apvts_.getRawParameterValue("reverb_mix");
-    const std::atomic<float>* echoDelay_ = apvts_.getRawParameterValue("echo_delay");
-    const std::atomic<float>* echoFeedback_ = apvts_.getRawParameterValue("echo_feedback");
-    const std::atomic<float>* echoType_ = apvts_.getRawParameterValue("echo_type");
     const std::atomic<float>* reverbSize_ = apvts_.getRawParameterValue("reverb_size");
     const std::atomic<float>* reverbPreDelay_ = apvts_.getRawParameterValue("reverb_predelay");
     // -10 dBV RMS at -18 dBFS.
     static constexpr double pedalVoltsPerFullScale = 0.3162 * 1.4142 * 7.943;
-    const std::atomic<float>* chorus_ = apvts_.getRawParameterValue("chorus");
-    const std::atomic<float>* chorusRate_ = apvts_.getRawParameterValue("chorus_rate");
-    const std::atomic<float>* chorusDepth_ = apvts_.getRawParameterValue("chorus_depth");
+    const std::atomic<float>* mix_ = apvts_.getRawParameterValue("mix");
     OutputEffects::Settings outputEffectSettings() const noexcept;
     void processOutputEffects(juce::AudioBuffer<float>&) noexcept;
     void finishOutput(juce::AudioBuffer<float>&, int from) noexcept;
@@ -286,10 +280,12 @@ private:
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
     std::atomic<bool> hasCircuit_{false};
-    // The Mod slot plays this instead of an engine while its sheet is the Leslie stub.
+    // A slot plays DSP instead of an engine while its sheet is a stub: the Leslie, or an echo from its own output effects.
+    enum class Dsp { none, leslie, digitalEcho, tapeEcho };
+    std::atomic<Dsp> dsp_{Dsp::none};
+    bool echoDevice() const noexcept { return dsp_.load(std::memory_order_relaxed) >= Dsp::digitalEcho; }
     Leslie leslie_;
-    std::atomic<bool> leslieOn_{false};
-    std::array<const std::atomic<float>*, 3> leslieKnobs_{};
+    std::array<const std::atomic<float>*, 5> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
     std::atomic<int> costUs_{0}, powerUs_{0};
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
@@ -308,7 +304,7 @@ private:
     bool loopHas(const chain::Order& order, bool playing) const noexcept;
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
-    void playLeslie(juce::AudioBuffer<float>& buffer) noexcept;
+    void playDsp(juce::AudioBuffer<float>& buffer) noexcept;
     std::atomic<std::uint64_t> chainOrder_{chain::pack(chain::defaultOrder)};
     // This block's order and the places in it, set by the audio thread before the chain plays.
     chain::Order order_ = chain::defaultOrder;
