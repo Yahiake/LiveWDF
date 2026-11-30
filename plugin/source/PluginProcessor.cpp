@@ -2238,20 +2238,22 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
     }
     if (swap != Swap::idle || !oversamplersPrepared_)
         return;
+    bool building = false;
     for (auto& rig : quickRigs_) {
-        auto& processor = rig.processor;
-        if (rig.building.valid()) {
-            if (rig.building.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-                return;
-            processor = rig.building.get();
-            processor->runTimers(true);
+        if (rig.building.valid() && rig.building.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            rig.processor = rig.building.get();
+            rig.processor->runTimers(true);
         }
+        building |= rig.building.valid();
+    }
+    for (auto& rig : quickRigs_) {
+        if (rig.building.valid())
+            continue;
         if (rig.file == juce::File()) {
-            processor.reset();
-        } else if (processor && rig.built == rig.file && processor->sampleRate_ == sampleRate_ && processor->samplesPerBlock_ == samplesPerBlock_
-                   && processor->getTotalNumOutputChannels() == getTotalNumOutputChannels()) {
-            syncPlayerSettings(*processor);
-        } else {
+            rig.processor.reset();
+        } else if (quickRigReady(rig)) {
+            syncPlayerSettings(*rig.processor);
+        } else if (!building) {
             // Compiling a rig takes long, so it builds on its own thread, one at a time. Nothing else touches the new
             // processor until it is done: no audio plays it and its timers, which would race the load, are stopped.
             auto built = std::make_unique<LiveWDFPluginProcessor>(false);
@@ -2266,10 +2268,27 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
                 built->rigPresetLoad(file)();
                 return std::move(built);
             });
-            return;
+            building = true;
         }
     }
-    if (requestedRig_ < 0 || requestedRig_ == activeRig_ || !quickRigs_[static_cast<size_t>(requestedRig_)].processor)
+    startQuickRig();
+}
+
+bool LiveWDFPluginProcessor::quickRigReady(const QuickRig& rig) const {
+    const auto& processor = rig.processor;
+    return processor && !rig.building.valid() && rig.built == rig.file && processor->sampleRate_ == sampleRate_
+        && processor->samplesPerBlock_ == samplesPerBlock_ && processor->getTotalNumOutputChannels() == getTotalNumOutputChannels();
+}
+
+void LiveWDFPluginProcessor::selectQuickRig(int index) {
+    requestedRig_ = index;
+    // Straight from the click, so the stand-in is heard from the next block instead of the next timer tick.
+    if (!host_ && !quickRig_ && swap_.load(std::memory_order_acquire) == Swap::idle && oversamplersPrepared_)
+        startQuickRig();
+}
+
+void LiveWDFPluginProcessor::startQuickRig() {
+    if (requestedRig_ < 0 || requestedRig_ == activeRig_ || !quickRigReady(quickRigs_[static_cast<size_t>(requestedRig_)]))
         return;
     activeRig_ = requestedRig_;
     const auto sinceBlock = std::chrono::steady_clock::now().time_since_epoch()
