@@ -479,7 +479,7 @@ TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Spe
     for (auto& component : document.components) {
         if (component.id == "VIBRATO") component.properties["select"] = "1";
         if (component.id == "INTENSITY") component.values["pos"] = 1.0;
-        if (component.id == "SPEED") component.values["pos"] = 0.5;
+        if (component.id == "SPEED") component.values["pos"] = .357;
     }
     auto circuit = wdf::circuitWithPortImpedances(document);
     // Preview plays the drawn supply on stiff rails, as the plugin builds it.
@@ -512,7 +512,7 @@ TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Spe
     const int oldPeriod = preview.lampPeriod();
     const int speed = preview.potIndexByName("SPEED");
     REQUIRE(speed >= 0);
-    REQUIRE(preview.setLiveControls({{speed, .9}}, {}));
+    REQUIRE(preview.setLiveControls({{speed, .68}}, {}));
     wdf::Engine::LiveTransferSetup quick(circuit);
     REQUIRE(preview.captureLiveTransferSetup(quick));
     quick.build(input, false);
