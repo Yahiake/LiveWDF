@@ -53,6 +53,8 @@ ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters) : parameter
     if (chain::rig) {
         loopLevelAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(parameters, "loop_level", loopLevel_);
         loopLevel_.setTextValueSuffix(" dB");
+        loopLevel_.setPopupDisplayEnabled(true, true, this);
+        loopLevel_.setColour(juce::Slider::rotarySliderFillColourId, gold);
         loopLevel_.setTooltip("Loop level: drives the pedals in the loop hotter or cooler; the return makes it up again");
         addChildComponent(loopLevel_);
     }
@@ -86,7 +88,7 @@ void ChainView::placeLoopLevel() {
     loopLevel_.setVisible(chain::rig && cabAt > ampAt + 1);
     if (loopLevel_.isVisible()) {
         const auto loop = blockBounds(ampAt + 1, shown_).getUnion(blockBounds(cabAt - 1, shown_));
-        loopLevel_.setBounds(loop.withY(loop.getY() - loopLabel).withHeight(loopLabel).removeFromRight(72.0f).toNearestInt());
+        loopLevel_.setBounds(loop.withY(loop.getY() - loopLabel).withSize(loopLabel, loopLabel).toNearestInt());
     }
 }
 
@@ -100,8 +102,10 @@ void ChainView::setFull(const std::array<juce::String, slotCount>& reasons) {
 juce::String ChainView::getTooltip() {
     const auto mouse = getMouseXYRelative().toFloat();
     for (int at = 0; at < slotCount; ++at)
-        if (blockBounds(at, order_).contains(mouse))
-            return full_[static_cast<size_t>(order_[static_cast<size_t>(at)])];
+        if (const auto block = blockBounds(at, order_); block.contains(mouse)) {
+            const auto& full = full_[static_cast<size_t>(order_[static_cast<size_t>(at)])];
+            return full.isNotEmpty() || !cpuRingBounds(block).contains(mouse) ? full : "CPU: how much of this core's audio time the device needs";
+        }
     return {};
 }
 
@@ -271,9 +275,12 @@ void ChainView::paint(juce::Graphics& g) {
     g.drawRoundedRectangle(ampUnit.reduced(0.5f), 11.0f, 1.0f);
     if (cabAt > ampAt + 1) {
         const auto loop = blockBounds(ampAt + 1, order).getUnion(blockBounds(cabAt - 1, order));
+        auto header = loop.withY(loop.getY() - loopLabel).withHeight(loopLabel).withTrimmedLeft(loopLabel + 3.0f);
         g.setColour(muted);
+        g.setFont(editor::Fonts::semiBold(9.0f));
+        g.drawText("Loop level", header.removeFromLeft(46.0f), juce::Justification::centredLeft);
         g.setFont(editor::Fonts::semiBold(11.0f));
-        g.drawText("Amp effects loop", loop.withY(loop.getY() - loopLabel).withHeight(loopLabel), juce::Justification::centred);
+        g.drawFittedText("Amp effects loop", header.toNearestInt(), juce::Justification::centred, 1, 0.7f);
     }
 
     for (int at = 0; at < slotCount; ++at) {
@@ -327,15 +334,15 @@ void ChainView::paint(juce::Graphics& g) {
             g.setColour(bypassed_[index] ? juce::Colour(0xFFE77870) : juce::Colour(0xFF7FC48A));
             g.drawEllipse(bypassBounds(block).withSizeKeepingCentre(11.0f, 11.0f), 2.0f);
         }
+        if (const auto& load = loads_[index]; !empty && slot < cab)
+            glow::drawCpuRing(g, cpuRingBounds(block), load.level, load.peak, load.budget);
+        g.endTransparencyLayer();
+        // Outside the dimmed layer: removing a device is how a greyed chain gets back within budget.
         if (clearable(slot)) {
-            g.setColour(muted);
+            g.setColour(juce::Colour(0xFFEDF3F6));
             g.setFont(editor::Fonts::bold(14.0f));
             g.drawText(juce::String::charToString(0x00D7), clearBounds(block), juce::Justification::centred);
         }
-        if (const auto& load = loads_[index]; !empty && slot < cab)
-            glow::drawCpuRing(g, block.withSizeKeepingCentre(block.getWidth(), block.getHeight()).removeFromTop(18.0f).removeFromLeft(18.0f).translated(3.0f, 3.0f),
-                              load.level, load.peak, load.budget);
-        g.endTransparencyLayer();
     }
 }
 

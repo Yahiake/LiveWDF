@@ -104,7 +104,13 @@ public:
     void mouseMove(const juce::MouseEvent& e) override { hover(e); }
     void mouseDown(const juce::MouseEvent& e) override { hover(e); }
     void mouseExit(const juce::MouseEvent&) override { panel_.setHovered(-1); }
-    juce::String getTooltip() override { return panel_.blockedReason(rowAt(getMouseXYRelative())); }
+    juce::String getTooltip() override {
+        const auto mouse = getMouseXYRelative();
+        const int row = rowAt(mouse);
+        const bool onCpuBar = panel_.cost && panel_.isRowFile(row) && mouse.y >= rects_[static_cast<size_t>(row)].getBottom() - 22;
+        const auto reason = panel_.blockedReason(row);
+        return reason.isNotEmpty() || !onCpuBar ? reason : "CPU: share of one core's time per audio block; red = would not fit";
+    }
     void mouseUp(const juce::MouseEvent& e) override {
         if (e.mouseWasClicked())
             panel_.chooseRow(rowAt(e.getPosition()));
@@ -668,7 +674,8 @@ void PresetLibraryPanel::paint(juce::Graphics& g) {
     auto strip = budgetBounds_.toFloat();
     g.setFont(Fonts::semiBold(9.0f));
     g.setColour(glow::getColourTextSecondary());
-    g.drawText("CHAIN", strip.removeFromLeft(44.0f), juce::Justification::centredLeft);
+    glow::drawChip(g, strip.removeFromLeft(12.0f), glow::getColourTextSecondary());
+    g.drawText("CPU PER CORE", strip.removeFromLeft(72.0f).withTrimmedLeft(4.0f), juce::Justification::centredLeft);
     const float width = strip.getWidth() / static_cast<float>(next.size());
     for (size_t i = 0; i < next.size(); ++i) {
         const auto bar = strip.removeFromLeft(width).reduced(2.0f, 1.0f);
@@ -683,6 +690,10 @@ void PresetLibraryPanel::paint(juce::Graphics& g) {
         g.setColour(glow::getColourTextPrimary());
         g.drawText(next[i].first, bar, juce::Justification::centred);
     }
+}
+
+juce::String PresetLibraryPanel::getTooltip() {
+    return budgetBounds_.contains(getMouseXYRelative()) ? "CPU budget per core: how much of each core's audio time the chain needs; red = would not fit" : juce::String();
 }
 
 void PresetLibraryPanel::resized() {
@@ -844,6 +855,8 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     const auto share = cost(entry.file);
     auto weight = bar.removeFromBottom(10.0f);
     glow::drawChip(g, weight.removeFromLeft(10.0f), glow::getColourTextSecondary());
+    g.setFont(Fonts::semiBold(8.0f));
+    g.drawText("CPU", weight.removeFromLeft(18.0f).withTrimmedLeft(2.0f), juce::Justification::centredLeft);
     const auto track = weight.reduced(3.0f, 2.0f);
     g.setColour(glow::getColourBorder());
     g.fillRect(track);

@@ -348,6 +348,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     };
     addChildComponent(backBtn_);
     addAndMakeVisible(chain_);
+    addMouseListener(this, true);
     chain_.onSelect = [this](int slot) { selectSlot(slot); };
     chain_.onClear = [this](int slot) {
         processor_.slot(slot).clearCircuit();
@@ -746,12 +747,13 @@ void LiveWDFPluginEditor::refreshChain() {
 }
 
 void LiveWDFPluginEditor::selectSlot(int slot) {
+    const bool picking = browser_ != nullptr;
     browser_.reset();
     selectedSlot_ = slot;
     if (slot < ChainView::cab) {
         circuitSlot_ = slot;
         refreshCircuitView();
-        if (!circuit().hasCircuit()) {
+        if (picking || !circuit().hasCircuit()) {
             showFactoryBrowser();
             return;
         }
@@ -826,6 +828,14 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
 #endif
     resized();
     refreshChain();
+}
+
+// A click outside the open picker closes it; the chain switches the picker to the clicked block itself.
+void LiveWDFPluginEditor::mouseDown(const juce::MouseEvent& event) {
+    const auto* target = event.eventComponent;
+    if (browser_ != nullptr && target != browser_.get() && !browser_->isParentOf(target) && target != &chain_ && !chain_.isParentOf(target)
+        && target != &backBtn_)
+        backBtn_.onClick();
 }
 
 void LiveWDFPluginEditor::closeBrowser() {

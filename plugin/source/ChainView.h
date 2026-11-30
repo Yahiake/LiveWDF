@@ -54,6 +54,7 @@ private:
     chain::Order dropped(int slot, juce::Point<float> point) const;
     static juce::Rectangle<float> bypassBounds(juce::Rectangle<float> block);
     static juce::Rectangle<float> clearBounds(juce::Rectangle<float> block);
+    static juce::Rectangle<float> cpuRingBounds(juce::Rectangle<float> block) { return {block.getX() + 3.0f, block.getY() + 3.0f, 18.0f, 18.0f}; }
     bool clearable(int slot) const { return slot < cab && slot != amp && models_[static_cast<size_t>(slot)].isNotEmpty(); }
     bool bypassed(int slot) const;
     void toggleBypass(int slot);
@@ -62,7 +63,7 @@ private:
     VintageKnob inputKnob_{"INPUT", " dB"}, outputKnob_{"OUTPUT", " dB"};
     VintageKnob echoKnob_{"ECHO", " %"}, reverbKnob_{"REVERB", " %"};
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4> knobAttachments_;
-    juce::Slider loopLevel_{juce::Slider::LinearBar, juce::Slider::TextBoxLeft};
+    juce::Slider loopLevel_{juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox};
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> loopLevelAttachment_;
     void placeLoopLevel();
     Models models_;
