@@ -341,6 +341,15 @@ private:
     static constexpr double kFallbackBudget = .75;
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
+    // The preamp alone with its stand-in load, as the profile learned it: it feeds the profile while the
+    // exact power section is skipped, since the full circuit's cut then sees a frozen load.
+    std::unique_ptr<wdf::Engine> standbyEngine_;
+    std::vector<double> svStandby_;
+    int standbyIn_ = -1, standbyOut_ = -1;
+    double standbyTapGain_ = 1., standbyDc_ = 0.;
+    juce::AudioBuffer<float> standbyTap_;
+    std::vector<std::pair<int, int>> standbyPots_, standbyVarRes_;
+    std::vector<std::pair<int, double>> standbyPotValues_, standbyVarResValues_;
     std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
     double fallbackTapDc_ = 0.;
     float profileFallbackMix_ = 0.f;

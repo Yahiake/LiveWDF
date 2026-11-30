@@ -187,9 +187,10 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
                 return false;
             layer.branchGain[static_cast<size_t>(branch)] = number(gains[static_cast<size_t>(branch)], 0.f);
             layer.branchBias[static_cast<size_t>(branch)] = number(biases[static_cast<size_t>(branch)], 0.f);
+            // The fit's taps run oldest sample first (a causal conv1d), the history here newest first.
             for (int tap = 0; tap < kernel; ++tap)
                 layer.taps[static_cast<size_t>(branch)][static_cast<size_t>(tap)] =
-                    number(taps[static_cast<size_t>(branch)][static_cast<size_t>(tap)], 0.f);
+                    number(taps[static_cast<size_t>(branch)][static_cast<size_t>(kernel - 1 - tap)], 0.f);
         }
         const auto& mixes = value["control_mix"];
         if (mixes.isArray())

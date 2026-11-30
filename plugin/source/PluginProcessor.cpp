@@ -319,6 +319,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     // block so an oversized callback never has to allocate on the audio thread.
     dryBuffer_.setSize(2, std::max(samplesPerBlock, 4096), false, false, true);
     profileFallback_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
+    standbyTap_.setSize(1, dryBuffer_.getNumSamples(), false, false, true);
     outputEffects_.prepare({sampleRate, static_cast<juce::uint32>(std::max(1, samplesPerBlock)),
                             static_cast<juce::uint32>(std::max(1, getMainBusNumOutputChannels()))},
                            reverbSize_->load(std::memory_order_relaxed) * 0.01f);
@@ -1225,6 +1226,21 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if (!newLeft || !newRight) {
         return false;
     }
+    std::unique_ptr<wdf::Engine> newStandby;
+    std::vector<double> standbySources;
+    int standbyIn = -1, standbyOut = -1;
+    if (cutReady && !profileActive && !loopSplit) {
+        std::unique_ptr<wdf::Engine> standbyRight;
+        std::array<std::string, numPorts> standbyFixtures;
+        std::vector<AcSource> standbyAc;
+        wdf::Circuit standbyControl;
+        std::optional<bool> standbyPairs;
+        double standbyBias = 0.;
+        buildEngineFromDoc(sectionDoc, effectiveFs, portPositions, standbyFixtures, newStandby, standbyRight, standbyIn, standbyOut,
+                           standbyBias, standbySources, standbyAc, standbyControl, standbyPairs);
+        if (standbyOut < 0)
+            newStandby.reset();
+    }
     if (section != AmpSection::both && outIdx < 0) {
         lastError_ = section == AmpSection::preamp ? "The preamp output is not connected"
                                                    : "The power amp output is not connected";
@@ -1279,9 +1295,15 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit
             ? leftEngine_->nodeIndex(tap->pins.at(tap->properties.at("preampTap"))) : -1;
+        standbyEngine_ = std::move(newStandby);
+        svStandby_ = std::move(standbySources);
+        standbyIn_ = standbyIn;
+        standbyOut_ = standbyOut;
+        standbyDc_ = std::numeric_limits<double>::quiet_NaN();
         if (cutReady) {
             // The power stage loads the full circuit's tap unlike the preamp-only circuit the profile learned from.
             const auto loaded = tap->values.find("fullCircuitTapGain");
+            standbyTapGain_ = loaded != tap->values.end() ? loaded->second : 1.;
             const double cut = sectionDoc.outputFullScaleVolts() * (loaded != tap->values.end() ? loaded->second : 1.);
             powerAmpCutVolts_ = {cut, cut * sectionDoc.outputTrim(false), cut * sectionDoc.outputTrim(true)};
         }
@@ -1395,6 +1417,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }
 
         potTargets_.clear();
+        standbyPots_.clear();
+        standbyVarRes_.clear();
         potControlCount_ = std::min(kMaxPotKnobs, static_cast<int>(potGroupsInCircuit_.size()));
         for (int i = 0; i < potControlCount_; ++i) {
             potControls_[static_cast<size_t>(i)].impedance = nullptr;
@@ -1406,6 +1430,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                                          : leftEngine_->potIndexByName(member.id);
                 if (index >= 0)
                     potTargets_.push_back({i, index, varRes});
+                if (const int standby = !standbyEngine_ ? -1 : varRes ? standbyEngine_->varResIndexByName(member.id)
+                                                                     : standbyEngine_->potIndexByName(member.id); standby >= 0)
+                    (varRes ? standbyVarRes_ : standbyPots_).emplace_back(i, standby);
             }
         }
         for (size_t i = 0; i < numPorts; ++i) {
@@ -1422,8 +1449,16 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             control.knob = port.parameter;
             control.impedance = &*port.range;
             control.position.setCurrentAndTargetValue(port.range->ohmsAt(portPositions[i]) / port.range->maxOhms);
+            if (const int standby = standbyEngine_ ? standbyEngine_->varResIndexByName(fixtureNames[i]) : -1; standby >= 0)
+                standbyVarRes_.emplace_back(potControlCount_, standby);
             potTargets_.push_back({potControlCount_++, index, true});
         }
+        standbyPotValues_.clear();
+        standbyVarResValues_.clear();
+        for (const auto& [group, index] : standbyPots_)
+            standbyPotValues_.emplace_back(index, -1.);
+        for (const auto& [group, index] : standbyVarRes_)
+            standbyVarResValues_.emplace_back(index, -1.);
         switchTargets_.clear();
         for (size_t i = 0; i < switchGroupsInCircuit_.size(); ++i) {
             for (const auto& member : switchGroupsInCircuit_[i].members) {

@@ -684,6 +684,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         processed = activeOversampler->processSamplesUp(block);
     float* leftData = processed.getChannelPointer(0);
     float* rightData = (numChannels > 1) ? processed.getChannelPointer(1) : nullptr;
+    float* standbyTap = fallbackTap && standbyEngine_ && !useHalfBand_ && !activeOversampler ? standbyTap_.getWritePointer(0) : nullptr;
+    if (standbyTap)
+        std::copy_n(leftData, numSamples, standbyTap);
     const int oversampling = !useHalfBand_ && activeOversampler ? currentOversamplingFactor_ : 1;
 
     // One channel over host samples [from, to). `controls` runs before each host sample.
@@ -951,13 +954,39 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (fallback) {
         for (const auto& [knob, position] : powerAmpProfileKnobs_)
             powerAmpProfileLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
-        powerAmpProfileLeft_.process(fallbackTap, numSamples);
         // Flags become fade targets that reach the profile at each flagged sample, then it fades back out.
         // A fade toward a flag at the start of the block starts there; the block before is already played.
         for (int i = numSamples - 1, untilFlag = kFallbackFade; i >= 0; --i) {
             untilFlag = fallbackFlag[i] > 0.f ? 0 : std::min(untilFlag + 1, kFallbackFade);
             fallbackFlag[i] = 1.f - static_cast<float>(untilFlag) / std::min(kFallbackFade, untilFlag + i + 1);
         }
+        if (standbyTap) {
+            // The standby follows the knobs once a block; it only plays while the exact amp is late.
+            bool moved = false;
+            const auto follow = [&](const auto& targets, auto& values) {
+                for (size_t k = 0; k < targets.size(); ++k) {
+                    const double position = potControls_[static_cast<size_t>(targets[k].first)].position.getCurrentValue();
+                    moved |= values[k].second != position;
+                    values[k].second = position;
+                }
+            };
+            follow(standbyPots_, standbyPotValues_);
+            follow(standbyVarRes_, standbyVarResValues_);
+            if (moved)
+                standbyEngine_->setLiveControls(standbyPotValues_, standbyVarResValues_);
+            // The profile's input tweens to the standby preamp over the same fade the output takes.
+            for (int i = 0; i < numSamples; ++i) {
+                if (standbyIn_ >= 0)
+                    svStandby_[static_cast<size_t>(standbyIn_)] = standbyTap[i] * paddedInputScale;
+                const double volts = standbyEngine_->step(svStandby_, maxIterations, solveTolerance)[static_cast<size_t>(standbyOut_)];
+                if (std::isnan(standbyDc_))
+                    standbyDc_ = volts;
+                standbyDc_ += tapDcAlpha * (volts - standbyDc_);
+                const auto standby = static_cast<float>((volts - standbyDc_) * makeup * tapScale * standbyTapGain_);
+                fallbackTap[i] += fallbackFlag[i] * (standby - fallbackTap[i]);
+            }
+        }
+        powerAmpProfileLeft_.process(fallbackTap, numSamples);
         float* out = buffer.getWritePointer(0);
         bool mixed = false;
         for (int i = 0; i < numSamples; ++i) {
@@ -966,8 +995,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             if (profileFallbackMix_ <= 0.f)
                 continue;
             profileFallbacks_ += !spanOpen;
-            const float angle = profileFallbackMix_ * juce::MathConstants<float>::halfPi;
-            out[i] = std::cos(angle) * out[i] + std::sin(angle) * fallbackTap[i];
+            // Profile and exact amp are one signal in time, so a linear fade keeps the level.
+            out[i] += profileFallbackMix_ * (fallbackTap[i] - out[i]);
             mixed = true;
         }
         if (mixed && numChannels > 1)
