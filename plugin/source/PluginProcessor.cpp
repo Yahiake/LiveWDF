@@ -526,17 +526,12 @@ bool LiveWDFPluginProcessor::lightRequested() const noexcept {
     return *apvts_.getRawParameterValue("power_amp_profile") > .5f || autoLight_.load(std::memory_order_relaxed);
 }
 
-// Light when Full does not fit by the table, or when a block missed on Full and the chain has not got lighter since.
+// Light only when Full misses a thread's share by a clear margin by the table: the profile fallback covers a late chunk on Full.
 void LiveWDFPluginProcessor::updateAutoLight() {
-    int misses = 0;
-    for (const auto& thread : cpu_.thread)
-        misses += thread.misses.load(std::memory_order_relaxed);
-    const auto threads = chainThreads(-1, nullptr, true);
-    const double us = std::accumulate(threads.begin(), threads.end(), 0.0, [](double sum, const Thread& t) { return sum + t.us; });
-    if (misses > seenMisses_ && !powerAmpProfileActive_ && *apvts_.getRawParameterValue("power_amp_profile") < .5f)
-        overrunUs_ = us;
-    seenMisses_ = misses;
-    autoLight_.store(overloaded(threads).isNotEmpty() || us >= overrunUs_, std::memory_order_relaxed);
+    auto threads = chainThreads(-1, nullptr, true);
+    for (auto& thread : threads)
+        thread.us /= 1.3;
+    autoLight_.store(overloaded(threads).isNotEmpty(), std::memory_order_relaxed);
 }
 
 void LiveWDFPluginProcessor::arrangeChain() noexcept {
