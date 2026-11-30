@@ -9,6 +9,8 @@
 #include "source/Calibration.h"
 #include "source/ChainView.h"
 #include "source/PluginEditor.h"
+#include "DevicePicture.h"
+#include "Fonts.h"
 
 #include "format/AcSource.h"
 #include "format/Document.h"
@@ -3150,11 +3152,57 @@ static int uiSnapshot(int argc, char** argv) {
     return settled ? 0 : 1;
 }
 
+static int deviceSheet(int argc, char** argv) {
+    const auto out = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
+    juce::StringArray names;
+    for (int i = 3; i < argc; ++i)
+        names.add(argv[i]);
+    if (names.isEmpty())
+        names = {"Dan Armstrong Orange Squeezer", "MXR Phase 90 Script", "Boss DS-1A Distortion", "EHX Big Muff Pi Ram's Head Violet",
+                 "Dunlop Cry Baby GCB-95", "Boss GE-7 Equalizer", "Fender Deluxe Reverb AB763", "Marshall JCM800 2203 - High Input",
+                 "UREI-1176LN-Rev-D", "Ibanez TS_808", "Pro Co RAT LM308", "Fuzz Face"};
+    const auto refs = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Documents/livewdf-device-refs");
+    constexpr int gap = 20, title = 26, photoW = 450, tall = 330;
+    const int rowH = title + tall + gap;
+    juce::Image sheet(juce::Image::RGB, gap * 4 + photoW + 150 + 450, gap + rowH * names.size(), true);
+    juce::Graphics g(sheet);
+    g.fillAll(juce::Colour(0xFF121A20));
+    for (int i = 0; i < names.size(); ++i) {
+        const float y = static_cast<float>(gap + rowH * i);
+        g.setColour(juce::Colour(0xFFEDF3F6));
+        g.setFont(livewdf::editor::Fonts::bold(16.0f));
+        g.drawText(names[i], juce::Rectangle<float>(gap, y, 1000.0f, 20.0f), juce::Justification::centredLeft);
+        const juce::Rectangle<float> photo(gap, y + title, photoW, tall);
+        juce::Array<juce::File> found;
+        refs.findChildFiles(found, juce::File::findFiles, true, names[i] + ".*");
+        if (const auto image = found.isEmpty() ? juce::Image() : juce::ImageFileFormat::loadFrom(found[0]); image.isValid())
+            g.drawImage(image, photo, juce::RectanglePlacement::centred);
+        else
+            g.drawText("no reference photo", photo, juce::Justification::centred);
+        const juce::Rectangle<float> small(photo.getRight() + gap, y + title, 150.0f, 110.0f), large(small.getRight() + gap, y + title, 450.0f, tall);
+        for (const auto& card : {small, large}) {
+            g.setColour(juce::Colour(0xFF1D2A34));
+            g.fillRoundedRectangle(card, 9.0f);
+            livewdf::editor::DevicePicture::draw(g, card, names[i]);
+        }
+    }
+    out.deleteFile();
+    juce::FileOutputStream stream(out);
+    if (!stream.openedOk() || !juce::PNGImageFormat().writeImageToStream(sheet, stream)) {
+        std::printf("cannot write %s\n", out.getFullPathName().toRawUTF8());
+        return 1;
+    }
+    std::printf("%s %dx%d\n", out.getFullPathName().toRawUTF8(), sheet.getWidth(), sheet.getHeight());
+    return 0;
+}
+
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI init;
 
     if (argc >= 5 && std::string(argv[1]) == "--ui-snapshot")
         return uiSnapshot(argc, argv);
+    if (argc >= 3 && std::string(argv[1]) == "--device-sheet")
+        return deviceSheet(argc, argv);
 
     if (argc == 2 && std::string(argv[1]) == "--calibrate") {
         livewdf::Calibration::start(true);
