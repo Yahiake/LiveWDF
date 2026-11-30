@@ -300,7 +300,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     accurateExportAttach_ = std::make_unique<ButtonAttachment>(
         processor_.getAPVTS(), "accurate_export", accurateExportBtn_);
 
-    powerAmpModeBox_.addItemList({"Power amp: Full", "Power amp: Light (less CPU)"}, 1);
+    powerAmpModeBox_.addItemList({"Power amp: Full", "Power amp: Light"}, 1);
     powerAmpModeBox_.setTooltip("Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
     addAndMakeVisible(powerAmpModeBox_);
     powerAmpProfileAttach_ = std::make_unique<ComboBoxAttachment>(
@@ -1054,10 +1054,12 @@ void LiveWDFPluginEditor::timerCallback() {
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
     recalibrateBtn_.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate CPU");
-    if (const juce::String full = processor_.autoLight() ? "Power amp: Light (auto)" : "Power amp: Full"; powerAmpModeBox_.getItemText(0) != full) {
-        powerAmpModeBox_.changeItemText(1, full);
-        if (powerAmpModeBox_.getSelectedId() == 1)
-            powerAmpModeBox_.setText(full, juce::dontSendNotification);
+    if (const juce::String shown = processor_.autoLight() ? "Power amp: Light (auto)" : "Power amp: Full";
+        powerAmpModeBox_.getSelectedId() == 1 && powerAmpModeBox_.getText() != shown) {
+        // Auto Light is a state, not a choice: only the shown label changes, the Full item keeps its text.
+        powerAmpModeBox_.changeItemText(1, shown);
+        powerAmpModeBox_.setSelectedId(1, juce::dontSendNotification);
+        powerAmpModeBox_.changeItemText(1, "Power amp: Full");
         powerAmpModeBox_.setTooltip(processor_.autoLight() ? "Free some budget to use Full"
                                                            : "Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
     }
