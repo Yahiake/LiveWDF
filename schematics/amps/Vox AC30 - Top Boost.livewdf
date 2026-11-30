@@ -1338,9 +1338,9 @@
       }
     },
     {
-      "id": "NET IN 11",
+      "id": "NET AC30 plug 11",
       "properties": {
-        "name": "IN"
+        "name": "AC30 plug"
       },
       "type": "net_label",
       "values": {},
@@ -1687,6 +1687,20 @@
         "rotation": 0,
         "x": 87,
         "y": 25
+      }
+    },
+    {
+      "id": "NET AC30 plug 1",
+      "properties": {
+        "name": "AC30 plug"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 22
       }
     }
   ],
