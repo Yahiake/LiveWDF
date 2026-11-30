@@ -3178,7 +3178,8 @@ static void oldFlatPicture(juce::Graphics& g, juce::Rectangle<float> area, const
             file = candidate;
     const auto folder = file.getFullPathName().contains("/amps/") ? "amps" : file.getFullPathName().contains("/studio/") ? "studio" : "pedals";
     juce::StringArray labels;
-    if (const auto* parts = juce::JSON::parse(file).getProperty("components", {}).getArray())
+    const auto components = juce::JSON::parse(file).getProperty("components", {});
+    if (const auto* parts = components.getArray())
         for (const auto& part : *parts)
             if (const auto type = part["type"].toString(); type == "pot" || type == "varres")
                 labels.addIfNotAlreadyThere(part["properties"]["label"].toString());
