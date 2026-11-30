@@ -15,7 +15,7 @@ namespace livewdf {
 /// it lands in the amp's effects loop, drawn between the two. Narrow widths wrap the path onto two rows.
 class ChainView final : public juce::Component, public juce::TooltipClient {
 public:
-    enum Slot { compressor, overdrive, distortion, gate, amp, modulation, eq, wah, cab, echo, reverb, slotCount };
+    enum Slot { compressor, overdrive, distortion, gate, amp, modulation, eq, wah, delay, cab, echo, reverb, slotCount };
     using Models = std::array<juce::String, slotCount>; // empty: nothing in a circuit slot
 
     explicit ChainView(juce::AudioProcessorValueTreeState& parameters);
@@ -38,7 +38,7 @@ public:
 
     static constexpr int stripHeight = 112;
     static int heightFor(int width);
-    static constexpr const char* titles[slotCount] = {"COMP", "DRIVE", "DIST", "GATE", "AMP", "MOD", "EQ", "WAH", "CAB", "ECHO", "REVERB"};
+    static constexpr const char* titles[slotCount] = {"COMP", "DRIVE", "DIST", "GATE", "AMP", "MOD", "EQ", "WAH", "DELAY", "CAB", "ECHO", "REVERB"};
 
     void paint(juce::Graphics& g) override;
     void resized() override;
