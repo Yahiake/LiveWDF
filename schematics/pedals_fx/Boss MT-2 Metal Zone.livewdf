@@ -617,7 +617,8 @@
       "type": "varres",
       "values": {
         "maxR": 250000,
-        "pos": 0.5
+        "pos": 0.5811999894823117,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1578,7 +1579,8 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
+        "pos": 0.4188000105176882,
+        "taperMid": 0.15,
         "totalR": 50000
       },
       "visual": {
@@ -1622,7 +1624,8 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
+        "pos": 0.4188000105176882,
+        "taperMid": 0.15,
         "totalR": 50000
       },
       "visual": {
@@ -1694,7 +1697,8 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.226,
+        "pos": 0.39411593534811706,
+        "taperMid": 0.15,
         "totalR": 50000
       },
       "visual": {
