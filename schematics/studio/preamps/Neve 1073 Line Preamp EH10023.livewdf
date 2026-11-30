@@ -1126,6 +1126,7 @@
     {
       "id": "RV1",
       "properties": {
+        "internal": "true",
         "label": "Output stage bias",
         "taper": "Linear"
       },

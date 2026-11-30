@@ -245,6 +245,7 @@
       "id": "R7",
       "type": "pot",
       "properties": {
+        "internal": "true",
         "label": "Bias Trim",
         "taper": "Linear"
       },
