@@ -144,6 +144,7 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
 // Each circuit's busy time in this block; on one core the amp is what the circuits around it leave.
 void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
     const double blockNs = hostBlock_ * 1.0e9 / sampleRate_;
+    const auto decay = static_cast<float>(1.0 - hostBlock_ / (2.0 * sampleRate_));
     long long circuitsNs = 0;
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
         if (i != chain::ampSlot && slots_[static_cast<size_t>(i)])
@@ -157,6 +158,7 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
         auto& circuit = slot(i);
         const auto level = static_cast<float>(circuit.busyNs_ / blockNs);
         circuit.liveLoad_.store(level, std::memory_order_relaxed);
+        circuit.recentPeak_.store(std::max(level, circuit.recentPeak_.load(std::memory_order_relaxed) * decay), std::memory_order_relaxed);
         if (level > circuit.livePeak_.load(std::memory_order_relaxed))
             circuit.livePeak_.store(level, std::memory_order_relaxed);
         const int powerUs = i == chain::ampSlot && !powerAmpProfileActive_ ? powerUs_.load(std::memory_order_relaxed) : 0;
@@ -214,10 +216,10 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     const auto stageCost = [&](int k) {
         if (stages[static_cast<size_t>(k)] == tailPlace)
             return loopSplit_ ? slots_[chain::ampSlot]->costUs_.load(std::memory_order_relaxed) : 0;
-        int us = slot(unitAt(k)).costUs_.load(std::memory_order_relaxed);
+        int us = slot(unitAt(k)).costUs();
         for (int i = ampAt_ + 1; !split && unitAt(k) == chain::ampSlot && i < cabAt_; ++i)
             if (const int unit = order_[static_cast<size_t>(i)]; unit < chain::cabUnit && slotPlaying(unit))
-                us += slot(unit).costUs_.load(std::memory_order_relaxed);
+                us += slot(unit).costUs();
         return us;
     };
     // The places after stage k up to the next stage: without a split the amp's loop is already inside it.
@@ -229,16 +231,20 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     constexpr int stageUs = 300;
     std::array<bool, chain::circuitSlots.size() + 1> starts{};
     int groups = 0, lastStart = 0, cost = 0;
+    bool kept = false, afterAlone = false;
     for (int k = 0; k < count; ++k) {
-        if (k == 0 || cost >= stageUs || stageCost(k) >= stageUs) {
+        const bool own = stages[static_cast<size_t>(k)] != tailPlace && slot(unitAt(k)).alone();
+        if (k == 0 || cost >= stageUs || stageCost(k) >= stageUs || own || afterAlone) {
             starts[static_cast<size_t>(k)] = true;
             lastStart = k;
             ++groups;
             cost = 0;
+            kept = own || afterAlone;
         }
+        afterAlone = own;
         cost += stageCost(k);
     }
-    if (groups > 1 && cost < stageUs) {
+    if (groups > 1 && cost < stageUs && !kept) {
         starts[static_cast<size_t>(lastStart)] = false;
         --groups;
         while (!starts[static_cast<size_t>(lastStart)]) --lastStart;

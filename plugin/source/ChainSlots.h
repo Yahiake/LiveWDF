@@ -260,25 +260,30 @@ struct Group {
 
 /// The chain's costed units grouped as playChainPipelined groups them: cheap neighbours share a thread, a heavy one
 /// gets its own, a cheap tail joins the one before, and stages past the helpers join the last helper.
-inline std::vector<Group> group(std::span<const std::pair<int, double>> units, std::size_t helpers) {
+/// A unit in `alone` (a bit per unit) plays on a thread of its own.
+inline std::vector<Group> group(std::span<const std::pair<int, double>> units, std::size_t helpers, unsigned alone = 0) {
     constexpr double stageUs = 300.0;
     std::vector<Group> groups;
     double cost = 0.0;
+    bool kept = false, afterAlone = false;
     const auto join = [&](std::size_t i) {
         groups[i - 1].units.insert(groups[i - 1].units.end(), groups[i].units.begin(), groups[i].units.end());
         groups[i - 1].us += groups[i].us;
         groups.erase(groups.begin() + static_cast<std::ptrdiff_t>(i));
     };
     for (const auto& [unit, us] : units) {
-        if (groups.empty() || cost >= stageUs || us >= stageUs) {
+        const bool own = (alone >> unit & 1u) != 0;
+        if (groups.empty() || cost >= stageUs || us >= stageUs || own || afterAlone) {
             groups.emplace_back();
             cost = 0.0;
+            kept = own || afterAlone;
         }
+        afterAlone = own;
         groups.back().units.push_back(unit);
         groups.back().us += us;
         cost += us;
     }
-    if (groups.size() > 1 && cost < stageUs)
+    if (groups.size() > 1 && cost < stageUs && !kept)
         join(groups.size() - 1);
     while (groups.size() > helpers + 1)
         join(std::max<std::size_t>(helpers, 1));

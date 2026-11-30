@@ -51,7 +51,8 @@ public:
     /// The circuit in chain slot `index`; the processor itself plays the amp.
     LiveWDFPluginProcessor& slot(int index) noexcept { return index == chain::ampSlot ? *this : *slots_[static_cast<size_t>(index)]; }
     bool hasCircuit() const noexcept { return hasCircuit_.load(std::memory_order_acquire); }
-    int costUs() const noexcept { return costUs_.load(std::memory_order_relaxed); }
+    int costUs() const noexcept { return std::max(costUs_.load(std::memory_order_relaxed), learnedUs_.load(std::memory_order_relaxed)); }
+    bool alone() const noexcept { return learnedUs_.load(std::memory_order_relaxed) > 0; }
     /// The pipeline's threads in the chain's order, the audio thread last, each with the table's cost on this computer.
     struct Thread { juce::String title; double us = 0; bool candidate = false; int worker = 0; };
     std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
@@ -268,6 +269,8 @@ private:
     std::atomic<bool> hasCircuit_{false};
     int slotIndex_ = chain::ampSlot;
     std::atomic<int> costUs_{0}, powerUs_{0};
+    // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
+    std::atomic<int> learnedUs_{0};
     void setCost(std::string_view name) noexcept;
     std::atomic<bool> autoLight_{false};
     // Auto Light is decided only when the chain changes, so it never flips while playing.
@@ -292,7 +295,10 @@ private:
     bool attemptedLoopSplit_ = false, loopSplit_ = false, loopAtPreamp_ = false;
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;
-    std::atomic<float> liveLoad_{0}, livePeak_{0}, liveBudget_{0};
+    std::atomic<float> liveLoad_{0}, livePeak_{0}, liveBudget_{0}, recentPeak_{0};
+    unsigned overUnits_ = 0;
+    int overTicks_ = 0;
+    void splitOverloadedThread();
     long long busyNs_ = 0, tailBusyNs_ = 0, rightBusyNs_ = 0;
     bool pipelinedBlock_ = false;
     void publishLoads(long long callbackNs) noexcept;
