@@ -2193,6 +2193,13 @@ void LiveWDFPluginProcessor::syncPlayerSettings(LiveWDFPluginProcessor& rig) {
 
 void LiveWDFPluginProcessor::loadAsync(std::function<bool()> load, std::function<void(bool)> done) {
     if (loading_.valid()) {
+        // A replaced request is told it failed once the running one is done, so nothing is loading when it hears.
+        if (nextLoad_ && nextLoad_->second)
+            loadDone_ = [first = std::move(loadDone_), replaced = std::move(nextLoad_->second)](bool loaded) {
+                if (first)
+                    first(loaded);
+                replaced(false);
+            };
         nextLoad_.emplace(std::move(load), std::move(done));
         return;
     }
@@ -2290,13 +2297,19 @@ void LiveWDFPluginProcessor::selectQuickRig(int index) {
 void LiveWDFPluginProcessor::startQuickRig() {
     if (requestedRig_ < 0 || requestedRig_ == activeRig_ || !quickRigReady(quickRigs_[static_cast<size_t>(requestedRig_)]))
         return;
-    activeRig_ = requestedRig_;
     const auto sinceBlock = std::chrono::steady_clock::now().time_since_epoch()
         - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
     if (sinceBlock > std::chrono::milliseconds(500)) {
-        loadAsync(rigPresetLoad(activeRigFile()));
+        if (!loading())
+            loadAsync(rigPresetLoad(quickRigFile(requestedRig_)), [this, rig = requestedRig_](bool loaded) {
+                if (loaded)
+                    activeRig_ = rig;
+                else if (requestedRig_ == rig)
+                    requestedRig_ = activeRig_;
+            });
         return;
     }
+    activeRig_ = requestedRig_;
     standIn_ = quickRigs_[static_cast<size_t>(activeRig_)].processor.get();
     swapSamples_ = 0;
     swap_.store(Swap::toStandIn, std::memory_order_release);
