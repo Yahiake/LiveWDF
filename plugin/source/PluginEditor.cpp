@@ -1279,14 +1279,13 @@ void LiveWDFPluginEditor::resized() {
     reloadBtn_.setBounds(topBar.removeFromRight(78).reduced(6, 10));
     loadFileBtn_.setBounds(topBar.removeFromRight(128).reduced(6, 10));
     titleLabel_.setBounds(16, 16, juce::jmin(240, juce::jmax(0, topBar.getWidth() - 22)), 20);
-    chain_.knobsRightInset = chain::rig ? 210 : 0;
+    chain_.knobsRightInset = chain::rig ? (experimentalBtn_.isVisible() ? 210 : 16) : 0;
     chain_.setBounds(bounds.removeFromTop(ChainView::heightFor(bounds.getWidth())));
     chainBottom_ = chain_.getBottom();
     auto chainEnds = chain_.getBounds().removeFromTop(ChainView::stripHeight).reduced(16, 12);
     auto chainIn = chainEnds.removeFromLeft(170), chainOut = chainEnds.removeFromRight(190);
     auto quickRigs = chainEnds.withRight(chain_.getX() + chain_.knobsLeft() - 8);
-    quickRigs = quickRigs.withSizeKeepingCentre(quickRigs.getWidth(), 36);
-    quickRigs = quickRigs.removeFromRight(juce::jmin(quickRigs.getWidth(), 4 * 120));
+    quickRigs = quickRigs.withSizeKeepingCentre(juce::jmin(quickRigs.getWidth(), 4 * 120), 36);
     for (auto& block : quickRigBtns_)
         block.setBounds(quickRigs.removeFromLeft(quickRigs.getWidth() / static_cast<int>(&quickRigBtns_.back() - &block + 1)).reduced(4, 0));
     experimentalBtn_.setBounds(chainOut.removeFromTop(26));
@@ -1295,6 +1294,8 @@ void LiveWDFPluginEditor::resized() {
         outputRouteLabel_.setBounds(chainOut.removeFromTop(24));
         outputRoute_.setBounds(chainOut.removeFromTop(28));
     }
+    if (chain::rig)
+        chainIn = chainIn.withSizeKeepingCentre(chainIn.getWidth(), 56);
     inputRoute_.setBounds(chainIn.removeFromTop(26));
     recalibrateBtn_.setBounds(chainIn.removeFromTop(30).withWidth(130).withTrimmedTop(4));
     for (auto* end : std::initializer_list<juce::Component*>{&inputRouteLabel_, &inputRoute_, &outputRouteLabel_, &outputRoute_,
