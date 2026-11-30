@@ -47,7 +47,10 @@ float num(const var& object, const char* key, float fallback) {
 }
 
 Colour colour(const var& value, Colour fallback) {
-    const auto hex = value.toString().trimCharactersAtStart("#");
+    auto hex = value.toString().trimCharactersAtStart("#");
+    if (hex.length() == 3)
+        hex = juce::String::repeatedString(hex.substring(0, 1), 2) + juce::String::repeatedString(hex.substring(1, 2), 2)
+              + juce::String::repeatedString(hex.substring(2, 3), 2);
     return hex.isEmpty() ? fallback : Colour::fromString(hex.length() == 6 ? "ff" + hex : hex);
 }
 
@@ -443,9 +446,9 @@ void render(Graphics& g, Rect area, const var& look) {
     const Rect extent(-extra(0), -handle - extra(1), size.x + extra(0) + extra(2), size.y + handle + depth + extra(1) + extra(3));
 
     // Every picture covers about the same share of the card, so a rack strip and a pedal read as the same size.
-    const auto room = area.reduced(area.getWidth() * 0.08f, area.getHeight() * 0.1f);
+    const auto room = area.reduced(area.getWidth() * 0.04f, area.getHeight() * 0.07f);
     const float fit = std::min(room.getWidth() / extent.getWidth(), room.getHeight() / extent.getHeight());
-    const float k = std::min(fit, std::sqrt(0.42f * room.getWidth() * room.getHeight() / (extent.getWidth() * extent.getHeight())));
+    const float k = std::min(fit, std::sqrt(0.6f * room.getWidth() * room.getHeight() / (extent.getWidth() * extent.getHeight())));
     const auto toPixels = AffineTransform::translation(-extent.getCentreX(), -extent.getCentreY())
                               .scaled(k)
                               .translated(room.getCentreX(), room.getCentreY() - area.getHeight() * 0.02f);
@@ -542,7 +545,12 @@ void draw(Graphics& g, Rect area, const juce::String& deviceName) {
             cache.clear();
         juce::Image image(juce::Image::ARGB, key.w, key.h, true);
         Graphics canvas(image);
-        const auto look = deviceName.isEmpty() ? var() : looks()[juce::Identifier(deviceName)];
+        auto look = deviceName.isEmpty() ? var() : looks()[juce::Identifier(deviceName)];
+        // A device named without its channel suffix borrows the first channel's look.
+        if (const auto* all = looks().getDynamicObject(); all != nullptr && !look.isObject())
+            for (const auto& entry : all->getProperties())
+                if (entry.name.toString().startsWith(deviceName + " - "))
+                    look = entry.value;
         render(canvas, {static_cast<float>(key.w), static_cast<float>(key.h)}, look.isObject() ? look : guessedLook(deviceName));
         found = cache.emplace(key, image).first;
     }
