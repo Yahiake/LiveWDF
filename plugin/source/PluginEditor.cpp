@@ -1124,7 +1124,7 @@ void LiveWDFPluginEditor::timerCallback() {
     refreshOutputSelectors();
     for (int i = 0; i < LiveWDFPluginProcessor::kQuickRigs; ++i) {
         const auto name = processor_.quickRigFile(i).getFileNameWithoutExtension();
-        quickRigBtns_[static_cast<size_t>(i)].setButtonText(name.isEmpty() ? "+" : name);
+        quickRigBtns_[static_cast<size_t>(i)].setButtonText(name.isEmpty() ? "+ Rig " + juce::String(i + 1) : name);
         quickRigBtns_[static_cast<size_t>(i)].setToggleState(processor_.activeQuickRig() == i, juce::dontSendNotification);
     }
     refreshChain();
@@ -1347,7 +1347,7 @@ void LiveWDFPluginEditor::resized() {
     layoutSourceSelectors(sources);
 
     // Keep the schematic visible when the host gives the selectors a short window.
-    auto bottomScope = bounds.removeFromBottom(juce::jlimit(76, 150, getHeight() - 540));
+    auto bottomScope = bounds.removeFromBottom(juce::jlimit(76, 150, (getHeight() - 600) / 2));
     oscilloscope_.setBounds(bottomScope.reduced(4));
 
     constexpr int fixedKnobWidth = 92;
