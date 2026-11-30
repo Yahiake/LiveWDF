@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
+  "powerAmpProfile": "marshall-major-1967-jumped.json",
   "components": [
     {
       "id": "HT",
