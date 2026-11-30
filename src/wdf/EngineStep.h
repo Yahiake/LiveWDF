@@ -212,6 +212,8 @@ public:
             pipe_.input[k] = ii_[static_cast<size_t>(pipe_.inPorts[k])];
             pipe_.input[n + k] = vv_[static_cast<size_t>(pipe_.inPorts[k])];
         }
+        for (size_t g = 0; g < pipe_.gridInputs.size(); ++g)
+            pipe_.lastGrid[g] = pipe_.input[static_cast<size_t>(pipe_.gridInputs[g])];
         pipe_.paused = false;
     }
     void stopPipeline() noexcept { pipe_.stage = 0; }
@@ -234,6 +236,18 @@ public:
         vvPrev_ = other.vvPrev_;
         vvPrev2_ = other.vvPrev2_;
         triodeDomainPin_ = other.triodeDomainPin_;
+        gridLag_ = other.gridLag_;
+        ctrlResValues_ = other.ctrlResValues_;
+        opAmpVp_ = other.opAmpVp_;
+        for (size_t p = 0; p < photoresistors_.size(); ++p) {
+            photoresistors_[p].illumination = other.photoresistors_[p].illumination;
+            photoresistors_[p].lit = other.photoresistors_[p].lit;
+        }
+        for (size_t h = 0; h < heldRails_.size(); ++h) {
+            heldRails_[h].volts = other.heldRails_[h].volts;
+            heldRails_[h].current = other.heldRails_[h].current;
+            heldRails_[h].total = other.heldRails_[h].total;
+        }
     }
     bool slowLagActive() const noexcept {
         return (loadedJunctionEnabled_ || slowLagEnabled_) && lagCount_ > 1 && lagRevision_ == linearRebuilds() && blockCount_ > 1 &&
