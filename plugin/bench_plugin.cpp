@@ -3161,18 +3161,26 @@ static int deviceSheet(int argc, char** argv) {
         names = {"Dan Armstrong Orange Squeezer", "MXR Phase 90 Script", "Boss DS-1A Distortion", "EHX Big Muff Pi Ram's Head Violet",
                  "Dunlop Cry Baby GCB-95", "Boss GE-7 Equalizer", "Fender Deluxe Reverb AB763", "Marshall JCM800 2203 - High Input",
                  "UREI-1176LN-Rev-D", "Ibanez TS_808", "Pro Co RAT LM308", "Fuzz Face"};
-    const auto refs = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Documents/livewdf-device-refs");
-    constexpr int gap = 20, title = 26, photoW = 450, tall = 330;
-    const int rowH = title + tall + gap;
-    juce::Image sheet(juce::Image::RGB, gap * 4 + photoW + 150 + 450, gap + rowH * names.size(), true);
+    if (names[0] == "all") {
+        names.clear();
+        for (const auto& file : juce::File::getCurrentWorkingDirectory().getChildFile("schematics").findChildFiles(juce::File::findFiles, true, "*.livewdf"))
+            names.addIfNotAlreadyThere(file.getFileNameWithoutExtension());
+        names.sort(true);
+    }
+    // A few devices get a row each with a phone-size picture; the whole catalogue gets a grid of card-size pairs.
+    const bool grid = names.size() > 12;
+    const int gap = 20, title = 26, photoW = grid ? 220 : 450, tall = grid ? 160 : 330, columns = grid ? 3 : 1;
+    const int cellW = gap + photoW + gap + 150 + (grid ? 0 : gap + 450), rowH = title + tall + gap, rows = (names.size() + columns - 1) / columns;
+    juce::Image sheet(juce::Image::RGB, cellW * columns + gap, gap + rowH * rows, true);
     juce::Graphics g(sheet);
     g.fillAll(juce::Colour(0xFF121A20));
+    const auto refs = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Documents/livewdf-device-refs");
     for (int i = 0; i < names.size(); ++i) {
-        const float y = static_cast<float>(gap + rowH * i);
+        const float x = static_cast<float>(cellW * (i % columns) + gap), y = static_cast<float>(gap + rowH * (i / columns));
         g.setColour(juce::Colour(0xFFEDF3F6));
-        g.setFont(livewdf::editor::Fonts::bold(16.0f));
-        g.drawText(names[i], juce::Rectangle<float>(gap, y, 1000.0f, 20.0f), juce::Justification::centredLeft);
-        const juce::Rectangle<float> photo(gap, y + title, photoW, tall);
+        g.setFont(livewdf::editor::Fonts::bold(grid ? 13.0f : 16.0f));
+        g.drawText(names[i], juce::Rectangle<float>(x, y, static_cast<float>(cellW - gap), 20.0f), juce::Justification::centredLeft);
+        const juce::Rectangle<float> photo(x, y + title, photoW, tall);
         juce::Array<juce::File> found;
         refs.findChildFiles(found, juce::File::findFiles, true, names[i] + ".*");
         if (const auto image = found.isEmpty() ? juce::Image() : juce::ImageFileFormat::loadFrom(found[0]); image.isValid())
@@ -3180,7 +3188,7 @@ static int deviceSheet(int argc, char** argv) {
         else
             g.drawText("no reference photo", photo, juce::Justification::centred);
         const juce::Rectangle<float> small(photo.getRight() + gap, y + title, 150.0f, 110.0f), large(small.getRight() + gap, y + title, 450.0f, tall);
-        for (const auto& card : {small, large}) {
+        for (const auto& card : grid ? std::vector{small} : std::vector{small, large}) {
             g.setColour(juce::Colour(0xFF1D2A34));
             g.fillRoundedRectangle(card, 9.0f);
             livewdf::editor::DevicePicture::draw(g, card, names[i]);
