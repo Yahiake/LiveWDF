@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Calibration.h"
 #include "CpuMeter.h"
 #include "Fonts.h"
 #include "gui/glow/LoadGlyphs.h"
@@ -31,6 +32,11 @@ public:
         glow::drawChip(g, rest.removeFromLeft(16.0f), juce::Colour(0xFF91A1AC));
         g.setColour(glow::getColourCpu(busiest));
         g.setFont(editor::Fonts::monoSemiBold(11.0f));
+        if (Calibration::running()) {
+            g.setColour(juce::Colour(0xFFEDF3F6));
+            g.drawText("Calibrating...", rest, juce::Justification::centredLeft);
+            return;
+        }
         g.drawText("CPU " + juce::String(juce::roundToInt(busiest * 100)) + "%", rest.removeFromLeft(52.0f), juce::Justification::centred);
         const float ring = std::min(rest.getHeight(), rest.getWidth() / static_cast<float>(std::max(1, shown_)));
         for (int i = 0; i < shown_; ++i) {

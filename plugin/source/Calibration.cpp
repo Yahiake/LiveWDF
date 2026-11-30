@@ -148,15 +148,17 @@ void Calibration::noteAudioCpu(bool ownApp) noexcept {
 }
 
 void Calibration::start(bool again) {
-    if (running_.exchange(true))
+    if (running())
         return;
     if (const auto saved = juce::StringArray::fromTokens(store().loadFileAsString(), false);
         !again && !saved.isEmpty() && saved.size() <= static_cast<int>(factors_.size())) {
         for (int i = 0; i < saved.size(); ++i)
             factors_[static_cast<size_t>(i)].store(saved[i].getDoubleValue());
-        running_.store(false);
         return;
     }
+    // Set only while measuring: the audio thread goes silent for it.
+    if (running_.exchange(true))
+        return;
     std::thread([] {
         measure();
         running_.store(false);
