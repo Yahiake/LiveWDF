@@ -400,7 +400,7 @@ private:
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
     static constexpr int kFallbackFade = 32, kFallbackCheck = 16, kFallbackSettle = 256;
-    static constexpr double kFallbackBudget = .65;
+    static constexpr double kFallbackBudget = .75;
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
     // The preamp alone with its stand-in load, as the profile learned it: it feeds the profile while the
