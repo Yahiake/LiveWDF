@@ -112,6 +112,15 @@ public:
             label->setBounds(diagnostics());
 #endif
         status.setBounds(statusRow);
+        // Phones and portrait tablets get the compact layout, a window as wide as a desktop one the desktop layout;
+        // the editor is rebuilt when a rotation crosses that.
+        if (const bool compact = area.getWidth() < 1000; editor != nullptr && compact != livewdf::LiveWDFPluginEditor::compactLayout) {
+            livewdf::LiveWDFPluginEditor::compactLayout = compact;
+            editorViewport.setViewedComponent(nullptr, false);
+            editor.reset();
+            editor.reset(processor.createEditorIfNeeded());
+            editorViewport.setViewedComponent(editor.get(), false);
+        }
         if (editor != nullptr) {
             const int minimumEditorHeight = wide ? 0 : 440;
             editorViewport.setBounds(area);
