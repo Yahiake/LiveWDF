@@ -240,6 +240,7 @@ public:
 
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts_; }
     std::function<void(int place, const juce::AudioBuffer<float>&)> unitTap_; // the chain levels bench reads each place's output
+    bool timedFallback_ = true; // an offline render turns it off so a wall-clock miss never decides what it hears
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 

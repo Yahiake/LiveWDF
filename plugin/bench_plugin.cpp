@@ -379,6 +379,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         p->setValueNotifyingHost(p->convertTo0to1(value));
     };
     processor.setNonRealtime(!fastLive);
+    processor.timedFallback_ = false;
     set("power_amp", preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f);
     set("power_amp_profile", powerAmpProfile ? 1.f : 0.f);
     set("export_4x", 0);
