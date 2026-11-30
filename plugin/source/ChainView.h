@@ -58,6 +58,7 @@ private:
     std::vector<int> rowStarts(const chain::Order& order) const;
     float loopHeader() const { return narrow(getWidth()) ? 26.0f : 18.0f; }
     juce::Rectangle<float> blockBounds(int at, const chain::Order& order) const;
+    juce::Rectangle<float> loopRow(const chain::Order& order) const;
     int nearest(juce::Point<float> point) const;
     chain::Order dropped(int slot, juce::Point<float> point) const;
     juce::Rectangle<float> bypassBounds(juce::Rectangle<float> block) const;

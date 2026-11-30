@@ -3014,6 +3014,7 @@ static bool checkSingleLegPot() {
 struct AndroidFrame final : juce::Component {
     AndroidFrame(juce::Component& editor, juce::BorderSize<int> insets) : editor_(editor), insets_(insets) {
         status_.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
+        status_.setFont(juce::FontOptions(13.0f));
         viewport_.setViewedComponent(&editor_, false);
         viewport_.setScrollBarsShown(true, false);
         for (auto* child : std::initializer_list<juce::Component*>{&audio_, &stop_, &status_, &viewport_})
@@ -3025,7 +3026,7 @@ struct AndroidFrame final : juce::Component {
         auto controls = area.removeFromTop(45).reduced(5, 3);
         audio_.setBounds(controls.removeFromLeft(controls.getWidth() / 2).reduced(3, 0));
         stop_.setBounds(controls.reduced(3, 0));
-        status_.setBounds(area.removeFromTop(24).reduced(7, 0));
+        status_.setBounds(area.removeFromTop(20).reduced(7, 0));
         viewport_.setBounds(area);
         const int scrollbar = area.getHeight() < 440 ? viewport_.getScrollBarThickness() : 0;
         editor_.setSize(juce::jmax(0, area.getWidth() - scrollbar), juce::jmax(440, area.getHeight()));
