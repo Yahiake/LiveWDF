@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<Parameters artist="Queens of the Stone Age (Josh Homme)" amp_file="amps/Orange OR120 Graphic MkII.livewdf" cabinet_ir_factory="air-orange-ppc412-sm57">
+<Parameters artist="Queens of the Stone Age (Josh Homme)" amp_file="amps/Ampeg VT-40.livewdf" cabinet_ir_factory="air-princeton-p10r-sm57">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
   <KNOB slot="amp" name="Bass" value="6"/>
   <KNOB slot="amp" name="Treble" value="7"/>
   <KNOB slot="amp" name="Volume" value="7"/>
-  <KNOB slot="amp" name="HF Drive" value="6"/>
+  <KNOB slot="amp" name="Midrange" value="5"/>
 </Parameters>
