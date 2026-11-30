@@ -45,11 +45,13 @@
       "type": "pot",
       "properties": {
         "label": "Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Mu-Tron III 1975 schematic: Gain 1M CCW log rheostat ahead of R2 3.3k, gain 0.12 to 36 (spec 0.1-40), CW = more; no maker so taperMid .15, default remapped to same 100.6k"
       },
       "values": {
         "totalR": 1000000.0,
-        "pos": 0.72
+        "pos": 0.563683,
+        "taperMid": 0.15
       },
       "visual": {
         "x": 14,
@@ -311,11 +313,13 @@
       "type": "varres",
       "properties": {
         "label": "Peak",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Mu-Tron III 1975 schematic: Peak 150k CW log rheostat with R9 12k, CW = more resonance; no maker so taperMid .15, default remapped to same 20.6k"
       },
       "values": {
         "maxR": 150000.0,
-        "pos": 0.35
+        "pos": 0.485893,
+        "taperMid": 0.15
       },
       "visual": {
         "x": 100,

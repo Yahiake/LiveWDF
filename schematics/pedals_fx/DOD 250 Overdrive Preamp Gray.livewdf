@@ -281,11 +281,13 @@
       "id": "VR7",
       "properties": {
         "label": "Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "GGG 2012: 500k Reverse log Gain rheostat in the gain leg, real C track (taperMid .15), CW = less R = more gain, pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.73,
+        "pos": 0.5711888194761925,
+        "taperMid": 0.15,
         "totalR": 500000.0
       },
       "visual": {
@@ -417,11 +419,13 @@
       "id": "VR10",
       "properties": {
         "label": "Level",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "GGG 2012: 100k log Level divider, real A track (taperMid .15), CW = louder, pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.73,
+        "pos": 0.7195248577293473,
+        "taperMid": 0.15,
         "totalR": 100000.0
       },
       "visual": {

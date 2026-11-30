@@ -204,7 +204,8 @@
       "type": "pot",
       "properties": {
         "taper": "Linear",
-        "label": "Sustain"
+        "label": "Sustain",
+        "taperNote": "Kit Rae 1973 V2 Violet: 100k Sustain, drawing says linear taper pots, CW = more sustain; low default from gentler fuzz defaults commit, kept"
       },
       "values": {
         "totalR": 100000.0,
@@ -686,7 +687,8 @@
       "type": "pot",
       "properties": {
         "taper": "Linear",
-        "label": "Tone"
+        "label": "Tone",
+        "taperNote": "Kit Rae 1973 V2 Violet: 100k linear Tone, CW = wiper to C9/R5 treble side"
       },
       "values": {
         "totalR": 100000.0,
@@ -827,7 +829,8 @@
       "type": "pot",
       "properties": {
         "taper": "Linear",
-        "label": "Volume"
+        "label": "Volume",
+        "taperNote": "Kit Rae 1973 V2 Violet: 100k linear Volume, CW = louder"
       },
       "values": {
         "totalR": 100000.0,

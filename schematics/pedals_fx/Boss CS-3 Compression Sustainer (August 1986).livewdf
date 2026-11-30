@@ -484,7 +484,8 @@
       "id": "VR2",
       "properties": {
         "label": "Tone",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss CS-3 service notes Aug 1986: 20KB Tone between IC2b + and - inputs, wiper to 4.7k+27n, CW = wiper at feedback side = HI"
       },
       "type": "pot",
       "values": {
@@ -570,11 +571,13 @@
       "id": "VR1",
       "properties": {
         "label": "Level",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Boss CS-3 service notes Aug 1986: 50KA Level, real A track (taperMid .15), pos remapped to same R, CW = louder"
       },
       "type": "pot",
       "values": {
-        "pos": 0.396,
+        "pos": 0.5163,
+        "taperMid": 0.15,
         "totalR": 50000.0
       },
       "visual": {
@@ -1211,11 +1214,13 @@
       "id": "VR3",
       "properties": {
         "label": "Attack",
-        "taper": "Log"
+        "taper": "RevLog",
+        "taperNote": "Boss CS-3 service notes Aug 1986: 250KC Attack rheostat to C8 recharge via R2 22k; was Log, now RevLog taperMid .15, CW = less R = sharper attack (MAX); pos remapped to same R (0.2027, alternative noon = 60k)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.6,
+        "pos": 0.2027,
+        "taperMid": 0.15,
         "totalR": 250000.0
       },
       "visual": {
@@ -1311,7 +1316,8 @@
       "id": "VR4",
       "properties": {
         "label": "Sustain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss CS-3 service notes Aug 1986: 20KB Sustain divider 4.7k/V+ to 22k/gnd into IC4b, CW = wiper toward V+ = more sustain"
       },
       "type": "pot",
       "values": {

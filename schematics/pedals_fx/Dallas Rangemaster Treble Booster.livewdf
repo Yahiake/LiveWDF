@@ -110,11 +110,13 @@
       "id": "RV1",
       "properties": {
         "label": "Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "ElectroSmash: 10K audio Volume as collector load, real A track (taperMid .15), CW = louder, default dimed (pos 1 unchanged)"
       },
       "type": "pot",
       "values": {
         "pos": 1.0,
+        "taperMid": 0.15,
         "totalR": 10000
       },
       "visual": {

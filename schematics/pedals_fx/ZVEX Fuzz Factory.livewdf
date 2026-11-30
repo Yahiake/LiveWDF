@@ -127,7 +127,8 @@
       "id": "VR2",
       "properties": {
         "label": "Gate",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGF 2020 trace: 10k Gate as Q2 collector load, linear, bench: CW = less gating, matches the pedal"
       },
       "type": "pot",
       "values": {
@@ -207,7 +208,8 @@
       "id": "VR3",
       "properties": {
         "label": "Comp",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGF 2020 trace: 10k Comp in Q3 emitter, linear, bench: CCW gates small signals, all-CW = open fuzz"
       },
       "type": "pot",
       "values": {
@@ -225,7 +227,8 @@
       "id": "VR4",
       "properties": {
         "label": "Drive",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGF 2020 trace: 10k Drive, wiper cap bypasses Q3 emitter, linear, CW = more gain"
       },
       "type": "pot",
       "values": {
@@ -271,7 +274,8 @@
       "id": "VR1",
       "properties": {
         "label": "Volume",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGF 2020 trace: 5k Volume, linear as described, CW = louder"
       },
       "type": "pot",
       "values": {
@@ -345,7 +349,8 @@
       "id": "VR5",
       "properties": {
         "label": "Stab",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGF 2020 trace: 5k Stab supply feed, linear, CW = full supply = stable"
       },
       "type": "pot",
       "values": {

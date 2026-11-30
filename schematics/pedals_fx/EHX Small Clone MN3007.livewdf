@@ -334,7 +334,8 @@
       "properties": {
         "internal": "true",
         "label": "BBD Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EH-460D factory sheet: 100K BIAS TRIM, internal trim"
       },
       "type": "pot",
       "values": {
@@ -1087,11 +1088,13 @@
       "id": "Rate",
       "properties": {
         "label": "Rate",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "EH-460D factory sheet: 1M ccw LOG (C) rheostat with 47k into 2.2u integrator; added taperMid .15 (no maker), pos remapped to same R; 0.43/0.74/2.3/6.2/9.5 Hz at 0/.25/.5/.75/1, CW = faster"
       },
       "type": "pot",
       "values": {
-        "pos": 0.58,
+        "pos": 0.46830601726465737,
+        "taperMid": 0.15,
         "totalR": 1000000.0
       },
       "visual": {

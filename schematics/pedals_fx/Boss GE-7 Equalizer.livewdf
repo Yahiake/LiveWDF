@@ -184,7 +184,8 @@
       "id": "VR8",
       "properties": {
         "label": "Level",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss GE-7 service notes Feb 1987: 10KG slide (all 8 same part), read as linear; between IC4a + and - inputs, up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -284,7 +285,8 @@
       "id": "VR2",
       "properties": {
         "label": "100 Hz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss GE-7 service notes: 10KG slide, linear; 100 Hz band (drawing VR1, C10 1.5u), up = wiper at IC4b - input = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -454,7 +456,8 @@
       "id": "VR4",
       "properties": {
         "label": "200 Hz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss GE-7 service notes: 10KG slide, linear; 200 Hz band (drawing VR2, C9 .68u), up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -624,7 +627,8 @@
       "id": "VR1",
       "properties": {
         "label": "400 Hz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss GE-7 service notes: 10KG slide, linear; 400 Hz band (drawing VR3, C7 .33u), up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -794,7 +798,8 @@
       "id": "VR5",
       "properties": {
         "label": "800 Hz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss GE-7 service notes: 10KG slide, linear; 800 Hz band (drawing VR4, .15u), up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -964,7 +969,8 @@
       "id": "VR6",
       "properties": {
         "label": "1.6 kHz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss GE-7 service notes: 10KG slide, linear; 1.6 kHz band (drawing VR5, .1u), up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -1134,7 +1140,8 @@
       "id": "VR7",
       "properties": {
         "label": "3.2 kHz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss GE-7 service notes: 10KG slide, linear; 3.2 kHz band (drawing VR6, .039u), up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -1304,7 +1311,8 @@
       "id": "VR3",
       "properties": {
         "label": "6.4 kHz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss GE-7 service notes: 10KG slide, linear; 6.4 kHz shelf (drawing VR7, .047u), up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
