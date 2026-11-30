@@ -125,8 +125,12 @@ private:
     juce::ToggleButton slotMakeupBtn_{"Level match"};
     VintageKnob mixKnob_ { "MIX", " %" };
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
-    juce::TextButton recalibrateBtn_ { "Recalibrate CPU" };
-    juce::TextButton tunerBtn_ { "Tuner" };
+    juce::TextButton recalibrateBtn_ { "Recalibrate" };
+    struct TunerButton : juce::TextButton {
+        using juce::TextButton::TextButton;
+        void paintButton(juce::Graphics& g, bool over, bool down) override;
+    };
+    TunerButton tunerBtn_ { "Tuner" };
     Tuner tuner_{processor_.getTunerInput()};
     juce::ComboBox inputRoute_ { "Input" }, outputRoute_ { "Output to" };
     juce::Label inputRouteLabel_{{}, "Input from"}, outputRouteLabel_{{}, "Output to"};
