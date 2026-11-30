@@ -6,7 +6,6 @@
 #include "Calibration.h"
 
 #include "format/AcSource.h"
-#include "format/MainsSupply.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
@@ -662,14 +661,6 @@ bool LiveWDFPluginProcessor::powerAmpProfileControlsAtDefaults() const {
     });
 }
 
-// The drawn mains supply with its ripple only in Accurate. Fast uses its sagging DC equivalent; Preview holds every
-// supply node at its idle voltage, because the filter chain otherwise couples the stages and costs more than fixed rails.
-LiveWDFPluginProcessor::MainsSupply LiveWDFPluginProcessor::mainsSupplyRequested() const {
-    if (shouldForceAccurate() || *apvts_.getRawParameterValue("solve_quality") <= 0.5f)
-        return MainsSupply::drawn;
-    return compiledPreviewRequested() ? MainsSupply::stiff : MainsSupply::sagging;
-}
-
 int LiveWDFPluginProcessor::effectiveOversamplingChoice() const {
     constexpr int polyphase4x = 2;
     return isNonRealtime() && *apvts_.getRawParameterValue("export_4x") > 0.5f
@@ -744,11 +735,10 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const bool profileChanged = attemptedPowerAmpProfile_ != lightRequested();
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && powerAmpProfileActive_ != powerAmpProfileControlsAtDefaults();
-    const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
     if ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
         effectiveOversamplingChoice() != attemptedOversamplingChoice_ ||
         (*apvts_.getRawParameterValue("grid_current") > 0.5f) != attemptedGridCurrent_ ||
-        powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
+        powerAmpChanged || profileChanged || profileControlsChanged
         || attemptedLoopSplit_ != loopHas(chainOrder(), false)
         || gatedSwitchChanged_.exchange(false)) {
         const juce::File circuitFile = currentFile_;
@@ -1031,8 +1021,6 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
     wdf::Circuit c;
     try {
         c = wdf::circuitWithPortImpedances(doc, &portPositions, &fixtureNames);
-        if (const auto supply = mainsSupplyRequested(); supply != MainsSupply::drawn)
-            wdf::replaceMainsSupplies(c, doc, fs, supply == MainsSupply::stiff);
     } catch (const std::exception& e) {
         left.reset();
         right.reset();
@@ -1328,13 +1316,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
 
     ampSection_ = hasPowerAmp ? std::optional(section) : std::nullopt;
     previewPentodePairs_ = newPreviewPentodePairs;
-    mainsSupply_ = playbackDoc.hasAcPowerSupply() ? std::optional(mainsSupplyRequested()) : std::nullopt;
     rejectedPortRequest_.reset();
     auto cacheKey = wdf::playbackCacheKey(playbackDoc, fixtureNames);
     if (previewPentodePairs_.value_or(false))
         cacheKey += "\npreview-pentode-pairs";
-    if (mainsSupply_.value_or(MainsSupply::drawn) != MainsSupply::drawn)
-        cacheKey += mainsSupply_ == MainsSupply::stiff ? "\nmains-stiff" : "\nmains-dc-equivalent";
     cacheDocument_ = std::make_shared<const std::string>(std::move(cacheKey));
     settledControlCircuit_ = std::move(newSettledControlCircuit);
     // **A meter is a thing on the sheet**: `allProbes()` asks the drawing for

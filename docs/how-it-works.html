@@ -103,11 +103,8 @@
 
     <section id="supply" class="doc-section">
       <h2>Power supply</h2>
-      <p>A tube amp's supply sags: when you play hard the amp draws more current, the rail voltages drop and the amp compresses. LiveWDF keeps that, in a different form per mode.</p>
-      <p>In Accurate, amps with a drawn mains supply run it as drawn: the mains winding, the rectifier, the reservoir and filter capacitors. You get the real ripple, the hum and the sag.</p>
-      <p>In Fast and Preview the mains side is replaced by a cheaper supply: a fixed source behind a series resistance on each rectified output. Both are fitted per amp by running the drawn supply on its own, once at idle and once at the current that amp draws when driven full on, so the cheap supply sags by the right amount where it matters.</p>
-      <p>Everything after the reservoir stays. In Preview, each supply capacitor keeps its own voltage and is updated from the current drawn on the previous sample, so the rails still sag without the stages pulling on each other inside a sample.</p>
-      <p>What is dropped in Fast and Preview: the mains ripple and the hum it makes.</p>
+      <p>A tube amp's supply sags: when you play hard the amp draws more current, the rail voltages drop and the amp compresses. LiveWDF keeps that.</p>
+      <p>Amps with a drawn mains supply run it as drawn in every mode: the mains winding, the rectifier, the reservoir and filter capacitors. You get the real ripple, the hum and the sag.</p>
     </section>
 
     <section id="poweramp" class="doc-section">
