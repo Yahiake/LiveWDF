@@ -435,6 +435,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
                               static_cast<juce::Component*>(&accurateExportBtn_),
                               static_cast<juce::Component*>(&oversampleExportBtn_),
                               static_cast<juce::Component*>(&reloadBtn_),
+                              static_cast<juce::Component*>(&loadFileBtn_),
                               static_cast<juce::Component*>(&aboutBtn_),
                               static_cast<juce::Component*>(&titleLabel_),
                               static_cast<juce::Component*>(&schematicCanvas_),
@@ -463,6 +464,15 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     statusLabel_.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(statusLabel_);
     if (compactLayout) {
+        moreBtn_.setButtonText(juce::String::fromUTF8("\u2022\u2022\u2022"));
+        moreBtn_.setTooltip("More");
+        moreBtn_.onClick = [this] {
+            juce::PopupMenu menu;
+            menu.addItem("Load .livewdf file...", [this] { openCircuitFileChooser(); });
+            menu.addItem("Reload", circuit().canReload(), false, [this] { reloadBtn_.onClick(); });
+            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&moreBtn_));
+        };
+        addAndMakeVisible(moreBtn_);
         statusLabel_.setFont(editor::Fonts::bold(18.0f));
         statusLabel_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
         circuitLabel_.setFont(editor::Fonts::bold(15.0f));
@@ -1454,19 +1464,29 @@ void LiveWDFPluginEditor::layoutChainPanel(juce::Rectangle<int> bounds) {
 
 void LiveWDFPluginEditor::resizedMobile() {
     auto bounds = getLocalBounds().reduced(4);
-    auto header = bounds.removeFromTop(48);
+    // In landscape the header shares the chain's strip row, the global knobs at its right, so the chain keeps the
+    // height for its two rows.
+    const bool wide = bounds.getWidth() > bounds.getHeight();
+    chain_.setSlimStrip(wide);
+    const int top = wide ? chain_.topStrip() : 0;
+    auto header = wide ? bounds.withHeight(top).withTrimmedRight(4 * 60 + 12).reduced(0, (top - 48) / 2) : bounds.removeFromTop(48);
+    const auto below = bounds.withTrimmedTop(top);
     backBtn_.setVisible(detailOpen_);
+    rigPresetsBtn_.setVisible(chain::rig && !detailOpen_);
     if (detailOpen_)
         backBtn_.setBounds(header.removeFromLeft(72).reduced(3, 2));
-    else if (chain::rig)
+    else
         rigPresetsBtn_.setBounds(header.removeFromLeft(100).reduced(3, 2));
     solveQualityCombo_.setBounds(header.removeFromRight(112).reduced(3, 2));
     tunerBtn_.setBounds(header.removeFromRight(96).reduced(3, 2));
-    tuner_.setBounds(bounds);
+    tuner_.setBounds(below);
     cpuMeter_.setBounds(header.reduced(4, 8));
+    const auto raiseHeader = [this] {
+        for (auto* control : std::initializer_list<juce::Component*>{&backBtn_, &rigPresetsBtn_, &cpuMeter_, &tunerBtn_, &solveQualityCombo_})
+            control->toFront(false);
+    };
     if (rigPresetPage_ != nullptr) {
-        rigPresetsBtn_.setBounds({});
-        rigPresetPage_->setBounds(bounds);
+        rigPresetPage_->setBounds(below);
         rigPresetPage_->toFront(false);
         return;
     }
@@ -1474,23 +1494,21 @@ void LiveWDFPluginEditor::resizedMobile() {
         // The overview covers the detail controls rather than hiding each one.
         chain_.setBounds(bounds);
         chain_.toFront(false);
-        return;
+        return raiseHeader();
     }
-    chain_.setBounds(bounds.removeFromTop(ChainView::stripHeight));
+    chain_.setBounds(bounds.removeFromTop(chain_.topStrip()));
+    raiseHeader();
     layoutChainPanel(bounds);
-    // The slot as a title over the device's name, big, between its arrows; the rest of the row opens the browser.
-    auto title = bounds.removeFromTop(30).reduced(6, 0);
+    // The slot as a title over the device's name, big, between its arrows; Browse beside them opens the browser.
+    auto title = bounds.removeFromTop(44).reduced(6, 0);
+    moreBtn_.setBounds(title.removeFromRight(52).reduced(2, 2));
     if (powerAmpSelector_.isVisible())
-        powerAmpSelector_.setBounds(title.removeFromRight(120).reduced(0, 2));
+        powerAmpSelector_.setBounds(title.removeFromRight(120).reduced(4, 4));
     circuitLabel_.setBounds(title);
     auto selector = bounds.removeFromTop(52).reduced(3, 4);
     factoryBtn_.setBounds(selector.removeFromRight(104));
     factoryHint_.setBounds(factoryBtn_.getBounds());
     presetStepper_.setBounds(selector.withTrimmedRight(6));
-    auto actions = bounds.removeFromTop(48);
-    if (chain::rig)
-        rigPresetsBtn_.setBounds(actions.removeFromLeft(actions.getWidth() / 2).reduced(3, 2));
-    loadFileBtn_.setBounds(actions.reduced(3, 2));
     auto options = bounds.removeFromTop(48);
     oversamplingCombo_.setBounds(options.removeFromLeft(124).reduced(3, 2));
     powerAmpModeBox_.setBounds(options.removeFromLeft(options.getWidth() / 2).reduced(3, 2));

@@ -111,7 +111,7 @@ void ChainView::setOrder(const chain::Order& order) {
 
 void ChainView::placeLoopLevel() {
     const int ampAt = place(shown_, amp), cabAt = place(shown_, cab);
-    loopLevel_.setVisible(chain::rig && cabAt > ampAt + 1 && getHeight() > stripHeight);
+    loopLevel_.setVisible(chain::rig && cabAt > ampAt + 1 && getHeight() > topStrip());
     if (loopLevel_.isVisible()) {
         const auto loop = loopRow(shown_);
         loopLevel_.setBounds(loop.withY(loop.getY() - loopHeader()).removeFromRight(loopHeader()).withHeight(loopHeader()).toNearestInt());
@@ -196,14 +196,14 @@ juce::Rectangle<float> ChainView::loopRow(const chain::Order& order) const {
 std::vector<int> ChainView::rowStarts(const chain::Order& order) const {
     if (!narrow(getWidth()))
         return {0, slotCount};
-    if (static_cast<float>(getHeight() - stripHeight - 16 - 36 - 2 * 28) / 3 >= 110.0f)
+    if (static_cast<float>(getHeight() - topStrip() - 16 - 36 - 2 * 28) / 3 >= 110.0f)
         return {0, slotCount / 3, 2 * slotCount / 3, slotCount};
     return {0, rowBreak(order), slotCount};
 }
 
 // The block at place `at`; one in the amp's effects loop leaves room above it for the loop's header.
 juce::Rectangle<float> ChainView::blockBounds(int at, const chain::Order& order) const {
-    auto area = getLocalBounds().toFloat().withTrimmedTop(static_cast<float>(stripHeight)).reduced(8.0f, 8.0f);
+    auto area = getLocalBounds().toFloat().withTrimmedTop(static_cast<float>(topStrip())).reduced(8.0f, 8.0f);
     const auto starts = rowStarts(order);
     const int rows = static_cast<int>(starts.size()) - 1;
     const int row = static_cast<int>(std::upper_bound(starts.begin(), starts.end(), at) - starts.begin()) - 1;
@@ -268,13 +268,23 @@ juce::Rectangle<float> ChainView::clearBounds(juce::Rectangle<float> block) cons
     return block.removeFromTop(touch ? 32.0f : 24.0f).removeFromRight(touch ? 44.0f : 24.0f);
 }
 
+void ChainView::setSlimStrip(bool slim) {
+    if (slim == slim_)
+        return;
+    slim_ = slim;
+    for (auto* knob : {&inputKnob_, &outputKnob_, &echoKnob_, &reverbKnob_})
+        knob->setCompact(slim);
+    resized();
+    repaint();
+}
+
 void ChainView::resized() {
-    auto strip = getLocalBounds().removeFromTop(stripHeight).reduced(4, 3);
+    auto strip = getLocalBounds().removeFromTop(topStrip()).reduced(4, 3);
     // The size of the circuit's own knobs, or as large as four fit across a phone.
     const int count = chain::rig ? 4 : 2;
-    const int cell = juce::jmin(92, strip.getWidth() / count);
-    strip = knobsRightInset > 0 ? strip.withTrimmedRight(knobsRightInset).removeFromRight(cell * count)
-                                : strip.withSizeKeepingCentre(cell * count, strip.getHeight());
+    const int cell = slim_ ? 60 : juce::jmin(92, strip.getWidth() / count);
+    strip = knobsRightInset > 0 || slim_ ? strip.withTrimmedRight(knobsRightInset).removeFromRight(cell * count)
+                                         : strip.withSizeKeepingCentre(cell * count, strip.getHeight());
     for (auto* knob : {&inputKnob_, &outputKnob_, &echoKnob_, &reverbKnob_})
         knob->setBounds(strip.removeFromLeft(cell));
     placeLoopLevel();
@@ -283,11 +293,11 @@ void ChainView::resized() {
 void ChainView::paint(juce::Graphics& g) {
     g.fillAll(juce::Colour(0xFF17212A));
     g.setColour(juce::Colour(0xFF202D37));
-    g.fillRect(getLocalBounds().removeFromTop(stripHeight));
+    g.fillRect(getLocalBounds().removeFromTop(topStrip()));
     g.setColour(line);
-    g.drawHorizontalLine(stripHeight, 0.0f, static_cast<float>(getWidth()));
+    g.drawHorizontalLine(topStrip(), 0.0f, static_cast<float>(getWidth()));
     // The phone's device page shows only the strip.
-    if (!chain::rig || getHeight() <= stripHeight)
+    if (!chain::rig || getHeight() <= topStrip())
         return;
 
     const auto& order = shown_;

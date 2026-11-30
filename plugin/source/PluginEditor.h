@@ -145,6 +145,7 @@ private:
     int selectedSlot_ = ChainView::amp;
     int chainBottom_ = 52;
     juce::TextButton backBtn_{"Back"};
+    juce::TextButton moreBtn_; // the phone's rare actions: load a file, reload
     std::unique_ptr<editor::PresetLibraryPanel> browser_;
     std::unique_ptr<RigPresetPanel> rigPresetPage_; // the phone's rig presets, a page of their own
     void closeBrowser();

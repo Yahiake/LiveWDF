@@ -37,7 +37,10 @@ public:
     /// Empties a pedal slot from the cross on its block.
     std::function<void(int)> onClear;
 
-    static constexpr int stripHeight = 112;
+    static constexpr int stripHeight = 112, slimStripHeight = 64;
+    /// Landscape phones: a one-row strip with small knobs at its right, the editor's header on its left.
+    void setSlimStrip(bool slim);
+    int topStrip() const { return slim_ ? slimStripHeight : stripHeight; }
     static int heightFor(int width);
     /// Above zero the knobs end this far from the right edge, so the editor can group its quick rigs left of them.
     int knobsRightInset = 0;
@@ -81,6 +84,7 @@ private:
     int selected_ = -1;
     chain::Order order_ = chain::defaultOrder, shown_ = chain::defaultOrder; // shown_: order_ with the drag dropped
     int pressed_ = -1, dragged_ = -1;
+    bool slim_ = false;
     std::array<bool, slotCount> bypassed_{};
     std::array<float, 2> restoreLevels_{20.0f, 20.0f};
 };
