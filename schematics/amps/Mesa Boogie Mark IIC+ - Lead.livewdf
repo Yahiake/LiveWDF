@@ -493,16 +493,18 @@
     },
     {
       "id": "R21",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "res",
       "values": {
         "value": 680000.0
       },
       "visual": {
         "flipped": false,
-        "rotation": 270,
-        "x": 133,
-        "y": 17
+        "rotation": 0,
+        "x": -12,
+        "y": 242
       }
     },
     {
@@ -522,7 +524,8 @@
       "properties": {
         "label": "Lead Drive",
         "taper": "Log",
-        "taperNote": "IIC+ factory drawing: Lead drive 1M, no code; audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "IIC+ factory drawing: Lead drive 1M, no code; audio, no maker printed, 15% (alt 10%)",
+        "enabledBy": "MODE"
       },
       "type": "pot",
       "values": {
@@ -551,7 +554,9 @@
     },
     {
       "id": "R22",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "res",
       "values": {
         "value": 475000.0
@@ -578,7 +583,8 @@
     {
       "id": "V3B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "MODE"
       },
       "type": "triode",
       "values": {
@@ -593,7 +599,9 @@
     },
     {
       "id": "C+ V3B",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "rail",
       "values": {
         "dc": 397
@@ -607,7 +615,9 @@
     },
     {
       "id": "R26",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "res",
       "values": {
         "value": 82000.0
@@ -621,7 +631,9 @@
     },
     {
       "id": "R23",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "res",
       "values": {
         "value": 1500
@@ -635,7 +647,9 @@
     },
     {
       "id": "C23",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -649,7 +663,9 @@
     },
     {
       "id": "C22",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "cap",
       "values": {
         "value": 1.2e-10
@@ -663,7 +679,9 @@
     },
     {
       "id": "C25",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-08
@@ -677,7 +695,9 @@
     },
     {
       "id": "R25",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "res",
       "values": {
         "value": 270000.0
@@ -703,7 +723,9 @@
     },
     {
       "id": "R24",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "res",
       "values": {
         "value": 68000.0
@@ -729,7 +751,9 @@
     },
     {
       "id": "C24",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "cap",
       "values": {
         "value": 1e-09
@@ -756,7 +780,8 @@
     {
       "id": "V4A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "MODE"
       },
       "type": "triode",
       "values": {
@@ -771,7 +796,9 @@
     },
     {
       "id": "C+ V4A",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "rail",
       "values": {
         "dc": 397
@@ -785,7 +812,9 @@
     },
     {
       "id": "R27",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "res",
       "values": {
         "value": 270000.0
@@ -799,7 +828,9 @@
     },
     {
       "id": "R30",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "res",
       "values": {
         "value": 3300
@@ -813,7 +844,9 @@
     },
     {
       "id": "C27",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "cap",
       "values": {
         "value": 1e-09
@@ -827,7 +860,9 @@
     },
     {
       "id": "C29",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-07
@@ -853,7 +888,9 @@
     },
     {
       "id": "R29",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "res",
       "values": {
         "value": 6800
@@ -867,7 +904,9 @@
     },
     {
       "id": "C30",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-08
@@ -881,7 +920,9 @@
     },
     {
       "id": "R31",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "res",
       "values": {
         "value": 220000.0
@@ -895,7 +936,9 @@
     },
     {
       "id": "C31",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-10
@@ -921,7 +964,9 @@
     },
     {
       "id": "R32",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "res",
       "values": {
         "value": 100000.0
@@ -947,7 +992,9 @@
     },
     {
       "id": "C32",
-      "properties": {},
+      "properties": {
+        "enabledBy": "MODE"
+      },
       "type": "cap",
       "values": {
         "value": 5e-10
@@ -1154,7 +1201,8 @@
       "properties": {
         "label": "Lead Master",
         "taper": "Log",
-        "taperNote": "IIC+ factory drawing: Lead master 250K rheostat, no code; audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "IIC+ factory drawing: Lead master 250K rheostat, no code; audio, no maker printed, 15% (alt 10%)",
+        "enabledBy": "MODE"
       },
       "type": "varres",
       "values": {
@@ -2311,9 +2359,459 @@
         "x": 46,
         "y": 211
       }
+    },
+    {
+      "id": "NET IIC lead send 1",
+      "properties": {
+        "name": "IIC lead send"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 133,
+        "y": 17
+      }
+    },
+    {
+      "id": "NET IIC lead in 2",
+      "properties": {
+        "name": "IIC lead in"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -10,
+        "y": 240
+      }
+    },
+    {
+      "id": "NET IIC lead drive top 3",
+      "properties": {
+        "name": "IIC lead drive top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -10,
+        "y": 244
+      }
+    },
+    {
+      "id": "NET IIC lead drive top 4",
+      "properties": {
+        "name": "IIC lead drive top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 137,
+        "y": 17
+      }
+    },
+    {
+      "id": "MODE",
+      "properties": {
+        "label": "Mode",
+        "select": "1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 2,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET IIC lead send 5",
+      "properties": {
+        "name": "IIC lead send"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 244
+      }
+    },
+    {
+      "id": "NET IIC lead in 6",
+      "properties": {
+        "name": "IIC lead in"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 5,
+        "y": 240
+      }
+    },
+    {
+      "id": "TREBLE SHIFT",
+      "properties": {
+        "label": "Treble Shift",
+        "select": "0",
+        "enabledBy": "MODE"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 16,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET IIC shift cap 7",
+      "properties": {
+        "name": "IIC shift cap"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 244
+      }
+    },
+    {
+      "id": "NET IIC treble top 8",
+      "properties": {
+        "name": "IIC treble top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 19,
+        "y": 240
+      }
+    },
+    {
+      "id": "NET IIC shift cap 9",
+      "properties": {
+        "name": "IIC shift cap"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 55,
+        "y": 3
+      }
+    },
+    {
+      "id": "NET IIC treble top 10",
+      "properties": {
+        "name": "IIC treble top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 59,
+        "y": 3
+      }
+    },
+    {
+      "id": "C bright",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 1.8e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 30,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET IIC vol1 top 11",
+      "properties": {
+        "name": "IIC vol1 top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 240
+      }
+    },
+    {
+      "id": "NET IIC bright 12",
+      "properties": {
+        "name": "IIC bright"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 244
+      }
+    },
+    {
+      "id": "NET IIC vol1 top 13",
+      "properties": {
+        "name": "IIC vol1 top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 79,
+        "y": 18
+      }
+    },
+    {
+      "id": "BRIGHT",
+      "properties": {
+        "label": "Bright",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 44,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET IIC bright 14",
+      "properties": {
+        "name": "IIC bright"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 244
+      }
+    },
+    {
+      "id": "NET IIC vol1 wiper 15",
+      "properties": {
+        "name": "IIC vol1 wiper"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 47,
+        "y": 240
+      }
+    },
+    {
+      "id": "NET IIC vol1 wiper 16",
+      "properties": {
+        "name": "IIC vol1 wiper"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 82,
+        "y": 20
+      }
+    },
+    {
+      "id": "BASS SHIFT",
+      "properties": {
+        "label": "Bass Shift",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 58,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET IIC bass shift 17",
+      "properties": {
+        "name": "IIC bass shift"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 244
+      }
+    },
+    {
+      "id": "GND ch18",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 59,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET IIC bass shift 19",
+      "properties": {
+        "name": "IIC bass shift"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 33,
+        "y": 47
+      }
+    },
+    {
+      "id": "DEEP",
+      "properties": {
+        "label": "Deep",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 72,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET IIC deep 20",
+      "properties": {
+        "name": "IIC deep"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 244
+      }
+    },
+    {
+      "id": "GND ch21",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 73,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET IIC deep 22",
+      "properties": {
+        "name": "IIC deep"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 108,
+        "y": 111
+      }
+    },
+    {
+      "id": "LEAD BRIGHT",
+      "properties": {
+        "label": "Lead Bright",
+        "select": "0",
+        "enabledBy": "MODE"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 86,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET IIC lead bright 23",
+      "properties": {
+        "name": "IIC lead bright"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 244
+      }
+    },
+    {
+      "id": "GND ch24",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 87,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET IIC lead bright 25",
+      "properties": {
+        "name": "IIC lead bright"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 222,
+        "y": 46
+      }
     }
   ],
-  "description": "Vintage Mark IIC+ Lead mode with the early tone stack, cascaded lead stages, and parallel dry path. Bright, Deep and graphic EQ bypassed, effects loop normalled and reverb dry. Uses the 100 W non-Simul-Class four-6L6GC output section, including the vintage feedback and Presence network. The 8 Ω load and output transformer use estimated winding parameters.",
+  "description": "Vintage Mark IIC+ with the early tone stack; Mode picks Rhythm or Lead (default; cascaded lead stages, Lead Drive and Lead Master beside the parallel dry path), with the pull switches Bright, Treble Shift (Lead only), Bass Shift, Deep and Lead Bright all pushed in by default. Graphic EQ not modelled, effects loop normalled and reverb dry. Uses the 100 W non-Simul-Class four-6L6GC output section, including the vintage feedback and Presence network. The 8 Ω load and output transformer use estimated winding parameters.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
