@@ -222,8 +222,6 @@ public:
     float getInstantGainReductionDb() const noexcept { return instantGainReductionDb_.load(std::memory_order_relaxed); }
 
     bool compiledPreviewRequested() const;
-    enum class MainsSupply { drawn, sagging, stiff };
-    MainsSupply mainsSupplyRequested() const;
 
     /// The rate the host handed to `prepareToPlay`. This is the rate the
     /// engine is compiled at (times the oversampling factor), which is the one
@@ -369,7 +367,6 @@ private:
     bool attemptedPowerAmpProfile_ = true;
     std::optional<AmpSection> ampSection_;
     std::optional<bool> previewPentodePairs_;
-    std::optional<MainsSupply> mainsSupply_;
     int currentOversamplingFactor_ = 1;
     bool useHalfBand_ = false;
     bool oversamplersPrepared_ = false;
