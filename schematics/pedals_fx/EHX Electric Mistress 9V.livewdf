@@ -450,6 +450,7 @@
     {
       "id": "VR1",
       "properties": {
+        "internal": "true",
         "label": "BBD Bias",
         "taper": "Linear"
       },
@@ -599,6 +600,7 @@
     {
       "id": "VR2",
       "properties": {
+        "internal": "true",
         "label": "Color Trim",
         "taper": "Linear"
       },

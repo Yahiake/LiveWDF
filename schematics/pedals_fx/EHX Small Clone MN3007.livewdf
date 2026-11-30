@@ -332,6 +332,7 @@
     {
       "id": "Bias_Trim",
       "properties": {
+        "internal": "true",
         "label": "BBD Bias",
         "taper": "Linear"
       },

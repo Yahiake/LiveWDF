@@ -937,6 +937,7 @@
     {
       "id": "VRT5",
       "properties": {
+        "internal": "true",
         "label": "BBD 1 Bias",
         "taper": "Linear"
       },
@@ -1126,6 +1127,7 @@
     {
       "id": "VRT7",
       "properties": {
+        "internal": "true",
         "label": "BBD 2 Bias",
         "taper": "Linear"
       },
@@ -1315,6 +1317,7 @@
     {
       "id": "VRT9",
       "properties": {
+        "internal": "true",
         "label": "BBD 3 Bias",
         "taper": "Linear"
       },
@@ -1504,6 +1507,7 @@
     {
       "id": "VRT11",
       "properties": {
+        "internal": "true",
         "label": "BBD 4 Bias",
         "taper": "Linear"
       },
@@ -1935,6 +1939,7 @@
     {
       "id": "VRT8",
       "properties": {
+        "internal": "true",
         "label": "Expander Gain",
         "taper": "Linear"
       },
@@ -2588,6 +2593,7 @@
     {
       "id": "VRT1",
       "properties": {
+        "internal": "true",
         "label": "Mod Speed",
         "taper": "RevLog"
       },
@@ -2694,6 +2700,7 @@
     {
       "id": "VRT2",
       "properties": {
+        "internal": "true",
         "label": "Mod Width",
         "taper": "Linear"
       },

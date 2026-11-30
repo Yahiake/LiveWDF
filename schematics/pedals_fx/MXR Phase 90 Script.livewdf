@@ -1009,6 +1009,7 @@
         "pos": 0.5
       },
       "properties": {
+        "internal": "true",
         "taper": "Linear"
       },
       "visual": {

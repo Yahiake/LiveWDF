@@ -278,6 +278,7 @@
       "id": "VR1",
       "type": "pot",
       "properties": {
+        "internal": "true",
         "taper": "Linear",
         "label": "OTA Balance"
       },

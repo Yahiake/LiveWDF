@@ -1983,6 +1983,7 @@
       "id": "TR1",
       "type": "varres",
       "properties": {
+        "internal": "true",
         "label": "Lamp Bias",
         "taper": "Linear"
       },
