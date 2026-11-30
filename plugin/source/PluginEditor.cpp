@@ -317,7 +317,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     accurateExportAttach_ = std::make_unique<ButtonAttachment>(
         processor_.getAPVTS(), "accurate_export", accurateExportBtn_);
 
-    powerAmpModeBox_.addItemList({"Power amp: Full", "Power amp: Light"}, 1);
+    powerAmpModeBox_.addItemList(compactLayout ? juce::StringArray{"Power: Full", "Power: Light"}
+                                               : juce::StringArray{"Power amp: Full", "Power amp: Light"}, 1);
     powerAmpModeBox_.setTooltip("Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
     addAndMakeVisible(powerAmpModeBox_);
     powerAmpProfileAttach_ = std::make_unique<ComboBoxAttachment>(
@@ -425,6 +426,10 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         mobileControlsViewport_.setViewportIgnoreDragFlag(true);
         mixKnob_.setViewportIgnoreDragFlag(true);
         mobileControls_.addAndMakeVisible(mixKnob_);
+        if (chain::rig) {
+            slotTrimKnob_.setViewportIgnoreDragFlag(true);
+            mobileControls_.addAndMakeVisible(slotTrimKnob_);
+        }
         addAndMakeVisible(mobileControlsViewport_);
         for (auto* control : {static_cast<juce::Component*>(&reportLatencyBtn_),
                               static_cast<juce::Component*>(&accurateExportBtn_),
@@ -457,6 +462,12 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     statusLabel_.setFont(editor::Fonts::monoSemiBold(12.0f));
     statusLabel_.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(statusLabel_);
+    if (compactLayout) {
+        statusLabel_.setFont(editor::Fonts::semiBold(18.0f));
+        circuitLabel_.setFont(editor::Fonts::bold(15.0f));
+        factoryHint_.setFont(editor::Fonts::bold(16.0f));
+        presetStepper_.buttonWidth = 44;
+    }
 }
 
 juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDocument& doc) const {
@@ -464,7 +475,7 @@ juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDo
 
     juce::String base;
     if (file.existsAsFile())
-        base = file.getFileName();
+        base = file.getFileNameWithoutExtension();
     else if (doc.components.empty())
         base = "No circuit loaded";
     else
@@ -711,6 +722,10 @@ void LiveWDFPluginEditor::openCircuitFileChooser() {
 void LiveWDFPluginEditor::showRigPresets(juce::Component& from, int block) {
     auto panel = std::make_unique<RigPresetPanel>();
     panel->onChosen = [this, block](const juce::File& file) {
+        if (rigPresetPage_ != nullptr) {
+            detailOpen_ = false;
+            closeBrowser();
+        }
         if (block >= 0)
             return processor_.assignQuickRig(block, file);
         processor_.loadAsync(processor_.rigPresetLoad(file), [safe = juce::Component::SafePointer(this), file](bool loaded) {
@@ -722,6 +737,12 @@ void LiveWDFPluginEditor::showRigPresets(juce::Component& from, int block) {
         });
     };
     panel->onSave = [this] { saveRigPreset(); };
+    if (compactLayout && block < 0) {
+        rigPresetPage_ = std::move(panel);
+        addAndMakeVisible(*rigPresetPage_);
+        detailOpen_ = true;
+        return resized();
+    }
     juce::CallOutBox::launchAsynchronously(std::move(panel), from.getBounds(), this);
 }
 
@@ -778,6 +799,8 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     powerAmpSelector_.setVisible(doc.preampTap() != nullptr);
     syncSchematicLiveState();
     rebuildDynamicControls(doc);
+    if (chain::rig)
+        circuitLabel_.setText(ChainView::titles[circuitSlot_], juce::dontSendNotification);
     presetStepper_.setName(currentCircuitDescription(doc) + suffix);
     presetStepper_.setCurrentFile(circuit().getCurrentCircuitFile());
     refreshChain();
@@ -919,6 +942,7 @@ void LiveWDFPluginEditor::closeBrowser() {
         if (safe == nullptr)
             return;
         safe->browser_.reset();
+        safe->rigPresetPage_.reset();
         if (safe->selectedSlot_ < ChainView::cab)
             safe->selectedSlot_ = safe->circuitSlot_;
         safe->resized();
@@ -1102,7 +1126,7 @@ void LiveWDFPluginEditor::timerCallback() {
     refreshOutputSelectors();
     for (int i = 0; i < LiveWDFPluginProcessor::kQuickRigs; ++i) {
         const auto name = processor_.quickRigFile(i).getFileNameWithoutExtension();
-        quickRigBtns_[static_cast<size_t>(i)].setButtonText(name.isEmpty() ? "+" : name);
+        quickRigBtns_[static_cast<size_t>(i)].setButtonText(name.isEmpty() ? "+ Rig " + juce::String(i + 1) : name);
         quickRigBtns_[static_cast<size_t>(i)].setToggleState(processor_.activeQuickRig() == i, juce::dontSendNotification);
     }
     refreshChain();
@@ -1325,7 +1349,7 @@ void LiveWDFPluginEditor::resized() {
     layoutSourceSelectors(sources);
 
     // Keep the schematic visible when the host gives the selectors a short window.
-    auto bottomScope = bounds.removeFromBottom(juce::jlimit(76, 150, getHeight() - 540));
+    auto bottomScope = bounds.removeFromBottom(juce::jlimit(76, 150, (getHeight() - 600) / 2));
     oscilloscope_.setBounds(bottomScope.reduced(4));
 
     constexpr int fixedKnobWidth = 92;
@@ -1433,10 +1457,18 @@ void LiveWDFPluginEditor::resizedMobile() {
     backBtn_.setVisible(detailOpen_);
     if (detailOpen_)
         backBtn_.setBounds(header.removeFromLeft(72).reduced(3, 2));
-    solveQualityCombo_.setBounds(header.removeFromRight(120).reduced(3, 2));
-    tunerBtn_.setBounds(header.removeFromRight(100).reduced(3, 2));
+    else if (chain::rig)
+        rigPresetsBtn_.setBounds(header.removeFromLeft(100).reduced(3, 2));
+    solveQualityCombo_.setBounds(header.removeFromRight(112).reduced(3, 2));
+    tunerBtn_.setBounds(header.removeFromRight(96).reduced(3, 2));
     tuner_.setBounds(bounds);
     cpuMeter_.setBounds(header.reduced(4, 8));
+    if (rigPresetPage_ != nullptr) {
+        rigPresetsBtn_.setBounds({});
+        rigPresetPage_->setBounds(bounds);
+        rigPresetPage_->toFront(false);
+        return;
+    }
     if (!detailOpen_) {
         // The overview covers the detail controls rather than hiding each one.
         chain_.setBounds(bounds);
@@ -1445,24 +1477,32 @@ void LiveWDFPluginEditor::resizedMobile() {
     }
     chain_.setBounds(bounds.removeFromTop(ChainView::stripHeight));
     layoutChainPanel(bounds);
-    layoutSourceSelectors(bounds.removeFromTop(sourceRowsHeight));
-    auto actions = bounds.removeFromTop(39);
+    // The slot as a title over the device's name, big, between its arrows; the rest of the row opens the browser.
+    auto title = bounds.removeFromTop(30).reduced(6, 0);
+    if (powerAmpSelector_.isVisible())
+        powerAmpSelector_.setBounds(title.removeFromRight(120).reduced(0, 2));
+    circuitLabel_.setBounds(title);
+    auto selector = bounds.removeFromTop(52).reduced(3, 4);
+    factoryBtn_.setBounds(selector);
+    factoryHint_.setBounds(selector.removeFromRight(90));
+    presetStepper_.setBounds(selector.reduced(4, 0));
+    auto actions = bounds.removeFromTop(48);
     if (chain::rig)
         rigPresetsBtn_.setBounds(actions.removeFromLeft(actions.getWidth() / 2).reduced(3, 2));
     loadFileBtn_.setBounds(actions.reduced(3, 2));
-    auto options = bounds.removeFromTop(38);
-    oversamplingCombo_.setBounds(options.removeFromLeft(options.getWidth() * 3 / 5).reduced(3, 2));
+    auto options = bounds.removeFromTop(48);
+    oversamplingCombo_.setBounds(options.removeFromLeft(124).reduced(3, 2));
     powerAmpModeBox_.setBounds(options.removeFromLeft(options.getWidth() / 2).reduced(3, 2));
     stereoBtn_.setBounds(options.reduced(3, 2));
 
     mobileControlsViewport_.setBounds(bounds);
     const int width = juce::jmax(0, bounds.getWidth() - mobileControlsViewport_.getScrollBarThickness());
-    const int knobColumns = juce::jmax(1, width / 84);
-    const int switchColumns = juce::jmax(1, width / 105);
-    const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + 1;
+    const int knobColumns = juce::jmax(1, width / 120);
+    const int switchColumns = juce::jmax(1, width / 120);
+    const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + (chain::rig ? 2 : 1);
     const int switchCount = static_cast<int>(dynamicSwitchButtons_.size());
-    constexpr int knobHeight = 92;
-    constexpr int switchHeight = 40;
+    constexpr int knobHeight = 124;
+    constexpr int switchHeight = 48;
     const int switchesHeight = ((switchCount + switchColumns - 1) / switchColumns) * switchHeight;
     const int knobsHeight = ((knobCount + knobColumns - 1) / knobColumns) * knobHeight;
     mobileControls_.setSize(width, switchesHeight + knobsHeight);
@@ -1481,6 +1521,8 @@ void LiveWDFPluginEditor::resizedMobile() {
     const auto placeKnob = [&](VintageKnob& knob) {
         knob.setBounds(cell(knobIndex++, knobColumns, knobHeight).translated(0, switchesHeight));
     };
+    if (chain::rig)
+        placeKnob(slotTrimKnob_);
     for (auto& knob : dynamicPotKnobs_)
         placeKnob(*knob);
     placeKnob(mixKnob_);

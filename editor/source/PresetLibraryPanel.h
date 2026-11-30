@@ -16,7 +16,6 @@
 
 #include <array>
 #include <functional>
-#include <map>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -36,6 +35,7 @@ public:
     void setBrowseOrder(Order order);
     void setName(const juce::String& name);
     void setBounds(juce::Rectangle<int> bounds);
+    int buttonWidth = 24;
 
     std::function<void(const juce::File&)> onPresetChosen;
 
@@ -170,9 +170,8 @@ private:
     class Grid;
     void paintCard(juce::Graphics& g, int row, juce::Rectangle<int> area);
     void paintIcon(juce::Graphics& g, const Entry& entry, juce::Rectangle<float> area);
-    int knobCount(const juce::File& file);
     void setHovered(int row);
-    bool cardsShown() const { return mode_ == Mode::Factory && getWidth() >= 600; }
+    bool cardsShown() const { return mode_ == Mode::Factory; }
 
     void rebuild();
     void selectScope(Scope scope);
@@ -201,8 +200,6 @@ private:
     std::unique_ptr<Grid> grid_;
     juce::Rectangle<int> budgetBounds_;
     int hovered_ = -1;
-    std::map<juce::String, int> knobs_;
-    std::map<juce::String, juce::Image> pictures_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PresetLibraryPanel)
 };

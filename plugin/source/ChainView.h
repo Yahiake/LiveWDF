@@ -7,6 +7,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <vector>
 
 namespace livewdf {
 
@@ -51,13 +52,17 @@ public:
 
 private:
     static constexpr int blockHeight = 122;
-    static bool narrow(int width) { return width < 600; }
+    /// Below a desktop window's width the chain wraps onto rows and is played by touch.
+    static bool narrow(int width) { return width < 1000; }
+    /// Where each row of blocks starts, then the end.
+    std::vector<int> rowStarts(const chain::Order& order) const;
+    float loopHeader() const { return narrow(getWidth()) ? 26.0f : 18.0f; }
     juce::Rectangle<float> blockBounds(int at, const chain::Order& order) const;
     int nearest(juce::Point<float> point) const;
     chain::Order dropped(int slot, juce::Point<float> point) const;
-    static juce::Rectangle<float> bypassBounds(juce::Rectangle<float> block);
-    static juce::Rectangle<float> clearBounds(juce::Rectangle<float> block);
-    static juce::Rectangle<float> cpuRingBounds(juce::Rectangle<float> block) { return {block.getX() + 3.0f, block.getY() + 3.0f, 18.0f, 18.0f}; }
+    juce::Rectangle<float> bypassBounds(juce::Rectangle<float> block) const;
+    juce::Rectangle<float> clearBounds(juce::Rectangle<float> block) const;
+    static juce::Rectangle<float> cpuRingBounds(juce::Rectangle<float> block) { return {block.getX() + 4.0f, block.getBottom() - 22.0f, 18.0f, 18.0f}; }
     bool clearable(int slot) const { return slot < cab && slot != amp && models_[static_cast<size_t>(slot)].isNotEmpty(); }
     bool bypassed(int slot) const;
     void toggleBypass(int slot);

@@ -127,7 +127,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         const juce::String potName = "Pot " + juce::String(i + 1);
         params.push_back(std::make_unique<juce::AudioParameterFloat>(
             juce::ParameterID{potId, 1}, potName,
-            juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f));
+            juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f,
+            juce::AudioParameterFloatAttributes()  // read as the 0 to 10 a pot's dial shows
+                .withStringFromValueFunction([](float value, int) { return juce::String(value * 10.0f, 1); })
+                .withValueFromStringFunction([](const juce::String& text) { return text.getFloatValue() / 10.0f; })));
     }
 
     params.push_back(std::make_unique<juce::AudioParameterBool>(
