@@ -603,7 +603,7 @@ juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDo
 
     juce::String base;
     if (file.existsAsFile())
-        base = file.getFileNameWithoutExtension();
+        base = file.getFileNameWithoutExtension().upToFirstOccurrenceOf(" (DSP)", false, false);
     else if (doc.components.empty())
         base = "No circuit loaded";
     else

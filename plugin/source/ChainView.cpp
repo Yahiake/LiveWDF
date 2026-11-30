@@ -374,7 +374,7 @@ void ChainView::paint(juce::Graphics& g) {
             g.drawText("+", art, juce::Justification::centred);
         }
         g.setColour(juce::Colour(0xFFEDF3F6));
-        drawWrapped(g, empty ? juce::String("Add") : model, name, textSize,
+        drawWrapped(g, empty ? juce::String("Add") : model.upToFirstOccurrenceOf(" (DSP)", false, false), name, textSize,
                     juce::jlimit(1, 2, static_cast<int>(name.getHeight() / (textSize * 1.15f))), juce::Justification::centredTop);
         if (!empty) {
             g.setColour(bypassed_[index] ? juce::Colour(0xFFE77870) : juce::Colour(0xFF7FC48A));
