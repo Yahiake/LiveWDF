@@ -76,6 +76,7 @@ constexpr FactoryImpulse factoryReverbs[] = {
 constexpr std::pair<std::string_view, const char*> cabinetSuggestions[] = {
     {"Ampeg B-15N", "air-ampeg-810-md421"},
     {"Ampeg VT-40", "air-princeton-p10r-sm57"},
+    {"Diezel VH4", "air-engl-v30-sm57"},
     {"ENGL E530", "air-engl-v30-sm57"},
     {"EVH 5150 III", "air-evh-g12-sm57"},
     {"Fender Bassman", "air-bassman-c12na-sm57"},
