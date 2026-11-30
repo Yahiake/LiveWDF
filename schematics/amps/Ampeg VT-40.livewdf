@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
+  "powerAmpProfile": "ampeg-vt-40.json",
   "components": [
     {
       "id": "IN1",
