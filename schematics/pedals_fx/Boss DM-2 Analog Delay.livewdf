@@ -886,7 +886,8 @@
       "properties": {
         "internal": "true",
         "label": "BBD Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DM-2 service notes Jun 1981: VR1 22KB bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -942,7 +943,8 @@
       "id": "VR6",
       "properties": {
         "label": "Repeat Rate",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DM-2 service notes Jun 1981: VR6 1MB rheostat, lug1 to R48 side, wiper to 16; used section re-wired so CW = longer delay; 20 ms at 0 to 300 ms at 1 (149/222/268 at .25/.5/.75), spec 20-300 ms; default keeps 550k (pos .55)"
       },
       "type": "pot",
       "values": {
@@ -1595,7 +1597,8 @@
       "id": "VR4",
       "properties": {
         "label": "Intensity",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DM-2 service notes Jun 1981: VR4 50KB Intensity, lug3 echo signal, wiper to feedback, lug1 gnd, CW = more repeats"
       },
       "type": "pot",
       "values": {
@@ -1625,7 +1628,8 @@
       "id": "VR5",
       "properties": {
         "label": "Echo",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DM-2 service notes Jun 1981: VR5 50KB Echo, lug3 echo signal, wiper to output mixer, lug1 gnd, CW = more echo"
       },
       "type": "pot",
       "values": {

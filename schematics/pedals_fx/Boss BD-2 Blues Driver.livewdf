@@ -314,7 +314,8 @@
       "id": "VR1A",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Boss Feb 1995 notes: 250KA gang (Alps RK097 part, taken as 15A track), taperMid .15 added, pos remapped to same R; rheostat lug1-wiper, CW = more gain"
       },
       "type": "varres",
       "values": {
@@ -781,7 +782,8 @@
       "id": "VR1B",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Boss Feb 1995 notes: 250KA gang second section, same as VR1A: taperMid .15, pos remapped, CW = more gain"
       },
       "type": "varres",
       "values": {
@@ -870,7 +872,8 @@
       "id": "VR2",
       "properties": {
         "label": "Tone",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss Feb 1995 notes: 10KB linear, lug3 = C100 treble side, CW = brighter; ok"
       },
       "type": "pot",
       "values": {
@@ -902,7 +905,8 @@
       "id": "VR3",
       "properties": {
         "label": "Level",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Boss Feb 1995 notes: 100KA level (Alps RK097), taperMid .15 added, pos remapped to same R; lug3 = tone wiper, CW = louder"
       },
       "type": "pot",
       "values": {

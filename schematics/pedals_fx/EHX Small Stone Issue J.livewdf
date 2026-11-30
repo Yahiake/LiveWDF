@@ -1311,7 +1311,8 @@
       "id": "Rate",
       "properties": {
         "label": "Rate",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "GGG Issue J redraw prints 1M without letter, EC4800 redraw prints 1M/R.LOG and Aion Sunstone 1MC: chose C (alt: drawing silent); Log -> RevLog taperMid .15, same lugs, pos .895 -> .42 keeps 239k; 0.19/0.33/1.06/3.4/5.9 Hz at 0/.25/.5/.75/1 (was 0.19..0.37 Hz over 3/4 of travel), CW = faster"
       },
       "type": "pot",
       "values": {

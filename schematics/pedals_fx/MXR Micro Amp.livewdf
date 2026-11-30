@@ -145,7 +145,8 @@
       "id": "R5",
       "properties": {
         "label": "Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "ElectroSmash/GGG: 500K Reverse Log Gain in the ground leg, real C track (taperMid .15), CW = less R = more gain, pos remapped to same R"
       },
       "type": "pot",
       "values": {

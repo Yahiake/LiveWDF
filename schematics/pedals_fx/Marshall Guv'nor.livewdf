@@ -239,7 +239,8 @@
       "id": "VR1",
       "properties": {
         "label": "Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGG 2012 redraw: 100k linear gain, wiper = IC1a out, CW toward C3 = more gain; ok"
       },
       "type": "pot",
       "values": {
@@ -506,7 +507,8 @@
       "id": "VR3",
       "properties": {
         "label": "Mid",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "GGG 2012: 10k log mid, taperMid .15 added, pos remapped to same R; CW = more mid (checked on bench)"
       },
       "type": "pot",
       "values": {
@@ -591,7 +593,8 @@
       "id": "VR2",
       "properties": {
         "label": "Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "GGG 2012: 10k log bass, taperMid .15 added, pos remapped to same R; CW = more bass (checked on bench)"
       },
       "type": "pot",
       "values": {
@@ -648,7 +651,8 @@
       "id": "VR4",
       "properties": {
         "label": "Treble",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGG 2012: 10k linear treble, CW = brighter (bench); ok"
       },
       "type": "pot",
       "values": {
@@ -666,7 +670,8 @@
       "id": "VR5",
       "properties": {
         "label": "Level",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGG 2012: 100k linear level as printed, CW = louder; ok"
       },
       "type": "pot",
       "values": {

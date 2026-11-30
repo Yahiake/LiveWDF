@@ -281,7 +281,8 @@
       "id": "POT1",
       "properties": {
         "label": "WAH WAH",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "ElectroSmash GCB-95: 100k Hot Potz treadle pot, custom track unsourced (forum: plain log), so real A track taperMid .15, heel pos 0 = wiper at ground = bass, toe pos 1 = treble, pos remapped to same R; real treadle uses only part of the rotation, not modelled"
       },
       "type": "pot",
       "values": {

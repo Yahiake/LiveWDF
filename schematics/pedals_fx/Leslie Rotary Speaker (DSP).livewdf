@@ -34,7 +34,8 @@
       "id": "VR1",
       "properties": {
         "label": "Speed",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DSP stub (plugin Leslie.h): raw knob, below .5 Slow (0.8/0.7 Hz) above Fast (6.7/5.8 Hz), a switch by design; taper irrelevant, no change"
       },
       "type": "pot",
       "values": {
@@ -52,7 +53,8 @@
       "id": "VR2",
       "properties": {
         "label": "Drive",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DSP stub: Drive gain 1 + 5*knob (0 to 15.6 dB), linear knob, matches the code; no change"
       },
       "type": "pot",
       "values": {
@@ -70,7 +72,8 @@
       "id": "VR3",
       "properties": {
         "label": "Mix",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DSP stub: Mix linear dry-wet crossfade, default 1 = full rotor as a real cabinet; no change"
       },
       "type": "pot",
       "values": {

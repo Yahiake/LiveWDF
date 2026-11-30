@@ -612,7 +612,8 @@
       "id": "VR01",
       "properties": {
         "label": "Dist",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Roland Apr 1991 notes: 250kA rheostat (wiper to lug3) in IC3a feedback, taperMid .15 added, pos remapped; CW = more gain"
       },
       "type": "varres",
       "values": {
@@ -1198,7 +1199,8 @@
       "id": "VR03B",
       "properties": {
         "label": "High",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Roland Apr 1991 notes: 100kG High (parts list prints 100kW), lug3 = IC1a inverting = boost, CW = boost; symmetric law kept Linear"
       },
       "type": "pot",
       "values": {
@@ -1256,7 +1258,8 @@
       "id": "VR03A",
       "properties": {
         "label": "Low",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Roland Apr 1991 notes: 100kG Low (parts list 100kW), same wiring as High, CW = boost; kept Linear"
       },
       "type": "pot",
       "values": {
@@ -1500,7 +1503,8 @@
       "id": "VR02B",
       "properties": {
         "label": "Middle",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Roland Apr 1991 notes: 100kG Middle (parts list 100kW), lug3 = R049 side, CW = boost; kept Linear"
       },
       "type": "pot",
       "values": {
@@ -1575,7 +1579,8 @@
       "id": "VR02A1",
       "properties": {
         "label": "Mid Freq",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Roland Apr 1991 notes: 50kC x2 Mid Freq section 1, wiper tied to lug1, taperMid .15 added, pos remapped; CW = less R = higher freq"
       },
       "type": "pot",
       "values": {
@@ -1620,7 +1625,8 @@
       "id": "VR02A2",
       "properties": {
         "label": "Mid Freq",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Roland Apr 1991 notes: 50kC x2 Mid Freq section 2, same as VR02A1: taperMid .15, pos remapped"
       },
       "type": "pot",
       "values": {
@@ -1693,7 +1699,8 @@
       "id": "VR04",
       "properties": {
         "label": "Level",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Roland Apr 1991 notes: 50kA level, taperMid .15 added, pos remapped to same R; lug3 = C005 signal, CW = louder"
       },
       "type": "pot",
       "values": {

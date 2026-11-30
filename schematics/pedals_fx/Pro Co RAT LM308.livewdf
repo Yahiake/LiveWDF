@@ -317,7 +317,8 @@
       "id": "VR1",
       "properties": {
         "label": "Distortion",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "RATS.UTSCH rev P 2006: 150k log gain rheostat, taperMid .15 added, pos remapped; CW = more R = more gain"
       },
       "type": "varres",
       "values": {
@@ -510,7 +511,8 @@
       "id": "VR2",
       "properties": {
         "label": "Filter",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "RATS.UTSCH rev P: 100k log filter rheostat, taperMid .15 added, pos remapped; CW = more R = darker like the pedal"
       },
       "type": "varres",
       "values": {
@@ -689,7 +691,8 @@
       "id": "VR3",
       "properties": {
         "label": "Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "RATS.UTSCH rev P: 100k log level, taperMid .15 added, pos remapped; CW = louder"
       },
       "type": "pot",
       "values": {

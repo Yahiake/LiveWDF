@@ -452,7 +452,8 @@
       "properties": {
         "internal": "true",
         "label": "BBD Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Tonepad Rev2 2005: Trim.1 100k with 82k from rail, wiper via 100k to SAD1024 input, BBD bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -602,7 +603,8 @@
       "properties": {
         "internal": "true",
         "label": "Color Trim",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Tonepad Rev2 2005: F.B. TRIM 10k rheostat (lug 1 + wiper), internal trim"
       },
       "type": "pot",
       "values": {
@@ -660,7 +662,8 @@
       "id": "VR3",
       "properties": {
         "label": "Color",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Tonepad Rev2 2005: Feedback (Color) 10k, no letter printed so Linear kept, lug 3 from F.B. trim, wiper to .0022, lug 1 ground, CW = more feedback"
       },
       "type": "pot",
       "values": {
@@ -952,7 +955,8 @@
       "id": "VR4",
       "properties": {
         "label": "Rate",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Tonepad Rev2 2005: 1M-C rheostat (lug 1 + wiper), real C track (taperMid .15, d8b2060); 0.045/0.08/0.30/1.6/11.7 Hz at 0/.25/.5/.75/1, CW = faster"
       },
       "type": "pot",
       "values": {
@@ -1196,7 +1200,8 @@
       "id": "VR5",
       "properties": {
         "label": "Range",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Tonepad Rev2 2005: Range 100k-B feedback rheostat of the 324, drawing shorts wiper to lug 3 so R = rotation; model shorted wiper to lug 1 (CW = less range); swapped ends (flip + 180), pos .58 -> .42 keeps 42k, CW = more range"
       },
       "type": "pot",
       "values": {

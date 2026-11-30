@@ -182,7 +182,8 @@
       "id": "RV1",
       "properties": {
         "label": "Distortion",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "ElectroSmash: 1M Distortion rheostat, no taper printed, reverse log per common BOMs, real C track (taperMid .15), CW = more gain, pos remapped to same R"
       },
       "type": "pot",
       "values": {
@@ -271,7 +272,8 @@
       "id": "RV2",
       "properties": {
         "label": "Output",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "ElectroSmash: 10K Output, no taper printed, audio assumed, real A track (taperMid .15), CW = louder, pos remapped to same R"
       },
       "type": "pot",
       "values": {

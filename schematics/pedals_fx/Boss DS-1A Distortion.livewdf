@@ -554,7 +554,8 @@
       "id": "VR1",
       "properties": {
         "label": "Distortion",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Roland Dec 1994 notes p4 DS-1A: 100KB linear; lug1 output, lug3 to R13 leg, CW = more gain; ok"
       },
       "type": "pot",
       "values": {
@@ -752,7 +753,8 @@
       "id": "VR3",
       "properties": {
         "label": "Tone",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Roland Dec 1994 notes p4: 20KB linear tone; lug3 = C11/R15 high-pass side, CW = brighter; ok"
       },
       "type": "pot",
       "values": {
@@ -770,7 +772,8 @@
       "id": "VR2",
       "properties": {
         "label": "Level",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Roland Dec 1994 notes p4: 100KB linear level as printed; lug3 = tone wiper, CW = louder; ok"
       },
       "type": "pot",
       "values": {

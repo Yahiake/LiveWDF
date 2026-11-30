@@ -167,7 +167,8 @@
       "id": "VR1",
       "properties": {
         "label": "Attack",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Swell Amps / patent: 50k linear Attack rheostat to ground under Q2 base, CW = more R = harder clip; low default from gentler fuzz defaults commit, kept"
       },
       "type": "varres",
       "values": {
@@ -333,7 +334,8 @@
       "id": "VR2",
       "properties": {
         "label": "Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Patent leaves it open; Swell Amps 500k audio and Maestro FZ-1B prints AUD, so Linear -> Log taperMid .15, CW = louder, pos remapped to same R; alternative linear"
       },
       "type": "pot",
       "values": {

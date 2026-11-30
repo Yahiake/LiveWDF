@@ -279,7 +279,8 @@
       "id": "VR1",
       "properties": {
         "label": "Level",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "EHX DMM schematic (civade scan): 1M Level rheostat with 22k in input gain stage, no letter printed; kept Log (only Blend is marked LIN), taperMid .15, default remapped to same 79.8k"
       },
       "type": "pot",
       "values": {
@@ -1109,7 +1110,8 @@
       "properties": {
         "internal": "true",
         "label": "BBD A Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EHX DMM schematic: 100k trim, BBD A bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -1286,7 +1288,8 @@
       "properties": {
         "internal": "true",
         "label": "BBD A Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EHX DMM schematic: 100k trim with 39k, BBD A gain, internal trim"
       },
       "type": "pot",
       "values": {
@@ -1319,7 +1322,8 @@
       "properties": {
         "internal": "true",
         "label": "BBD B Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EHX DMM schematic: 100k trim, BBD B bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -1496,7 +1500,8 @@
       "properties": {
         "internal": "true",
         "label": "BBD B Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EHX DMM schematic: 100k trim with 100k, BBD B gain, internal trim"
       },
       "type": "pot",
       "values": {
@@ -2051,7 +2056,8 @@
       "id": "VR3",
       "properties": {
         "label": "Feedback",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "EHX DMM schematic: Feedback 10k, no letter printed; kept Log, taperMid .15, default remapped to same 2.24k; CW = more repeats"
       },
       "type": "pot",
       "values": {
@@ -2382,7 +2388,8 @@
       "id": "VR2",
       "properties": {
         "label": "Blend",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EHX DMM schematic: Blend 10k LIN, CW = wet, wiper to Echo Out"
       },
       "type": "pot",
       "values": {
@@ -2649,7 +2656,8 @@
       "id": "VR5",
       "properties": {
         "label": "Chorus/Vibrato",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EHX DMM schematic: Chorus/Vibrato 100k attenuator LFO to clock, linear, CW = more depth"
       },
       "type": "pot",
       "values": {
@@ -2750,7 +2758,8 @@
       "id": "VR4",
       "properties": {
         "label": "Delay",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EHX DMM schematic: Delay 100k rheostat in 4047 RC (5.6k + pot, period linear in R) so linear; model period 9 to 134 us linear in pos, about 37 ms at 0 to 550 ms at 1 (165/293/422 ms at .25/.5/.75); CW = longer"
       },
       "type": "pot",
       "values": {

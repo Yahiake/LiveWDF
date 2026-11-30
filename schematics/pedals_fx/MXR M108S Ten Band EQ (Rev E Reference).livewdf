@@ -363,7 +363,8 @@
       "id": "SP12",
       "properties": {
         "label": "Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Apollo M-108 Rev E: 20k slider Gain, linear, boost/cut around IC4C, up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -597,7 +598,8 @@
       "id": "SP11",
       "properties": {
         "label": "Volume",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Apollo M-108 Rev E: 20k slider Volume, linear, boost/cut around IC2C, up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -853,7 +855,8 @@
       "id": "SP1",
       "properties": {
         "label": "31.25 Hz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Apollo M-108 Rev E: 20k slider 31.25 Hz, linear, up = wiper at IC4D - input = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -972,7 +975,8 @@
       "id": "SP2",
       "properties": {
         "label": "62.5 Hz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Apollo M-108 Rev E: 20k slider 62.5 Hz, linear, up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -1091,7 +1095,8 @@
       "id": "SP3",
       "properties": {
         "label": "125 Hz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Apollo M-108 Rev E: 20k slider 125 Hz, linear, up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -1210,7 +1215,8 @@
       "id": "SP4",
       "properties": {
         "label": "250 Hz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Apollo M-108 Rev E: 20k slider 250 Hz, linear, up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -1329,7 +1335,8 @@
       "id": "SP5",
       "properties": {
         "label": "500 Hz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Apollo M-108 Rev E: 20k slider 500 Hz, linear, up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -1448,7 +1455,8 @@
       "id": "SP6",
       "properties": {
         "label": "1 kHz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Apollo M-108 Rev E: 20k slider 1 kHz, linear, up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -1567,7 +1575,8 @@
       "id": "SP7",
       "properties": {
         "label": "2 kHz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Apollo M-108 Rev E: 20k slider 2 kHz, linear, up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -1686,7 +1695,8 @@
       "id": "SP8",
       "properties": {
         "label": "4 kHz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Apollo M-108 Rev E: 20k slider 4 kHz, linear, up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -1805,7 +1815,8 @@
       "id": "SP9",
       "properties": {
         "label": "8 kHz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Apollo M-108 Rev E: 20k slider 8 kHz, linear, up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -1924,7 +1935,8 @@
       "id": "SP10",
       "properties": {
         "label": "16 kHz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Apollo M-108 Rev E: 20k slider 16 kHz, linear, up = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {

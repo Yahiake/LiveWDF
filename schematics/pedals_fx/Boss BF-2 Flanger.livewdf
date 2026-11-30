@@ -510,7 +510,8 @@
       "id": "VR5",
       "properties": {
         "internal": "true",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "BF-2 service notes: VR5 RES 22KB rheostat in series with R10 39k, internal trim"
       },
       "type": "varres",
       "values": {
@@ -679,7 +680,8 @@
       "properties": {
         "internal": "true",
         "label": "BBD Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "BF-2 service notes: VR6 BIAS 22KB, BBD bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -1157,7 +1159,8 @@
       "id": "VR4",
       "properties": {
         "label": "Resonance",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "BF-2 service notes: Resonance VR4 50KC divider, lug 7 from C21, wiper to C7 feedback, low to ground; added taperMid .15 (C, no maker), pos remapped to same fraction, CW = more feedback"
       },
       "type": "pot",
       "values": {
@@ -1534,7 +1537,8 @@
       "id": "VR3",
       "properties": {
         "label": "Rate",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "BF-2 service notes: Rate VR3 250KC rheostat with R39 1k5 into C27/C28 16.5u integrator; added taperMid .15 (C, no maker), pos remapped to same R; period 13.6/7.6/2.1/0.41/0.08 s at 0/.25/.5/.75/1 vs spec 100 ms ~ 16 s, CW = faster"
       },
       "type": "pot",
       "values": {
@@ -1627,7 +1631,8 @@
       "id": "VR1",
       "properties": {
         "label": "Manual",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "BF-2 service notes 1987: Manual VR1 50KB linear, lug 10 to 5 V, wiper via R42 68k to Q8, CW = shorter delay (notes: MANUAL FCW gives T 2us)"
       },
       "type": "pot",
       "values": {
@@ -1751,7 +1756,8 @@
       "id": "VR2",
       "properties": {
         "label": "Depth",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "BF-2 service notes: Depth VR2 50KB linear, divider LFO (lug 14) to Q8 manual DC (lug 8), CW = more depth"
       },
       "type": "pot",
       "values": {

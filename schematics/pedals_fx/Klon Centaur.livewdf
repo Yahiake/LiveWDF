@@ -232,7 +232,8 @@
       "id": "POT1",
       "properties": {
         "label": "GAIN",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Chittum 2009 S698 trace: P1B 100kB, wiper to Vb, CW toward R10 2k leg = more gain; ok"
       },
       "type": "pot",
       "values": {
@@ -320,7 +321,8 @@
       "id": "POT2",
       "properties": {
         "label": "GAIN",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Chittum 2009: P1A 100kB gang, CW wiper toward Vb = less clean blend; ok"
       },
       "type": "pot",
       "values": {
@@ -721,7 +723,8 @@
       "id": "POT3",
       "properties": {
         "label": "TREBLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Chittum 2009: P2 10kB treble, CW toward R21 1k8 = brighter; ok"
       },
       "type": "pot",
       "values": {
@@ -868,7 +871,8 @@
       "id": "POT4",
       "properties": {
         "label": "OUTPUT",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Chittum 2009: P3 10kB output, CW toward signal = louder; ok"
       },
       "type": "pot",
       "values": {

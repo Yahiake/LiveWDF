@@ -1478,7 +1478,8 @@
       "type": "pot",
       "properties": {
         "label": "Volume",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "U-915 schematic: Volume 100K(B) printed, was Log; now Linear, default remapped to same divider .713"
       },
       "values": {
         "totalR": 100000.0,
@@ -1779,7 +1780,8 @@
       "type": "pot",
       "properties": {
         "label": "Speed",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "U-915 schematic: 250K VR dual, no letter; reverse-log per vibe build notes, taperMid .15, default remapped to same 18.3k; CW = faster, bench 0.67/0.78/1.25/2.4/4.0 Hz at 0/.25/.5/.75/1 (was 0.67/0.81/1.04/1.5/4.0)"
       },
       "values": {
         "totalR": 250000.0,
@@ -1826,7 +1828,8 @@
       "type": "pot",
       "properties": {
         "label": "Speed",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "U-915 schematic: second gang of 250K dual Speed, same as Speed_1"
       },
       "values": {
         "totalR": 250000.0,
@@ -1859,7 +1862,8 @@
       "type": "pot",
       "properties": {
         "label": "Intensity",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "U-915 schematic: Intensity printed 8K(B) (handwritten, alternative reading 5K), was 100k Log; now 8k Linear, default keeps divider .813; bench: LFO still runs, chorus-mode AM 9.1 dB vs 14.1 dB before"
       },
       "values": {
         "totalR": 8000.0,
@@ -1987,7 +1991,8 @@
       "properties": {
         "internal": "true",
         "label": "Lamp Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "U-915 schematic: 500 ohm lamp driver emitter trim, internal trim"
       },
       "values": {
         "maxR": 500,

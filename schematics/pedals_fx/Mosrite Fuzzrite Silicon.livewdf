@@ -177,7 +177,8 @@
       "id": "P1",
       "properties": {
         "label": "Depth",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "FuzzDog trace / Swell Amps: 350k linear Depth blend, CW = wiper to second stage"
       },
       "type": "pot",
       "values": {
@@ -195,7 +196,8 @@
       "id": "P2",
       "properties": {
         "label": "Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Swell Amps 33k audio, PedalParts swaps a 50KA, so Linear -> Log taperMid .15, CW = louder, pos remapped to same R; alternative linear"
       },
       "type": "pot",
       "values": {

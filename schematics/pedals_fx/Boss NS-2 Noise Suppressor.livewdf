@@ -941,7 +941,8 @@
       "id": "VR1",
       "properties": {
         "label": "Threshold",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Boss NS-2 ET 7510452000: 1MC Threshold rheostat in IC2a gain, real C track (taperMid .15), CW = less gain = higher threshold; pos remapped to same R"
       },
       "type": "pot",
       "values": {
@@ -1198,7 +1199,8 @@
       "id": "VR2",
       "properties": {
         "label": "Decay",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Boss NS-2 ET 7510452000: 250KA Decay rheostat on C19 release, real A track (taperMid .15), CW = more R = longer decay; pos remapped to same R"
       },
       "type": "pot",
       "values": {

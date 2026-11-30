@@ -198,7 +198,8 @@
       "id": "VR1",
       "properties": {
         "label": "Drive",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss Mar 1981 notes: 1MB (VM10A15R) linear rheostat, wiper to lug3, CW = more gain; drawing says B, kept Linear 999k"
       },
       "type": "varres",
       "values": {
@@ -305,7 +306,8 @@
       "id": "VR3",
       "properties": {
         "label": "Tone",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss Mar 1981 notes: 20kW tone, lug3 = IC inverting = treble boost, CW = brighter; W symmetric, kept Linear"
       },
       "type": "pot",
       "values": {
@@ -459,7 +461,8 @@
       "id": "VR2",
       "properties": {
         "label": "Level",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss Mar 1981 notes: 10kB linear level, lug3 = R10 signal, CW = louder; ok"
       },
       "type": "pot",
       "values": {

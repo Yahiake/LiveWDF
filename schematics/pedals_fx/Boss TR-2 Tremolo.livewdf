@@ -663,7 +663,8 @@
       "id": "VR2",
       "properties": {
         "label": "Rate",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "TR-2 service notes Dec 1996: VR2 100kB Rate, lug3 square out, wiper to R31 56k integrator, lug1 via R20 to Vref; CW = faster, about 1.0/2.8/4.7/7.3/12.7 Hz at 0/.25/.5/.75/1 from R31, C20+C21, R29/R37"
       },
       "type": "pot",
       "values": {
@@ -791,7 +792,8 @@
       "id": "VR1",
       "properties": {
         "label": "Wave",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "TR-2 service notes Dec 1996: VR1 100kA Wave rheostat in IC3A feedback, CW = squarer; A track no maker so taperMid .15, default remapped to same 22.4k"
       },
       "type": "pot",
       "values": {
@@ -958,7 +960,8 @@
       "id": "VR3",
       "properties": {
         "label": "Depth",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "TR-2 service notes Dec 1996: VR3 100kB Depth, lug3 LFO, lug1 5.5V, wiper to R8; CW = deeper"
       },
       "type": "pot",
       "values": {
