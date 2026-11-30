@@ -925,7 +925,7 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
     std::vector<fs::path> docs;
     std::error_code ec;
     for (fs::recursive_directory_iterator it("schematics", ec), end; it != end; ++it)
-        if (it->is_regular_file() && it->path().extension() == ".livewdf")
+        if (it->is_regular_file() && it->path().extension() == ".livewdf" && !it->path().stem().string().ends_with("(DSP)"))
             docs.push_back(it->path());
     std::sort(docs.begin(), docs.end());
     REQUIRE(docs.size() >= 9);

@@ -142,7 +142,7 @@ std::vector<FactorySchematics::Preset> FactorySchematics::list(const juce::File&
     for (const auto& entry :
          juce::RangedDirectoryIterator(root, true, "*.livewdf", juce::File::findFiles)) {
         const auto file = entry.getFile();
-        if (file.getFileName().startsWithChar('.'))
+        if (file.getFileName().startsWithChar('.') || (!listDsp && file.getFileNameWithoutExtension().endsWith("(DSP)")))
             continue;
         const auto relative = file.getRelativePathFrom(root).replaceCharacter('\\', '/');
         if (!hiddenPaths.contains(relative))

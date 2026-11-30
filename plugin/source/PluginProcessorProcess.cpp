@@ -469,7 +469,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const int numSamples = buffer.getNumSamples();
 
     if (numChannels == 0 || numSamples == 0) return;
-    if (leslieOn_.load(std::memory_order_relaxed))
+    if (host_ && leslieOn_.load(std::memory_order_relaxed))
         return playLeslie(buffer);
     const CpuMeter::Scope cpuScope(cpu_, !host_ && !pipelineChunk_, numSamples * 1.0e9 / sampleRate_);
     struct PublishLoads {
