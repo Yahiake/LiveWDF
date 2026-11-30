@@ -211,10 +211,11 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         const int at = stages[static_cast<size_t>(k)];
         return at == tailPlace ? chain::ampSlot : order_[static_cast<size_t>(at)];
     };
+    const int powerUs = powerAmpProfileActive_ ? 0 : powerUs_.load(std::memory_order_relaxed);
     const auto stageCost = [&](int k) {
         if (stages[static_cast<size_t>(k)] == tailPlace)
-            return loopSplit_ ? slots_[chain::ampSlot]->costUs_.load(std::memory_order_relaxed) : 0;
-        int us = slot(unitAt(k)).costUs_.load(std::memory_order_relaxed);
+            return (loopSplit_ ? slots_[chain::ampSlot]->costUs_.load(std::memory_order_relaxed) : 0) + powerUs;
+        int us = slot(unitAt(k)).costUs_.load(std::memory_order_relaxed) + (!split && unitAt(k) == chain::ampSlot ? powerUs : 0);
         for (int i = ampAt_ + 1; !split && unitAt(k) == chain::ampSlot && i < cabAt_; ++i)
             if (const int unit = order_[static_cast<size_t>(i)]; unit < chain::cabUnit && slotPlaying(unit))
                 us += slot(unit).costUs_.load(std::memory_order_relaxed);
