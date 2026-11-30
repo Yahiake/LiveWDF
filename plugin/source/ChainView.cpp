@@ -13,9 +13,6 @@ namespace {
 
 constexpr float gap = 16.0f;
 const juce::Colour gold{0xFFE3B85E}, muted{0xFF91A1AC}, line{0xFF354956};
-const juce::Colour pedal{0xFF6BA59B};
-const juce::Colour artColours[] = {pedal, pedal, pedal, pedal, juce::Colour(0xFF8D775A), pedal, pedal,
-                                   juce::Colour(0xFF58636A), juce::Colour(0xFF5F7199), juce::Colour(0xFF816E91)};
 // Slot titles and the strip's knob labels share the size of the circuit's knob labels.
 constexpr float titleSize = 12.5f, nameSize = 14.0f;
 static_assert(ChainView::cab == chain::cabUnit && ChainView::slotCount == chain::unitCount);
@@ -402,23 +399,17 @@ void ChainView::paint(juce::Graphics& g) {
         // Two lines of name first; the picture takes what is left.
         const float textSize = touch ? 15.0f : nameSize;
         const auto name = content.removeFromBottom(juce::jmin(content.getHeight() - 22.0f, 2.0f * textSize * 1.25f));
-        const bool pictured = !empty && slot < cab;
         const float artHeight = juce::jlimit(22.0f, 72.0f, content.getHeight() - 4.0f);
-        const auto art = content.withSizeKeepingCentre(pictured ? content.getWidth() : juce::jmin(artHeight * 1.45f, content.getWidth()), artHeight);
-        if (pictured) {
-            editor::DevicePicture::draw(g, art, model);
-        } else if (empty) {
+        const auto art = content.withSizeKeepingCentre(empty ? juce::jmin(artHeight * 1.45f, content.getWidth()) : content.getWidth(), artHeight);
+        if (!empty) {
+            const auto kind = slot == cab ? "Cabinet: " : slot == echo ? "Echo: " : slot == reverb ? "Reverb: " : "";
+            editor::DevicePicture::draw(g, art, kind + model);
+        } else {
             g.setColour(muted);
             g.drawRoundedRectangle(art, 6.0f, 1.5f);
             g.setColour(full_[index].isEmpty() ? gold : muted.withAlpha(0.5f));
             g.setFont(editor::Fonts::bold(24.0f));
             g.drawText("+", art, juce::Justification::centred);
-        } else {
-            g.setColour(artColours[index]);
-            g.fillRoundedRectangle(art, 6.0f);
-            g.setColour(juce::Colour(0xFF182128));
-            g.setFont(editor::Fonts::bold(juce::jmin(24.0f, artHeight * 0.5f)));
-            g.drawText((slot < cab ? model : juce::String(titles[index])).substring(0, 1), art, juce::Justification::centred);
         }
         g.setColour(juce::Colour(0xFFEDF3F6));
         drawWrapped(g, empty ? juce::String("Add") : model, name, textSize,

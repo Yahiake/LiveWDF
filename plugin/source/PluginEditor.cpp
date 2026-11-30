@@ -823,7 +823,7 @@ void LiveWDFPluginEditor::refreshChain() {
             : file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(circuit.getDocumentSnapshot().name);
     }
     models[ChainView::cab] = processor_.outputImpulseName(false);
-    models[ChainView::echo] = "Echo";
+    models[ChainView::echo] = processor_.getAPVTS().getRawParameterValue("echo_type")->load() > 0.5f ? "Tape Echo" : "Digital Echo";
     models[ChainView::reverb] = processor_.outputImpulseName(true);
     chain_.setModels(models, selectedSlot_);
     std::array<ChainView::Load, ChainView::slotCount> loads{};
