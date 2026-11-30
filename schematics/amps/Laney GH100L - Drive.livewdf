@@ -31,7 +31,9 @@
     },
     {
       "id": "R1",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 1000000.0
@@ -45,7 +47,9 @@
     },
     {
       "id": "Rin",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 68000.0
@@ -1905,7 +1909,7 @@
     {
       "id": "NET LAN grid in 9",
       "properties": {
-        "name": "LAN grid in"
+        "name": "LAN plug"
       },
       "type": "net_label",
       "values": {},
@@ -1946,48 +1950,6 @@
       }
     },
     {
-      "id": "NET LAN jack 11",
-      "properties": {
-        "name": "LAN jack"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 32,
-        "y": 230
-      }
-    },
-    {
-      "id": "NET LAN grid in 12",
-      "properties": {
-        "name": "LAN grid in"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 31,
-        "y": 226
-      }
-    },
-    {
-      "id": "NET LAN low tap 13",
-      "properties": {
-        "name": "LAN low tap"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 33,
-        "y": 226
-      }
-    },
-    {
       "id": "R7",
       "properties": {
         "enabledBy": "INPUT"
@@ -1999,14 +1961,14 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 44,
-        "y": 228
+        "x": -12,
+        "y": 248
       }
     },
     {
       "id": "NET LAN low tap 14",
       "properties": {
-        "name": "LAN low tap"
+        "name": "LAN plug"
       },
       "type": "net_label",
       "values": {},
@@ -2020,7 +1982,7 @@
     {
       "id": "NET LAN grid in 15",
       "properties": {
-        "name": "LAN grid in"
+        "name": "LAN plug"
       },
       "type": "net_label",
       "values": {},
@@ -2050,7 +2012,7 @@
     {
       "id": "NET LAN low tap 16",
       "properties": {
-        "name": "LAN low tap"
+        "name": "LAN plug"
       },
       "type": "net_label",
       "values": {},
@@ -2071,6 +2033,148 @@
         "rotation": 0,
         "x": 58,
         "y": 232
+      }
+    },
+    {
+      "id": "NET LAN plug 1",
+      "properties": {
+        "name": "LAN plug"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 228
+      }
+    },
+    {
+      "id": "NET LAN plug 2",
+      "properties": {
+        "name": "LAN plug"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -10,
+        "y": 246
+      }
+    },
+    {
+      "id": "NET LAN grid low 3",
+      "properties": {
+        "name": "LAN grid low"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -10,
+        "y": 250
+      }
+    },
+    {
+      "id": "R1 low",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 2,
+        "y": 248
+      }
+    },
+    {
+      "id": "NET LAN grid low 4",
+      "properties": {
+        "name": "LAN grid low"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 246
+      }
+    },
+    {
+      "id": "GND ch5",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 2,
+        "y": 252
+      }
+    },
+    {
+      "id": "Rin low",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 16,
+        "y": 248
+      }
+    },
+    {
+      "id": "NET LAN grid low 6",
+      "properties": {
+        "name": "LAN grid low"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 246
+      }
+    },
+    {
+      "id": "NET LAN V1a grid 7",
+      "properties": {
+        "name": "LAN V1a grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 250
+      }
+    },
+    {
+      "id": "NET LAN V1a grid 8",
+      "properties": {
+        "name": "LAN V1a grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 21,
+        "y": 20
       }
     }
   ],
