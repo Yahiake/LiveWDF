@@ -67,6 +67,7 @@ inline constexpr Option overdrives[] = {
     {"Boss SD-1 Super OverDrive", 335},
     {"API 312 Preamp VP312 Rev A", 301},
     {"Colorsound Power Boost 18V", 291},
+    {"Dallas Rangemaster Treble Booster", 120}, // estimated from its one transistor, not measured
     {"Marshall Bluesbreaker Mk I", 244},
     {"Nobels ODR-1 Natural Overdrive", 930},
     {"Neve 1073 Line Preamp EH10023", 832},
@@ -76,6 +77,7 @@ inline constexpr Option overdrives[] = {
 inline constexpr Option distortions[] = {
     {"Mosrite Fuzzrite Silicon", 187},
     {"Pro Co RAT LM308", 231},
+    {"MXR Distortion+", 110}, // estimated from the DOD 250, the same LM741 and diode pair, not measured
     {"Marshall Guv'nor", 252},
     {"Boss DS-1A Distortion", 474},
     {"Fuzz Face", 485},
@@ -102,9 +104,11 @@ inline constexpr Option amps[] = {
     {"Orange OR120 Graphic MkII", 121, 462},
     {"Vox AC30 - Top Boost", 337, 392},
     {"Marshall 1959 Super Lead - Jumped", 318, 435},
+    {"Marshall Major 1967 - Jumped", 318, 435}, // the 1959's cost, not measured
     {"Fender Bassman 5F6-A", 344, 349},
     {"Hiwatt DR103", 345, 450},
     {"Fender Twin Reverb AB763", 388, 350},
+    {"Fender Dual Showman AB763", 388, 350}, // the Twin's cost, not measured
     {"Vox AC15 No. 3 - EF86 Normal", 151, 432},
     {"ENGL E530 - Lead Hi Gain", 582, 50},
     {"Marshall JCM800 2203 - High Input", 486, 435},

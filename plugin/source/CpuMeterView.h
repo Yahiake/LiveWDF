@@ -8,15 +8,17 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <algorithm>
+#include <functional>
 #include <vector>
 
 namespace livewdf {
 
 // A chip, the busiest thread's share, then one ring per thread: fill = load, outer mark = peak, dot = budget; a red dot marks a recent miss.
-// A click lists every thread.
+// Under each ring the slots its thread plays, their circuits in its tooltip. A click lists every thread.
 class CpuMeterView : public juce::Component, public juce::SettableTooltipClient, private juce::Timer {
 public:
-    static constexpr int width = 140;
+    static constexpr int width = 220;
+    std::function<juce::String(int unit)> deviceName;
 
     explicit CpuMeterView(CpuMeter& meter) : meter_(meter) {
         setTooltip("CPU budget per core: how much of each core's audio time the work needs; red = would not fit. Click for details.");
@@ -38,10 +40,14 @@ public:
             return;
         }
         g.drawText("CPU " + juce::String(juce::roundToInt(busiest * 100)) + "%", rest.removeFromLeft(52.0f), juce::Justification::centred);
-        const float ring = std::min(rest.getHeight(), rest.getWidth() / static_cast<float>(std::max(1, shown_)));
+        const float ring = std::min(rest.getHeight() - labelHeight, column());
         for (int i = 0; i < shown_; ++i) {
             const auto& s = state_[static_cast<size_t>(i)];
-            const auto area = rest.removeFromLeft(ring).withSizeKeepingCentre(ring, ring).reduced(1.0f);
+            auto cell = rest.removeFromLeft(column());
+            g.setColour(juce::Colour(0xFF91A1AC));
+            g.setFont(editor::Fonts::monoSemiBold(8.0f));
+            g.drawFittedText(devices(i, false), cell.removeFromBottom(labelHeight).toNearestInt(), juce::Justification::centred, 1, .7f);
+            const auto area = cell.withSizeKeepingCentre(ring, ring).reduced(1.0f);
             glow::drawCpuRing(g, area, s.level, s.hold, meter_.thread[static_cast<size_t>(i)].budget.load(std::memory_order_relaxed));
             if (area.getWidth() >= 20.0f) {
                 g.setColour(juce::Colour(0xFFEDF3F6));
@@ -59,12 +65,7 @@ public:
         juce::String text;
         for (int i = 0; i < shown_; ++i) {
             const auto& s = state_[static_cast<size_t>(i)];
-            const auto units = meter_.thread[static_cast<size_t>(i)].units.load();
-            juce::StringArray names;
-            for (size_t unit = 0; unit < chain::circuitSlots.size(); ++unit)
-                if (units >> unit & 1)
-                    names.add(chain::circuitSlots[unit].title);
-            text << (i == 0 ? "Audio" : names.joinIntoString(", ")) << ": " << juce::roundToInt(s.level * 100) << " %, peak "
+            text << (i == 0 ? "Audio" : devices(i, true)) << ": " << juce::roundToInt(s.level * 100) << " %, peak "
                  << juce::roundToInt(s.hold * 100) << " %, " << static_cast<int>(s.missTimes.size()) << " misses/min\n";
         }
         auto label = std::make_unique<juce::Label>(juce::String(), text.trimEnd());
@@ -74,7 +75,32 @@ public:
         juce::CallOutBox::launchAsynchronously(std::move(label), getScreenBounds(), nullptr);
     }
 
+    juce::String getTooltip() override {
+        const float x = static_cast<float>(getMouseXYRelative().x) - ringsLeft;
+        const int i = static_cast<int>(x / column());
+        return x < 0 || i >= shown_ ? SettableTooltipClient::getTooltip() : (i == 0 ? "Audio thread: " : "Helper thread: ") + devices(i, true);
+    }
+
 private:
+    static constexpr float ringsLeft = 68.0f, labelHeight = 9.0f;
+
+    float column() const { return std::min(48.0f, (static_cast<float>(getWidth()) - ringsLeft) / static_cast<float>(std::max(1, shown_))); }
+
+    // The slots thread i plays as tags, or `full`, their circuits' names; the audio thread also plays the outputs.
+    juce::String devices(int i, bool full) const {
+        static constexpr std::array<const char*, chain::cabUnit + 1> tags{"COMP", "DRV", "DIST", "GATE", "AMP", "MOD", "EQ", "WAH", "DLY", "PWR"};
+        const auto units = meter_.thread[static_cast<size_t>(i)].units.load(std::memory_order_relaxed);
+        juce::StringArray names;
+        for (int unit = 0; unit <= chain::cabUnit; ++unit)
+            if (units >> unit & 1u) {
+                const auto name = !full ? juce::String() : unit == chain::cabUnit ? juce::String("power amp") : deviceName ? deviceName(unit) : juce::String();
+                names.add(name.isNotEmpty() ? name : tags[static_cast<size_t>(unit)]);
+            }
+        if (i == 0 && chain::rig && (full || names.isEmpty()))
+            names.add(full ? "cab, echo, reverb and output" : "OUT");
+        return names.joinIntoString(full ? ", " : "+");
+    }
+
     struct State {
         float level = 0, hold = 0;
         double holdAt = 0, missAt = -1.0e9;

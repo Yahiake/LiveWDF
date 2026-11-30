@@ -9,12 +9,12 @@
 namespace livewdf {
 
 // Busy time per block as a share of the block's real-time budget: slot 0 is the whole callback, the others are the
-// pipeline workers. The audio thread is the only writer; the editor reads.
+// pipeline workers. The audio thread writes, except slot 0's units, which the message thread finds; the editor reads.
 struct CpuMeter {
     struct Thread {
         std::atomic<float> load{0}, peak{0}; // the last block, and the worst one since the editor last took it
         std::atomic<float> budget{0};        // what the table expects of the units it plays
-        std::atomic<unsigned> units{0};      // bit per chain unit the thread plays
+        std::atomic<unsigned> units{0};      // bit per chain unit the thread plays; the cab's bit is the amp's power section
         std::atomic<int> misses{0};
     };
     std::array<Thread, chain::circuitSlots.size() + 3> thread; // the callback, one per worker, the amp's right engine
@@ -26,7 +26,8 @@ struct CpuMeter {
         t.load.store(share, std::memory_order_relaxed);
         if (share > t.peak.load(std::memory_order_relaxed))
             t.peak.store(share, std::memory_order_relaxed);
-        t.units.store(units, std::memory_order_relaxed);
+        if (i > 0)
+            t.units.store(units, std::memory_order_relaxed);
     }
     void miss(int i) noexcept { thread[static_cast<size_t>(i)].misses.fetch_add(1, std::memory_order_relaxed); }
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="The Beatles (Lennon / Harrison, 1962-63)" amp_file="amps/Vox AC15 No. 3 - EF86 Normal.livewdf" cabinet_ir_factory="air-vox-blue-sm57" reverb_ir_factory="plate-studio">
+  <PARAM id="power_amp_profile" value="1"/>
+  <PARAM id="chain_input" value="0"/>
+  <PARAM id="cab_enabled" value="1"/>
+  <PARAM id="reverb_mix" value="10"/>
+  <KNOB slot="amp" name="Volume" value="6"/>
+  <KNOB slot="amp" name="Cut" value="3"/>
+</Parameters>
