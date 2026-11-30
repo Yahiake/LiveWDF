@@ -8,9 +8,9 @@
   <KNOB slot="distortion" name="Color Mix Low" value="10"/>
   <KNOB slot="distortion" name="Color Mix High" value="10"/>
   <KNOB slot="distortion" name="Level" value="8"/>
-  <KNOB slot="amp" name="Preamp Volume" value="4"/>
-  <KNOB slot="amp" name="Master Volume" value="6"/>
-  <KNOB slot="amp" name="Bass" value="5"/>
+  <KNOB slot="amp" name="Preamp Volume" value="5.19"/>
+  <KNOB slot="amp" name="Master Volume" value="6.41"/>
+  <KNOB slot="amp" name="Bass" value="5.81"/>
   <KNOB slot="amp" name="Middle" value="5"/>
   <KNOB slot="amp" name="Treble" value="5"/>
   <KNOB slot="amp" name="Presence" value="5"/>
