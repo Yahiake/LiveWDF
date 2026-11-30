@@ -504,6 +504,8 @@ private:
     std::array<std::array<double, kMaxPotKnobs + numPorts>, kControlChunk / 8 + 2> potLog_;
     std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_;
     BlockWorker rightWorker_;
+    // Solves the standby preamp from the block's input beside the main solve.
+    BlockWorker standbyWorker_;
     static constexpr int PIPELINE_CHUNK = 16;
     static constexpr bool kAmpTwoCores = true;
     std::array<BlockWorker, chain::circuitSlots.size() + 1> chainWorkers_; // the last one plays a split amp's tail

@@ -685,8 +685,38 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     float* leftData = processed.getChannelPointer(0);
     float* rightData = (numChannels > 1) ? processed.getChannelPointer(1) : nullptr;
     float* standbyTap = fallbackTap && standbyEngine_ && !useHalfBand_ && !activeOversampler ? standbyTap_.getWritePointer(0) : nullptr;
-    if (standbyTap)
+    bool moved = false;
+    const auto follow = [&](const auto& targets, auto& values) {
+        for (size_t k = 0; k < targets.size(); ++k) {
+            const double position = potControls_[static_cast<size_t>(targets[k].first)].position.getCurrentValue();
+            moved |= values[k].second != position;
+            values[k].second = position;
+        }
+    };
+    if (standbyTap) {
         std::copy_n(leftData, numSamples, standbyTap);
+        // The standby follows the knobs once a block; it only plays while the exact amp is late.
+        follow(standbyPots_, standbyPotValues_);
+        follow(standbyVarRes_, standbyVarResValues_);
+    }
+    const double standbyScale = makeup * (1. / (matchOutput ? powerAmpCutVolts_[compiledPreview ? 2 : fastLive ? 1 : 0] : chainVolts))
+        * standbyTapGain_;
+    const double standbyInScale = paddedInputScale;
+    auto solveStandby = [&, standbyScale, standbyInScale] {
+        if (moved)
+            standbyEngine_->setLiveControls(standbyPotValues_, standbyVarResValues_);
+        const double dcAlpha = 10. * juce::MathConstants<double>::pi / sampleRate_;
+        for (int i = 0; i < numSamples; ++i) {
+            if (standbyIn_ >= 0)
+                svStandby_[static_cast<size_t>(standbyIn_)] = standbyTap[i] * standbyInScale;
+            const double volts = standbyEngine_->step(svStandby_, wdf::Engine::kDefaultMaxIterations, solveTolerance)[static_cast<size_t>(standbyOut_)];
+            if (std::isnan(standbyDc_))
+                standbyDc_ = volts;
+            standbyDc_ += dcAlpha * (volts - standbyDc_);
+            standbyTap[i] = static_cast<float>((volts - standbyDc_) * standbyScale);
+        }
+    };
+    const bool standbyPosted = standbyTap && standbyWorker_.post(solveStandby);
     const int oversampling = !useHalfBand_ && activeOversampler ? currentOversamplingFactor_ : 1;
 
     // One channel over host samples [from, to). `controls` runs before each host sample.
@@ -910,6 +940,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (pipelined && rightData)
         std::copy(leftData, leftData + processed.getNumSamples(), rightData);
+    if (standbyTap && (!standbyPosted || standbyWorker_.takeBack()))
+        solveStandby();
+    if (standbyPosted)
+        standbyWorker_.join();
 
     // Read live node probe voltages for UI from the last processed sample.
     // **Do not step again here.** An extra step advances the engine's state and
@@ -961,30 +995,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             fallbackFlag[i] = 1.f - static_cast<float>(untilFlag) / std::min(kFallbackFade, untilFlag + i + 1);
         }
         if (standbyTap) {
-            // The standby follows the knobs once a block; it only plays while the exact amp is late.
-            bool moved = false;
-            const auto follow = [&](const auto& targets, auto& values) {
-                for (size_t k = 0; k < targets.size(); ++k) {
-                    const double position = potControls_[static_cast<size_t>(targets[k].first)].position.getCurrentValue();
-                    moved |= values[k].second != position;
-                    values[k].second = position;
-                }
-            };
-            follow(standbyPots_, standbyPotValues_);
-            follow(standbyVarRes_, standbyVarResValues_);
-            if (moved)
-                standbyEngine_->setLiveControls(standbyPotValues_, standbyVarResValues_);
             // The profile's input tweens to the standby preamp over the same fade the output takes.
-            for (int i = 0; i < numSamples; ++i) {
-                if (standbyIn_ >= 0)
-                    svStandby_[static_cast<size_t>(standbyIn_)] = standbyTap[i] * paddedInputScale;
-                const double volts = standbyEngine_->step(svStandby_, maxIterations, solveTolerance)[static_cast<size_t>(standbyOut_)];
-                if (std::isnan(standbyDc_))
-                    standbyDc_ = volts;
-                standbyDc_ += tapDcAlpha * (volts - standbyDc_);
-                const auto standby = static_cast<float>((volts - standbyDc_) * makeup * tapScale * standbyTapGain_);
-                fallbackTap[i] += fallbackFlag[i] * (standby - fallbackTap[i]);
-            }
+            for (int i = 0; i < numSamples; ++i)
+                fallbackTap[i] += fallbackFlag[i] * (standbyTap[i] - fallbackTap[i]);
         }
         powerAmpProfileLeft_.process(fallbackTap, numSamples);
         float* out = buffer.getWritePointer(0);
