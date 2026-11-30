@@ -2175,7 +2175,8 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& preset) {
 
 void LiveWDFPluginProcessor::assignQuickRig(int index, const juce::File& file) {
     quickRigs_[static_cast<size_t>(index)].file = file;
-    if (file == juce::File() && activeRig_ == index)
+    // A new preset on the playing block has to be switched to again.
+    if (activeRig_ == index)
         activeRig_ = -1;
     requestedRig_ = file == juce::File() ? activeRig_ : index;
 }
