@@ -96,6 +96,7 @@ inline constexpr Option gates[] = {
 };
 inline constexpr Option amps[] = {
     {"Ampeg B-15N Portaflex", 64, 380},
+    {"Ampeg VT-40", 862, 350}, // estimated from the 5150 and Twin, not measured
     {"Orange Rockerverb 50w - Clean Channel", 120, 383},
     {"Fender Tweed Champ 5F1 - Input 1", 114, 64},
     {"Fender Princeton Reverb AA1164", 150, 257},
