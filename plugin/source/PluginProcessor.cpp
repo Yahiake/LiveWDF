@@ -574,6 +574,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     outputEffects_.reclaim();
     if (*apvts_.getRawParameterValue("stereo") > 0.5f || kAmpTwoCores)
         rightWorker_.start();
+    if (standbyEngine_)
+        standbyWorker_.start();
     for (int i = 0; i < static_cast<int>(chainWorkers_.size()); ++i)
         if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
             chainWorkers_[static_cast<size_t>(i)].start();
