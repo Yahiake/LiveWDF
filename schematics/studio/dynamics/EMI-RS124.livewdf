@@ -249,6 +249,7 @@
       "id": "BAL",
       "type": "pot",
       "properties": {
+        "internal": "true",
         "label": "Balance",
         "taper": "Linear"
       },

@@ -884,6 +884,7 @@
     {
       "id": "VR1",
       "properties": {
+        "internal": "true",
         "label": "BBD Bias",
         "taper": "Linear"
       },

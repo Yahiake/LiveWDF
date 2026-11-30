@@ -802,6 +802,7 @@
     {
       "id": "VRBias",
       "properties": {
+        "internal": "true",
         "label": "BBD Bias",
         "taper": "Linear"
       },

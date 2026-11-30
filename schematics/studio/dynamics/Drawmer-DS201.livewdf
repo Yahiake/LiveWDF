@@ -234,6 +234,7 @@
       "id": "ZERO",
       "type": "pot",
       "properties": {
+        "internal": "true",
         "label": "Zero balance trim",
         "taper": "Linear"
       },
@@ -616,6 +617,7 @@
       "id": "FETBIAS",
       "type": "pot",
       "properties": {
+        "internal": "true",
         "label": "FET bias trim",
         "taper": "Linear"
       },

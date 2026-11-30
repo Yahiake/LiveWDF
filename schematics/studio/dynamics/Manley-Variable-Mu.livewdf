@@ -259,6 +259,7 @@
       "id": "BALANCE",
       "type": "pot",
       "properties": {
+        "internal": "true",
         "label": "DC Balance",
         "taper": "Linear"
       },

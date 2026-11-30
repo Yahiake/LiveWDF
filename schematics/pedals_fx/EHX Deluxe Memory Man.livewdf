@@ -1106,6 +1106,7 @@
     {
       "id": "VR6",
       "properties": {
+        "internal": "true",
         "label": "BBD A Bias",
         "taper": "Linear"
       },
@@ -1282,6 +1283,7 @@
     {
       "id": "VR7",
       "properties": {
+        "internal": "true",
         "label": "BBD A Gain",
         "taper": "Linear"
       },
@@ -1314,6 +1316,7 @@
     {
       "id": "VR8",
       "properties": {
+        "internal": "true",
         "label": "BBD B Bias",
         "taper": "Linear"
       },
@@ -1490,6 +1493,7 @@
     {
       "id": "VR9",
       "properties": {
+        "internal": "true",
         "label": "BBD B Gain",
         "taper": "Linear"
       },

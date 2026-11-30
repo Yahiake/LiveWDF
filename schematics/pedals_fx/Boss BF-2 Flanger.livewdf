@@ -509,6 +509,7 @@
     {
       "id": "VR5",
       "properties": {
+        "internal": "true",
         "taper": "Linear"
       },
       "type": "varres",
@@ -676,6 +677,7 @@
     {
       "id": "VR6",
       "properties": {
+        "internal": "true",
         "label": "BBD Bias",
         "taper": "Linear"
       },
