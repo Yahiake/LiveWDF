@@ -11,6 +11,7 @@
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
 #include <algorithm>
+#include <bit>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -478,6 +479,7 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
 
 void LiveWDFPluginProcessor::setCost(std::string_view name) noexcept {
     costUs_.store(chain::worstUs(slotIndex_, name), std::memory_order_relaxed);
+    learnedUs_.store(0, std::memory_order_relaxed);
     powerUs_.store(chain::powerUs(name), std::memory_order_relaxed);
     (host_ != nullptr ? host_ : this)->chainChanged_ = true;
 }
@@ -491,7 +493,9 @@ int LiveWDFPluginProcessor::helperThreads() noexcept {
 std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads(int slot, const juce::String* name, bool full) {
     const bool split = loopHas(chainOrder(), false);
     std::vector<std::pair<int, double>> units;
+    unsigned alone = 0;
     for (const int unit : chainOrder()) {
+        alone |= unit < chain::cabUnit && this->slot(unit).alone() ? 1u << unit : 0u;
         const bool candidate = name != nullptr && unit == slot;
         const int power = !full ? 0 : candidate && slot == chain::ampSlot ? chain::powerUs(name->toStdString()) : ampSection_ == AmpSection::both ? powerUs_.load() : 0;
         if (unit == chain::cabUnit && split && power > 0)
@@ -501,7 +505,7 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
                 + (unit == chain::ampSlot && !split ? power : 0));
     }
     std::vector<Thread> threads;
-    for (const auto& group : chain::group(units, static_cast<size_t>(helperThreads()))) {
+    for (const auto& group : chain::group(units, static_cast<size_t>(helperThreads()), alone)) {
         auto& thread = threads.emplace_back();
         thread.us = group.us;
         thread.worker = std::min(group.units.front(), static_cast<int>(chain::circuitSlots.size()));
@@ -530,6 +534,42 @@ bool LiveWDFPluginProcessor::lightRequested() const noexcept {
 
 void LiveWDFPluginProcessor::updateAutoLight() {
     autoLight_.store(overloaded(chainThreads(-1, nullptr, true)).isNotEmpty(), std::memory_order_relaxed);
+}
+
+// A thread that stays over its share for half a second with more than one circuit gives its heaviest a thread of its
+// own while one is free. Nothing merges back during play, so it cannot flap; Auto Light waits for the next chain change.
+void LiveWDFPluginProcessor::splitOverloadedThread() {
+    const int active = cpu_.active.load(std::memory_order_relaxed);
+    unsigned helpers = 0, playing = 0, over = 0;
+    for (int i = 1; i < active; ++i)
+        helpers |= cpu_.thread[static_cast<size_t>(i)].units.load(std::memory_order_relaxed);
+    for (int unit = 0; unit < chain::cabUnit; ++unit)
+        playing |= slotPlaying(unit) ? 1u << unit : 0u;
+    for (int i = 0; i < active && over == 0; ++i) {
+        const auto& thread = cpu_.thread[static_cast<size_t>(i)];
+        // The amp's right engine publishes no budget and plays one circuit.
+        const unsigned units = i == 0 ? playing & ~helpers : thread.budget.load(std::memory_order_relaxed) > 0.f ? thread.units.load(std::memory_order_relaxed) : 0u;
+        float load = 0.f;
+        for (int unit = 0; unit < chain::cabUnit; ++unit)
+            load += units >> unit & 1u ? slot(unit).liveLoad_.load(std::memory_order_relaxed) : 0.f;
+        if (std::popcount(units) > 1 && load > (i == 0 ? chain::audioShare : chain::helperShare))
+            over = units;
+    }
+    overTicks_ = over != 0 && over == overUnits_ ? overTicks_ + 1 : static_cast<int>(over != 0);
+    overUnits_ = over;
+    if (overTicks_ < 5 || chainThreads(-1, nullptr, true).size() > static_cast<size_t>(helperThreads()))
+        return;
+    overTicks_ = 0;
+    int heaviest = -1;
+    for (int unit = 0; unit < chain::cabUnit; ++unit)
+        if (over >> unit & 1u && !slot(unit).alone()
+            && (heaviest < 0 || slot(unit).recentPeak_.load(std::memory_order_relaxed) > slot(heaviest).recentPeak_.load(std::memory_order_relaxed)))
+            heaviest = unit;
+    if (heaviest < 0)
+        return;
+    auto& circuit = slot(heaviest);
+    const auto measuredUs = static_cast<int>(std::lround(circuit.recentPeak_.load(std::memory_order_relaxed) * blockMicros() / Calibration::factor()));
+    circuit.learnedUs_.store(std::max({1, measuredUs, circuit.costUs_.load(std::memory_order_relaxed)}), std::memory_order_relaxed);
 }
 
 void LiveWDFPluginProcessor::arrangeChain() noexcept {
@@ -650,6 +690,8 @@ void LiveWDFPluginProcessor::timerCallback() {
         chainChanged_ = true;
     if (chain::rig && !host_ && chainChanged_.exchange(false))
         updateAutoLight();
+    if (chain::rig && !host_ && !isNonRealtime())
+        splitOverloadedThread();
     if (liveControlUpdateFailed_.exchange(false, std::memory_order_relaxed))
         lastError_ = "Could not apply a live control setting";
     applyPendingCircuitOptions();
