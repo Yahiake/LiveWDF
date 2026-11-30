@@ -33,6 +33,8 @@ public:
     /// Follow the bypass parameters, which hosts and the detail view also move.
     void refresh();
     std::function<void(int)> onSelect;
+    /// Empties a pedal slot from the cross on its block.
+    std::function<void(int)> onClear;
 
     static constexpr int stripHeight = 112;
     static int heightFor(int width);
@@ -51,6 +53,8 @@ private:
     int nearest(juce::Point<float> point) const;
     chain::Order dropped(int slot, juce::Point<float> point) const;
     static juce::Rectangle<float> bypassBounds(juce::Rectangle<float> block);
+    static juce::Rectangle<float> clearBounds(juce::Rectangle<float> block);
+    bool clearable(int slot) const { return slot < cab && slot != amp && models_[static_cast<size_t>(slot)].isNotEmpty(); }
     bool bypassed(int slot) const;
     void toggleBypass(int slot);
 

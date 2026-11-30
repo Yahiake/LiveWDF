@@ -349,6 +349,10 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     addChildComponent(backBtn_);
     addAndMakeVisible(chain_);
     chain_.onSelect = [this](int slot) { selectSlot(slot); };
+    chain_.onClear = [this](int slot) {
+        processor_.slot(slot).clearCircuit();
+        refreshCircuitView();
+    };
     chain_.onOrder = [this](const chain::Order& order) { processor_.setChainOrder(order); };
 
     mixKnob_.setAccentColor(juce::Colour(0xFFD8DEE9)); // Platinum

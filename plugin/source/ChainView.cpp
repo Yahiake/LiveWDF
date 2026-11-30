@@ -212,6 +212,10 @@ juce::Rectangle<float> ChainView::bypassBounds(juce::Rectangle<float> block) {
     return block.removeFromBottom(26.0f).removeFromRight(30.0f);
 }
 
+juce::Rectangle<float> ChainView::clearBounds(juce::Rectangle<float> block) {
+    return block.removeFromTop(24.0f).removeFromRight(24.0f);
+}
+
 void ChainView::resized() {
     auto strip = getLocalBounds().removeFromTop(stripHeight).reduced(4, 3);
     // The size of the circuit's own knobs, or as large as four fit across a phone.
@@ -323,6 +327,11 @@ void ChainView::paint(juce::Graphics& g) {
             g.setColour(bypassed_[index] ? juce::Colour(0xFFE77870) : juce::Colour(0xFF7FC48A));
             g.drawEllipse(bypassBounds(block).withSizeKeepingCentre(11.0f, 11.0f), 2.0f);
         }
+        if (clearable(slot)) {
+            g.setColour(muted);
+            g.setFont(editor::Fonts::bold(14.0f));
+            g.drawText(juce::String::charToString(0x00D7), clearBounds(block), juce::Justification::centred);
+        }
         if (const auto& load = loads_[index]; !empty && slot < cab)
             glow::drawCpuRing(g, block.withSizeKeepingCentre(block.getWidth(), block.getHeight()).removeFromTop(18.0f).removeFromLeft(18.0f).translated(3.0f, 3.0f),
                               load.level, load.peak, load.budget);
@@ -378,6 +387,8 @@ void ChainView::mouseUp(const juce::MouseEvent& event) {
             continue;
         if (bypassBounds(block).contains(event.position) && !(slot < cab && models_[static_cast<size_t>(slot)].isEmpty()))
             toggleBypass(slot);
+        else if (clearBounds(block).contains(event.position) && clearable(slot) && onClear)
+            onClear(slot);
         else if (onSelect && full_[static_cast<size_t>(slot)].isEmpty())
             onSelect(slot);
         return;
