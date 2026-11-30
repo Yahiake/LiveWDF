@@ -229,8 +229,8 @@ PresetLibraryPanel::PresetLibraryPanel(Mode mode) : mode_(mode) {
     search_.setJustification(juce::Justification::centredLeft);
     search_.setBorder(juce::BorderSize<int>(0));
     search_.setIndents(9, 0);
-    search_.setTextToShowWhenEmpty("Search presets...", glow::getColourTextSecondary());
-    search_.setTitle("Search presets");
+    search_.setTextToShowWhenEmpty(mode_ == Mode::Factory ? "Search devices..." : "Search presets...", glow::getColourTextSecondary());
+    search_.setTitle(mode_ == Mode::Factory ? "Search devices" : "Search presets");
     search_.setColour(juce::TextEditor::backgroundColourId, glow::getColourBackground());
     search_.setColour(juce::TextEditor::textColourId, glow::getColourTextPrimary());
     search_.setColour(juce::TextEditor::outlineColourId, glow::getColourBorder());

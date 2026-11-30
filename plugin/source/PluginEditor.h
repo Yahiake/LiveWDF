@@ -89,10 +89,8 @@ private:
     CpuMeterView cpuMeter_{processor_.cpuMeter()};
 
     juce::ComboBox oversamplingCombo_;
-    juce::ToggleButton reportLatencyBtn_{"Report latency"};
-    juce::ToggleButton oversampleExportBtn_ { juce::String::fromUTF8("4× export") };
+    juce::TextButton hostOptionsBtn_ { "Options" }; // export and latency choices for the host, off the playing surface
     juce::ComboBox solveQualityCombo_;
-    juce::ToggleButton accurateExportBtn_ { "Accurate export" };
     juce::ComboBox powerAmpModeBox_ { "Power amp" };
 
     /// Mono is the default. One engine instead of two is the single largest
@@ -182,11 +180,8 @@ private:
     std::unique_ptr<SliderAttachment> mixAttach_, slotTrimAttach_;
     std::unique_ptr<ButtonAttachment> slotMakeupAttach_;
     std::unique_ptr<ComboBoxAttachment> oversamplingAttach_;
-    std::unique_ptr<ButtonAttachment> reportLatencyAttach_;
-    std::unique_ptr<ButtonAttachment> oversampleExportAttach_;
     std::unique_ptr<juce::ParameterAttachment> solveQualityAttach_;
     std::unique_ptr<juce::ParameterAttachment> compiledPreviewAttach_;
-    std::unique_ptr<ButtonAttachment> accurateExportAttach_;
     std::unique_ptr<ComboBoxAttachment> powerAmpProfileAttach_;
     std::unique_ptr<ButtonAttachment> stereoAttach_;
     std::vector<std::unique_ptr<SliderAttachment>> dynamicPotAttachments_;
