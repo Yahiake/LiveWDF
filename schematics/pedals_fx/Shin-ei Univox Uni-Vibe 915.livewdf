@@ -1478,11 +1478,11 @@
       "type": "pot",
       "properties": {
         "label": "Volume",
-        "taper": "Log"
+        "taper": "Linear"
       },
       "values": {
         "totalR": 100000.0,
-        "pos": 0.87
+        "pos": 0.712567
       },
       "visual": {
         "x": 306,
@@ -1783,7 +1783,8 @@
       },
       "values": {
         "totalR": 250000.0,
-        "pos": 0.78
+        "pos": 0.61086,
+        "taperMid": 0.15
       },
       "visual": {
         "x": 107,
@@ -1829,7 +1830,8 @@
       },
       "values": {
         "totalR": 250000.0,
-        "pos": 0.78
+        "pos": 0.61086,
+        "taperMid": 0.15
       },
       "visual": {
         "x": 107,
@@ -1857,11 +1859,11 @@
       "type": "pot",
       "properties": {
         "label": "Intensity",
-        "taper": "Log"
+        "taper": "Linear"
       },
       "values": {
-        "totalR": 100000.0,
-        "pos": 0.92
+        "totalR": 8000.0,
+        "pos": 0.813071
       },
       "visual": {
         "x": 98,
