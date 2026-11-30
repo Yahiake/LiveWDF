@@ -1403,6 +1403,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         powerOnlyProfileGain_ = static_cast<float>(doc.outputFullScaleVolts() / engineOutputFullScaleVolts_);
         outputFastTrim_.store(playbackDoc.outputTrim(false), std::memory_order_relaxed);
         outputPreviewTrim_.store(playbackDoc.outputTrim(true), std::memory_order_relaxed);
+        previewTolerance_.store(playbackDoc.previewTolerance(wdf::Engine::kPreviewTolerance), std::memory_order_relaxed);
         outputAtSpeakerLevel_.store(hasPowerAmp && section != AmpSection::preamp, std::memory_order_relaxed);
         previewPadScale_ = playbackDoc.validPreviewPadDb(playbackDoc.previewPadDb)
             ? juce::Decibels::decibelsToGain(-playbackDoc.previewPadDb) : 1.;

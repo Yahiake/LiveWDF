@@ -640,6 +640,15 @@ struct LiveWDFDocument {
         return it != out->values.end() && std::isfinite(it->second) && it->second > 0.0 ? it->second : 1.0;
     }
 
+    /// The Newton stop a circuit tolerates in Preview; heavy circuits that stay within -84 dB of Accurate carry a looser one.
+    double previewTolerance(double fallback) const {
+        const auto* out = terminal("out");
+        if (out == nullptr)
+            return fallback;
+        const auto it = out->values.find("previewTolerance");
+        return it != out->values.end() && std::isfinite(it->second) && it->second > 0.0 ? it->second : fallback;
+    }
+
     const SchematicComponent* preampTap() const;
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
     bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const;

@@ -614,7 +614,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
 
     const auto solveStart = std::chrono::steady_clock::now();
-    const double solveTolerance = compiledPreview ? wdf::Engine::kPreviewTolerance
+    const double solveTolerance = compiledPreview ? previewTolerance_.load(std::memory_order_relaxed)
         : fastLive ? wdf::Engine::kFastLiveTolerance : wdf::Engine::kDefaultTolerance;
     constexpr int maxIterations = wdf::Engine::kDefaultMaxIterations;
 
