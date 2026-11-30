@@ -414,7 +414,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         jobs[static_cast<size_t>(w)].worker->join();
         unsigned units = 0;
         for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
-            units |= 1u << unitAt(k);
+            units |= 1u << (stages[static_cast<size_t>(k)] == tailPlace ? chain::cabUnit : unitAt(k));
         cpu_.publish(1 + w, static_cast<double>(jobs[static_cast<size_t>(w)].busyNs), numSamples * 1.0e9 / sampleRate_, units);
         float budget = 0.f;
         for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
