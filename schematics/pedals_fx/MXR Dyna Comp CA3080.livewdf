@@ -816,7 +816,8 @@
       },
       "values": {
         "totalR": 50000.0,
-        "pos": 0.48
+        "pos": 0.569,
+        "taperMid": 0.15
       },
       "visual": {
         "x": 162,
