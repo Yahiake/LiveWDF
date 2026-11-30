@@ -127,12 +127,9 @@ inline constexpr Option modulations[] = {
     {"EHX Electric Mistress 9V", 1370},
     {"EHX Small Clone MN3007", 933},
     {"Boss CE-2 Chorus", 980},
-    {"EHX Deluxe Memory Man", 1251},
     {"Boss TR-2 Tremolo", 1645},
     {"MXR Phase 90 Script", 1635},
-    {"Boss DM-2 Analog Delay", 1927},
     {"MXR M234 Analog Chorus", 2253},
-    {"MXR Carbon Copy Analog Delay", 2990},
     {"Shin-ei Univox Uni-Vibe 915", 3094},
     {"EHX Small Stone Issue J", 6428},
 };
@@ -164,7 +161,13 @@ inline constexpr Option wahs[] = {
     {"Musitronics Mu-Tron III", 3145},
 };
 
-inline constexpr std::array<CircuitSlot, 8> circuitSlots{{
+inline constexpr Option delays[] = {
+    {"EHX Deluxe Memory Man", 1251},
+    {"Boss DM-2 Analog Delay", 1927},
+    {"MXR Carbon Copy Analog Delay", 2990},
+};
+
+inline constexpr std::array<CircuitSlot, 9> circuitSlots{{
     {"compressor", "COMP", 2000, compressors},
     {"overdrive", "DRIVE", 2000, overdrives},
     {"distortion", "DIST", 2000, distortions},
@@ -173,6 +176,7 @@ inline constexpr std::array<CircuitSlot, 8> circuitSlots{{
     {"modulation", "MOD", 2000, modulations},
     {"eq", "EQ", 2000, eqs},
     {"wah", "WAH", 2000, wahs},
+    {"delay", "DELAY", 2000, delays},
 }};
 inline constexpr int ampSlot = 4;
 
@@ -181,7 +185,7 @@ inline constexpr int ampSlot = 4;
 inline constexpr int cabUnit = static_cast<int>(circuitSlots.size()), echoUnit = cabUnit + 1, reverbUnit = cabUnit + 2,
                      unitCount = cabUnit + 3;
 using Order = std::array<int, unitCount>;
-inline constexpr Order defaultOrder{3, 7, 0, 1, 2, ampSlot, 5, 6, cabUnit, echoUnit, reverbUnit};
+inline constexpr Order defaultOrder{3, 7, 0, 1, 2, ampSlot, 5, 6, cabUnit, 8, echoUnit, reverbUnit};
 
 // One word, so the audio thread takes a whole order with one atomic load.
 inline constexpr std::uint64_t pack(const Order& order) {
@@ -198,15 +202,21 @@ inline constexpr Order unpack(std::uint64_t word) {
     return order;
 }
 
-/// An order saved before the Wah slot, with the wah put in after the gate and the units numbered after it moved up.
-inline constexpr Order addWah(std::uint64_t word) {
-    constexpr int gate = 3, wah = 7;
+/// An order saved when the rig had fewer circuit slots: the units numbered after them move up, and each new slot goes
+/// in after the unit it follows in the default order.
+inline constexpr Order upgrade(std::uint64_t word, int circuits) {
     Order order{};
-    for (size_t i = 0, at = 0; at < order.size(); ++i) {
-        const int unit = static_cast<int>((word >> (4 * i)) & 15);
-        order[at++] = unit >= wah ? unit + 1 : unit;
-        if (unit == gate && at < order.size())
-            order[at++] = wah;
+    auto end = order.begin() + circuits + 3;
+    for (auto at = order.begin(); at != end; ++at, word >>= 4) {
+        const int unit = static_cast<int>(word & 15);
+        *at = unit < circuits ? unit : unit + cabUnit - circuits;
+    }
+    for (int slot = circuits; slot < cabUnit; ++slot, ++end) {
+        const auto after = std::ranges::find(order.begin(), end, *(std::ranges::find(defaultOrder, slot) - 1));
+        if (after == end)
+            return {};
+        std::shift_right(after + 1, end + 1, 1);
+        *(after + 1) = slot;
     }
     return order;
 }
@@ -313,6 +323,9 @@ inline constexpr std::pair<std::string_view, std::string_view> featuredDevices[]
     {"eq", "Neve 1081 Gold Label Equalizer"},
     {"eq", "API 560 Graphic EQ Gyrator Model"},
     {"eq", "Helios Type 69 Musicland EQ"},
+    {"delay", "EHX Deluxe Memory Man"},
+    {"delay", "Boss DM-2 Analog Delay"},
+    {"delay", "MXR Carbon Copy Analog Delay"},
 };
 
 inline bool featured(const CircuitSlot& slot, std::string_view name) {

@@ -1980,9 +1980,10 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         apvts_.replaceState(state);
         const auto word = static_cast<std::uint64_t>(static_cast<juce::int64>(
             state.getProperty("chain_order", static_cast<juce::int64>(chain::pack(chain::defaultOrder)))));
-        const auto order = chain::unpack(word), withWah = chain::addWah(word);
-        chainOrder_.store(chain::pack(chain::valid(order) ? order : chain::valid(withWah) ? withWah : chain::defaultOrder),
-                          std::memory_order_relaxed);
+        auto order = chain::unpack(word);
+        for (int circuits = chain::cabUnit - 1; !chain::valid(order) && circuits >= 7; --circuits)
+            order = chain::upgrade(word, circuits);
+        chainOrder_.store(chain::pack(chain::valid(order) ? order : chain::defaultOrder), std::memory_order_relaxed);
 
         // Restore custom LiveWDF JSON document
         if (xmlState->hasAttribute("livewdf_json")) {
