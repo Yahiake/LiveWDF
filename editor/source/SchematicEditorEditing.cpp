@@ -428,7 +428,7 @@ void SchematicEditor::frameAll() {
         static_cast<float>(getHeight()) / std::max(1.0f, bounds.getHeight());
 
     // Below the zoom a gesture may reach, so a large sheet in a small panel still fits whole.
-    view_.gridSize = std::clamp(std::min(scaleX, scaleY), 1.0f, kMaxGridSize);
+    view_.gridSize = std::min({scaleX, scaleY, kMaxGridSize});
 
     // Centre the bounds' own centre in the viewport. (Celine's `zoomToFit`, so a
     // framed sheet is placed the same way as there.)

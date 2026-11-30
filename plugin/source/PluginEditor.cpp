@@ -202,6 +202,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     presetStepper_.onPresetChosen = [this](const juce::File& file) { loadCircuitFile(file); };
 
     // 2. Circuit and output selectors
+    factoryBtn_.setButtonText("Browse");
     factoryBtn_.onClick = [this] { showFactoryBrowser(); };
     factoryBtn_.setTitle("Browse factory circuits");
     factoryBtn_.setTooltip("Load a circuit shipped with LiveWDF");
@@ -211,9 +212,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     powerAmpSelector_.addItemList({"Preamp", "Power amp", "Both"}, 1);
     powerAmpSelector_.setTooltip("Choose the preamp, power amp, or complete amp circuit.");
     powerAmpAttach_ = std::make_unique<ComboBoxAttachment>(processor_.getAPVTS(), "power_amp", powerAmpSelector_);
-    factoryHint_.setJustificationType(juce::Justification::centred);
-    factoryHint_.setInterceptsMouseClicks(false, false);
-    addAndMakeVisible(factoryHint_);
     addAndMakeVisible(circuitLabel_);
     cabinetSelector_.onOpen = [this] { showOutputImpulseMenu(false); };
     reverbSelector_.onOpen = [this] { showOutputImpulseMenu(true); };
@@ -225,7 +223,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     addAndMakeVisible(loadFileBtn_);
     if (chain::rig) {
         rigPresetsBtn_.setTooltip("Load a whole rig: every device, its knobs, the cab, echo and reverb");
-        rigPresetsBtn_.onClick = [this] { showRigPresets(rigPresetsBtn_); };
+        rigPresetsBtn_.onClick = [this] { showRigPresets(); };
         if (compactLayout)
             addAndMakeVisible(rigPresetsBtn_);
         else for (int i = 0; i < LiveWDFPluginProcessor::kQuickRigs; ++i) {
@@ -237,11 +235,11 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             block.setTooltip("Click to play this rig, right-click to change or clear it");
             block.onPress = [this, i, &block](bool rightClick) {
                 if (processor_.quickRigFile(i) == juce::File())
-                    return showRigPresets(block, i);
+                    return showRigPresets(i);
                 if (!rightClick)
                     return processor_.selectQuickRig(i);
                 juce::PopupMenu menu;
-                menu.addItem("Pick rig preset...", [this, i, &block] { showRigPresets(block, i); });
+                menu.addItem("Pick rig preset...", [this, i] { showRigPresets(i); });
                 menu.addItem("Save this rig here...", [this, i] { saveRigPreset(i); });
                 menu.addItem("Clear", [this, i] { processor_.assignQuickRig(i, {}); });
                 menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&block));
@@ -460,8 +458,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     startTimerHz(30);
 
     // The status line says what is playing, so the plugin is never a mystery.
-    statusLabel_.setColour(juce::Label::textColourId, juce::Colour(0xFF94A3B8));
-    statusLabel_.setFont(editor::Fonts::monoSemiBold(12.0f));
+    statusLabel_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
+    statusLabel_.setFont(editor::Fonts::bold(compactLayout ? 18.0f : 15.0f));
     statusLabel_.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(statusLabel_);
     if (compactLayout) {
@@ -474,10 +472,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&moreBtn_));
         };
         addAndMakeVisible(moreBtn_);
-        statusLabel_.setFont(editor::Fonts::bold(18.0f));
-        statusLabel_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
         circuitLabel_.setFont(editor::Fonts::bold(15.0f));
-        factoryHint_.setFont(editor::Fonts::bold(16.0f));
         presetStepper_.buttonWidth = 44;
     }
 }
@@ -731,7 +726,7 @@ void LiveWDFPluginEditor::openCircuitFileChooser() {
     });
 }
 
-void LiveWDFPluginEditor::showRigPresets(juce::Component& from, int block) {
+void LiveWDFPluginEditor::showRigPresets(int block) {
     auto panel = std::make_unique<RigPresetPanel>();
     panel->onChosen = [this, block](const juce::File& file) {
         if (rigPresetPage_ != nullptr) {
@@ -749,13 +744,12 @@ void LiveWDFPluginEditor::showRigPresets(juce::Component& from, int block) {
         });
     };
     panel->onSave = [this, block] { saveRigPreset(block); };
-    if (compactLayout && block < 0) {
-        rigPresetPage_ = std::move(panel);
-        addAndMakeVisible(*rigPresetPage_);
-        detailOpen_ = true;
-        return resized();
-    }
-    juce::CallOutBox::launchAsynchronously(std::move(panel), from.getBounds(), this);
+    // A page where the device browser opens, not a pop-up: the factory rigs are a library to look through.
+    browser_.reset();
+    rigPresetPage_ = std::move(panel);
+    addAndMakeVisible(*rigPresetPage_);
+    detailOpen_ = compactLayout;
+    resized();
 }
 
 void LiveWDFPluginEditor::saveRigPreset(int block) {
@@ -853,6 +847,7 @@ void LiveWDFPluginEditor::refreshChain() {
 void LiveWDFPluginEditor::selectSlot(int slot) {
     const bool picking = browser_ != nullptr;
     browser_.reset();
+    rigPresetPage_.reset();
     selectedSlot_ = slot;
     if (slot < ChainView::cab) {
         circuitSlot_ = slot;
@@ -1303,9 +1298,8 @@ void LiveWDFPluginEditor::layoutSourceSelectors(juce::Rectangle<int> bounds) {
     auto circuit = row(circuitLabel_);
     if (powerAmpSelector_.isVisible())
         powerAmpSelector_.setBounds(circuit.removeFromRight(112).reduced(4, 2));
-    factoryBtn_.setBounds(circuit);
-    factoryHint_.setBounds(circuit.removeFromRight(65));
-    presetStepper_.setBounds(circuit.reduced(5, 2));
+    factoryBtn_.setBounds(circuit.removeFromRight(96).reduced(4, 0));
+    presetStepper_.setBounds(circuit.reduced(5, 0));
 }
 
 void LiveWDFPluginEditor::resized() {
@@ -1448,21 +1442,23 @@ void LiveWDFPluginEditor::TunerButton::paintButton(juce::Graphics& g, bool over,
 }
 
 void LiveWDFPluginEditor::layoutChainPanel(juce::Rectangle<int> bounds) {
-    effectsPanel_->setVisible(selectedSlot_ >= ChainView::cab || browser_ != nullptr);
+    const bool page = browser_ != nullptr || rigPresetPage_ != nullptr;
+    effectsPanel_->setVisible(selectedSlot_ >= ChainView::cab || page);
     effectsPanel_->setBounds(bounds);
     effectsPanel_->toFront(false);
     effectsPanel_->show(selectedSlot_);
     if (!compactLayout) {
-        backBtn_.setVisible(browser_ != nullptr);
-        if (browser_ != nullptr) {
+        backBtn_.setVisible(page);
+        if (page) {
             backBtn_.setBounds(bounds.withHeight(52).removeFromRight(100).reduced(10, 10));
             backBtn_.toFront(false);
         }
     }
-    if (browser_ != nullptr) {
-        browser_->setBounds(bounds.withTrimmedTop(52).reduced(8, 0));
-        browser_->toFront(false);
-    }
+    for (auto* shown : std::initializer_list<juce::Component*>{browser_.get(), rigPresetPage_.get()})
+        if (shown != nullptr) {
+            shown->setBounds(bounds.withTrimmedTop(52).reduced(8, 0));
+            shown->toFront(false);
+        }
 }
 
 void LiveWDFPluginEditor::resizedMobile() {
@@ -1510,7 +1506,6 @@ void LiveWDFPluginEditor::resizedMobile() {
     circuitLabel_.setBounds(title);
     auto selector = bounds.removeFromTop(52).reduced(3, 4);
     factoryBtn_.setBounds(selector.removeFromRight(104));
-    factoryHint_.setBounds(factoryBtn_.getBounds());
     presetStepper_.setBounds(selector.withTrimmedRight(6));
     auto options = bounds.removeFromTop(48);
     oversamplingCombo_.setBounds(options.removeFromLeft(124).reduced(3, 2));
