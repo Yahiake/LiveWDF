@@ -7,6 +7,8 @@
 
 #include "format/AcSource.h"
 #include "format/MainsSupply.h"
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
 #include <algorithm>
 #include <atomic>
@@ -680,6 +682,10 @@ void LiveWDFPluginProcessor::timerCallback() {
             prepareFastLiveAffine(audioRevision);
     }
     updateReportedLatency();
+    // JUCE saves standalone state only on quit, so a crash lost it; the settings file writes changed values a few seconds later.
+    if (!host_ && wrapperType == wrapperType_Standalone && ++autosaveTicks_ % 20 == 0)
+        if (auto* standalone = juce::StandalonePluginHolder::getInstance())
+            standalone->savePluginState();
 }
 
 void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
