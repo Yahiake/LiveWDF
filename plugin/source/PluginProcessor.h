@@ -237,6 +237,9 @@ public:
 
     const ScopeAudioBuffer& getInputScopeBuffer() const noexcept { return inputScopeBuffer_; }
     const ScopeAudioBuffer& getOutputScopeBuffer() const noexcept { return outputScopeBuffer_; }
+    const ScopeAudioBuffer& getTunerInput() const noexcept { return tunerInput_; }
+    /// While open the DI input feeds the tuner and the output fades to silence, as a pedal tuner does.
+    void setTunerOpen(bool open) noexcept { tunerOpen_.store(open, std::memory_order_relaxed); }
 
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts_; }
     std::function<void(int place, const juce::AudioBuffer<float>&)> unitTap_; // the chain levels bench reads each place's output
@@ -417,6 +420,9 @@ private:
     double fallbackTapDc_ = 0.;
     float profileFallbackMix_ = 0.f;
     float calibrationFade_ = 1.f;
+    std::atomic<bool> tunerOpen_{false};
+    float tunerGain_ = 1.f;
+    ScopeAudioBuffer tunerInput_;
     long long profileFallbacks_ = 0;
     int fallbackSettle_ = 0;
     bool fallbackMissed_ = false;
