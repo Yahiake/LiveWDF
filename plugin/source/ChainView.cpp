@@ -79,6 +79,8 @@ ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters) : parameter
         loopLevel_.setTextValueSuffix(" dB");
         loopLevel_.setPopupDisplayEnabled(true, true, this);
         loopLevel_.setColour(juce::Slider::rotarySliderFillColourId, gold);
+        loopLevel_.setColour(juce::Slider::rotarySliderOutlineColourId, line);
+        loopLevel_.setColour(juce::Slider::thumbColourId, gold);
         loopLevel_.setTooltip("Loop level: drives the pedals in the loop hotter or cooler; the return makes it up again");
         addChildComponent(loopLevel_);
     }
@@ -109,10 +111,10 @@ void ChainView::setOrder(const chain::Order& order) {
 
 void ChainView::placeLoopLevel() {
     const int ampAt = place(shown_, amp), cabAt = place(shown_, cab);
-    loopLevel_.setVisible(chain::rig && cabAt > ampAt + 1);
+    loopLevel_.setVisible(chain::rig && cabAt > ampAt + 1 && getHeight() > stripHeight);
     if (loopLevel_.isVisible()) {
-        const auto loop = blockBounds(ampAt + 1, shown_);
-        loopLevel_.setBounds(loop.withY(loop.getY() - loopHeader()).withSize(loopHeader(), loopHeader()).toNearestInt());
+        const auto loop = loopRow(shown_);
+        loopLevel_.setBounds(loop.withY(loop.getY() - loopHeader()).removeFromRight(loopHeader()).withHeight(loopHeader()).toNearestInt());
     }
 }
 
@@ -180,12 +182,21 @@ void ChainView::toggleBypass(int slot) {
     refresh();
 }
 
+// The loop's blocks on the row it starts on; its level knob and label sit over them, at the right.
+juce::Rectangle<float> ChainView::loopRow(const chain::Order& order) const {
+    const int ampAt = place(order, amp), cabAt = place(order, cab);
+    auto loop = blockBounds(ampAt + 1, order);
+    for (int at = ampAt + 2; at < cabAt && std::abs(blockBounds(at, order).getY() - loop.getY()) < 1.0f; ++at)
+        loop = loop.getUnion(blockBounds(at, order));
+    return loop;
+}
+
 // Rows: one on a desktop window. Narrower, three when the height lets blocks stay tall enough for two lines of name,
 // else two that break in the middle but never inside the amp unit. Three rows may split the unit's box.
 std::vector<int> ChainView::rowStarts(const chain::Order& order) const {
     if (!narrow(getWidth()))
         return {0, slotCount};
-    if (static_cast<float>(getHeight() - stripHeight - 16 - 48 - 2 * 28) / 3 >= 110.0f)
+    if (static_cast<float>(getHeight() - stripHeight - 16 - 36 - 2 * 28) / 3 >= 110.0f)
         return {0, slotCount / 3, 2 * slotCount / 3, slotCount};
     return {0, rowBreak(order), slotCount};
 }
@@ -203,7 +214,7 @@ juce::Rectangle<float> ChainView::blockBounds(int at, const chain::Order& order)
         area.removeFromTop(14.0f);
     }
     const float height = rows == 1 ? std::min(static_cast<float>(blockHeight), area.getHeight())
-                                   : std::min(160.0f, (area.getHeight() - 34.0f - static_cast<float>(rows - 1) * 28.0f) / static_cast<float>(rows));
+                                   : std::min(160.0f, (area.getHeight() - 22.0f - static_cast<float>(rows - 1) * 28.0f) / static_cast<float>(rows));
     const float count = static_cast<float>(starts[static_cast<size_t>(row) + 1] - starts[static_cast<size_t>(row)]);
     const float column = static_cast<float>(at - starts[static_cast<size_t>(row)]);
     const float width = (area.getWidth() - (count - 1.0f) * gap) / count;
@@ -275,7 +286,8 @@ void ChainView::paint(juce::Graphics& g) {
     g.fillRect(getLocalBounds().removeFromTop(stripHeight));
     g.setColour(line);
     g.drawHorizontalLine(stripHeight, 0.0f, static_cast<float>(getWidth()));
-    if (!chain::rig)
+    // The phone's device page shows only the strip.
+    if (!chain::rig || getHeight() <= stripHeight)
         return;
 
     const auto& order = shown_;
@@ -323,15 +335,15 @@ void ChainView::paint(juce::Graphics& g) {
         if (loopFirst > loopLast)
             continue;
         const auto loop = blockBounds(loopFirst, order).getUnion(blockBounds(loopLast, order));
-        auto header = loop.withY(loop.getY() - loopHeader()).withHeight(loopHeader());
+        auto header = loop.withY(loop.getY() - loopHeader()).withHeight(loopHeader()).withTrimmedLeft(6.0f);
         g.setColour(muted);
-        g.setFont(editor::Fonts::semiBold(11.0f));
         if (loopFirst == ampAt + 1) {
-            header.removeFromLeft(loopHeader() + 4.0f);
-            g.drawText("Level", header.removeFromLeft(34.0f), juce::Justification::centredLeft);
+            header.removeFromRight(loopHeader() + 4.0f);
+            g.setFont(editor::Fonts::semiBold(11.0f));
+            g.drawText("Loop level", header.removeFromRight(56.0f), juce::Justification::centredRight);
         }
         g.setFont(editor::Fonts::bold(11.5f));
-        g.drawFittedText("EFFECTS LOOP", header.toNearestInt(), juce::Justification::centred, 1, 0.8f);
+        g.drawFittedText(header.getWidth() < 80.0f ? "LOOP" : "EFFECTS LOOP", header.toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
     }
 
     const bool touch = narrow(getWidth());
@@ -391,7 +403,8 @@ void ChainView::paint(juce::Graphics& g) {
             g.setColour(bypassed_[index] ? juce::Colour(0xFFE77870) : juce::Colour(0xFF7FC48A));
             g.drawEllipse(bypassBounds(block).withSizeKeepingCentre(11.0f, 11.0f), 2.0f);
         }
-        if (const auto& load = loads_[index]; !empty && slot < cab)
+        // On touch an idle ring reads as broken, and the detail page shows the load anyway.
+        if (const auto& load = loads_[index]; !touch && !empty && slot < cab)
             glow::drawCpuRing(g, cpuRingBounds(block), load.level, load.peak, load.budget);
         g.endTransparencyLayer();
         // Outside the dimmed layer: removing a device is how a greyed chain gets back within budget.

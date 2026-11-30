@@ -50,6 +50,7 @@ public:
 
         status.setText("Audio stopped. Connect headphones before monitoring.", juce::dontSendNotification);
         status.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
+        status.setFont(juce::FontOptions(13.0f));
         addAndMakeVisible(status);
 
         androidAudio.onClick = [this] { requestAndroidAudio(); };
@@ -92,7 +93,7 @@ public:
             usbAudio.setBounds(controls.removeFromLeft(controls.getWidth() / 2).reduced(3, 0));
         stop.setBounds(controls.reduced(3, 0));
 #if LIVEWDF_ANDROID_USB
-        auto statusRow = area.removeFromTop(testUsbOutput.isVisible() ? 37 : 24);
+        auto statusRow = area.removeFromTop(testUsbOutput.isVisible() ? 37 : 20);
         if (testUsbOutput.isVisible())
             testUsbOutput.setBounds(statusRow.removeFromRight(97).reduced(4, 2));
         auto diagnosticsRow = area.removeFromTop(37).reduced(5, 2);
@@ -101,7 +102,7 @@ public:
         usbDiagnostics.setBounds(area.removeFromTop(22).reduced(7, 0));
         captureDiagnostics.setBounds(area.removeFromTop(22).reduced(7, 0));
 #else
-        auto statusRow = area.removeFromTop(24);
+        auto statusRow = area.removeFromTop(20);
 #endif
         status.setBounds(statusRow.reduced(7, 0));
         if (editor != nullptr) {

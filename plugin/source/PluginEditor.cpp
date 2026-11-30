@@ -463,7 +463,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     statusLabel_.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(statusLabel_);
     if (compactLayout) {
-        statusLabel_.setFont(editor::Fonts::semiBold(18.0f));
+        statusLabel_.setFont(editor::Fonts::bold(18.0f));
+        statusLabel_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
         circuitLabel_.setFont(editor::Fonts::bold(15.0f));
         factoryHint_.setFont(editor::Fonts::bold(16.0f));
         presetStepper_.buttonWidth = 44;
@@ -1483,9 +1484,9 @@ void LiveWDFPluginEditor::resizedMobile() {
         powerAmpSelector_.setBounds(title.removeFromRight(120).reduced(0, 2));
     circuitLabel_.setBounds(title);
     auto selector = bounds.removeFromTop(52).reduced(3, 4);
-    factoryBtn_.setBounds(selector);
-    factoryHint_.setBounds(selector.removeFromRight(90));
-    presetStepper_.setBounds(selector.reduced(4, 0));
+    factoryBtn_.setBounds(selector.removeFromRight(104));
+    factoryHint_.setBounds(factoryBtn_.getBounds());
+    presetStepper_.setBounds(selector.withTrimmedRight(6));
     auto actions = bounds.removeFromTop(48);
     if (chain::rig)
         rigPresetsBtn_.setBounds(actions.removeFromLeft(actions.getWidth() / 2).reduced(3, 2));
