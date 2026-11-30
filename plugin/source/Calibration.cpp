@@ -74,6 +74,15 @@ std::thread::native_handle_type selfHandle() noexcept {
 #endif
 }
 
+// The stored speeds, none when they were measured against another reference.
+juce::StringArray speeds(const juce::File& store) {
+    auto saved = juce::StringArray::fromTokens(store.loadFileAsString(), false);
+    if (saved.isEmpty() || saved[0] != juce::String(referenceUs))
+        return {};
+    saved.remove(0);
+    return saved;
+}
+
 } // namespace
 
 juce::File Calibration::store() {
@@ -150,7 +159,7 @@ void Calibration::noteAudioCpu(bool ownApp) noexcept {
 void Calibration::start(bool again) {
     if (running())
         return;
-    if (const auto saved = juce::StringArray::fromTokens(store().loadFileAsString(), false);
+    if (const auto saved = speeds(store());
         !again && !saved.isEmpty() && saved.size() <= static_cast<int>(factors_.size())) {
         for (int i = 0; i < saved.size(); ++i)
             factors_[static_cast<size_t>(i)].store(saved[i].getDoubleValue());
@@ -206,10 +215,26 @@ void Calibration::measure() {
         if (std::ranges::find(together, 0.) == together.end())
             std::fill_n(measured.begin(), candidates, std::ranges::max(together));
     }
-    juce::StringArray saved;
+    // Each core keeps its best run, and a run whose fastest core is well behind the stored fastest ran on a loaded
+    // machine and counts not at all, so a busy moment can never make the machine look slower.
+    const auto before = speeds(store());
+    decltype(measured) stored{};
+    for (size_t cpu = 0; cpu < stored.size(); ++cpu)
+        stored[cpu] = before[static_cast<int>(cpu)].getDoubleValue();
+    const auto fastest = [](const auto& factors) {
+        double best = std::numeric_limits<double>::infinity();
+        for (const double own : factors)
+            if (own > 0.)
+                best = std::min(best, own);
+        return best;
+    };
+    const bool loaded = fastest(measured) > 1.3 * fastest(stored);
+    juce::StringArray saved{juce::String(referenceUs)};
     for (size_t cpu = 0; cpu < measured.size(); ++cpu) {
-        factors_[cpu].store(measured[cpu], std::memory_order_relaxed);
-        saved.add(juce::String(measured[cpu]));
+        const double old = stored[cpu];
+        const double best = loaded || (old > 0. && (measured[cpu] <= 0. || old < measured[cpu])) ? old : measured[cpu];
+        factors_[cpu].store(best, std::memory_order_relaxed);
+        saved.add(juce::String(best));
     }
     store().create();
     store().replaceWithText(saved.joinIntoString(" "));
