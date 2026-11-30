@@ -19,7 +19,9 @@
     },
     {
       "id": "R2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 1000000.0
@@ -45,7 +47,9 @@
     },
     {
       "id": "R3",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 68000.0
@@ -116,7 +120,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "!INPUT"
       },
       "type": "triode",
       "values": {
@@ -131,7 +136,9 @@
     },
     {
       "id": "V1A-RP",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 100000.0
@@ -145,7 +152,9 @@
     },
     {
       "id": "V1A-RK",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 2700.0
@@ -159,7 +168,9 @@
     },
     {
       "id": "V1A-CK",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "cap",
       "values": {
         "value": 6.8e-07
@@ -185,7 +196,9 @@
     },
     {
       "id": "C2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "cap",
       "values": {
         "value": 1e-10
@@ -199,16 +212,18 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-08
       },
       "visual": {
         "flipped": false,
-        "rotation": 270,
-        "x": 33,
-        "y": 15
+        "rotation": 0,
+        "x": 4,
+        "y": 138
       }
     },
     {
@@ -1694,9 +1709,136 @@
         "x": 396,
         "y": 122
       }
+    },
+    {
+      "id": "NET JCM V1 plate 1",
+      "properties": {
+        "name": "JCM V1 plate"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 33,
+        "y": 15
+      }
+    },
+    {
+      "id": "NET JCM V1 plate 2",
+      "properties": {
+        "name": "JCM V1 plate"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 136
+      }
+    },
+    {
+      "id": "NET JCM V1 out 3",
+      "properties": {
+        "name": "JCM V1 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 140
+      }
+    },
+    {
+      "id": "INPUT",
+      "properties": {
+        "label": "Input",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 138
+      }
+    },
+    {
+      "id": "NET JCM V1 out 4",
+      "properties": {
+        "name": "JCM V1 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 19,
+        "y": 136
+      }
+    },
+    {
+      "id": "NET JCM high tip 5",
+      "properties": {
+        "name": "JCM high tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 21,
+        "y": 136
+      }
+    },
+    {
+      "id": "NET JCM low tip 6",
+      "properties": {
+        "name": "JCM low tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 140
+      }
+    },
+    {
+      "id": "NET JCM low tip 7",
+      "properties": {
+        "name": "JCM low tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 37,
+        "y": 15
+      }
+    },
+    {
+      "id": "NET JCM high tip 8",
+      "properties": {
+        "name": "JCM high tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 12,
+        "y": 21
+      }
     }
   ],
-  "description": "Marshall 1981 Lead Series phase-splitter and 100 W EL34 power circuit. Matched EL34 pairs, fixed rails and bias, 4 Ω output into a closed 4x12 of G12T-75s, with Presence feedback. Power Amp off keeps the original calibrated preamp.",
+  "description": "Marshall 1981 Lead Series phase-splitter and 100 W EL34 power circuit. Matched EL34 pairs, fixed rails and bias, 4 Ω output into a closed 4x12 of G12T-75s, with Presence feedback. Power Amp off keeps the original calibrated preamp. Input picks the High jack (default) or the Low jack, which skips the first gain stage and feeds the Preamp Volume network directly as the 2203 drawing wires J2.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
