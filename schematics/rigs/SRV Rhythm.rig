@@ -5,10 +5,10 @@
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="reverb_mix" value="20"/>
-  <PARAM id="leslie" value="1"/>
+  <PARAM id="leslie" value="0"/>
   <KNOB slot="overdrive" name="DRIVE" value="2"/>
   <KNOB slot="overdrive" name="TONE" value="4"/>
-  <KNOB slot="overdrive" name="LEVEL" value="9"/>
+  <KNOB slot="overdrive" name="LEVEL" value="10"/>
   <KNOB slot="amp" name="Vibrato Volume" value="6"/>
   <KNOB slot="amp" name="Vibrato Treble" value="5"/>
   <KNOB slot="amp" name="Vibrato Middle" value="6"/>

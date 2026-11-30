@@ -5,7 +5,7 @@
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
   <KNOB slot="amp" name="Volume I" value="0"/>
-  <KNOB slot="amp" name="Volume II" value="8"/>
+  <KNOB slot="amp" name="Volume II" value="10"/>
   <KNOB slot="amp" name="TREBLE" value="5"/>
   <KNOB slot="amp" name="MIDDLE" value="8"/>
   <KNOB slot="amp" name="BASS" value="8"/>
