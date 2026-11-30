@@ -48,6 +48,11 @@ private:
     juce::Label factoryHint_{{}, "Browse"};
     juce::TextButton loadFileBtn_ { "Load .livewdf..." };
     juce::TextButton rigPresetsBtn_ { "Presets" };
+    struct QuickRigButton : juce::TextButton {
+        std::function<void(bool menu)> onPress;
+        void clicked(const juce::ModifierKeys& mods) override { onPress(mods.isPopupMenu()); }
+    };
+    std::array<QuickRigButton, LiveWDFPluginProcessor::kQuickRigs> quickRigBtns_;
     juce::Label circuitLabel_{{}, "Circuit"};
     class ImpulseSelector : public juce::ComboBox {
     public:
@@ -184,7 +189,8 @@ private:
     void updateScopeScales();
     void updateSwitchButton(int index, juce::TextButton& button);
     void openCircuitFileChooser();
-    void showRigPresets();
+    /// Load the chosen rig preset, or put it on quick rig `block`.
+    void showRigPresets(juce::Component& from, int block = -1);
     void saveRigPreset();
     void showFactoryBrowser();
     juce::String overloadedThread(int slot, const juce::String& name) const;

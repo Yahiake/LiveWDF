@@ -236,8 +236,30 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     addAndMakeVisible(loadFileBtn_);
     if (chain::rig) {
         rigPresetsBtn_.setTooltip("Load a whole rig: every device, its knobs, the cab, echo and reverb");
-        rigPresetsBtn_.onClick = [this] { showRigPresets(); };
+        rigPresetsBtn_.onClick = [this] { showRigPresets(rigPresetsBtn_); };
+#if JUCE_ANDROID
         addAndMakeVisible(rigPresetsBtn_);
+#else
+        for (int i = 0; i < LiveWDFPluginProcessor::kQuickRigs; ++i) {
+            auto& block = quickRigBtns_[static_cast<size_t>(i)];
+            block.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF1A212D));
+            block.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xFF103A3A));
+            block.setColour(juce::TextButton::textColourOffId, juce::Colour(0xFFE2E8F0));
+            block.setColour(juce::TextButton::textColourOnId, juce::Colour(0xFF00E5FF));
+            block.setTooltip("Click to play this rig, right-click to change or clear it");
+            block.onPress = [this, i, &block](bool menu) {
+                if (processor_.quickRigFile(i) == juce::File())
+                    return showRigPresets(block, i);
+                if (!menu)
+                    return processor_.selectQuickRig(i);
+                juce::PopupMenu menu;
+                menu.addItem("Pick rig preset...", [this, i, &block] { showRigPresets(block, i); });
+                menu.addItem("Clear", [this, i] { processor_.assignQuickRig(i, {}); });
+                menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&block));
+            };
+            addAndMakeVisible(block);
+        }
+#endif
         titleLabel_.setVisible(false);
     }
 
@@ -695,9 +717,11 @@ void LiveWDFPluginEditor::openCircuitFileChooser() {
     });
 }
 
-void LiveWDFPluginEditor::showRigPresets() {
+void LiveWDFPluginEditor::showRigPresets(juce::Component& from, int block) {
     auto panel = std::make_unique<RigPresetPanel>();
-    panel->onChosen = [this](const juce::File& file) {
+    panel->onChosen = [this, block](const juce::File& file) {
+        if (block >= 0)
+            return processor_.assignQuickRig(block, file);
         const auto preset = juce::parseXML(file);
         const bool loaded = preset != nullptr && processor_.loadRigPreset(*preset);
         refreshCircuitView();
@@ -705,7 +729,7 @@ void LiveWDFPluginEditor::showRigPresets() {
         presetStepper_.setName((loaded ? "" : "Could not load rig preset ") + file.getFileNameWithoutExtension());
     };
     panel->onSave = [this] { saveRigPreset(); };
-    juce::CallOutBox::launchAsynchronously(std::move(panel), rigPresetsBtn_.getBounds(), this);
+    juce::CallOutBox::launchAsynchronously(std::move(panel), from.getBounds(), this);
 }
 
 void LiveWDFPluginEditor::saveRigPreset() {
@@ -1071,6 +1095,11 @@ void LiveWDFPluginEditor::refreshSolveQuality() {
 
 void LiveWDFPluginEditor::timerCallback() {
     refreshOutputSelectors();
+    for (int i = 0; i < LiveWDFPluginProcessor::kQuickRigs; ++i) {
+        const auto name = processor_.quickRigFile(i).getFileNameWithoutExtension();
+        quickRigBtns_[static_cast<size_t>(i)].setButtonText(name.isEmpty() ? "+" : name);
+        quickRigBtns_[static_cast<size_t>(i)].setToggleState(processor_.activeQuickRig() == i, juce::dontSendNotification);
+    }
     refreshChain();
     const auto revision = processor_.getRestoredDocumentRevision();
     if (revision != restoredDocumentRevision_) {
@@ -1262,7 +1291,8 @@ void LiveWDFPluginEditor::resized() {
     stereoBtn_.setBounds(topBar.removeFromRight(88).reduced(6, 10));
     reloadBtn_.setBounds(topBar.removeFromRight(78).reduced(6, 10));
     loadFileBtn_.setBounds(topBar.removeFromRight(128).reduced(6, 10));
-    rigPresetsBtn_.setBounds(topBar.reduced(6, 10));
+    for (auto& block : quickRigBtns_)
+        block.setBounds(topBar.removeFromLeft(topBar.getWidth() / static_cast<int>(&quickRigBtns_.back() - &block + 1)).reduced(4, 10));
     titleLabel_.setBounds(16, 16, juce::jmin(240, juce::jmax(0, topBar.getWidth() - 22)), 20);
     chain_.setBounds(bounds.removeFromTop(ChainView::heightFor(bounds.getWidth())));
     chainBottom_ = chain_.getBottom();
