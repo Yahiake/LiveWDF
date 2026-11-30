@@ -108,6 +108,8 @@ class RootBlockSolve {
     // A diode on a loud pick stalls or runs out of steps just above the strict
     // tolerance; Preview keeps that answer instead of the joint Newton fallback.
     static constexpr double kPreviewAccept = 1e-4;
+    // The whole root after every block converged; tighter, since a high-gain stage amplifies what is left.
+    static constexpr double kPreviewVerifyAccept = 3e-5;
 
 public:
     static constexpr int kCostlyJointRootPorts = 30;
@@ -1383,8 +1385,9 @@ public:
         const bool pinChanged = RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
-        const bool acceptNearMiss = repairSweeps > 0 && ctx.dearJointFallback &&
-            ctx.lastBlockResidual <= 3e-2;
+        const bool acceptNearMiss = (repairSweeps > 0 && ctx.dearJointFallback &&
+            ctx.lastBlockResidual <= 3e-2) ||
+            (ctx.looseAccept && ctx.lastBlockResidual <= kPreviewVerifyAccept);
         if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || acceptNearMiss)) {
             ctx.lastConverged = true;
             ctx.lastResidual = ctx.lastBlockResidual;
