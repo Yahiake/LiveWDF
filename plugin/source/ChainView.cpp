@@ -355,8 +355,13 @@ void ChainView::paint(juce::Graphics& g) {
             g.setFont(editor::Fonts::semiBold(11.0f));
             g.drawText("Loop level", header.removeFromRight(56.0f), juce::Justification::centredRight);
         }
+        // A title that would not fit whole is left out; the box and the level say it is the loop.
         g.setFont(editor::Fonts::bold(11.5f));
-        g.drawFittedText(header.getWidth() < 80.0f ? "LOOP" : "EFFECTS LOOP", header.toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+        for (const auto* title : {"EFFECTS LOOP", "LOOP"})
+            if (juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), title) <= header.getWidth()) {
+                g.drawText(title, header, juce::Justification::centredLeft);
+                break;
+            }
     }
 
     const bool touch = narrow(getWidth());
@@ -394,10 +399,12 @@ void ChainView::paint(juce::Graphics& g) {
         g.setColour(muted);
         drawWrapped(g, titles[index], title, touch ? 13.5f : titleSize, 1, juce::Justification::centredLeft);
         content.removeFromBottom(20.0f);
+        // Two lines of name first; the picture takes what is left.
+        const float textSize = touch ? 15.0f : nameSize;
+        const auto name = content.removeFromBottom(juce::jmin(content.getHeight() - 22.0f, 2.0f * textSize * 1.25f));
         const bool pictured = !empty && slot < cab;
-        const float artHeight = juce::jlimit(22.0f, pictured ? 72.0f : 52.0f, content.getHeight() - 36.0f);
-        const auto art = content.removeFromTop(artHeight + 4.0f)
-                             .withSizeKeepingCentre(pictured ? content.getWidth() : juce::jmin(artHeight * 1.45f, content.getWidth()), artHeight);
+        const float artHeight = juce::jlimit(22.0f, pictured ? 72.0f : 52.0f, content.getHeight() - 4.0f);
+        const auto art = content.withSizeKeepingCentre(pictured ? content.getWidth() : juce::jmin(artHeight * 1.45f, content.getWidth()), artHeight);
         if (pictured) {
             editor::DevicePicture::draw(g, art, model);
         } else if (empty) {
@@ -414,8 +421,8 @@ void ChainView::paint(juce::Graphics& g) {
             g.drawText((slot < cab ? model : juce::String(titles[index])).substring(0, 1), art, juce::Justification::centred);
         }
         g.setColour(juce::Colour(0xFFEDF3F6));
-        drawWrapped(g, empty ? juce::String("Add") : model, content, touch ? 15.0f : nameSize,
-                    juce::jlimit(1, 2, static_cast<int>(content.getHeight() / (nameSize * 1.15f))), juce::Justification::centredTop);
+        drawWrapped(g, empty ? juce::String("Add") : model, name, textSize,
+                    juce::jlimit(1, 2, static_cast<int>(name.getHeight() / (textSize * 1.15f))), juce::Justification::centredTop);
         if (!empty) {
             g.setColour(bypassed_[index] ? juce::Colour(0xFFE77870) : juce::Colour(0xFF7FC48A));
             g.drawEllipse(bypassBounds(block).withSizeKeepingCentre(11.0f, 11.0f), 2.0f);
