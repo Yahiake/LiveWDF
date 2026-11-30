@@ -37,10 +37,12 @@ struct CircuitSlot {
 inline constexpr Option compressors[] = {
     {"Dan Armstrong Orange Squeezer", 158},
     {"Altec-436C", 863},
+    {"SPL Transient Designer 9842 DET Model", 711},
     {"dbx-160-VU", 657},
     {"Manley-Variable-Mu", 830},
     {"API-2500", 811},
     {"Origin Effects Cali76 FET Compressor (Circuit Approximation)", 446},
+    {"dbx 902 De-Esser", 1013},
     {"Empirical Labs FATSO EL7", 1093},
     {"Pye-4060", 1087},
     {"SSL-4000-G-Bus-Compressor", 992},
@@ -54,6 +56,7 @@ inline constexpr Option compressors[] = {
     {"ADR-Compex-F760X-RS", 1246},
     {"UREI-1176LN-Rev-D", 6661},
     {"Boss CS-3 Compression Sustainer (August 1986)", 2504},
+    {"UREI-LA-3A", 7421},
 };
 inline constexpr Option overdrives[] = {
     {"MXR Micro Amp", 66},
@@ -61,9 +64,12 @@ inline constexpr Option overdrives[] = {
     {"DOD 250 Overdrive Preamp Gray", 109},
     {"Klon Centaur", 244},
     {"Boss SD-1 Super OverDrive", 335},
+    {"API 312 Preamp VP312 Rev A", 301},
     {"Colorsound Power Boost 18V", 291},
     {"Marshall Bluesbreaker Mk I", 244},
     {"Nobels ODR-1 Natural Overdrive", 930},
+    {"Neve 1073 Line Preamp EH10023", 832},
+    {"MCI JH-400B Mic Preamp 43E241", 1220},
     {"Boss BD-2 Blues Driver", 2267},
 };
 inline constexpr Option distortions[] = {
@@ -72,6 +78,7 @@ inline constexpr Option distortions[] = {
     {"Marshall Guv'nor", 252},
     {"Boss DS-1A Distortion", 474},
     {"Fuzz Face", 485},
+    {"Thermionic-Culture-Vulture", 1038},
     {"Roger Mayer Octavia Transistor", 1013},
     {"ZVEX Fuzz Factory", 931},
     {"Boss HM-2 Heavy Metal", 1028},
@@ -102,22 +109,30 @@ inline constexpr Option amps[] = {
     {"Marshall JCM800 2203 - High Input", 486, 544},
     {"Roland JC-120", 574, 63},
     {"Fender Deluxe Reverb AB763", 720, 820},
+    {"Peavey 5150 - Lead", 807, 4337},
+    {"EVH 5150 III 100S Stealth - Channel 3", 850, 3180},
     {"Marshall JTM45", 384, 773},
     {"Orange Rockerverb 50w - Dirty Channel", 548, 557},
+    {"Laney GH100L - Drive", 924, 6844},
     {"Mesa Boogie Dual Rectifier", 813, 913},
     {"Fender Super Reverb AB763", 396, 343},
     {"Fender Tweed Deluxe 5E3 - Instrument", 1316, 306},
     {"Marshall 2555 Silver Jubilee - Lead", 1827, 800},
+    {"Soldano SLO-100 - Overdrive", 1410, 3458},
     {"Marshall Valvestate 8100 - Boost Channel", 1324, 57},
+    {"Mesa Boogie Mark IIC+ - Lead", 2196, 1860},
 };
 inline constexpr Option modulations[] = {
     {"Boss BF-2 Flanger", 776},
     {"EHX Electric Mistress 9V", 1370},
     {"EHX Small Clone MN3007", 933},
     {"Boss CE-2 Chorus", 980},
+    {"EHX Deluxe Memory Man", 1251},
     {"Boss TR-2 Tremolo", 1645},
     {"MXR Phase 90 Script", 1635},
+    {"Boss DM-2 Analog Delay", 1927},
     {"MXR M234 Analog Chorus", 2253},
+    {"MXR Carbon Copy Analog Delay", 2990},
     {"Shin-ei Univox Uni-Vibe 915", 3094},
     {"EHX Small Stone Issue J", 6428},
 };
@@ -133,6 +148,7 @@ inline constexpr Option eqs[] = {
     {"Neve 1081 Gold Label Equalizer", 748},
     {"API 550A Proportional-Q Circuit Model", 869},
     {"GML 8200 Series II Circuit Model", 981},
+    {"BBE 482i Sonic Maximizer Channel B", 939},
     {"Pultec EQP-1A Program Equalizer", 797},
     {"Sontec MES-432C-9 Circuit Model", 762},
     {"MXR M108S Ten Band EQ (Rev E Reference)", 1160},
@@ -140,9 +156,15 @@ inline constexpr Option eqs[] = {
     {"Boss GE-7 Equalizer", 1319},
     {"Boss PQ-4 Parametric EQ", 1536},
     {"Manley Massive Passive Standard Circuit Model", 2515},
+    {"Aphex Aural Exciter Type B", 6507},
+    {"Soundcraft Series 600 Mono Input", 21792},
+};
+inline constexpr Option wahs[] = {
+    {"Dunlop Cry Baby GCB-95", 274},
+    {"Musitronics Mu-Tron III", 3145},
 };
 
-inline constexpr std::array<CircuitSlot, 7> circuitSlots{{
+inline constexpr std::array<CircuitSlot, 8> circuitSlots{{
     {"compressor", "COMP", 2000, compressors},
     {"overdrive", "DRIVE", 2000, overdrives},
     {"distortion", "DIST", 2000, distortions},
@@ -150,6 +172,7 @@ inline constexpr std::array<CircuitSlot, 7> circuitSlots{{
     {"amp", "AMP", 2000, amps},
     {"modulation", "MOD", 2000, modulations},
     {"eq", "EQ", 2000, eqs},
+    {"wah", "WAH", 2000, wahs},
 }};
 inline constexpr int ampSlot = 4;
 
@@ -158,7 +181,7 @@ inline constexpr int ampSlot = 4;
 inline constexpr int cabUnit = static_cast<int>(circuitSlots.size()), echoUnit = cabUnit + 1, reverbUnit = cabUnit + 2,
                      unitCount = cabUnit + 3;
 using Order = std::array<int, unitCount>;
-inline constexpr Order defaultOrder{3, 0, 1, 2, ampSlot, 5, 6, cabUnit, echoUnit, reverbUnit};
+inline constexpr Order defaultOrder{3, 7, 0, 1, 2, ampSlot, 5, 6, cabUnit, echoUnit, reverbUnit};
 
 // One word, so the audio thread takes a whole order with one atomic load.
 inline constexpr std::uint64_t pack(const Order& order) {
@@ -172,6 +195,19 @@ inline constexpr Order unpack(std::uint64_t word) {
     Order order{};
     for (size_t i = 0; i < order.size(); ++i)
         order[i] = static_cast<int>((word >> (4 * i)) & 15);
+    return order;
+}
+
+/// An order saved before the Wah slot, with the wah put in after the gate and the units numbered after it moved up.
+inline constexpr Order addWah(std::uint64_t word) {
+    constexpr int gate = 3, wah = 7;
+    Order order{};
+    for (size_t i = 0, at = 0; at < order.size(); ++i) {
+        const int unit = static_cast<int>((word >> (4 * i)) & 15);
+        order[at++] = unit >= wah ? unit + 1 : unit;
+        if (unit == gate && at < order.size())
+            order[at++] = wah;
+    }
     return order;
 }
 
@@ -243,6 +279,44 @@ inline std::array<float, 2> costShares(int slot, std::string_view name) {
     const auto& stage = circuitSlots[static_cast<size_t>(slot)];
     const float light = static_cast<float>(worstUs(slot, name)) / static_cast<float>(stage.shareUs);
     return {light, light + (slot == ampSlot ? static_cast<float>(powerUs(name)) / static_cast<float>(stage.shareUs) : 0.0f)};
+}
+
+/// The picker's featured devices per slot: iconic and light.
+inline constexpr std::pair<std::string_view, std::string_view> featuredDevices[] = {
+    {"gate", "Boss NS-2 Noise Suppressor"},
+    {"gate", "ISP Decimator II G String (Noise Terminator Reference)"},
+    {"wah", "Dunlop Cry Baby GCB-95"},
+    {"wah", "Musitronics Mu-Tron III"},
+    {"compressor", "Dan Armstrong Orange Squeezer"},
+    {"compressor", "dbx-160-VU"},
+    {"compressor", "API-2500"},
+    {"compressor", "Origin Effects Cali76 FET Compressor (Circuit Approximation)"},
+    {"overdrive", "Ibanez TS_808"},
+    {"overdrive", "Klon Centaur"},
+    {"overdrive", "Boss SD-1 Super OverDrive"},
+    {"overdrive", "Marshall Bluesbreaker Mk I"},
+    {"overdrive", "MXR Micro Amp"},
+    {"distortion", "Pro Co RAT LM308"},
+    {"distortion", "Boss DS-1A Distortion"},
+    {"distortion", "Marshall Guv'nor"},
+    {"distortion", "Fuzz Face"},
+    {"amp", "Fender Deluxe Reverb AB763"},
+    {"amp", "Fender Twin Reverb AB763"},
+    {"amp", "Marshall JCM800 2203 - High Input"},
+    {"amp", "Marshall 1959 Super Lead - Jumped"},
+    {"amp", "Vox AC30 - Top Boost"},
+    {"modulation", "Boss CE-2 Chorus"},
+    {"modulation", "EHX Small Clone MN3007"},
+    {"modulation", "Boss BF-2 Flanger"},
+    {"modulation", "EHX Electric Mistress 9V"},
+    {"eq", "SSL 4000 E 82E242 Black EQ"},
+    {"eq", "Neve 1081 Gold Label Equalizer"},
+    {"eq", "API 560 Graphic EQ Gyrator Model"},
+    {"eq", "Helios Type 69 Musicland EQ"},
+};
+
+inline bool featured(const CircuitSlot& slot, std::string_view name) {
+    return std::ranges::find(featuredDevices, std::pair{std::string_view(slot.id), name}) != std::end(featuredDevices);
 }
 
 /// Devices whose model is unfinished or unverified; offered only with Experimental devices on, whatever the hardware.

@@ -120,8 +120,10 @@ public:
     /// Titled load shares of the chain with this circuit added, or as it is now for none; drawn above the search.
     using Load = std::vector<std::pair<juce::String, float>>;
     std::function<Load(const juce::File*)> chainLoad;
-    /// Why a file cannot be picked now; empty when it can. A blocked row is greyed and says why on hover.
-    std::function<juce::String(const juce::File&)> blocked;
+    /// Whether a file is a featured pick; without it the factory's own flag counts.
+    std::function<bool(const juce::File&)> featured;
+    /// Whether a file may crackle on this computer; such files are listed last, still selectable.
+    std::function<bool(const juce::File&)> overBudget;
     /// Words after a file's name, such as "(experimental)".
     std::function<juce::String(const juce::File&)> note;
 
@@ -161,7 +163,6 @@ private:
     void listBoxItemClicked(int row, const juce::MouseEvent& e) override;
     juce::String getTooltipForRow(int row) override;
     juce::String getTooltip() override;
-    juce::String blockedReason(int row) const;
     void returnKeyPressed(int lastRowSelected) override;
 
     class Grid;

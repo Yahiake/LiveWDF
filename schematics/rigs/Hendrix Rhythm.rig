@@ -1,16 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<Parameters artist="Jimi Hendrix" amp_file="amps/Marshall 1959 Super Lead - Jumped.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" modulation_file="pedals_fx/Shin-ei Univox Uni-Vibe 915.livewdf" reverb_ir_factory="spring-tank">
+<Parameters artist="Jimi Hendrix" amp_file="amps/Marshall 1959 Super Lead - Jumped.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" reverb_ir_factory="spring-tank">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="reverb_mix" value="20"/>
+  <PARAM id="leslie" value="1"/>
   <KNOB slot="amp" name="Loudness I" value="7"/>
   <KNOB slot="amp" name="Loudness II" value="0"/>
   <KNOB slot="amp" name="Treble" value="6"/>
   <KNOB slot="amp" name="Middle" value="7"/>
   <KNOB slot="amp" name="Bass" value="5"/>
   <KNOB slot="amp" name="Presence" value="6"/>
-  <KNOB slot="modulation" name="Speed" value="5"/>
-  <KNOB slot="modulation" name="Intensity" value="7"/>
 </Parameters>
