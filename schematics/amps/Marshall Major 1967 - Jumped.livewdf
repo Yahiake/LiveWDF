@@ -675,12 +675,12 @@
     {
       "id": "C-V2B",
       "properties": {
-        "preampTap": "b"
+        "preampTap": "a"
       },
       "type": "cap",
       "values": {
         "value": 2.2e-08,
-        "preampFullScaleVolts": 120.59777
+        "preampFullScaleVolts": 120.52743
       },
       "visual": {
         "flipped": false,
@@ -1261,7 +1261,7 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 512.93334,
-        "powerAmpFullScaleVolts": 30.213357,
+        "powerAmpFullScaleVolts": 31.160996,
         "previewTrim": 1.0,
         "powerAmpPreviewTrim": 1.0
       },
