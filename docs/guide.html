@@ -34,6 +34,7 @@
 
     <nav class="toc" aria-label="On this page">
       <a href="#install">Install and first sound</a>
+      <a href="#rig">The Rig</a>
       <a href="#circuit">Circuit and cab</a>
       <a href="#modes">Modes</a>
       <a href="#input">Input calibration</a>
@@ -45,11 +46,30 @@
 
     <section id="install" class="doc-section">
       <h2>Install and first sound</h2>
-      <p>Download a nightly build from the prereleases on <a href="https://github.com/Yahiake/LiveWDF/releases">GitHub Releases</a>. There are builds for Windows, macOS and Linux, each with the VST3 plugin, the standalone player and the schematic editor. Every nightly also has an Android APK, <code>LiveWDF-&lt;version&gt;-android.apk</code>.</p>
+      <p>Download a nightly build from the prereleases on <a href="https://github.com/Yahiake/LiveWDF/releases">GitHub Releases</a>. There are builds for Windows, macOS and Linux, each with LiveWDF Rig, the single-circuit LiveWDF plugin, both as VST3 and standalone, and the schematic editor. Linux builds include Raspberry Pi. Every nightly also has an Android APK, <code>LiveWDF-&lt;version&gt;-android.apk</code>.</p>
       <p>Put the plugin on a guitar track in your DAW, or open the standalone player. Then pick a circuit, as below.</p>
       <p>Leave <strong>Input from</strong> on <strong>Track</strong> and <strong>Output to</strong> on <strong>Track (level matched)</strong>. Those are the defaults, and they make the circuit see a guitar-level signal and come back at a sensible level.</p>
       <p>Set the solve mode to <strong>Preview</strong> to play. The scope shows what goes in and what comes out.</p>
-      <p>On Android the standalone player is the preset player. It ships the factory circuits and imports <code>.livewdf</code> files through the file picker. The nightly APK is release-signed and updates in place from one nightly to the next. If you installed a locally built APK or an older debug-signed nightly, uninstall it first.</p>
+      <p>On Android the app is LiveWDF Rig. It ships the factory circuits and imports <code>.livewdf</code> files through the file picker. The nightly APK is release-signed and updates in place from one nightly to the next. If you installed a locally built APK or an older debug-signed nightly, uninstall it first.</p>
+    </section>
+
+    <section id="rig" class="doc-section">
+      <h2>The Rig</h2>
+      <figure class="doc-figure">
+        <img src="assets/screens/rig-desktop.webp" width="1600" height="1000" loading="lazy"
+             alt="LiveWDF Rig: the chain from gate to reverb, with the Hiwatt DR103 amp's schematic and knobs below it.">
+        <figcaption>The chain, with the amp open below it</figcaption>
+      </figure>
+      <p>LiveWDF Rig plays a whole chain: gate, wah, compressor, drive, distortion, amp, modulation, EQ, cab, delay and reverb. Click a block to open its device below the chain, or its <strong>+</strong> to pick one. The light at a block's corner switches it on and off, and the cross empties it.</p>
+      <p>Drag a block to move it, with a long press first on touch. The amp and cab move together, and a block dropped between them goes into the amp's effects loop.</p>
+      <p>The picker draws every device and shows what it costs in CPU, with a bar per core, so you can see what still fits. The Delay slot also has a <strong>Digital Echo</strong> and a <strong>Tape Echo</strong>, which are DSP rather than circuits.</p>
+      <p>A rig preset holds a whole rig: every device, its knobs, the cab and reverb. The factory rigs are grouped by player and band, and <strong>Save rig preset...</strong> stores your own. On the desktop the four <strong>Rig</strong> buttons hold quick rigs. Click an empty one to pick a preset for it, a full one to play it, and right-click to change or clear it. On a phone, <strong>Presets</strong> opens the list.</p>
+      <p><strong>Tuner</strong> mutes the output while you tune. <strong>Power amp: Light</strong> uses a fitted copy of the power amp, far less CPU for slightly less detail. See <a href="optimizations.html#chain">Optimizations</a> for how the chain runs.</p>
+      <figure class="doc-figure">
+        <img src="assets/screens/presets-desktop.webp" width="1200" height="750" loading="lazy"
+             alt="The rig preset list, grouped by player and band, with a search field and Save rig preset.">
+        <figcaption>Rig presets</figcaption>
+      </figure>
     </section>
 
     <section id="circuit" class="doc-section">
