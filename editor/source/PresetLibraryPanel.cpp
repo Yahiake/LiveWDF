@@ -23,6 +23,7 @@ constexpr int kBudgetH = 18;
 constexpr int kCardW = 168;
 constexpr int kCardH = 122;
 constexpr int kGap = 8;
+constexpr const char* kOverBudget = "OVER CPU BUDGET";
 
 /** Natural order: "Bass 9" before "Bass 10". */
 void sortFiles(juce::Array<juce::File>& files, const juce::File& root) {
@@ -104,7 +105,7 @@ public:
     void mouseMove(const juce::MouseEvent& e) override { hover(e); }
     void mouseDown(const juce::MouseEvent& e) override { hover(e); }
     void mouseExit(const juce::MouseEvent&) override { panel_.setHovered(-1); }
-    juce::String getTooltip() override { return panel_.blockedReason(rowAt(getMouseXYRelative())); }
+    juce::String getTooltip() override { return panel_.getTooltipForRow(rowAt(getMouseXYRelative())); }
     void mouseUp(const juce::MouseEvent& e) override {
         if (e.mouseWasClicked())
             panel_.chooseRow(rowAt(e.getPosition()));
@@ -445,7 +446,7 @@ void PresetLibraryPanel::chooseRow(int row) {
         if (onStarterChosen) onStarterChosen();
         break;
     case Kind::File:
-        if (onPresetChosen && blockedReason(row).isEmpty()) onPresetChosen(entry.file);
+        if (onPresetChosen) onPresetChosen(entry.file);
         break;
     case Kind::ChooseFolder:
         if (onChooseFolder) onChooseFolder();
@@ -509,7 +510,7 @@ void PresetLibraryPanel::rebuild() {
                          : preset.collection == Collection::Studio ? Scope::Studio
                          : preset.collection == Collection::Amps ? Scope::Amps : Scope::Other;
         files_.push_back({Kind::File, preset.file.getFileNameWithoutExtension(), preset.file,
-                          {}, scope, preset.effect, preset.featured});
+                          {}, scope, preset.effect, featured ? featured(preset.file) : preset.featured});
     }
     auto availableScope = scope_;
     for (size_t i = 0; i < kScopes.size(); ++i) {
@@ -571,15 +572,22 @@ void PresetLibraryPanel::applyFilter() {
         addRow(Kind::Starter, "Starter: RC lowpass");
     }
     const auto beforeFiles = shown_.size();
+    std::vector<Entry> over;
+    const auto setAside = [&](const Entry& entry) {
+        const bool aside = overBudget && overBudget(entry.file);
+        if (aside)
+            over.push_back(entry);
+        return aside;
+    };
 
     if (browsingAll) {
-        bool featured = false;
+        bool anyFeatured = false;
         for (const auto& entry : files_) {
-            if (!entry.featured || (accepts && !accepts(entry.file)))
+            if (!entry.featured || (accepts && !accepts(entry.file)) || setAside(entry))
                 continue;
-            if (!featured)
+            if (!anyFeatured)
                 addRow(Kind::Section, "FEATURED");
-            featured = true;
+            anyFeatured = true;
             shown_.push_back(entry);
         }
     }
@@ -596,12 +604,20 @@ void PresetLibraryPanel::applyFilter() {
                 return searchable.containsIgnoreCase(word);
             }))
             continue;
+        if (setAside(entry))
+            continue;
 
         if (browsingAll && entry.scope != lastScope) {
             addRow(Kind::Section, scopeName(entry.scope).toUpperCase());
             lastScope = entry.scope;
         }
         shown_.push_back(entry);
+    }
+
+    const auto fitting = static_cast<std::ptrdiff_t>(shown_.size());
+    if (!over.empty()) {
+        addRow(Kind::Section, kOverBudget);
+        shown_.insert(shown_.end(), over.begin(), over.end());
     }
 
     if (!words.isEmpty()) {
@@ -612,9 +628,10 @@ void PresetLibraryPanel::applyFilter() {
             });
             return std::pair{phraseMatch(entry.label, phrase), nameHits};
         };
-        std::stable_sort(shown_.begin(), shown_.end(), [&rank](const Entry& a, const Entry& b) {
-            return rank(a) > rank(b);
-        });
+        const auto byRank = [&rank](const Entry& a, const Entry& b) { return rank(a) > rank(b); };
+        std::stable_sort(shown_.begin(), shown_.begin() + fitting, byRank);
+        if (!over.empty())
+            std::stable_sort(shown_.begin() + fitting + 1, shown_.end(), byRank);
     }
 
     if (shown_.size() == beforeFiles) {
@@ -748,11 +765,20 @@ void PresetLibraryPanel::paintListBoxItem(int row, juce::Graphics& g, int width,
 
     switch (entry.kind) {
     case Kind::Section: {
+        int textX = 2;
+        if (entry.label == kOverBudget) {
+            const float middle = static_cast<float>(height) * 0.5f;
+            juce::Path warning;
+            warning.addTriangle(2.0f, middle + 4.0f, 6.0f, middle - 4.0f, 10.0f, middle + 4.0f);
+            g.setColour(glow::getColourWarning());
+            g.fillPath(warning);
+            textX = 14;
+        }
         g.setColour(glow::getColourTextSecondary().withAlpha(0.65f));
         g.setFont(Fonts::semiBold(9.0f));
-        g.drawText(entry.label, area.withTrimmedLeft(2), juce::Justification::centredLeft);
+        g.drawText(entry.label, area.withTrimmedLeft(textX), juce::Justification::centredLeft);
 
-        const int textW = static_cast<int>(
+        const int textW = textX + static_cast<int>(
             juce::GlyphArrangement::getStringWidth(Fonts::semiBold(9.0f), entry.label));
         g.setColour(glow::getColourBorder());
         g.drawHorizontalLine(height / 2, static_cast<float>(textW + 8),
@@ -777,8 +803,7 @@ void PresetLibraryPanel::paintListBoxItem(int row, juce::Graphics& g, int width,
             g.fillEllipse(4.0f, static_cast<float>(height) * 0.5f - 2.0f, 4.0f, 4.0f);
         }
 
-        const bool greyed = blockedReason(row).isNotEmpty();
-        g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary().withAlpha(greyed ? 0.35f : 1.0f));
+        g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary());
         g.setFont(Fonts::mono(12.0f));
 
         const int detailW =
@@ -819,13 +844,6 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     const auto& entry = shown_[static_cast<size_t>(row)];
     const bool current = isRowCurrent(row);
     auto card = area.toFloat();
-    struct Greyed {
-        juce::Graphics& g;
-        bool on;
-        ~Greyed() { if (on) g.endTransparencyLayer(); }
-    } greyed{g, blockedReason(row).isNotEmpty()};
-    if (greyed.on)
-        g.beginTransparencyLayer(0.35f);
     g.setColour(row == hovered_ ? glow::getColourElevated() : glow::getColourBackground());
     g.fillRoundedRectangle(card, 6.0f);
     g.setColour(current ? glow::getColourAccent() : glow::getColourBorder());
@@ -940,12 +958,8 @@ void PresetLibraryPanel::paintIcon(juce::Graphics& g, const Entry& entry, juce::
     }
 }
 
-juce::String PresetLibraryPanel::blockedReason(int row) const {
-    return blocked && isRowFile(row) ? blocked(shown_[static_cast<size_t>(row)].file) : juce::String();
-}
-
 juce::String PresetLibraryPanel::getTooltipForRow(int row) {
-    return blockedReason(row);
+    return overBudget && isRowFile(row) && overBudget(shown_[static_cast<size_t>(row)].file) ? "May crackle on this computer" : "";
 }
 
 void PresetLibraryPanel::listBoxItemClicked(int row, const juce::MouseEvent&) {

@@ -827,7 +827,12 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
         browser_->note = [](const juce::File& file) {
             return chain::experimental(file.getFileNameWithoutExtension().toStdString()) ? juce::String(" (experimental)") : juce::String();
         };
-        browser_->blocked = [this, slot = circuitSlot_](const juce::File& file) { return overloadedThread(slot, file.getFileNameWithoutExtension()); };
+        browser_->featured = [&slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
+            return chain::featured(slot, file.getFileNameWithoutExtension().toStdString());
+        };
+        browser_->overBudget = [this, slot = circuitSlot_](const juce::File& file) {
+            return overloadedThread(slot, file.getFileNameWithoutExtension()).isNotEmpty();
+        };
         browser_->cost = [slot = circuitSlot_](const juce::File& file) {
             auto shares = chain::costShares(slot, file.getFileNameWithoutExtension().toStdString());
             for (auto& share : shares)

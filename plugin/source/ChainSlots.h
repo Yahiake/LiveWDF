@@ -268,6 +268,44 @@ inline std::array<float, 2> costShares(int slot, std::string_view name) {
     return {light, light + (slot == ampSlot ? static_cast<float>(powerUs(name)) / static_cast<float>(stage.shareUs) : 0.0f)};
 }
 
+/// The picker's featured devices per slot: iconic and light.
+inline constexpr std::pair<std::string_view, std::string_view> featuredDevices[] = {
+    {"gate", "Boss NS-2 Noise Suppressor"},
+    {"gate", "ISP Decimator II G String (Noise Terminator Reference)"},
+    {"wah", "Dunlop Cry Baby GCB-95"},
+    {"wah", "Musitronics Mu-Tron III"},
+    {"compressor", "Dan Armstrong Orange Squeezer"},
+    {"compressor", "dbx-160-VU"},
+    {"compressor", "API-2500"},
+    {"compressor", "Origin Effects Cali76 FET Compressor (Circuit Approximation)"},
+    {"overdrive", "Ibanez TS_808"},
+    {"overdrive", "Klon Centaur"},
+    {"overdrive", "Boss SD-1 Super OverDrive"},
+    {"overdrive", "Marshall Bluesbreaker Mk I"},
+    {"overdrive", "MXR Micro Amp"},
+    {"distortion", "Pro Co RAT LM308"},
+    {"distortion", "Boss DS-1A Distortion"},
+    {"distortion", "Marshall Guv'nor"},
+    {"distortion", "Fuzz Face"},
+    {"amp", "Fender Deluxe Reverb AB763"},
+    {"amp", "Fender Twin Reverb AB763"},
+    {"amp", "Marshall JCM800 2203 - High Input"},
+    {"amp", "Marshall 1959 Super Lead - Jumped"},
+    {"amp", "Vox AC30 - Top Boost"},
+    {"modulation", "Boss CE-2 Chorus"},
+    {"modulation", "EHX Small Clone MN3007"},
+    {"modulation", "Boss BF-2 Flanger"},
+    {"modulation", "EHX Electric Mistress 9V"},
+    {"eq", "SSL 4000 E 82E242 Black EQ"},
+    {"eq", "Neve 1081 Gold Label Equalizer"},
+    {"eq", "API 560 Graphic EQ Gyrator Model"},
+    {"eq", "Helios Type 69 Musicland EQ"},
+};
+
+inline bool featured(const CircuitSlot& slot, std::string_view name) {
+    return std::ranges::find(featuredDevices, std::pair{std::string_view(slot.id), name}) != std::end(featuredDevices);
+}
+
 /// Devices whose model is unfinished or unverified; offered only with Experimental devices on, whatever the hardware.
 inline constexpr std::array<std::string_view, 0> experimentalDevices{};
 
