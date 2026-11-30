@@ -531,9 +531,9 @@
       }
     },
     {
-      "id": "NET IN 1",
+      "id": "NET 5F1 plug 1",
       "properties": {
-        "name": "IN"
+        "name": "5F1 plug"
       },
       "type": "net_label",
       "values": {},
@@ -656,6 +656,20 @@
         "rotation": 0,
         "x": 32,
         "y": 65
+      }
+    },
+    {
+      "id": "NET 5F1 plug 1",
+      "properties": {
+        "name": "5F1 plug"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 20
       }
     }
   ],

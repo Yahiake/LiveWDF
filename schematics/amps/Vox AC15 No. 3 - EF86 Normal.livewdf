@@ -958,9 +958,9 @@
       }
     },
     {
-      "id": "NET IN 4",
+      "id": "NET AC15 plug 4",
       "properties": {
-        "name": "IN"
+        "name": "AC15 plug"
       },
       "type": "net_label",
       "values": {},
@@ -1083,6 +1083,20 @@
         "rotation": 0,
         "x": 46,
         "y": 91
+      }
+    },
+    {
+      "id": "NET AC15 plug 1",
+      "properties": {
+        "name": "AC15 plug"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 23
       }
     }
   ],
