@@ -556,6 +556,8 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         slotTrimAttach_.reset();
         slotTrimAttach_ = std::make_unique<SliderAttachment>(processor_.slot(circuitSlot_).getAPVTS(),
                                                              amp ? "amp_input_trim" : "input_trim", slotTrimKnob_.slider());
+        mixAttach_.reset();
+        mixAttach_ = std::make_unique<SliderAttachment>(processor_.slot(circuitSlot_).getAPVTS(), "mix", mixKnob_.slider());
         slotMakeupAttach_.reset();
         slotMakeupBtn_.setVisible(!amp);
         if (!amp)
