@@ -8,10 +8,10 @@
   <PARAM id="echo_delay" value="400"/>
   <PARAM id="echo_feedback" value="25"/>
   <PARAM id="echo_type" value="0"/>
-  <KNOB slot="amp" name="Loudness I" value="8"/>
-  <KNOB slot="amp" name="Loudness II" value="5"/>
+  <KNOB slot="amp" name="Loudness I" value="7.65"/>
+  <KNOB slot="amp" name="Loudness II" value="5.81"/>
   <KNOB slot="amp" name="Treble" value="7"/>
   <KNOB slot="amp" name="Middle" value="7"/>
-  <KNOB slot="amp" name="Bass" value="5"/>
+  <KNOB slot="amp" name="Bass" value="5.81"/>
   <KNOB slot="amp" name="Presence" value="6"/>
 </Parameters>

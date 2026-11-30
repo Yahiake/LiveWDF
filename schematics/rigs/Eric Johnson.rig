@@ -13,11 +13,11 @@
   <KNOB slot="overdrive" name="DRIVE" value="5"/>
   <KNOB slot="overdrive" name="TONE" value="0"/>
   <KNOB slot="overdrive" name="LEVEL" value="10"/>
-  <KNOB slot="amp" name="Loudness I" value="8"/>
+  <KNOB slot="amp" name="Loudness I" value="7.65"/>
   <KNOB slot="amp" name="Loudness II" value="0"/>
   <KNOB slot="amp" name="Treble" value="0"/>
   <KNOB slot="amp" name="Middle" value="3"/>
-  <KNOB slot="amp" name="Bass" value="4"/>
+  <KNOB slot="amp" name="Bass" value="5.19"/>
   <KNOB slot="amp" name="Presence" value="2"/>
   <KNOB slot="modulation" name="Rate" value="3"/>
   <KNOB slot="modulation" name="Depth" value="4"/>

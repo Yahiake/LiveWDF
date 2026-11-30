@@ -11,10 +11,10 @@
   <PARAM id="reverb_mix" value="10"/>
   <KNOB slot="distortion" name="Attack" value="7"/>
   <KNOB slot="distortion" name="Level" value="6"/>
-  <KNOB slot="amp" name="Loudness I" value="8"/>
+  <KNOB slot="amp" name="Loudness I" value="7.65"/>
   <KNOB slot="amp" name="Loudness II" value="0"/>
   <KNOB slot="amp" name="Treble" value="6"/>
   <KNOB slot="amp" name="Middle" value="6"/>
-  <KNOB slot="amp" name="Bass" value="6"/>
+  <KNOB slot="amp" name="Bass" value="6.41"/>
   <KNOB slot="amp" name="Presence" value="5"/>
 </Parameters>
