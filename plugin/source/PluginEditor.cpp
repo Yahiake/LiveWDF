@@ -310,7 +310,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     powerAmpModeBox_.addItemList({"Power amp: Full", "Power amp: Light"}, 1);
     powerAmpModeBox_.setTooltip("Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
     addAndMakeVisible(powerAmpModeBox_);
-    powerAmpModeBox_.onChange = [this] { processor_.choosePowerAmp(powerAmpModeBox_.getSelectedId() == 2); };
+    powerAmpProfileAttach_ = std::make_unique<ComboBoxAttachment>(
+        processor_.getAPVTS(), "power_amp_profile", powerAmpModeBox_);
 
     // 4b. Mono / stereo. Off (mono) is the default; the processor runs one
     // engine and folds the input to mono. Turning it on runs the right-hand
@@ -739,6 +740,11 @@ bool LiveWDFPluginEditor::loadCircuitFile(const juce::File& file) {
         return false;
     }
 
+    if (chain::rig && circuitSlot_ == chain::ampSlot) {
+        const auto name = file.getFileNameWithoutExtension();
+        processor_.getAPVTS().getParameter("power_amp_profile")->setValueNotifyingHost(
+            processor_.overloaded(processor_.chainThreads(circuitSlot_, &name, true)).isNotEmpty() ? 1.0f : 0.0f);
+    }
     refreshCircuitView();
     return true;
 }
@@ -847,7 +853,7 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
         browser_->chainLoad = [this, slot = circuitSlot_](const juce::File* chosen) {
             editor::PresetLibraryPanel::Load load;
             const auto name = chosen != nullptr ? chosen->getFileNameWithoutExtension() : juce::String();
-            const bool full = processor_.getAPVTS().getRawParameterValue("power_amp_profile")->load() < 0.5f && !processor_.autoLight();
+            const bool full = processor_.getAPVTS().getRawParameterValue("power_amp_profile")->load() < 0.5f;
             for (const auto& thread : processor_.chainThreads(slot, chosen != nullptr ? &name : nullptr, full))
                 load.emplace_back(thread.title, static_cast<float>(thread.us / processor_.blockMicros()));
             return load;
@@ -1101,13 +1107,7 @@ void LiveWDFPluginEditor::timerCallback() {
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
     recalibrateBtn_.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate CPU");
-    // setText leaves no item selected for the auto label, so picking Full from it still counts as a choice.
-    const bool light = processor_.getAPVTS().getRawParameterValue("power_amp_profile")->load() > 0.5f;
-    if (const juce::String shown = light ? "Power amp: Light" : processor_.autoLight() ? "Power amp: Light (auto)" : "Power amp: Full";
-        powerAmpModeBox_.getText() != shown)
-        powerAmpModeBox_.setText(shown, juce::dontSendNotification);
-    powerAmpModeBox_.setTooltip(processor_.autoLight() ? "Over CPU budget, so Light. Choose Full to play it anyway."
-        : !light && processor_.fullOverBudget() ? "Over CPU budget: may crackle"
+    powerAmpModeBox_.setTooltip(powerAmpModeBox_.getSelectedId() == 1 && processor_.fullOverBudget() ? "Over CPU budget: may crackle"
         : "Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
 
     // The parameter can move from automation or host state restore, not only

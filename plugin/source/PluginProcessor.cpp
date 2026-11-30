@@ -525,20 +525,7 @@ juce::String LiveWDFPluginProcessor::overloaded(const std::vector<Thread>& threa
 }
 
 bool LiveWDFPluginProcessor::lightRequested() const noexcept {
-    return *apvts_.getRawParameterValue("power_amp_profile") > .5f || autoLight_.load(std::memory_order_relaxed);
-}
-
-void LiveWDFPluginProcessor::updateAutoLight() {
-    fullOverBudget_.store(overloaded(chainThreads(-1, nullptr, true)).isNotEmpty(), std::memory_order_relaxed);
-    autoLight_.store(fullOverBudget_.load(std::memory_order_relaxed)
-        && apvts_.state["power_amp_choice"].toString() != juce::String(currentDoc_.name), std::memory_order_relaxed);
-}
-
-void LiveWDFPluginProcessor::choosePowerAmp(bool light) {
-    const std::lock_guard loadLock(loadMutex_);
-    apvts_.state.setProperty("power_amp_choice", juce::String(currentDoc_.name), nullptr);
-    autoLight_.store(false, std::memory_order_relaxed);
-    apvts_.getParameter("power_amp_profile")->setValueNotifyingHost(light ? 1.0f : 0.0f);
+    return *apvts_.getRawParameterValue("power_amp_profile") > .5f;
 }
 
 void LiveWDFPluginProcessor::arrangeChain() noexcept {
@@ -658,7 +645,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
     if (chain::rig && !host_ && chainChanged_.exchange(false))
-        updateAutoLight();
+        fullOverBudget_.store(overloaded(chainThreads(-1, nullptr, true)).isNotEmpty(), std::memory_order_relaxed);
     if (liveControlUpdateFailed_.exchange(false, std::memory_order_relaxed))
         lastError_ = "Could not apply a live control setting";
     applyPendingCircuitOptions();
