@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
+  "powerAmpProfile": "vox-ac30-top-boost.json",
   "components": [
     {
       "id": "IN1",
@@ -51,9 +52,9 @@
       },
       "visual": {
         "flipped": false,
-        "rotation": 270,
-        "x": 12,
-        "y": 22
+        "rotation": 0,
+        "x": 18,
+        "y": 83
       }
     },
     {
@@ -179,9 +180,9 @@
       },
       "visual": {
         "flipped": false,
-        "rotation": 270,
-        "x": 13,
-        "y": 53
+        "rotation": 0,
+        "x": 32,
+        "y": 83
       }
     },
     {
@@ -211,11 +212,17 @@
       }
     },
     {
-      "id": "R-Normal-Volume",
-      "properties": {},
-      "type": "res",
+      "id": "Normal Volume",
+      "properties": {
+        "label": "Normal Volume",
+        "taper": "Log",
+        "taperNote": "OS/065: VR1 500K LOG, no maker, 15%"
+      },
+      "type": "pot",
       "values": {
-        "value": 500000.0
+        "pos": 0.0,
+        "totalR": 500000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -254,12 +261,14 @@
       "id": "Volume",
       "properties": {
         "label": "Brilliant Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OS/065: VR2 500K LOG, no maker, 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.64,
-        "totalR": 500000.0
+        "pos": 0.664829571964002,
+        "totalR": 500000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -296,7 +305,9 @@
     },
     {
       "id": "B+ Top Boost",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
       "type": "rail",
       "values": {
         "dc": 290
@@ -311,7 +322,8 @@
     {
       "id": "V-TBA",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "!CHANNEL"
       },
       "type": "triode",
       "values": {
@@ -326,7 +338,9 @@
     },
     {
       "id": "V-TBA-RP",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 100000.0
@@ -340,7 +354,9 @@
     },
     {
       "id": "V-TBA-RK",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 1500.0
@@ -354,7 +370,9 @@
     },
     {
       "id": "V-TBA-CK",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -381,7 +399,8 @@
     {
       "id": "V-TBB",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "!CHANNEL"
       },
       "type": "triode",
       "values": {
@@ -396,7 +415,9 @@
     },
     {
       "id": "R-Follower",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 56000.0
@@ -479,12 +500,14 @@
     {
       "id": "Treble",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OS/010: 1M LOG, no maker, 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000.0
+        "pos": 0.5811999894823117,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -496,12 +519,14 @@
     {
       "id": "Bass",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OS/010: 1M LOG, no maker, 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.55,
-        "totalR": 1000000.0
+        "pos": 0.6112525476623536,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -560,8 +585,8 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 125,
-        "y": 30
+        "x": 4,
+        "y": 83
       }
     },
     {
@@ -583,6 +608,7 @@
       },
       "type": "cap",
       "values": {
+        "fullCircuitTapGain": 1.0666,
         "preampFullScaleVolts": 21.842261,
         "value": 4.7e-08
       },
@@ -1055,12 +1081,14 @@
       "id": "Cut",
       "properties": {
         "powerAmp": "1",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "OS/065: 250K LOG, slow end on cap side (settled), so RevLog; no maker, 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.1475,
-        "totalR": 250000.0
+        "pos": 0.19812471662376746,
+        "totalR": 250000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1153,9 +1181,530 @@
         "x": 249,
         "y": 30
       }
+    },
+    {
+      "id": "NET AC30 normal vol 1",
+      "properties": {
+        "name": "AC30 normal vol"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 45,
+        "y": 53
+      }
+    },
+    {
+      "id": "NET AC30 mix 2",
+      "properties": {
+        "name": "AC30 mix"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 81
+      }
+    },
+    {
+      "id": "NET AC30 mix 3",
+      "properties": {
+        "name": "AC30 mix"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 127,
+        "y": 28
+      }
+    },
+    {
+      "id": "NET AC30 normal vol 4",
+      "properties": {
+        "name": "AC30 normal vol"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET AC30 bright jack 5",
+      "properties": {
+        "name": "AC30 bright jack"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 81
+      }
+    },
+    {
+      "id": "NET AC30 V1A grid 6",
+      "properties": {
+        "name": "AC30 V1A grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET AC30 V1A grid 7",
+      "properties": {
+        "name": "AC30 V1A grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 16,
+        "y": 22
+      }
+    },
+    {
+      "id": "NET AC30 normal jack 8",
+      "properties": {
+        "name": "AC30 normal jack"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET AC30 V1B grid 9",
+      "properties": {
+        "name": "AC30 V1B grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 81
+      }
+    },
+    {
+      "id": "NET AC30 V1B grid 10",
+      "properties": {
+        "name": "AC30 V1B grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 13,
+        "y": 53
+      }
+    },
+    {
+      "id": "INPUT",
+      "properties": {
+        "label": "Input",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 83
+      }
+    },
+    {
+      "id": "NET AC30 plug 11",
+      "properties": {
+        "name": "AC30 plug"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET AC30 hi 12",
+      "properties": {
+        "name": "AC30 hi"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 47,
+        "y": 81
+      }
+    },
+    {
+      "id": "NET AC30 lo 13",
+      "properties": {
+        "name": "AC30 lo"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 49,
+        "y": 81
+      }
+    },
+    {
+      "id": "CHANNEL",
+      "properties": {
+        "label": "Channel",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 83
+      }
+    },
+    {
+      "id": "NET AC30 hi 14",
+      "properties": {
+        "name": "AC30 hi"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET AC30 bright jack 15",
+      "properties": {
+        "name": "AC30 bright jack"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 61,
+        "y": 81
+      }
+    },
+    {
+      "id": "NET AC30 normal jack 16",
+      "properties": {
+        "name": "AC30 normal jack"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 63,
+        "y": 81
+      }
+    },
+    {
+      "id": "CHANNEL GND",
+      "properties": {
+        "label": "Channel",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 83
+      }
+    },
+    {
+      "id": "GND ch17",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 87
+      }
+    },
+    {
+      "id": "NET AC30 normal jack 18",
+      "properties": {
+        "name": "AC30 normal jack"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 75,
+        "y": 81
+      }
+    },
+    {
+      "id": "NET AC30 bright jack 19",
+      "properties": {
+        "name": "AC30 bright jack"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 77,
+        "y": 81
+      }
+    },
+    {
+      "id": "R Low series",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 83
+      }
+    },
+    {
+      "id": "NET AC30 lo 20",
+      "properties": {
+        "name": "AC30 lo"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 81
+      }
+    },
+    {
+      "id": "NET AC30 lo grid 21",
+      "properties": {
+        "name": "AC30 lo grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 85
+      }
+    },
+    {
+      "id": "R Low shunt",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 83
+      }
+    },
+    {
+      "id": "NET AC30 lo grid 22",
+      "properties": {
+        "name": "AC30 lo grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 81
+      }
+    },
+    {
+      "id": "GND ch23",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 87
+      }
+    },
+    {
+      "id": "CHANNEL LO",
+      "properties": {
+        "label": "Channel",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 116,
+        "y": 83
+      }
+    },
+    {
+      "id": "NET AC30 lo grid 24",
+      "properties": {
+        "name": "AC30 lo grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET AC30 V1A grid 25",
+      "properties": {
+        "name": "AC30 V1A grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 117,
+        "y": 81
+      }
+    },
+    {
+      "id": "NET AC30 V1B grid 26",
+      "properties": {
+        "name": "AC30 V1B grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 119,
+        "y": 81
+      }
+    },
+    {
+      "id": "CHANNEL TB idle",
+      "properties": {
+        "label": "Channel",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 83
+      }
+    },
+    {
+      "id": "GND ch27",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 131,
+        "y": 83
+      }
+    },
+    {
+      "id": "NET AC30 TB drive 28",
+      "properties": {
+        "name": "AC30 TB drive"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET AC30 TB drive 29",
+      "properties": {
+        "name": "AC30 TB drive"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 87,
+        "y": 25
+      }
+    },
+    {
+      "id": "NET AC30 plug 1",
+      "properties": {
+        "name": "AC30 plug"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 22
+      }
     }
   ],
-  "description": "Jennings OS/065 and OS/010 Brilliant Top Boost, ECC83 long-tail phase splitter, Cut control and cathode-biased EL84 output stage. Fixed rectified supply, estimated transformer parasitics and resistive speaker load. Power Amp off uses the calibrated preamp.",
+  "description": "Jennings OS/065 and OS/010 Brilliant Top Boost, ECC83 long-tail phase splitter, Cut control and cathode-biased EL84 output stage. Fixed rectified supply, estimated transformer parasitics and resistive speaker load. Power Amp off uses the calibrated preamp. Channel picks the Brilliant (Top Boost, default) or Normal jacks and Input picks jack 1 (High, default) or 2 (Low); both channels stay wired to the mixing node, so Normal Volume (default 0) loads Top Boost and the idle Top Boost stack loads Normal.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1164,6 +1713,7 @@
   "layout": {
     "pots": [
       "Brilliant Volume",
+      "Normal Volume",
       "Treble",
       "Bass",
       "Cut"

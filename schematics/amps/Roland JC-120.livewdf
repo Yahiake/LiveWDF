@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
+  "powerAmpProfile": "roland-jc-120.json",
   "components": [
     {
       "id": "IN1",
@@ -300,7 +301,8 @@
       "id": "TREBLE",
       "properties": {
         "label": "TREBLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "JC-120 service notes: 50KB"
       },
       "type": "pot",
       "values": {
@@ -318,12 +320,14 @@
       "id": "BASS",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "JC-120 service notes: 100KA, part V16L4PH2DN20KC15, so 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 100000.0
+        "pos": 0.5811999894823117,
+        "totalR": 100000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -336,7 +340,8 @@
       "id": "MIDDLE",
       "properties": {
         "label": "MIDDLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "JC-120 service notes: 5KB, wiper tied to end"
       },
       "type": "pot",
       "values": {
@@ -368,7 +373,8 @@
       "id": "VOLUME",
       "properties": {
         "label": "VOLUME",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "JC-120 service notes: 100KB"
       },
       "type": "pot",
       "values": {
@@ -726,6 +732,7 @@
       },
       "type": "res",
       "values": {
+        "fullCircuitTapGain": 1.0435,
         "preampFullScaleVolts": 1.8051906,
         "value": 100000.0
       },

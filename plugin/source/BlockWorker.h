@@ -2,6 +2,8 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include "Calibration.h"
+
 #include <atomic>
 #include <thread>
 #include <type_traits>
@@ -44,10 +46,11 @@ public:
         thread_.join();
     }
 
-    // Message thread only.
-    void start() {
+    // Message thread only. A chain helper passes its index and is pinned to its calibrated core.
+    void start(int helper = -1) {
 #if LIVEWDF_BLOCK_WORKER
         if (started_.load(std::memory_order_relaxed)) return;
+        helper_ = helper;
         thread_ = std::thread([this] { loop(); });
         started_.store(true, std::memory_order_release);
 #endif
@@ -69,19 +72,23 @@ public:
     // Audio thread: hand `job` over; false when there is no worker to take it.
     template <class Job>
     bool post(Job& job) noexcept {
-        if (!started_.load(std::memory_order_acquire))
-            return false;
-        if (!priorityMatched_) {
-            priorityMatched_ = true;
-            realtime_ = matchCallerPriority();
-        }
-        if (!realtime_)
+        if (!canPost())
             return false;
         job_ = [](void* context) { (*static_cast<Job*>(context))(); };
         context_ = &job;
         state_.store(posted, std::memory_order_release);
         wake();
         return true;
+    }
+
+    bool canPost() noexcept {
+        if (!started_.load(std::memory_order_acquire))
+            return false;
+        if (!priorityMatched_) {
+            priorityMatched_ = true;
+            realtime_ = matchCallerPriority();
+        }
+        return realtime_;
     }
 
     bool claimed() const noexcept { return state_.load(std::memory_order_acquire) != posted; }
@@ -136,6 +143,11 @@ private:
         for (int state = state_.load(std::memory_order_acquire); state != stopping;
              state = state_.load(std::memory_order_acquire)) {
             if (state == posted && state_.compare_exchange_strong(state, running, std::memory_order_acquire)) {
+                // Here rather than in canPost, so the audio thread does not read the cpu topology or make the syscall.
+                if (helper_ >= 0 && Calibration::audioCpu() >= 0) {
+                    Calibration::pin(thread_.native_handle(), Calibration::helperCpu(helper_));
+                    helper_ = -1;
+                }
                 job_(context_);
                 state_.store(done, std::memory_order_release);
                 wake();
@@ -148,6 +160,7 @@ private:
     std::atomic<int> state_{idle};
     std::atomic<bool> started_{false};
     bool priorityMatched_ = false, realtime_ = false;
+    int helper_ = -1;
     void (*job_)(void*) = nullptr;
     void* context_ = nullptr;
     std::thread thread_;

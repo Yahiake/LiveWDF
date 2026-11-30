@@ -28,6 +28,7 @@ public:
     void release();
     void reclaim();
     void applyReverbSize(float ratio, bool immediate);
+    void applyCabinetShape(float tightness, float transparency);
 
     bool loadImpulse(bool reverb, const juce::File&);
     bool selectFactoryImpulse(bool reverb, juce::StringRef id);
@@ -44,11 +45,18 @@ public:
         bool cabinet = false;
         float echoLevel = 0.0f, reverbLevel = 0.0f;
         float echoDelayMs = 250.0f, echoFeedback = 0.42f, preDelayMs = 0.0f;
+        bool chorus = false;
+        float chorusRate = 0.8f, chorusDepth = 0.5f;
+        bool tapeEcho = false;
     };
     static constexpr float maxEchoDelayMs = 1500.0f;
     static constexpr float maxPreDelayMs = 250.0f;
 
-    void process(juce::dsp::AudioBlock<float>, const Settings&, bool offline) noexcept;
+    /// The rig plays each part at its own place in the chain, possibly on several threads at once.
+    enum Part { cabinetPart = 1, echoPart = 2, reverbPart = 4, allParts = 7 };
+    void process(juce::dsp::AudioBlock<float>, const Settings&, bool offline, int parts = allParts) noexcept;
+    /// Before the parts play on their own: takes a new prepared set, once per block.
+    void takePending() noexcept;
     double tailSeconds(const Settings&) const noexcept;
 
 private:
@@ -63,6 +71,11 @@ private:
     struct Prepared;
     struct PreparedRoom;
 
+    struct CabinetShape {
+        float tightness = 0.0f, transparency = 0.0f;
+        bool operator==(const CabinetShape&) const = default;
+    };
+    static juce::AudioBuffer<float> cabinetResponse(const Impulse&, CabinetShape, double rate);
     static Impulse decode(juce::MemoryBlock, const juce::String&, bool flac = false);
     static Impulse factoryImpulse(bool reverb, juce::StringRef id);
     static juce::AudioBuffer<float> atRate(const Impulse&, double rate);
@@ -77,6 +90,8 @@ private:
     std::unique_ptr<Prepared> active_;
     std::atomic<Prepared*> pending_{nullptr}, retired_{nullptr};
     std::atomic<PreparedRoom*> pendingRoom_{nullptr}, retiredRoom_{nullptr};
+    std::atomic<juce::AudioBuffer<float>*> pendingCabinet_{nullptr}, retiredCabinet_{nullptr};
+    CabinetShape cabinetShape_;
     std::uint64_t impulseRevision_ = 0;
     float reverbSize_ = 1.0f, requestedReverbSize_ = 1.0f;
     juce::uint32 reverbSizeChangedAt_ = 0;

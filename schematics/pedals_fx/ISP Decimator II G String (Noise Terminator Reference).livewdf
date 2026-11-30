@@ -848,7 +848,8 @@
       "id": "Threshold",
       "properties": {
         "label": "Threshold",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Noise Terminator 1.1: 10K B, linear, lug 3 to VC so CW = higher threshold ref, matches drawing lugs"
       },
       "type": "pot",
       "values": {
@@ -1297,8 +1298,10 @@
     {
       "id": "Trim",
       "properties": {
+        "internal": "true",
         "label": "Unity Trim",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Noise Terminator 1.1: 1M trimpot, internal trim"
       },
       "type": "pot",
       "values": {

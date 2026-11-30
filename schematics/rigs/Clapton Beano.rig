@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="Eric Clapton" amp_file="amps/Marshall JTM45.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57">
+  <PARAM id="power_amp_profile" value="1"/>
+  <PARAM id="chain_input" value="0"/>
+  <PARAM id="cab_enabled" value="1"/>
+  <KNOB slot="amp" name="Volume I" value="0"/>
+  <KNOB slot="amp" name="Volume II" value="10"/>
+  <KNOB slot="amp" name="TREBLE" value="5"/>
+  <KNOB slot="amp" name="MIDDLE" value="8"/>
+  <KNOB slot="amp" name="BASS" value="8"/>
+  <KNOB slot="amp" name="Presence" value="3"/>
+</Parameters>

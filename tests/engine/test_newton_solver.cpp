@@ -461,7 +461,7 @@ TEST_CASE("Preview Newton recovers through repeated compressor overloads", "[new
     CHECK(preview.stateRejectCount() == 0);
 }
 
-TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp", "[newton][preview][pentode]") {
+TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Speed", "[newton][preview][pentode]") {
     struct Engine : wdf::Engine {
         using wdf::Engine::Engine;
         bool lampDevicesCoverBlocks() const {
@@ -471,6 +471,7 @@ TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp", "[newton][previ
                 });
             });
         }
+        int lampPeriod() const { return lamp_.period; }
     };
     wdf::LiveWDFDocument document;
     std::string error;
@@ -478,7 +479,7 @@ TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp", "[newton][previ
     for (auto& component : document.components) {
         if (component.id == "VIBRATO") component.properties["select"] = "1";
         if (component.id == "INTENSITY") component.values["pos"] = 1.0;
-        if (component.id == "SPEED") component.values["pos"] = 0.5;
+        if (component.id == "SPEED") component.values["pos"] = .357;
     }
     auto circuit = wdf::circuitWithPortImpedances(document);
     // Preview plays the drawn supply on stiff rails, as the plugin builds it.
@@ -507,6 +508,24 @@ TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp", "[newton][previ
         preview.step(sources, wdf::Engine::kDefaultMaxIterations, wdf::Engine::kFastLiveTolerance);
     }
     CHECK(preview.stateRejectCount() == before);
+
+    const int oldPeriod = preview.lampPeriod();
+    const int speed = preview.potIndexByName("SPEED");
+    REQUIRE(speed >= 0);
+    REQUIRE(preview.setLiveControls({{speed, .68}}, {}));
+    wdf::Engine::LiveTransferSetup quick(circuit);
+    REQUIRE(preview.captureLiveTransferSetup(quick));
+    quick.build(input, false);
+    quick.prepareCompiledPreview(input, output, false);
+    REQUIRE(quick.needsLampRefinement());
+    REQUIRE(preview.installLiveTransferSetup(quick));
+    CHECK(preview.lampPeriod() < oldPeriod);
+
+    wdf::Engine::LiveTransferSetup settled(circuit);
+    REQUIRE(preview.captureLiveTransferSetup(settled, true));
+    settled.build(input, false);
+    settled.prepareCompiledPreview(input, output, false);
+    CHECK_FALSE(settled.needsLampRefinement());
 }
 
 TEST_CASE("Powered amp Preview follows Fast on pickup hum", "[newton][preview][pentode]") {

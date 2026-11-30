@@ -1126,8 +1126,10 @@
     {
       "id": "RV1",
       "properties": {
+        "internal": "true",
         "label": "Output stage bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "internal output-stage bias trim 4.7K, set for ~70 mA; not checked"
       },
       "type": "pot",
       "values": {

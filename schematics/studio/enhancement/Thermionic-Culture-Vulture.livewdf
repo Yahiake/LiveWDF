@@ -277,7 +277,8 @@
       "type": "pot",
       "properties": {
         "label": "Drive",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "CV manual not local, no factory drawing exists; 100K Log no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 100000,
@@ -342,7 +343,8 @@
       "type": "pot",
       "properties": {
         "label": "Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "one panel Bias, ganged with P1/P2 sections; per-mode calibrated ranges (STUDIO-SOURCES), synthesized, left"
       },
       "values": {
         "totalR": 100000,
@@ -486,7 +488,8 @@
       "type": "pot",
       "properties": {
         "label": "Bias",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Bias section for P1, calibrated range, synthesized; mixed taper in gang is deliberate, left"
       },
       "values": {
         "totalR": 100000,
@@ -568,7 +571,8 @@
       "type": "pot",
       "properties": {
         "label": "Bias",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Bias section for P2, calibrated range, synthesized; mixed taper in gang is deliberate, left"
       },
       "values": {
         "totalR": 100000,
@@ -1235,7 +1239,8 @@
       "type": "pot",
       "properties": {
         "label": "Output",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "CV manual not local, no factory drawing; 100K Log no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 100000,

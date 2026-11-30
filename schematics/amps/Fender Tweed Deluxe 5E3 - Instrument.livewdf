@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
+  "powerAmpProfile": "fender-tweed-deluxe-5e3-instrument.json",
   "components": [
     {
       "id": "IN1",
@@ -12,13 +13,15 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 0,
-        "y": 23
+        "x": 4,
+        "y": 82
       }
     },
     {
       "id": "R-In-Instrument",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 1000000.0
@@ -44,7 +47,9 @@
     },
     {
       "id": "R-Grid-Instrument",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 34000.0
@@ -132,16 +137,18 @@
     },
     {
       "id": "R-Grid-Microphone",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 34000.0
       },
       "visual": {
         "flipped": false,
-        "rotation": 270,
-        "x": 12,
-        "y": 55
+        "rotation": 0,
+        "x": 32,
+        "y": 82
       }
     },
     {
@@ -213,12 +220,14 @@
     {
       "id": "Instrument Volume",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "5E3 drawing: 1 MEG, no code; '57 reissue 1M 10A, so Log 10%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.69,
-        "totalR": 1000000.0
+        "pos": 0.7470846083826033,
+        "totalR": 1000000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -256,12 +265,14 @@
     {
       "id": "Microphone Volume",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "5E3 drawing: 1 MEG, no code; '57 reissue 1M 10A, so Log 10%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.35,
-        "totalR": 1000000.0
+        "pos": 0.5506900007416671,
+        "totalR": 1000000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -299,12 +310,14 @@
     {
       "id": "Tone",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "5E3 drawing: 1 MEG, no code; '57 reissue 1M 10A, so Log 10%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.63,
-        "totalR": 1000000.0
+        "pos": 0.7146617719071717,
+        "totalR": 1000000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -416,6 +429,7 @@
       },
       "type": "cap",
       "values": {
+        "fullCircuitTapGain": 1.0399,
         "preampFullScaleVolts": 444.58713,
         "value": 2.2e-08
       },
@@ -839,9 +853,460 @@
         "x": 205,
         "y": 29
       }
+    },
+    {
+      "id": "NET 5E3 plug 1",
+      "properties": {
+        "name": "5E3 plug"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 8,
+        "y": 82
+      }
+    },
+    {
+      "id": "NET 5E3 inst tip 2",
+      "properties": {
+        "name": "5E3 inst tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 23
+      }
+    },
+    {
+      "id": "CHANNEL I",
+      "properties": {
+        "label": "Channel",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 82
+      }
+    },
+    {
+      "id": "NET 5E3 inst tip 3",
+      "properties": {
+        "name": "5E3 inst tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 84
+      }
+    },
+    {
+      "id": "NET 5E3 plug 4",
+      "properties": {
+        "name": "5E3 plug"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 19,
+        "y": 80
+      }
+    },
+    {
+      "id": "GND ch5",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 19,
+        "y": 82
+      }
+    },
+    {
+      "id": "NET 5E3 mic grid 6",
+      "properties": {
+        "name": "5E3 mic grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 80
+      }
+    },
+    {
+      "id": "NET 5E3 mic grid 7",
+      "properties": {
+        "name": "5E3 mic grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 12,
+        "y": 55
+      }
+    },
+    {
+      "id": "NET 5E3 mic tip 8",
+      "properties": {
+        "name": "5E3 mic tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 84
+      }
+    },
+    {
+      "id": "CHANNEL M",
+      "properties": {
+        "label": "Channel",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 82
+      }
+    },
+    {
+      "id": "NET 5E3 mic tip 9",
+      "properties": {
+        "name": "5E3 mic tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 84
+      }
+    },
+    {
+      "id": "GND ch10",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 45,
+        "y": 82
+      }
+    },
+    {
+      "id": "NET 5E3 plug 11",
+      "properties": {
+        "name": "5E3 plug"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 49,
+        "y": 80
+      }
+    },
+    {
+      "id": "R-In-Microphone",
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 82
+      }
+    },
+    {
+      "id": "NET 5E3 mic tip 12",
+      "properties": {
+        "name": "5E3 mic tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 80
+      }
+    },
+    {
+      "id": "GND ch13",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 86
+      }
+    },
+    {
+      "id": "NET 5E3 inst grid 14",
+      "properties": {
+        "name": "5E3 inst grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 21,
+        "y": 23
+      }
+    },
+    {
+      "id": "INPUT",
+      "properties": {
+        "label": "Input",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 82
+      }
+    },
+    {
+      "id": "NET 5E3 inst tip 15",
+      "properties": {
+        "name": "5E3 inst tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 84
+      }
+    },
+    {
+      "id": "NET 5E3 inst low tip 16",
+      "properties": {
+        "name": "5E3 inst low tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 77,
+        "y": 80
+      }
+    },
+    {
+      "id": "R-Low-Instrument",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 82
+      }
+    },
+    {
+      "id": "NET 5E3 inst low tip 17",
+      "properties": {
+        "name": "5E3 inst low tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 80
+      }
+    },
+    {
+      "id": "NET 5E3 inst grid 18",
+      "properties": {
+        "name": "5E3 inst grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 84
+      }
+    },
+    {
+      "id": "R-Shunt-Instrument",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 82
+      }
+    },
+    {
+      "id": "NET 5E3 inst grid 19",
+      "properties": {
+        "name": "5E3 inst grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 80
+      }
+    },
+    {
+      "id": "GND ch20",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 86
+      }
+    },
+    {
+      "id": "R-Low-Microphone",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 116,
+        "y": 82
+      }
+    },
+    {
+      "id": "NET 5E3 mic tip 21",
+      "properties": {
+        "name": "5E3 mic tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 80
+      }
+    },
+    {
+      "id": "NET 5E3 mic grid 22",
+      "properties": {
+        "name": "5E3 mic grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 84
+      }
+    },
+    {
+      "id": "R-Shunt-Microphone",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 82
+      }
+    },
+    {
+      "id": "NET 5E3 mic grid 23",
+      "properties": {
+        "name": "5E3 mic grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 80
+      }
+    },
+    {
+      "id": "GND ch24",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 86
+      }
     }
   ],
-  "description": "Fender 5E3 Instrument channel, interactive volumes and tone, 12AX7 cathodyne and cathode-biased 6V6 pair. Fixed supply at Fender ’57 service voltages and estimated 8.5 kΩ:8 Ω transformer. Power Amp off uses the calibrated preamp tap.",
+  "description": "Fender 5E3, Channel picks the Instrument (default) or Microphone jacks and Input the high (default) or low jack, both triodes always run, interactive volumes and tone, 12AX7 cathodyne and cathode-biased 6V6 pair. Fixed supply at Fender ’57 service voltages and estimated 8.5 kΩ:8 Ω transformer. Power Amp off uses the calibrated preamp tap.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",

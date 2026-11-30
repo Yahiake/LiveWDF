@@ -31,22 +31,27 @@ if(ANDROID)
         target_link_libraries(LiveWDF_Plugin PRIVATE android_usb_audio)
         set_property(SOURCE "${android_standalone}" APPEND PROPERTY COMPILE_DEFINITIONS LIVEWDF_ANDROID_USB=1)
     endif()
+    set(livewdf_plugins LiveWDF_Plugin)
+    target_compile_definitions(LiveWDF_Plugin PRIVATE LIVEWDF_RIG=1)
 else()
-    juce_add_plugin(LiveWDF_Plugin
+    # The same code ships twice: LiveWDF plays one circuit, LiveWDF Rig plays the whole chain.
+    set(plugin_options
         COMPANY_NAME "Yahia Kemari"
-        BUNDLE_ID "com.yahia.livewdf"
         PLUGIN_MANUFACTURER_CODE "LWDF"
-        PLUGIN_CODE "LWDF"
         FORMATS VST3 Standalone
-        PRODUCT_NAME "LiveWDF"
         IS_SYNTH FALSE
         NEEDS_MIDI_INPUT FALSE
         NEEDS_MIDI_OUTPUT FALSE
         IS_MIDI_EFFECT FALSE
         EDITOR_WANTS_KEYBOARD_FOCUS TRUE
         COPY_PLUGIN_AFTER_BUILD FALSE
-        VST3_AUTO_MANIFEST ${LIVEWDF_VST3_MANIFEST}
-    )
+        VST3_AUTO_MANIFEST ${LIVEWDF_VST3_MANIFEST})
+    juce_add_plugin(LiveWDF_Plugin ${plugin_options}
+        BUNDLE_ID "com.yahia.livewdf" PLUGIN_CODE "LWDF" PRODUCT_NAME "LiveWDF")
+    juce_add_plugin(LiveWDF_Rig ${plugin_options}
+        BUNDLE_ID "com.yahia.livewdf.rig" PLUGIN_CODE "LWDR" PRODUCT_NAME "LiveWDF Rig")
+    target_compile_definitions(LiveWDF_Rig PRIVATE LIVEWDF_RIG=1)
+    set(livewdf_plugins LiveWDF_Plugin LiveWDF_Rig)
 endif()
 
 file(GLOB factory_impulse_files CONFIGURE_DEPENDS
@@ -58,50 +63,64 @@ juce_add_binary_data(LiveWDF_FactoryImpulseData
     NAMESPACE FactoryImpulseData
     SOURCES ${factory_impulse_files})
 
-target_sources(LiveWDF_Plugin PRIVATE
-    source/PluginProcessor.cpp
-    source/PluginProcessorProcess.cpp
-    source/PluginProcessor.h
-    source/OutputEffects.cpp
-    source/OutputEffects.h
-    source/SplitReverb.cpp
-    source/SplitReverb.h
-    source/PluginEditor.cpp
-    source/PluginEditor.h
-    gui/VintageKnob.cpp
-    gui/VintageKnob.h
-    gui/DualOscilloscope.cpp
-    gui/DualOscilloscope.h
-)
+foreach(plugin IN LISTS livewdf_plugins)
+    target_sources(${plugin} PRIVATE
+        source/PluginProcessor.cpp
+        source/PluginProcessorProcess.cpp
+        source/PluginProcessor.h
+        source/ChainView.cpp
+        source/ChainView.h
+        source/Calibration.cpp
+        source/Calibration.h
+        source/SuperSimplePowerAmp.cpp
+        source/SuperSimplePowerAmp.h
+        source/OutputEffects.cpp
+        source/OutputEffects.h
+        source/CabShape.cpp
+        source/CabShape.h
+        source/SplitReverb.cpp
+        source/SplitReverb.h
+        source/RigPresets.cpp
+        source/RigPresets.h
+        source/PluginEditor.cpp
+        source/PluginEditor.h
+        gui/VintageKnob.cpp
+        gui/VintageKnob.h
+        gui/DualOscilloscope.cpp
+        gui/DualOscilloscope.h
+        gui/Tuner.cpp
+        gui/Tuner.h
+    )
 
-target_compile_definitions(LiveWDF_Plugin PRIVATE
-    JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
-    JUCE_VST3_CAN_REPLACE_VST2=0
-    $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>
-)
+    target_compile_definitions(${plugin} PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_VST3_CAN_REPLACE_VST2=0
+        $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>
+    )
 
-target_include_directories(LiveWDF_Plugin PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/source"
-    "${CMAKE_CURRENT_SOURCE_DIR}/gui"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../src"
-)
+    target_include_directories(${plugin} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source"
+        "${CMAKE_CURRENT_SOURCE_DIR}/gui"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../src"
+    )
 
-# The schematic is not a plugin-specific drawing: it is the editor's canvas,
-# linked in read-only. That is what keeps a file looking the same in both
-# windows, and it removes the second renderer that used to drift.
-target_link_libraries(LiveWDF_Plugin PRIVATE
-    LiveWDF_EditorCore
-    LiveWDF_FactoryImpulseData
-    livewdf
-    livewdf_options
-    juce::juce_audio_processors
-    juce::juce_audio_utils
-    juce::juce_dsp
-    juce::juce_gui_basics
-    juce::juce_gui_extra
-)
+    # The schematic is not a plugin-specific drawing: it is the editor's canvas,
+    # linked in read-only. That is what keeps a file looking the same in both
+    # windows, and it removes the second renderer that used to drift.
+    target_link_libraries(${plugin} PRIVATE
+        LiveWDF_EditorCore
+        LiveWDF_FactoryImpulseData
+        livewdf
+        livewdf_options
+        juce::juce_audio_processors
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_gui_basics
+        juce::juce_gui_extra
+    )
+endforeach()
 
 if(ANDROID)
     return()
@@ -117,6 +136,18 @@ if(LIVEWDF_BUILD_TESTS)
     target_compile_definitions(livewdf_split_reverb_test PRIVATE JUCE_USE_CURL=0)
     target_link_libraries(livewdf_split_reverb_test PRIVATE livewdf_options juce::juce_dsp)
     add_test(NAME livewdf_split_reverb COMMAND livewdf_split_reverb_test)
+
+    add_executable(livewdf_cab_shape_test tests/test_cab_shape.cpp source/CabShape.cpp)
+    target_compile_definitions(livewdf_cab_shape_test PRIVATE JUCE_USE_CURL=0
+        CAB_IR="${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/cabinet/air-twin-oxford-sm57.wav")
+    target_link_libraries(livewdf_cab_shape_test PRIVATE livewdf_options juce::juce_dsp juce::juce_audio_formats)
+    add_test(NAME livewdf_cab_shape COMMAND livewdf_cab_shape_test)
+
+    # A manual check, not a test: most iconic rigs do not fit the low-end budget it prints against.
+    add_executable(livewdf_rig_presets_check tests/check_rig_presets.cpp)
+    target_include_directories(livewdf_rig_presets_check PRIVATE source)
+    target_compile_definitions(livewdf_rig_presets_check PRIVATE JUCE_USE_CURL=0)
+    target_link_libraries(livewdf_rig_presets_check PRIVATE livewdf_options juce::juce_core)
 endif()
 
 # Manual instrument, not a test and not part of the default build: times the
@@ -128,15 +159,18 @@ target_include_directories(LiveWDF_PluginBench PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/source"
     "${CMAKE_CURRENT_SOURCE_DIR}/gui"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../editor"
     "${CMAKE_CURRENT_SOURCE_DIR}/../editor/gui"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../editor/source"
     "${CMAKE_CURRENT_SOURCE_DIR}/../src"
 )
 target_compile_definitions(LiveWDF_PluginBench PRIVATE
+    LIVEWDF_RIG=1
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
 )
 target_link_libraries(LiveWDF_PluginBench PRIVATE
-    LiveWDF_Plugin
+    LiveWDF_Rig
     livewdf_options
     juce::juce_audio_processors
     juce::juce_audio_utils
@@ -149,11 +183,17 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_output_effects_state COMMAND LiveWDF_PluginBench --check-output-effects-state)
     add_test(NAME livewdf_output_effect_controls COMMAND LiveWDF_PluginBench --check-output-effect-controls)
     add_test(NAME livewdf_factory_output_irs COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Orange Rockerverb 50w - Dirty Channel.livewdf"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Orange Rockerverb 50w.livewdf"
         --check-factory-output-irs)
     add_test(NAME livewdf_power_amp COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf"
         --check-power-amp)
+    add_test(NAME livewdf_power_amp_profile COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
+        --check-power-amp)
+    add_test(NAME livewdf_amp_only_session COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Deluxe Reverb AB763.livewdf"
+        --check-amp-only-session "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
     add_test(NAME livewdf_solid_state_power_amp COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/ENGL E530 - Lead Hi Gain.livewdf"
         --check-power-amp)

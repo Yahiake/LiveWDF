@@ -231,6 +231,7 @@ struct LiveWDFDocument {
     std::string category = "Custom";
     std::string author = "LiveWDF User";
     std::string description = "";
+    std::string powerAmpProfile;
     // Permit Preview to test a compensated input pad over a verified clean range.
     bool allowPreviewInputPad = false;
     // Optional user-selectable Preview attenuation with reciprocal wet output gain, in dB.
@@ -637,6 +638,15 @@ struct LiveWDFDocument {
             return 1.0;
         const auto it = out->values.find(preview ? "previewTrim" : "fastTrim");
         return it != out->values.end() && std::isfinite(it->second) && it->second > 0.0 ? it->second : 1.0;
+    }
+
+    /// The Newton stop a circuit tolerates in Preview; heavy circuits that stay within -84 dB of Accurate carry a looser one.
+    double previewTolerance(double fallback) const {
+        const auto* out = terminal("out");
+        if (out == nullptr)
+            return fallback;
+        const auto it = out->values.find("previewTolerance");
+        return it != out->values.end() && std::isfinite(it->second) && it->second > 0.0 ? it->second : fallback;
     }
 
     const SchematicComponent* preampTap() const;

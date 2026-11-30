@@ -578,7 +578,8 @@
       "id": "ATK",
       "properties": {
         "label": "Attack",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "SPL 9842 manual: bipolar ±15 dB centre control; functional 10K equivalent, left"
       },
       "type": "pot",
       "values": {
@@ -648,7 +649,8 @@
       "id": "SUS",
       "properties": {
         "label": "Sustain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "SPL 9842 manual: bipolar ±24 dB centre control; functional 10K equivalent, left"
       },
       "type": "pot",
       "values": {

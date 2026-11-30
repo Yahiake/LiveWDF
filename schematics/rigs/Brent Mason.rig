@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="Nashville country (Brent Mason)" compressor_file="pedals_fx/MXR Dyna Comp CA3080.livewdf" amp_file="amps/Fender Deluxe Reverb AB763.livewdf" cabinet_ir_factory="air-deluxe-p12q-sm57" reverb_ir_factory="spring-combo">
+  <PARAM id="power_amp_profile" value="1"/>
+  <PARAM id="chain_input" value="0"/>
+  <PARAM id="cab_enabled" value="1"/>
+  <PARAM id="echo_mix" value="20"/>
+  <PARAM id="echo_delay" value="110"/>
+  <PARAM id="echo_feedback" value="10"/>
+  <PARAM id="echo_type" value="0"/>
+  <PARAM id="reverb_mix" value="20"/>
+  <KNOB slot="compressor" name="Sensitivity" value="7"/>
+  <KNOB slot="compressor" name="Output" value="6"/>
+  <KNOB slot="amp" name="VOLUME" value="6.43"/>
+  <KNOB slot="amp" name="TREBLE" value="7.53"/>
+  <KNOB slot="amp" name="BASS" value="5.83"/>
+</Parameters>

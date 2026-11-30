@@ -40,7 +40,8 @@
       "type": "pot",
       "properties": {
         "label": "Input Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "660 spec: input gain is a 1 dB/step attenuator AT-1; 600 ohm continuous equivalent, synthesized, left"
       },
       "values": {
         "totalR": 600,
@@ -260,8 +261,10 @@
       "id": "R3A",
       "type": "pot",
       "properties": {
+        "internal": "true",
         "label": "Balance A",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "internal: drawing R3-A/R3-B is one dual 500 ohm screwdriver pot; model splits it in two labels, centred"
       },
       "values": {
         "totalR": 500,
@@ -278,8 +281,10 @@
       "id": "R3B",
       "type": "pot",
       "properties": {
+        "internal": "true",
         "label": "Balance B",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "internal: second section of dual R3 500 ohm (see R3A); centred"
       },
       "values": {
         "totalR": 500,
@@ -517,7 +522,8 @@
       "type": "pot",
       "properties": {
         "label": "Threshold",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "660 drawing: R10-A/B 180K dual threshold, ganged with R10B; Log no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 180000.0,
@@ -535,7 +541,8 @@
       "type": "pot",
       "properties": {
         "label": "Threshold",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "660 drawing: R10-B 180K, ganged with R10A; Log no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 180000.0,
@@ -637,7 +644,8 @@
       "type": "pot",
       "properties": {
         "label": "DC Threshold",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "660 drawing: R12 100K DC threshold, screwdriver front panel; Linear no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 100000.0,
@@ -1221,7 +1229,8 @@
       "type": "varres",
       "properties": {
         "label": "Release",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "660: release is the 6-position S2 time-constant switch; synthesized rheostat, left"
       },
       "values": {
         "maxR": 2350000.0,

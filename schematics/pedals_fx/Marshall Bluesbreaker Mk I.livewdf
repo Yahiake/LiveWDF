@@ -149,7 +149,8 @@
       "id": "R15",
       "properties": {
         "label": "Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGG 2019 original-wiring drawing: 100k Lin gain, wiper = IC1a out, CW toward C6 end = more gain in both stages; ok"
       },
       "type": "pot",
       "values": {
@@ -366,7 +367,8 @@
       "id": "R16",
       "properties": {
         "label": "Tone",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGG 2019: 25k Lin tone, CW toward R9 = brighter; ok"
       },
       "type": "pot",
       "values": {
@@ -426,11 +428,13 @@
       "id": "R17",
       "properties": {
         "label": "Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "GGG 2019: 100k Log volume (Aion BOM 100kA), taperMid .15 added, pos remapped to same R; CW = louder"
       },
       "type": "pot",
       "values": {
-        "pos": 0.7,
+        "pos": 0.7010146016115129,
+        "taperMid": 0.15,
         "totalR": 100000.0
       },
       "visual": {

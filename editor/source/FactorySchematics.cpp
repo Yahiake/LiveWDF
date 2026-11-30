@@ -23,19 +23,20 @@ const char* pedalEffect(std::string_view name) {
         std::initializer_list<std::string_view> names;
     };
     static const Category categories[] = {
-        {"Drive & Fuzz", {"Colorsound Power Boost 18V", "MXR Micro Amp",
+        {"Drive & Fuzz", {"Colorsound Power Boost 18V", "Dallas Rangemaster Treble Booster", "MXR Micro Amp",
                           "Boss BD-2 Blues Driver", "Boss SD-1 Super OverDrive", "DOD 250 Overdrive Preamp Gray",
                           "Ibanez TS_808", "Klon Centaur", "Marshall Bluesbreaker Mk I",
                           "Nobels ODR-1 Natural Overdrive", "Boss DS-1A Distortion",
                           "Boss DS-2 Turbo Distortion", "Boss HM-2 Heavy Metal",
-                          "Boss MT-2 Metal Zone", "Marshall Guv'nor", "Pro Co RAT LM308",
+                          "Boss MT-2 Metal Zone", "Marshall Guv'nor", "MXR Distortion+", "Pro Co RAT LM308",
                           "EHX Big Muff Pi Ram's Head Violet", "Fuzz Face", "Maestro FZ-1 Fuzz-Tone 1962",
                           "Mosrite Fuzzrite Silicon", "Roger Mayer Octavia Transistor",
                           "Sola Sound Tone Bender Professional Mk II", "ZVEX Fuzz Factory"}},
         {"Delay", {"Boss DM-2 Analog Delay", "EHX Deluxe Memory Man", "MXR Carbon Copy Analog Delay"}},
         {"Modulation", {"Boss CE-2 Chorus", "EHX Small Clone MN3007", "MXR M234 Analog Chorus",
                         "Boss BF-2 Flanger", "EHX Electric Mistress 9V", "EHX Small Stone Issue J",
-                        "MXR Phase 90 Script", "Shin-ei Univox Uni-Vibe 915", "Boss TR-2 Tremolo"}},
+                        "MXR Phase 90 Script", "Shin-ei Univox Uni-Vibe 915", "Boss TR-2 Tremolo",
+                        "Leslie Rotary Speaker (DSP)"}},
         {"EQ & Filters", {"Boss GE-7 Equalizer", "Boss PQ-4 Parametric EQ",
                           "MXR M108S Ten Band EQ (Rev E Reference)", "Dunlop Cry Baby GCB-95",
                           "Musitronics Mu-Tron III"}},
@@ -141,7 +142,7 @@ std::vector<FactorySchematics::Preset> FactorySchematics::list(const juce::File&
     for (const auto& entry :
          juce::RangedDirectoryIterator(root, true, "*.livewdf", juce::File::findFiles)) {
         const auto file = entry.getFile();
-        if (file.getFileName().startsWithChar('.'))
+        if (file.getFileName().startsWithChar('.') || (!listDsp && file.getFileNameWithoutExtension().endsWith("(DSP)")))
             continue;
         const auto relative = file.getRelativePathFrom(root).replaceCharacter('\\', '/');
         if (!hiddenPaths.contains(relative))

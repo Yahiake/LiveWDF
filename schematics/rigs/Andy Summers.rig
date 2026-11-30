@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="The Police (Andy Summers)" compressor_file="pedals_fx/MXR Dyna Comp CA3080.livewdf" amp_file="amps/Roland JC-120.livewdf" cabinet_ir_factory="air-roland-jc77-sm57" modulation_file="pedals_fx/Boss CE-2 Chorus.livewdf" reverb_ir_factory="plate-studio">
+  <PARAM id="power_amp_profile" value="1"/>
+  <PARAM id="chain_input" value="0"/>
+  <PARAM id="cab_enabled" value="1"/>
+  <PARAM id="echo_mix" value="30"/>
+  <PARAM id="echo_delay" value="300"/>
+  <PARAM id="echo_feedback" value="40"/>
+  <PARAM id="echo_type" value="1"/>
+  <PARAM id="reverb_mix" value="20"/>
+  <KNOB slot="compressor" name="Sensitivity" value="5"/>
+  <KNOB slot="compressor" name="Output" value="5"/>
+  <KNOB slot="amp" name="VOLUME" value="6"/>
+  <KNOB slot="amp" name="TREBLE" value="6"/>
+  <KNOB slot="amp" name="MIDDLE" value="5"/>
+  <KNOB slot="amp" name="BASS" value="5.19"/>
+  <KNOB slot="modulation" name="Rate" value="4"/>
+  <KNOB slot="modulation" name="Depth" value="5"/>
+</Parameters>

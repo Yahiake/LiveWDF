@@ -893,10 +893,12 @@
       "type": "pot",
       "values": {
         "totalR": 500000,
-        "pos": 0.38
+        "pos": 0.34709289289862166,
+        "taperMid": 0.15
       },
       "properties": {
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "GGG script redraw 2015: R21 500k reverse log rheostat with R20 4k7 into C7 15u; added taperMid .15 (C, no maker), pos remapped to same R; 0.13/0.24/0.85/4.0/14 Hz at 0/.25/.5/.75/1, CW = faster"
       },
       "visual": {
         "x": 49,
@@ -1009,7 +1011,9 @@
         "pos": 0.5
       },
       "properties": {
-        "taper": "Linear"
+        "internal": "true",
+        "taper": "Linear",
+        "taperNote": "GGG script redraw 2015: R22 250k trimmer, JFET gate bias, internal trim"
       },
       "visual": {
         "x": 19,

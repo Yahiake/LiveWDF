@@ -290,7 +290,8 @@
       "type": "varres",
       "properties": {
         "label": "Make-up",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "API 2500: no local drawing, control descriptions only; synthesized make-up law, left"
       },
       "values": {
         "maxR": 90000,
@@ -1011,7 +1012,8 @@
       "type": "pot",
       "properties": {
         "label": "Threshold",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "API 2500: continuous threshold, no drawing; Linear no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 100000,
@@ -1438,7 +1440,8 @@
       "type": "pot",
       "properties": {
         "label": "Ratio",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "API 2500 ratio is a 7-position switch; ganged FF/FB pair with different laws is a synthesized mix, left"
       },
       "values": {
         "totalR": 250000.0,
@@ -1486,7 +1489,8 @@
       "type": "pot",
       "properties": {
         "label": "Ratio",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "API 2500 ratio is a 7-position switch; ganged with RATIO_FF (Linear), synthesized, left"
       },
       "values": {
         "totalR": 250000.0,
@@ -1564,7 +1568,8 @@
       "type": "varres",
       "properties": {
         "label": "Attack",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "API 2500 attack is a stepped switch (.03..30 ms); synthesized rheostat, CW slower, left"
       },
       "values": {
         "maxR": 6400,
@@ -1596,7 +1601,8 @@
       "type": "varres",
       "properties": {
         "label": "Release",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "API 2500 release is stepped .05..2 s plus Var; synthesized rheostat, left"
       },
       "values": {
         "maxR": 680000.0,

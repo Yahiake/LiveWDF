@@ -509,7 +509,9 @@
     {
       "id": "VR5",
       "properties": {
-        "taper": "Linear"
+        "internal": "true",
+        "taper": "Linear",
+        "taperNote": "BF-2 service notes: VR5 RES 22KB rheostat in series with R10 39k, internal trim"
       },
       "type": "varres",
       "values": {
@@ -676,8 +678,10 @@
     {
       "id": "VR6",
       "properties": {
+        "internal": "true",
         "label": "BBD Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "BF-2 service notes: VR6 BIAS 22KB, BBD bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -744,7 +748,7 @@
         "outputOhms": 2600,
         "periodMicrosecondsPerVolt": -7.9,
         "stages": 1024,
-        "transferLoss": 1.57e-4,
+        "transferLoss": 0.000157,
         "kneeWidth": 0.19,
         "evenOrder": 0.012,
         "slowClockLossDb": 0
@@ -1155,11 +1159,13 @@
       "id": "VR4",
       "properties": {
         "label": "Resonance",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "BF-2 service notes: Resonance VR4 50KC divider, lug 7 from C21, wiper to C7 feedback, low to ground; added taperMid .15 (C, no maker), pos remapped to same fraction, CW = more feedback"
       },
       "type": "pot",
       "values": {
-        "pos": 0.4,
+        "pos": 0.35898757329681663,
+        "taperMid": 0.15,
         "totalR": 50000
       },
       "visual": {
@@ -1531,11 +1537,13 @@
       "id": "VR3",
       "properties": {
         "label": "Rate",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "BF-2 service notes: Rate VR3 250KC rheostat with R39 1k5 into C27/C28 16.5u integrator; added taperMid .15 (C, no maker), pos remapped to same R; period 13.6/7.6/2.1/0.41/0.08 s at 0/.25/.5/.75/1 vs spec 100 ms ~ 16 s, CW = faster"
       },
       "type": "pot",
       "values": {
-        "pos": 0.53,
+        "pos": 0.43710537866661037,
+        "taperMid": 0.15,
         "totalR": 250000
       },
       "visual": {
@@ -1623,7 +1631,8 @@
       "id": "VR1",
       "properties": {
         "label": "Manual",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "BF-2 service notes 1987: Manual VR1 50KB linear, lug 10 to 5 V, wiper via R42 68k to Q8, CW = shorter delay (notes: MANUAL FCW gives T 2us)"
       },
       "type": "pot",
       "values": {
@@ -1747,7 +1756,8 @@
       "id": "VR2",
       "properties": {
         "label": "Depth",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "BF-2 service notes: Depth VR2 50KB linear, divider LFO (lug 14) to Q8 manual DC (lug 8), CW = more depth"
       },
       "type": "pot",
       "values": {
@@ -1762,7 +1772,7 @@
       }
     }
   ],
-  "description": "ET-54 (052-517A) guitar BF-2 from Roland BF-2/BF-2B service notes, February 1987. Models the engaged audio chain, op-amp diode limiter, two discrete filters, 1024-stage MN3207 and post-filter resonance, as well as the TL022 rate/depth and Q8 manual-bias circuitry. The 5 V rail is ideal, C27/C28 are an equivalent series capacitance with a timing seed, and a small comparator compensation capacitor makes breakover resolvable at audio sample rates. A calibrated period law replaces the ultrasonic MN3102 driver after the depth wiper. The BBD outputs are combined and omit feedthrough and clock trim; electronic bypass is engaged. The op-amps use 1 V nominal headroom from both ends of the 9 V supply. Two 10 megohm bias paths and a 22 megohm integrator leakage path regularize the DC operating point. Measured simulation at 48 kHz: about 1.0\u201312.7 ms at the Manual endpoints with Depth zero; the combined maximum Rate and Depth test reached about 16 ms versus 13 ms nominal in the service notes.",
+  "description": "ET-54 (052-517A) guitar BF-2 from Roland BF-2/BF-2B service notes, February 1987. Models the engaged audio chain, op-amp diode limiter, two discrete filters, 1024-stage MN3207 and post-filter resonance, as well as the TL022 rate/depth and Q8 manual-bias circuitry. The 5 V rail is ideal, C27/C28 are an equivalent series capacitance with a timing seed, and a small comparator compensation capacitor makes breakover resolvable at audio sample rates. A calibrated period law replaces the ultrasonic MN3102 driver after the depth wiper. The BBD outputs are combined and omit feedthrough and clock trim; electronic bypass is engaged. The op-amps use 1 V nominal headroom from both ends of the 9 V supply. Two 10 megohm bias paths and a 22 megohm integrator leakage path regularize the DC operating point. Measured simulation at 48 kHz: about 1.0–12.7 ms at the Manual endpoints with Depth zero; the combined maximum Rate and Depth test reached about 16 ms versus 13 ms nominal in the service notes.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",

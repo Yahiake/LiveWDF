@@ -937,8 +937,10 @@
     {
       "id": "VRT5",
       "properties": {
+        "internal": "true",
         "label": "BBD 1 Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "trace TR5 50k BBD 1 bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -1005,7 +1007,7 @@
         "outputOhms": 2600,
         "periodMicrosecondsPerVolt": 142.17272,
         "stages": 2048,
-        "transferLoss": 1.35e-4,
+        "transferLoss": 0.000135,
         "kneeWidth": 0.36,
         "evenOrder": 0.057,
         "slowClockLossDb": 0
@@ -1126,8 +1128,10 @@
     {
       "id": "VRT7",
       "properties": {
+        "internal": "true",
         "label": "BBD 2 Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "trace TR7 50k BBD 2 bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -1194,7 +1198,7 @@
         "outputOhms": 2600,
         "periodMicrosecondsPerVolt": 142.17272,
         "stages": 2048,
-        "transferLoss": 1.35e-4,
+        "transferLoss": 0.000135,
         "kneeWidth": 0.36,
         "evenOrder": 0.057,
         "slowClockLossDb": 0
@@ -1315,8 +1319,10 @@
     {
       "id": "VRT9",
       "properties": {
+        "internal": "true",
         "label": "BBD 3 Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "trace TR9 50k BBD 3 bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -1383,7 +1389,7 @@
         "outputOhms": 2600,
         "periodMicrosecondsPerVolt": 142.17272,
         "stages": 2048,
-        "transferLoss": 1.35e-4,
+        "transferLoss": 0.000135,
         "kneeWidth": 0.36,
         "evenOrder": 0.057,
         "slowClockLossDb": 0
@@ -1504,8 +1510,10 @@
     {
       "id": "VRT11",
       "properties": {
+        "internal": "true",
         "label": "BBD 4 Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "trace TR11 50k BBD 4 bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -1572,7 +1580,7 @@
         "outputOhms": 2600,
         "periodMicrosecondsPerVolt": 142.17272,
         "stages": 2048,
-        "transferLoss": 1.35e-4,
+        "transferLoss": 0.000135,
         "kneeWidth": 0.36,
         "evenOrder": 0.057,
         "slowClockLossDb": 0
@@ -1935,8 +1943,10 @@
     {
       "id": "VRT8",
       "properties": {
+        "internal": "true",
         "label": "Expander Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "trace TR8 10k expander gain, internal trim (calibrated near CW; trace page says 2-3 oclock)"
       },
       "type": "pot",
       "values": {
@@ -2225,7 +2235,8 @@
       "id": "VR1",
       "properties": {
         "label": "Mix",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "kanengomibako trace Rev D3: VR1 100kB Mix, wiper to output mixer, CW = more wet"
       },
       "type": "pot",
       "values": {
@@ -2255,7 +2266,8 @@
       "id": "VR2",
       "properties": {
         "label": "Regen",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "kanengomibako trace Rev D3: VR2 100kB Regen, wiper to feedback, CW = more repeats"
       },
       "type": "pot",
       "values": {
@@ -2588,8 +2600,10 @@
     {
       "id": "VRT1",
       "properties": {
+        "internal": "true",
         "label": "Mod Speed",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "trace TR1 500k Speed trim; model value 4.2M RevLog is the calibrated RC-relaxation equivalent, internal trim, left"
       },
       "type": "pot",
       "values": {
@@ -2620,7 +2634,7 @@
     {
       "id": "C1112",
       "properties": {
-        "label": "4.7\u00b5 + 4.7\u00b5"
+        "label": "4.7µ + 4.7µ"
       },
       "type": "cap",
       "values": {
@@ -2694,8 +2708,10 @@
     {
       "id": "VRT2",
       "properties": {
+        "internal": "true",
         "label": "Mod Width",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "trace TR2 100k Width trim, internal trim"
       },
       "type": "pot",
       "values": {
@@ -2905,7 +2921,8 @@
       "id": "VR3",
       "properties": {
         "label": "Delay",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "kanengomibako trace Rev D3: VR3 100kB Delay in 4047 RC (near linear in R); model period linear in pos, 20 ms at 0 to 602 ms at 1, spec 20-600 ms; CW = longer"
       },
       "type": "pot",
       "values": {

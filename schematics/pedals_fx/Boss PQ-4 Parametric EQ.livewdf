@@ -212,7 +212,8 @@
       "id": "VR_LEVEL",
       "properties": {
         "label": "Level",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss PQ-4 drawing: 10k-W Level boost/cut around IC1, kept linear proxy (W law unsourced), CW = wiper at - input = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -926,7 +927,8 @@
       "id": "VR_LOW",
       "properties": {
         "label": "Low",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss PQ-4 drawing: 100k-W 4-terminal, centre tap to C32 omitted; linear proxy is flat at 0.5 (R41=R43=R46), CW = IC5b side = boost"
       },
       "type": "pot",
       "values": {
@@ -1054,7 +1056,8 @@
       "id": "VR_PRES",
       "properties": {
         "label": "Presence",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss PQ-4 drawing: 100k-W 4-terminal, linear proxy, centre tap omitted, CW = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -1182,11 +1185,13 @@
       "id": "VR_HIGH_1",
       "properties": {
         "label": "High Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Boss PQ-4 drawing: 50k-C x2 rheostat, real C track (taperMid .15), CW = less R = higher f, sweep 444 Hz-8.7 kHz vs manual 500 Hz-8 kHz; pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
+        "pos": 0.4188,
+        "taperMid": 0.15,
         "totalR": 50000.0
       },
       "visual": {
@@ -1268,11 +1273,13 @@
       "id": "VR_HIGH_2",
       "properties": {
         "label": "High Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Boss PQ-4 drawing: 50k-C x2 second gang, same law and pos as VR_HIGH_1"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
+        "pos": 0.4188,
+        "taperMid": 0.15,
         "totalR": 50000.0
       },
       "visual": {
@@ -1382,7 +1389,8 @@
       "id": "VR_HIGH_GAIN",
       "properties": {
         "label": "High Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss PQ-4 drawing: 100k-W 4-terminal, linear proxy, centre tap omitted, CW = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
@@ -1510,11 +1518,13 @@
       "id": "VR_MID_1",
       "properties": {
         "label": "Middle Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Boss PQ-4 drawing: 50k-C x2 rheostat, real C track (taperMid .15), CW = higher f, sweep 92 Hz-1.8 kHz vs manual 100 Hz-1.6 kHz; pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
+        "pos": 0.4188,
+        "taperMid": 0.15,
         "totalR": 50000.0
       },
       "visual": {
@@ -1596,11 +1606,13 @@
       "id": "VR_MID_2",
       "properties": {
         "label": "Middle Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Boss PQ-4 drawing: 50k-C x2 second gang, same law and pos as VR_MID_1"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
+        "pos": 0.4188,
+        "taperMid": 0.15,
         "totalR": 50000.0
       },
       "visual": {
@@ -1710,7 +1722,8 @@
       "id": "VR_MID_GAIN",
       "properties": {
         "label": "Middle Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss PQ-4 drawing: 100k-W 4-terminal, linear proxy, centre tap omitted, CW = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {

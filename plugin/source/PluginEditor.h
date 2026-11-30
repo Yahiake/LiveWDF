@@ -4,8 +4,11 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "PluginProcessor.h"
+#include "ChainView.h"
+#include "CpuMeterView.h"
 #include "gui/VintageKnob.h"
 #include "gui/DualOscilloscope.h"
+#include "gui/Tuner.h"
 #include "PresetLibraryPanel.h"
 #include "SchematicEditor.h"
 #include "UiLookAndFeel.h"
@@ -22,10 +25,17 @@ class LiveWDFPluginEditor : public juce::AudioProcessorEditor,
                             public juce::FileDragAndDropTarget {
 public:
     explicit LiveWDFPluginEditor(LiveWDFPluginProcessor& p);
+    /// The phone layout: the chain as an overview, a device's controls behind Back. The bench sets it to draw a phone.
+#if JUCE_ANDROID
+    static inline bool compactLayout = true;
+#else
+    static inline bool compactLayout = false;
+#endif
     ~LiveWDFPluginEditor() override;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
+    void mouseDown(const juce::MouseEvent& event) override;
     void timerCallback() override;
 
     // File Drag and Drop
@@ -37,6 +47,7 @@ public:
 private:
     LiveWDFPluginProcessor& processor_;
     std::uint64_t restoredDocumentRevision_;
+    const LiveWDFPluginProcessor* shown_ = nullptr;
 
     // Top Toolbar
     juce::Label titleLabel_;
@@ -44,10 +55,15 @@ private:
     juce::ComboBox powerAmpSelector_;
     juce::Label factoryHint_{{}, "Browse"};
     juce::TextButton loadFileBtn_ { "Load .livewdf..." };
-    juce::TextButton effectsBtn_ { "Effects" };
+    juce::TextButton rigPresetsBtn_ { "Presets" };
+    struct QuickRigButton : juce::TextButton {
+        std::function<void(bool menu)> onPress;
+        void clicked() override { onPress(false); }
+        // A right-click never reaches clicked(), so the menu opens on the press.
+        void mouseDown(const juce::MouseEvent& e) override { e.mods.isPopupMenu() ? onPress(true) : juce::TextButton::mouseDown(e); }
+    };
+    std::array<QuickRigButton, LiveWDFPluginProcessor::kQuickRigs> quickRigBtns_;
     juce::Label circuitLabel_{{}, "Circuit"};
-    juce::Label cabinetLabel_{{}, "Cabinet"};
-    juce::Label reverbLabel_{{}, "Reverb"};
     class ImpulseSelector : public juce::ComboBox {
     public:
         using juce::ComboBox::ComboBox;
@@ -69,19 +85,20 @@ private:
     /// silently dead.
     juce::TextButton reloadBtn_ { "Reload" };
     juce::TextButton aboutBtn_ { "ABOUT" };
+    CpuMeterView cpuMeter_{processor_.cpuMeter()};
 
     juce::ComboBox oversamplingCombo_;
     juce::ToggleButton reportLatencyBtn_{"Report latency"};
     juce::ToggleButton oversampleExportBtn_ { juce::String::fromUTF8("4× export") };
     juce::ComboBox solveQualityCombo_;
     juce::ToggleButton accurateExportBtn_ { "Accurate export" };
+    juce::ComboBox powerAmpModeBox_ { "Power amp" };
 
     /// Mono is the default. One engine instead of two is the single largest
     /// saving on the plugin path, and a mono amp chain does not need a second
     /// copy. The button is an APVTS parameter so the choice survives a session
     /// and can be automated by the host.
     juce::TextButton stereoBtn_ { "MONO" };
-    juce::TextButton twoCoresBtn_ { "2 CORES" };
 
     /// What the plugin is playing, and what happened last: the file's name, or
     /// "Reloaded", or "Reload failed".
@@ -104,20 +121,37 @@ private:
     juce::TooltipWindow tooltipWindow_{this};
     juce::Rectangle<int> controlStripBounds_;
     juce::Rectangle<int> grMeterBounds_;
-    juce::Label inputRouteLabel_{{}, "Input from"};
-    juce::Label outputRouteLabel_{{}, "Output to"};
-    juce::ComboBox inputRoute_{"Input from"};
-    juce::ComboBox outputRoute_{"Output to"};
     juce::ToggleButton previewPadBtn_{"Pad hack"};
-    VintageKnob inTrimKnob_ { "TRIM", " dB" };
-    VintageKnob outMasterKnob_ { "OUTPUT", " dB" };
+    juce::ToggleButton slotMakeupBtn_{"Level match"};
     VintageKnob mixKnob_ { "MIX", " %" };
+    VintageKnob slotTrimKnob_ { "TRIM", " dB" };
+    juce::TextButton recalibrateBtn_ { "Recalibrate" };
+    struct TunerButton : juce::TextButton {
+        using juce::TextButton::TextButton;
+        void paintButton(juce::Graphics& g, bool over, bool down) override;
+    };
+    TunerButton tunerBtn_ { "Tuner" };
+    Tuner tuner_{processor_.getTunerInput()};
+    juce::ComboBox inputRoute_ { "Input" }, outputRoute_ { "Output to" };
+    juce::Label inputRouteLabel_{{}, "Input from"}, outputRouteLabel_{{}, "Output to"};
+    juce::ToggleButton experimentalBtn_ { "Experimental devices" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> experimentalAttach_;
 
-#if JUCE_ANDROID
+    ChainView chain_{processor_.getAPVTS()};
+    LiveWDFPluginProcessor& circuit() const { return processor_.shown().slot(circuitSlot_); }
+    int circuitSlot_ = ChainView::amp;
+    int selectedSlot_ = ChainView::amp;
+    int chainBottom_ = 52;
+    juce::TextButton backBtn_{"Back"};
+    std::unique_ptr<editor::PresetLibraryPanel> browser_;
+    void closeBrowser();
+    void refreshChain();
+    void selectSlot(int slot);
+
+    bool detailOpen_ = false;
     juce::Component mobileControls_;
     juce::Viewport mobileControlsViewport_;
     void resizedMobile();
-#endif
 
     // Dynamic circuit controls: one knob per pot/rheostat group and one button
     // per switch group. Both are grouped by label, so a ganged pair takes one
@@ -140,28 +174,25 @@ private:
     using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
-    std::unique_ptr<ComboBoxAttachment> inputRouteAttach_;
-    std::unique_ptr<ComboBoxAttachment> outputRouteAttach_;
     std::unique_ptr<ButtonAttachment> previewPadAttach_;
-    std::unique_ptr<ComboBoxAttachment> powerAmpAttach_;
-    std::unique_ptr<SliderAttachment> inTrimAttach_;
-    std::unique_ptr<SliderAttachment> outMasterAttach_;
-    std::unique_ptr<SliderAttachment> mixAttach_;
+    std::unique_ptr<ComboBoxAttachment> powerAmpAttach_, inputRouteAttach_, outputRouteAttach_;
+    std::unique_ptr<SliderAttachment> mixAttach_, slotTrimAttach_;
+    std::unique_ptr<ButtonAttachment> slotMakeupAttach_;
     std::unique_ptr<ComboBoxAttachment> oversamplingAttach_;
     std::unique_ptr<ButtonAttachment> reportLatencyAttach_;
     std::unique_ptr<ButtonAttachment> oversampleExportAttach_;
     std::unique_ptr<juce::ParameterAttachment> solveQualityAttach_;
     std::unique_ptr<juce::ParameterAttachment> compiledPreviewAttach_;
     std::unique_ptr<ButtonAttachment> accurateExportAttach_;
-    std::unique_ptr<ButtonAttachment> stereoAttach_, twoCoresAttach_;
+    std::unique_ptr<ComboBoxAttachment> powerAmpProfileAttach_;
+    std::unique_ptr<ButtonAttachment> stereoAttach_;
     std::vector<std::unique_ptr<SliderAttachment>> dynamicPotAttachments_;
 
     std::unique_ptr<juce::FileChooser> fileChooser_;
-    juce::Component::SafePointer<juce::CallOutBox> factoryBrowser_;
     juce::Component::SafePointer<juce::CallOutBox> factoryIrCredits_;
     class OutputEffectsPanel;
     std::unique_ptr<OutputEffectsPanel> effectsPanel_;
-    std::unique_ptr<juce::CallOutBox> effectsBrowser_;
+    void layoutChainPanel(juce::Rectangle<int> bounds);
     void refreshSolveQuality();
     editor::PresetLibraryPanel::View factoryView_;
     bool isDraggingFile_ = false;
@@ -172,20 +203,22 @@ private:
     void updateScopeScales();
     void updateSwitchButton(int index, juce::TextButton& button);
     void openCircuitFileChooser();
+    /// Load the chosen rig preset, or put it on quick rig `block`.
+    void showRigPresets(juce::Component& from, int block = -1);
+    void saveRigPreset();
     void showFactoryBrowser();
+    juce::String overloadedThread(int slot, const juce::String& name) const;
     void layoutSourceSelectors(juce::Rectangle<int> bounds);
     void refreshOutputSelectors();
     bool outputEnabled(bool reverb) const;
     void setOutputEnabled(bool reverb, bool enabled);
     void showOutputImpulseMenu(bool reverb);
     void showFactoryIrCredits(bool reverb);
-    void showOutputEffects();
     void openOutputImpulseChooser(bool reverb);
 
-    /// Load a file and update every part of the editor that depends on it.
-    /// Returns false and puts the reason in the status line when the document
-    /// is rejected.
-    bool loadCircuitFile(const juce::File& file);
+    /// Load a file on the processor's worker and update every part of the editor
+    /// that depends on it; a rejected document puts the reason in the status line.
+    void loadCircuitFile(const juce::File& file, std::function<void(bool)> then = {});
 
     /// Hand the shared canvas the live knob positions and switch throws.
     void syncSchematicLiveState();

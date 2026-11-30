@@ -156,7 +156,8 @@
       "type": "pot",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "C-10953: R1 100K gain, code not printed; Log kept (generic decade law) \u2014 undecidable"
       },
       "values": {
         "totalR": 100000,
@@ -581,7 +582,8 @@
       "type": "pot",
       "properties": {
         "label": "Peak Reduction",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "C-10953: R2 100K peak reduction, code not printed; Linear kept \u2014 undecidable"
       },
       "values": {
         "totalR": 100000.0,

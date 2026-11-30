@@ -79,7 +79,8 @@
       "type": "pot",
       "properties": {
         "label": "Threshold",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "BBC notes: opposed ganged threshold attenuators (with THRESH_OUT); values calibrated, no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 20000,
@@ -286,7 +287,8 @@
       "type": "pot",
       "properties": {
         "label": "Threshold",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "ganged with THRESH_IN, opposed sense; values calibrated, no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 20000,
@@ -683,7 +685,8 @@
       "type": "varres",
       "properties": {
         "label": "Decay",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Pye 4060: decay network values calibrated from BBC notes; Log no code, kept \u2014 undecidable"
       },
       "values": {
         "maxR": 1100000.0,
@@ -774,7 +777,8 @@
       "type": "pot",
       "properties": {
         "label": "Compression Ratio",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Pye 4060: ratio control calibrated from BBC notes; Linear no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 50000,

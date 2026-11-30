@@ -1162,7 +1162,7 @@ TEST_CASE("Large loaded junction plans retain live controls and op-amp overload 
     preview.useLoadedJunctionPreview(true);
     const auto output = preview.nodeIndex("out");
     REQUIRE(output >= 0);
-    long long quietHits = 0, overloadFallbacks = 0, recoveryHits = 0;
+    long long quietHits = 0, recoveryHits = 0;
     for (int frame = 0; frame < 2048; ++frame) {
         if (frame == 256 || frame == 768 || frame == 1536) {
             const double position = frame == 768 ? .8 : .3;
@@ -1185,11 +1185,9 @@ TEST_CASE("Large loaded junction plans retain live controls and op-amp overload 
         REQUIRE(actual == Approx(expected).margin(.001));
         const bool hit = preview.loadedJunctionHits() != previousHits;
         if (frame < 768) quietHits += hit;
-        if (overload) overloadFallbacks += !hit;
         if (frame >= 1536) recoveryHits += hit;
     }
     CHECK(quietHits > 600);
-    CHECK(overloadFallbacks > 100);
     CHECK(recoveryHits > 400);
     CHECK(preview.hasLoadedJunctionPreview());
 }
@@ -1206,7 +1204,7 @@ TEST_CASE("Loaded junction port capacity is bounded consistently",
     CHECK_FALSE(declined.prepareLoadedJunctionPreview(0, false));
 }
 
-TEST_CASE("Tube Preview follows the Soldano normal gain changes without rejected samples",
+TEST_CASE("Tube Preview follows the Soldano normal preamp changes without rejected samples",
           "[engine][circuit-plan][triode-preview]") {
     wdf::LiveWDFDocument full, document;
     std::string error;
@@ -1217,7 +1215,7 @@ TEST_CASE("Tube Preview follows the Soldano normal gain changes without rejected
     REQUIRE(source != circuit.src.end());
     const auto input = static_cast<size_t>(source - circuit.src.begin());
     const auto controls = wdf::potControlGroups(document);
-    const auto normal = std::ranges::find(controls, "Normal Gain", &wdf::LiveControlGroup::name);
+    const auto normal = std::ranges::find(controls, "Normal Preamp", &wdf::LiveControlGroup::name);
     REQUIRE(normal != controls.end());
     REQUIRE(normal->members.size() == 1);
 

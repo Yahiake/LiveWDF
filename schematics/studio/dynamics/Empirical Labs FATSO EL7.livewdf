@@ -196,7 +196,8 @@
       "id": "VR1",
       "properties": {
         "label": "Input",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "EL7 manual only, values reconstructed; Input 100K Log no code, kept \u2014 undecidable"
       },
       "type": "pot",
       "values": {
@@ -1014,7 +1015,8 @@
       "id": "VR2",
       "properties": {
         "label": "Output",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EL7 manual only, values reconstructed; Output 50K Linear no code, kept \u2014 undecidable"
       },
       "type": "pot",
       "values": {
@@ -1236,7 +1238,8 @@
       "id": "VR3",
       "properties": {
         "label": "Warmth",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EL7 manual: Warmth is an 8-step control; continuous synthesized equivalent, left"
       },
       "type": "pot",
       "values": {

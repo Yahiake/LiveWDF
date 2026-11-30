@@ -500,7 +500,8 @@
       "id": "P_L_GAIN",
       "properties": {
         "label": "Low Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Synthesized centre-tapped gain feeding linear VCA halves, ±15 dB per 8200 spec; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -638,7 +639,8 @@
       "id": "P_L_Q",
       "properties": {
         "label": "Low Q",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized 90K RevLog rheostat on 10K: generic law gives an exact 10:1 log Q sweep (.4-4 spec); kept"
       },
       "type": "pot",
       "values": {
@@ -722,7 +724,8 @@
       "id": "P_L_F1",
       "properties": {
         "label": "Low Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value RevLog section; end ratio matches spec 15 Hz-800 Hz; generic law kept"
       },
       "type": "pot",
       "values": {
@@ -740,7 +743,8 @@
       "id": "P_L_F2",
       "properties": {
         "label": "Low Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value RevLog section; end ratio matches spec 15 Hz-800 Hz; generic law kept"
       },
       "type": "pot",
       "values": {
@@ -878,7 +882,8 @@
       "id": "P_L_F3",
       "properties": {
         "label": "Low Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value RevLog section; end ratio matches spec 15 Hz-800 Hz; generic law kept"
       },
       "type": "pot",
       "values": {
@@ -991,7 +996,8 @@
       "id": "P_LM_GAIN",
       "properties": {
         "label": "Low Mid Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Synthesized centre-tapped gain feeding linear VCA halves, ±15 dB per 8200 spec; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -1129,7 +1135,8 @@
       "id": "P_LM_Q",
       "properties": {
         "label": "Low Mid Q",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized 90K RevLog rheostat on 10K: generic law gives an exact 10:1 log Q sweep (.4-4 spec); kept"
       },
       "type": "pot",
       "values": {
@@ -1213,7 +1220,8 @@
       "id": "P_LM_F1",
       "properties": {
         "label": "Low Mid Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value RevLog section; end ratio matches spec 15 Hz-800 Hz; generic law kept"
       },
       "type": "pot",
       "values": {
@@ -1231,7 +1239,8 @@
       "id": "P_LM_F2",
       "properties": {
         "label": "Low Mid Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value RevLog section; end ratio matches spec 15 Hz-800 Hz; generic law kept"
       },
       "type": "pot",
       "values": {
@@ -1397,7 +1406,8 @@
       "id": "P_M_GAIN",
       "properties": {
         "label": "Mid Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Synthesized centre-tapped gain feeding linear VCA halves, ±15 dB per 8200 spec; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -1535,7 +1545,8 @@
       "id": "P_M_Q",
       "properties": {
         "label": "Mid Q",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized 90K RevLog rheostat on 10K: generic law gives an exact 10:1 log Q sweep (.4-4 spec); kept"
       },
       "type": "pot",
       "values": {
@@ -1619,7 +1630,8 @@
       "id": "P_M_F1",
       "properties": {
         "label": "Mid Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value RevLog section; end ratio matches spec 120 Hz-8 kHz; generic law kept"
       },
       "type": "pot",
       "values": {
@@ -1637,7 +1649,8 @@
       "id": "P_M_F2",
       "properties": {
         "label": "Mid Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value RevLog section; end ratio matches spec 120 Hz-8 kHz; generic law kept"
       },
       "type": "pot",
       "values": {
@@ -1803,7 +1816,8 @@
       "id": "P_HM_GAIN",
       "properties": {
         "label": "High Mid Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Synthesized centre-tapped gain feeding linear VCA halves, ±15 dB per 8200 spec; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -1941,7 +1955,8 @@
       "id": "P_HM_Q",
       "properties": {
         "label": "High Mid Q",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized 90K RevLog rheostat on 10K: generic law gives an exact 10:1 log Q sweep (.4-4 spec); kept"
       },
       "type": "pot",
       "values": {
@@ -2025,7 +2040,8 @@
       "id": "P_HM_F1",
       "properties": {
         "label": "High Mid Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value RevLog section; end ratio matches spec 400 Hz-26 kHz; generic law kept"
       },
       "type": "pot",
       "values": {
@@ -2043,7 +2059,8 @@
       "id": "P_HM_F2",
       "properties": {
         "label": "High Mid Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value RevLog section; end ratio matches spec 400 Hz-26 kHz; generic law kept"
       },
       "type": "pot",
       "values": {
@@ -2209,7 +2226,8 @@
       "id": "P_H_GAIN",
       "properties": {
         "label": "High Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Synthesized centre-tapped gain feeding linear VCA halves, ±15 dB per 8200 spec; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -2347,7 +2365,8 @@
       "id": "P_H_Q",
       "properties": {
         "label": "High Q",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized 90K RevLog rheostat on 10K: generic law gives an exact 10:1 log Q sweep (.4-4 spec); kept"
       },
       "type": "pot",
       "values": {
@@ -2431,7 +2450,8 @@
       "id": "P_H_F1",
       "properties": {
         "label": "High Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value RevLog section; end ratio matches spec 400 Hz-26 kHz; generic law kept"
       },
       "type": "pot",
       "values": {
@@ -2449,7 +2469,8 @@
       "id": "P_H_F2",
       "properties": {
         "label": "High Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value RevLog section; end ratio matches spec 400 Hz-26 kHz; generic law kept"
       },
       "type": "pot",
       "values": {
@@ -2587,7 +2608,8 @@
       "id": "P_H_F3",
       "properties": {
         "label": "High Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value RevLog section; end ratio matches spec 400 Hz-26 kHz; generic law kept"
       },
       "type": "pot",
       "values": {
