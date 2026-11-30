@@ -67,8 +67,10 @@ public:
     juce::AudioProcessorValueTreeState& knobParameters() noexcept { return host_ ? host_->apvts_ : apvts_; }
     chain::Order chainOrder() const noexcept { return chain::unpack(chainOrder_.load(std::memory_order_relaxed)); }
     void setChainOrder(const chain::Order& order) noexcept {
-        if (chain::valid(order))
+        if (chain::valid(order)) {
             chainOrder_.store(chain::pack(order), std::memory_order_relaxed);
+            chainChanged_ = true;
+        }
     }
     void setNonRealtime(bool nonRealtime) noexcept override;
 
@@ -268,6 +270,9 @@ private:
     std::atomic<int> costUs_{0}, powerUs_{0};
     void setCost(std::string_view name) noexcept;
     std::atomic<bool> autoLight_{false};
+    // Auto Light is decided only when the chain changes, so it never flips while playing.
+    std::atomic<bool> chainChanged_{true};
+    bool calibrating_ = false;
     void updateAutoLight();
     bool lightRequested() const noexcept;
     static int helperThreads() noexcept;

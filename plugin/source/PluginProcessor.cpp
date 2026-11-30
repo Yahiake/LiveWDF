@@ -294,6 +294,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     std::unique_lock<std::mutex> engineLock(engineMutex_);
     sampleRate_ = sampleRate;
     samplesPerBlock_ = samplesPerBlock;
+    chainChanged_ = true;
     syncSlotSettings();
     for (auto& slot : slots_)
         if (slot)
@@ -478,6 +479,7 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
 void LiveWDFPluginProcessor::setCost(std::string_view name) noexcept {
     costUs_.store(chain::worstUs(slotIndex_, name), std::memory_order_relaxed);
     powerUs_.store(chain::powerUs(name), std::memory_order_relaxed);
+    (host_ != nullptr ? host_ : this)->chainChanged_ = true;
 }
 
 // Calibration counts the threads that keep full speed side by side; the audio thread is one of them.
@@ -598,6 +600,7 @@ void LiveWDFPluginProcessor::clearCircuit() {
     currentFile_ = juce::File();
     potGroupsInCircuit_.clear();
     switchGroupsInCircuit_.clear();
+    (host_ != nullptr ? host_ : this)->chainChanged_ = true;
 }
 
 bool LiveWDFPluginProcessor::shouldForceAccurate() const {
@@ -647,7 +650,9 @@ void LiveWDFPluginProcessor::timerCallback() {
         applyCabinetShape();
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
-    if (chain::rig && !host_)
+    if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
+        chainChanged_ = true;
+    if (chain::rig && !host_ && chainChanged_.exchange(false))
         updateAutoLight();
     if (liveControlUpdateFailed_.exchange(false, std::memory_order_relaxed))
         lastError_ = "Could not apply a live control setting";
