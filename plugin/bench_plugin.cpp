@@ -10,6 +10,7 @@
 #include "source/ChainView.h"
 #include "source/PluginEditor.h"
 #include "DevicePicture.h"
+#include "FactorySchematics.h"
 #include "Fonts.h"
 
 #include "format/AcSource.h"
@@ -3169,10 +3170,60 @@ static int uiSnapshot(int argc, char** argv) {
     return settled ? 0 : 1;
 }
 
+// The flat card drawing the device pictures replaced, kept only to compare against.
+static void oldFlatPicture(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& name) {
+    juce::File file;
+    for (const auto* folder : {"amps", "pedals_fx", "studio"})
+        for (const auto& candidate : livewdf::FactorySchematics::folder().getChildFile(folder).findChildFiles(juce::File::findFiles, false, name + ".livewdf"))
+            file = candidate;
+    const auto folder = file.getFullPathName().contains("/amps/") ? "amps" : file.getFullPathName().contains("/studio/") ? "studio" : "pedals";
+    juce::StringArray labels;
+    if (const auto* parts = juce::JSON::parse(file).getProperty("components", {}).getArray())
+        for (const auto& part : *parts)
+            if (const auto type = part["type"].toString(); type == "pot" || type == "varres")
+                labels.addIfNotAlreadyThere(part["properties"]["label"].toString());
+    const int knobs = juce::jlimit(1, 8, labels.size());
+    const auto body = juce::Colour::fromHSV(static_cast<float>(std::abs(name.hashCode() % 360)) / 360.0f, 0.45f, 0.7f, 1.0f);
+    const auto dark = juce::Colour(0xFF182128), pale = juce::Colour(0xFFEDF3F6);
+    const auto knobRow = [&](juce::Rectangle<float> strip) {
+        const float step = strip.getWidth() / static_cast<float>(knobs), radius = std::min(5.0f, step * 0.4f);
+        for (int i = 0; i < knobs; ++i) {
+            const juce::Point<float> centre{strip.getX() + step * (static_cast<float>(i) + 0.5f), strip.getCentreY()};
+            const float angle = 1.2f * std::sin(static_cast<float>(i) * 2.1f);
+            g.setColour(dark);
+            g.fillEllipse(juce::Rectangle<float>(2.0f * radius, 2.0f * radius).withCentre(centre));
+            g.setColour(pale);
+            g.drawLine({centre, centre + juce::Point<float>(std::sin(angle), -std::cos(angle)) * radius}, 1.0f);
+        }
+    };
+    g.setColour(body);
+    if (juce::String(folder) == "amps") {
+        auto unit = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight() * 1.6f), area.getHeight());
+        g.fillRoundedRectangle(unit, 4.0f);
+        knobRow(unit.removeFromTop(unit.getHeight() * 0.28f).reduced(8.0f, 3.0f));
+        g.setColour(dark.brighter(0.15f));
+        g.fillRoundedRectangle(unit.reduced(5.0f, 4.0f), 3.0f);
+    } else if (juce::String(folder) == "studio") {
+        const auto unit = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight() * 3.0f), area.getHeight() * 0.55f);
+        g.fillRoundedRectangle(unit, 2.0f);
+        knobRow(unit.reduced(10.0f, 4.0f));
+    } else {
+        const auto pedal = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight() * 1.25f), area.getHeight());
+        g.fillRoundedRectangle(pedal, 5.0f);
+        auto face = pedal.reduced(5.0f);
+        knobRow(face.removeFromTop(face.getHeight() * 0.4f));
+        g.setColour(dark);
+        g.fillEllipse(juce::Rectangle<float>(12.0f, 12.0f).withCentre({pedal.getCentreX(), pedal.getBottom() - 12.0f}));
+    }
+}
+
 static int deviceSheet(int argc, char** argv) {
     const auto out = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
+    // --compare <earlier sheet.png> adds the old flat drawing and the earlier sheet's large picture of each row.
+    const bool compare = argc >= 5 && std::string(argv[3]) == "--compare";
+    const auto earlier = compare ? juce::ImageFileFormat::loadFrom(juce::File::getCurrentWorkingDirectory().getChildFile(argv[4])) : juce::Image();
     juce::StringArray names;
-    for (int i = 3; i < argc; ++i)
+    for (int i = compare ? 5 : 3; i < argc; ++i)
         names.add(argv[i]);
     if (names.isEmpty())
         names = {"Dan Armstrong Orange Squeezer", "MXR Phase 90 Script", "Boss DS-1A Distortion", "EHX Big Muff Pi Ram's Head Violet",
@@ -3181,7 +3232,8 @@ static int deviceSheet(int argc, char** argv) {
     const auto refs = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Documents/livewdf-device-refs");
     constexpr int gap = 20, title = 26, photoW = 450, tall = 330;
     const int rowH = title + tall + gap;
-    juce::Image sheet(juce::Image::RGB, gap * 4 + photoW + 150 + 450, gap + rowH * names.size(), true);
+    const int extra = compare ? 2 * (450 + gap) : 0;
+    juce::Image sheet(juce::Image::RGB, gap * 4 + photoW + 150 + 450 + extra, gap + rowH * names.size(), true);
     juce::Graphics g(sheet);
     g.fillAll(juce::Colour(0xFF121A20));
     for (int i = 0; i < names.size(); ++i) {
@@ -3196,7 +3248,16 @@ static int deviceSheet(int argc, char** argv) {
             g.drawImage(image, photo, juce::RectanglePlacement::centred);
         else
             g.drawText("no reference photo", photo, juce::Justification::centred);
-        const juce::Rectangle<float> small(photo.getRight() + gap, y + title, 150.0f, 110.0f), large(small.getRight() + gap, y + title, 450.0f, tall);
+        if (compare) {
+            const juce::Rectangle<float> flat(photo.getRight() + gap, y + title, 450.0f, tall), before(flat.getRight() + gap, y + title, 450.0f, tall);
+            g.setColour(juce::Colour(0xFF1D2A34));
+            g.fillRoundedRectangle(flat, 9.0f);
+            oldFlatPicture(g, flat.reduced(60.0f), names[i]);
+            if (earlier.isValid())
+                g.drawImageAt(earlier.getClippedImage({660, gap + title + rowH * i, 450, tall}), static_cast<int>(before.getX()), static_cast<int>(before.getY()));
+        }
+        const juce::Rectangle<float> small(photo.getRight() + gap + static_cast<float>(extra), y + title, 150.0f, 110.0f),
+            large(small.getRight() + gap, y + title, 450.0f, tall);
         for (const auto& card : {small, large}) {
             g.setColour(juce::Colour(0xFF1D2A34));
             g.fillRoundedRectangle(card, 9.0f);
