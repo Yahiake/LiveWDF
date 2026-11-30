@@ -134,18 +134,17 @@ bool Calibration::pin(std::thread::native_handle_type thread, int cpu) noexcept 
 #endif
 }
 
-void Calibration::noteAudioCpu([[maybe_unused]] bool ownApp) noexcept {
-#if JUCE_LINUX || JUCE_ANDROID
-    // The fastest class, not one core, so the scheduler can still move it off a busy one.
-    if (cpu_set_t set; ownApp) {
-        CPU_ZERO(&set);
-        for (int cpu = 0; cpu < static_cast<int>(factors_.size()); ++cpu)
-            if (const double own = factors_[static_cast<size_t>(cpu)].load(std::memory_order_relaxed); own > 0. && own <= 1.15 * factor())
-                CPU_SET(cpu, &set);
-        sched_setaffinity(0, sizeof(set), &set);
-    }
-#endif
-    audioCpu_.store(currentCpu(), std::memory_order_relaxed);
+void Calibration::noteAudioCpu(bool ownApp) noexcept {
+    int cpu = currentCpu();
+    // One core, not the fast class: helpers are pinned to the other fast cores, and an audio thread the scheduler
+    // moved onto a helper's core would spin there and starve the stage it waits for.
+    const auto fastest = std::ranges::min_element(factors_, {}, [](const auto& speed) {
+        const double own = speed.load(std::memory_order_relaxed);
+        return own > 0. ? own : std::numeric_limits<double>::max();
+    });
+    if (ownApp && pin(selfHandle(), static_cast<int>(fastest - factors_.begin())))
+        cpu = static_cast<int>(fastest - factors_.begin());
+    audioCpu_.store(cpu, std::memory_order_relaxed);
 }
 
 void Calibration::start(bool again) {
