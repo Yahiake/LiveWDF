@@ -80,6 +80,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/CabShape.h
         source/SplitReverb.cpp
         source/SplitReverb.h
+        source/AlgoReverb.cpp
+        source/AlgoReverb.h
         source/RigPresets.cpp
         source/RigPresets.h
         source/PluginEditor.cpp
@@ -136,6 +138,11 @@ if(LIVEWDF_BUILD_TESTS)
     target_compile_definitions(livewdf_split_reverb_test PRIVATE JUCE_USE_CURL=0)
     target_link_libraries(livewdf_split_reverb_test PRIVATE livewdf_options juce::juce_dsp)
     add_test(NAME livewdf_split_reverb COMMAND livewdf_split_reverb_test)
+
+    add_executable(livewdf_algo_reverb_test tests/test_algo_reverb.cpp source/AlgoReverb.cpp)
+    target_compile_definitions(livewdf_algo_reverb_test PRIVATE JUCE_USE_CURL=0)
+    target_link_libraries(livewdf_algo_reverb_test PRIVATE livewdf_options juce::juce_dsp)
+    add_test(NAME livewdf_algo_reverb COMMAND livewdf_algo_reverb_test)
 
     add_executable(livewdf_cab_shape_test tests/test_cab_shape.cpp source/CabShape.cpp)
     target_compile_definitions(livewdf_cab_shape_test PRIVATE JUCE_USE_CURL=0

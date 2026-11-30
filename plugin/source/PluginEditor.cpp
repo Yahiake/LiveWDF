@@ -86,9 +86,13 @@ public:
             {"echo_delay", "DELAY", " ms"}, {"echo_feedback", "FEEDBACK", " %"}, {"echo_mix", "LEVEL", " %"},
             {"chorus_rate", "CHORUS RATE", " Hz"}, {"chorus_depth", "CHORUS DEPTH", " %"},
             {"reverb_size", "SIZE", " %"}, {"reverb_predelay", "PRE-DELAY", " ms"}, {"reverb_mix", "LEVEL", " %"},
+            {"reverb_decay", "", " %"}, {"reverb_tone", "", " %"}, {"reverb_mod", "", " %"},
+            {"reverb_param1", "", " %"}, {"reverb_param2", "", " %"}, {"reverb_type", "", ""},
         };
         for (size_t i = 0; i < knobs_.size(); ++i) {
             knobs_[i].setLabel(controls[i].label);
+            knobs_[i].setComponentID(controls[i].id);
+            knobs_[i].getProperties().set("label", controls[i].label);
             knobs_[i].setSuffix(controls[i].units);
             knobs_[i].setAccentColor(juce::Colour(0xFFFFB800));
             knobs_[i].setViewportIgnoreDragFlag(true);
@@ -236,12 +240,31 @@ public:
     }
 
 private:
+    // An emulated pedal shows its own knobs under its own names; the rest share the slot's.
     std::vector<VintageKnob*> knobsShown() {
+        const auto knob = [this](juce::StringRef id) -> VintageKnob& {
+            return *std::find_if(knobs_.begin(), knobs_.end(), [id](auto& k) { return k.getComponentID() == id; });
+        };
+        if (const auto* device = slot_ == ChainView::reverb ? ReverbDevice::find(editor_.processor_.outputImpulseId(true)) : nullptr) {
+            auto& type = knob("reverb_type").slider();
+            type.setRange(0.0, device->modeCount() - 1, 1.0);
+            type.textFromValueFunction = [device](double value) { return juce::String(device->modes[device->modeIndex(static_cast<float>(value))].name); };
+            type.updateText();
+            std::vector<VintageKnob*> shown;
+            for (const auto& label : device->knobs)
+                if (label.text != nullptr) {
+                    shown.push_back(&knob(reverbKnobParams[static_cast<size_t>(label.knob)]));
+                    shown.back()->setLabel(label.text);
+                }
+            return shown;
+        }
         const size_t from = slot_ == ChainView::cab ? 0 : slot_ == ChainView::echo ? 2 : 7;
         const size_t to = slot_ == ChainView::cab ? 2 : slot_ == ChainView::echo ? (chorus_.getToggleState() ? 7 : 5) : 10;
         std::vector<VintageKnob*> shown;
-        for (size_t i = from; slot_ >= ChainView::cab && i < to; ++i)
+        for (size_t i = from; slot_ >= ChainView::cab && i < to; ++i) {
             shown.push_back(&knobs_[i]);
+            knobs_[i].setLabel(knobs_[i].getProperties()["label"].toString());
+        }
         return shown;
     }
 
@@ -316,8 +339,8 @@ private:
     juce::TextButton more_{juce::String::fromUTF8("•••")};
     juce::ToggleButton cabAdjust_{"Cab adjustments"}, chorus_{"Chorus"};
     ButtonAttachment cabAdjustAttachment_, chorusAttachment_;
-    std::array<VintageKnob, 10> knobs_;
-    std::array<std::unique_ptr<SliderAttachment>, 10> attachments_;
+    std::array<VintageKnob, 16> knobs_;
+    std::array<std::unique_ptr<SliderAttachment>, 16> attachments_;
     juce::Rectangle<int> bar_, knobRow_;
     juce::Rectangle<float> picture_;
     std::vector<juce::Rectangle<float>> cards_;

@@ -182,9 +182,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         juce::ParameterID{"power_amp_profile", 1}, "Power amp profile", false));
 
     const auto addOutputControl = [&](const char* id, const char* label, float min, float max,
-                                      float step, float start, const char* units) {
+                                      float step, float start, const char* units, int version = 3) {
         params.push_back(std::make_unique<juce::AudioParameterFloat>(
-            juce::ParameterID{id, 3}, label, juce::NormalisableRange<float>(min, max, step), start,
+            juce::ParameterID{id, version}, label, juce::NormalisableRange<float>(min, max, step), start,
             juce::AudioParameterFloatAttributes().withLabel(units)));
     };
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
@@ -196,6 +196,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     addOutputControl("cab_transparency", "Cab Transparency", 0.0f, 100.0f, 1.0f, 15.0f, "%");
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"cab_adjust_on", 1}, "Cab Adjustments", false));
     addOutputControl("reverb_predelay", "Reverb Pre-delay", 0.0f, OutputEffects::maxPreDelayMs, 1.0f, 0.0f, "ms");
+    constexpr const char* reverbKnobLabels[] = {"Reverb Decay", "Reverb Tone", "Reverb Mod", "Reverb Param 1", "Reverb Param 2"};
+    for (size_t i = 0; i < std::size(reverbKnobLabels); ++i)
+        addOutputControl(reverbKnobParams[i], reverbKnobLabels[i], 0.0f, 100.0f, 0.5f, 50.0f, "%", 6);
+    addOutputControl("reverb_type", "Reverb Type", 0.0f, 11.0f, 1.0f, 0.0f, "", 6);
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"circuit_bypass", 1}, "Circuit Bypass", false));
     if (chain::rig)
         params.push_back(std::make_unique<juce::AudioParameterBool>(
@@ -2055,6 +2059,9 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("reverb_mix", 0.0f);
         restoreMissing("reverb_size", 100.0f);
         restoreMissing("reverb_predelay", 0.0f);
+        for (size_t i = 0; i < static_cast<size_t>(ReverbKnob::type); ++i)
+            restoreMissing(reverbKnobParams[i], 50.0f);
+        restoreMissing("reverb_type", 0.0f);
         restoreMissing("circuit_bypass", 0.0f);
         restoreMissing("chorus", 0.0f);
         restoreMissing("chorus_rate", 0.8f);

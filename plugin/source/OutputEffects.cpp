@@ -1,4 +1,5 @@
 #include "OutputEffects.h"
+#include "AlgoReverb.h"
 #include "Leslie.h"
 #include "SplitReverb.h"
 #include "CabShape.h"
@@ -334,16 +335,93 @@ Buffer retimeTail(Buffer room, double rate, float size) {
 
 struct OutputEffects::PreparedRoom {
     PreparedRoom(const juce::dsp::ProcessSpec& spec, const Impulse& room, float size, std::uint64_t revision)
-        : impulseRevision(revision) {
-        auto response = room.samples.getNumSamples() > 0
-            ? OutputEffects::atRate(room, spec.sampleRate) : hallImpulse(spec.sampleRate);
-        response = retimeTail(std::move(response), spec.sampleRate, size);
-        frames = response.getNumSamples();
+        : impulseRevision(revision), device(ReverbDevice::find(room.factoryId)), rate(static_cast<float>(spec.sampleRate)) {
+        if (device == nullptr) {
+            auto response = room.samples.getNumSamples() > 0
+                ? OutputEffects::atRate(room, spec.sampleRate) : hallImpulse(spec.sampleRate);
+            response = retimeTail(std::move(response), spec.sampleRate, size);
+            frames = response.getNumSamples();
+            reverb = std::make_unique<SplitReverb>(std::move(response), spec);
+        }
+        for (size_t m = 0; device != nullptr && m < static_cast<size_t>(device->modeCount()); ++m) {
+            const auto& mode = device->modes[m];
+            const auto alike = std::find_if(engines.begin(), engines.end(),
+                [&](const auto& engine) { return engine.topology == mode.topology && engine.impulse == mode.impulse; });
+            modeEngines[m] = static_cast<size_t>(alike - engines.begin());
+            if (alike != engines.end())
+                continue;
+            auto& engine = engines.emplace_back(mode.topology, mode.impulse);
+            const auto spring = mode.impulse != nullptr ? OutputEffects::factoryImpulse(true, mode.impulse) : Impulse{};
+            if (spring.samples.getNumSamples() > 0) {
+                auto response = retimeTail(OutputEffects::atRate(spring, spec.sampleRate), spec.sampleRate, size);
+                engine.history = static_cast<size_t>(response.getNumSamples());
+                engine.convolution = std::make_unique<SplitReverb>(std::move(response), spec);
+            } else {
+                engine.algo = std::make_unique<AlgoReverb>(spec.sampleRate, mode.topology != nullptr ? *mode.topology : ReverbTopology::hall());
+                engine.history = static_cast<size_t>(device->tailSeconds * spec.sampleRate);
+            }
+            frames = std::max(frames, static_cast<int>(engine.history));
+            spare.setSize(static_cast<int>(spec.numChannels), 256);
+            spill.setSize(static_cast<int>(spec.numChannels), 256);
+        }
         history = static_cast<size_t>(frames) + spec.maximumBlockSize;
-        reverb = std::make_unique<SplitReverb>(std::move(response), spec);
     }
+
+    void play(Block wet, const Settings& settings, bool offline) noexcept {
+        if (device == nullptr)
+            return reverb->process(wet, offline);
+        const auto& values = settings.reverbKnobs;
+        const size_t active = modeEngines[device->modeIndex(values[static_cast<size_t>(ReverbKnob::type)])];
+        engines[active].controls = device->controls(values);
+        // A mode switch lets the engine left behind ring out under the new one.
+        const auto lane = [&](Buffer& buffer) {
+            return Block(buffer).getSubsetChannelBlock(0, wet.getNumChannels()).getSubBlock(0, wet.getNumSamples());
+        };
+        auto spilled = lane(spill);
+        bool spilling = false;
+        for (size_t e = 0; e < engines.size(); ++e) {
+            if (e == active || engines[e].drain == 0)
+                continue;
+            auto idle = lane(spare);
+            idle.clear();
+            engines[e].play(idle, rate, offline);
+            spilling ? spilled.add(idle) : spilled.copyFrom(idle);
+            spilling = true;
+            engines[e].drain -= std::min(engines[e].drain, wet.getNumSamples());
+        }
+        engines[active].play(wet, rate, offline);
+        engines[active].drain = engines[active].history;
+        if (spilling)
+            wet.add(spilled);
+    }
+
+    /// A pedal's mode plays either the core in its topology or, for a spring, a factory spring impulse.
+    struct Engine {
+        Engine(const ReverbTopology* t, const char* i) : topology(t), impulse(i) {}
+        void play(Block wet, float rate, bool offline) noexcept {
+            if (algo) {
+                algo->setControls(controls);
+                return algo->process(wet);
+            }
+            convolution->process(wet, offline);
+            tone.process(wet, controls.lowCutHz, controls.highCutHz, rate);
+        }
+        const ReverbTopology* topology;
+        const char* impulse;
+        std::unique_ptr<AlgoReverb> algo;
+        std::unique_ptr<SplitReverb> convolution;
+        WetTone tone;
+        ReverbControls controls;
+        size_t history = 0, drain = 0;
+    };
+
     const std::uint64_t impulseRevision;
+    const ReverbDevice* device;
+    float rate;
     std::unique_ptr<SplitReverb> reverb;
+    std::vector<Engine> engines;
+    std::array<size_t, std::tuple_size_v<decltype(ReverbDevice::modes)>> modeEngines{};
+    Buffer spare, spill;
     int frames = 0;
     size_t history = 0, drain = 0;
 };
@@ -421,8 +499,8 @@ struct OutputEffects::Prepared {
                 if (fadeRemaining > 0) {
                     auto oldWet = Block(fadeScratch).getSubsetChannelBlock(0, wet.getNumChannels()).getSubBlock(0, frames);
                     oldWet.copyFrom(wet);
-                    fading->reverb->process(oldWet, offline);
-                    reverb->reverb->process(wet, offline);
+                    fading->play(oldWet, settings, offline);
+                    reverb->play(wet, settings, offline);
                     const int fadeLength = std::max(1, delaySamples(sampleRate, 30.0f));
                     for (size_t ch = 0; ch < wet.getNumChannels(); ++ch) {
                         const auto* oldSamples = oldWet.getChannelPointer(ch);
@@ -435,7 +513,7 @@ struct OutputEffects::Prepared {
                     }
                     fadeRemaining = std::max(0, fadeRemaining - static_cast<int>(frames));
                 } else {
-                    reverb->reverb->process(wet, offline);
+                    reverb->play(wet, settings, offline);
                 }
                 block.add(wet.multiplyBy(settings.reverbLevel));
                 reverb->drain = reverb->history;
@@ -444,7 +522,7 @@ struct OutputEffects::Prepared {
                 fadeRemaining = 0;
                 if (reverb->drain > 0) {
                     wet.clear();
-                    reverb->reverb->process(wet, offline);
+                    reverb->play(wet, settings, offline);
                     reverb->drain -= std::min(reverb->drain, frames);
                 }
             }

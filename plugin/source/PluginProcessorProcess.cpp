@@ -69,9 +69,12 @@ void LiveWDFPluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buff
 
 OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noexcept {
     const auto load = [](const std::atomic<float>* parameter) { return parameter->load(std::memory_order_relaxed); };
-    return {load(cabinetEnabled_) > 0.5f, load(echoLevel_) * 0.01f, load(reverbLevel_) * 0.01f,
+    OutputEffects::Settings settings{load(cabinetEnabled_) > 0.5f, load(echoLevel_) * 0.01f, load(reverbLevel_) * 0.01f,
             load(echoDelay_), load(echoFeedback_) * 0.01f, load(reverbPreDelay_),
             load(chorus_) > 0.5f, load(chorusRate_), load(chorusDepth_) * 0.01f, load(echoType_) > 0.5f};
+    for (size_t i = 0; i < reverbKnobs_.size(); ++i)
+        settings.reverbKnobs[i] = load(reverbKnobs_[i]) * (i == static_cast<size_t>(ReverbKnob::type) ? 1.0f : 0.01f);
+    return settings;
 }
 
 void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buffer) noexcept {

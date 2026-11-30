@@ -3,6 +3,8 @@
 #include <juce_data_structures/juce_data_structures.h>
 #include <juce_dsp/juce_dsp.h>
 
+#include "AlgoReverb.h"
+
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -48,6 +50,7 @@ public:
         bool chorus = false;
         float chorusRate = 0.8f, chorusDepth = 0.5f;
         bool tapeEcho = false;
+        ReverbKnobValues reverbKnobs{0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.0f};
     };
     static constexpr float maxEchoDelayMs = 1500.0f;
     static constexpr float maxPreDelayMs = 250.0f;
