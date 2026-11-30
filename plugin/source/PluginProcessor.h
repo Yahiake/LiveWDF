@@ -112,8 +112,15 @@ public:
     static constexpr int kQuickRigs = 4;
     juce::File quickRigFile(int index) const { return quickRigs_[static_cast<size_t>(index)].file; }
     int activeQuickRig() const noexcept { return activeRig_; }
-    void selectQuickRig(int index) noexcept { requestedRig_ = index; }
+    void selectQuickRig(int index);
     void assignQuickRig(int index, const juce::File& file);
+    std::function<bool()> rigPresetLoad(const juce::File& file) {
+        return [this, file] { const auto preset = juce::parseXML(file); return preset != nullptr && loadRigPreset(*preset); };
+    }
+    /// Runs a load on a worker so only its install touches the message thread; `done` gets the result there. A newer
+    /// request replaces one still waiting. Message thread only, and the timers skip their work while a load runs.
+    void loadAsync(std::function<bool()> load, std::function<void(bool)> done = {});
+    bool loading() const noexcept { return loading_.valid(); }
 
     bool loadOutputImpulse(bool reverb, const juce::File& file);
     bool selectFactoryOutputImpulse(bool reverb, juce::StringRef id);
@@ -335,8 +342,14 @@ private:
     void playSwap(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
     void ringOut(juce::AudioBuffer<float>& buffer) noexcept;
     void serviceQuickRigs();
+    bool quickRigReady(const QuickRig& rig) const;
+    void startQuickRig();
     void syncPlayerSettings(LiveWDFPluginProcessor& rig);
-    bool loadQuickRig(LiveWDFPluginProcessor& target, int index);
+    juce::File activeRigFile() const { return activeRig_ >= 0 ? quickRigFile(activeRig_) : juce::File(); }
+    std::future<bool> loading_;
+    std::function<void(bool)> loadDone_;
+    std::optional<std::pair<std::function<bool()>, std::function<void(bool)>>> nextLoad_;
+    bool finishLoad();
     void runTimers(bool run);
     bool settling() const;
 

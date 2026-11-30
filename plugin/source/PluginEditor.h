@@ -204,10 +204,9 @@ private:
     void showFactoryIrCredits(bool reverb);
     void openOutputImpulseChooser(bool reverb);
 
-    /// Load a file and update every part of the editor that depends on it.
-    /// Returns false and puts the reason in the status line when the document
-    /// is rejected.
-    bool loadCircuitFile(const juce::File& file);
+    /// Load a file on the processor's worker and update every part of the editor
+    /// that depends on it; a rejected document puts the reason in the status line.
+    void loadCircuitFile(const juce::File& file, std::function<void(bool)> then = {});
 
     /// Hand the shared canvas the live knob positions and switch throws.
     void syncSchematicLiveState();
