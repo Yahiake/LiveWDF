@@ -785,7 +785,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 0.74002938
+        "fullScaleVolts": 0.74002938,
+        "previewTolerance": 2e-05
       },
       "visual": {
         "flipped": false,

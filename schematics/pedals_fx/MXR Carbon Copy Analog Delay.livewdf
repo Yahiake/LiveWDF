@@ -1007,7 +1007,7 @@
         "outputOhms": 2600,
         "periodMicrosecondsPerVolt": 142.17272,
         "stages": 2048,
-        "transferLoss": 1.35e-4,
+        "transferLoss": 0.000135,
         "kneeWidth": 0.36,
         "evenOrder": 0.057,
         "slowClockLossDb": 0
@@ -1198,7 +1198,7 @@
         "outputOhms": 2600,
         "periodMicrosecondsPerVolt": 142.17272,
         "stages": 2048,
-        "transferLoss": 1.35e-4,
+        "transferLoss": 0.000135,
         "kneeWidth": 0.36,
         "evenOrder": 0.057,
         "slowClockLossDb": 0
@@ -1389,7 +1389,7 @@
         "outputOhms": 2600,
         "periodMicrosecondsPerVolt": 142.17272,
         "stages": 2048,
-        "transferLoss": 1.35e-4,
+        "transferLoss": 0.000135,
         "kneeWidth": 0.36,
         "evenOrder": 0.057,
         "slowClockLossDb": 0
@@ -1580,7 +1580,7 @@
         "outputOhms": 2600,
         "periodMicrosecondsPerVolt": 142.17272,
         "stages": 2048,
-        "transferLoss": 1.35e-4,
+        "transferLoss": 0.000135,
         "kneeWidth": 0.36,
         "evenOrder": 0.057,
         "slowClockLossDb": 0
@@ -2465,7 +2465,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 0.91905285
+        "fullScaleVolts": 0.91905285,
+        "previewTolerance": 2e-05
       },
       "visual": {
         "flipped": false,
@@ -2634,7 +2635,7 @@
     {
       "id": "C1112",
       "properties": {
-        "label": "4.7\u00b5 + 4.7\u00b5"
+        "label": "4.7µ + 4.7µ"
       },
       "type": "cap",
       "values": {
