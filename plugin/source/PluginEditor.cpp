@@ -328,17 +328,28 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     // 4b. Mono / stereo. Off (mono) is the default; the processor runs one
     // engine and folds the input to mono. Turning it on runs the right-hand
     // engine as well, at roughly twice the CPU.
-    stereoBtn_.setClickingTogglesState(true);
-    stereoBtn_.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF1A212D));
-    stereoBtn_.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xFF103A3A));
-    stereoBtn_.setColour(juce::TextButton::textColourOffId, juce::Colour(0xFFE2E8F0));
-    stereoBtn_.setColour(juce::TextButton::textColourOnId, juce::Colour(0xFF00E5FF));
+    for (auto* button : {&stereoBtn_, &tunerBtn_}) {
+        button->setClickingTogglesState(true);
+        button->setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF1A212D));
+        button->setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xFF103A3A));
+        button->setColour(juce::TextButton::textColourOffId, juce::Colour(0xFFE2E8F0));
+        button->setColour(juce::TextButton::textColourOnId, juce::Colour(0xFF00E5FF));
+    }
     stereoBtn_.setTooltip("Mono uses one engine; Stereo runs a second engine for the right channel");
     stereoBtn_.onClick = [this] {
         stereoBtn_.setButtonText(stereoBtn_.getToggleState() ? "STEREO" : "MONO");
     };
     addAndMakeVisible(stereoBtn_);
     stereoAttach_ = std::make_unique<ButtonAttachment>(processor_.getAPVTS(), "stereo", stereoBtn_);
+    tunerBtn_.setTooltip("Tune up with the output muted; Esc or the button again closes it");
+    tunerBtn_.onClick = [this] {
+        processor_.setTunerOpen(tunerBtn_.getToggleState());
+        tuner_.setVisible(tunerBtn_.getToggleState());
+        tuner_.toFront(tunerBtn_.getToggleState());
+    };
+    tuner_.onClose = [this] { tunerBtn_.triggerClick(); };
+    addAndMakeVisible(tunerBtn_);
+    addChildComponent(tuner_);
 
     // 5. Shared editor canvas, read-only. Mouse and keyboard gestures are
     //    disabled because the plugin is a player: editing belongs in the
@@ -471,6 +482,7 @@ juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDo
 }
 
 LiveWDFPluginEditor::~LiveWDFPluginEditor() {
+    processor_.setTunerOpen(false);
     fileChooser_.reset();
     cabinetSelector_.hidePopup();
     reverbSelector_.hidePopup();
@@ -1119,6 +1131,7 @@ void LiveWDFPluginEditor::timerCallback() {
     // host can change the device rate while it stays open, so reading this once
     // in the constructor is not enough: the scope's timebase is in samples.
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
+    tuner_.setSampleRate(processor_.getHostSampleRate());
     if (slotMakeupAttach_) {
         // The last device is already level matched: shown on, nothing to switch.
         const bool matched = circuit().endsLevelMatched();
@@ -1310,11 +1323,13 @@ void LiveWDFPluginEditor::resized() {
         outputRoute_.setBounds(chainOut.removeFromTop(28));
     }
     if (chain::rig)
-        chainIn = chainIn.withSizeKeepingCentre(chainIn.getWidth(), 56);
+        chainIn = chainIn.withSizeKeepingCentre(chainIn.getWidth(), 86);
     inputRoute_.setBounds(chainIn.removeFromTop(26));
+    tunerBtn_.setBounds(chainIn.removeFromTop(30).withWidth(130).withTrimmedTop(4));
     recalibrateBtn_.setBounds(chainIn.removeFromTop(30).withWidth(130).withTrimmedTop(4));
+    tuner_.setBounds(getLocalBounds().withTop(chain_.getY() + ChainView::stripHeight));
     for (auto* end : std::initializer_list<juce::Component*>{&inputRouteLabel_, &inputRoute_, &outputRouteLabel_, &outputRoute_,
-                                                             &recalibrateBtn_, &experimentalBtn_})
+                                                             &tunerBtn_, &recalibrateBtn_, &experimentalBtn_})
         end->toFront(false);
     for (auto& block : quickRigBtns_)
         block.toFront(false);
@@ -1383,6 +1398,7 @@ void LiveWDFPluginEditor::resized() {
 #if !JUCE_ANDROID
     layoutChainPanel(getLocalBounds().withTop(chainBottom_));
 #endif
+    tuner_.toFront(false);
 }
 
 void LiveWDFPluginEditor::layoutChainPanel(juce::Rectangle<int> bounds) {
@@ -1411,6 +1427,8 @@ void LiveWDFPluginEditor::resizedMobile() {
     if (detailOpen_)
         backBtn_.setBounds(header.removeFromLeft(72).reduced(3, 2));
     solveQualityCombo_.setBounds(header.removeFromRight(120).reduced(3, 2));
+    tunerBtn_.setBounds(header.removeFromRight(72).reduced(3, 2));
+    tuner_.setBounds(bounds);
     cpuMeter_.setBounds(header.removeFromRight(CpuMeterView::width).reduced(0, 4));
     if (!detailOpen_) {
         // The overview covers the detail controls rather than hiding each one.

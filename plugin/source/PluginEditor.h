@@ -8,6 +8,7 @@
 #include "CpuMeterView.h"
 #include "gui/VintageKnob.h"
 #include "gui/DualOscilloscope.h"
+#include "gui/Tuner.h"
 #include "PresetLibraryPanel.h"
 #include "SchematicEditor.h"
 #include "UiLookAndFeel.h"
@@ -119,6 +120,8 @@ private:
     VintageKnob mixKnob_ { "MIX", " %" };
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
     juce::TextButton recalibrateBtn_ { "Recalibrate CPU" };
+    juce::TextButton tunerBtn_ { "Tuner" };
+    Tuner tuner_{processor_.getTunerInput()};
     juce::ComboBox inputRoute_ { "Input" }, outputRoute_ { "Output to" };
     juce::Label inputRouteLabel_{{}, "Input from"}, outputRouteLabel_{{}, "Output to"};
     juce::ToggleButton experimentalBtn_ { "Experimental devices" };
