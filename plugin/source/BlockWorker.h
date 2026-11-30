@@ -88,10 +88,6 @@ public:
             priorityMatched_ = true;
             realtime_ = matchCallerPriority();
         }
-        if (helper_ >= 0 && Calibration::audioCpu() >= 0) {
-            Calibration::pin(thread_.native_handle(), Calibration::helperCpu(helper_));
-            helper_ = -1;
-        }
         return realtime_;
     }
 
@@ -147,6 +143,11 @@ private:
         for (int state = state_.load(std::memory_order_acquire); state != stopping;
              state = state_.load(std::memory_order_acquire)) {
             if (state == posted && state_.compare_exchange_strong(state, running, std::memory_order_acquire)) {
+                // Here rather than in canPost, so the audio thread does not read the cpu topology or make the syscall.
+                if (helper_ >= 0 && Calibration::audioCpu() >= 0) {
+                    Calibration::pin(thread_.native_handle(), Calibration::helperCpu(helper_));
+                    helper_ = -1;
+                }
                 job_(context_);
                 state_.store(done, std::memory_order_release);
                 wake();

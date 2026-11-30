@@ -24,7 +24,7 @@ public:
     /// Loads the stored result, or measures when there is none or when asked to again.
     static void start(bool again = false);
 
-    /// Audio thread, once calibrated: in our own app first pins it to the fastest cores, then remembers its core,
+    /// Audio thread, once calibrated: in our own app first pins it to the fastest core, then remembers its core,
     /// which no helper is pinned to. A host's audio thread is never moved.
     static void noteAudioCpu(bool ownApp) noexcept;
     static int audioCpu() noexcept { return audioCpu_.load(std::memory_order_relaxed); }
