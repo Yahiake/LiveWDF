@@ -6,9 +6,9 @@
   <PARAM id="cab_enabled" value="1"/>
   <KNOB slot="gate" name="Threshold" value="4"/>
   <KNOB slot="gate" name="Decay" value="3"/>
-  <KNOB slot="amp" name="GAIN" value="8"/>
+  <KNOB slot="amp" name="GAIN" value="7.65"/>
   <KNOB slot="amp" name="TREBLE" value="6"/>
-  <KNOB slot="amp" name="BASS" value="7"/>
+  <KNOB slot="amp" name="BASS" value="7.01"/>
   <KNOB slot="amp" name="MIDDLE" value="5"/>
-  <KNOB slot="amp" name="VOLUME" value="5"/>
+  <KNOB slot="amp" name="VOLUME" value="5.81"/>
 </Parameters>
