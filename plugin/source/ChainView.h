@@ -54,7 +54,7 @@ public:
     void mouseUp(const juce::MouseEvent& event) override;
 
 private:
-    static constexpr int blockHeight = 122;
+    static constexpr int blockHeight = 156;
     /// Below a desktop window's width the chain wraps onto rows and is played by touch.
     static bool narrow(int width) { return width < 1000; }
     /// Where each row of blocks starts, then the end.

@@ -403,7 +403,7 @@ void ChainView::paint(juce::Graphics& g) {
         const float textSize = touch ? 15.0f : nameSize;
         const auto name = content.removeFromBottom(juce::jmin(content.getHeight() - 22.0f, 2.0f * textSize * 1.25f));
         const bool pictured = !empty && slot < cab;
-        const float artHeight = juce::jlimit(22.0f, pictured ? 72.0f : 52.0f, content.getHeight() - 4.0f);
+        const float artHeight = juce::jlimit(22.0f, 72.0f, content.getHeight() - 4.0f);
         const auto art = content.withSizeKeepingCentre(pictured ? content.getWidth() : juce::jmin(artHeight * 1.45f, content.getWidth()), artHeight);
         if (pictured) {
             editor::DevicePicture::draw(g, art, model);
