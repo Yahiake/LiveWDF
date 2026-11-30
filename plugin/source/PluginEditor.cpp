@@ -1278,13 +1278,16 @@ void LiveWDFPluginEditor::resized() {
     stereoBtn_.setBounds(topBar.removeFromRight(88).reduced(6, 10));
     reloadBtn_.setBounds(topBar.removeFromRight(78).reduced(6, 10));
     loadFileBtn_.setBounds(topBar.removeFromRight(128).reduced(6, 10));
-    for (auto block = quickRigBtns_.rbegin(); block != quickRigBtns_.rend(); ++block)
-        block->setBounds(topBar.removeFromRight(120).reduced(4, 10));
     titleLabel_.setBounds(16, 16, juce::jmin(240, juce::jmax(0, topBar.getWidth() - 22)), 20);
+    chain_.knobsRightInset = chain::rig ? 210 : 0;
     chain_.setBounds(bounds.removeFromTop(ChainView::heightFor(bounds.getWidth())));
     chainBottom_ = chain_.getBottom();
     auto chainEnds = chain_.getBounds().removeFromTop(ChainView::stripHeight).reduced(16, 12);
     auto chainIn = chainEnds.removeFromLeft(170), chainOut = chainEnds.removeFromRight(190);
+    auto quickRigs = chainEnds.withRight(chain_.getX() + chain_.knobsLeft() - 8).withSizeKeepingCentre(chainEnds.getWidth(), 36);
+    quickRigs = quickRigs.removeFromRight(juce::jmin(quickRigs.getWidth(), 4 * 120));
+    for (auto& block : quickRigBtns_)
+        block.setBounds(quickRigs.removeFromLeft(quickRigs.getWidth() / static_cast<int>(&quickRigBtns_.back() - &block + 1)).reduced(4, 0));
     experimentalBtn_.setBounds(chainOut.removeFromTop(26));
     if (!chain::rig) {
         inputRouteLabel_.setBounds(chainIn.removeFromTop(24));
@@ -1296,6 +1299,8 @@ void LiveWDFPluginEditor::resized() {
     for (auto* end : std::initializer_list<juce::Component*>{&inputRouteLabel_, &inputRoute_, &outputRouteLabel_, &outputRoute_,
                                                              &recalibrateBtn_, &experimentalBtn_})
         end->toFront(false);
+    for (auto& block : quickRigBtns_)
+        block.toFront(false);
     layoutSourceSelectors(bounds.removeFromTop(sourceRowsHeight).reduced(12, 0));
 
     // Keep the schematic visible when the host gives the selectors a short window.

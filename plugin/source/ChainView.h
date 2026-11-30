@@ -38,6 +38,9 @@ public:
 
     static constexpr int stripHeight = 112;
     static int heightFor(int width);
+    /// Above zero the knobs end this far from the right edge, so the editor can group its quick rigs left of them.
+    int knobsRightInset = 0;
+    int knobsLeft() const { return inputKnob_.getX(); }
     static constexpr const char* titles[slotCount] = {"COMP", "DRIVE", "DIST", "GATE", "AMP", "MOD", "EQ", "WAH", "DELAY", "CAB", "ECHO", "REVERB"};
 
     void paint(juce::Graphics& g) override;

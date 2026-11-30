@@ -50,7 +50,9 @@ private:
     juce::TextButton rigPresetsBtn_ { "Presets" };
     struct QuickRigButton : juce::TextButton {
         std::function<void(bool menu)> onPress;
-        void clicked(const juce::ModifierKeys& mods) override { onPress(mods.isPopupMenu()); }
+        void clicked() override { onPress(false); }
+        // A right-click never reaches clicked(), so the menu opens on the press.
+        void mouseDown(const juce::MouseEvent& e) override { e.mods.isPopupMenu() ? onPress(true) : juce::TextButton::mouseDown(e); }
     };
     std::array<QuickRigButton, LiveWDFPluginProcessor::kQuickRigs> quickRigBtns_;
     juce::Label circuitLabel_{{}, "Circuit"};
