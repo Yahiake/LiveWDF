@@ -550,7 +550,7 @@
         "outputOhms": 5200,
         "periodMicrosecondsPerVolt": 2.4,
         "stages": 1024,
-        "transferLoss": 3.4e-5,
+        "transferLoss": 3.4e-05,
         "kneeWidth": 0.077,
         "evenOrder": 0.017,
         "slowClockLossDb": 1.0
@@ -936,7 +936,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 0.81271225
+        "fullScaleVolts": 0.81271225,
+        "previewTolerance": 2e-05
       },
       "visual": {
         "flipped": false,

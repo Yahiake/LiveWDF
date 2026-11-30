@@ -3,7 +3,7 @@
   "version": 3,
   "author": "LiveWDF",
   "category": "Pedals / Modulation",
-  "description": "Model 915 circuit with four staggered phase stages, paired speed controls, and transistor oscillator and lamp driver. Discharged C19 starts the oscillator. The LP1 load represents the hot lamp resistance. Current-driven optical response and thermal timing are approximated. The raw rail represents the rectified supply under load. The original 2SC539, 2SC828, and SM-150 use transistor and diode substitutes. The 100 k\u03a9 follower loads reference junction-only nodes. Source: https://schematicsonline.com/wp-content/uploads/2022/11/Univox-U-915-Uni-vibe.pdf",
+  "description": "Model 915 circuit with four staggered phase stages, paired speed controls, and transistor oscillator and lamp driver. Discharged C19 starts the oscillator. The LP1 load represents the hot lamp resistance. Current-driven optical response and thermal timing are approximated. The raw rail represents the rectified supply under load. The original 2SC539, 2SC828, and SM-150 use transistor and diode substitutes. The 100 kΩ follower loads reference junction-only nodes. Source: https://schematicsonline.com/wp-content/uploads/2022/11/Univox-U-915-Uni-vibe.pdf",
   "io": {
     "inputNode": "in",
     "outputNode": "out",
@@ -1509,7 +1509,8 @@
       "type": "out",
       "properties": {},
       "values": {
-        "fullScaleVolts": 0.72938811
+        "fullScaleVolts": 0.72938811,
+        "previewTolerance": 2e-05
       },
       "visual": {
         "x": 325,

@@ -886,7 +886,7 @@
         "outputOhms": 2600.0,
         "periodMicrosecondsPerVolt": 6.7,
         "stages": 1024,
-        "transferLoss": 1.57e-4,
+        "transferLoss": 0.000157,
         "kneeWidth": 0.19,
         "evenOrder": 0.012,
         "slowClockLossDb": 0
@@ -1885,7 +1885,8 @@
       "values": {
         "fullScaleVolts": 0.44273035,
         "fastTrim": 1.022435,
-        "previewTrim": 1.022435
+        "previewTrim": 1.022435,
+        "previewTolerance": 2e-05
       },
       "visual": {
         "flipped": false,
@@ -2029,7 +2030,7 @@
     {
       "id": "C2122",
       "properties": {
-        "label": "10\u00b5 + 10\u00b5"
+        "label": "10µ + 10µ"
       },
       "type": "cap",
       "values": {
