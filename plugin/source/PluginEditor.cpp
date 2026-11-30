@@ -696,8 +696,7 @@ void LiveWDFPluginEditor::openCircuitFileChooser() {
             presetStepper_.setName("Could not save the imported circuit");
             return;
         }
-        if (!loadCircuitFile(file))
-            file.deleteFile();
+        loadCircuitFile(file, [file](bool loaded) { if (!loaded) file.deleteFile(); });
 #else
         const auto result = fc.getResult();
         if (result.existsAsFile())
@@ -711,11 +710,13 @@ void LiveWDFPluginEditor::showRigPresets(juce::Component& from, int block) {
     panel->onChosen = [this, block](const juce::File& file) {
         if (block >= 0)
             return processor_.assignQuickRig(block, file);
-        const auto preset = juce::parseXML(file);
-        const bool loaded = preset != nullptr && processor_.loadRigPreset(*preset);
-        refreshCircuitView();
-        refreshOutputSelectors();
-        presetStepper_.setName((loaded ? "" : "Could not load rig preset ") + file.getFileNameWithoutExtension());
+        processor_.loadAsync(processor_.rigPresetLoad(file), [safe = juce::Component::SafePointer(this), file](bool loaded) {
+            if (safe == nullptr)
+                return;
+            safe->refreshCircuitView();
+            safe->refreshOutputSelectors();
+            safe->presetStepper_.setName((loaded ? "" : "Could not load rig preset ") + file.getFileNameWithoutExtension());
+        });
     };
     panel->onSave = [this] { saveRigPreset(); };
     juce::CallOutBox::launchAsynchronously(std::move(panel), from.getBounds(), this);
@@ -740,26 +741,32 @@ void LiveWDFPluginEditor::saveRigPreset() {
         }), true);
 }
 
-bool LiveWDFPluginEditor::loadCircuitFile(const juce::File& file) {
-    if (!circuit().loadCircuitFromFile(file)) {
-        // **Say why.** A file that does not load used to fail silently, which is
-        // the worst way to fail: the user picked a file and nothing happened.
-        // The reason is in the user's words -- which part is joined to nothing,
-        // or which legacy sheet the format refuses outright -- and not the
-        // engine's.
-        const juce::String reason = circuit().lastError();
-        presetStepper_.setName(reason.isEmpty() ? juce::String("Could not open circuit")
-                                                : "Could not open circuit -- " + reason);
-        return false;
-    }
-
-    if (chain::rig && circuitSlot_ == chain::ampSlot) {
-        const auto name = file.getFileNameWithoutExtension();
-        processor_.getAPVTS().getParameter("power_amp_profile")->setValueNotifyingHost(
-            processor_.overloaded(processor_.chainThreads(circuitSlot_, &name, true)).isNotEmpty() ? 1.0f : 0.0f);
-    }
-    refreshCircuitView();
-    return true;
+void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<void(bool)> then) {
+    auto& circuit = this->circuit();
+    processor_.loadAsync([&circuit, file] { return circuit.loadCircuitFromFile(file); },
+                         [safe = juce::Component::SafePointer(this), &circuit, slot = circuitSlot_, file, then](bool loaded) {
+        if (then)
+            then(loaded);
+        if (safe == nullptr)
+            return;
+        if (!loaded) {
+            // **Say why.** A file that does not load used to fail silently, which is
+            // the worst way to fail: the user picked a file and nothing happened.
+            // The reason is in the user's words -- which part is joined to nothing,
+            // or which legacy sheet the format refuses outright -- and not the
+            // engine's.
+            const juce::String reason = circuit.lastError();
+            safe->presetStepper_.setName(reason.isEmpty() ? juce::String("Could not open circuit")
+                                                          : "Could not open circuit -- " + reason);
+            return;
+        }
+        if (chain::rig && slot == chain::ampSlot) {
+            const auto name = file.getFileNameWithoutExtension();
+            safe->processor_.getAPVTS().getParameter("power_amp_profile")->setValueNotifyingHost(
+                safe->processor_.overloaded(safe->processor_.chainThreads(slot, &name, true)).isNotEmpty() ? 1.0f : 0.0f);
+        }
+        safe->refreshCircuitView();
+    });
 }
 
 void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
@@ -880,10 +887,12 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
     browser_->setView(view);
     browser_->onDismiss = [this] { closeBrowser(); };
     browser_->onPresetChosen = [this](const juce::File& file) {
-        if (loadCircuitFile(file)) {
-            factoryView_ = browser_->view();
-            presetStepper_.setBrowseOrder(browser_->visibleFactoryOrder());
-        }
+        loadCircuitFile(file, [safe = juce::Component::SafePointer(this), view = browser_->view(), order = browser_->visibleFactoryOrder()](bool loaded) {
+            if (safe != nullptr && loaded) {
+                safe->factoryView_ = view;
+                safe->presetStepper_.setBrowseOrder(order);
+            }
+        });
         closeBrowser();
     };
     addAndMakeVisible(*browser_);
@@ -1069,8 +1078,8 @@ void LiveWDFPluginEditor::filesDropped(const juce::StringArray& files, int x, in
     isDraggingFile_ = false;
     for (const auto& file : files) {
         if (file.endsWithIgnoreCase(".livewdf") || file.endsWithIgnoreCase(".json")) {
-            if (loadCircuitFile(juce::File(file)))
-                break;
+            loadCircuitFile(juce::File(file));
+            break;
         }
     }
     repaint();
@@ -1088,6 +1097,8 @@ void LiveWDFPluginEditor::refreshSolveQuality() {
 }
 
 void LiveWDFPluginEditor::timerCallback() {
+    if (processor_.loading())
+        return;
     refreshOutputSelectors();
     for (int i = 0; i < LiveWDFPluginProcessor::kQuickRigs; ++i) {
         const auto name = processor_.quickRigFile(i).getFileNameWithoutExtension();

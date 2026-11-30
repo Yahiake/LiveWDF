@@ -269,6 +269,8 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     stopTimer();
+    if (loading_.valid())
+        loading_.wait();
     delete pendingSettledTransfer_.exchange(nullptr);
     delete retiredSettledTransfer_.exchange(nullptr);
 }
@@ -340,7 +342,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     currentFile_ = circuitFile;
     // No audio runs here, so a switch that has not loaded its rig yet finishes at once.
     if (const auto swap = swap_.exchange(Swap::idle); swap == Swap::toStandIn || (swap == Swap::committing && commitTicks_ == 0))
-        loadQuickRig(*this, activeRig_);
+        rigPresetLoad(activeRigFile())();
     commitTicks_ = 0;
     updateReportedLatency();
 }
@@ -674,6 +676,9 @@ int LiveWDFPluginProcessor::effectiveOversamplingChoice() const {
 
 // Changes to grid current or sample rate rebuild the engines.
 void LiveWDFPluginProcessor::timerCallback() {
+    // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
+    if (host_ ? host_->loading() : !finishLoad())
+        return;
     syncSlotSettings();
     outputEffects_.reclaim();
     if (*apvts_.getRawParameterValue("stereo") > 0.5f || kAmpTwoCores)
@@ -2136,9 +2141,7 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& preset) {
     if (!preset.hasTagName(apvts_.state.getType()))
         return false;
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
-    juce::MemoryBlock current;
-    getStateInformation(current);
-    const auto player = getXmlFromBinary(current.getData(), static_cast<int>(current.getSize()));
+    const auto player = apvts_.copyState().createXml();
     juce::XmlElement state(preset);
     state.deleteAllChildElements();
     state.removeAttribute("quick_rigs");
@@ -2188,9 +2191,26 @@ void LiveWDFPluginProcessor::syncPlayerSettings(LiveWDFPluginProcessor& rig) {
                 theirs->setValueNotifyingHost(own->getValue());
 }
 
-bool LiveWDFPluginProcessor::loadQuickRig(LiveWDFPluginProcessor& target, int index) {
-    const auto preset = index >= 0 ? juce::parseXML(quickRigs_[static_cast<size_t>(index)].file) : nullptr;
-    return preset != nullptr && target.loadRigPreset(*preset);
+void LiveWDFPluginProcessor::loadAsync(std::function<bool()> load, std::function<void(bool)> done) {
+    if (loading_.valid()) {
+        nextLoad_.emplace(std::move(load), std::move(done));
+        return;
+    }
+    loadDone_ = std::move(done);
+    loading_ = std::async(std::launch::async, std::move(load));
+}
+
+bool LiveWDFPluginProcessor::finishLoad() {
+    if (!loading_.valid())
+        return true;
+    if (loading_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return false;
+    const bool loaded = loading_.get();
+    if (const auto done = std::exchange(loadDone_, {}))
+        done(loaded);
+    if (auto next = std::exchange(nextLoad_, std::nullopt))
+        loadAsync(std::move(next->first), std::move(next->second));
+    return !loading_.valid();
 }
 
 void LiveWDFPluginProcessor::runTimers(bool run) {
@@ -2209,7 +2229,7 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
     if (swap == Swap::committing) {
         // The live plans are built while this chain is idle, so the hand back plays them from its first block.
         if (commitTicks_++ == 0)
-            loadQuickRig(*this, activeRig_);
+            loadAsync(rigPresetLoad(activeRigFile()));
         else if ((commitTicks_ > 5 && !settling()) || commitTicks_ > 100) {
             commitTicks_ = 0;
             swapSamples_ = 0;
@@ -2243,8 +2263,7 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
             rig.built = rig.file;
             rig.building = std::async(std::launch::async, [built = std::move(built), file = rig.file, rate = sampleRate_, block = samplesPerBlock_]() mutable {
                 built->prepareToPlay(rate, block);
-                if (const auto preset = juce::parseXML(file))
-                    built->loadRigPreset(*preset);
+                built->rigPresetLoad(file)();
                 return std::move(built);
             });
             return;
@@ -2256,7 +2275,7 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
     const auto sinceBlock = std::chrono::steady_clock::now().time_since_epoch()
         - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
     if (sinceBlock > std::chrono::milliseconds(500)) {
-        loadQuickRig(*this, activeRig_);
+        loadAsync(rigPresetLoad(activeRigFile()));
         return;
     }
     standIn_ = quickRigs_[static_cast<size_t>(activeRig_)].processor.get();
