@@ -236,6 +236,11 @@ public:
             photoresistors_[p].illumination = other.photoresistors_[p].illumination;
             photoresistors_[p].lit = other.photoresistors_[p].lit;
         }
+        for (size_t h = 0; h < heldRails_.size(); ++h) {
+            heldRails_[h].volts = other.heldRails_[h].volts;
+            heldRails_[h].current = other.heldRails_[h].current;
+            heldRails_[h].total = other.heldRails_[h].total;
+        }
     }
     bool slowLagActive() const noexcept {
         return (loadedJunctionEnabled_ || slowLagEnabled_) && lagCount_ > 1 && lagRevision_ == linearRebuilds() && blockCount_ > 1 &&
