@@ -141,12 +141,13 @@
       "id": "R_LF_CUT",
       "properties": {
         "label": "Low Attenuation",
-        "taper": "Linear"
+        "taper": "Log"
       },
       "type": "varres",
       "values": {
         "maxR": 100000.0,
-        "pos": 0
+        "pos": 0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -173,12 +174,13 @@
       "id": "R_LF_BOOST",
       "properties": {
         "label": "Low Boost",
-        "taper": "Linear"
+        "taper": "Log"
       },
       "type": "varres",
       "values": {
         "maxR": 10000.0,
-        "pos": 0
+        "pos": 0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
