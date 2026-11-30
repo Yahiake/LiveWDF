@@ -99,6 +99,10 @@ The reference is Martin Chittum’s corrected April 2009 tracing of original uni
 
 Use exact listed revisions. These are sources for component-level transcription, not completed verified netlists. Schematic artwork must be inspected directly; automatic PDF descriptions can miss wiring and falsely infer values.
 
+### MXR Distortion+
+- Factory circuit: [Distortion+](pedals_fx/MXR%20Distortion+.livewdf). Values from the ElectroSmash drawing of the original board: LM741 non-inverting, 1 MΩ Distortion rheostat with 4.7 kΩ and 47 nF, 1 MΩ feedback, 10 kΩ into antiparallel germanium diodes with 1 nF, 10 kΩ Output, two 1 MΩ bias resistors with 1 µF. https://electrosmash.mas-effects.com/mxr-distortion-plus-analysis
+- The original 1N270 diodes use the 1N34A card, the nearest germanium part in the library; a 1N270 card would be the alternative. The Distortion pot is reverse-log at 1 MΩ; Tonepad gives 500 kΩ reverse-log for early units.
+
 ### Boss MT-2 Metal Zone
 - Revision: Boss/Roland service notes **April 1991, First Edition**, PCB 22930117RT (main 1/2, controls 2/2), 9 V PSA.
 - Direct original service-note PDF (4 pages; diagram and test waveforms): https://www.synthxl.com/wp-content/uploads/2020/04/Boss-MT-2-Service-Notes.pdf

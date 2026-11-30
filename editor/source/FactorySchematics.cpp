@@ -28,7 +28,7 @@ const char* pedalEffect(std::string_view name) {
                           "Ibanez TS_808", "Klon Centaur", "Marshall Bluesbreaker Mk I",
                           "Nobels ODR-1 Natural Overdrive", "Boss DS-1A Distortion",
                           "Boss DS-2 Turbo Distortion", "Boss HM-2 Heavy Metal",
-                          "Boss MT-2 Metal Zone", "Marshall Guv'nor", "Pro Co RAT LM308",
+                          "Boss MT-2 Metal Zone", "Marshall Guv'nor", "MXR Distortion+", "Pro Co RAT LM308",
                           "EHX Big Muff Pi Ram's Head Violet", "Fuzz Face", "Maestro FZ-1 Fuzz-Tone 1962",
                           "Mosrite Fuzzrite Silicon", "Roger Mayer Octavia Transistor",
                           "Sola Sound Tone Bender Professional Mk II", "ZVEX Fuzz Factory"}},

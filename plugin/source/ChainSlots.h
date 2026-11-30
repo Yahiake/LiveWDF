@@ -77,6 +77,7 @@ inline constexpr Option overdrives[] = {
 inline constexpr Option distortions[] = {
     {"Mosrite Fuzzrite Silicon", 187},
     {"Pro Co RAT LM308", 231},
+    {"MXR Distortion+", 110}, // estimated from the DOD 250, the same LM741 and diode pair, not measured
     {"Marshall Guv'nor", 252},
     {"Boss DS-1A Distortion", 474},
     {"Fuzz Face", 485},
