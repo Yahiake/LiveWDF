@@ -169,7 +169,16 @@ bool Calibration::pin(std::thread::native_handle_type thread, int cpu) noexcept 
 #endif
 }
 
+namespace {
+thread_local bool noted = false;
+}
+
+bool Calibration::notedHere() noexcept {
+    return noted;
+}
+
 void Calibration::noteAudioCpu(bool ownApp) noexcept {
+    noted = true;
     int cpu = currentCpu();
     // One core, not the fast class: helpers are pinned to the other fast cores, and an audio thread the scheduler
     // moved onto a helper's core would spin there and starve the stage it waits for.

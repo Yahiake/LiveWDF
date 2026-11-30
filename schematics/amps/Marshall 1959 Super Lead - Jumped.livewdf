@@ -19,35 +19,41 @@
     },
     {
       "id": "R1-R2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 34000.0
       },
       "visual": {
         "flipped": false,
-        "rotation": 270,
-        "x": 11,
-        "y": 18
+        "rotation": 0,
+        "x": 88,
+        "y": 117
       }
     },
     {
       "id": "R3-R4",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 34000.0
       },
       "visual": {
         "flipped": false,
-        "rotation": 270,
-        "x": 11,
-        "y": 32
+        "rotation": 0,
+        "x": 18,
+        "y": 117
       }
     },
     {
       "id": "R-In-1",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 1000000.0
@@ -55,13 +61,15 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 5,
-        "y": 39
+        "x": 102,
+        "y": 117
       }
     },
     {
       "id": "R-In-2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 1000000.0
@@ -69,8 +77,8 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 11,
-        "y": 39
+        "x": 32,
+        "y": 117
       }
     },
     {
@@ -162,7 +170,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "!BRIGHT ONLY"
       },
       "type": "triode",
       "values": {
@@ -250,7 +259,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "!NORMAL ONLY"
       },
       "type": "triode",
       "values": {
@@ -279,7 +289,9 @@
     },
     {
       "id": "V1B-RK",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!NORMAL ONLY"
+      },
       "type": "res",
       "values": {
         "value": 2700.0
@@ -293,7 +305,9 @@
     },
     {
       "id": "V1B-CK",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!NORMAL ONLY"
+      },
       "type": "cap",
       "values": {
         "value": 6.8e-07
@@ -1450,6 +1464,429 @@
       }
     },
     {
+      "id": "NET SL guitar 1",
+      "properties": {
+        "name": "SL guitar"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 25
+      }
+    },
+    {
+      "id": "INPUT",
+      "properties": {
+        "label": "Input",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 117
+      }
+    },
+    {
+      "id": "NET SL Bright grid 2",
+      "properties": {
+        "name": "SL Bright grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 15,
+        "y": 32
+      }
+    },
+    {
+      "id": "NET SL Bright grid 3",
+      "properties": {
+        "name": "SL Bright grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 119
+      }
+    },
+    {
+      "id": "NET SL Bright tip 4",
+      "properties": {
+        "name": "SL Bright tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 115
+      }
+    },
+    {
+      "id": "NET SL Bright tip 5",
+      "properties": {
+        "name": "SL Bright tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 115
+      }
+    },
+    {
+      "id": "GND ch6",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 121
+      }
+    },
+    {
+      "id": "R Bright Low",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 117
+      }
+    },
+    {
+      "id": "NET SL Bright tip 7",
+      "properties": {
+        "name": "SL Bright tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 115
+      }
+    },
+    {
+      "id": "NET SL Bright grid 8",
+      "properties": {
+        "name": "SL Bright grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 119
+      }
+    },
+    {
+      "id": "R Bright Low shunt",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 117
+      }
+    },
+    {
+      "id": "NET SL Bright grid 9",
+      "properties": {
+        "name": "SL Bright grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 115
+      }
+    },
+    {
+      "id": "GND ch10",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 121
+      }
+    },
+    {
+      "id": "NORMAL ONLY",
+      "properties": {
+        "label": "Normal only",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 117
+      }
+    },
+    {
+      "id": "NET SL guitar 11",
+      "properties": {
+        "name": "SL guitar"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 119
+      }
+    },
+    {
+      "id": "NET SL Bright tip 12",
+      "properties": {
+        "name": "SL Bright tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 75,
+        "y": 115
+      }
+    },
+    {
+      "id": "NET SL Normal grid 13",
+      "properties": {
+        "name": "SL Normal grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 15,
+        "y": 18
+      }
+    },
+    {
+      "id": "NET SL Normal grid 14",
+      "properties": {
+        "name": "SL Normal grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 119
+      }
+    },
+    {
+      "id": "NET SL Normal tip 15",
+      "properties": {
+        "name": "SL Normal tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 115
+      }
+    },
+    {
+      "id": "NET SL Normal tip 16",
+      "properties": {
+        "name": "SL Normal tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 115
+      }
+    },
+    {
+      "id": "GND ch17",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 121
+      }
+    },
+    {
+      "id": "R Normal Low",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 116,
+        "y": 117
+      }
+    },
+    {
+      "id": "NET SL Normal tip 18",
+      "properties": {
+        "name": "SL Normal tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 115
+      }
+    },
+    {
+      "id": "NET SL Normal grid 19",
+      "properties": {
+        "name": "SL Normal grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 119
+      }
+    },
+    {
+      "id": "R Normal Low shunt",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 117
+      }
+    },
+    {
+      "id": "NET SL Normal grid 20",
+      "properties": {
+        "name": "SL Normal grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 115
+      }
+    },
+    {
+      "id": "GND ch21",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 121
+      }
+    },
+    {
+      "id": "BRIGHT ONLY",
+      "properties": {
+        "label": "Bright only",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 144,
+        "y": 117
+      }
+    },
+    {
+      "id": "NET SL guitar 22",
+      "properties": {
+        "name": "SL guitar"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 146,
+        "y": 119
+      }
+    },
+    {
+      "id": "NET SL Normal tip 23",
+      "properties": {
+        "name": "SL Normal tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 145,
+        "y": 115
+      }
+    },
+    {
       "id": "HT_1959_PLATE at Output B+",
       "properties": {
         "name": "HT_1959_PLATE",
@@ -1912,7 +2349,7 @@
       }
     }
   ],
-  "description": "Marshall 1959 Super Lead from the July 1970 Unicord drawing. Split-cathode V1, 500 pF bright mix, bypassed V2a, 47 kΩ feedback from the 16 Ω tap with the 5 kΩ Presence, four EL34s on fixed rails and bias. JCM800 era switches to the 1981 Lead Series values and its 100 kΩ feedback from the 4 Ω tap of the same secondary with the 22 kΩ Presence.",
+  "description": "Marshall 1959 Super Lead from the July 1970 Unicord drawing. Split-cathode V1, 500 pF bright mix, bypassed V2a, 47 kΩ feedback from the 16 Ω tap with the 5 kΩ Presence, four EL34s on fixed rails and bias. JCM800 era switches to the 1981 Lead Series values and its 100 kΩ feedback from the 4 Ω tap of the same secondary with the 22 kΩ Presence. Jumped by default; Bright only or Normal only unplugs the other channel, and Input picks the High jacks (default) or the Low jacks.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",

@@ -437,6 +437,23 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     juce::ScopedNoDenormals noDenormals;
     // Calibration times the cores on a quiet machine, then the sound fades back in.
     const bool top = !host_ && !pipelineChunk_;
+    // Outside the swap's nested calls, so the tuner hears the DI once and every path out is muted.
+    const bool tuning = top && !inSwap_ && buffer.getNumChannels() > 0 && tunerOpen_.load(std::memory_order_relaxed);
+    if (tuning)
+        tunerInput_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
+    struct TunerMute {
+        juce::AudioBuffer<float>& buffer;
+        float* gain;
+        bool open;
+        float step;
+        ~TunerMute() {
+            if (!gain || (!open && *gain >= 1.f))
+                return;
+            const float from = *gain, samples = step * static_cast<float>(buffer.getNumSamples());
+            *gain = open ? std::max(0.f, from - samples) : std::min(1.f, from + samples);
+            buffer.applyGainRamp(0, buffer.getNumSamples(), from, *gain);
+        }
+    } tunerMute{buffer, top && !inSwap_ ? &tunerGain_ : nullptr, tuning, static_cast<float>(1. / (.01 * sampleRate_))};
     if (top && Calibration::running()) {
         buffer.clear();
         calibrationFade_ = 0.f;
@@ -479,8 +496,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     } publishLoads{chain::rig && !host_ && !pipelineChunk_ && ampPart == AmpPart::whole ? this : nullptr};
     // Two cores replays the chain in short chunks; ramps still follow the host's block.
     if (!host_ && !pipelineChunk_) {
-        if (Calibration::audioCpu() < 0 && Calibration::threads() > 0 && !isNonRealtime())
+        if (!Calibration::notedHere() && Calibration::threads() > 0 && !isNonRealtime())
+           #if JUCE_ANDROID
+            Calibration::noteAudioCpu(true); // the app drives the processor itself, so no wrapper marks it standalone
+           #else
             Calibration::noteAudioCpu(wrapperType == wrapperType_Standalone);
+           #endif
         hostBlock_ = numSamples;
         blockStartNs_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
         for (auto& unit : slots_)
@@ -663,12 +684,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     leftEngine_->useMixedAffineReduction(fastLive);
     leftEngine_->useCircuitPlan(fastLive);
     leftEngine_->useSlowLag(fastLive);
-    leftEngine_->usePreviewPentodes(compiledPreview);
     if (secondEngine) {
         rightEngine_->useMixedAffineReduction(fastLive);
         rightEngine_->useCircuitPlan(fastLive);
         rightEngine_->useSlowLag(fastLive);
-        rightEngine_->usePreviewPentodes(compiledPreview);
     }
 
     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svLeft_.begin());

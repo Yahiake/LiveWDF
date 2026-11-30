@@ -469,6 +469,13 @@ bool EngineStep::preparePipelineStage(int stage) {
         solver::RootGroups::compileBlockZAndPredFold(pipe_.blocks, order.data(), nb, rootDevices_.data(), Z_.data(), K_,
                                                      lag.data(), int(groups));
     }
+    pipe_.gridInputs.clear();
+    for (size_t k = 0; stage == 1 && k < pipe_.inPorts.size(); ++k) {
+        const auto& dev = rootDevices_[size_t(deviceOf[size_t(pipe_.inPorts[k])])];
+        if (dev.kind == DeviceKind::Triode && pipe_.inPorts[k] == dev.portBase + 2)
+            pipe_.gridInputs.push_back(int(k));
+    }
+    pipe_.lastGrid.assign(pipe_.gridInputs.size(), 0.0);
     pipe_.held.assign(size_t(K_), 0.0);
     pipe_.input.resize(2 * pipe_.inPorts.size());
     pipe_.lagView = lagView;

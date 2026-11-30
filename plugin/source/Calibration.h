@@ -28,6 +28,8 @@ public:
     /// which no helper is pinned to. A host's audio thread is never moved.
     static void noteAudioCpu(bool ownApp) noexcept;
     static int audioCpu() noexcept { return audioCpu_.load(std::memory_order_relaxed); }
+    /// Whether this thread has been noted; a host or PipeWire can swap its audio thread, and the new one is noted again.
+    static bool notedHere() noexcept;
     /// The core chain helper `index` is pinned to: the index-th best beside the audio thread's, or -1.
     static int helperCpu(int index) noexcept;
     static bool pin(std::thread::native_handle_type thread, int cpu) noexcept;

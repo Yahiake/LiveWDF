@@ -157,7 +157,9 @@
     },
     {
       "id": "R OD atten",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 470000.0
@@ -171,7 +173,9 @@
     },
     {
       "id": "C OD peaker",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2e-09
@@ -200,7 +204,8 @@
       "properties": {
         "label": "Overdrive Preamp",
         "taper": "Linear",
-        "taperNote": "Robinette SLO redraw (factory drawing prints values only): OD gain 500KL, was Log"
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): OD gain 500KL, was Log",
+        "enabledBy": "CHANNEL"
       },
       "type": "pot",
       "values": {
@@ -216,7 +221,9 @@
     },
     {
       "id": "C OD bright",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 1e-09
@@ -230,7 +237,9 @@
     },
     {
       "id": "R stop V2A",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 470000.0
@@ -257,7 +266,8 @@
     {
       "id": "V2A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "CHANNEL"
       },
       "type": "triode",
       "values": {
@@ -272,7 +282,9 @@
     },
     {
       "id": "B+ V2A",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "rail",
       "values": {
         "dc": 350
@@ -286,7 +298,9 @@
     },
     {
       "id": "R plate V2A",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 100000.0
@@ -300,7 +314,9 @@
     },
     {
       "id": "R cath V2A",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 1800
@@ -314,7 +330,9 @@
     },
     {
       "id": "C cath V2A",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -328,7 +346,9 @@
     },
     {
       "id": "C2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2e-08
@@ -342,7 +362,9 @@
     },
     {
       "id": "R V2 atten",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 470000.0
@@ -368,7 +390,9 @@
     },
     {
       "id": "R grid V2B",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 1000000.0
@@ -395,7 +419,8 @@
     {
       "id": "V2B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "CHANNEL"
       },
       "type": "triode",
       "values": {
@@ -410,7 +435,9 @@
     },
     {
       "id": "B+ V2B",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "rail",
       "values": {
         "dc": 350
@@ -424,7 +451,9 @@
     },
     {
       "id": "R plate V2B",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 100000.0
@@ -438,7 +467,9 @@
     },
     {
       "id": "R cold V2B",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 39000.0
@@ -452,7 +483,9 @@
     },
     {
       "id": "C cold lowpass",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 1e-09
@@ -466,7 +499,9 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2e-08
@@ -492,7 +527,9 @@
     },
     {
       "id": "R pop",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 2200000.0
@@ -546,7 +583,9 @@
     },
     {
       "id": "R Clean 3",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!CRUNCH"
+      },
       "type": "res",
       "values": {
         "value": 39000.0
@@ -1214,11 +1253,17 @@
       }
     },
     {
-      "id": "R Normal Master load",
-      "properties": {},
-      "type": "res",
+      "id": "VR Normal Master",
+      "properties": {
+        "label": "Normal Master",
+        "taper": "Log",
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): Normal master 1MA; no maker printed, 15% (alt 10%)"
+      },
+      "type": "pot",
       "values": {
-        "value": 1000000.0
+        "pos": 0.5,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -1253,10 +1298,10 @@
         "taperMid": 0.15
       },
       "visual": {
-        "flipped": true,
+        "flipped": false,
         "rotation": 0,
-        "x": 62,
-        "y": 78
+        "x": -12,
+        "y": 234
       }
     },
     {
@@ -1310,9 +1355,7 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 364.269,
-        "powerAmpFullScaleVolts": 343.32106,
-        "powerAmpPreviewTrim": 0.98035082,
-        "previewTrim": 0.97622763
+        "powerAmpFullScaleVolts": 343.32106
       },
       "visual": {
         "flipped": false,
@@ -2070,9 +2113,318 @@
         "x": 57,
         "y": 218
       }
+    },
+    {
+      "id": "NET SLO tone out 1",
+      "properties": {
+        "name": "SLO tone out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -10,
+        "y": 232
+      }
+    },
+    {
+      "id": "NET SLO tone out 2",
+      "properties": {
+        "name": "SLO tone out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 64,
+        "y": 76
+      }
+    },
+    {
+      "id": "GND ch3",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -12,
+        "y": 238
+      }
+    },
+    {
+      "id": "NET SLO OD master 4",
+      "properties": {
+        "name": "SLO OD master"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -7,
+        "y": 234
+      }
+    },
+    {
+      "id": "NET SLO normal master 5",
+      "properties": {
+        "name": "SLO normal master"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 72,
+        "y": 89
+      }
+    },
+    {
+      "id": "CHANNEL",
+      "properties": {
+        "label": "Channel",
+        "select": "1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 2,
+        "y": 234
+      }
+    },
+    {
+      "id": "NET SLO normal master 6",
+      "properties": {
+        "name": "SLO normal master"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 3,
+        "y": 232
+      }
+    },
+    {
+      "id": "NET SLO OD master 7",
+      "properties": {
+        "name": "SLO OD master"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 5,
+        "y": 232
+      }
+    },
+    {
+      "id": "NET SLO PI feed 8",
+      "properties": {
+        "name": "SLO PI feed"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 236
+      }
+    },
+    {
+      "id": "NET SLO PI feed 9",
+      "properties": {
+        "name": "SLO PI feed"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 61,
+        "y": 78
+      }
+    },
+    {
+      "id": "CRUNCH",
+      "properties": {
+        "label": "Crunch",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 16,
+        "y": 234
+      }
+    },
+    {
+      "id": "NET SLO clean in 10",
+      "properties": {
+        "name": "SLO clean in"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 236
+      }
+    },
+    {
+      "id": "NET SLO clean in 11",
+      "properties": {
+        "name": "SLO clean in"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 56,
+        "y": -40
+      }
+    },
+    {
+      "id": "NET SLO crunch top 12",
+      "properties": {
+        "name": "SLO crunch top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 19,
+        "y": 232
+      }
+    },
+    {
+      "id": "NET SLO crunch top 13",
+      "properties": {
+        "name": "SLO crunch top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": -40
+      }
+    },
+    {
+      "id": "C Normal bright",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 30,
+        "y": 234
+      }
+    },
+    {
+      "id": "NET SLO normal gain top 14",
+      "properties": {
+        "name": "SLO normal gain top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 236
+      }
+    },
+    {
+      "id": "NET SLO normal gain top 15",
+      "properties": {
+        "name": "SLO normal gain top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 72,
+        "y": -40
+      }
+    },
+    {
+      "id": "BRIGHT",
+      "properties": {
+        "label": "Bright",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 44,
+        "y": 234
+      }
+    },
+    {
+      "id": "NET SLO normal bright 16",
+      "properties": {
+        "name": "SLO normal bright"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 236
+      }
+    },
+    {
+      "id": "NET SLO normal bright 17",
+      "properties": {
+        "name": "SLO normal bright"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 232
+      }
+    },
+    {
+      "id": "NET SLO crunch top 18",
+      "properties": {
+        "name": "SLO crunch top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 47,
+        "y": 232
+      }
     }
   ],
-  "description": "Classic overdrive channel with the parallel clean branch, cold clipper, effects buffer and recovery, and cathode-follower tone stack. Normal Preamp starts at minimum, with its switch in Clean and Bright off. Adds the original SLO-100 four-6L6GC output stage and Presence from its 4 Ω feedback tap. Output transformer winding parameters are estimated.",
+  "description": "Both channels: Channel picks Normal or Overdrive (default), Normal has its Crunch and Bright switches and Normal Master. The overdrive channel keeps the parallel clean branch, cold clipper, effects buffer and recovery, and cathode-follower tone stack. Normal Preamp starts at minimum, with its switch in Clean and Bright off. Adds the original SLO-100 four-6L6GC output stage and Presence from its 4 Ω feedback tap. Output transformer winding parameters are estimated.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -2086,6 +2438,7 @@
       "Middle",
       "Bass",
       "Overdrive Master",
+      "Normal Master",
       "Presence"
     ]
   },
