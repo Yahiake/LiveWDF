@@ -1,13 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<Parameters artist="Pantera (Dimebag Darrell)" wah_file="pedals_fx/Dunlop Cry Baby GCB-95.livewdf" gate_file="pedals_fx/Boss NS-2 Noise Suppressor.livewdf" amp_file="amps/Peavey 5150 - Lead.livewdf" cabinet_ir_factory="air-engl-v30-sm57" modulation_file="pedals_fx/Boss BF-2 Flanger.livewdf">
+<Parameters artist="Pantera (Dimebag Darrell)" wah_file="pedals_fx/Dunlop Cry Baby GCB-95.livewdf" gate_file="pedals_fx/Boss NS-2 Noise Suppressor.livewdf" amp_file="amps/Peavey 5150 - Lead.livewdf" delay_file="pedals_fx/Digital Echo (DSP).livewdf" cabinet_ir_factory="air-engl-v30-sm57" modulation_file="pedals_fx/Boss BF-2 Flanger.livewdf">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
-  <PARAM id="echo_mix" value="20"/>
-  <PARAM id="echo_delay" value="350"/>
-  <PARAM id="echo_feedback" value="30"/>
-  <PARAM id="echo_type" value="0"/>
   <PARAM id="wah_bypass" value="1"/>
   <PARAM id="modulation_bypass" value="1"/>
   <KNOB slot="wah" name="WAH WAH" value="5"/>
@@ -24,4 +20,7 @@
   <KNOB slot="modulation" name="Depth" value="6"/>
   <KNOB slot="modulation" name="Rate" value="2"/>
   <KNOB slot="modulation" name="Resonance" value="7"/>
+  <KNOB slot="delay" name="Time" value="2.333333"/>
+  <KNOB slot="delay" name="Feedback" value="3.157895"/>
+  <KNOB slot="delay" name="Mix" value="2"/>
 </Parameters>

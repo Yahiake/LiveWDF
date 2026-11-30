@@ -63,6 +63,8 @@ set(LIVEWDF_EDITOR_CORE_SOURCES
     gui/UiLookAndFeel.cpp
     gui/UiLookAndFeel.h
     gui/AboutDialog.cpp
+    gui/DevicePicture.cpp
+    gui/DevicePicture.h
     gui/AboutDialog.h
     gui/PluginLayoutDialog.cpp
     gui/PluginLayoutDialog.h

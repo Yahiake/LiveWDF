@@ -33,6 +33,8 @@ public:
     void setLabel(const juce::String& text);
     void setSuffix(const juce::String& suffix);
     void setAccentColor(juce::Colour color);
+    /// Small: a short label and a short value box.
+    void setCompact(bool compact);
 
     juce::Slider& slider() { return slider_; }
     const juce::Slider& slider() const { return slider_; }
@@ -45,6 +47,7 @@ private:
     juce::Slider slider_;
     juce::Label label_;
     juce::String suffix_;
+    bool compact_ = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VintageKnob)
 };

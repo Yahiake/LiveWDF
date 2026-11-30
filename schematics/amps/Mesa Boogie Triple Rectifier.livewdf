@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
+  "powerAmpProfile": "mesa-boogie-triple-rectifier.json",
   "components": [
     {
       "id": "IN1",
@@ -1895,7 +1896,6 @@
       "values": {
         "fullScaleVolts": 755.48529,
         "powerAmpFullScaleVolts": 2.4694916,
-        "previewTrim": 0.9690534,
         "powerAmpPreviewTrim": 1.0000586
       },
       "visual": {

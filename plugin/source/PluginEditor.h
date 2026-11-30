@@ -20,6 +20,8 @@
 
 namespace livewdf {
 
+class RigPresetPanel;
+
 class LiveWDFPluginEditor : public juce::AudioProcessorEditor,
                             public juce::Timer,
                             public juce::FileDragAndDropTarget {
@@ -53,7 +55,6 @@ private:
     juce::Label titleLabel_;
     juce::TextButton factoryBtn_;
     juce::ComboBox powerAmpSelector_;
-    juce::Label factoryHint_{{}, "Browse"};
     juce::TextButton loadFileBtn_ { "Load .livewdf..." };
     juce::TextButton rigPresetsBtn_ { "Presets" };
     struct QuickRigButton : juce::TextButton {
@@ -64,13 +65,6 @@ private:
     };
     std::array<QuickRigButton, LiveWDFPluginProcessor::kQuickRigs> quickRigBtns_;
     juce::Label circuitLabel_{{}, "Circuit"};
-    class ImpulseSelector : public juce::ComboBox {
-    public:
-        using juce::ComboBox::ComboBox;
-        std::function<void()> onOpen;
-        void showPopup() override { if (isEnabled() && onOpen) onOpen(); }
-    };
-    ImpulseSelector cabinetSelector_{"Cabinet"}, reverbSelector_{"Reverb"};
 
     /// Re-read the file the circuit came from.
     ///
@@ -88,10 +82,8 @@ private:
     CpuMeterView cpuMeter_{processor_.cpuMeter()};
 
     juce::ComboBox oversamplingCombo_;
-    juce::ToggleButton reportLatencyBtn_{"Report latency"};
-    juce::ToggleButton oversampleExportBtn_ { juce::String::fromUTF8("4× export") };
+    juce::TextButton hostOptionsBtn_ { "Options" }; // export and latency choices for the host, off the playing surface
     juce::ComboBox solveQualityCombo_;
-    juce::ToggleButton accurateExportBtn_ { "Accurate export" };
     juce::ComboBox powerAmpModeBox_ { "Power amp" };
 
     /// Mono is the default. One engine instead of two is the single largest
@@ -137,13 +129,15 @@ private:
     juce::ToggleButton experimentalBtn_ { "Experimental devices" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> experimentalAttach_;
 
-    ChainView chain_{processor_.getAPVTS()};
+    ChainView chain_{processor_.getAPVTS(), chain::rig ? &processor_.slot(chain::delaySlot).getAPVTS() : nullptr};
     LiveWDFPluginProcessor& circuit() const { return processor_.shown().slot(circuitSlot_); }
     int circuitSlot_ = ChainView::amp;
     int selectedSlot_ = ChainView::amp;
     int chainBottom_ = 52;
     juce::TextButton backBtn_{"Back"};
+    juce::TextButton moreBtn_; // the phone's rare actions: load a file, reload
     std::unique_ptr<editor::PresetLibraryPanel> browser_;
+    std::unique_ptr<RigPresetPanel> rigPresetPage_; // the phone's rig presets, a page of their own
     void closeBrowser();
     void refreshChain();
     void selectSlot(int slot);
@@ -179,11 +173,8 @@ private:
     std::unique_ptr<SliderAttachment> mixAttach_, slotTrimAttach_;
     std::unique_ptr<ButtonAttachment> slotMakeupAttach_;
     std::unique_ptr<ComboBoxAttachment> oversamplingAttach_;
-    std::unique_ptr<ButtonAttachment> reportLatencyAttach_;
-    std::unique_ptr<ButtonAttachment> oversampleExportAttach_;
     std::unique_ptr<juce::ParameterAttachment> solveQualityAttach_;
     std::unique_ptr<juce::ParameterAttachment> compiledPreviewAttach_;
-    std::unique_ptr<ButtonAttachment> accurateExportAttach_;
     std::unique_ptr<ComboBoxAttachment> powerAmpProfileAttach_;
     std::unique_ptr<ButtonAttachment> stereoAttach_;
     std::vector<std::unique_ptr<SliderAttachment>> dynamicPotAttachments_;
@@ -204,16 +195,17 @@ private:
     void updateSwitchButton(int index, juce::TextButton& button);
     void openCircuitFileChooser();
     /// Load the chosen rig preset, or put it on quick rig `block`.
-    void showRigPresets(juce::Component& from, int block = -1);
-    void saveRigPreset();
+    void showRigPresets(int block = -1);
+    /// Save the rig as a preset, and put it on quick rig `block`.
+    void saveRigPreset(int block = -1);
     void showFactoryBrowser();
     juce::String overloadedThread(int slot, const juce::String& name) const;
     void layoutSourceSelectors(juce::Rectangle<int> bounds);
     void refreshOutputSelectors();
     bool outputEnabled(bool reverb) const;
     void setOutputEnabled(bool reverb, bool enabled);
-    void showOutputImpulseMenu(bool reverb);
-    void showFactoryIrCredits(bool reverb);
+    void showOutputImpulseMenu(bool reverb, juce::Component& target);
+    void showFactoryIrCredits();
     void openOutputImpulseChooser(bool reverb);
 
     /// Load a file on the processor's worker and update every part of the editor

@@ -6,6 +6,7 @@
 #include "format/PortImpedance.h"
 #include "format/ValueFormat.h"
 #include "gui/AboutDialog.h"
+#include "gui/DevicePicture.h"
 
 #include <algorithm>
 #include <array>
@@ -68,118 +69,240 @@ bool loadImpulseFromUrl(LiveWDFPluginProcessor& processor, bool reverb, const ju
 
 } // anonymous
 
+// The cab and reverb pages, laid out as a circuit's: the slot bar, the device's picture where a circuit shows
+// its schematic, and the knob row at the same height. Browse swaps the picture and knobs for a grid of the choices.
 class LiveWDFPluginEditor::OutputEffectsPanel final : public juce::Component {
 public:
-    OutputEffectsPanel(juce::AudioProcessorValueTreeState& parameters, juce::Component& cabinet, juce::Component& reverb)
-        : chorusAttachment_(parameters, "chorus", chorus_), selectors_{&cabinet, &reverb} {
+    explicit OutputEffectsPanel(LiveWDFPluginEditor& editor)
+        : editor_(editor), parameters_(editor.processor_.getAPVTS()),
+          cabAdjustAttachment_(parameters_, "cab_adjust_on", cabAdjust_) {
         setOpaque(true);
-        addChildComponent(chorus_);
-        echoType_.addItemList(dynamic_cast<juce::AudioParameterChoice&>(*parameters.getParameter("echo_type")).choices, 1);
-        echoTypeAttachment_ = std::make_unique<ComboBoxAttachment>(parameters, "echo_type", echoType_);
-        addChildComponent(echoType_);
-        addChildComponent(cabinet);
-        addChildComponent(reverb);
         constexpr struct {
             const char* id;
-            const char* name;
+            const char* label;
             const char* units;
         } controls[] = {
-            {"cab_tightness", "Tightness", " %"},
-            {"cab_transparency", "Transparency", " %"},
-            {"echo_delay", "Echo delay", " ms"},
-            {"echo_feedback", "Echo feedback", " %"},
-            {"echo_mix", "Echo level", " %"},
-            {"chorus_rate", "Chorus rate", " Hz"},
-            {"chorus_depth", "Chorus depth", " %"},
-            {"reverb_size", "Reverb size", " %"},
-            {"reverb_predelay", "Reverb pre-delay", " ms"},
-            {"reverb_mix", "Reverb level", " %"},
+            {"cab_tightness", "TIGHTNESS", " %"}, {"cab_transparency", "TRANSPARENCY", " %"},
+            {"reverb_size", "SIZE", " %"}, {"reverb_predelay", "PRE-DELAY", " ms"}, {"reverb_mix", "LEVEL", " %"},
         };
-        cabHeader_.setColour(juce::ToggleButton::textColourId, juce::Colour(0xFFEDF3F6));
-        cabHeader_.onClick = cabHeader_.onStateChange = [this] {
-            for (size_t i = 0; i < 2; ++i)
-                rows_[i].slider.setEnabled(cabHeader_.getToggleState());
-        };
-        cabHeaderAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-            parameters, "cab_adjust_on", cabHeader_);
-        addChildComponent(cabHeader_);
-        for (size_t i = 0; i < rows_.size(); ++i) {
-            auto& row = rows_[i];
-            const auto& control = controls[i];
-            row.label.setText(control.name, juce::dontSendNotification);
-            row.slider.setName(control.name);
-            row.slider.setSliderStyle(juce::Slider::LinearHorizontal);
-            row.slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 64, 24);
-            row.attachment = std::make_unique<SliderAttachment>(parameters, control.id, row.slider);
-            row.slider.setTextValueSuffix(control.units);
-            addAndMakeVisible(row.label);
-            addAndMakeVisible(row.slider);
+        for (size_t i = 0; i < knobs_.size(); ++i) {
+            knobs_[i].setLabel(controls[i].label);
+            knobs_[i].setSuffix(controls[i].units);
+            knobs_[i].setAccentColor(juce::Colour(0xFFFFB800));
+            knobs_[i].setViewportIgnoreDragFlag(true);
+            attachments_[i] = std::make_unique<SliderAttachment>(parameters_, controls[i].id, knobs_[i].slider());
+            addChildComponent(knobs_[i]);
         }
-        cabHeader_.onClick();
+        cabAdjust_.onClick = cabAdjust_.onStateChange = [this] {
+            for (size_t i = 0; i < 2; ++i)
+                knobs_[i].setEnabled(cabAdjust_.getToggleState());
+        };
+        cabAdjust_.onClick();
+        addChildComponent(cabAdjust_);
+        title_.setFont(editor::Fonts::bold(compactLayout ? 15.0f : 13.0f));
+        name_.setFont(editor::Fonts::bold(compactLayout ? 18.0f : 15.0f));
+        name_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
+        previous_.onClick = [this] { step(-1); };
+        next_.onClick = [this] { step(1); };
+        browse_.onClick = [this] {
+            picking_ = !picking_;
+            refresh(true);
+        };
+        more_.setTooltip("Suggested cabinet, your own WAV, credits");
+        more_.onClick = [this] { editor_.showOutputImpulseMenu(slot_ == ChainView::reverb, more_); };
+        for (auto* child : std::initializer_list<juce::Component*>{&title_, &name_, &previous_, &next_, &browse_, &more_})
+            addAndMakeVisible(child);
     }
 
     void show(int slot) {
         slot_ = slot;
-        selectors_[0]->setVisible(slot == ChainView::cab);
-        selectors_[1]->setVisible(slot == ChainView::reverb);
-        chorus_.setVisible(slot == ChainView::echo);
-        echoType_.setVisible(slot == ChainView::echo);
-        cabHeader_.setVisible(slot == ChainView::cab);
-        for (size_t i = 0; i < rows_.size(); ++i) {
-            const bool visible = slot == (i < 2 ? ChainView::cab : i < 7 ? ChainView::echo : ChainView::reverb);
-            rows_[i].label.setVisible(visible);
-            rows_[i].slider.setVisible(visible);
-        }
+        if (slot < ChainView::cab)
+            picking_ = false;
+        refresh(true);
+    }
+
+    /// Follows the chosen impulse; cheap when nothing changed, as the editor's timer calls it.
+    void refresh(bool force = false) {
+        if (!force && currentName() == name_.getText())
+            return;
+        const bool output = slot_ >= ChainView::cab;
+        for (auto* child : getChildren())
+            child->setVisible(output);
+        title_.setText(output ? ChainView::titles[slot_] : "", juce::dontSendNotification);
+        name_.setText(currentName(), juce::dontSendNotification);
+        browse_.setButtonText(picking_ ? "Done" : "Browse");
         resized();
         repaint();
     }
 
     void paint(juce::Graphics& g) override {
-        g.fillAll(juce::Colour(0xFF152029));
-        g.setColour(juce::Colour(0xFFEDF3F6));
-        g.setFont(editor::Fonts::bold(16.0f));
-        g.drawText(slot_ == ChainView::cab ? "Cabinet" : slot_ == ChainView::echo ? "Echo"
-                   : slot_ == ChainView::reverb ? "Reverb" : "Choose a block",
-                   content().removeFromTop(28), juce::Justification::centredLeft);
-    }
-
-    void resized() override {
-        auto bounds = content().withTrimmedTop(36);
-        for (auto* selector : selectors_)
-            if (selector->isVisible())
-                selector->setBounds(bounds.removeFromTop(32).reduced(0, 2));
-        if (cabHeader_.isVisible())
-            cabHeader_.setBounds(bounds.removeFromTop(28));
-        if (echoType_.isVisible())
-            echoType_.setBounds(bounds.removeFromTop(36).withTrimmedLeft(124).reduced(0, 2));
-        for (size_t i = 0; i < rows_.size(); ++i) {
-            auto& row = rows_[i];
-            if (!row.slider.isVisible())
-                continue;
-            if (i == 5)
-                chorus_.setBounds(bounds.removeFromTop(36).withTrimmedLeft(124));
-            auto area = bounds.removeFromTop(36);
-            row.label.setBounds(area.removeFromLeft(124));
-            row.slider.setBounds(area);
+        g.fillAll(juce::Colour(0xFF0F1216));
+        if (slot_ < ChainView::cab)
+            return;
+        g.setColour(juce::Colour(0xFF12151A));
+        g.fillRect(bar_);
+        g.setColour(juce::Colour(0xFF262E3B));
+        g.drawHorizontalLine(bar_.getBottom(), 0.0f, static_cast<float>(getWidth()));
+        const auto kind = slot_ == ChainView::cab ? "Cabinet: " : "Reverb: ";
+        if (!picking_) {
+            g.setColour(juce::Colour(0xFF14171C));
+            g.fillRect(knobRow_);
+            g.setColour(juce::Colour(0xFF262E3B));
+            g.drawHorizontalLine(knobRow_.getY(), 0.0f, static_cast<float>(getWidth()));
+            return editor::DevicePicture::draw(g, picture_, kind + pictureName(current()));
+        }
+        const auto names = choices();
+        for (size_t i = 0; i < cards_.size(); ++i) {
+            auto card = cards_[i];
+            const bool chosen = static_cast<int>(i) == current();
+            g.setColour(juce::Colour(0xFF1D2A34));
+            g.fillRoundedRectangle(card, 8.0f);
+            g.setColour(chosen ? juce::Colour(0xFFE3B85E) : juce::Colour(0xFF354956));
+            g.drawRoundedRectangle(card.reduced(0.5f), 8.0f, chosen ? 2.0f : 1.0f);
+            card.reduce(6.0f, 6.0f);
+            const auto label = card.removeFromBottom(18.0f);
+            editor::DevicePicture::draw(g, card.reduced(2.0f), kind + names[static_cast<int>(i)]);
+            g.setColour(juce::Colour(0xFFEDF3F6));
+            g.setFont(editor::Fonts::semiBold(12.0f));
+            g.drawFittedText(names[static_cast<int>(i)], label.toNearestInt(), juce::Justification::centred, 1, 0.8f);
         }
     }
 
+    void resized() override {
+        auto area = getLocalBounds();
+        // The slot bar: one row on desktop as the circuit's, a title row over a big name on a phone.
+        if (compactLayout) {
+            auto title = area.removeFromTop(44).reduced(6, 0);
+            more_.setBounds(title.removeFromRight(52).reduced(2, 2));
+            title_.setBounds(title);
+        }
+        bar_ = compactLayout ? area.removeFromTop(52) : area.removeFromTop(sourceRowsHeight);
+        auto bar = compactLayout ? bar_.reduced(3, 4) : bar_.reduced(12, 6);
+        if (!compactLayout) {
+            title_.setBounds(bar.removeFromLeft(72));
+            more_.setBounds(bar.removeFromRight(52).reduced(4, 0));
+        }
+        browse_.setBounds(bar.removeFromRight(compactLayout ? 104 : 96).reduced(4, 0));
+        const int arrow = compactLayout ? 44 : 24;
+        previous_.setBounds(bar.removeFromLeft(arrow).reduced(1, 0));
+        const int text = juce::roundToInt(juce::GlyphArrangement::getStringWidth(name_.getFont(), name_.getText())) + 12;
+        name_.setBounds(bar.removeFromLeft(juce::jmin(text, bar.getWidth() - arrow)));
+        next_.setBounds(bar.removeFromLeft(arrow).reduced(1, 0));
+
+        const auto shown = knobsShown();
+        for (auto& knob : knobs_)
+            knob.setVisible(!picking_ && std::find(shown.begin(), shown.end(), &knob) != shown.end());
+        cabAdjust_.setVisible(!picking_ && slot_ == ChainView::cab);
+        cards_.clear();
+        if (picking_)
+            return layoutCards(area.reduced(12, 8));
+
+        juce::Component* toggle = cabAdjust_.isVisible() ? &cabAdjust_ : nullptr;
+        if (compactLayout) {
+            picture_ = area.removeFromTop(juce::jmin(180, area.getHeight() / 3)).reduced(12, 8).toFloat();
+            if (toggle != nullptr)
+                toggle->setBounds(area.removeFromTop(48).reduced(12, 4));
+            const int columns = juce::jmax(1, area.getWidth() / 120);
+            for (size_t i = 0; i < shown.size(); ++i) {
+                const int column = static_cast<int>(i) % columns, row = static_cast<int>(i) / columns;
+                shown[i]->setBounds(area.getX() + area.getWidth() * column / columns, area.getY() + row * 124, area.getWidth() / columns, 124);
+            }
+            knobRow_ = {};
+            return;
+        }
+        knobRow_ = area.removeFromBottom(140);
+        picture_ = area.reduced(12, 10).toFloat();
+        picture_ = picture_.withSizeKeepingCentre(juce::jmin(picture_.getWidth(), picture_.getHeight() * 1.8f), picture_.getHeight());
+        auto row = knobRow_.reduced(12, 4);
+        if (toggle != nullptr)
+            toggle->setBounds(row.removeFromLeft(150).withSizeKeepingCentre(150, 28));
+        for (auto* knob : shown)
+            knob->setBounds(row.removeFromLeft(92));
+    }
+
+    void mouseUp(const juce::MouseEvent& event) override {
+        for (size_t i = 0; i < cards_.size(); ++i)
+            if (cards_[i].contains(event.position)) {
+                choose(static_cast<int>(i));
+                picking_ = false;
+                return refresh(true);
+            }
+    }
+
 private:
-    struct Row {
-        juce::Label label;
-        juce::Slider slider;
-        std::unique_ptr<SliderAttachment> attachment;
-    };
-    juce::ToggleButton cabHeader_{"Cab adjustments (0 % = original IR)"};
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> cabHeaderAttachment_;
-    std::array<Row, 10> rows_;
-    juce::ToggleButton chorus_{"Chorus"};
-    ButtonAttachment chorusAttachment_;
-    juce::ComboBox echoType_;
-    std::unique_ptr<ComboBoxAttachment> echoTypeAttachment_;
-    std::array<juce::Component*, 2> selectors_;
+    std::vector<VintageKnob*> knobsShown() {
+        const size_t from = slot_ == ChainView::cab ? 0 : 2, to = slot_ == ChainView::cab ? 2 : 5;
+        std::vector<VintageKnob*> shown;
+        for (size_t i = from; slot_ >= ChainView::cab && i < to; ++i)
+            shown.push_back(&knobs_[i]);
+        return shown;
+    }
+
+    juce::StringArray choices() const {
+        juce::StringArray names;
+        for (const auto& entry : editor_.processor_.factoryOutputImpulses(slot_ == ChainView::reverb))
+            names.add(entry.name);
+        return names;
+    }
+
+    int current() const {
+        const auto id = editor_.processor_.outputImpulseId(slot_ == ChainView::reverb);
+        const auto entries = editor_.processor_.factoryOutputImpulses(slot_ == ChainView::reverb);
+        const auto at = std::find_if(entries.begin(), entries.end(), [&](const auto& entry) { return id == entry.id; });
+        return at == entries.end() ? -1 : static_cast<int>(at - entries.begin());
+    }
+
+    // An imported impulse is not among the choices; it shows by its own name.
+    juce::String pictureName(int index) const {
+        return index >= 0 ? choices()[index] : editor_.processor_.outputImpulseName(slot_ == ChainView::reverb);
+    }
+
+    juce::String currentName() const {
+        if (slot_ < ChainView::cab)
+            return {};
+        const bool suggested = slot_ == ChainView::cab && editor_.processor_.cabinetFollowsSuggestion();
+        return (suggested ? "Suggested - " : "") + pictureName(current());
+    }
+
+    void choose(int index) {
+        const bool reverb = slot_ == ChainView::reverb;
+        if (editor_.processor_.selectFactoryOutputImpulse(reverb, editor_.processor_.factoryOutputImpulses(reverb)[static_cast<size_t>(index)].id))
+            editor_.setOutputEnabled(reverb, true);
+    }
+
+    void step(int offset) {
+        const int count = choices().size();
+        if (count > 0) {
+            choose((juce::jmax(0, current()) + offset + count) % count);
+            refresh(true);
+        }
+    }
+
+    void layoutCards(juce::Rectangle<int> area) {
+        const int count = choices().size();
+        const int columns = juce::jmax(2, area.getWidth() / 150);
+        const int rows = (count + columns - 1) / columns;
+        const int height = juce::jlimit(64, 130, (area.getHeight() - (rows - 1) * 8) / juce::jmax(1, rows));
+        const int width = (area.getWidth() - (columns - 1) * 8) / columns;
+        for (int i = 0; i < count; ++i)
+            cards_.push_back(juce::Rectangle<int>(area.getX() + (i % columns) * (width + 8), area.getY() + (i / columns) * (height + 8),
+                                                  width, height).toFloat());
+    }
+
+    LiveWDFPluginEditor& editor_;
+    juce::AudioProcessorValueTreeState& parameters_;
     int slot_ = ChainView::cab;
-    juce::Rectangle<int> content() const { return getLocalBounds().reduced(16).withWidth(juce::jmin(560, getWidth() - 32)); }
+    bool picking_ = false;
+    juce::Label title_, name_;
+    juce::TextButton previous_{juce::String::charToString(0x2039)}, next_{juce::String::charToString(0x203a)}, browse_{"Browse"};
+    juce::TextButton more_{juce::String::fromUTF8("•••")};
+    juce::ToggleButton cabAdjust_{"Cab adjustments"};
+    ButtonAttachment cabAdjustAttachment_;
+    std::array<VintageKnob, 5> knobs_;
+    std::array<std::unique_ptr<SliderAttachment>, 5> attachments_;
+    juce::Rectangle<int> bar_, knobRow_;
+    juce::Rectangle<float> picture_;
+    std::vector<juce::Rectangle<float>> cards_;
 };
 
 LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
@@ -202,6 +325,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     presetStepper_.onPresetChosen = [this](const juce::File& file) { loadCircuitFile(file); };
 
     // 2. Circuit and output selectors
+    factoryBtn_.setButtonText("Browse");
     factoryBtn_.onClick = [this] { showFactoryBrowser(); };
     factoryBtn_.setTitle("Browse factory circuits");
     factoryBtn_.setTooltip("Load a circuit shipped with LiveWDF");
@@ -211,21 +335,16 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     powerAmpSelector_.addItemList({"Preamp", "Power amp", "Both"}, 1);
     powerAmpSelector_.setTooltip("Choose the preamp, power amp, or complete amp circuit.");
     powerAmpAttach_ = std::make_unique<ComboBoxAttachment>(processor_.getAPVTS(), "power_amp", powerAmpSelector_);
-    factoryHint_.setJustificationType(juce::Justification::centred);
-    factoryHint_.setInterceptsMouseClicks(false, false);
-    addAndMakeVisible(factoryHint_);
     addAndMakeVisible(circuitLabel_);
-    cabinetSelector_.onOpen = [this] { showOutputImpulseMenu(false); };
-    reverbSelector_.onOpen = [this] { showOutputImpulseMenu(true); };
-    effectsPanel_ = std::make_unique<OutputEffectsPanel>(processor_.getAPVTS(), cabinetSelector_, reverbSelector_);
+    effectsPanel_ = std::make_unique<OutputEffectsPanel>(*this);
     addChildComponent(*effectsPanel_);
     refreshOutputSelectors();
 
     loadFileBtn_.onClick = [this] { openCircuitFileChooser(); };
     addAndMakeVisible(loadFileBtn_);
     if (chain::rig) {
-        rigPresetsBtn_.setTooltip("Load a whole rig: every device, its knobs, the cab, echo and reverb");
-        rigPresetsBtn_.onClick = [this] { showRigPresets(rigPresetsBtn_); };
+        rigPresetsBtn_.setTooltip("Load a whole rig: every device, its knobs, the cab and reverb");
+        rigPresetsBtn_.onClick = [this] { showRigPresets(); };
         if (compactLayout)
             addAndMakeVisible(rigPresetsBtn_);
         else for (int i = 0; i < LiveWDFPluginProcessor::kQuickRigs; ++i) {
@@ -237,11 +356,12 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             block.setTooltip("Click to play this rig, right-click to change or clear it");
             block.onPress = [this, i, &block](bool rightClick) {
                 if (processor_.quickRigFile(i) == juce::File())
-                    return showRigPresets(block, i);
+                    return showRigPresets(i);
                 if (!rightClick)
                     return processor_.selectQuickRig(i);
                 juce::PopupMenu menu;
-                menu.addItem("Pick rig preset...", [this, i, &block] { showRigPresets(block, i); });
+                menu.addItem("Pick rig preset...", [this, i] { showRigPresets(i); });
+                menu.addItem("Save this rig here...", [this, i] { saveRigPreset(i); });
                 menu.addItem("Clear", [this, i] { processor_.assignQuickRig(i, {}); });
                 menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&block));
             };
@@ -283,15 +403,24 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     addAndMakeVisible(oversamplingCombo_);
     oversamplingAttach_ = std::make_unique<ComboBoxAttachment>(processor_.getAPVTS(), "oversampling", oversamplingCombo_);
 
-    reportLatencyBtn_.setTooltip("Report oversampling delay to the DAW. Turning this off keeps the audio timing the same.");
-    addAndMakeVisible(reportLatencyBtn_);
-    reportLatencyAttach_ = std::make_unique<ButtonAttachment>(processor_.getAPVTS(), "report_latency", reportLatencyBtn_);
-
-    oversampleExportBtn_.setTooltip("Use 4× Polyphase when the host renders offline. "
-                                    "Turn off to use the playback oversampling setting.");
-    addAndMakeVisible(oversampleExportBtn_);
-    oversampleExportAttach_ = std::make_unique<ButtonAttachment>(
-        processor_.getAPVTS(), "export_4x", oversampleExportBtn_);
+    hostOptionsBtn_.setTooltip("Offline rendering and latency reporting");
+    hostOptionsBtn_.onClick = [this] {
+        juce::PopupMenu menu;
+        for (const auto& [id, text] : {std::pair{"accurate_export", "Accurate when the host renders offline"},
+                                       std::pair{"export_4x", "4x Polyphase when the host renders offline"},
+                                       std::pair{"report_latency", "Report oversampling delay to the host"}}) {
+            auto* parameter = processor_.getAPVTS().getParameter(id);
+            const bool on = parameter->getValue() > 0.5f;
+            menu.addItem(text, true, on, [parameter, on] {
+                parameter->beginChangeGesture();
+                parameter->setValueNotifyingHost(on ? 0.0f : 1.0f);
+                parameter->endChangeGesture();
+            });
+        }
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&hostOptionsBtn_));
+    };
+    if (!compactLayout)
+        addAndMakeVisible(hostOptionsBtn_);
 
     solveQualityCombo_.addItem("Accurate", 1);
     solveQualityCombo_.addItem("Fast", 2);
@@ -311,13 +440,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     };
     refreshSolveQuality();
 
-    accurateExportBtn_.setTooltip("Use Accurate when the host renders offline. "
-                                  "Turn off to render with the selected Solve Quality.");
-    addAndMakeVisible(accurateExportBtn_);
-    accurateExportAttach_ = std::make_unique<ButtonAttachment>(
-        processor_.getAPVTS(), "accurate_export", accurateExportBtn_);
-
-    powerAmpModeBox_.addItemList({"Power amp: Full", "Power amp: Light"}, 1);
+    powerAmpModeBox_.addItemList(compactLayout ? juce::StringArray{"Power: Full", "Power: Light"}
+                                               : juce::StringArray{"Power amp: Full", "Power amp: Light"}, 1);
     powerAmpModeBox_.setTooltip("Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
     addAndMakeVisible(powerAmpModeBox_);
     powerAmpProfileAttach_ = std::make_unique<ComboBoxAttachment>(
@@ -425,11 +549,13 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         mobileControlsViewport_.setViewportIgnoreDragFlag(true);
         mixKnob_.setViewportIgnoreDragFlag(true);
         mobileControls_.addAndMakeVisible(mixKnob_);
+        if (chain::rig) {
+            slotTrimKnob_.setViewportIgnoreDragFlag(true);
+            mobileControls_.addAndMakeVisible(slotTrimKnob_);
+        }
         addAndMakeVisible(mobileControlsViewport_);
-        for (auto* control : {static_cast<juce::Component*>(&reportLatencyBtn_),
-                              static_cast<juce::Component*>(&accurateExportBtn_),
-                              static_cast<juce::Component*>(&oversampleExportBtn_),
-                              static_cast<juce::Component*>(&reloadBtn_),
+        for (auto* control : {static_cast<juce::Component*>(&reloadBtn_),
+                              static_cast<juce::Component*>(&loadFileBtn_),
                               static_cast<juce::Component*>(&aboutBtn_),
                               static_cast<juce::Component*>(&titleLabel_),
                               static_cast<juce::Component*>(&schematicCanvas_),
@@ -453,10 +579,23 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     startTimerHz(30);
 
     // The status line says what is playing, so the plugin is never a mystery.
-    statusLabel_.setColour(juce::Label::textColourId, juce::Colour(0xFF94A3B8));
-    statusLabel_.setFont(editor::Fonts::monoSemiBold(12.0f));
+    statusLabel_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
+    statusLabel_.setFont(editor::Fonts::bold(compactLayout ? 18.0f : 15.0f));
     statusLabel_.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(statusLabel_);
+    if (compactLayout) {
+        moreBtn_.setButtonText(juce::String::fromUTF8("\u2022\u2022\u2022"));
+        moreBtn_.setTooltip("More");
+        moreBtn_.onClick = [this] {
+            juce::PopupMenu menu;
+            menu.addItem("Load .livewdf file...", [this] { openCircuitFileChooser(); });
+            menu.addItem("Reload", circuit().canReload(), false, [this] { reloadBtn_.onClick(); });
+            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&moreBtn_));
+        };
+        addAndMakeVisible(moreBtn_);
+        circuitLabel_.setFont(editor::Fonts::bold(15.0f));
+        presetStepper_.buttonWidth = 44;
+    }
 }
 
 juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDocument& doc) const {
@@ -464,7 +603,7 @@ juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDo
 
     juce::String base;
     if (file.existsAsFile())
-        base = file.getFileName();
+        base = file.getFileNameWithoutExtension().upToFirstOccurrenceOf(" (DSP)", false, false);
     else if (doc.components.empty())
         base = "No circuit loaded";
     else
@@ -480,8 +619,6 @@ juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDo
 LiveWDFPluginEditor::~LiveWDFPluginEditor() {
     processor_.setTunerOpen(false);
     fileChooser_.reset();
-    cabinetSelector_.hidePopup();
-    reverbSelector_.hidePopup();
     effectsPanel_.reset();
     if (factoryIrCredits_ != nullptr)
         factoryIrCredits_->dismiss();
@@ -708,9 +845,13 @@ void LiveWDFPluginEditor::openCircuitFileChooser() {
     });
 }
 
-void LiveWDFPluginEditor::showRigPresets(juce::Component& from, int block) {
+void LiveWDFPluginEditor::showRigPresets(int block) {
     auto panel = std::make_unique<RigPresetPanel>();
     panel->onChosen = [this, block](const juce::File& file) {
+        if (rigPresetPage_ != nullptr) {
+            detailOpen_ = false;
+            closeBrowser();
+        }
         if (block >= 0)
             return processor_.assignQuickRig(block, file);
         processor_.loadAsync(processor_.rigPresetLoad(file), [safe = juce::Component::SafePointer(this), file](bool loaded) {
@@ -721,17 +862,22 @@ void LiveWDFPluginEditor::showRigPresets(juce::Component& from, int block) {
             safe->presetStepper_.setName((loaded ? "" : "Could not load rig preset ") + file.getFileNameWithoutExtension());
         });
     };
-    panel->onSave = [this] { saveRigPreset(); };
-    juce::CallOutBox::launchAsynchronously(std::move(panel), from.getBounds(), this);
+    panel->onSave = [this, block] { saveRigPreset(block); };
+    // A page where the device browser opens, not a pop-up: the factory rigs are a library to look through.
+    browser_.reset();
+    rigPresetPage_ = std::move(panel);
+    addAndMakeVisible(*rigPresetPage_);
+    detailOpen_ = compactLayout;
+    resized();
 }
 
-void LiveWDFPluginEditor::saveRigPreset() {
+void LiveWDFPluginEditor::saveRigPreset(int block) {
     auto* window = new juce::AlertWindow("Save rig preset", "Name", juce::MessageBoxIconType::NoIcon, this);
     window->addTextEditor("name", {});
     window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
     window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     window->enterModalState(true, juce::ModalCallbackFunction::create(
-        [safe = juce::Component::SafePointer<LiveWDFPluginEditor>(this), window](int result) {
+        [safe = juce::Component::SafePointer<LiveWDFPluginEditor>(this), window, block](int result) {
             const auto name = juce::File::createLegalFileName(window->getTextEditorContents("name").trim());
             if (safe == nullptr || result != 1 || name.isEmpty())
                 return;
@@ -741,6 +887,8 @@ void LiveWDFPluginEditor::saveRigPreset() {
             const auto file = RigPresetPanel::userFolder().getChildFile(name + ".rig");
             const bool saved = xml != nullptr && RigPresetPanel::userFolder().createDirectory().wasOk() && xml->writeTo(file);
             safe->presetStepper_.setName(saved ? "Saved rig preset " + name : "Could not save rig preset " + name);
+            if (saved && block >= 0)
+                safe->processor_.assignQuickRig(block, file);
         }), true);
 }
 
@@ -778,6 +926,8 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     powerAmpSelector_.setVisible(doc.preampTap() != nullptr);
     syncSchematicLiveState();
     rebuildDynamicControls(doc);
+    if (chain::rig)
+        circuitLabel_.setText(ChainView::titles[circuitSlot_], juce::dontSendNotification);
     presetStepper_.setName(currentCircuitDescription(doc) + suffix);
     presetStepper_.setCurrentFile(circuit().getCurrentCircuitFile());
     refreshChain();
@@ -792,7 +942,6 @@ void LiveWDFPluginEditor::refreshChain() {
             : file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(circuit.getDocumentSnapshot().name);
     }
     models[ChainView::cab] = processor_.outputImpulseName(false);
-    models[ChainView::echo] = "Echo";
     models[ChainView::reverb] = processor_.outputImpulseName(true);
     chain_.setModels(models, selectedSlot_);
     std::array<ChainView::Load, ChainView::slotCount> loads{};
@@ -816,6 +965,7 @@ void LiveWDFPluginEditor::refreshChain() {
 void LiveWDFPluginEditor::selectSlot(int slot) {
     const bool picking = browser_ != nullptr;
     browser_.reset();
+    rigPresetPage_.reset();
     selectedSlot_ = slot;
     if (slot < ChainView::cab) {
         circuitSlot_ = slot;
@@ -919,6 +1069,7 @@ void LiveWDFPluginEditor::closeBrowser() {
         if (safe == nullptr)
             return;
         safe->browser_.reset();
+        safe->rigPresetPage_.reset();
         if (safe->selectedSlot_ < ChainView::cab)
             safe->selectedSlot_ = safe->circuitSlot_;
         safe->resized();
@@ -941,24 +1092,11 @@ void LiveWDFPluginEditor::setOutputEnabled(bool reverb, bool enabled) {
 }
 
 void LiveWDFPluginEditor::refreshOutputSelectors() {
-    for (bool reverb : {false, true}) {
-        auto& selector = reverb ? reverbSelector_ : cabinetSelector_;
-        auto name = juce::String("Off");
-        if (outputEnabled(reverb)) {
-            name = processor_.outputImpulseName(reverb);
-            if (!reverb && processor_.cabinetFollowsSuggestion())
-                name = "Suggested - " + name;
-        }
-        if (selector.getText() != name) {
-            selector.setText(name, juce::dontSendNotification);
-            selector.setTooltip(name);
-        }
-    }
+    effectsPanel_->refresh();
 }
 
-void LiveWDFPluginEditor::showOutputImpulseMenu(bool reverb) {
+void LiveWDFPluginEditor::showOutputImpulseMenu(bool reverb, juce::Component& target) {
     enum { off = 1, suggested, imported, importWav, credits, firstFactory };
-    auto& selector = reverb ? reverbSelector_ : cabinetSelector_;
     const auto entries = processor_.factoryOutputImpulses(reverb);
     const auto current = processor_.outputImpulseId(reverb);
     const auto recommendation = reverb ? juce::String{} : processor_.suggestedCabinetId();
@@ -985,18 +1123,17 @@ void LiveWDFPluginEditor::showOutputImpulseMenu(bool reverb) {
     menu.addItem(importWav, "Load WAV...");
     menu.addItem(credits, "Factory IR credits...");
 
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&selector)
-                           .withParentComponent(this).withMinimumWidth(selector.getWidth()).withMaximumNumColumns(1),
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target)
+                           .withParentComponent(this).withMinimumWidth(260).withMaximumNumColumns(1),
                        [safe = juce::Component::SafePointer<LiveWDFPluginEditor>(this), reverb, entries](int choice) {
         if (safe == nullptr)
             return;
-        (reverb ? safe->reverbSelector_ : safe->cabinetSelector_).hidePopup();
         switch (choice) {
             case 0: return;
             case off: safe->setOutputEnabled(reverb, false); return;
             case imported: safe->setOutputEnabled(reverb, true); return;
             case importWav: safe->openOutputImpulseChooser(reverb); return;
-            case credits: safe->showFactoryIrCredits(reverb); return;
+            case credits: safe->showFactoryIrCredits(); return;
             default: break;
         }
         const bool loaded = choice == suggested
@@ -1010,7 +1147,7 @@ void LiveWDFPluginEditor::showOutputImpulseMenu(bool reverb) {
     });
 }
 
-void LiveWDFPluginEditor::showFactoryIrCredits(bool reverb) {
+void LiveWDFPluginEditor::showFactoryIrCredits() {
     if (factoryIrCredits_ != nullptr)
         return;
     auto document = std::make_unique<juce::TextEditor>();
@@ -1022,8 +1159,7 @@ void LiveWDFPluginEditor::showFactoryIrCredits(bool reverb) {
     document->setText(processor_.factoryOutputImpulseCredits(), false);
     document->setCaretPosition(0);
     document->setSize(juce::jlimit(1, 540, getWidth() - 32), juce::jlimit(1, 440, getHeight() - 50));
-    auto& selector = reverb ? reverbSelector_ : cabinetSelector_;
-    const auto bounds = getLocalArea(&selector, selector.getLocalBounds());
+    const auto bounds = getLocalArea(effectsPanel_.get(), effectsPanel_->getLocalBounds().removeFromTop(sourceRowsHeight));
     auto& popup = juce::CallOutBox::launchAsynchronously(std::move(document), bounds, this);
     popup.setDismissalMouseClicksAreAlwaysConsumed(true);
     factoryIrCredits_ = &popup;
@@ -1102,7 +1238,7 @@ void LiveWDFPluginEditor::timerCallback() {
     refreshOutputSelectors();
     for (int i = 0; i < LiveWDFPluginProcessor::kQuickRigs; ++i) {
         const auto name = processor_.quickRigFile(i).getFileNameWithoutExtension();
-        quickRigBtns_[static_cast<size_t>(i)].setButtonText(name.isEmpty() ? "+" : name);
+        quickRigBtns_[static_cast<size_t>(i)].setButtonText(name.isEmpty() ? "+ Rig " + juce::String(i + 1) : name);
         quickRigBtns_[static_cast<size_t>(i)].setToggleState(processor_.activeQuickRig() == i, juce::dontSendNotification);
     }
     refreshChain();
@@ -1265,9 +1401,8 @@ void LiveWDFPluginEditor::layoutSourceSelectors(juce::Rectangle<int> bounds) {
     auto circuit = row(circuitLabel_);
     if (powerAmpSelector_.isVisible())
         powerAmpSelector_.setBounds(circuit.removeFromRight(112).reduced(4, 2));
-    factoryBtn_.setBounds(circuit);
-    factoryHint_.setBounds(circuit.removeFromRight(65));
-    presetStepper_.setBounds(circuit.reduced(5, 2));
+    factoryBtn_.setBounds(circuit.removeFromRight(96).reduced(4, 0));
+    presetStepper_.setBounds(circuit.reduced(5, 0));
 }
 
 void LiveWDFPluginEditor::resized() {
@@ -1283,13 +1418,9 @@ void LiveWDFPluginEditor::resized() {
     aboutBtn_.setBounds(topBar.removeFromRight(70).reduced(6, 10));
     cpuMeter_.setBounds(topBar.removeFromRight(CpuMeterView::width).reduced(0, 10));
     recalibrateBtn_.setBounds(topBar.removeFromRight(chain::rig ? 100 : 0).reduced(6, 10));
-    reportLatencyBtn_.setBounds(topBar.removeFromRight(122).reduced(6, 10));
-    auto oversamplingControls = topBar.removeFromRight(120).reduced(6, 3);
-    oversamplingCombo_.setBounds(oversamplingControls.removeFromTop(27));
-    oversampleExportBtn_.setBounds(oversamplingControls);
-    auto qualityControls = topBar.removeFromRight(128).reduced(6, 3);
-    solveQualityCombo_.setBounds(qualityControls.removeFromTop(27));
-    accurateExportBtn_.setBounds(qualityControls);
+    hostOptionsBtn_.setBounds(topBar.removeFromRight(90).reduced(6, 10));
+    oversamplingCombo_.setBounds(topBar.removeFromRight(132).reduced(6, 10));
+    solveQualityCombo_.setBounds(topBar.removeFromRight(120).reduced(6, 10));
     powerAmpModeBox_.setBounds(topBar.removeFromRight(138).reduced(6, 10));
     stereoBtn_.setBounds(topBar.removeFromRight(88).reduced(6, 10));
     titleLabel_.setBounds(16, 16, juce::jmin(240, juce::jmax(0, topBar.getWidth() - 22)), 20);
@@ -1325,7 +1456,7 @@ void LiveWDFPluginEditor::resized() {
     layoutSourceSelectors(sources);
 
     // Keep the schematic visible when the host gives the selectors a short window.
-    auto bottomScope = bounds.removeFromBottom(juce::jlimit(76, 150, getHeight() - 540));
+    auto bottomScope = bounds.removeFromBottom(juce::jlimit(76, 150, (getHeight() - 600) / 2));
     oscilloscope_.setBounds(bottomScope.reduced(4));
 
     constexpr int fixedKnobWidth = 92;
@@ -1410,59 +1541,91 @@ void LiveWDFPluginEditor::TunerButton::paintButton(juce::Graphics& g, bool over,
 }
 
 void LiveWDFPluginEditor::layoutChainPanel(juce::Rectangle<int> bounds) {
-    effectsPanel_->setVisible(selectedSlot_ >= ChainView::cab || browser_ != nullptr);
-    effectsPanel_->setBounds(bounds);
+    const bool page = browser_ != nullptr || rigPresetPage_ != nullptr;
+    effectsPanel_->setVisible(selectedSlot_ >= ChainView::cab || page);
+    // The cab and reverb pages leave the scope showing, as a circuit's does.
+    effectsPanel_->setBounds(page || compactLayout ? bounds : bounds.withBottom(oscilloscope_.getY() - 4));
     effectsPanel_->toFront(false);
-    effectsPanel_->show(selectedSlot_);
+    effectsPanel_->show(page ? -1 : selectedSlot_);
     if (!compactLayout) {
-        backBtn_.setVisible(browser_ != nullptr);
-        if (browser_ != nullptr) {
+        backBtn_.setVisible(page);
+        if (page) {
             backBtn_.setBounds(bounds.withHeight(52).removeFromRight(100).reduced(10, 10));
             backBtn_.toFront(false);
         }
     }
-    if (browser_ != nullptr) {
-        browser_->setBounds(bounds.withTrimmedTop(52).reduced(8, 0));
-        browser_->toFront(false);
-    }
+    for (auto* shown : std::initializer_list<juce::Component*>{browser_.get(), rigPresetPage_.get()})
+        if (shown != nullptr) {
+            shown->setBounds(bounds.withTrimmedTop(52).reduced(8, 0));
+            shown->toFront(false);
+        }
 }
 
 void LiveWDFPluginEditor::resizedMobile() {
     auto bounds = getLocalBounds().reduced(4);
-    auto header = bounds.removeFromTop(48);
+    // In landscape the header shares the chain's strip row, the global knobs at its right, so the chain keeps the
+    // height for its two rows.
+    const bool wide = bounds.getWidth() > bounds.getHeight();
+    chain_.setSlimStrip(wide);
+    const int top = wide ? chain_.topStrip() : 0;
+    auto header = wide ? bounds.withHeight(top).withTrimmedRight(4 * 60 + 12).reduced(0, (top - 48) / 2) : bounds.removeFromTop(48);
+    const auto below = bounds.withTrimmedTop(top);
     backBtn_.setVisible(detailOpen_);
+    rigPresetsBtn_.setVisible(chain::rig && !detailOpen_);
     if (detailOpen_)
         backBtn_.setBounds(header.removeFromLeft(72).reduced(3, 2));
-    solveQualityCombo_.setBounds(header.removeFromRight(120).reduced(3, 2));
-    tunerBtn_.setBounds(header.removeFromRight(100).reduced(3, 2));
-    tuner_.setBounds(bounds);
+    else
+        rigPresetsBtn_.setBounds(header.removeFromLeft(100).reduced(3, 2));
+    solveQualityCombo_.setBounds(header.removeFromRight(112).reduced(3, 2));
+    tunerBtn_.setBounds(header.removeFromRight(96).reduced(3, 2));
+    tuner_.setBounds(below);
     cpuMeter_.setBounds(header.reduced(4, 8));
+    const auto raiseHeader = [this] {
+        for (auto* control : std::initializer_list<juce::Component*>{&backBtn_, &rigPresetsBtn_, &cpuMeter_, &tunerBtn_, &solveQualityCombo_})
+            control->toFront(false);
+    };
+    if (rigPresetPage_ != nullptr) {
+        rigPresetPage_->setBounds(below);
+        rigPresetPage_->toFront(false);
+        return;
+    }
     if (!detailOpen_) {
         // The overview covers the detail controls rather than hiding each one.
         chain_.setBounds(bounds);
         chain_.toFront(false);
-        return;
+        return raiseHeader();
     }
-    chain_.setBounds(bounds.removeFromTop(ChainView::stripHeight));
+    chain_.setBounds(bounds.removeFromTop(chain_.topStrip()));
+    raiseHeader();
     layoutChainPanel(bounds);
-    layoutSourceSelectors(bounds.removeFromTop(sourceRowsHeight));
-    auto actions = bounds.removeFromTop(39);
-    if (chain::rig)
-        rigPresetsBtn_.setBounds(actions.removeFromLeft(actions.getWidth() / 2).reduced(3, 2));
-    loadFileBtn_.setBounds(actions.reduced(3, 2));
-    auto options = bounds.removeFromTop(38);
-    oversamplingCombo_.setBounds(options.removeFromLeft(options.getWidth() * 3 / 5).reduced(3, 2));
+    // The slot as a title over the device's name, big, between its arrows; Browse beside them opens the browser.
+    auto title = bounds.removeFromTop(44).reduced(6, 0);
+    moreBtn_.setBounds(title.removeFromRight(52).reduced(2, 2));
+    if (powerAmpSelector_.isVisible())
+        powerAmpSelector_.setBounds(title.removeFromRight(120).reduced(4, 4));
+    circuitLabel_.setBounds(title);
+    auto selector = bounds.removeFromTop(52).reduced(3, 4);
+    factoryBtn_.setBounds(selector.removeFromRight(104));
+    presetStepper_.setBounds(selector.withTrimmedRight(6));
+    auto options = bounds.removeFromTop(48);
+    oversamplingCombo_.setBounds(options.removeFromLeft(124).reduced(3, 2));
     powerAmpModeBox_.setBounds(options.removeFromLeft(options.getWidth() / 2).reduced(3, 2));
     stereoBtn_.setBounds(options.reduced(3, 2));
+    if (chain::rig) {
+        auto routes = bounds.removeFromTop(48);
+        if (slotMakeupBtn_.isVisible())
+            slotMakeupBtn_.setBounds(routes.removeFromRight(routes.getWidth() / 2).reduced(6, 2));
+        inputRoute_.setBounds(routes.reduced(3, 2));
+    }
 
     mobileControlsViewport_.setBounds(bounds);
     const int width = juce::jmax(0, bounds.getWidth() - mobileControlsViewport_.getScrollBarThickness());
-    const int knobColumns = juce::jmax(1, width / 84);
-    const int switchColumns = juce::jmax(1, width / 105);
-    const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + 1;
+    const int knobColumns = juce::jmax(1, width / 120);
+    const int switchColumns = juce::jmax(1, width / 120);
+    const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + (chain::rig ? 2 : 1);
     const int switchCount = static_cast<int>(dynamicSwitchButtons_.size());
-    constexpr int knobHeight = 92;
-    constexpr int switchHeight = 40;
+    constexpr int knobHeight = 124;
+    constexpr int switchHeight = 48;
     const int switchesHeight = ((switchCount + switchColumns - 1) / switchColumns) * switchHeight;
     const int knobsHeight = ((knobCount + knobColumns - 1) / knobColumns) * knobHeight;
     mobileControls_.setSize(width, switchesHeight + knobsHeight);
@@ -1481,6 +1644,8 @@ void LiveWDFPluginEditor::resizedMobile() {
     const auto placeKnob = [&](VintageKnob& knob) {
         knob.setBounds(cell(knobIndex++, knobColumns, knobHeight).translated(0, switchesHeight));
     };
+    if (chain::rig)
+        placeKnob(slotTrimKnob_);
     for (auto& knob : dynamicPotKnobs_)
         placeKnob(*knob);
     placeKnob(mixKnob_);

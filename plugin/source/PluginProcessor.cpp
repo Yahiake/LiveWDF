@@ -127,7 +127,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         const juce::String potName = "Pot " + juce::String(i + 1);
         params.push_back(std::make_unique<juce::AudioParameterFloat>(
             juce::ParameterID{potId, 1}, potName,
-            juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f));
+            juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f,
+            juce::AudioParameterFloatAttributes()  // read as the 0 to 10 a pot's dial shows
+                .withStringFromValueFunction([](float value, int) { return juce::String(value * 10.0f, 1); })
+                .withValueFromStringFunction([](const juce::String& text) { return text.getFloatValue() / 10.0f; })));
     }
 
     params.push_back(std::make_unique<juce::AudioParameterBool>(
@@ -153,9 +156,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{"match_output", 1}, "Match output level", true,
         juce::AudioParameterBoolAttributes().withAutomatable(false)));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{"loop_level", 5}, "Loop Level", juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
-        juce::AudioParameterFloatAttributes().withLabel("dB")));
 
     for (size_t i = 0; i < numPorts; ++i)
         params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -167,10 +167,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
 
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{"cab_enabled", 1}, "Cabinet IR", false));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{"echo_mix", 1}, "Echo Level",
-        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 0.0f,
-        juce::AudioParameterFloatAttributes().withLabel("%")));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{"reverb_mix", 1}, "Reverb Level",
         juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 0.0f,
@@ -187,10 +183,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
             juce::ParameterID{id, 3}, label, juce::NormalisableRange<float>(min, max, step), start,
             juce::AudioParameterFloatAttributes().withLabel(units)));
     };
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID{"echo_type", 5}, "Echo Type", juce::StringArray{"Digital", "Tape"}, 0));
-    addOutputControl("echo_delay", "Echo Delay", 10.0f, OutputEffects::maxEchoDelayMs, 1.0f, 250.0f, "ms");
-    addOutputControl("echo_feedback", "Echo Feedback", 0.0f, 95.0f, 0.5f, 42.0f, "%");
     addOutputControl("reverb_size", "Reverb Size", 50.0f, 150.0f, 1.0f, 100.0f, "%");
     addOutputControl("cab_tightness", "Cab Tightness", 0.0f, 100.0f, 1.0f, 50.0f, "%");
     addOutputControl("cab_transparency", "Cab Transparency", 0.0f, 100.0f, 1.0f, 15.0f, "%");
@@ -217,9 +209,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
                 juce::ParameterID{id + "_pot_" + juce::String(i), 4}, name + "Pot " + juce::String(i + 1),
                 juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f));
     }
-    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"chorus", 1}, "Chorus", false));
-    addOutputControl("chorus_rate", "Chorus Rate", 0.1f, 5.0f, 0.01f, 0.8f, "Hz");
-    addOutputControl("chorus_depth", "Chorus Depth", 0.0f, 100.0f, 0.5f, 50.0f, "%");
 
     return { params.begin(), params.end() };
 }
@@ -365,7 +354,10 @@ void LiveWDFPluginProcessor::releaseResources() {
 }
 
 double LiveWDFPluginProcessor::getTailLengthSeconds() const {
-    return outputEffects_.tailSeconds(outputEffectSettings());
+    double seconds = outputEffects_.tailSeconds(outputEffectSettings());
+    for (const auto& slot : slots_)
+        seconds += slot ? slot->getTailLengthSeconds() : 0.0;
+    return seconds;
 }
 
 bool LiveWDFPluginProcessor::loadOutputImpulse(bool reverb, const juce::File& file) {
@@ -472,7 +464,7 @@ bool LiveWDFPluginProcessor::unitPlaying(int unit) const noexcept {
     if (unit < chain::cabUnit)
         return slotPlaying(unit);
     const auto settings = outputEffectSettings();
-    return unit == chain::cabUnit ? settings.cabinet : (unit == chain::echoUnit ? settings.echoLevel : settings.reverbLevel) > 0.0f;
+    return unit == chain::cabUnit ? settings.cabinet : settings.reverbLevel > 0.0f;
 }
 
 // Without `playing`, a loaded circuit counts even while bypassed, so a bypass toggle never rebuilds the amp.
@@ -595,7 +587,8 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
         if (!unitPlaying(unit))
             continue;
         trimBeforeAmp_ |= i < ampAt_;
-        if (unit < chain::cabUnit && !(i > ampAt_ && i < cabAt_)) {
+        // A DSP device plays the volts it is handed, so it neither takes the input nor sends to outside.
+        if (unit < chain::cabUnit && !(i > ampAt_ && i < cabAt_) && slot(unit).dsp_.load(std::memory_order_relaxed) == Dsp::none) {
             first = first < 0 ? i : first;
             last = i;
         }
@@ -606,11 +599,10 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
             auto& unit = slot(i);
             unit.firstInChain_ = at[static_cast<size_t>(i)] == first;
             unit.lastInChain_ = at[static_cast<size_t>(i)] == last;
-            // After the amp's level-matched output a circuit plays at pedal level, -18 dBFS = -10 dBV, and in the loop
-            // the Loop level knob drives it hotter or cooler; it hands back the same scale, so a unity pedal changes nothing.
-            const bool inLoop = at[static_cast<size_t>(i)] > ampAt_ && at[static_cast<size_t>(i)] < cabAt_;
+            // After the amp's level-matched output a circuit plays at pedal level, -18 dBFS = -10 dBV, and hands back the
+            // same scale, so a unity pedal changes nothing.
             unit.afterAmp_ = i != chain::ampSlot && unitPlaying(chain::ampSlot) && at[static_cast<size_t>(i)] > ampAt_;
-            unit.afterAmpVolts_ = pedalVoltsPerFullScale * (inLoop ? juce::Decibels::decibelsToGain(loopLevelDb_->load(std::memory_order_relaxed)) : 1.f);
+            unit.afterAmpVolts_ = pedalVoltsPerFullScale;
         }
 }
 
@@ -620,11 +612,12 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
         if (const int unit = order_[static_cast<size_t>(i)]; unit >= chain::cabUnit)
             outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime(),
                                    1 << (unit - chain::cabUnit));
-        else if (unit != chain::ampSlot && slotPlaying(unit)) {
-            auto& circuit = *slots_[static_cast<size_t>(unit)];
+        // A bypassed echo plays silent, so it comes back without its old repeats.
+        else if (auto* circuit = slots_[static_cast<size_t>(unit)].get();
+                 unit != chain::ampSlot && circuit && (slotPlaying(unit) || circuit->echoDevice())) {
             const auto begin = std::chrono::steady_clock::now();
-            circuit.processBlock(buffer, slotMidi_);
-            circuit.busyNs_ += (std::chrono::steady_clock::now() - begin).count();
+            circuit->processBlock(buffer, slotMidi_);
+            circuit->busyNs_ += (std::chrono::steady_clock::now() - begin).count();
         }
         if (i == gainAt_)
             buffer.applyGain(postGain_);
@@ -638,6 +631,7 @@ void LiveWDFPluginProcessor::clearCircuit() {
     const std::lock_guard engineLock(engineMutex_);
     const std::lock_guard controlLock(controlMutex_);
     hasCircuit_.store(false, std::memory_order_release);
+    dsp_.store(Dsp::none, std::memory_order_relaxed);
     currentDoc_ = {};
     currentFile_ = juce::File();
     potGroupsInCircuit_.clear();
@@ -1189,7 +1183,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     lastError_.clear();
     liveControlUpdateFailed_.store(false, std::memory_order_relaxed);
 
-    if (doc.name == chain::leslie) {
+    if (const auto dsp = doc.name == chain::leslie ? Dsp::leslie : doc.name == chain::digitalEcho ? Dsp::digitalEcho
+                         : doc.name == chain::tapeEcho ? Dsp::tapeEcho : Dsp::none; dsp != Dsp::none) {
         {
             const std::lock_guard engineLock(engineMutex_);
             const std::lock_guard controlLock(controlMutex_);
@@ -1202,13 +1197,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             potTargets_.clear();
             switchTargets_.clear();
             potControlCount_ = 0;
-            for (size_t i = 0; i < leslieKnobs_.size(); ++i)
-                leslieKnobs_[i] = knobParameters().getRawParameterValue(potParameterId(static_cast<int>(i)));
+            for (size_t i = 0; i < dspKnobs_.size(); ++i)
+                dspKnobs_[i] = knobParameters().getRawParameterValue(potParameterId(static_cast<int>(i)));
             currentFile_ = juce::File();
             currentDoc_ = doc;
             setCost(doc.name);
             processingLatencySamples_.store(0, std::memory_order_relaxed);
-            leslieOn_.store(true, std::memory_order_relaxed);
+            dsp_.store(dsp, std::memory_order_relaxed);
             hasCircuit_.store(true, std::memory_order_release);
         }
         if (initializePotParameters)
@@ -1390,7 +1385,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
         ++engineGeneration_;
         currentDoc_ = doc;
-        leslieOn_.store(false, std::memory_order_relaxed);
+        dsp_.store(Dsp::none, std::memory_order_relaxed);
         hasCircuit_.store(true, std::memory_order_release);
         setCost(doc.name);
         inSourceIndex_ = inSrcIdx;
@@ -2049,17 +2044,10 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("cab_tightness", 50.0f);
         restoreMissing("cab_transparency", 15.0f);
         restoreMissing("cab_adjust_on", 0.0f);
-        restoreMissing("echo_mix", 0.0f);
-        restoreMissing("echo_delay", 250.0f);
-        restoreMissing("echo_feedback", 42.0f);
-        restoreMissing("echo_type", 0.0f);
         restoreMissing("reverb_mix", 0.0f);
         restoreMissing("reverb_size", 100.0f);
         restoreMissing("reverb_predelay", 0.0f);
         restoreMissing("circuit_bypass", 0.0f);
-        restoreMissing("chorus", 0.0f);
-        restoreMissing("chorus_rate", 0.8f);
-        restoreMissing("chorus_depth", 50.0f);
         for (const auto id : portParameterIds) restoreMissing(id, 0.f);
         // A retired factory cabinet id follows the circuit's suggestion instead.
         const auto storedCabinet = state.getProperty("cabinet_ir_factory").toString();
@@ -2068,13 +2056,18 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             [&](const auto& cabinet) { return storedCabinet == cabinet.id; });
         cabinetFollowsSuggestion_ = retiredCabinet || static_cast<bool>(state.getProperty("cabinet_follow_suggested", false));
         state.removeProperty("cabinet_follow_suggested", nullptr);
+        // The echo's own controls were replaced by its Delay slot device; kept, they would migrate again on every load.
+        const auto legacy = [&](const char* id) { return xmlState->getChildByAttribute("id", id); };
+        for (const auto* id : {"echo_mix", "echo_type", "echo_delay", "echo_feedback", "chorus", "chorus_rate", "chorus_depth"})
+            state.removeChild(state.getChildWithProperty("id", id), nullptr);
         outputEffects_.restore(state);
         apvts_.replaceState(state);
         const auto word = static_cast<std::uint64_t>(static_cast<juce::int64>(
             state.getProperty("chain_order", static_cast<juce::int64>(chain::pack(chain::defaultOrder)))));
-        auto order = chain::unpack(word);
+        const auto saved = [&](int circuits) { return legacy("echo_mix") && state.hasProperty("chain_order") ? chain::withoutEcho(word, circuits) : word; };
+        auto order = chain::unpack(saved(chain::cabUnit));
         for (int circuits = chain::cabUnit - 1; !chain::valid(order) && circuits >= 7; --circuits)
-            order = chain::upgrade(word, circuits);
+            order = chain::upgrade(saved(circuits), circuits);
         chainOrder_.store(chain::pack(chain::valid(order) ? order : chain::defaultOrder), std::memory_order_relaxed);
 
         // Restore custom LiveWDF JSON document
@@ -2110,7 +2103,6 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             }
         }
         // Sessions from before the Leslie was a Mod slot device kept it as a switch in the Echo block.
-        const auto legacy = [&](const char* id) { return xmlState->getChildByAttribute("id", id); };
         if (const auto* leslie = legacy("leslie"); chain::rig && !host_ && leslie != nullptr && leslie->getDoubleAttribute("value") > 0.5
             && !slot(chain::modulationSlot).hasCircuit() && slot(chain::modulationSlot).loadCircuitFromFile(
                 FactorySchematics::folder().getChildFile("pedals_fx").getChildFile(juce::String(std::string(chain::leslie)) + ".livewdf"))) {
@@ -2118,6 +2110,24 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             for (const auto& [i, id, scale] : {std::tuple{0, "leslie_fast", 1.0}, std::tuple{1, "leslie_drive", 0.01}, std::tuple{2, "leslie_mix", 0.01}})
                 if (const auto* knob = legacy(id))
                     mod.knobParameters().getParameter(mod.potParameterId(i))->setValueNotifyingHost(static_cast<float>(knob->getDoubleAttribute("value") * scale));
+            slotsChanged = true;
+        }
+        // And from before the echo was a Delay slot device, a block of its own; its level becomes the slot's Mix.
+        const auto* echoType = legacy("echo_type");
+        const auto echo = echoType != nullptr && echoType->getDoubleAttribute("value") > 0.5 ? chain::tapeEcho : chain::digitalEcho;
+        if (const auto* level = legacy("echo_mix"); chain::rig && !host_ && level != nullptr && level->getDoubleAttribute("value") > 0.0
+            && !slot(chain::delaySlot).hasCircuit() && slot(chain::delaySlot).loadCircuitFromFile(
+                FactorySchematics::folder().getChildFile("pedals_fx").getChildFile(juce::String(std::string(echo)) + ".livewdf"))) {
+            auto& delay = slot(chain::delaySlot);
+            const std::tuple<const char*, double, double> knobs[] = {{"echo_delay", 0.0, OutputEffects::maxEchoDelayMs},
+                {"echo_feedback", 0.0, 95.0}, {"chorus", 0.0, 1.0}, {"chorus_rate", 0.1, 4.9}, {"chorus_depth", 0.0, 100.0}};
+            for (int i = 0; i < 5; ++i)
+                if (const auto& [id, offset, scale] = knobs[i]; legacy(id) != nullptr)
+                    delay.knobParameters().getParameter(delay.potParameterId(i))->setValueNotifyingHost(
+                        static_cast<float>((legacy(id)->getDoubleAttribute("value") - offset) / scale));
+            auto& mix = *delay.apvts_.getParameter("mix");
+            mix.setValueNotifyingHost(mix.convertTo0to1(static_cast<float>(level->getDoubleAttribute("value"))));
+            apvts_.getParameter("delay_bypass")->setValueNotifyingHost(0.0f);
             slotsChanged = true;
         }
         syncSlotSettings();
@@ -2139,7 +2149,7 @@ namespace {
 bool setsChain(const juce::String& id) {
     return std::any_of(chain::circuitSlots.begin(), chain::circuitSlots.end(), [&](const auto& slot) { return id.startsWith(juce::String(slot.id) + "_"); })
         || id.startsWith("pot_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
-        || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id == "loop_level";
+        || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input";
 }
 
 /// Factory circuits since merged into one file behind a switch: a preset naming the old file plays the merged one there.
@@ -2198,6 +2208,10 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
         const auto groups = isSwitch ? circuit.getSwitchGroups() : circuit.getPotGroups();
         const auto group = std::find_if(groups.begin(), groups.end(),
                                         [&](const auto& g) { return knob->getStringAttribute("name").equalsIgnoreCase(juce::String(g.name)); });
+        if (group == groups.end() && !isSwitch && knob->getStringAttribute("name") == "Mix") {
+            circuit.apvts_.getParameter("mix")->setValueNotifyingHost(static_cast<float>(knob->getDoubleAttribute("value") / 10.0));
+            continue;
+        }
         if (group == groups.end() || (!isSwitch && group - groups.begin() >= kMaxPotKnobs))
             return false;
         if (isSwitch) {
