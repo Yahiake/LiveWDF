@@ -8,6 +8,7 @@
 #include "source/PluginProcessor.h"
 #include "source/Calibration.h"
 #include "source/ChainView.h"
+#include "source/PluginEditor.h"
 
 #include "format/AcSource.h"
 #include "format/Document.h"
@@ -3072,6 +3073,7 @@ static int uiSnapshot(int argc, char** argv) {
         std::printf("cannot load rig preset %s\n", rig.getFullPathName().toRawUTF8());
         return 1;
     }
+    livewdf::LiveWDFPluginEditor::compactLayout = android;
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
     std::unique_ptr<AndroidFrame> frame = android ? std::make_unique<AndroidFrame>(*editor) : nullptr;
     juce::Component& shown = frame ? static_cast<juce::Component&>(*frame) : *editor;

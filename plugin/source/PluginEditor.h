@@ -25,6 +25,12 @@ class LiveWDFPluginEditor : public juce::AudioProcessorEditor,
                             public juce::FileDragAndDropTarget {
 public:
     explicit LiveWDFPluginEditor(LiveWDFPluginProcessor& p);
+    /// The phone layout: the chain as an overview, a device's controls behind Back. The bench sets it to draw a phone.
+#if JUCE_ANDROID
+    static inline bool compactLayout = true;
+#else
+    static inline bool compactLayout = false;
+#endif
     ~LiveWDFPluginEditor() override;
 
     void paint(juce::Graphics& g) override;
@@ -138,12 +144,10 @@ private:
     void refreshChain();
     void selectSlot(int slot);
 
-#if JUCE_ANDROID
     bool detailOpen_ = false;
     juce::Component mobileControls_;
     juce::Viewport mobileControlsViewport_;
     void resizedMobile();
-#endif
 
     // Dynamic circuit controls: one knob per pot/rheostat group and one button
     // per switch group. Both are grouped by label, so a ganged pair takes one

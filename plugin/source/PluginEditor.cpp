@@ -226,10 +226,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     if (chain::rig) {
         rigPresetsBtn_.setTooltip("Load a whole rig: every device, its knobs, the cab, echo and reverb");
         rigPresetsBtn_.onClick = [this] { showRigPresets(rigPresetsBtn_); };
-#if JUCE_ANDROID
-        addAndMakeVisible(rigPresetsBtn_);
-#else
-        for (int i = 0; i < LiveWDFPluginProcessor::kQuickRigs; ++i) {
+        if (compactLayout)
+            addAndMakeVisible(rigPresetsBtn_);
+        else for (int i = 0; i < LiveWDFPluginProcessor::kQuickRigs; ++i) {
             auto& block = quickRigBtns_[static_cast<size_t>(i)];
             block.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF1A212D));
             block.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xFF103A3A));
@@ -248,7 +247,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             };
             addAndMakeVisible(block);
         }
-#endif
         titleLabel_.setVisible(false);
     }
 
@@ -371,9 +369,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         processor_.getAPVTS(), "preview_pad", previewPadBtn_);
 
     backBtn_.onClick = [this] {
-#if JUCE_ANDROID
-        detailOpen_ = browser_ != nullptr;
-#endif
+        detailOpen_ = compactLayout && browser_ != nullptr;
         closeBrowser();
     };
     addChildComponent(backBtn_);
@@ -422,36 +418,36 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     inputRoute_.onChange = [this] { updateScopeScales(); };
     mixAttach_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "mix", mixKnob_.slider());
 
-#if JUCE_ANDROID
-    mobileControlsViewport_.setViewedComponent(&mobileControls_, false);
-    mobileControlsViewport_.setScrollBarsShown(true, false);
-    mobileControlsViewport_.setScrollBarThickness(10);
-    mobileControlsViewport_.setViewportIgnoreDragFlag(true);
-    mixKnob_.setViewportIgnoreDragFlag(true);
-    mobileControls_.addAndMakeVisible(mixKnob_);
-    addAndMakeVisible(mobileControlsViewport_);
-    for (auto* control : {static_cast<juce::Component*>(&reportLatencyBtn_),
-                          static_cast<juce::Component*>(&accurateExportBtn_),
-                          static_cast<juce::Component*>(&oversampleExportBtn_),
-                          static_cast<juce::Component*>(&reloadBtn_),
-                          static_cast<juce::Component*>(&aboutBtn_),
-                          static_cast<juce::Component*>(&titleLabel_),
-                          static_cast<juce::Component*>(&schematicCanvas_),
-                          static_cast<juce::Component*>(&oscilloscope_)})
-        control->setVisible(false);
-#endif
+    if (compactLayout) {
+        mobileControlsViewport_.setViewedComponent(&mobileControls_, false);
+        mobileControlsViewport_.setScrollBarsShown(true, false);
+        mobileControlsViewport_.setScrollBarThickness(10);
+        mobileControlsViewport_.setViewportIgnoreDragFlag(true);
+        mixKnob_.setViewportIgnoreDragFlag(true);
+        mobileControls_.addAndMakeVisible(mixKnob_);
+        addAndMakeVisible(mobileControlsViewport_);
+        for (auto* control : {static_cast<juce::Component*>(&reportLatencyBtn_),
+                              static_cast<juce::Component*>(&accurateExportBtn_),
+                              static_cast<juce::Component*>(&oversampleExportBtn_),
+                              static_cast<juce::Component*>(&reloadBtn_),
+                              static_cast<juce::Component*>(&aboutBtn_),
+                              static_cast<juce::Component*>(&titleLabel_),
+                              static_cast<juce::Component*>(&schematicCanvas_),
+                              static_cast<juce::Component*>(&oscilloscope_)})
+            control->setVisible(false);
+    }
 
     // 8. Rebuild dynamic circuit potentiometers
     refreshCircuitView();
 
     // 9. Window configuration (spacious, wide layout)
-#if JUCE_ANDROID
-    setSize(380, 550);
-#else
-    setSize(1080, 900);
-    setResizable(true, true);
-    setResizeLimits(1000, 820, 1800, 1500);
-#endif
+    if (compactLayout) {
+        setSize(380, 550);
+    } else {
+        setSize(1080, 900);
+        setResizable(true, true);
+        setResizeLimits(1000, 820, 1800, 1500);
+    }
 
     // 10. Start UI update timer at 30 Hz
     startTimerHz(30);
@@ -589,12 +585,8 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         auto attach = std::make_unique<SliderAttachment>(processor_.getAPVTS(), circuit().potParameterId(static_cast<int>(i)),
                                                          knob->slider());
 
-#if JUCE_ANDROID
-        knob->setViewportIgnoreDragFlag(true);
-        mobileControls_.addAndMakeVisible(*knob);
-#else
-        addAndMakeVisible(*knob);
-#endif
+        knob->setViewportIgnoreDragFlag(compactLayout);
+        (compactLayout ? mobileControls_ : static_cast<juce::Component&>(*this)).addAndMakeVisible(*knob);
         dynamicPotKnobs_.push_back(std::move(knob));
         dynamicPotAttachments_.push_back(std::move(attach));
     }
@@ -635,11 +627,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
             syncSchematicLiveState();
         };
 
-#if JUCE_ANDROID
-        mobileControls_.addAndMakeVisible(*button);
-#else
-        addAndMakeVisible(*button);
-#endif
+        (compactLayout ? mobileControls_ : static_cast<juce::Component&>(*this)).addAndMakeVisible(*button);
         dynamicSwitchButtons_.push_back(std::move(button));
         updateSwitchButton(groupIndex, *dynamicSwitchButtons_.back());
     }
@@ -835,9 +823,7 @@ void LiveWDFPluginEditor::selectSlot(int slot) {
             return;
         }
     }
-#if JUCE_ANDROID
-    detailOpen_ = true;
-#endif
+    detailOpen_ = compactLayout;
     resized();
     refreshChain();
 }
@@ -909,11 +895,10 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
         closeBrowser();
     };
     addAndMakeVisible(*browser_);
-#if JUCE_ANDROID
-    detailOpen_ = true;
-#else
-    browser_->focusSearch();
-#endif
+    if (compactLayout)
+        detailOpen_ = true;
+    else
+        browser_->focusSearch();
     resized();
     refreshChain();
 }
@@ -1163,19 +1148,19 @@ void LiveWDFPluginEditor::timerCallback() {
         stereoBtn_.setButtonText(on ? "STEREO" : "MONO");
     }
 
-    #if !JUCE_ANDROID
-    // 1. Pass live probe voltages to the shared editor canvas
-    schematicCanvas_.setNodeVoltages(circuit().getLiveProbeVoltages());
+    if (!compactLayout) {
+        // 1. Pass live probe voltages to the shared editor canvas
+        schematicCanvas_.setNodeVoltages(circuit().getLiveProbeVoltages());
 
-    // 2. Pass live audio signal activity for glowing signal flow pulses
-    schematicCanvas_.setSignalActivity(circuit().getLiveSignalActivity());
+        // 2. Pass live audio signal activity for glowing signal flow pulses
+        schematicCanvas_.setSignalActivity(circuit().getLiveSignalActivity());
 
-    // 3. The knobs and switches are APVTS parameters, not edits to the loaded
-    //    document. Overlay them on the canvas so the drawing follows the sound.
-    syncSchematicLiveState();
-    if (!grMeterBounds_.isEmpty())
-        repaint(grMeterBounds_);
-    #endif
+        // 3. The knobs and switches are APVTS parameters, not edits to the loaded
+        //    document. Overlay them on the canvas so the drawing follows the sound.
+        syncSchematicLiveState();
+        if (!grMeterBounds_.isEmpty())
+            repaint(grMeterBounds_);
+    }
 
     // 4. The Reload button follows whether there is a file to reload. A circuit
     //    restored from host state has none, so the button is dead -- and says
@@ -1199,8 +1184,9 @@ void LiveWDFPluginEditor::paint(juce::Graphics& g) {
     // Technical dark chassis background for outer frame and knob panels
     g.setColour(juce::Colour(0xFF0F1216));
     g.fillAll();
+    if (compactLayout)
+        return;
 
-#if !JUCE_ANDROID
     // Toolbar background
     auto bounds = getLocalBounds();
     g.setColour(juce::Colour(0xFF12151A));
@@ -1265,7 +1251,6 @@ void LiveWDFPluginEditor::paint(juce::Graphics& g) {
         g.setFont(editor::Fonts::bold(20.0f));
         g.drawText("DROP .LIVEWDF CIRCUIT FILE TO LOAD", getLocalBounds(), juce::Justification::centred);
     }
-#endif
 }
 
 void LiveWDFPluginEditor::layoutSourceSelectors(juce::Rectangle<int> bounds) {
@@ -1284,9 +1269,11 @@ void LiveWDFPluginEditor::layoutSourceSelectors(juce::Rectangle<int> bounds) {
 }
 
 void LiveWDFPluginEditor::resized() {
-#if JUCE_ANDROID
-    resizedMobile();
-#else
+    if (compactLayout) {
+        resizedMobile();
+        tuner_.toFront(false);
+        return;
+    }
     auto bounds = getLocalBounds();
 
     // 1. Top Bar (height 52px)
@@ -1392,10 +1379,7 @@ void LiveWDFPluginEditor::resized() {
     // bounds are real, and again on every resize -- this is a read-only view,
     // so there is no user pan/zoom to preserve.
     schematicCanvas_.frameAll();
-#endif
-#if !JUCE_ANDROID
     layoutChainPanel(getLocalBounds().withTop(chainBottom_));
-#endif
     tuner_.toFront(false);
 }
 
@@ -1404,20 +1388,19 @@ void LiveWDFPluginEditor::layoutChainPanel(juce::Rectangle<int> bounds) {
     effectsPanel_->setBounds(bounds);
     effectsPanel_->toFront(false);
     effectsPanel_->show(selectedSlot_);
-#if !JUCE_ANDROID
-    backBtn_.setVisible(browser_ != nullptr);
-    if (browser_ != nullptr) {
-        backBtn_.setBounds(bounds.withHeight(52).removeFromRight(100).reduced(10, 10));
-        backBtn_.toFront(false);
+    if (!compactLayout) {
+        backBtn_.setVisible(browser_ != nullptr);
+        if (browser_ != nullptr) {
+            backBtn_.setBounds(bounds.withHeight(52).removeFromRight(100).reduced(10, 10));
+            backBtn_.toFront(false);
+        }
     }
-#endif
     if (browser_ != nullptr) {
         browser_->setBounds(bounds.withTrimmedTop(52).reduced(8, 0));
         browser_->toFront(false);
     }
 }
 
-#if JUCE_ANDROID
 void LiveWDFPluginEditor::resizedMobile() {
     auto bounds = getLocalBounds().reduced(4);
     auto header = bounds.removeFromTop(38);
@@ -1476,6 +1459,5 @@ void LiveWDFPluginEditor::resizedMobile() {
         placeKnob(*knob);
     placeKnob(mixKnob_);
 }
-#endif
 
 } // namespace livewdf
