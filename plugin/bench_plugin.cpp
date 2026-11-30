@@ -10,7 +10,6 @@
 #include "source/ChainView.h"
 #include "source/PluginEditor.h"
 #include "DevicePicture.h"
-#include "FactorySchematics.h"
 #include "Fonts.h"
 
 #include "format/AcSource.h"
@@ -813,10 +812,8 @@ bool checkPhysicalRouting() {
             std::fill_n(audio.getWritePointer(ch), frames, sample);
         processor.processBlock(audio, midi);
         const double inputVolts = sample * (receive ? doc.kChainVoltsPerFullScale : inputRef);
-        // The rig's amp always ends level matched.
-        const bool matched = receive || livewdf::chain::rig;
-        const double dry = inputVolts / (matched ? inputRef : doc.kChainVoltsPerFullScale);
-        const double wet = .5 * inputVolts / (matched ? matchedRef : doc.kChainVoltsPerFullScale);
+        const double dry = inputVolts / (receive ? inputRef : doc.kChainVoltsPerFullScale);
+        const double wet = .5 * inputVolts / (receive ? matchedRef : doc.kChainVoltsPerFullScale);
         if (!(std::abs(audio.getSample(0, frames - 1) - .5 * (dry + wet)) < 1e-6))
             return false;
     }
@@ -3015,46 +3012,31 @@ static bool checkSingleLegPot() {
         && engine.resistors()[static_cast<size_t>(leg)].value == expected;
 }
 
-// AndroidStandalone.cpp's frame as the shipped USB build lays it out with USB audio stopped: the segmented audio
-// buttons, the USB buffer and the status over the editor, which scrolls below 440 in portrait.
+// AndroidStandalone.cpp's frame without USB: audio buttons and a status row over the editor, which scrolls below 440.
 struct AndroidFrame final : juce::Component {
     AndroidFrame(juce::Component& editor, juce::BorderSize<int> insets) : editor_(editor), insets_(insets) {
-        setLookAndFeel(&lookAndFeel_);
         status_.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
         status_.setFont(juce::FontOptions(13.0f));
-        usbBlockSize_.addItem("USB 128 samples", 128);
-        usbBlockSize_.setSelectedId(128);
-        audio_.setConnectedEdges(juce::Button::ConnectedOnRight);
-        usb_.setConnectedEdges(juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight);
-        stop_.setConnectedEdges(juce::Button::ConnectedOnLeft);
         viewport_.setViewedComponent(&editor_, false);
         viewport_.setScrollBarsShown(true, false);
-        for (auto* child : std::initializer_list<juce::Component*>{&audio_, &usb_, &stop_, &usbBlockSize_, &status_, &viewport_})
+        for (auto* child : std::initializer_list<juce::Component*>{&audio_, &stop_, &status_, &viewport_})
             addAndMakeVisible(child);
     }
-    ~AndroidFrame() override { setLookAndFeel(nullptr); }
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff161d27)); }
     void resized() override {
         auto area = insets_.subtractedFrom(getLocalBounds());
-        const bool wide = area.getWidth() > area.getHeight();
-        auto controls = area.removeFromTop(48).reduced(4, 2);
-        const int buttonWidth = wide ? 120 : controls.getWidth() / 3;
-        for (auto* button : {&audio_, &usb_, &stop_})
-            button->setBounds(controls.removeFromLeft(button == &stop_ && !wide ? controls.getWidth() : buttonWidth));
-        auto statusRow = wide ? controls.withTrimmedLeft(8) : area.removeFromTop(32).reduced(4, 2);
-        usbBlockSize_.setBounds(statusRow.removeFromLeft(150).reduced(0, wide ? 4 : 0));
-        status_.setBounds(statusRow.withTrimmedLeft(8));
+        auto controls = area.removeFromTop(45).reduced(5, 3);
+        audio_.setBounds(controls.removeFromLeft(controls.getWidth() / 2).reduced(3, 0));
+        stop_.setBounds(controls.reduced(3, 0));
+        status_.setBounds(area.removeFromTop(20).reduced(7, 0));
         viewport_.setBounds(area);
-        const int minimum = wide ? 0 : 440;
-        const int scrollbar = area.getHeight() < minimum ? viewport_.getScrollBarThickness() : 0;
-        editor_.setSize(juce::jmax(0, area.getWidth() - scrollbar), juce::jmax(minimum, area.getHeight()));
+        const int scrollbar = area.getHeight() < 440 ? viewport_.getScrollBarThickness() : 0;
+        editor_.setSize(juce::jmax(0, area.getWidth() - scrollbar), juce::jmax(440, area.getHeight()));
     }
-    livewdf::editor::UiLookAndFeel lookAndFeel_;
     juce::Component& editor_;
     juce::BorderSize<int> insets_;
-    juce::TextButton audio_{"Android audio"}, usb_{"USB direct"}, stop_{"Stop audio"};
-    juce::ComboBox usbBlockSize_;
-    juce::Label status_{{}, "Audio stopped. Connect headphones first."};
+    juce::TextButton audio_{"Android audio"}, stop_{"Stop audio"};
+    juce::Label status_{{}, "Audio stopped. Connect headphones before monitoring."};
     juce::Viewport viewport_;
 };
 
@@ -3110,7 +3092,7 @@ static int uiSnapshot(int argc, char** argv) {
         std::printf("cannot load rig preset %s\n", rig.getFullPathName().toRawUTF8());
         return 1;
     }
-    livewdf::LiveWDFPluginEditor::compactLayout = android && width < 1000;
+    livewdf::LiveWDFPluginEditor::compactLayout = android;
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
     std::unique_ptr<AndroidFrame> frame = android ? std::make_unique<AndroidFrame>(*editor, insets) : nullptr;
     juce::Component& shown = frame ? static_cast<juce::Component&>(*frame) : *editor;
@@ -3170,96 +3152,43 @@ static int uiSnapshot(int argc, char** argv) {
     return settled ? 0 : 1;
 }
 
-// The flat card drawing the device pictures replaced, kept only to compare against.
-static void oldFlatPicture(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& name) {
-    juce::File file;
-    for (const auto* folder : {"amps", "pedals_fx", "studio"})
-        for (const auto& candidate : livewdf::FactorySchematics::folder().getChildFile(folder).findChildFiles(juce::File::findFiles, false, name + ".livewdf"))
-            file = candidate;
-    const auto folder = file.getFullPathName().contains("/amps/") ? "amps" : file.getFullPathName().contains("/studio/") ? "studio" : "pedals";
-    juce::StringArray labels;
-    const auto components = juce::JSON::parse(file).getProperty("components", {});
-    if (const auto* parts = components.getArray())
-        for (const auto& part : *parts)
-            if (const auto type = part["type"].toString(); type == "pot" || type == "varres")
-                labels.addIfNotAlreadyThere(part["properties"]["label"].toString());
-    const int knobs = juce::jlimit(1, 8, labels.size());
-    const auto body = juce::Colour::fromHSV(static_cast<float>(std::abs(name.hashCode() % 360)) / 360.0f, 0.45f, 0.7f, 1.0f);
-    const auto dark = juce::Colour(0xFF182128), pale = juce::Colour(0xFFEDF3F6);
-    const auto knobRow = [&](juce::Rectangle<float> strip) {
-        const float step = strip.getWidth() / static_cast<float>(knobs), radius = std::min(5.0f, step * 0.4f);
-        for (int i = 0; i < knobs; ++i) {
-            const juce::Point<float> centre{strip.getX() + step * (static_cast<float>(i) + 0.5f), strip.getCentreY()};
-            const float angle = 1.2f * std::sin(static_cast<float>(i) * 2.1f);
-            g.setColour(dark);
-            g.fillEllipse(juce::Rectangle<float>(2.0f * radius, 2.0f * radius).withCentre(centre));
-            g.setColour(pale);
-            g.drawLine({centre, centre + juce::Point<float>(std::sin(angle), -std::cos(angle)) * radius}, 1.0f);
-        }
-    };
-    g.setColour(body);
-    if (juce::String(folder) == "amps") {
-        auto unit = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight() * 1.6f), area.getHeight());
-        g.fillRoundedRectangle(unit, 4.0f);
-        knobRow(unit.removeFromTop(unit.getHeight() * 0.28f).reduced(8.0f, 3.0f));
-        g.setColour(dark.brighter(0.15f));
-        g.fillRoundedRectangle(unit.reduced(5.0f, 4.0f), 3.0f);
-    } else if (juce::String(folder) == "studio") {
-        const auto unit = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight() * 3.0f), area.getHeight() * 0.55f);
-        g.fillRoundedRectangle(unit, 2.0f);
-        knobRow(unit.reduced(10.0f, 4.0f));
-    } else {
-        const auto pedal = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight() * 1.25f), area.getHeight());
-        g.fillRoundedRectangle(pedal, 5.0f);
-        auto face = pedal.reduced(5.0f);
-        knobRow(face.removeFromTop(face.getHeight() * 0.4f));
-        g.setColour(dark);
-        g.fillEllipse(juce::Rectangle<float>(12.0f, 12.0f).withCentre({pedal.getCentreX(), pedal.getBottom() - 12.0f}));
-    }
-}
-
 static int deviceSheet(int argc, char** argv) {
     const auto out = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
-    // --compare <earlier sheet.png> adds the old flat drawing and the earlier sheet's large picture of each row.
-    const bool compare = argc >= 5 && std::string(argv[3]) == "--compare";
-    const auto earlier = compare ? juce::ImageFileFormat::loadFrom(juce::File::getCurrentWorkingDirectory().getChildFile(argv[4])) : juce::Image();
     juce::StringArray names;
-    for (int i = compare ? 5 : 3; i < argc; ++i)
+    for (int i = 3; i < argc; ++i)
         names.add(argv[i]);
     if (names.isEmpty())
         names = {"Dan Armstrong Orange Squeezer", "MXR Phase 90 Script", "Boss DS-1A Distortion", "EHX Big Muff Pi Ram's Head Violet",
                  "Dunlop Cry Baby GCB-95", "Boss GE-7 Equalizer", "Fender Deluxe Reverb AB763", "Marshall JCM800 2203 - High Input",
                  "UREI-1176LN-Rev-D", "Ibanez TS_808", "Pro Co RAT LM308", "Fuzz Face"};
-    const auto refs = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Documents/livewdf-device-refs");
-    constexpr int gap = 20, title = 26, photoW = 450, tall = 330;
-    const int rowH = title + tall + gap;
-    const int extra = compare ? 2 * (450 + gap) : 0;
-    juce::Image sheet(juce::Image::RGB, gap * 4 + photoW + 150 + 450 + extra, gap + rowH * names.size(), true);
+    if (names[0] == "all") {
+        names.clear();
+        for (const auto& file : juce::File::getCurrentWorkingDirectory().getChildFile("schematics").findChildFiles(juce::File::findFiles, true, "*.livewdf"))
+            names.addIfNotAlreadyThere(file.getFileNameWithoutExtension());
+        names.sort(true);
+    }
+    // A few devices get a row each with a phone-size picture; the whole catalogue gets a grid of card-size pairs.
+    const bool grid = names.size() > 12;
+    const int gap = 20, title = 26, photoW = grid ? 220 : 450, tall = grid ? 160 : 330, columns = grid ? 3 : 1;
+    const int cellW = gap + photoW + gap + 150 + (grid ? 0 : gap + 450), rowH = title + tall + gap, rows = (names.size() + columns - 1) / columns;
+    juce::Image sheet(juce::Image::RGB, cellW * columns + gap, gap + rowH * rows, true);
     juce::Graphics g(sheet);
     g.fillAll(juce::Colour(0xFF121A20));
+    const auto refs = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Documents/livewdf-device-refs");
     for (int i = 0; i < names.size(); ++i) {
-        const float y = static_cast<float>(gap + rowH * i);
+        const float x = static_cast<float>(cellW * (i % columns) + gap), y = static_cast<float>(gap + rowH * (i / columns));
         g.setColour(juce::Colour(0xFFEDF3F6));
-        g.setFont(livewdf::editor::Fonts::bold(16.0f));
-        g.drawText(names[i], juce::Rectangle<float>(gap, y, 1000.0f, 20.0f), juce::Justification::centredLeft);
-        const juce::Rectangle<float> photo(gap, y + title, photoW, tall);
+        g.setFont(livewdf::editor::Fonts::bold(grid ? 13.0f : 16.0f));
+        g.drawText(names[i], juce::Rectangle<float>(x, y, static_cast<float>(cellW - gap), 20.0f), juce::Justification::centredLeft);
+        const juce::Rectangle<float> photo(x, y + title, photoW, tall);
         juce::Array<juce::File> found;
         refs.findChildFiles(found, juce::File::findFiles, true, names[i] + ".*");
         if (const auto image = found.isEmpty() ? juce::Image() : juce::ImageFileFormat::loadFrom(found[0]); image.isValid())
             g.drawImage(image, photo, juce::RectanglePlacement::centred);
         else
             g.drawText("no reference photo", photo, juce::Justification::centred);
-        if (compare) {
-            const juce::Rectangle<float> flat(photo.getRight() + gap, y + title, 450.0f, tall), before(flat.getRight() + gap, y + title, 450.0f, tall);
-            g.setColour(juce::Colour(0xFF1D2A34));
-            g.fillRoundedRectangle(flat, 9.0f);
-            oldFlatPicture(g, flat.reduced(60.0f), names[i]);
-            if (earlier.isValid())
-                g.drawImageAt(earlier.getClippedImage({660, gap + title + rowH * i, 450, tall}), static_cast<int>(before.getX()), static_cast<int>(before.getY()));
-        }
-        const juce::Rectangle<float> small(photo.getRight() + gap + static_cast<float>(extra), y + title, 150.0f, 110.0f),
-            large(small.getRight() + gap, y + title, 450.0f, tall);
-        for (const auto& card : {small, large}) {
+        const juce::Rectangle<float> small(photo.getRight() + gap, y + title, 150.0f, 110.0f), large(small.getRight() + gap, y + title, 450.0f, tall);
+        for (const auto& card : grid ? std::vector{small} : std::vector{small, large}) {
             g.setColour(juce::Colour(0xFF1D2A34));
             g.fillRoundedRectangle(card, 9.0f);
             livewdf::editor::DevicePicture::draw(g, card, names[i]);
