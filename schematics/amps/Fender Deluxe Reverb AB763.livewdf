@@ -237,7 +237,8 @@
       "id": "TREBLE",
       "properties": {
         "label": "TREBLE",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 250K-A, wiper to Volume top; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
@@ -256,7 +257,8 @@
       "id": "BASS",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 250K-A, wiper tied to CCW lug; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
@@ -289,7 +291,8 @@
       "id": "VOLUME",
       "properties": {
         "label": "VOLUME",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 1M-A; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
@@ -596,7 +599,8 @@
       "id": "INTENSITY",
       "properties": {
         "label": "Intensity",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "AB763 drawing: 50K-RA, one lug to ground; CTS reverse track 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
@@ -739,7 +743,8 @@
       "properties": {
         "enabledBy": "VIBRATO",
         "label": "Speed",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "AB763 drawing: 3M-RA; CTS reverse track 10% (alt 15%)"
       },
       "type": "pot",
       "values": {

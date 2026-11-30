@@ -211,7 +211,8 @@
       "id": "POT1",
       "properties": {
         "label": "GAIN",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "ORA-CD204: Gain RV4 1M A dual, first gang; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -420,7 +421,8 @@
       "id": "POT2",
       "properties": {
         "label": "GAIN",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "ORA-CD204: Gain RV4 1M A dual, second gang; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -727,7 +729,8 @@
       "id": "POT3",
       "properties": {
         "label": "TREBLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "ORA-CD204: Treble RV7 250K B"
       },
       "type": "pot",
       "values": {
@@ -745,7 +748,8 @@
       "id": "POT4",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "ORA-CD204: Bass RV5 500K A, wiper tied to lug 3; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -764,7 +768,8 @@
       "id": "POT5",
       "properties": {
         "label": "MIDDLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "ORA-CD204: Middle RV6 25K B"
       },
       "type": "pot",
       "values": {
@@ -794,7 +799,8 @@
       "id": "POT6",
       "properties": {
         "label": "VOLUME",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "ORA-CD204: Volume RV8 500K A; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {

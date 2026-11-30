@@ -243,7 +243,8 @@
         "taperMid": 0.1
       },
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "5F1 drawing: 1 MEG, no code; audio as on every Fender volume, CTS 10% (alt 15%)"
       },
       "visual": {
         "x": 39,

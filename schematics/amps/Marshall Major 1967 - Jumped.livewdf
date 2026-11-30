@@ -370,7 +370,8 @@
       "id": "Volume II",
       "properties": {
         "label": "Loudness II",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Unicord 1967 drawing: 1M, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -389,7 +390,8 @@
       "id": "Volume I",
       "properties": {
         "label": "Loudness I",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Unicord 1967 drawing: 1M, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -520,7 +522,8 @@
       "id": "PRESENCE",
       "properties": {
         "label": "Presence",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Unicord 1967 drawing: 5K, no code, .68 µF; linear by JTM45 kit convention"
       },
       "type": "pot",
       "values": {
@@ -624,7 +627,8 @@
       "id": "TREBLE",
       "properties": {
         "label": "Treble",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Unicord 1967 drawing: 250K, no code; linear by JTM45 kit convention"
       },
       "type": "pot",
       "values": {
@@ -642,7 +646,8 @@
       "id": "BASS",
       "properties": {
         "label": "Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Unicord 1967 drawing: 1M rheostat, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -661,7 +666,8 @@
       "id": "MIDDLE",
       "properties": {
         "label": "Middle",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Unicord 1967 drawing: 25K, no code; linear by JTM45 kit convention"
       },
       "type": "pot",
       "values": {

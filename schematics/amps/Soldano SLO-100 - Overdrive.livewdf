@@ -199,7 +199,8 @@
       "id": "VR OD Gain",
       "properties": {
         "label": "Overdrive Preamp",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): OD gain 500KL, was Log"
       },
       "type": "pot",
       "values": {
@@ -573,7 +574,8 @@
       "id": "VR Normal Gain",
       "properties": {
         "label": "Normal Preamp",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): Normal gain 500KL, was Log"
       },
       "type": "pot",
       "values": {
@@ -1145,7 +1147,8 @@
       "id": "VR Treble",
       "properties": {
         "label": "Treble",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): Treble 250KL"
       },
       "type": "pot",
       "values": {
@@ -1163,7 +1166,8 @@
       "id": "VR Bass",
       "properties": {
         "label": "Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): Bass 1MA rheostat; no maker printed, 15% (alt 10%)"
       },
       "type": "varres",
       "values": {
@@ -1182,7 +1186,8 @@
       "id": "VR Middle",
       "properties": {
         "label": "Middle",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): Mid 25KL"
       },
       "type": "pot",
       "values": {
@@ -1238,7 +1243,8 @@
       "id": "VR OD Master",
       "properties": {
         "label": "Overdrive Master",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): OD master 1MA; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -2036,7 +2042,8 @@
       "properties": {
         "label": "Presence",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Soldano drawing: Presence 25K-L"
       },
       "type": "pot",
       "values": {

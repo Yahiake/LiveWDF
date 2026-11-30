@@ -234,7 +234,8 @@
       "id": "TREBLE",
       "properties": {
         "label": "TREBLE",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AA1164 drawing: value illegible, 250K-A as AB763 (reissue 250K 30A); CTS 10%"
       },
       "type": "pot",
       "values": {
@@ -253,7 +254,8 @@
       "id": "BASS",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AA1164 drawing: value illegible, 250K-A as AB763 (reissue 250K 15A); CTS 10%"
       },
       "type": "pot",
       "values": {
@@ -286,7 +288,8 @@
       "id": "VOLUME",
       "properties": {
         "label": "VOLUME",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AA1164 drawing: 1M-A (faint); no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {

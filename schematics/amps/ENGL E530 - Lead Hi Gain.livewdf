@@ -182,7 +182,8 @@
       "id": "VR Lead",
       "properties": {
         "label": "Lead Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "E530 drawing: Lead gain 1M A; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -833,7 +834,8 @@
       "id": "VR Treble",
       "properties": {
         "label": "Treble",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "E530 drawing: Lead treble 250K B"
       },
       "type": "pot",
       "values": {
@@ -851,7 +853,8 @@
       "id": "VR Bass",
       "properties": {
         "label": "Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "E530 drawing: Lead bass 1M A, wiper tied to top lug; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -882,7 +885,8 @@
       "id": "VR Lo Mid",
       "properties": {
         "label": "Lo Mid",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "E530 drawing: Lead middle 20K B"
       },
       "type": "pot",
       "values": {
@@ -900,7 +904,8 @@
       "id": "VR Hi Mid",
       "properties": {
         "label": "Hi Mid",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "E530 drawing: Post treble 1M A rheostat with 10 nF to ground; no maker printed, 15% (alt 10%)"
       },
       "type": "varres",
       "values": {
@@ -971,7 +976,8 @@
       "id": "VR Lead Vol",
       "properties": {
         "label": "Lead Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "E530 drawing: Lead volume 50K A; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -1144,7 +1150,8 @@
       "properties": {
         "label": "Line Level",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Line level divider on the return buffer, model estimate; Linear kept"
       },
       "type": "varres",
       "values": {

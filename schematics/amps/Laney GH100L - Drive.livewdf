@@ -239,7 +239,8 @@
       "id": "VR1",
       "properties": {
         "label": "Drive",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Laney 2188 sheet 3: Drive 1M A; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -396,7 +397,8 @@
       "id": "VR2",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Laney 2188 sheet 3: Gain 1M A, 10K under bottom lug; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -787,7 +789,8 @@
       "id": "VR4",
       "properties": {
         "label": "Treble",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Laney 2188 sheet 3: Treble 220K B"
       },
       "type": "pot",
       "values": {
@@ -805,7 +808,8 @@
       "id": "VR6",
       "properties": {
         "label": "Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Laney 2188 sheet 3: Bass 1M A rheostat; no maker printed, 15% (alt 10%)"
       },
       "type": "varres",
       "values": {
@@ -824,7 +828,8 @@
       "id": "VR5",
       "properties": {
         "label": "Middle",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Laney 2188 sheet 3: Middle 22K B"
       },
       "type": "pot",
       "values": {
@@ -854,7 +859,8 @@
       "id": "VR3",
       "properties": {
         "label": "Master",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Laney 2188 sheet 3: Master 1M LOG; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -1739,7 +1745,8 @@
       "properties": {
         "label": "Presence",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Laney 2188 sheet 3: Presence 22K B rheostat with 100 nF"
       },
       "type": "pot",
       "values": {

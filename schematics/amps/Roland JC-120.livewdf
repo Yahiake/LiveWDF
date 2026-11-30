@@ -301,7 +301,8 @@
       "id": "TREBLE",
       "properties": {
         "label": "TREBLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "JC-120 service notes: 50KB"
       },
       "type": "pot",
       "values": {
@@ -319,7 +320,8 @@
       "id": "BASS",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "JC-120 service notes: 100KA, part V16L4PH2DN20KC15, so 15%"
       },
       "type": "pot",
       "values": {
@@ -338,7 +340,8 @@
       "id": "MIDDLE",
       "properties": {
         "label": "MIDDLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "JC-120 service notes: 5KB, wiper tied to end"
       },
       "type": "pot",
       "values": {
@@ -370,7 +373,8 @@
       "id": "VOLUME",
       "properties": {
         "label": "VOLUME",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "JC-120 service notes: 100KB"
       },
       "type": "pot",
       "values": {

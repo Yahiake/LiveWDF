@@ -239,7 +239,8 @@
       "id": "VR Treble",
       "properties": {
         "label": "Treble",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "IIC+ factory drawing: Treble 250K, no code; linear kept"
       },
       "type": "pot",
       "values": {
@@ -257,7 +258,8 @@
       "id": "VR Bass",
       "properties": {
         "label": "Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "IIC+ factory drawing: Bass 250K rheostat, no code; audio, no maker printed, 15% (alt 10%)"
       },
       "type": "varres",
       "values": {
@@ -276,7 +278,8 @@
       "id": "VR Middle",
       "properties": {
         "label": "Middle",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "IIC+ factory drawing: Middle 10K rheostat, no code; linear kept"
       },
       "type": "varres",
       "values": {
@@ -334,7 +337,8 @@
       "id": "VR V1",
       "properties": {
         "label": "Volume 1",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "IIC+ factory drawing: Volume 1 1M, no code; audio, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -517,7 +521,8 @@
       "id": "VR Drive",
       "properties": {
         "label": "Lead Drive",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "IIC+ factory drawing: Lead drive 1M, no code; audio, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -1148,7 +1153,8 @@
       "id": "VR Lead Master",
       "properties": {
         "label": "Lead Master",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "IIC+ factory drawing: Lead master 250K rheostat, no code; audio, no maker printed, 15% (alt 10%)"
       },
       "type": "varres",
       "values": {
@@ -1411,7 +1417,8 @@
       "id": "VR Master",
       "properties": {
         "label": "Master",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "IIC+ factory drawing: Master reads 100K (poor scan), redraw 1M; 1M kept, audio no maker printed, 15% (alt 10%)"
       },
       "type": "varres",
       "values": {
@@ -2180,7 +2187,8 @@
       "properties": {
         "label": "Presence",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "IIC+ factory drawing: Presence 250K rheostat, no code; linear kept"
       },
       "type": "varres",
       "values": {

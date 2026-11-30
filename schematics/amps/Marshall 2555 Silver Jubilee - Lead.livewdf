@@ -198,7 +198,8 @@
       "id": "VR1",
       "properties": {
         "label": "Input Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "2555 drawing: Gain VR1 1M LOG; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -581,7 +582,8 @@
       "id": "VR2",
       "properties": {
         "label": "Lead Master",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "2555 drawing: Lead master VR2 220K lin"
       },
       "type": "pot",
       "values": {
@@ -955,7 +957,8 @@
       "id": "VR6A",
       "properties": {
         "label": "Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "2555 drawing: Bass VR6 1M LOG tandem, front gang; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -1110,7 +1113,8 @@
       "id": "VR5",
       "properties": {
         "label": "Middle",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "2555 drawing: Middle VR5 100K log; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -1129,7 +1133,8 @@
       "id": "VR4",
       "properties": {
         "label": "Treble",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "2555 drawing: Treble VR4 220K LIN"
       },
       "type": "pot",
       "values": {
@@ -1199,7 +1204,8 @@
       "id": "VR6B",
       "properties": {
         "label": "Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "2555 drawing: Bass VR6 1M LOG tandem, rheostat gang; no maker printed, 15% (alt 10%)"
       },
       "type": "varres",
       "values": {
@@ -1230,7 +1236,8 @@
       "id": "VR3",
       "properties": {
         "label": "Output Master",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "2555 drawing: Output master VR3 1M LOG; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -2027,7 +2034,8 @@
       "properties": {
         "label": "Presence",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "2555 drawing: Presence VR7 22K LIN"
       },
       "type": "pot",
       "values": {

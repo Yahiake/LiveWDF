@@ -255,7 +255,8 @@
       "id": "Volume",
       "properties": {
         "label": "Brilliant Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OS/065: VR2 500K LOG, no maker, 15%"
       },
       "type": "pot",
       "values": {
@@ -481,7 +482,8 @@
     {
       "id": "Treble",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OS/010: 1M LOG, no maker, 15%"
       },
       "type": "pot",
       "values": {
@@ -499,7 +501,8 @@
     {
       "id": "Bass",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OS/010: 1M LOG, no maker, 15%"
       },
       "type": "pot",
       "values": {
@@ -1060,7 +1063,8 @@
       "id": "Cut",
       "properties": {
         "powerAmp": "1",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "OS/065: 250K LOG, slow end on cap side (settled), so RevLog; no maker, 15%"
       },
       "type": "pot",
       "values": {

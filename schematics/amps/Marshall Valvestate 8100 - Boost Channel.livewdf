@@ -397,7 +397,8 @@
       "id": "POT1",
       "properties": {
         "label": "TREBLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No 8100 preamp drawing; model values from a low-res scan; 220K linear kept"
       },
       "type": "pot",
       "values": {
@@ -415,7 +416,8 @@
       "id": "POT2",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "No 8100 preamp drawing; model values from a low-res scan; 1M audio assumed, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -434,7 +436,8 @@
       "id": "POT3",
       "properties": {
         "label": "MIDDLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No 8100 preamp drawing; model values from a low-res scan; 22K linear kept"
       },
       "type": "pot",
       "values": {
@@ -627,7 +630,8 @@
       "id": "POT5",
       "properties": {
         "label": "GAIN",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "No 8100 preamp drawing; model values from a low-res scan; 1M audio gain assumed, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -1030,7 +1034,8 @@
       "id": "POT4",
       "properties": {
         "label": "CONTOUR",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No 8100 preamp drawing; model values from a low-res scan; 100K linear kept"
       },
       "type": "pot",
       "values": {
@@ -1086,7 +1091,8 @@
       "id": "POT6",
       "properties": {
         "label": "VOLUME",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "No 8100 preamp drawing; model values from a low-res scan; 100K audio assumed, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -1364,7 +1370,8 @@
       "properties": {
         "label": "MASTER VOLUME",
         "preampTap": "wiper",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No 8100 preamp drawing; model values from a low-res scan; 10K linear master kept"
       },
       "type": "pot",
       "values": {

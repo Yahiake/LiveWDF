@@ -365,7 +365,8 @@
       "id": "Volume II",
       "properties": {
         "label": "Loudness II",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Unicord 1959 drawing: 1M, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -396,7 +397,8 @@
       "id": "Volume I",
       "properties": {
         "label": "Loudness I",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Unicord 1959 drawing: 1M, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -690,7 +692,8 @@
     {
       "id": "Treble",
       "properties": {
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Unicord 1959 drawing: 250K, no code; linear by JTM45 kit convention"
       },
       "type": "pot",
       "values": {
@@ -707,7 +710,8 @@
     {
       "id": "Bass",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Unicord 1959 drawing: 1M rheostat, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
@@ -725,7 +729,8 @@
     {
       "id": "Middle",
       "properties": {
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Unicord 1959 drawing: 25K, no code; linear by JTM45 kit convention"
       },
       "type": "pot",
       "values": {
@@ -1066,7 +1071,8 @@
       "properties": {
         "enabledBy": "!ERA",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Unicord 1959 drawing: 5K, no code; linear by JTM45 kit convention"
       },
       "type": "pot",
       "values": {
@@ -1086,7 +1092,8 @@
         "enabledBy": "ERA",
         "label": "Presence",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "JCM800 2203 drawing: Presence 22K LIN"
       },
       "type": "pot",
       "values": {
