@@ -23,9 +23,9 @@ namespace livewdf {
 
 namespace {
 
-// The JCM800 preamp on a loud sine, timed per 128-sample block on the machine the cost table
-// was measured on (an idle P-core of a Core Ultra 7 155H).
-constexpr double referenceUs = 162.0;
+// The JCM800 preamp on a loud sine, timed per 128-sample block on a warm fast core of the machine the cost table
+// was measured on (a Core Ultra 7 155H).
+constexpr double referenceUs = 258.0;
 constexpr int blockSize = 128, blocks = 150;
 
 // The fastest of five short runs: the table's p99.9 already holds the spikes, and a run the player's audio or
