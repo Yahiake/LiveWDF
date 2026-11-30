@@ -315,7 +315,14 @@ void item(Ctx& c, const var& it) {
         vu(c, c.box(it["rect"]), it);
     else if (type == "wedge")
         wedge(c, it);
-    else if (type == "plug")
+    else if (type == "cone") {
+        // A speaker seen through the grille cloth: just a shade darker.
+        const auto at = c.at(it["at"]);
+        const float d = num(it, "d", 300.0f);
+        c.g.setColour(Colours::black.withAlpha(0.18f));
+        c.g.fillEllipse(Rect(d, d).withCentre(at));
+        c.g.fillEllipse(Rect(d * 0.3f, d * 0.3f).withCentre(at));
+    } else if (type == "plug")
         plug(c, c.at(it["at"]), {num(it, "dx", -1.0f), num(it, "dy", 0.0f)}, num(it, "len", 24.0f));
     else if (type == "led" || type == "jewel")
         lamp(c, c.at(it["at"]), num(it, "d", 3.0f), colour(it["colour"], Colour(0xFFFF2A1C)), it.getProperty("lit", true));
@@ -525,6 +532,27 @@ var guessedLook(const juce::String& name) {
     return var(look);
 }
 
+/** The cabinet, echo or reverb look for a name like "Cabinet: Marshall Greenback": the entry of that kind whose
+    match words say most about the name, else the kind's entry without match words. */
+var outputLook(const juce::String& name) {
+    const auto kind = name.upToFirstOccurrenceOf(": ", true, false);
+    const auto* all = looks().getDynamicObject();
+    if (kind == name || all == nullptr)
+        return {};
+    var best, fallback;
+    int longest = 0;
+    for (const auto& entry : all->getProperties())
+        if (entry.name.toString().startsWith(kind)) {
+            if (const auto* words = entry.value["match"].getArray(); words == nullptr || words->isEmpty())
+                fallback = entry.value;
+            else
+                for (const auto& word : *words)
+                    if (name.containsIgnoreCase(word.toString()) && word.toString().length() > longest)
+                        longest = word.toString().length(), best = entry.value;
+        }
+    return best.isObject() ? best : fallback;
+}
+
 }  // namespace
 
 void draw(Graphics& g, Rect area, const juce::String& deviceName) {
@@ -546,6 +574,8 @@ void draw(Graphics& g, Rect area, const juce::String& deviceName) {
         juce::Image image(juce::Image::ARGB, key.w, key.h, true);
         Graphics canvas(image);
         auto look = deviceName.isEmpty() ? var() : looks()[juce::Identifier(deviceName)];
+        if (!look.isObject())
+            look = outputLook(deviceName);
         // A device named without its channel suffix borrows the first channel's look.
         if (const auto* all = looks().getDynamicObject(); all != nullptr && !look.isObject())
             for (const auto& entry : all->getProperties())
