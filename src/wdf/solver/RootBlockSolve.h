@@ -110,6 +110,8 @@ class RootBlockSolve {
     static constexpr double kPreviewAccept = 1e-4;
     // Preview lands a block at 10 µV: a third fewer Newton steps on hard picks, still over 100 dB from Accurate.
     static constexpr double kPreviewLand = 1e-5;
+    // The whole root after every block converged; tighter, since a high-gain stage amplifies what is left.
+    static constexpr double kPreviewVerifyAccept = 3e-5;
 
 public:
     static constexpr int kCostlyJointRootPorts = 30;
@@ -1385,8 +1387,9 @@ public:
         const bool pinChanged = RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
-        const bool acceptNearMiss = repairSweeps > 0 && ctx.dearJointFallback &&
-            ctx.lastBlockResidual <= 3e-2;
+        const bool acceptNearMiss = (repairSweeps > 0 && ctx.dearJointFallback &&
+            ctx.lastBlockResidual <= 3e-2) ||
+            (ctx.looseAccept && ctx.lastBlockResidual <= kPreviewVerifyAccept);
         if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || acceptNearMiss)) {
             ctx.lastConverged = true;
             ctx.lastResidual = ctx.lastBlockResidual;
