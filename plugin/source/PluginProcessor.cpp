@@ -537,15 +537,11 @@ juce::String LiveWDFPluginProcessor::overloaded(const std::vector<Thread>& threa
 }
 
 bool LiveWDFPluginProcessor::lightRequested() const noexcept {
-    return *apvts_.getRawParameterValue("power_amp_profile") > .5f || autoLight_.load(std::memory_order_relaxed);
-}
-
-void LiveWDFPluginProcessor::updateAutoLight() {
-    autoLight_.store(overloaded(chainThreads(-1, nullptr, true)).isNotEmpty(), std::memory_order_relaxed);
+    return *apvts_.getRawParameterValue("power_amp_profile") > .5f;
 }
 
 // A thread that stays over its share for half a second with more than one circuit gives its heaviest a thread of its
-// own while one is free. Nothing merges back during play, so it cannot flap; Auto Light waits for the next chain change.
+// own while one is free. Nothing merges back during play, so it cannot flap.
 void LiveWDFPluginProcessor::splitOverloadedThread() {
     const int active = cpu_.active.load(std::memory_order_relaxed);
     unsigned helpers = 0, playing = 0, over = 0;
@@ -697,7 +693,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
     if (chain::rig && !host_ && chainChanged_.exchange(false))
-        updateAutoLight();
+        fullOverBudget_.store(overloaded(chainThreads(-1, nullptr, true)).isNotEmpty(), std::memory_order_relaxed);
     if (chain::rig && !host_ && !isNonRealtime())
         splitOverloadedThread();
     if (liveControlUpdateFailed_.exchange(false, std::memory_order_relaxed))

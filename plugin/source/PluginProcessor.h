@@ -58,8 +58,8 @@ public:
     std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
     /// The first thread over its share of a block, or nothing when the chain fits.
     juce::String overloaded(const std::vector<Thread>& threads) const;
-    /// The amp plays Light because the chain does not fit with it on Full.
-    bool autoLight() const noexcept { return autoLight_.load(std::memory_order_relaxed); }
+    /// The chain does not fit with the amp on Full.
+    bool fullOverBudget() const noexcept { return fullOverBudget_.load(std::memory_order_relaxed); }
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
     void clearCircuit();
@@ -279,11 +279,10 @@ private:
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
     void setCost(std::string_view name) noexcept;
-    std::atomic<bool> autoLight_{false};
-    // Auto Light is decided only when the chain changes, so it never flips while playing.
+    std::atomic<bool> fullOverBudget_{false};
+    // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
     bool calibrating_ = false;
-    void updateAutoLight();
     bool lightRequested() const noexcept;
     static int helperThreads() noexcept;
     bool firstInChain_ = true, lastInChain_ = true;

@@ -764,6 +764,11 @@ bool LiveWDFPluginEditor::loadCircuitFile(const juce::File& file) {
         return false;
     }
 
+    if (chain::rig && circuitSlot_ == chain::ampSlot) {
+        const auto name = file.getFileNameWithoutExtension();
+        processor_.getAPVTS().getParameter("power_amp_profile")->setValueNotifyingHost(
+            processor_.overloaded(processor_.chainThreads(circuitSlot_, &name, true)).isNotEmpty() ? 1.0f : 0.0f);
+    }
     refreshCircuitView();
     return true;
 }
@@ -872,7 +877,7 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
         browser_->chainLoad = [this, slot = circuitSlot_](const juce::File* chosen) {
             editor::PresetLibraryPanel::Load load;
             const auto name = chosen != nullptr ? chosen->getFileNameWithoutExtension() : juce::String();
-            const bool full = processor_.getAPVTS().getRawParameterValue("power_amp_profile")->load() < 0.5f && !processor_.autoLight();
+            const bool full = processor_.getAPVTS().getRawParameterValue("power_amp_profile")->load() < 0.5f;
             for (const auto& thread : processor_.chainThreads(slot, chosen != nullptr ? &name : nullptr, full))
                 load.emplace_back(thread.title, static_cast<float>(thread.us / processor_.blockMicros()));
             return load;
@@ -1131,15 +1136,8 @@ void LiveWDFPluginEditor::timerCallback() {
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
     recalibrateBtn_.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate CPU");
-    if (const juce::String shown = processor_.autoLight() ? "Power amp: Light (auto)" : "Power amp: Full";
-        powerAmpModeBox_.getSelectedId() == 1 && powerAmpModeBox_.getText() != shown) {
-        // Auto Light is a state, not a choice: only the shown label changes, the Full item keeps its text.
-        powerAmpModeBox_.changeItemText(1, shown);
-        powerAmpModeBox_.setSelectedId(1, juce::dontSendNotification);
-        powerAmpModeBox_.changeItemText(1, "Power amp: Full");
-        powerAmpModeBox_.setTooltip(processor_.autoLight() ? "Free some budget to use Full"
-                                                           : "Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
-    }
+    powerAmpModeBox_.setTooltip(powerAmpModeBox_.getSelectedId() == 1 && processor_.fullOverBudget() ? "Over CPU budget: may crackle"
+        : "Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
 
     // The parameter can move from automation or host state restore, not only
     // from the button, so the label follows the parameter rather than the click.
