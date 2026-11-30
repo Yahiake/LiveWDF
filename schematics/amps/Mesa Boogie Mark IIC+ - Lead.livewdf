@@ -262,7 +262,8 @@
       "type": "varres",
       "values": {
         "maxR": 250000.0,
-        "pos": 0.27
+        "pos": 0.4288111805238074,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -337,8 +338,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.36,
-        "totalR": 1000000.0
+        "pos": 0.4926283433828337,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -519,8 +521,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.23,
-        "totalR": 1000000.0
+        "pos": 0.3973971906200261,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1150,7 +1153,8 @@
       "type": "varres",
       "values": {
         "maxR": 250000.0,
-        "pos": 0.57
+        "pos": 0.6231737095615912,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -1412,7 +1416,8 @@
       "type": "varres",
       "values": {
         "maxR": 1000000.0,
-        "pos": 0.25
+        "pos": 0.41340311120856066,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
