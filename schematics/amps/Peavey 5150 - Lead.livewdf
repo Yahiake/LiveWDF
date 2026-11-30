@@ -141,7 +141,9 @@
     },
     {
       "id": "B+ V1A",
-      "properties": {},
+      "properties": {
+        "preampOnly": "1"
+      },
       "type": "rail",
       "values": {
         "dc": 296
@@ -367,7 +369,9 @@
     },
     {
       "id": "B+ V1B",
-      "properties": {},
+      "properties": {
+        "preampOnly": "1"
+      },
       "type": "rail",
       "values": {
         "dc": 296
@@ -545,7 +549,9 @@
     },
     {
       "id": "B+ V2A",
-      "properties": {},
+      "properties": {
+        "preampOnly": "1"
+      },
       "type": "rail",
       "values": {
         "dc": 296
@@ -695,7 +701,9 @@
     },
     {
       "id": "B+ V2B",
-      "properties": {},
+      "properties": {
+        "preampOnly": "1"
+      },
       "type": "rail",
       "values": {
         "dc": 313
@@ -833,7 +841,9 @@
     },
     {
       "id": "B+ V5B",
-      "properties": {},
+      "properties": {
+        "preampOnly": "1"
+      },
       "type": "rail",
       "values": {
         "dc": 313
@@ -957,7 +967,9 @@
     },
     {
       "id": "B+ V5A",
-      "properties": {},
+      "properties": {
+        "preampOnly": "1"
+      },
       "type": "rail",
       "values": {
         "dc": 313
@@ -1386,22 +1398,6 @@
       }
     },
     {
-      "id": "B+ recovery",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "rail",
-      "values": {
-        "dc": 402
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 7,
-        "y": 128
-      }
-    },
-    {
       "id": "R80",
       "properties": {
         "powerAmp": "1"
@@ -1635,22 +1631,6 @@
         "rotation": 180,
         "x": 37,
         "y": 180
-      }
-    },
-    {
-      "id": "B+ phase inverter",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "rail",
-      "values": {
-        "dc": 402
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 30,
-        "y": 131
       }
     },
     {
@@ -2224,22 +2204,6 @@
       }
     },
     {
-      "id": "B+ output plates",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "rail",
-      "values": {
-        "dc": 495
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 98,
-        "y": 128
-      }
-    },
-    {
       "id": "Power screen supply drop",
       "properties": {
         "powerAmp": "1"
@@ -2262,7 +2226,8 @@
       },
       "type": "cap",
       "values": {
-        "value": 4.7e-05
+        "value": 5e-05,
+        "initialVolts": 490
       },
       "visual": {
         "flipped": false,
@@ -3503,6 +3468,505 @@
         "rotation": 0,
         "x": 100,
         "y": 254
+      }
+    },
+    {
+      "id": "HT_5150_PLATE at B+ output plates",
+      "properties": {
+        "name": "HT_5150_PLATE",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 100,
+        "y": 128
+      }
+    },
+    {
+      "id": "HT_5150_SCREEN at Power screen reservoir",
+      "properties": {
+        "name": "HT_5150_SCREEN",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 83,
+        "y": 168
+      }
+    },
+    {
+      "id": "HT_5150_V3 at B+ phase inverter",
+      "properties": {
+        "name": "HT_5150_V3",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 131
+      }
+    },
+    {
+      "id": "HT_5150_V2 at B+ recovery",
+      "properties": {
+        "name": "HT_5150_V2",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 9,
+        "y": 128
+      }
+    },
+    {
+      "id": "HT_5150_V1 at B+ V1A",
+      "properties": {
+        "name": "HT_5150_V1",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 47,
+        "y": 2
+      }
+    },
+    {
+      "id": "HT_5150_V1 at B+ V1B",
+      "properties": {
+        "name": "HT_5150_V1",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 116,
+        "y": 2
+      }
+    },
+    {
+      "id": "HT_5150_V1 at B+ V2A",
+      "properties": {
+        "name": "HT_5150_V1",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 157,
+        "y": 2
+      }
+    },
+    {
+      "id": "HT_5150_V2 at B+ V2B",
+      "properties": {
+        "name": "HT_5150_V2",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 197,
+        "y": 2
+      }
+    },
+    {
+      "id": "HT_5150_V2 at B+ V5B",
+      "properties": {
+        "name": "HT_5150_V2",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 201,
+        "y": 64
+      }
+    },
+    {
+      "id": "HT_5150_V2 at B+ V5A",
+      "properties": {
+        "name": "HT_5150_V2",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 160,
+        "y": 64
+      }
+    },
+    {
+      "id": "HT_5150_PLATE supply end",
+      "properties": {
+        "name": "HT_5150_PLATE",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 336,
+        "y": 11
+      }
+    },
+    {
+      "id": "HT_5150_SCREEN supply end",
+      "properties": {
+        "name": "HT_5150_SCREEN",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 336,
+        "y": 17
+      }
+    },
+    {
+      "id": "HT_5150_V3 supply end",
+      "properties": {
+        "name": "HT_5150_V3",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 336,
+        "y": 20
+      }
+    },
+    {
+      "id": "HT_5150_V2 supply end",
+      "properties": {
+        "name": "HT_5150_V2",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 336,
+        "y": 23
+      }
+    },
+    {
+      "id": "HT_5150_V1 supply end",
+      "properties": {
+        "name": "HT_5150_V1",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 336,
+        "y": 26
+      }
+    },
+    {
+      "id": "Supply ground",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 232,
+        "y": 31
+      }
+    },
+    {
+      "id": "70518727 HT winding",
+      "properties": {
+        "mode": "AC",
+        "label": "HT winding, no centre tap, 60 Hz",
+        "powerAmp": "1"
+      },
+      "type": "src",
+      "values": {
+        "ac": 530.3300858899107,
+        "freq": 60
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 236,
+        "y": 36
+      }
+    },
+    {
+      "id": "70518727 HT winding resistance",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 32.9
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 242,
+        "y": 36
+      }
+    },
+    {
+      "id": "CR8",
+      "properties": {
+        "model": "1N4007",
+        "powerAmp": "1"
+      },
+      "type": "diode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 248,
+        "y": 36
+      }
+    },
+    {
+      "id": "CR9",
+      "properties": {
+        "model": "1N4007",
+        "powerAmp": "1"
+      },
+      "type": "diode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 254,
+        "y": 36
+      }
+    },
+    {
+      "id": "CR10",
+      "properties": {
+        "model": "1N4007",
+        "powerAmp": "1"
+      },
+      "type": "diode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 260,
+        "y": 36
+      }
+    },
+    {
+      "id": "CR11",
+      "properties": {
+        "model": "1N4007",
+        "powerAmp": "1"
+      },
+      "type": "diode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 266,
+        "y": 36
+      }
+    },
+    {
+      "id": "C34 330uF reservoir upper",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 0.00033,
+        "initialVolts": 247
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 272,
+        "y": 36
+      }
+    },
+    {
+      "id": "C38 330uF reservoir lower",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 0.00033,
+        "initialVolts": 247
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 278,
+        "y": 36
+      }
+    },
+    {
+      "id": "R62 220K reservoir balance upper",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 284,
+        "y": 36
+      }
+    },
+    {
+      "id": "R64 220K reservoir balance lower",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 290,
+        "y": 36
+      }
+    },
+    {
+      "id": "R59 4K5 screen to V3+",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 4500.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 296,
+        "y": 36
+      }
+    },
+    {
+      "id": "C36 47uF V3+ filter",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 4.7e-05,
+        "initialVolts": 438
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 302,
+        "y": 36
+      }
+    },
+    {
+      "id": "R60 22K V3+ to V2+",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 22000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 308,
+        "y": 36
+      }
+    },
+    {
+      "id": "C37 22uF V2+ filter",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-05,
+        "initialVolts": 270
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 314,
+        "y": 36
+      }
+    },
+    {
+      "id": "R61 10K V2+ to V1+",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 320,
+        "y": 36
+      }
+    },
+    {
+      "id": "C33 22uF V1+ filter",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-05,
+        "initialVolts": 237
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 326,
+        "y": 36
       }
     }
   ],
@@ -6317,6 +6781,510 @@
         {
           "x": 57,
           "y": 215
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 232,
+          "y": 2
+        },
+        {
+          "x": 334,
+          "y": 2
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 232,
+          "y": 5
+        },
+        {
+          "x": 334,
+          "y": 5
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 232,
+          "y": 8
+        },
+        {
+          "x": 334,
+          "y": 8
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 232,
+          "y": 11
+        },
+        {
+          "x": 334,
+          "y": 11
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 232,
+          "y": 14
+        },
+        {
+          "x": 334,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 232,
+          "y": 17
+        },
+        {
+          "x": 334,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 232,
+          "y": 20
+        },
+        {
+          "x": 334,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 232,
+          "y": 23
+        },
+        {
+          "x": 334,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 232,
+          "y": 26
+        },
+        {
+          "x": 334,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 232,
+          "y": 29
+        },
+        {
+          "x": 334,
+          "y": 29
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 238,
+          "y": 36
+        },
+        {
+          "x": 238,
+          "y": 2
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 234,
+          "y": 36
+        },
+        {
+          "x": 234,
+          "y": 5
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 244,
+          "y": 36
+        },
+        {
+          "x": 244,
+          "y": 2
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 240,
+          "y": 36
+        },
+        {
+          "x": 240,
+          "y": 8
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 250,
+          "y": 36
+        },
+        {
+          "x": 250,
+          "y": 8
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 246,
+          "y": 36
+        },
+        {
+          "x": 246,
+          "y": 11
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 256,
+          "y": 36
+        },
+        {
+          "x": 256,
+          "y": 5
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 252,
+          "y": 36
+        },
+        {
+          "x": 252,
+          "y": 11
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 262,
+          "y": 36
+        },
+        {
+          "x": 262,
+          "y": 29
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 258,
+          "y": 36
+        },
+        {
+          "x": 258,
+          "y": 8
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 268,
+          "y": 36
+        },
+        {
+          "x": 268,
+          "y": 29
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 36
+        },
+        {
+          "x": 264,
+          "y": 5
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 274,
+          "y": 36
+        },
+        {
+          "x": 274,
+          "y": 11
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 36
+        },
+        {
+          "x": 270,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 280,
+          "y": 36
+        },
+        {
+          "x": 280,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 276,
+          "y": 36
+        },
+        {
+          "x": 276,
+          "y": 29
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 286,
+          "y": 36
+        },
+        {
+          "x": 286,
+          "y": 11
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 282,
+          "y": 36
+        },
+        {
+          "x": 282,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 292,
+          "y": 36
+        },
+        {
+          "x": 292,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 288,
+          "y": 36
+        },
+        {
+          "x": 288,
+          "y": 29
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 298,
+          "y": 36
+        },
+        {
+          "x": 298,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 294,
+          "y": 36
+        },
+        {
+          "x": 294,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 304,
+          "y": 36
+        },
+        {
+          "x": 304,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 300,
+          "y": 36
+        },
+        {
+          "x": 300,
+          "y": 29
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 310,
+          "y": 36
+        },
+        {
+          "x": 310,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 306,
+          "y": 36
+        },
+        {
+          "x": 306,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 316,
+          "y": 36
+        },
+        {
+          "x": 316,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 312,
+          "y": 36
+        },
+        {
+          "x": 312,
+          "y": 29
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 322,
+          "y": 36
+        },
+        {
+          "x": 322,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 318,
+          "y": 36
+        },
+        {
+          "x": 318,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 328,
+          "y": 36
+        },
+        {
+          "x": 328,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 324,
+          "y": 36
+        },
+        {
+          "x": 324,
+          "y": 29
         }
       ]
     }
