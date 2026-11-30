@@ -2141,11 +2141,32 @@ bool setsChain(const juce::String& id) {
         || id.startsWith("pot_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
         || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id == "loop_level";
 }
+
+/// Factory circuits since merged into one file behind a switch: a preset naming the old file plays the merged one there.
+struct MergedCircuit {
+    const char *file, *merged, *control;
+    int position;
+};
+constexpr MergedCircuit mergedCircuits[] = {
+    {"amps/Orange Rockerverb 50w - Clean Channel.livewdf", "amps/Orange Rockerverb 50w.livewdf", "Channel", 0},
+    {"amps/Orange Rockerverb 50w - Dirty Channel.livewdf", "amps/Orange Rockerverb 50w.livewdf", "Channel", 1},
+};
 } // namespace
 
-bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& preset) {
-    if (!preset.hasTagName(apvts_.state.getType()))
+bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
+    if (!saved.hasTagName(apvts_.state.getType()))
         return false;
+    juce::XmlElement copy(saved);
+    for (const auto& unit : chain::circuitSlots)
+        for (const auto& [file, merged, control, position] : mergedCircuits)
+            if (const auto id = juce::String(unit.id) + "_file"; copy.getStringAttribute(id) == file) {
+                copy.setAttribute(id, merged);
+                auto* knob = copy.createNewChildElement("SWITCH");
+                knob->setAttribute("slot", unit.id);
+                knob->setAttribute("name", control);
+                knob->setAttribute("value", position);
+            }
+    const juce::XmlElement& preset = copy;
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     const auto player = apvts_.copyState().createXml();
     juce::XmlElement state(preset);

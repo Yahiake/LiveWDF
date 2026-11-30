@@ -308,109 +308,7 @@
       "wave_sha256": "ebc2e6e485048472f498e6b130b96e48a9a7045cc79f491465f7de1759f34193",
       "reference_stride": 7
     },
-    "Orange Rockerverb 50w - Clean Channel/accurate": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 48018,
-      "line_trials": 5944,
-      "loaded_hits": 0,
-      "mode": "accurate",
-      "moves": 0,
-      "newton": 5919,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 2048,
-      "features": {
-        "ac_rms": 2.1066937104321584,
-        "mean": -0.0016462893383183883,
-        "peak": 6.644143699268072,
-        "max_step": 5.248300883048773,
-        "band_375": 1.2580065778231313,
-        "band_1500": 0.5437185074713599,
-        "band_6000": 1.9654786445823864
-      },
-      "wave_bounds": {
-        "ac_rms": 2.1066937104321584,
-        "mean": -0.0016462893383183883,
-        "peak": 6.644143699268072,
-        "max_step": 5.248300883048773
-      },
-      "circuit_sha256": "8c0297ee409a75c9b4dc3df42a4f950d6bdbb568dd938278d428c011642d3469",
-      "case": "Orange Rockerverb 50w - Clean Channel",
-      "wave": "ffdc227d6a9f1a424035f91b272670e7a4be83cc244dd49100a1f8319556d060.f32.gz",
-      "wave_sha256": "ffdc227d6a9f1a424035f91b272670e7a4be83cc244dd49100a1f8319556d060",
-      "reference_stride": 7
-    },
-    "Orange Rockerverb 50w - Clean Channel/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 43224,
-      "line_trials": 5145,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 5120,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 2048,
-      "features": {
-        "ac_rms": 2.106693710458535,
-        "mean": -0.0016462892797432555,
-        "peak": 6.644143699269757,
-        "max_step": 5.248300883930645,
-        "band_375": 1.2580065778124356,
-        "band_1500": 0.5437185074660449,
-        "band_6000": 1.9654786446077677
-      },
-      "wave_bounds": {
-        "ac_rms": 2.106693710458535,
-        "mean": -0.0016462892797432555,
-        "peak": 6.644143699269757,
-        "max_step": 5.248300883930645
-      },
-      "circuit_sha256": "8c0297ee409a75c9b4dc3df42a4f950d6bdbb568dd938278d428c011642d3469",
-      "case": "Orange Rockerverb 50w - Clean Channel",
-      "wave": "f4d89881cb930a8610d564ab47027912a77ea53eb52c637cdb43f676b1d0f756.f32.gz",
-      "wave_sha256": "f4d89881cb930a8610d564ab47027912a77ea53eb52c637cdb43f676b1d0f756",
-      "reference_stride": 7
-    },
-    "Orange Rockerverb 50w - Clean Channel/preview": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 43224,
-      "line_trials": 5145,
-      "loaded_hits": 0,
-      "mode": "preview",
-      "moves": 0,
-      "newton": 5120,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 2048,
-      "features": {
-        "ac_rms": 2.106693710458535,
-        "mean": -0.0016462892797432555,
-        "peak": 6.644143699269757,
-        "max_step": 5.248300883930645,
-        "band_375": 1.2580065778124356,
-        "band_1500": 0.5437185074660449,
-        "band_6000": 1.9654786446077677
-      },
-      "wave_bounds": {
-        "ac_rms": 2.106693710458535,
-        "mean": -0.0016462892797432555,
-        "peak": 6.644143699269757,
-        "max_step": 5.248300883930645
-      },
-      "circuit_sha256": "8c0297ee409a75c9b4dc3df42a4f950d6bdbb568dd938278d428c011642d3469",
-      "case": "Orange Rockerverb 50w - Clean Channel",
-      "wave": "f4d89881cb930a8610d564ab47027912a77ea53eb52c637cdb43f676b1d0f756.f32.gz",
-      "wave_sha256": "f4d89881cb930a8610d564ab47027912a77ea53eb52c637cdb43f676b1d0f756",
-      "reference_stride": 7
-    },
-    "Orange Rockerverb 50w - Dirty Channel/accurate": {
+    "Orange Rockerverb 50w/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -439,12 +337,12 @@
         "max_step": 36.62624982180544
       },
       "circuit_sha256": "7bdf52cbbd92ed52325683fb677d659eb48408026c1ab50d36f440b41c8c9be6",
-      "case": "Orange Rockerverb 50w - Dirty Channel",
+      "case": "Orange Rockerverb 50w",
       "wave": "8818eda37f1c0e0b7a7d5e9ad997a3b1096d179892c3bd0cf4340ce37303ae26.f32.gz",
       "wave_sha256": "8818eda37f1c0e0b7a7d5e9ad997a3b1096d179892c3bd0cf4340ce37303ae26",
       "reference_stride": 7
     },
-    "Orange Rockerverb 50w - Dirty Channel/fast": {
+    "Orange Rockerverb 50w/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -473,12 +371,12 @@
         "max_step": 36.62624982224773
       },
       "circuit_sha256": "7bdf52cbbd92ed52325683fb677d659eb48408026c1ab50d36f440b41c8c9be6",
-      "case": "Orange Rockerverb 50w - Dirty Channel",
+      "case": "Orange Rockerverb 50w",
       "wave": "71375d541a37a4fc827309fddf42e4e725f3a9145082544124207d9a2baa7513.f32.gz",
       "wave_sha256": "71375d541a37a4fc827309fddf42e4e725f3a9145082544124207d9a2baa7513",
       "reference_stride": 7
     },
-    "Orange Rockerverb 50w - Dirty Channel/preview": {
+    "Orange Rockerverb 50w/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -507,7 +405,7 @@
         "max_step": 36.62624982224773
       },
       "circuit_sha256": "7bdf52cbbd92ed52325683fb677d659eb48408026c1ab50d36f440b41c8c9be6",
-      "case": "Orange Rockerverb 50w - Dirty Channel",
+      "case": "Orange Rockerverb 50w",
       "wave": "71375d541a37a4fc827309fddf42e4e725f3a9145082544124207d9a2baa7513.f32.gz",
       "wave_sha256": "71375d541a37a4fc827309fddf42e4e725f3a9145082544124207d9a2baa7513",
       "reference_stride": 7

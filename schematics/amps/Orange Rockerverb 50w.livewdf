@@ -33,7 +33,9 @@
     },
     {
       "id": "R1",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 68000
@@ -48,7 +50,8 @@
     {
       "id": "V1",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "CHANNEL"
       },
       "type": "triode",
       "values": {
@@ -63,7 +66,9 @@
     },
     {
       "id": "R2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 100000
@@ -77,7 +82,9 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 9.999999999999999e-06
@@ -91,7 +98,9 @@
     },
     {
       "id": "R3",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 1500
@@ -129,7 +138,9 @@
     },
     {
       "id": "C2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 1e-09
@@ -143,7 +154,9 @@
     },
     {
       "id": "R4",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 220000
@@ -157,7 +170,9 @@
     },
     {
       "id": "R5",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 220000
@@ -171,7 +186,9 @@
     },
     {
       "id": "C4",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-10
@@ -212,7 +229,8 @@
       "properties": {
         "label": "GAIN",
         "taper": "Log",
-        "taperNote": "ORA-CD204: Gain RV4 1M A dual, first gang; no maker printed, 15% (alt 10%)"
+        "taperNote": "ORA-CD204: Gain RV4 1M A dual, first gang; no maker printed, 15% (alt 10%)",
+        "enabledBy": "CHANNEL"
       },
       "type": "pot",
       "values": {
@@ -241,7 +259,9 @@
     },
     {
       "id": "C5",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 1e-10
@@ -256,7 +276,8 @@
     {
       "id": "V2",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "CHANNEL"
       },
       "type": "triode",
       "values": {
@@ -271,7 +292,9 @@
     },
     {
       "id": "C6",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 9.999999999999999e-06
@@ -297,7 +320,9 @@
     },
     {
       "id": "R6",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 1000
@@ -323,7 +348,9 @@
     },
     {
       "id": "R7",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 100000
@@ -337,7 +364,9 @@
     },
     {
       "id": "VDC1",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "rail",
       "values": {
         "dc": 218
@@ -351,7 +380,9 @@
     },
     {
       "id": "C7",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 1e-10
@@ -365,7 +396,9 @@
     },
     {
       "id": "C8",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2.2000000000000003e-09
@@ -379,7 +412,9 @@
     },
     {
       "id": "R8",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 220000
@@ -393,7 +428,9 @@
     },
     {
       "id": "R9",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 470000
@@ -422,7 +459,8 @@
       "properties": {
         "label": "GAIN",
         "taper": "Log",
-        "taperNote": "ORA-CD204: Gain RV4 1M A dual, second gang; no maker printed, 15% (alt 10%)"
+        "taperNote": "ORA-CD204: Gain RV4 1M A dual, second gang; no maker printed, 15% (alt 10%)",
+        "enabledBy": "CHANNEL"
       },
       "type": "pot",
       "values": {
@@ -452,7 +490,8 @@
     {
       "id": "V3",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "CHANNEL"
       },
       "type": "triode",
       "values": {
@@ -467,7 +506,9 @@
     },
     {
       "id": "C9",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 9.999999999999999e-06
@@ -493,7 +534,9 @@
     },
     {
       "id": "R10",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 2200
@@ -519,7 +562,9 @@
     },
     {
       "id": "R11",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 100000
@@ -533,7 +578,9 @@
     },
     {
       "id": "C10",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 1e-10
@@ -547,7 +594,9 @@
     },
     {
       "id": "C11",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 4.700000000000001e-09
@@ -561,7 +610,9 @@
     },
     {
       "id": "R12",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 470000
@@ -575,7 +626,9 @@
     },
     {
       "id": "R13",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 220000
@@ -602,7 +655,8 @@
     {
       "id": "V4",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "CHANNEL"
       },
       "type": "triode",
       "values": {
@@ -617,7 +671,9 @@
     },
     {
       "id": "R14",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 100000
@@ -631,7 +687,9 @@
     },
     {
       "id": "VDC2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "rail",
       "values": {
         "dc": 245
@@ -645,7 +703,9 @@
     },
     {
       "id": "R15",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 820
@@ -671,7 +731,9 @@
     },
     {
       "id": "C12",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 5.6e-10
@@ -685,7 +747,9 @@
     },
     {
       "id": "R16",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 39000
@@ -699,7 +763,9 @@
     },
     {
       "id": "C13",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2.2000000000000002e-08
@@ -713,7 +779,9 @@
     },
     {
       "id": "C14",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2.2000000000000002e-08
@@ -730,7 +798,8 @@
       "properties": {
         "label": "TREBLE",
         "taper": "Linear",
-        "taperNote": "ORA-CD204: Treble RV7 250K B"
+        "taperNote": "ORA-CD204: Treble RV7 250K B",
+        "enabledBy": "CHANNEL"
       },
       "type": "pot",
       "values": {
@@ -749,7 +818,8 @@
       "properties": {
         "label": "BASS",
         "taper": "Log",
-        "taperNote": "ORA-CD204: Bass RV5 500K A, wiper tied to lug 3; no maker printed, 15% (alt 10%)"
+        "taperNote": "ORA-CD204: Bass RV5 500K A, wiper tied to lug 3; no maker printed, 15% (alt 10%)",
+        "enabledBy": "CHANNEL"
       },
       "type": "pot",
       "values": {
@@ -769,7 +839,8 @@
       "properties": {
         "label": "MIDDLE",
         "taper": "Linear",
-        "taperNote": "ORA-CD204: Middle RV6 25K B"
+        "taperNote": "ORA-CD204: Middle RV6 25K B",
+        "enabledBy": "CHANNEL"
       },
       "type": "pot",
       "values": {
@@ -800,7 +871,8 @@
       "properties": {
         "label": "VOLUME",
         "taper": "Log",
-        "taperNote": "ORA-CD204: Volume RV8 500K A; no maker printed, 15% (alt 10%)"
+        "taperNote": "ORA-CD204: Volume RV8 500K A; no maker printed, 15% (alt 10%)",
+        "enabledBy": "CHANNEL"
       },
       "type": "pot",
       "values": {
@@ -830,7 +902,8 @@
     {
       "id": "R17",
       "properties": {
-        "preampTap": "a"
+        "preampTap": "a",
+        "enabledBy": "CHANNEL"
       },
       "type": "res",
       "values": {
@@ -840,14 +913,16 @@
       },
       "visual": {
         "flipped": false,
-        "rotation": 90,
-        "x": 128,
-        "y": 24
+        "rotation": 0,
+        "x": 1,
+        "y": 97
       }
     },
     {
       "id": "R18",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 1000000
@@ -1431,9 +1506,1251 @@
         "x": 237,
         "y": 35
       }
+    },
+    {
+      "id": "NET RV dirty volume 1",
+      "properties": {
+        "name": "RV dirty volume"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 3,
+        "y": 99
+      }
+    },
+    {
+      "id": "NET RV dirty volume 2",
+      "properties": {
+        "name": "RV dirty volume"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 128,
+        "y": 24
+      }
+    },
+    {
+      "id": "NET RV dirty feed 3",
+      "properties": {
+        "name": "RV dirty feed"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 3,
+        "y": 95
+      }
+    },
+    {
+      "id": "CHANNEL",
+      "properties": {
+        "label": "Channel",
+        "select": "1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 15,
+        "y": 97
+      }
+    },
+    {
+      "id": "NET RV clean feed 4",
+      "properties": {
+        "name": "RV clean feed"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 16,
+        "y": 95
+      }
+    },
+    {
+      "id": "NET RV dirty feed 5",
+      "properties": {
+        "name": "RV dirty feed"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 95
+      }
+    },
+    {
+      "id": "NET RV mix 6",
+      "properties": {
+        "name": "RV mix"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 17,
+        "y": 99
+      }
+    },
+    {
+      "id": "NET RV mix 7",
+      "properties": {
+        "name": "RV mix"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 24
+      }
+    },
+    {
+      "id": "NET RV input 8",
+      "properties": {
+        "name": "RV input"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 10
+      }
+    },
+    {
+      "id": "Clean R1",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 29,
+        "y": 97
+      }
+    },
+    {
+      "id": "NET RVC n2 9",
+      "properties": {
+        "name": "RVC n2"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 31,
+        "y": 95
+      }
+    },
+    {
+      "id": "NET RV input 10",
+      "properties": {
+        "name": "RV input"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 31,
+        "y": 99
+      }
+    },
+    {
+      "id": "Clean V1",
+      "properties": {
+        "model": "12AX7",
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "triode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 43,
+        "y": 97
+      }
+    },
+    {
+      "id": "NET RVC n3 11",
+      "properties": {
+        "name": "RVC n3"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 45,
+        "y": 94
+      }
+    },
+    {
+      "id": "NET RVC n2 12",
+      "properties": {
+        "name": "RVC n2"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 42,
+        "y": 97
+      }
+    },
+    {
+      "id": "NET RVC n4 13",
+      "properties": {
+        "name": "RVC n4"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 45,
+        "y": 100
+      }
+    },
+    {
+      "id": "Clean R2",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 57,
+        "y": 97
+      }
+    },
+    {
+      "id": "NET RV clean B+ 14",
+      "properties": {
+        "name": "RV clean B+"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 59,
+        "y": 95
+      }
+    },
+    {
+      "id": "NET RVC n3 15",
+      "properties": {
+        "name": "RVC n3"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 59,
+        "y": 99
+      }
+    },
+    {
+      "id": "Clean C2",
+      "properties": {
+        "label": "C2",
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-05
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 71,
+        "y": 97
+      }
+    },
+    {
+      "id": "NET RVC n4 16",
+      "properties": {
+        "name": "RVC n4"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 73,
+        "y": 95
+      }
+    },
+    {
+      "id": "GND ch17",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 71,
+        "y": 101
+      }
+    },
+    {
+      "id": "Clean R3",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 1500
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 85,
+        "y": 97
+      }
+    },
+    {
+      "id": "NET RVC n4 18",
+      "properties": {
+        "name": "RVC n4"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 87,
+        "y": 95
+      }
+    },
+    {
+      "id": "GND ch19",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 85,
+        "y": 101
+      }
+    },
+    {
+      "id": "Clean C3",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 99,
+        "y": 97
+      }
+    },
+    {
+      "id": "NET RVC n5 20",
+      "properties": {
+        "name": "RVC n5"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 101,
+        "y": 95
+      }
+    },
+    {
+      "id": "NET RVC n3 21",
+      "properties": {
+        "name": "RVC n3"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 101,
+        "y": 99
+      }
+    },
+    {
+      "id": "Clean R4",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 113,
+        "y": 97
+      }
+    },
+    {
+      "id": "NET RVC n5 22",
+      "properties": {
+        "name": "RVC n5"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 115,
+        "y": 95
+      }
+    },
+    {
+      "id": "NET RVC n6 23",
+      "properties": {
+        "name": "RVC n6"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 115,
+        "y": 99
+      }
+    },
+    {
+      "id": "Clean R5",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 127,
+        "y": 97
+      }
+    },
+    {
+      "id": "NET RVC n6 24",
+      "properties": {
+        "name": "RVC n6"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 129,
+        "y": 95
+      }
+    },
+    {
+      "id": "GND ch25",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 127,
+        "y": 101
+      }
+    },
+    {
+      "id": "Clean POT1",
+      "properties": {
+        "label": "CLEAN VOLUME",
+        "taper": "Log",
+        "taperNote": "ORA-CD204: Clean volume RV1 500K A, was 1M; no maker printed, 15% (alt 10%)",
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5811999894823117,
+        "totalR": 500000.0,
+        "taperMid": 0.15
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 141,
+        "y": 97
+      }
+    },
+    {
+      "id": "NET RVC n6 26",
+      "properties": {
+        "name": "RVC n6"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 143,
+        "y": 95
+      }
+    },
+    {
+      "id": "NET RVC n7 27",
+      "properties": {
+        "name": "RVC n7"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 146,
+        "y": 97
+      }
+    },
+    {
+      "id": "GND ch28",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 141,
+        "y": 101
+      }
+    },
+    {
+      "id": "Clean C5",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1.5e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 155,
+        "y": 97
+      }
+    },
+    {
+      "id": "NET RVC n7 29",
+      "properties": {
+        "name": "RVC n7"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 157,
+        "y": 95
+      }
+    },
+    {
+      "id": "NET RVC n6 30",
+      "properties": {
+        "name": "RVC n6"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 157,
+        "y": 99
+      }
+    },
+    {
+      "id": "VDC clean",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "rail",
+      "values": {
+        "dc": 218
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 1,
+        "y": 111
+      }
+    },
+    {
+      "id": "NET RV clean B+ 31",
+      "properties": {
+        "name": "RV clean B+"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 3,
+        "y": 111
+      }
+    },
+    {
+      "id": "Clean R6",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 15,
+        "y": 111
+      }
+    },
+    {
+      "id": "NET RVC n2 32",
+      "properties": {
+        "name": "RVC n2"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 17,
+        "y": 109
+      }
+    },
+    {
+      "id": "GND ch33",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 15,
+        "y": 115
+      }
+    },
+    {
+      "id": "Clean V2",
+      "properties": {
+        "model": "12AX7",
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "triode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 29,
+        "y": 111
+      }
+    },
+    {
+      "id": "NET RVC n8 34",
+      "properties": {
+        "name": "RVC n8"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 31,
+        "y": 108
+      }
+    },
+    {
+      "id": "NET RVC n7 35",
+      "properties": {
+        "name": "RVC n7"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 28,
+        "y": 111
+      }
+    },
+    {
+      "id": "NET RVC n9 36",
+      "properties": {
+        "name": "RVC n9"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 31,
+        "y": 114
+      }
+    },
+    {
+      "id": "Clean C4",
+      "properties": {
+        "label": "C2",
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-05
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 43,
+        "y": 111
+      }
+    },
+    {
+      "id": "NET RVC n9 37",
+      "properties": {
+        "name": "RVC n9"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 45,
+        "y": 109
+      }
+    },
+    {
+      "id": "GND ch38",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 43,
+        "y": 115
+      }
+    },
+    {
+      "id": "Clean R7",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 1500
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 57,
+        "y": 111
+      }
+    },
+    {
+      "id": "NET RVC n9 39",
+      "properties": {
+        "name": "RVC n9"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 59,
+        "y": 109
+      }
+    },
+    {
+      "id": "GND ch40",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 57,
+        "y": 115
+      }
+    },
+    {
+      "id": "Clean R8",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 71,
+        "y": 111
+      }
+    },
+    {
+      "id": "NET RV clean B+ 41",
+      "properties": {
+        "name": "RV clean B+"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 73,
+        "y": 109
+      }
+    },
+    {
+      "id": "NET RVC n8 42",
+      "properties": {
+        "name": "RVC n8"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 73,
+        "y": 113
+      }
+    },
+    {
+      "id": "Clean C6",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 5.6e-11
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 85,
+        "y": 111
+      }
+    },
+    {
+      "id": "NET RVC n10 43",
+      "properties": {
+        "name": "RVC n10"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 87,
+        "y": 109
+      }
+    },
+    {
+      "id": "NET RVC n8 44",
+      "properties": {
+        "name": "RVC n8"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 87,
+        "y": 113
+      }
+    },
+    {
+      "id": "Clean R9",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 99,
+        "y": 111
+      }
+    },
+    {
+      "id": "NET RVC n8 45",
+      "properties": {
+        "name": "RVC n8"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 101,
+        "y": 109
+      }
+    },
+    {
+      "id": "NET RVC n11 46",
+      "properties": {
+        "name": "RVC n11"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 101,
+        "y": 113
+      }
+    },
+    {
+      "id": "Clean C7",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2000000000000002e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 113,
+        "y": 111
+      }
+    },
+    {
+      "id": "NET RVC n12 47",
+      "properties": {
+        "name": "RVC n12"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 115,
+        "y": 109
+      }
+    },
+    {
+      "id": "NET RVC n11 48",
+      "properties": {
+        "name": "RVC n11"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 115,
+        "y": 113
+      }
+    },
+    {
+      "id": "Clean C8",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 127,
+        "y": 111
+      }
+    },
+    {
+      "id": "NET RVC n13 49",
+      "properties": {
+        "name": "RVC n13"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 129,
+        "y": 109
+      }
+    },
+    {
+      "id": "NET RVC n11 50",
+      "properties": {
+        "name": "RVC n11"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 129,
+        "y": 113
+      }
+    },
+    {
+      "id": "Clean R10",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 6800
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 141,
+        "y": 111
+      }
+    },
+    {
+      "id": "NET RVC n13 51",
+      "properties": {
+        "name": "RVC n13"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 143,
+        "y": 109
+      }
+    },
+    {
+      "id": "GND ch52",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 141,
+        "y": 115
+      }
+    },
+    {
+      "id": "Clean POT2",
+      "properties": {
+        "label": "CLEAN BASS",
+        "taper": "Log",
+        "taperNote": "ORA-CD204: Clean bass RV2 250K A, 6K8 from wiper to ground; no maker printed, 15% (alt 10%)",
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5811999894823117,
+        "totalR": 250000,
+        "taperMid": 0.15
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 155,
+        "y": 111
+      }
+    },
+    {
+      "id": "GND ch53",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 155,
+        "y": 111
+      }
+    },
+    {
+      "id": "NET RVC n13 54",
+      "properties": {
+        "name": "RVC n13"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 160,
+        "y": 111
+      }
+    },
+    {
+      "id": "NET RVC n12 55",
+      "properties": {
+        "name": "RVC n12"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 157,
+        "y": 113
+      }
+    },
+    {
+      "id": "Clean POT3",
+      "properties": {
+        "label": "CLEAN TREBLE",
+        "taper": "Linear",
+        "taperNote": "ORA-CD204: Clean treble RV3 250K B",
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 250000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 1,
+        "y": 125
+      }
+    },
+    {
+      "id": "NET RVC n10 56",
+      "properties": {
+        "name": "RVC n10"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 3,
+        "y": 123
+      }
+    },
+    {
+      "id": "NET RVC n14 57",
+      "properties": {
+        "name": "RVC n14"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 125
+      }
+    },
+    {
+      "id": "NET RVC n12 58",
+      "properties": {
+        "name": "RVC n12"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 3,
+        "y": 127
+      }
+    },
+    {
+      "id": "Clean R11",
+      "properties": {
+        "preampTap": "a",
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "fullCircuitTapGain": 0.8128,
+        "preampFullScaleVolts": 19.757381,
+        "value": 220000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 15,
+        "y": 125
+      }
+    },
+    {
+      "id": "NET RV clean feed 59",
+      "properties": {
+        "name": "RV clean feed"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 17,
+        "y": 123
+      }
+    },
+    {
+      "id": "NET RVC n14 60",
+      "properties": {
+        "name": "RVC n14"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 17,
+        "y": 127
+      }
     }
   ],
-  "description": "Rockerverb 50 Mk I channel preamp, dry feed, ORA-CD204 ECC83 phase-splitter and ORA-CD206 fixed-biased 6V6 pairs. High damping feedback, fixed supplies and estimated 4 kΩ:8 Ω transformer. Power Amp off uses the calibrated preamp.",
+  "description": "Rockerverb 50 Mk I with both channel preamps (Channel picks Clean or Dirty, default Dirty), dry feed, ORA-CD204 ECC83 phase-splitter and ORA-CD206 fixed-biased 6V6 pairs. High damping feedback, fixed supplies and estimated 4 kΩ:8 Ω transformer. Power Amp off uses the calibrated preamp.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1445,10 +2762,13 @@
       "TREBLE",
       "MIDDLE",
       "BASS",
-      "GAIN"
+      "GAIN",
+      "CLEAN TREBLE",
+      "CLEAN BASS",
+      "CLEAN VOLUME"
     ]
   },
-  "name": "Orange Rockerverb 50w - Dirty Channel",
+  "name": "Orange Rockerverb 50w",
   "version": 3,
   "wires": [
     {

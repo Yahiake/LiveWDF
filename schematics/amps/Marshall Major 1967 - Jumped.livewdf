@@ -173,7 +173,9 @@
     },
     {
       "id": "R-In-1",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 1000000.0
@@ -181,13 +183,15 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 4,
-        "y": 36
+        "x": 102,
+        "y": 85
       }
     },
     {
       "id": "R-In-2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 1000000.0
@@ -195,42 +199,47 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 8,
-        "y": 50
+        "x": 32,
+        "y": 85
       }
     },
     {
       "id": "R1-R2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 34000.0
       },
       "visual": {
         "flipped": false,
-        "rotation": 90,
-        "x": 12,
-        "y": 22
+        "rotation": 0,
+        "x": 88,
+        "y": 85
       }
     },
     {
       "id": "R3-R4",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!INPUT"
+      },
       "type": "res",
       "values": {
         "value": 34000.0
       },
       "visual": {
         "flipped": false,
-        "rotation": 90,
-        "x": 12,
-        "y": 46
+        "rotation": 0,
+        "x": 18,
+        "y": 85
       }
     },
     {
       "id": "V1A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "!BRIGHT ONLY"
       },
       "type": "triode",
       "values": {},
@@ -257,7 +266,9 @@
     },
     {
       "id": "V1A-RK",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!BRIGHT ONLY"
+      },
       "type": "res",
       "values": {
         "value": 820.0
@@ -271,7 +282,9 @@
     },
     {
       "id": "V1A-CK",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!BRIGHT ONLY"
+      },
       "type": "cap",
       "values": {
         "value": 0.00025
@@ -286,7 +299,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "!NORMAL ONLY"
       },
       "type": "triode",
       "values": {},
@@ -313,7 +327,9 @@
     },
     {
       "id": "V1B-RK",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!NORMAL ONLY"
+      },
       "type": "res",
       "values": {
         "value": 2700.0
@@ -327,7 +343,9 @@
     },
     {
       "id": "V1B-CK",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!NORMAL ONLY"
+      },
       "type": "cap",
       "values": {
         "value": 6.8e-07
@@ -1657,9 +1675,432 @@
         "x": 206,
         "y": 44
       }
+    },
+    {
+      "id": "NET MJ guitar 1",
+      "properties": {
+        "name": "MJ guitar"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 30
+      }
+    },
+    {
+      "id": "INPUT",
+      "properties": {
+        "label": "Input",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET MJ Bright grid 2",
+      "properties": {
+        "name": "MJ Bright grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 16,
+        "y": 46
+      }
+    },
+    {
+      "id": "NET MJ Bright grid 3",
+      "properties": {
+        "name": "MJ Bright grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 83
+      }
+    },
+    {
+      "id": "NET MJ Bright tip 4",
+      "properties": {
+        "name": "MJ Bright tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 87
+      }
+    },
+    {
+      "id": "NET MJ Bright tip 5",
+      "properties": {
+        "name": "MJ Bright tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 83
+      }
+    },
+    {
+      "id": "GND ch6",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 89
+      }
+    },
+    {
+      "id": "R Bright Low",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET MJ Bright tip 7",
+      "properties": {
+        "name": "MJ Bright tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 83
+      }
+    },
+    {
+      "id": "NET MJ Bright grid 8",
+      "properties": {
+        "name": "MJ Bright grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 87
+      }
+    },
+    {
+      "id": "R Bright Low shunt",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET MJ Bright grid 9",
+      "properties": {
+        "name": "MJ Bright grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 83
+      }
+    },
+    {
+      "id": "GND ch10",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 89
+      }
+    },
+    {
+      "id": "NORMAL ONLY",
+      "properties": {
+        "label": "Normal only",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET MJ guitar 11",
+      "properties": {
+        "name": "MJ guitar"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 87
+      }
+    },
+    {
+      "id": "NET MJ Bright tip 12",
+      "properties": {
+        "name": "MJ Bright tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 75,
+        "y": 83
+      }
+    },
+    {
+      "id": "NET MJ Normal grid 13",
+      "properties": {
+        "name": "MJ Normal grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 16,
+        "y": 22
+      }
+    },
+    {
+      "id": "NET MJ Normal grid 14",
+      "properties": {
+        "name": "MJ Normal grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 83
+      }
+    },
+    {
+      "id": "NET MJ Normal tip 15",
+      "properties": {
+        "name": "MJ Normal tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 87
+      }
+    },
+    {
+      "id": "NET MJ Normal tip 16",
+      "properties": {
+        "name": "MJ Normal tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 83
+      }
+    },
+    {
+      "id": "GND ch17",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 89
+      }
+    },
+    {
+      "id": "R Normal Low",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 116,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET MJ Normal tip 18",
+      "properties": {
+        "name": "MJ Normal tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 83
+      }
+    },
+    {
+      "id": "NET MJ Normal grid 19",
+      "properties": {
+        "name": "MJ Normal grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 87
+      }
+    },
+    {
+      "id": "R Normal Low shunt",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET MJ Normal grid 20",
+      "properties": {
+        "name": "MJ Normal grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 83
+      }
+    },
+    {
+      "id": "GND ch21",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 89
+      }
+    },
+    {
+      "id": "BRIGHT ONLY",
+      "properties": {
+        "label": "Bright only",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 144,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET MJ guitar 22",
+      "properties": {
+        "name": "MJ guitar"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 146,
+        "y": 87
+      }
+    },
+    {
+      "id": "NET MJ Normal tip 23",
+      "properties": {
+        "name": "MJ Normal tip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 145,
+        "y": 83
+      }
     }
   ],
-  "description": "Marshall Major 1967 from the July 1970 Unicord drawing, both channels jumped. Split-cathode V1 with the 500 pF bright mix, V2a driving the tone stack from its plate with the 47 kΩ feedback from the 16 Ω tap and the 5 kΩ Presence on its cathode, V2b cathodyne, ECC82 differential driver and four KT88 on ultra-linear screen taps, run from a fixed 560 V centre tap through the drawing's dropper chain. Source: https://www.drtube.com/schematics/marshall/1967u.gif",
+  "description": "Marshall Major 1967 from the July 1970 Unicord drawing, both channels jumped. Split-cathode V1 with the 500 pF bright mix, V2a driving the tone stack from its plate with the 47 kΩ feedback from the 16 Ω tap and the 5 kΩ Presence on its cathode, V2b cathodyne, ECC82 differential driver and four KT88 on ultra-linear screen taps, run from a fixed 560 V centre tap through the drawing's dropper chain. Bright only or Normal only unplugs the other channel, and Input picks the High jacks (default) or the Low jacks. Source: https://www.drtube.com/schematics/marshall/1967u.gif",
   "io": {
     "groundNode": "0",
     "inputNode": "in",

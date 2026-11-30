@@ -99,7 +99,6 @@ inline constexpr Option gates[] = {
 inline constexpr Option amps[] = {
     {"Ampeg B-15N Portaflex", 64, 380},
     {"Ampeg VT-40", 862, 350}, // estimated from the 5150 and Twin, not measured
-    {"Orange Rockerverb 50w - Clean Channel", 120, 383},
     {"Fender Tweed Champ 5F1 - Input 1", 114, 64},
     {"Fender Princeton Reverb AA1164", 150, 257},
     {"Orange OR120 Graphic MkII", 121, 462},
@@ -120,7 +119,7 @@ inline constexpr Option amps[] = {
     {"Peavey 5150 - Lead", 862, 4083},
     {"EVH 5150 III 100S Stealth - Channel 3", 749, 1801},
     {"Marshall JTM45", 384, 467},
-    {"Orange Rockerverb 50w - Dirty Channel", 548, 417},
+    {"Orange Rockerverb 50w", 548, 417},
     {"Laney GH100L - Drive", 929, 435},
     {"Mesa Boogie Dual Rectifier", 813, 557},
     {"Mesa Boogie Triple Rectifier", 813, 836}, // the Dual's, power scaled by six tubes over four, not measured

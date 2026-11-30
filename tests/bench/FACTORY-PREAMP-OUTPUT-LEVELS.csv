@@ -17,8 +17,7 @@ schematics/amps/Marshall Valvestate 8100 - Boost Channel.livewdf,amp,0.87059607,
 schematics/amps/Mesa Boogie Dual Rectifier.livewdf,amp,0.87059607,105.14933,2.027,0.000,-2.030,0.000,2.076,-15.076,2.027,0.000,-2.030,0.000,2.076,-15.076
 schematics/amps/Mesa Boogie Mark IIC+ - Lead.livewdf,amp,0.87059607,346.18988,1.668,0.000,-1.853,0.000,0.996,-14.677,1.668,0.000,-1.853,0.000,0.996,-14.677
 schematics/amps/Orange OR120 Graphic MkII.livewdf,amp,0.87059607,218.43374,0.018,0.000,-0.050,0.000,-0.786,-5.846,0.018,0.000,-0.050,0.000,-0.786,-5.846
-schematics/amps/Orange Rockerverb 50w - Clean Channel.livewdf,amp,0.87059607,19.757381,0.228,0.098,-0.135,0.098,0.760,-8.303,0.228,0.098,-0.135,0.098,0.760,-8.303
-schematics/amps/Orange Rockerverb 50w - Dirty Channel.livewdf,amp,0.87059607,71.306564,2.303,0.000,-2.404,0.000,1.034,-18.857,2.303,0.000,-2.404,0.000,1.034,-18.857
+schematics/amps/Orange Rockerverb 50w.livewdf,amp,0.87059607,71.306564,2.303,0.000,-2.404,0.000,1.034,-18.857,2.303,0.000,-2.404,0.000,1.034,-18.857
 schematics/amps/Peavey 5150 - Lead.livewdf,amp,0.22466995,3.9792504,1.660,0.000,-1.943,0.000,1.302,-15.988,1.660,0.000,-1.943,0.000,1.302,-15.988
 schematics/amps/Roland JC-120.livewdf,amp,0.27530665,1.8051906,0.000,0.000,0.000,0.000,-0.508,-4.510,0.000,0.000,0.000,0.000,-0.508,-4.510
 schematics/amps/Soldano SLO-100 - Overdrive.livewdf,amp,0.87059607,59.317011,1.516,0.000,-1.813,0.000,1.233,-13.284,1.516,0.000,-1.813,0.000,1.233,-13.284

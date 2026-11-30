@@ -390,9 +390,9 @@
       },
       "visual": {
         "flipped": false,
-        "rotation": 270,
-        "x": 118,
-        "y": 16
+        "rotation": 0,
+        "x": 2,
+        "y": 242
       }
     },
     {
@@ -404,9 +404,9 @@
       },
       "visual": {
         "flipped": false,
-        "rotation": 270,
-        "x": 96,
-        "y": 48
+        "rotation": 0,
+        "x": -12,
+        "y": 242
       }
     },
     {
@@ -424,7 +424,8 @@
     {
       "id": "LED2",
       "properties": {
-        "model": "Red-LED-1V8"
+        "model": "Red-LED-1V8",
+        "enabledBy": "CHANNEL"
       },
       "type": "diode",
       "values": {
@@ -440,7 +441,8 @@
     {
       "id": "LED3",
       "properties": {
-        "model": "Red-LED-1V8"
+        "model": "Red-LED-1V8",
+        "enabledBy": "CHANNEL"
       },
       "type": "diode",
       "values": {
@@ -456,7 +458,8 @@
     {
       "id": "D1",
       "properties": {
-        "model": "1N4007"
+        "model": "1N4007",
+        "enabledBy": "CHANNEL"
       },
       "type": "diode",
       "values": {
@@ -472,7 +475,8 @@
     {
       "id": "D2",
       "properties": {
-        "model": "1N4007"
+        "model": "1N4007",
+        "enabledBy": "CHANNEL"
       },
       "type": "diode",
       "values": {
@@ -488,7 +492,8 @@
     {
       "id": "D3",
       "properties": {
-        "model": "1N4007"
+        "model": "1N4007",
+        "enabledBy": "CHANNEL"
       },
       "type": "diode",
       "values": {
@@ -529,7 +534,9 @@
     },
     {
       "id": "R LED leakage",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 47000000.0
@@ -555,7 +562,9 @@
     },
     {
       "id": "R D leakage",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 47000000.0
@@ -621,9 +630,9 @@
       },
       "visual": {
         "flipped": false,
-        "rotation": 270,
-        "x": 156,
-        "y": 4
+        "rotation": 0,
+        "x": 16,
+        "y": 242
       }
     },
     {
@@ -654,7 +663,9 @@
     },
     {
       "id": "R9",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!RHYTHM CLIP"
+      },
       "type": "res",
       "values": {
         "value": 47000.0
@@ -680,7 +691,9 @@
     },
     {
       "id": "C6",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!RHYTHM CLIP"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-09
@@ -2063,9 +2076,421 @@
         "x": 57,
         "y": 226
       }
+    },
+    {
+      "id": "NET JUB R6 a 1",
+      "properties": {
+        "name": "JUB R6 a"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -10,
+        "y": 240
+      }
+    },
+    {
+      "id": "NET JUB R6 a 2",
+      "properties": {
+        "name": "JUB R6 a"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 96,
+        "y": 48
+      }
+    },
+    {
+      "id": "NET JUB relay common 3",
+      "properties": {
+        "name": "JUB relay common"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -10,
+        "y": 244
+      }
+    },
+    {
+      "id": "NET JUB R lead feed a 4",
+      "properties": {
+        "name": "JUB R lead feed a"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 240
+      }
+    },
+    {
+      "id": "NET JUB R lead feed a 5",
+      "properties": {
+        "name": "JUB R lead feed a"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 16
+      }
+    },
+    {
+      "id": "NET JUB relay common 6",
+      "properties": {
+        "name": "JUB relay common"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 244
+      }
+    },
+    {
+      "id": "NET JUB R8 b 7",
+      "properties": {
+        "name": "JUB R8 b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 244
+      }
+    },
+    {
+      "id": "NET JUB R8 b 8",
+      "properties": {
+        "name": "JUB R8 b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 160,
+        "y": 4
+      }
+    },
+    {
+      "id": "NET JUB relay common 9",
+      "properties": {
+        "name": "JUB relay common"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 240
+      }
+    },
+    {
+      "id": "CHANNEL",
+      "properties": {
+        "label": "Channel",
+        "select": "1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 30,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET JUB relay common 10",
+      "properties": {
+        "name": "JUB relay common"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 244
+      }
+    },
+    {
+      "id": "NET JUB lead clip 11",
+      "properties": {
+        "name": "JUB lead clip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 33,
+        "y": 240
+      }
+    },
+    {
+      "id": "NET JUB lead clip 12",
+      "properties": {
+        "name": "JUB lead clip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 160,
+        "y": 18
+      }
+    },
+    {
+      "id": "RHYTHM CLIP",
+      "properties": {
+        "label": "Rhythm Clip",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 44,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET JUB relay common 13",
+      "properties": {
+        "name": "JUB relay common"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 244
+      }
+    },
+    {
+      "id": "NET JUB rhythm clip 14",
+      "properties": {
+        "name": "JUB rhythm clip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 47,
+        "y": 240
+      }
+    },
+    {
+      "id": "D4",
+      "properties": {
+        "model": "1N4007",
+        "enabledBy": "RHYTHM CLIP"
+      },
+      "type": "diode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 58,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET JUB rhythm clip 15",
+      "properties": {
+        "name": "JUB rhythm clip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 240
+      }
+    },
+    {
+      "id": "GND ch16",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 58,
+        "y": 246
+      }
+    },
+    {
+      "id": "D5",
+      "properties": {
+        "model": "1N4007",
+        "enabledBy": "RHYTHM CLIP"
+      },
+      "type": "diode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 72,
+        "y": 242
+      }
+    },
+    {
+      "id": "GND ch17",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 72,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET JUB rhythm clip 18",
+      "properties": {
+        "name": "JUB rhythm clip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 244
+      }
+    },
+    {
+      "id": "R9 clip",
+      "properties": {
+        "enabledBy": "RHYTHM CLIP"
+      },
+      "type": "res",
+      "values": {
+        "value": 47000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 86,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET JUB V2A grid 19",
+      "properties": {
+        "name": "JUB V2A grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 240
+      }
+    },
+    {
+      "id": "NET JUB rhythm clip 20",
+      "properties": {
+        "name": "JUB rhythm clip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 244
+      }
+    },
+    {
+      "id": "C6 clip",
+      "properties": {
+        "enabledBy": "RHYTHM CLIP"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 100,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET JUB rhythm clip 21",
+      "properties": {
+        "name": "JUB rhythm clip"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 240
+      }
+    },
+    {
+      "id": "GND ch22",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 100,
+        "y": 246
+      }
+    },
+    {
+      "id": "NET JUB V2A grid 23",
+      "properties": {
+        "name": "JUB V2A grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 198,
+        "y": 20
+      }
     }
   ],
-  "description": "Silver Jubilee Lead path with asymmetric LED and silicon clipping, lead master, normalled effects loop and the ganged bass tone network. Includes the high-power pentode position of the 2555 STD output stage, four EL34s and Presence. The 4 Ω load and output transformer use estimated winding parameters.",
+  "description": "Silver Jubilee with Channel (Rhythm or Lead, default Lead) and the Rhythm Clip pull switch (default off); the Lead path has asymmetric LED and silicon clipping, lead master, normalled effects loop and the ganged bass tone network. Includes the high-power pentode position of the 2555 STD output stage, four EL34s and Presence. The 4 Ω load and output transformer use estimated winding parameters.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",

@@ -116,7 +116,9 @@
     },
     {
       "id": "C13",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "cap",
       "values": {
         "value": 1e-09
@@ -130,7 +132,9 @@
     },
     {
       "id": "R14",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "res",
       "values": {
         "value": 220000.0
@@ -146,7 +150,8 @@
       "id": "Gain",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "enabledBy": "BANK"
       },
       "type": "pot",
       "values": {
@@ -162,21 +167,25 @@
     },
     {
       "id": "R21",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "res",
       "values": {
         "value": 47000.0
       },
       "visual": {
         "flipped": false,
-        "rotation": 90,
-        "x": 44,
-        "y": 30
+        "rotation": 0,
+        "x": 46,
+        "y": 96
       }
     },
     {
       "id": "R22",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "res",
       "values": {
         "value": 3300000.0
@@ -190,7 +199,9 @@
     },
     {
       "id": "B+4b",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "rail",
       "values": {
         "dc": 367
@@ -205,7 +216,8 @@
     {
       "id": "V2a",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "BANK"
       },
       "type": "triode",
       "values": {},
@@ -218,7 +230,9 @@
     },
     {
       "id": "R24",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "res",
       "values": {
         "value": 120000.0
@@ -232,7 +246,9 @@
     },
     {
       "id": "R23",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "res",
       "values": {
         "value": 680.0
@@ -246,7 +262,9 @@
     },
     {
       "id": "C17",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -260,7 +278,9 @@
     },
     {
       "id": "C18",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-09
@@ -274,7 +294,9 @@
     },
     {
       "id": "R24b",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "res",
       "values": {
         "value": 1000000.0
@@ -295,9 +317,9 @@
       },
       "visual": {
         "flipped": false,
-        "rotation": 90,
-        "x": 70,
-        "y": 24
+        "rotation": 0,
+        "x": 4,
+        "y": 96
       }
     },
     {
@@ -456,7 +478,9 @@
     },
     {
       "id": "R40",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "res",
       "values": {
         "value": 10000.0
@@ -470,7 +494,9 @@
     },
     {
       "id": "C27",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "cap",
       "values": {
         "value": 5.6e-10
@@ -484,7 +510,9 @@
     },
     {
       "id": "R41",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "res",
       "values": {
         "value": 39000.0
@@ -498,7 +526,9 @@
     },
     {
       "id": "C28",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-08
@@ -512,7 +542,9 @@
     },
     {
       "id": "C29",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-08
@@ -528,7 +560,8 @@
       "id": "Treble",
       "properties": {
         "label": "Treble",
-        "taper": "Linear"
+        "taper": "Linear",
+        "enabledBy": "BANK"
       },
       "type": "pot",
       "values": {
@@ -546,7 +579,8 @@
       "id": "Bass",
       "properties": {
         "label": "Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "enabledBy": "BANK"
       },
       "type": "pot",
       "values": {
@@ -564,7 +598,8 @@
       "id": "Middle",
       "properties": {
         "label": "Middle",
-        "taper": "Linear"
+        "taper": "Linear",
+        "enabledBy": "BANK"
       },
       "type": "pot",
       "values": {
@@ -580,7 +615,9 @@
     },
     {
       "id": "R42",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "res",
       "values": {
         "value": 470000.0
@@ -596,7 +633,8 @@
       "id": "Volume",
       "properties": {
         "label": "Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "enabledBy": "BANK"
       },
       "type": "pot",
       "values": {
@@ -612,7 +650,9 @@
     },
     {
       "id": "R43",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "res",
       "values": {
         "value": 680000.0
@@ -626,7 +666,9 @@
     },
     {
       "id": "R35",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "res",
       "values": {
         "value": 56000.0
@@ -640,7 +682,9 @@
     },
     {
       "id": "R39",
-      "properties": {},
+      "properties": {
+        "enabledBy": "BANK"
+      },
       "type": "res",
       "values": {
         "value": 680000.0
@@ -654,7 +698,9 @@
     },
     {
       "id": "R47",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!CHAN"
+      },
       "type": "res",
       "values": {
         "value": 680000.0
@@ -1790,9 +1836,3855 @@
         "x": 308,
         "y": 42
       }
+    },
+    {
+      "id": "NET VH V1a plate 1",
+      "properties": {
+        "name": "VH V1a plate"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 27
+      }
+    },
+    {
+      "id": "NET VH bus 2",
+      "properties": {
+        "name": "VH bus"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 32
+      }
+    },
+    {
+      "id": "NET VH mix 3",
+      "properties": {
+        "name": "VH mix"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 171,
+        "y": 30
+      }
+    },
+    {
+      "id": "NET VH ch3 vol 4",
+      "properties": {
+        "name": "VH ch3 vol"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 149,
+        "y": 24
+      }
+    },
+    {
+      "id": "NET VH V3a grid 5",
+      "properties": {
+        "name": "VH V3a grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 94
+      }
+    },
+    {
+      "id": "NET VH V3a grid 6",
+      "properties": {
+        "name": "VH V3a grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 24
+      }
+    },
+    {
+      "id": "NET VH V3a feed 7",
+      "properties": {
+        "name": "VH V3a feed"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 98
+      }
+    },
+    {
+      "id": "NET VH lead out 8",
+      "properties": {
+        "name": "VH lead out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 70,
+        "y": 24
+      }
+    },
+    {
+      "id": "BANK",
+      "properties": {
+        "label": "Bank",
+        "select": "1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 96
+      }
+    },
+    {
+      "id": "NET VH V3a feed 9",
+      "properties": {
+        "name": "VH V3a feed"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 98
+      }
+    },
+    {
+      "id": "NET VH clean out 10",
+      "properties": {
+        "name": "VH clean out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 19,
+        "y": 94
+      }
+    },
+    {
+      "id": "NET VH lead out 11",
+      "properties": {
+        "name": "VH lead out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 21,
+        "y": 94
+      }
+    },
+    {
+      "id": "CHAN 12",
+      "properties": {
+        "label": "Channel",
+        "select": "0",
+        "enabledBy": "!BANK"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 96
+      }
+    },
+    {
+      "id": "NET VH clean out 12",
+      "properties": {
+        "name": "VH clean out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 98
+      }
+    },
+    {
+      "id": "NET VH ch1 out 13",
+      "properties": {
+        "name": "VH ch1 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 33,
+        "y": 94
+      }
+    },
+    {
+      "id": "NET VH ch2 out 14",
+      "properties": {
+        "name": "VH ch2 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 35,
+        "y": 94
+      }
+    },
+    {
+      "id": "NET VH V2a grid 15",
+      "properties": {
+        "name": "VH V2a grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 94
+      }
+    },
+    {
+      "id": "NET VH V2a grid 16",
+      "properties": {
+        "name": "VH V2a grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 30
+      }
+    },
+    {
+      "id": "NET VH lead in 17",
+      "properties": {
+        "name": "VH lead in"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 98
+      }
+    },
+    {
+      "id": "NET VH ch3 out 18",
+      "properties": {
+        "name": "VH ch3 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 44,
+        "y": 30
+      }
+    },
+    {
+      "id": "CHAN",
+      "properties": {
+        "label": "Channel",
+        "select": "0",
+        "enabledBy": "BANK"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 96
+      }
+    },
+    {
+      "id": "NET VH lead in 19",
+      "properties": {
+        "name": "VH lead in"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 98
+      }
+    },
+    {
+      "id": "NET VH ch3 out 20",
+      "properties": {
+        "name": "VH ch3 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 61,
+        "y": 94
+      }
+    },
+    {
+      "id": "NET VH ch4 out 21",
+      "properties": {
+        "name": "VH ch4 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 63,
+        "y": 94
+      }
+    },
+    {
+      "id": "C3b",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-07
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 96
+      }
+    },
+    {
+      "id": "NET VH V1a plate 22",
+      "properties": {
+        "name": "VH V1a plate"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 94
+      }
+    },
+    {
+      "id": "NET VH c1a 23",
+      "properties": {
+        "name": "VH c1a"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 98
+      }
+    },
+    {
+      "id": "R4",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 470000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 96
+      }
+    },
+    {
+      "id": "NET VH c1a 24",
+      "properties": {
+        "name": "VH c1a"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 94
+      }
+    },
+    {
+      "id": "NET VH c1b 25",
+      "properties": {
+        "name": "VH c1b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 98
+      }
+    },
+    {
+      "id": "C4b",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 96
+      }
+    },
+    {
+      "id": "NET VH c1a 26",
+      "properties": {
+        "name": "VH c1a"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 94
+      }
+    },
+    {
+      "id": "NET VH c1b 27",
+      "properties": {
+        "name": "VH c1b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 98
+      }
+    },
+    {
+      "id": "R5",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 470000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 116,
+        "y": 96
+      }
+    },
+    {
+      "id": "NET VH c1b 28",
+      "properties": {
+        "name": "VH c1b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 94
+      }
+    },
+    {
+      "id": "NET VH c1c 29",
+      "properties": {
+        "name": "VH c1c"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 98
+      }
+    },
+    {
+      "id": "C5b",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 96
+      }
+    },
+    {
+      "id": "NET VH c1b 30",
+      "properties": {
+        "name": "VH c1b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 94
+      }
+    },
+    {
+      "id": "NET VH c1c 31",
+      "properties": {
+        "name": "VH c1c"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 98
+      }
+    },
+    {
+      "id": "R6b",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 470000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 144,
+        "y": 96
+      }
+    },
+    {
+      "id": "NET VH c1c 32",
+      "properties": {
+        "name": "VH c1c"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 146,
+        "y": 94
+      }
+    },
+    {
+      "id": "NET VH c1d 33",
+      "properties": {
+        "name": "VH c1d"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 146,
+        "y": 98
+      }
+    },
+    {
+      "id": "C6b",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 158,
+        "y": 96
+      }
+    },
+    {
+      "id": "NET VH c1c 34",
+      "properties": {
+        "name": "VH c1c"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 160,
+        "y": 94
+      }
+    },
+    {
+      "id": "NET VH c1d 35",
+      "properties": {
+        "name": "VH c1d"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 160,
+        "y": 98
+      }
+    },
+    {
+      "id": "R7b",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 110
+      }
+    },
+    {
+      "id": "NET VH c1b 36",
+      "properties": {
+        "name": "VH c1b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 108
+      }
+    },
+    {
+      "id": "GND ch37",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 114
+      }
+    },
+    {
+      "id": "C7",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 6.8e-11
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 110
+      }
+    },
+    {
+      "id": "NET VH c1a 38",
+      "properties": {
+        "name": "VH c1a"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 108
+      }
+    },
+    {
+      "id": "NET VH c1d 39",
+      "properties": {
+        "name": "VH c1d"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 112
+      }
+    },
+    {
+      "id": "CH1 Gain",
+      "properties": {
+        "label": "CH1 Gain",
+        "taper": "Log",
+        "enabledBy": "!BANK"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 250000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 110
+      }
+    },
+    {
+      "id": "NET VH c1d 40",
+      "properties": {
+        "name": "VH c1d"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 108
+      }
+    },
+    {
+      "id": "NET VH ch1 out 41",
+      "properties": {
+        "name": "VH ch1 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 37,
+        "y": 110
+      }
+    },
+    {
+      "id": "GND ch42",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 114
+      }
+    },
+    {
+      "id": "C8",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 110
+      }
+    },
+    {
+      "id": "NET VH V1a plate 43",
+      "properties": {
+        "name": "VH V1a plate"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 108
+      }
+    },
+    {
+      "id": "NET VH c2a 44",
+      "properties": {
+        "name": "VH c2a"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 112
+      }
+    },
+    {
+      "id": "R8b",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 110
+      }
+    },
+    {
+      "id": "NET VH c2a 45",
+      "properties": {
+        "name": "VH c2a"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 108
+      }
+    },
+    {
+      "id": "GND ch46",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 114
+      }
+    },
+    {
+      "id": "R9b",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 3300000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 110
+      }
+    },
+    {
+      "id": "NET VH c2a 47",
+      "properties": {
+        "name": "VH c2a"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 108
+      }
+    },
+    {
+      "id": "NET VH c2b 48",
+      "properties": {
+        "name": "VH c2b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 112
+      }
+    },
+    {
+      "id": "C9",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 6.8e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 110
+      }
+    },
+    {
+      "id": "NET VH c2a 49",
+      "properties": {
+        "name": "VH c2a"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 108
+      }
+    },
+    {
+      "id": "NET VH c2b 50",
+      "properties": {
+        "name": "VH c2b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 112
+      }
+    },
+    {
+      "id": "CH2 Gain",
+      "properties": {
+        "label": "CH2 Gain",
+        "taper": "Log",
+        "enabledBy": "!BANK"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 250000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 110
+      }
+    },
+    {
+      "id": "NET VH c2b 51",
+      "properties": {
+        "name": "VH c2b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 108
+      }
+    },
+    {
+      "id": "NET VH c2g 52",
+      "properties": {
+        "name": "VH c2g"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 107,
+        "y": 110
+      }
+    },
+    {
+      "id": "GND ch53",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 114
+      }
+    },
+    {
+      "id": "B+4e",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "rail",
+      "values": {
+        "dc": 367
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 116,
+        "y": 110
+      }
+    },
+    {
+      "id": "NET VH B+ V2b 54",
+      "properties": {
+        "name": "VH B+ V2b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 110
+      }
+    },
+    {
+      "id": "V2b",
+      "properties": {
+        "model": "12AX7",
+        "enabledBy": "!BANK"
+      },
+      "type": "triode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 110
+      }
+    },
+    {
+      "id": "NET VH c2g 55",
+      "properties": {
+        "name": "VH c2g"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 129,
+        "y": 110
+      }
+    },
+    {
+      "id": "NET VH c2p 56",
+      "properties": {
+        "name": "VH c2p"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 107
+      }
+    },
+    {
+      "id": "NET VH c2k 57",
+      "properties": {
+        "name": "VH c2k"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 113
+      }
+    },
+    {
+      "id": "R11",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 120000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 144,
+        "y": 110
+      }
+    },
+    {
+      "id": "NET VH B+ V2b 58",
+      "properties": {
+        "name": "VH B+ V2b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 146,
+        "y": 108
+      }
+    },
+    {
+      "id": "NET VH c2p 59",
+      "properties": {
+        "name": "VH c2p"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 146,
+        "y": 112
+      }
+    },
+    {
+      "id": "R10",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 680.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 158,
+        "y": 110
+      }
+    },
+    {
+      "id": "NET VH c2k 60",
+      "properties": {
+        "name": "VH c2k"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 160,
+        "y": 108
+      }
+    },
+    {
+      "id": "GND ch61",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 158,
+        "y": 114
+      }
+    },
+    {
+      "id": "C10",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1e-06
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 124
+      }
+    },
+    {
+      "id": "NET VH c2k 62",
+      "properties": {
+        "name": "VH c2k"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 122
+      }
+    },
+    {
+      "id": "GND ch63",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 128
+      }
+    },
+    {
+      "id": "C11",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 4.7e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 124
+      }
+    },
+    {
+      "id": "NET VH c2p 64",
+      "properties": {
+        "name": "VH c2p"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 122
+      }
+    },
+    {
+      "id": "NET VH c2c 65",
+      "properties": {
+        "name": "VH c2c"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 126
+      }
+    },
+    {
+      "id": "R12",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 470000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 124
+      }
+    },
+    {
+      "id": "NET VH c2c 66",
+      "properties": {
+        "name": "VH c2c"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 122
+      }
+    },
+    {
+      "id": "NET VH ch2 out 67",
+      "properties": {
+        "name": "VH ch2 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 126
+      }
+    },
+    {
+      "id": "C12",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 4.7e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 124
+      }
+    },
+    {
+      "id": "NET VH c2c 68",
+      "properties": {
+        "name": "VH c2c"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 122
+      }
+    },
+    {
+      "id": "NET VH ch2 out 69",
+      "properties": {
+        "name": "VH ch2 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 126
+      }
+    },
+    {
+      "id": "R13",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 124
+      }
+    },
+    {
+      "id": "NET VH ch2 out 70",
+      "properties": {
+        "name": "VH ch2 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 122
+      }
+    },
+    {
+      "id": "GND ch71",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 128
+      }
+    },
+    {
+      "id": "R25",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 124
+      }
+    },
+    {
+      "id": "NET VH ch2 out 72",
+      "properties": {
+        "name": "VH ch2 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 122
+      }
+    },
+    {
+      "id": "GND ch73",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 128
+      }
+    },
+    {
+      "id": "C14",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 124
+      }
+    },
+    {
+      "id": "NET VH V1a plate 74",
+      "properties": {
+        "name": "VH V1a plate"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 122
+      }
+    },
+    {
+      "id": "NET VH c4a 75",
+      "properties": {
+        "name": "VH c4a"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 126
+      }
+    },
+    {
+      "id": "R15",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 124
+      }
+    },
+    {
+      "id": "NET VH c4a 76",
+      "properties": {
+        "name": "VH c4a"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 122
+      }
+    },
+    {
+      "id": "NET VH c4b 77",
+      "properties": {
+        "name": "VH c4b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 126
+      }
+    },
+    {
+      "id": "CH4 Gain",
+      "properties": {
+        "label": "CH4 Gain",
+        "taper": "Log",
+        "enabledBy": "CHAN"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 250000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 116,
+        "y": 124
+      }
+    },
+    {
+      "id": "NET VH c4b 78",
+      "properties": {
+        "name": "VH c4b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 122
+      }
+    },
+    {
+      "id": "NET VH c4g 79",
+      "properties": {
+        "name": "VH c4g"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 121,
+        "y": 124
+      }
+    },
+    {
+      "id": "GND ch80",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 116,
+        "y": 128
+      }
+    },
+    {
+      "id": "R16",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 124
+      }
+    },
+    {
+      "id": "NET VH c4g 81",
+      "properties": {
+        "name": "VH c4g"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 122
+      }
+    },
+    {
+      "id": "GND ch82",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 128
+      }
+    },
+    {
+      "id": "B+4f",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "rail",
+      "values": {
+        "dc": 367
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 144,
+        "y": 124
+      }
+    },
+    {
+      "id": "NET VH B+ V1b 83",
+      "properties": {
+        "name": "VH B+ V1b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 146,
+        "y": 124
+      }
+    },
+    {
+      "id": "V1b",
+      "properties": {
+        "model": "12AX7",
+        "enabledBy": "CHAN"
+      },
+      "type": "triode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 158,
+        "y": 124
+      }
+    },
+    {
+      "id": "NET VH c4g 84",
+      "properties": {
+        "name": "VH c4g"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 157,
+        "y": 124
+      }
+    },
+    {
+      "id": "NET VH c4p 85",
+      "properties": {
+        "name": "VH c4p"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 160,
+        "y": 121
+      }
+    },
+    {
+      "id": "NET VH c4k 86",
+      "properties": {
+        "name": "VH c4k"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 160,
+        "y": 127
+      }
+    },
+    {
+      "id": "R18b",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "res",
+      "values": {
+        "value": 120000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 138
+      }
+    },
+    {
+      "id": "NET VH B+ V1b 87",
+      "properties": {
+        "name": "VH B+ V1b"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 136
+      }
+    },
+    {
+      "id": "NET VH c4p 88",
+      "properties": {
+        "name": "VH c4p"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 140
+      }
+    },
+    {
+      "id": "R17",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "res",
+      "values": {
+        "value": 3300.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 138
+      }
+    },
+    {
+      "id": "NET VH c4k 89",
+      "properties": {
+        "name": "VH c4k"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 136
+      }
+    },
+    {
+      "id": "GND ch90",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 142
+      }
+    },
+    {
+      "id": "C15",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1e-06
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 138
+      }
+    },
+    {
+      "id": "NET VH c4k 91",
+      "properties": {
+        "name": "VH c4k"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 136
+      }
+    },
+    {
+      "id": "GND ch92",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 142
+      }
+    },
+    {
+      "id": "C16",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 138
+      }
+    },
+    {
+      "id": "NET VH c4p 93",
+      "properties": {
+        "name": "VH c4p"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 136
+      }
+    },
+    {
+      "id": "NET VH c4c 94",
+      "properties": {
+        "name": "VH c4c"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 140
+      }
+    },
+    {
+      "id": "R19b",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "res",
+      "values": {
+        "value": 470000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 138
+      }
+    },
+    {
+      "id": "NET VH c4c 95",
+      "properties": {
+        "name": "VH c4c"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 136
+      }
+    },
+    {
+      "id": "NET VH ch4 out 96",
+      "properties": {
+        "name": "VH ch4 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 140
+      }
+    },
+    {
+      "id": "R20b",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 138
+      }
+    },
+    {
+      "id": "NET VH ch4 out 97",
+      "properties": {
+        "name": "VH ch4 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 136
+      }
+    },
+    {
+      "id": "GND ch98",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 142
+      }
+    },
+    {
+      "id": "R32",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 138
+      }
+    },
+    {
+      "id": "NET VH bus 99",
+      "properties": {
+        "name": "VH bus"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 136
+      }
+    },
+    {
+      "id": "NET VH ch1 top 100",
+      "properties": {
+        "name": "VH ch1 top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 140
+      }
+    },
+    {
+      "id": "C21",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 5.6e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 138
+      }
+    },
+    {
+      "id": "NET VH ch1 top 101",
+      "properties": {
+        "name": "VH ch1 top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 136
+      }
+    },
+    {
+      "id": "NET VH ch1 treble 102",
+      "properties": {
+        "name": "VH ch1 treble"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 140
+      }
+    },
+    {
+      "id": "R33",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 39000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 116,
+        "y": 138
+      }
+    },
+    {
+      "id": "NET VH ch1 top 103",
+      "properties": {
+        "name": "VH ch1 top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 136
+      }
+    },
+    {
+      "id": "NET VH ch1 low 104",
+      "properties": {
+        "name": "VH ch1 low"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 140
+      }
+    },
+    {
+      "id": "C22",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 138
+      }
+    },
+    {
+      "id": "NET VH ch1 low 105",
+      "properties": {
+        "name": "VH ch1 low"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 136
+      }
+    },
+    {
+      "id": "NET VH ch1 bass 106",
+      "properties": {
+        "name": "VH ch1 bass"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 140
+      }
+    },
+    {
+      "id": "C23",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 144,
+        "y": 138
+      }
+    },
+    {
+      "id": "NET VH ch1 low 107",
+      "properties": {
+        "name": "VH ch1 low"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 146,
+        "y": 136
+      }
+    },
+    {
+      "id": "NET VH ch1 mid 108",
+      "properties": {
+        "name": "VH ch1 mid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 146,
+        "y": 140
+      }
+    },
+    {
+      "id": "CH1 Treble",
+      "properties": {
+        "label": "CH1 Treble",
+        "taper": "Linear",
+        "enabledBy": "!BANK"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 158,
+        "y": 138
+      }
+    },
+    {
+      "id": "NET VH ch1 treble 109",
+      "properties": {
+        "name": "VH ch1 treble"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 160,
+        "y": 136
+      }
+    },
+    {
+      "id": "NET VH ch1 tw 110",
+      "properties": {
+        "name": "VH ch1 tw"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 163,
+        "y": 138
+      }
+    },
+    {
+      "id": "NET VH ch1 bass 111",
+      "properties": {
+        "name": "VH ch1 bass"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 160,
+        "y": 140
+      }
+    },
+    {
+      "id": "CH1 Bass",
+      "properties": {
+        "label": "CH1 Bass",
+        "taper": "Log",
+        "enabledBy": "!BANK"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 1000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH ch1 bass 112",
+      "properties": {
+        "name": "VH ch1 bass"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 150
+      }
+    },
+    {
+      "id": "NET VH ch1 bass 113",
+      "properties": {
+        "name": "VH ch1 bass"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 9,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH ch1 bm 114",
+      "properties": {
+        "name": "VH ch1 bm"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 154
+      }
+    },
+    {
+      "id": "CH1 Middle",
+      "properties": {
+        "label": "CH1 Middle",
+        "taper": "Linear",
+        "enabledBy": "!BANK"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 22000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH ch1 bm 115",
+      "properties": {
+        "name": "VH ch1 bm"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 150
+      }
+    },
+    {
+      "id": "NET VH ch1 mid 116",
+      "properties": {
+        "name": "VH ch1 mid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 23,
+        "y": 152
+      }
+    },
+    {
+      "id": "GND ch117",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 156
+      }
+    },
+    {
+      "id": "R34",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 470000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH ch1 tw 118",
+      "properties": {
+        "name": "VH ch1 tw"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 150
+      }
+    },
+    {
+      "id": "NET VH ch1 volhi 119",
+      "properties": {
+        "name": "VH ch1 volhi"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 154
+      }
+    },
+    {
+      "id": "CH1 Volume",
+      "properties": {
+        "label": "CH1 Volume",
+        "taper": "Log",
+        "enabledBy": "!BANK"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 470000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH ch1 volhi 120",
+      "properties": {
+        "name": "VH ch1 volhi"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 150
+      }
+    },
+    {
+      "id": "NET VH ch1 vol 121",
+      "properties": {
+        "name": "VH ch1 vol"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 51,
+        "y": 152
+      }
+    },
+    {
+      "id": "GND ch122",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 156
+      }
+    },
+    {
+      "id": "R36",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH bus 123",
+      "properties": {
+        "name": "VH bus"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 150
+      }
+    },
+    {
+      "id": "NET VH ch2 top 124",
+      "properties": {
+        "name": "VH ch2 top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 154
+      }
+    },
+    {
+      "id": "C24",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 5.6e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH ch2 top 125",
+      "properties": {
+        "name": "VH ch2 top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 150
+      }
+    },
+    {
+      "id": "NET VH ch2 treble 126",
+      "properties": {
+        "name": "VH ch2 treble"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 154
+      }
+    },
+    {
+      "id": "R37",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 39000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH ch2 top 127",
+      "properties": {
+        "name": "VH ch2 top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 150
+      }
+    },
+    {
+      "id": "NET VH ch2 low 128",
+      "properties": {
+        "name": "VH ch2 low"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 154
+      }
+    },
+    {
+      "id": "C25",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH ch2 low 129",
+      "properties": {
+        "name": "VH ch2 low"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 150
+      }
+    },
+    {
+      "id": "NET VH ch2 bass 130",
+      "properties": {
+        "name": "VH ch2 bass"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 154
+      }
+    },
+    {
+      "id": "C26",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 116,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH ch2 low 131",
+      "properties": {
+        "name": "VH ch2 low"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 150
+      }
+    },
+    {
+      "id": "NET VH ch2 mid 132",
+      "properties": {
+        "name": "VH ch2 mid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 154
+      }
+    },
+    {
+      "id": "CH2 Treble",
+      "properties": {
+        "label": "CH2 Treble",
+        "taper": "Linear",
+        "enabledBy": "!BANK"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH ch2 treble 133",
+      "properties": {
+        "name": "VH ch2 treble"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 150
+      }
+    },
+    {
+      "id": "NET VH ch2 tw 134",
+      "properties": {
+        "name": "VH ch2 tw"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 135,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH ch2 bass 135",
+      "properties": {
+        "name": "VH ch2 bass"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 154
+      }
+    },
+    {
+      "id": "CH2 Bass",
+      "properties": {
+        "label": "CH2 Bass",
+        "taper": "Log",
+        "enabledBy": "!BANK"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 1000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 144,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH ch2 bass 136",
+      "properties": {
+        "name": "VH ch2 bass"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 146,
+        "y": 150
+      }
+    },
+    {
+      "id": "NET VH ch2 bass 137",
+      "properties": {
+        "name": "VH ch2 bass"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 149,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH ch2 bm 138",
+      "properties": {
+        "name": "VH ch2 bm"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 146,
+        "y": 154
+      }
+    },
+    {
+      "id": "CH2 Middle",
+      "properties": {
+        "label": "CH2 Middle",
+        "taper": "Linear",
+        "enabledBy": "!BANK"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 22000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 158,
+        "y": 152
+      }
+    },
+    {
+      "id": "NET VH ch2 bm 139",
+      "properties": {
+        "name": "VH ch2 bm"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 160,
+        "y": 150
+      }
+    },
+    {
+      "id": "NET VH ch2 mid 140",
+      "properties": {
+        "name": "VH ch2 mid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 163,
+        "y": 152
+      }
+    },
+    {
+      "id": "GND ch141",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 158,
+        "y": 156
+      }
+    },
+    {
+      "id": "R38",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 470000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 166
+      }
+    },
+    {
+      "id": "NET VH ch2 tw 142",
+      "properties": {
+        "name": "VH ch2 tw"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 164
+      }
+    },
+    {
+      "id": "NET VH ch2 volhi 143",
+      "properties": {
+        "name": "VH ch2 volhi"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 168
+      }
+    },
+    {
+      "id": "CH2 Volume",
+      "properties": {
+        "label": "CH2 Volume",
+        "taper": "Log",
+        "enabledBy": "!BANK"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 470000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 166
+      }
+    },
+    {
+      "id": "NET VH ch2 volhi 144",
+      "properties": {
+        "name": "VH ch2 volhi"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 164
+      }
+    },
+    {
+      "id": "NET VH ch2 vol 145",
+      "properties": {
+        "name": "VH ch2 vol"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 23,
+        "y": 166
+      }
+    },
+    {
+      "id": "GND ch146",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 170
+      }
+    },
+    {
+      "id": "R44",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 166
+      }
+    },
+    {
+      "id": "NET VH bus 147",
+      "properties": {
+        "name": "VH bus"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 164
+      }
+    },
+    {
+      "id": "NET VH ch4 top 148",
+      "properties": {
+        "name": "VH ch4 top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 168
+      }
+    },
+    {
+      "id": "C30",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "cap",
+      "values": {
+        "value": 5.6e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 166
+      }
+    },
+    {
+      "id": "NET VH ch4 top 149",
+      "properties": {
+        "name": "VH ch4 top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 164
+      }
+    },
+    {
+      "id": "NET VH ch4 treble 150",
+      "properties": {
+        "name": "VH ch4 treble"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 168
+      }
+    },
+    {
+      "id": "R45",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "res",
+      "values": {
+        "value": 39000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 166
+      }
+    },
+    {
+      "id": "NET VH ch4 top 151",
+      "properties": {
+        "name": "VH ch4 top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 164
+      }
+    },
+    {
+      "id": "NET VH ch4 low 152",
+      "properties": {
+        "name": "VH ch4 low"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 168
+      }
+    },
+    {
+      "id": "C31",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 166
+      }
+    },
+    {
+      "id": "NET VH ch4 low 153",
+      "properties": {
+        "name": "VH ch4 low"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 164
+      }
+    },
+    {
+      "id": "NET VH ch4 bass 154",
+      "properties": {
+        "name": "VH ch4 bass"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 168
+      }
+    },
+    {
+      "id": "C32",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 166
+      }
+    },
+    {
+      "id": "NET VH ch4 low 155",
+      "properties": {
+        "name": "VH ch4 low"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 164
+      }
+    },
+    {
+      "id": "NET VH ch4 mid 156",
+      "properties": {
+        "name": "VH ch4 mid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 168
+      }
+    },
+    {
+      "id": "CH4 Treble",
+      "properties": {
+        "label": "CH4 Treble",
+        "taper": "Linear",
+        "enabledBy": "CHAN"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 166
+      }
+    },
+    {
+      "id": "NET VH ch4 treble 157",
+      "properties": {
+        "name": "VH ch4 treble"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 164
+      }
+    },
+    {
+      "id": "NET VH ch4 tw 158",
+      "properties": {
+        "name": "VH ch4 tw"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 107,
+        "y": 166
+      }
+    },
+    {
+      "id": "NET VH ch4 bass 159",
+      "properties": {
+        "name": "VH ch4 bass"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 168
+      }
+    },
+    {
+      "id": "CH4 Bass",
+      "properties": {
+        "label": "CH4 Bass",
+        "taper": "Log",
+        "enabledBy": "CHAN"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 1000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 116,
+        "y": 166
+      }
+    },
+    {
+      "id": "NET VH ch4 bass 160",
+      "properties": {
+        "name": "VH ch4 bass"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 164
+      }
+    },
+    {
+      "id": "NET VH ch4 bass 161",
+      "properties": {
+        "name": "VH ch4 bass"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 121,
+        "y": 166
+      }
+    },
+    {
+      "id": "NET VH ch4 bm 162",
+      "properties": {
+        "name": "VH ch4 bm"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 168
+      }
+    },
+    {
+      "id": "CH4 Middle",
+      "properties": {
+        "label": "CH4 Middle",
+        "taper": "Linear",
+        "enabledBy": "CHAN"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 22000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 166
+      }
+    },
+    {
+      "id": "NET VH ch4 bm 163",
+      "properties": {
+        "name": "VH ch4 bm"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 164
+      }
+    },
+    {
+      "id": "NET VH ch4 mid 164",
+      "properties": {
+        "name": "VH ch4 mid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 135,
+        "y": 166
+      }
+    },
+    {
+      "id": "GND ch165",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 170
+      }
+    },
+    {
+      "id": "R46",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "res",
+      "values": {
+        "value": 470000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 144,
+        "y": 166
+      }
+    },
+    {
+      "id": "NET VH ch4 tw 166",
+      "properties": {
+        "name": "VH ch4 tw"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 146,
+        "y": 164
+      }
+    },
+    {
+      "id": "NET VH ch4 volhi 167",
+      "properties": {
+        "name": "VH ch4 volhi"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 146,
+        "y": 168
+      }
+    },
+    {
+      "id": "CH4 Volume",
+      "properties": {
+        "label": "CH4 Volume",
+        "taper": "Log",
+        "enabledBy": "CHAN"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 470000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 158,
+        "y": 166
+      }
+    },
+    {
+      "id": "NET VH ch4 volhi 168",
+      "properties": {
+        "name": "VH ch4 volhi"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 160,
+        "y": 164
+      }
+    },
+    {
+      "id": "NET VH ch4 vol 169",
+      "properties": {
+        "name": "VH ch4 vol"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 163,
+        "y": 166
+      }
+    },
+    {
+      "id": "GND ch170",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 158,
+        "y": 170
+      }
+    },
+    {
+      "id": "R35 live",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 56000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 180
+      }
+    },
+    {
+      "id": "NET VH mix 171",
+      "properties": {
+        "name": "VH mix"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 178
+      }
+    },
+    {
+      "id": "NET VH ch1 vol 172",
+      "properties": {
+        "name": "VH ch1 vol"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 182
+      }
+    },
+    {
+      "id": "R39 live",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 680000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 180
+      }
+    },
+    {
+      "id": "NET VH mix 173",
+      "properties": {
+        "name": "VH mix"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 178
+      }
+    },
+    {
+      "id": "NET VH ch2 vol 174",
+      "properties": {
+        "name": "VH ch2 vol"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 182
+      }
+    },
+    {
+      "id": "R47 live",
+      "properties": {
+        "enabledBy": "CHAN"
+      },
+      "type": "res",
+      "values": {
+        "value": 680000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 180
+      }
+    },
+    {
+      "id": "NET VH mix 175",
+      "properties": {
+        "name": "VH mix"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 178
+      }
+    },
+    {
+      "id": "NET VH ch4 vol 176",
+      "properties": {
+        "name": "VH ch4 vol"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 182
+      }
+    },
+    {
+      "id": "R43 mute",
+      "properties": {
+        "enabledBy": "!BANK"
+      },
+      "type": "res",
+      "values": {
+        "value": 680000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 180
+      }
+    },
+    {
+      "id": "NET VH mix 177",
+      "properties": {
+        "name": "VH mix"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 178
+      }
+    },
+    {
+      "id": "GND ch178",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 184
+      }
+    },
+    {
+      "id": "MUTE 1",
+      "properties": {
+        "label": "Channel",
+        "select": "0",
+        "enabledBy": "!BANK"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 180
+      }
+    },
+    {
+      "id": "NET VH ch1 vol 179",
+      "properties": {
+        "name": "VH ch1 vol"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 182
+      }
+    },
+    {
+      "id": "GND ch180",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 61,
+        "y": 180
+      }
+    },
+    {
+      "id": "MUTE 2",
+      "properties": {
+        "label": "Channel",
+        "select": "0",
+        "enabledBy": "!BANK"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 180
+      }
+    },
+    {
+      "id": "NET VH ch2 vol 181",
+      "properties": {
+        "name": "VH ch2 vol"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 182
+      }
+    },
+    {
+      "id": "GND ch182",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 73,
+        "y": 180
+      }
+    },
+    {
+      "id": "MUTE 3",
+      "properties": {
+        "label": "Channel",
+        "select": "0",
+        "enabledBy": "CHAN"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 180
+      }
+    },
+    {
+      "id": "NET VH ch3 vol 183",
+      "properties": {
+        "name": "VH ch3 vol"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 182
+      }
+    },
+    {
+      "id": "GND ch184",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 89,
+        "y": 180
+      }
+    },
+    {
+      "id": "MUTE 4",
+      "properties": {
+        "label": "Bank",
+        "select": "1",
+        "enabledBy": "CHAN"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 180
+      }
+    },
+    {
+      "id": "NET VH ch4 vol 185",
+      "properties": {
+        "name": "VH ch4 vol"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 182
+      }
+    },
+    {
+      "id": "GND ch186",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 101,
+        "y": 180
+      }
     }
   ],
-  "description": "Diezel VH4 channel 3 from the \"VH4 / Kojak\" v1.0 hobbyist trace (2012): V1a, the 1 nF and 220 kΩ into Gain, V2a, V3a and the V3b follower into the channel 3 stack and Volume, with the muted channels still loading the mix, then V4 normalled to the return ahead of the send pad. Master, a long-tailed 12AX7 with Presence and the Depth inductor on its feedback return, and four EL34 into the 8 Ω tap. Source: https://music-electronics-forum.com/forum/schematic-requests/49843-",
+  "description": "Diezel VH4, all four channels, from the \"VH4 / Kojak\" v1.0 hobbyist trace (2012): V1a, the 1 nF and 220 kΩ into Gain, V2a, V3a and the V3b follower into the channel 3 stack and Volume, with the muted channels still loading the mix (Bank picks channels 1-2 or 3-4 (default), Channel picks the first or second of the pair, so the default is channel 3; channel 1 is the 220 nF ladder into its gain, channel 2 adds V2b, channel 4 adds V1b ahead of V2a, each with its own stack and volume), then V4 normalled to the return ahead of the send pad. Master, a long-tailed 12AX7 with Presence and the Depth inductor on its feedback return, and four EL34 into the 8 Ω tap. Source: https://music-electronics-forum.com/forum/schematic-requests/49843-",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1805,6 +5697,21 @@
       "Middle",
       "Bass",
       "Volume",
+      "CH1 Gain",
+      "CH1 Treble",
+      "CH1 Middle",
+      "CH1 Bass",
+      "CH1 Volume",
+      "CH2 Gain",
+      "CH2 Treble",
+      "CH2 Middle",
+      "CH2 Bass",
+      "CH2 Volume",
+      "CH4 Gain",
+      "CH4 Treble",
+      "CH4 Middle",
+      "CH4 Bass",
+      "CH4 Volume",
       "Master",
       "Presence",
       "Depth"
