@@ -483,44 +483,29 @@ int LiveWDFPluginProcessor::helperThreads() noexcept {
     return Calibration::threads() > 0 ? Calibration::threads() - 1 : std::max(0, static_cast<int>(std::thread::hardware_concurrency()) - 2);
 }
 
-// Grouped as playChainPipelined groups: cheap neighbours share a thread, a heavy one gets its own, a cheap tail joins the one before, stages past
-// the helpers join the last helper. With a loop the amp's power section is a stage of its own before the cab.
+// With a loop the amp's power section is a stage of its own before the cab.
 std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads(int slot, const juce::String* name, bool full) {
-    constexpr double stageUs = 300.0;
     const bool split = loopHas(chainOrder(), false);
-    std::vector<Thread> threads;
-    double cost = 0.0;
-    const auto join = [&](size_t i) {
-        threads[i - 1].title << "+" << threads[i].title;
-        threads[i - 1].us += threads[i].us;
-        threads[i - 1].candidate |= threads[i].candidate;
-        threads.erase(threads.begin() + static_cast<std::ptrdiff_t>(i));
-    };
+    std::vector<std::pair<int, double>> units;
     for (const int unit : chainOrder()) {
         const bool candidate = name != nullptr && unit == slot;
         const int power = !full ? 0 : candidate && slot == chain::ampSlot ? chain::powerUs(name->toStdString()) : ampSection_ == AmpSection::both ? powerUs_.load() : 0;
-        double us = 0.0;
         if (unit == chain::cabUnit && split && power > 0)
-            us = power;
+            units.emplace_back(unit, power);
         else if (unit < chain::cabUnit && (candidate || (unit != slot && this->slot(unit).hasCircuit())))
-            us = (candidate ? chain::worstUs(slot, name->toStdString()) : this->slot(unit).costUs())
-                + (unit == chain::ampSlot && !split ? power : 0);
-        else
-            continue;
-        if (threads.empty() || cost >= stageUs || us >= stageUs) {
-            threads.push_back({.worker = std::min(unit, static_cast<int>(chain::circuitSlots.size()))});
-            cost = 0.0;
-        }
-        auto& thread = threads.back();
-        thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(unit == chain::cabUnit ? chain::ampSlot : unit)].title;
-        thread.us += us;
-        thread.candidate |= candidate;
-        cost += us;
+            units.emplace_back(unit, (candidate ? chain::worstUs(slot, name->toStdString()) : this->slot(unit).costUs())
+                + (unit == chain::ampSlot && !split ? power : 0));
     }
-    if (threads.size() > 1 && cost < stageUs)
-        join(threads.size() - 1);
-    for (const auto helpers = static_cast<size_t>(helperThreads()); threads.size() > helpers + 1;)
-        join(std::max<size_t>(helpers, 1));
+    std::vector<Thread> threads;
+    for (const auto& group : chain::group(units, static_cast<size_t>(helperThreads()))) {
+        auto& thread = threads.emplace_back();
+        thread.us = group.us;
+        thread.worker = std::min(group.units.front(), static_cast<int>(chain::circuitSlots.size()));
+        for (const int unit : group.units) {
+            thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(unit == chain::cabUnit ? chain::ampSlot : unit)].title;
+            thread.candidate |= name != nullptr && unit == slot;
+        }
+    }
     // Each thread at the speed of the core it plays on: a helper's pinned core, the audio thread's own.
     for (size_t i = 0; i < threads.size(); ++i)
         threads[i].us *= i + 1 < threads.size() ? Calibration::factor(Calibration::helperCpu(threads[i].worker))
