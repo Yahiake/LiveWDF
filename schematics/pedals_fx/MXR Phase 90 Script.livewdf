@@ -780,8 +780,7 @@
       "id": "OUT1",
       "type": "out",
       "values": {
-        "fullScaleVolts": 1.1151344,
-        "previewTolerance": 2e-05
+        "fullScaleVolts": 1.1151344
       },
       "properties": {},
       "visual": {

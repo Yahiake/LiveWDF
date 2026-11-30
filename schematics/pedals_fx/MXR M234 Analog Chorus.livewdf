@@ -1885,8 +1885,7 @@
       "values": {
         "fullScaleVolts": 0.44273035,
         "fastTrim": 1.022435,
-        "previewTrim": 1.022435,
-        "previewTolerance": 2e-05
+        "previewTrim": 1.022435
       },
       "visual": {
         "flipped": false,

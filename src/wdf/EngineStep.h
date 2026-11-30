@@ -168,8 +168,8 @@ public:
     static constexpr int kDefaultMaxIterations = 60;
     static constexpr double kDefaultTolerance = 1e-9;
     static constexpr double kFastLiveTolerance = 1e-7;
-    // Preview stops Newton at 10 µV: a third less work on hard tremolo/clipper solves, still under −84 dB from Accurate.
-    static constexpr double kPreviewTolerance = 1e-5;
+    // Preview stops Newton at 20 µV: less work on hard picks, and the difference from a strict stop is silent by ear.
+    static constexpr double kPreviewTolerance = 2e-5;
 
     /// Prepare the nonlinear root preview at the current operating point off the audio thread.
     bool prepareLoadedJunctionPreview(size_t inputSource = size_t(-1), bool screenBenefit = true);

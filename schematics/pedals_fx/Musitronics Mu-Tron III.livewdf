@@ -720,8 +720,7 @@
       "values": {
         "externalMaxOhms": 1000000,
         "externalMinOhms": 10000,
-        "fullScaleVolts": 1.7346615,
-        "previewTolerance": 2e-05
+        "fullScaleVolts": 1.7346615
       },
       "visual": {
         "x": 244,

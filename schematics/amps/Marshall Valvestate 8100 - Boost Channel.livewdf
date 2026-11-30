@@ -1405,8 +1405,7 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 6.5291355,
-        "powerAmpFullScaleVolts": 7.0179628,
-        "previewTolerance": 2e-05
+        "powerAmpFullScaleVolts": 7.0179628
       },
       "visual": {
         "flipped": false,
