@@ -88,6 +88,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         gui/VintageKnob.h
         gui/DualOscilloscope.cpp
         gui/DualOscilloscope.h
+        gui/Tuner.cpp
+        gui/Tuner.h
     )
 
     target_compile_definitions(${plugin} PRIVATE
