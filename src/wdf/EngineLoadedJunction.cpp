@@ -30,12 +30,7 @@ double sense(const Plan::Term& term, const double* v) {
     return term.gain * (v[term.port] - minus);
 }
 
-double dot(const double* row, const double* data, int n) {
-    double value = 0.0;
-    for (int i = 0; i < n; ++i)
-        value += row[i] * data[i];
-    return value;
-}
+using detail::dot;
 
 } // namespace
 
@@ -349,7 +344,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.affineColumns.resize(k * affineRows);
     p.packAffineColumns(k);
     p.drive.resize(m); p.q.resize(m); p.raw.resize(m); p.correction.resize(m);
-    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m);
+    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m);
     p.revision = linearRebuilds();
     p.controlRevision = liveControlRevision();
     loadedJunction_ = std::move(p);
@@ -493,8 +488,22 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 if (p.laws[worst - p.correction.begin()].bjt < 0) return false;
             }
         }
-        if (!detail::factorLUData(p.matrix.data(), p.pivots.data(), m)) return false;
-        detail::solveLUData(p.matrix.data(), p.pivots.data(), p.correction.data(), m);
+        // A junction deep in cutoff has an exact identity row: its correction is its residual,
+        // so only the other rows need elimination for what the step adds on top.
+        int n = 0;
+        for (int i = 0; i < m; ++i) {
+            const double* row = &p.matrix[i * m];
+            bool identity = true;
+            for (int j = 0; j < m && identity; ++j) identity = row[j] == (i == j ? 1.0 : 0.0);
+            if (identity) continue;
+            p.step[n] = p.correction[i] - dot(row, p.correction.data(), m);
+            p.active[n++] = i;
+        }
+        for (int a = 0; a < n; ++a)
+            for (int b = 0; b < n; ++b) p.matrix[a * n + b] = p.matrix[p.active[a] * m + p.active[b]];
+        if (!detail::factorLUData(p.matrix.data(), p.pivots.data(), n)) return false;
+        detail::solveLUData(p.matrix.data(), p.pivots.data(), p.step.data(), n);
+        for (int a = 0; a < n; ++a) p.correction[p.active[a]] += p.step[a];
         double fraction = 1.0;
         for (int i = 0; i < m; ++i) {
             if (!std::isfinite(p.correction[i])) return false;

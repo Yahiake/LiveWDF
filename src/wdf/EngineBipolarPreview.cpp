@@ -10,6 +10,7 @@
 
 namespace wdf {
 namespace {
+using detail::dot;
 using Values = std::vector<double>;
 constexpr double qualificationPeak = 1.2;
 
@@ -26,19 +27,6 @@ struct Rows {
     double* operator[](int i) { return data.data() + size_t(i) * width; }
     const double* operator[](int i) const { return data.data() + size_t(i) * width; }
 };
-
-double dot(const double* row, const double* x, int count) noexcept {
-    double a = 0., b = 0., c = 0., d = 0.;
-    int i = 0;
-    for (; i + 3 < count; i += 4) {
-        a += row[i] * x[i];
-        b += row[i + 1] * x[i + 1];
-        c += row[i + 2] * x[i + 2];
-        d += row[i + 3] * x[i + 3];
-    }
-    for (; i < count; ++i) a += row[i] * x[i];
-    return (a + b) + (c + d);
-}
 
 double coefficient(const AffineOffset& offset, size_t input) {
     double sum = 0;
