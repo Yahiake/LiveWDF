@@ -214,7 +214,8 @@
     {
       "id": "V1b",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "CHANNEL"
       },
       "type": "triode",
       "values": {
@@ -229,7 +230,9 @@
     },
     {
       "id": "B+ V1b",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "rail",
       "values": {
         "dc": 280
@@ -243,7 +246,9 @@
     },
     {
       "id": "R plate 2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 100000.0
@@ -257,7 +262,9 @@
     },
     {
       "id": "R cath 2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 1000
@@ -271,7 +278,9 @@
     },
     {
       "id": "C cath 2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -285,7 +294,9 @@
     },
     {
       "id": "C stage 2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-08
@@ -311,7 +322,9 @@
     },
     {
       "id": "R load 2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 2200000.0
@@ -325,7 +338,9 @@
     },
     {
       "id": "R series 2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 220000.0
@@ -364,7 +379,7 @@
       }
     },
     {
-      "id": "R clean shunt",
+      "id": "R clean feed",
       "properties": {
         "enabledBy": "!CHANNEL"
       },
@@ -516,7 +531,8 @@
     {
       "id": "V2a",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "enabledBy": "GAIN"
       },
       "type": "triode",
       "values": {
@@ -531,7 +547,9 @@
     },
     {
       "id": "B+ V2a",
-      "properties": {},
+      "properties": {
+        "enabledBy": "GAIN"
+      },
       "type": "rail",
       "values": {
         "dc": 280
@@ -545,7 +563,9 @@
     },
     {
       "id": "R plate 3",
-      "properties": {},
+      "properties": {
+        "enabledBy": "GAIN"
+      },
       "type": "res",
       "values": {
         "value": 330000.0
@@ -559,7 +579,9 @@
     },
     {
       "id": "R cath 3",
-      "properties": {},
+      "properties": {
+        "enabledBy": "GAIN"
+      },
       "type": "res",
       "values": {
         "value": 1000
@@ -573,7 +595,9 @@
     },
     {
       "id": "C stage 3",
-      "properties": {},
+      "properties": {
+        "enabledBy": "GAIN"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-08
@@ -587,7 +611,9 @@
     },
     {
       "id": "R grid feed",
-      "properties": {},
+      "properties": {
+        "enabledBy": "GAIN"
+      },
       "type": "res",
       "values": {
         "value": 330000.0
@@ -1943,8 +1969,7 @@
       "id": "CHANNEL",
       "properties": {
         "label": "Channel",
-        "select": "1",
-        "enabledBy": "!CHANNEL"
+        "select": "1"
       },
       "type": "switch_res",
       "values": {},
@@ -1956,50 +1981,11 @@
       }
     },
     {
-      "id": "GND ch22",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 141,
-        "y": 155
-      }
-    },
-    {
-      "id": "NET E530 lead out 23",
-      "properties": {
-        "name": "E530 lead out"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 142,
-        "y": 149
-      }
-    },
-    {
-      "id": "NET E530 clean wiper 24",
-      "properties": {
-        "name": "E530 clean wiper"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 144,
-        "y": 149
-      }
-    },
-    {
       "id": "CHANNEL RE4b",
       "properties": {
         "label": "Channel",
-        "select": "1"
+        "select": "1",
+        "enabledBy": "!GAIN"
       },
       "type": "switch_res",
       "values": {},
@@ -2083,7 +2069,7 @@
     {
       "id": "NET E530 gain sw 30",
       "properties": {
-        "name": "E530 gain sw"
+        "name": "E530 V2a out"
       },
       "type": "net_label",
       "values": {},
@@ -2107,48 +2093,6 @@
         "rotation": 0,
         "x": 15,
         "y": 165
-      }
-    },
-    {
-      "id": "NET E530 gain sw 31",
-      "properties": {
-        "name": "E530 gain sw"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 17,
-        "y": 167
-      }
-    },
-    {
-      "id": "NET E530 lo feed 32",
-      "properties": {
-        "name": "E530 lo feed"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 16,
-        "y": 163
-      }
-    },
-    {
-      "id": "NET E530 V2a out 33",
-      "properties": {
-        "name": "E530 V2a out"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 18,
-        "y": 163
       }
     },
     {
@@ -2224,7 +2168,7 @@
     {
       "id": "NET E530 lead stack in 39",
       "properties": {
-        "name": "E530 lead stack in"
+        "name": "E530 post V2b"
       },
       "type": "net_label",
       "values": {},
@@ -2238,35 +2182,6 @@
     {
       "id": "NET E530 lead stack in 40",
       "properties": {
-        "name": "E530 lead stack in"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 45,
-        "y": 163
-      }
-    },
-    {
-      "id": "CHANNEL RE3a",
-      "properties": {
-        "label": "Channel",
-        "select": "1"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 57,
-        "y": 165
-      }
-    },
-    {
-      "id": "NET E530 post V2b 41",
-      "properties": {
         "name": "E530 post V2b"
       },
       "type": "net_label",
@@ -2274,35 +2189,7 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 59,
-        "y": 167
-      }
-    },
-    {
-      "id": "NET E530 clean vol feed 42",
-      "properties": {
-        "name": "E530 clean vol feed"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 58,
-        "y": 163
-      }
-    },
-    {
-      "id": "NET E530 lead stack in 43",
-      "properties": {
-        "name": "E530 lead stack in"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 60,
+        "x": 45,
         "y": 163
       }
     },
@@ -2339,7 +2226,7 @@
     {
       "id": "NET E530 clean vol feed 45",
       "properties": {
-        "name": "E530 clean vol feed"
+        "name": "E530 post V2b"
       },
       "type": "net_label",
       "values": {},
@@ -2401,7 +2288,7 @@
     {
       "id": "NET E530 clean vol out 48",
       "properties": {
-        "name": "E530 clean vol out"
+        "name": "E530 volume out"
       },
       "type": "net_label",
       "values": {},
@@ -2467,66 +2354,9 @@
       }
     },
     {
-      "id": "CHANNEL RE7b",
-      "properties": {
-        "label": "Channel",
-        "select": "1"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 113,
-        "y": 165
-      }
-    },
-    {
-      "id": "NET E530 volume out 53",
-      "properties": {
-        "name": "E530 volume out"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 115,
-        "y": 167
-      }
-    },
-    {
-      "id": "NET E530 clean vol out 54",
-      "properties": {
-        "name": "E530 clean vol out"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 114,
-        "y": 163
-      }
-    },
-    {
-      "id": "NET E530 lead vol out 55",
-      "properties": {
-        "name": "E530 lead vol out"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 116,
-        "y": 163
-      }
-    },
-    {
       "id": "NET E530 lead vol out 56",
       "properties": {
-        "name": "E530 lead vol out"
+        "name": "E530 volume out"
       },
       "type": "net_label",
       "values": {},
@@ -2768,7 +2598,7 @@
       }
     },
     {
-      "id": "R clean shunt lead",
+      "id": "R clean shunt",
       "properties": {
         "enabledBy": "CHANNEL"
       },
@@ -2807,6 +2637,106 @@
         "rotation": 0,
         "x": 71,
         "y": 189
+      }
+    },
+    {
+      "id": "R grid feed lo",
+      "properties": {
+        "enabledBy": "!GAIN"
+      },
+      "type": "res",
+      "values": {
+        "value": 330000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 1,
+        "y": 205
+      }
+    },
+    {
+      "id": "NET E530 lo feed 1",
+      "properties": {
+        "name": "E530 lo feed"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 3,
+        "y": 203
+      }
+    },
+    {
+      "id": "NET E530 V2b grid 2",
+      "properties": {
+        "name": "E530 V2b grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 3,
+        "y": 207
+      }
+    },
+    {
+      "id": "NET E530 V2b grid 3",
+      "properties": {
+        "name": "E530 V2b grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 137,
+        "y": 27
+      }
+    },
+    {
+      "id": "R series 2 clean",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 15,
+        "y": 205
+      }
+    },
+    {
+      "id": "NET E530 V2a grid 4",
+      "properties": {
+        "name": "E530 V2a grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 17,
+        "y": 203
+      }
+    },
+    {
+      "id": "GND ch5",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 15,
+        "y": 209
       }
     }
   ],
