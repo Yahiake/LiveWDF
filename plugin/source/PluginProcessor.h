@@ -106,6 +106,13 @@ public:
     /// A rig preset is a saved state that sets the chain and leaves the player's own settings as they are. A factory
     /// one names its circuits by file under the factory folder (`amp_file`, ...) and its knobs by label, 0 to 10.
     bool loadRigPreset(const juce::XmlElement& preset);
+    /// Rig presets one click away. Each is built whole beside the chain ahead of time, so a switch never builds
+    /// on the audio thread. Message thread only.
+    static constexpr int kQuickRigs = 4;
+    juce::File quickRigFile(int index) const { return quickRigs_[static_cast<size_t>(index)].file; }
+    int activeQuickRig() const noexcept { return activeRig_; }
+    void selectQuickRig(int index) noexcept { requestedRig_ = index; }
+    void assignQuickRig(int index, const juce::File& file);
 
     bool loadOutputImpulse(bool reverb, const juce::File& file);
     bool selectFactoryOutputImpulse(bool reverb, juce::StringRef id);
@@ -312,6 +319,24 @@ private:
     void playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept;
     void finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept;
     void syncSlotSettings();
+
+    struct QuickRig { juce::File file, built; std::unique_ptr<LiveWDFPluginProcessor> processor; };
+    std::array<QuickRig, kQuickRigs> quickRigs_;
+    int activeRig_ = -1, requestedRig_ = -1, commitTicks_ = 0;
+    bool quickRig_ = false;
+    // A switch plays the chosen rig beside this chain, loads it here while that one plays alone, then hands back.
+    enum class Swap { idle, toStandIn, committing, toHost };
+    std::atomic<Swap> swap_{Swap::idle};
+    LiveWDFPluginProcessor* standIn_ = nullptr;
+    int swapSamples_ = 0;
+    bool inSwap_ = false;
+    juce::AudioBuffer<float> swapBuffer_;
+    void playSwap(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
+    void ringOut(juce::AudioBuffer<float>& buffer) noexcept;
+    void serviceQuickRigs();
+    void syncPlayerSettings(LiveWDFPluginProcessor& rig);
+    bool loadQuickRig(LiveWDFPluginProcessor& target, int index);
+    bool settling() const;
 
     // Oversampling (1x bypass, 2x, 4x, 8x polyphase IIR, 2x/4x Halfband Butterworth IIR)
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler2x_;
