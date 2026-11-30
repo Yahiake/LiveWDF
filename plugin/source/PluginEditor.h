@@ -55,7 +55,6 @@ private:
     juce::Label titleLabel_;
     juce::TextButton factoryBtn_;
     juce::ComboBox powerAmpSelector_;
-    juce::Label factoryHint_{{}, "Browse"};
     juce::TextButton loadFileBtn_ { "Load .livewdf..." };
     juce::TextButton rigPresetsBtn_ { "Presets" };
     struct QuickRigButton : juce::TextButton {
@@ -208,7 +207,7 @@ private:
     void updateSwitchButton(int index, juce::TextButton& button);
     void openCircuitFileChooser();
     /// Load the chosen rig preset, or put it on quick rig `block`.
-    void showRigPresets(juce::Component& from, int block = -1);
+    void showRigPresets(int block = -1);
     /// Save the rig as a preset, and put it on quick rig `block`.
     void saveRigPreset(int block = -1);
     void showFactoryBrowser();
