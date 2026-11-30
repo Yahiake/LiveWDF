@@ -354,6 +354,7 @@ private:
     std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
     double fallbackTapDc_ = 0.;
     float profileFallbackMix_ = 0.f;
+    float calibrationFade_ = 1.f;
     long long profileFallbacks_ = 0;
     int fallbackSettle_ = 0;
     double fallbackSampleCost_ = 0.;

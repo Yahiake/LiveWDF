@@ -367,6 +367,25 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // deadline -- which is exactly why this belongs to the plugin and not to
     // the engine. Cathodyne's processBlock opens with the same guard.
     juce::ScopedNoDenormals noDenormals;
+    // Calibration times the cores on a quiet machine, then the sound fades back in.
+    const bool top = !host_ && !pipelineChunk_;
+    if (top && Calibration::running()) {
+        buffer.clear();
+        calibrationFade_ = 0.f;
+        return;
+    }
+    struct FadeIn {
+        juce::AudioBuffer<float>& buffer;
+        float* gain;
+        float step;
+        ~FadeIn() {
+            if (!gain || *gain >= 1.f)
+                return;
+            const float from = *gain;
+            *gain = std::min(1.f, from + step * static_cast<float>(buffer.getNumSamples()));
+            buffer.applyGainRamp(0, buffer.getNumSamples(), from, *gain);
+        }
+    } fadeIn{buffer, top ? &calibrationFade_ : nullptr, static_cast<float>(1. / (.02 * sampleRate_))};
     if (ampPart == AmpPart::tail && !host_)
         return finishSplitAmp(buffer);
 
