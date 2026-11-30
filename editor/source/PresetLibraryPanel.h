@@ -36,6 +36,7 @@ public:
     void setBrowseOrder(Order order);
     void setName(const juce::String& name);
     void setBounds(juce::Rectangle<int> bounds);
+    int buttonWidth = 24;
 
     std::function<void(const juce::File&)> onPresetChosen;
 

@@ -20,6 +20,8 @@
 
 namespace livewdf {
 
+class RigPresetPanel;
+
 class LiveWDFPluginEditor : public juce::AudioProcessorEditor,
                             public juce::Timer,
                             public juce::FileDragAndDropTarget {
@@ -144,6 +146,7 @@ private:
     int chainBottom_ = 52;
     juce::TextButton backBtn_{"Back"};
     std::unique_ptr<editor::PresetLibraryPanel> browser_;
+    std::unique_ptr<RigPresetPanel> rigPresetPage_; // the phone's rig presets, a page of their own
     void closeBrowser();
     void refreshChain();
     void selectSlot(int slot);

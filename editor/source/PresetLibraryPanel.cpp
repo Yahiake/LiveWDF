@@ -171,15 +171,15 @@ void FactoryPresetStepper::setName(const juce::String& name) {
 void FactoryPresetStepper::setBounds(juce::Rectangle<int> bounds) {
     bounds_ = bounds;
     if (previous_.isVisible()) {
-        const int buttonWidth = juce::jmin(24, bounds.getWidth() / 4);
+        const int arrowWidth = juce::jmin(buttonWidth, bounds.getWidth() / 4);
         const auto nameWidth = juce::roundToInt(
             juce::GlyphArrangement::getStringWidth(name_.getFont(), name_.getText()))
                              + name_.getBorderSize().getLeftAndRight() + 4;
-        const int width = juce::jmin(bounds.getWidth(), nameWidth + 2 * buttonWidth);
+        const int width = juce::jmin(bounds.getWidth(), nameWidth + 2 * arrowWidth);
         bounds = name_.getJustificationType().testFlags(juce::Justification::right)
                    ? bounds.removeFromRight(width) : bounds.removeFromLeft(width);
-        previous_.setBounds(bounds.removeFromLeft(buttonWidth).reduced(1, 0));
-        next_.setBounds(bounds.removeFromRight(buttonWidth).reduced(1, 0));
+        previous_.setBounds(bounds.removeFromLeft(arrowWidth).reduced(1, 0));
+        next_.setBounds(bounds.removeFromRight(arrowWidth).reduced(1, 0));
     }
     name_.setBounds(bounds);
 }
