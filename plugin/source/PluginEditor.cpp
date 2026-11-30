@@ -282,15 +282,24 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     addAndMakeVisible(oversamplingCombo_);
     oversamplingAttach_ = std::make_unique<ComboBoxAttachment>(processor_.getAPVTS(), "oversampling", oversamplingCombo_);
 
-    reportLatencyBtn_.setTooltip("Report oversampling delay to the DAW. Turning this off keeps the audio timing the same.");
-    addAndMakeVisible(reportLatencyBtn_);
-    reportLatencyAttach_ = std::make_unique<ButtonAttachment>(processor_.getAPVTS(), "report_latency", reportLatencyBtn_);
-
-    oversampleExportBtn_.setTooltip("Use 4× Polyphase when the host renders offline. "
-                                    "Turn off to use the playback oversampling setting.");
-    addAndMakeVisible(oversampleExportBtn_);
-    oversampleExportAttach_ = std::make_unique<ButtonAttachment>(
-        processor_.getAPVTS(), "export_4x", oversampleExportBtn_);
+    hostOptionsBtn_.setTooltip("Offline rendering and latency reporting");
+    hostOptionsBtn_.onClick = [this] {
+        juce::PopupMenu menu;
+        for (const auto& [id, text] : {std::pair{"accurate_export", "Accurate when the host renders offline"},
+                                       std::pair{"export_4x", "4x Polyphase when the host renders offline"},
+                                       std::pair{"report_latency", "Report oversampling delay to the host"}}) {
+            auto* parameter = processor_.getAPVTS().getParameter(id);
+            const bool on = parameter->getValue() > 0.5f;
+            menu.addItem(text, true, on, [parameter, on] {
+                parameter->beginChangeGesture();
+                parameter->setValueNotifyingHost(on ? 0.0f : 1.0f);
+                parameter->endChangeGesture();
+            });
+        }
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&hostOptionsBtn_));
+    };
+    if (!compactLayout)
+        addAndMakeVisible(hostOptionsBtn_);
 
     solveQualityCombo_.addItem("Accurate", 1);
     solveQualityCombo_.addItem("Fast", 2);
@@ -309,12 +318,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         solveQualityAttach_->setValueAsCompleteGesture(choice == 1 ? 0.0f : 1.0f);
     };
     refreshSolveQuality();
-
-    accurateExportBtn_.setTooltip("Use Accurate when the host renders offline. "
-                                  "Turn off to render with the selected Solve Quality.");
-    addAndMakeVisible(accurateExportBtn_);
-    accurateExportAttach_ = std::make_unique<ButtonAttachment>(
-        processor_.getAPVTS(), "accurate_export", accurateExportBtn_);
 
     powerAmpModeBox_.addItemList(compactLayout ? juce::StringArray{"Power: Full", "Power: Light"}
                                                : juce::StringArray{"Power amp: Full", "Power amp: Light"}, 1);
@@ -430,10 +433,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             mobileControls_.addAndMakeVisible(slotTrimKnob_);
         }
         addAndMakeVisible(mobileControlsViewport_);
-        for (auto* control : {static_cast<juce::Component*>(&reportLatencyBtn_),
-                              static_cast<juce::Component*>(&accurateExportBtn_),
-                              static_cast<juce::Component*>(&oversampleExportBtn_),
-                              static_cast<juce::Component*>(&reloadBtn_),
+        for (auto* control : {static_cast<juce::Component*>(&reloadBtn_),
                               static_cast<juce::Component*>(&loadFileBtn_),
                               static_cast<juce::Component*>(&aboutBtn_),
                               static_cast<juce::Component*>(&titleLabel_),
@@ -1313,13 +1313,9 @@ void LiveWDFPluginEditor::resized() {
     aboutBtn_.setBounds(topBar.removeFromRight(70).reduced(6, 10));
     cpuMeter_.setBounds(topBar.removeFromRight(CpuMeterView::width).reduced(0, 10));
     recalibrateBtn_.setBounds(topBar.removeFromRight(chain::rig ? 100 : 0).reduced(6, 10));
-    reportLatencyBtn_.setBounds(topBar.removeFromRight(122).reduced(6, 10));
-    auto oversamplingControls = topBar.removeFromRight(120).reduced(6, 3);
-    oversamplingCombo_.setBounds(oversamplingControls.removeFromTop(27));
-    oversampleExportBtn_.setBounds(oversamplingControls);
-    auto qualityControls = topBar.removeFromRight(128).reduced(6, 3);
-    solveQualityCombo_.setBounds(qualityControls.removeFromTop(27));
-    accurateExportBtn_.setBounds(qualityControls);
+    hostOptionsBtn_.setBounds(topBar.removeFromRight(90).reduced(6, 10));
+    oversamplingCombo_.setBounds(topBar.removeFromRight(132).reduced(6, 10));
+    solveQualityCombo_.setBounds(topBar.removeFromRight(120).reduced(6, 10));
     powerAmpModeBox_.setBounds(topBar.removeFromRight(138).reduced(6, 10));
     stereoBtn_.setBounds(topBar.removeFromRight(88).reduced(6, 10));
     titleLabel_.setBounds(16, 16, juce::jmin(240, juce::jmax(0, topBar.getWidth() - 22)), 20);
