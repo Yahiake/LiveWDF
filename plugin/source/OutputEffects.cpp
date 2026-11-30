@@ -355,7 +355,6 @@ struct OutputEffects::Prepared {
                                     stereo, Convolution::Trim::no, Convolution::Normalise::no);
         cabinet.prepare({spec.sampleRate, static_cast<juce::uint32>(scratch.getNumSamples()), spec.numChannels});
         cabinetHistory = static_cast<size_t>(cabinet.getCurrentIRSize()) + spec.maximumBlockSize;
-        leslie.prepare(spec.sampleRate);
     }
 
     void beginRoomSwap(PreparedRoom* room, bool offline) noexcept {
@@ -365,7 +364,7 @@ struct OutputEffects::Prepared {
     }
 
     void process(Block audio, const Settings& settings, bool offline, int parts) noexcept {
-        if (parts == allParts && !settings.cabinet && !settings.leslie && settings.echoLevel == 0.0f && settings.reverbLevel == 0.0f
+        if (parts == allParts && !settings.cabinet && settings.echoLevel == 0.0f && settings.reverbLevel == 0.0f
             && cabDrain == 0 && reverb->drain == 0) {
             echo.reset();
             preDelay.reset();
@@ -392,9 +391,6 @@ struct OutputEffects::Prepared {
                 cabinet.process(juce::dsp::ProcessContextReplacing<float>(wet));
                 cabDrain -= std::min(cabDrain, frames);
             }
-            // The rotary speaker plays at the head of the Echo block, so the repeats turn with it.
-            if (echoing && settings.leslie)
-                leslie.process(block, settings.leslieFast, settings.leslieDrive, settings.leslieMix);
             if (echoing && settings.echoLevel > 0.0f) {
                 auto wet = lane(1);
                 if (settings.chorus)
@@ -464,7 +460,6 @@ struct OutputEffects::Prepared {
     Convolution cabinet;
     Delay echo;
     Chorus chorus;
-    Leslie leslie;
     Delay preDelay;
     std::array<float, 256> echoWobble{};
     float wowPhase = 0.0f, flutterPhase = 0.0f;

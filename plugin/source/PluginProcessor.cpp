@@ -220,11 +220,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"chorus", 1}, "Chorus", false));
     addOutputControl("chorus_rate", "Chorus Rate", 0.1f, 5.0f, 0.01f, 0.8f, "Hz");
     addOutputControl("chorus_depth", "Chorus Depth", 0.0f, 100.0f, 0.5f, 50.0f, "%");
-    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"leslie", 5}, "Leslie", false));
-    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"leslie_fast", 5}, "Leslie Fast", false));
-    for (const auto& [id, label, start] : {std::tuple{"leslie_drive", "Leslie Drive", 30.0f}, std::tuple{"leslie_mix", "Leslie Mix", 100.0f}})
-        params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{id, 5}, label,
-            juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), start, juce::AudioParameterFloatAttributes().withLabel("%")));
 
     return { params.begin(), params.end() };
 }
@@ -296,6 +291,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     sampleRate_ = sampleRate;
     samplesPerBlock_ = samplesPerBlock;
     chainChanged_ = true;
+    leslie_.prepare(sampleRate);
     syncSlotSettings();
     for (auto& slot : slots_)
         if (slot)
@@ -1183,6 +1179,33 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     lastError_.clear();
     liveControlUpdateFailed_.store(false, std::memory_order_relaxed);
 
+    if (doc.name == chain::leslie) {
+        {
+            const std::lock_guard engineLock(engineMutex_);
+            const std::lock_guard controlLock(controlMutex_);
+            leslie_.prepare(sampleRate_);
+            leftEngine_.reset();
+            rightEngine_.reset();
+            potGroupsInCircuit_ = wdf::potControlGroups(doc);
+            switchGroupsInCircuit_.clear();
+            switchGroupStates_.clear();
+            potTargets_.clear();
+            switchTargets_.clear();
+            potControlCount_ = 0;
+            for (size_t i = 0; i < leslieKnobs_.size(); ++i)
+                leslieKnobs_[i] = knobParameters().getRawParameterValue(potParameterId(static_cast<int>(i)));
+            currentFile_ = juce::File();
+            currentDoc_ = doc;
+            setCost(doc.name);
+            processingLatencySamples_.store(0, std::memory_order_relaxed);
+            leslieOn_.store(true, std::memory_order_relaxed);
+            hasCircuit_.store(true, std::memory_order_release);
+        }
+        if (initializePotParameters)
+            syncPotParametersFromDocument(doc);
+        return true;
+    }
+
     const bool hasPowerAmp = doc.preampTap() != nullptr;
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
@@ -1357,6 +1380,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
         ++engineGeneration_;
         currentDoc_ = doc;
+        leslieOn_.store(false, std::memory_order_relaxed);
         hasCircuit_.store(true, std::memory_order_release);
         setCost(doc.name);
         inSourceIndex_ = inSrcIdx;
@@ -2022,7 +2046,6 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("reverb_predelay", 0.0f);
         restoreMissing("circuit_bypass", 0.0f);
         restoreMissing("chorus", 0.0f);
-        restoreMissing("leslie", 0.0f);
         restoreMissing("chorus_rate", 0.8f);
         restoreMissing("chorus_depth", 50.0f);
         for (const auto id : portParameterIds) restoreMissing(id, 0.f);
@@ -2073,6 +2096,17 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             } else {
                 slot->clearCircuit();
             }
+        }
+        // Sessions from before the Leslie was a Mod slot device kept it as a switch in the Echo block.
+        const auto legacy = [&](const char* id) { return xmlState->getChildByAttribute("id", id); };
+        if (const auto* leslie = legacy("leslie"); chain::rig && !host_ && leslie != nullptr && leslie->getDoubleAttribute("value") > 0.5
+            && !slot(chain::modulationSlot).hasCircuit() && slot(chain::modulationSlot).loadCircuitFromFile(
+                FactorySchematics::folder().getChildFile("pedals_fx").getChildFile(juce::String(std::string(chain::leslie)) + ".livewdf"))) {
+            auto& mod = slot(chain::modulationSlot);
+            for (const auto& [i, id, scale] : {std::tuple{0, "leslie_fast", 1.0}, std::tuple{1, "leslie_drive", 0.01}, std::tuple{2, "leslie_mix", 0.01}})
+                if (const auto* knob = legacy(id))
+                    mod.knobParameters().getParameter(mod.potParameterId(i))->setValueNotifyingHost(static_cast<float>(knob->getDoubleAttribute("value") * scale));
+            slotsChanged = true;
         }
         syncSlotSettings();
         if (slotsChanged)
