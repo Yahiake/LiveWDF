@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<Parameters artist="Ozzy / Black Label Society (Zakk Wylde)" overdrive_file="pedals_fx/Ibanez TS_808.livewdf" amp_file="amps/Marshall JCM800 2203 - High Input.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57">
+<Parameters artist="Ozzy / Black Label Society (Zakk Wylde)" wah_file="pedals_fx/Dunlop Cry Baby GCB-95.livewdf" overdrive_file="pedals_fx/Ibanez TS_808.livewdf" amp_file="amps/Marshall JCM800 2203 - High Input.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
@@ -8,6 +8,7 @@
   <PARAM id="echo_delay" value="400"/>
   <PARAM id="echo_feedback" value="30"/>
   <PARAM id="echo_type" value="0"/>
+  <KNOB slot="wah" name="WAH WAH" value="5"/>
   <KNOB slot="overdrive" name="DRIVE" value="7"/>
   <KNOB slot="overdrive" name="TONE" value="6"/>
   <KNOB slot="overdrive" name="LEVEL" value="5"/>
