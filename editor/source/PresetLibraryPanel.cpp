@@ -4,8 +4,7 @@
 #include "FactorySchematics.h"
 #include "gui/Fonts.h"
 #include "gui/glow/Glow.h"
-
-#include <BinaryData.h>
+#include "gui/DevicePicture.h"
 
 #include <algorithm>
 #include <cmath>
@@ -43,17 +42,6 @@ int phraseMatch(const juce::String& name, const juce::String& phrase) {
     return name.containsIgnoreCase(phrase) ? 1 : 0;
 }
 
-/** A device picture shipped as `<preset name>.png` among the editor's artwork, if there is one. */
-juce::Image devicePicture(const juce::String& name) {
-    for (int i = 0; i < ArtworkData::namedResourceListSize; ++i) {
-        const auto* resource = ArtworkData::namedResourceList[i];
-        int size = 0;
-        if (name + ".png" == ArtworkData::getNamedResourceOriginalFilename(resource))
-            if (const auto* data = ArtworkData::getNamedResource(resource, size))
-                return juce::ImageFileFormat::loadFrom(data, static_cast<size_t>(size));
-    }
-    return {};
-}
 }  // namespace
 
 class PresetLibraryPanel::Grid : public juce::Component, public juce::TooltipClient {
@@ -309,20 +297,6 @@ void PresetLibraryPanel::setHovered(int row) {
     hovered_ = row;
     grid_->repaint();
     repaint(budgetBounds_);
-}
-
-int PresetLibraryPanel::knobCount(const juce::File& file) {
-    const auto [at, added] = knobs_.try_emplace(file.getFullPathName());
-    if (added) {
-        juce::StringArray labels;
-        const auto document = juce::JSON::parse(file);
-        if (const auto* parts = document.getProperty("components", {}).getArray())
-            for (const auto& part : *parts)
-                if (const auto type = part["type"].toString(); type == "pot" || type == "varres")
-                    labels.addIfNotAlreadyThere(part["properties"]["label"].toString());
-        at->second = juce::jlimit(1, 8, labels.size());
-    }
-    return at->second;
 }
 
 void PresetLibraryPanel::setFolder(const juce::File& folder) {
@@ -902,82 +876,8 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     }
 }
 
-// A picture when one ships for the circuit, else a generic drawing by kind and category, never a real product's.
 void PresetLibraryPanel::paintIcon(juce::Graphics& g, const Entry& entry, juce::Rectangle<float> area) {
-    const auto [picture, added] = pictures_.try_emplace(entry.file.getFileNameWithoutExtension());
-    if (added)
-        picture->second = devicePicture(picture->first);
-    if (picture->second.isValid())
-        return g.drawImage(picture->second, area, juce::RectanglePlacement::centred);
-
-    const auto body = juce::Colour::fromHSV(static_cast<float>(std::abs(entry.effect.hashCode() % 360)) / 360.0f, 0.45f, 0.7f, 1.0f);
-    const auto dark = juce::Colour(0xFF182128), pale = juce::Colour(0xFFEDF3F6);
-    const int knobs = knobCount(entry.file);
-    const auto knobRow = [&](juce::Rectangle<float> strip) {
-        const float step = strip.getWidth() / static_cast<float>(knobs), radius = std::min(5.0f, step * 0.4f);
-        for (int i = 0; i < knobs; ++i) {
-            const juce::Point<float> centre{strip.getX() + step * (static_cast<float>(i) + 0.5f), strip.getCentreY()};
-            const float angle = 1.2f * std::sin(static_cast<float>(i) * 2.1f);
-            g.setColour(dark);
-            g.fillEllipse(juce::Rectangle<float>(2.0f * radius, 2.0f * radius).withCentre(centre));
-            g.setColour(pale);
-            g.drawLine({centre, centre + juce::Point<float>(std::sin(angle), -std::cos(angle)) * radius}, 1.0f);
-        }
-    };
-
-    if (entry.scope == Scope::Amps) {
-        constexpr const char* heads[] = {"Marshall", "Orange", "ENGL", "Mesa", "Hiwatt"};
-        const bool head = std::any_of(std::begin(heads), std::end(heads),
-                                      [&entry](const char* brand) { return entry.label.startsWith(brand); });
-        auto unit = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight() * 1.6f), area.getHeight());
-        const auto speaker = [&](juce::Rectangle<float> grille) {
-            g.setColour(dark.brighter(0.15f));
-            g.fillRoundedRectangle(grille, 3.0f);
-            g.setColour(dark);
-            g.fillEllipse(grille.withSizeKeepingCentre(grille.getHeight() * 0.7f, grille.getHeight() * 0.7f));
-        };
-        g.setColour(body);
-        if (head) {
-            auto top = unit.removeFromTop(unit.getHeight() * 0.35f);
-            g.fillRoundedRectangle(top.reduced(6.0f, 0.0f), 3.0f);
-            knobRow(top.reduced(10.0f, 4.0f));
-            g.fillRoundedRectangle(unit.reduced(0.0f, 2.0f), 3.0f);
-            speaker(unit.reduced(5.0f, 6.0f));
-        } else {
-            g.fillRoundedRectangle(unit, 4.0f);
-            knobRow(unit.removeFromTop(unit.getHeight() * 0.28f).reduced(8.0f, 3.0f));
-            speaker(unit.reduced(5.0f, 4.0f));
-        }
-    } else if (entry.scope == Scope::Studio) {
-        const bool compressor = entry.effect.containsIgnoreCase("compress");
-        const auto unit = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight() * 3.0f),
-                                                     area.getHeight() * (compressor ? 0.95f : 0.55f));
-        g.setColour(body);
-        g.fillRoundedRectangle(unit, 2.0f);
-        g.setColour(dark);
-        for (const float x : {unit.getX() + 4.0f, unit.getRight() - 4.0f})
-            g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre({x, unit.getCentreY()}));
-        auto face = unit.reduced(10.0f, 4.0f);
-        if (compressor) {
-            const auto vu = face.removeFromLeft(face.getHeight() * 1.4f).reduced(0.0f, 2.0f);
-            g.setColour(pale);
-            g.fillRoundedRectangle(vu, 3.0f);
-            juce::Path arc;
-            arc.addCentredArc(vu.getCentreX(), vu.getBottom() - 3.0f, vu.getWidth() * 0.4f, vu.getHeight() * 0.7f, 0.0f, -0.9f, 0.9f, true);
-            g.setColour(dark);
-            g.strokePath(arc, juce::PathStrokeType(1.0f));
-            g.drawLine(vu.getCentreX(), vu.getBottom() - 3.0f, vu.getX() + vu.getWidth() * 0.75f, vu.getY() + 4.0f, 1.5f);
-        }
-        knobRow(face);
-    } else {
-        const auto pedal = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight() * 1.25f), area.getHeight());
-        g.setColour(body);
-        g.fillRoundedRectangle(pedal, 5.0f);
-        auto face = pedal.reduced(5.0f);
-        knobRow(face.removeFromTop(face.getHeight() * 0.4f));
-        g.setColour(dark);
-        g.fillEllipse(juce::Rectangle<float>(12.0f, 12.0f).withCentre({pedal.getCentreX(), pedal.getBottom() - 12.0f}));
-    }
+    DevicePicture::draw(g, area, entry.file.getFileNameWithoutExtension());
 }
 
 juce::String PresetLibraryPanel::getTooltipForRow(int row) {
