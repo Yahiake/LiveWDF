@@ -822,14 +822,14 @@
     },
     {
       "id": "ATTACK",
-      "type": "varres",
+      "type": "pot",
       "properties": {
         "label": "Attack",
         "taper": "Linear"
       },
       "values": {
-        "maxR": 12000,
-        "pos": 0.42
+        "pos": 0.5800000000000001,
+        "totalR": 12000
       },
       "visual": {
         "x": 105,
@@ -2639,6 +2639,22 @@
         {
           "x": 125,
           "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 105,
+          "y": 109
+        },
+        {
+          "x": 105,
+          "y": 106
+        },
+        {
+          "x": 103,
+          "y": 106
         }
       ]
     }
