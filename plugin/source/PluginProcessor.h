@@ -112,6 +112,11 @@ public:
     static constexpr int kQuickRigs = 4;
     juce::File quickRigFile(int index) const { return quickRigs_[static_cast<size_t>(index)].file; }
     int activeQuickRig() const noexcept { return activeRig_; }
+    /// The rig the editor shows: a quick switch's stand-in until this chain has loaded it. Message thread only.
+    LiveWDFPluginProcessor& shown() noexcept {
+        const auto swap = swap_.load(std::memory_order_acquire);
+        return swap == Swap::toStandIn || swap == Swap::committing ? *standIn_ : *this;
+    }
     void selectQuickRig(int index);
     void assignQuickRig(int index, const juce::File& file);
     std::function<bool()> rigPresetLoad(const juce::File& file) {
@@ -344,7 +349,8 @@ private:
     void serviceQuickRigs();
     bool quickRigReady(const QuickRig& rig) const;
     void startQuickRig();
-    void syncPlayerSettings(LiveWDFPluginProcessor& rig);
+    static void copyParameters(LiveWDFPluginProcessor& from, LiveWDFPluginProcessor& to, bool chain, bool player);
+    void copyRigSettings(LiveWDFPluginProcessor& from, LiveWDFPluginProcessor& to);
     juce::File activeRigFile() const { return activeRig_ >= 0 ? quickRigFile(activeRig_) : juce::File(); }
     std::future<bool> loading_;
     std::function<void(bool)> loadDone_;

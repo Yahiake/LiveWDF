@@ -701,7 +701,9 @@ void LiveWDFPluginProcessor::timerCallback() {
         splitOverloadedThread();
     if (liveControlUpdateFailed_.exchange(false, std::memory_order_relaxed))
         lastError_ = "Could not apply a live control setting";
-    applyPendingCircuitOptions();
+    // During a switch the knobs hold the stand-in's rig, which the commit compiles anyway.
+    if (auto& top = host_ ? *host_ : *this; &top.shown() == &top)
+        applyPendingCircuitOptions();
     measureStaticGain();
     if (!isNonRealtime() && !currentDoc_.components.empty()) {
         const auto audioRevision = audioTransferRevision_.exchange(noAudioSinceTick, std::memory_order_relaxed);
@@ -2173,6 +2175,7 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& preset) {
         auto* parameter = circuit.knobParameters().getParameter(circuit.potParameterId(static_cast<int>(group - groups.begin())));
         parameter->setValueNotifyingHost(static_cast<float>(knob->getDoubleAttribute("value") / 10.0));
     }
+    restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
     return true;
 }
 
@@ -2184,11 +2187,17 @@ void LiveWDFPluginProcessor::assignQuickRig(int index, const juce::File& file) {
     requestedRig_ = file == juce::File() ? activeRig_ : index;
 }
 
-void LiveWDFPluginProcessor::syncPlayerSettings(LiveWDFPluginProcessor& rig) {
-    for (auto* parameter : getParameters())
-        if (auto* own = dynamic_cast<juce::RangedAudioParameter*>(parameter); own && !setsChain(own->getParameterID()))
-            if (auto* theirs = rig.apvts_.getParameter(own->getParameterID()); theirs && theirs->getValue() != own->getValue())
+void LiveWDFPluginProcessor::copyParameters(LiveWDFPluginProcessor& from, LiveWDFPluginProcessor& to, bool chain, bool player) {
+    for (auto* parameter : from.getParameters())
+        if (auto* own = dynamic_cast<juce::RangedAudioParameter*>(parameter); own && (setsChain(own->getParameterID()) ? chain : player))
+            if (auto* theirs = to.apvts_.getParameter(own->getParameterID()); theirs && theirs->getValue() != own->getValue())
                 theirs->setValueNotifyingHost(own->getValue());
+}
+
+void LiveWDFPluginProcessor::copyRigSettings(LiveWDFPluginProcessor& from, LiveWDFPluginProcessor& to) {
+    copyParameters(from, to, true, false);
+    for (size_t i = 0; i < slots_.size(); ++i)
+        copyParameters(*from.slots_[i], *to.slots_[i], true, true);
 }
 
 void LiveWDFPluginProcessor::loadAsync(std::function<bool()> load, std::function<void(bool)> done) {
@@ -2233,10 +2242,24 @@ bool LiveWDFPluginProcessor::settling() const {
 
 void LiveWDFPluginProcessor::serviceQuickRigs() {
     const auto swap = swap_.load(std::memory_order_acquire);
+    if (&shown() != this) {
+        copyParameters(*this, *standIn_, false, true);
+        copyRigSettings(*this, *standIn_);
+    }
     if (swap == Swap::committing) {
         // The live plans are built while this chain is idle, so the hand back plays them from its first block.
-        if (commitTicks_++ == 0)
-            loadAsync(rigPresetLoad(activeRigFile()));
+        // The stand-in's state, so whatever was changed on it since the click is kept; its files keep Reload working.
+        if (commitTicks_++ == 0) {
+            juce::MemoryBlock state;
+            standIn_->getStateInformation(state);
+            loadAsync([this, state] {
+                const auto xml = getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+                return xml != nullptr && loadRigPreset(*xml);
+            }, [this, rig = standIn_](bool) {
+                for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i)
+                    slot(i).currentFile_ = rig->slot(i).currentFile_;
+            });
+        }
         else if ((commitTicks_ > 5 && !settling()) || commitTicks_ > 100) {
             commitTicks_ = 0;
             swapSamples_ = 0;
@@ -2259,7 +2282,7 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
         if (rig.file == juce::File()) {
             rig.processor.reset();
         } else if (quickRigReady(rig)) {
-            syncPlayerSettings(*rig.processor);
+            copyParameters(*this, *rig.processor, false, true);
         } else if (!building) {
             // Compiling a rig takes long, so it builds on its own thread, one at a time. Nothing else touches the new
             // processor until it is done: no audio plays it and its timers, which would race the load, are stopped.
@@ -2268,7 +2291,7 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
             built->runTimers(false);
             built->setNonRealtime(isNonRealtime());
             built->setPlayConfigDetails(getTotalNumInputChannels(), getTotalNumOutputChannels(), sampleRate_, samplesPerBlock_);
-            syncPlayerSettings(*built);
+            copyParameters(*this, *built, false, true);
             rig.built = rig.file;
             rig.building = std::async(std::launch::async, [built = std::move(built), file = rig.file, rate = sampleRate_, block = samplesPerBlock_]() mutable {
                 built->prepareToPlay(rate, block);
@@ -2311,6 +2334,7 @@ void LiveWDFPluginProcessor::startQuickRig() {
     }
     activeRig_ = requestedRig_;
     standIn_ = quickRigs_[static_cast<size_t>(activeRig_)].processor.get();
+    copyRigSettings(*standIn_, *this);
     swapSamples_ = 0;
     swap_.store(Swap::toStandIn, std::memory_order_release);
 }
