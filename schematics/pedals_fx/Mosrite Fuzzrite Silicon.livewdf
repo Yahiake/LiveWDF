@@ -195,11 +195,12 @@
       "id": "P2",
       "properties": {
         "label": "Volume",
-        "taper": "Linear"
+        "taper": "Log"
       },
       "type": "pot",
       "values": {
-        "pos": 0.368,
+        "pos": 0.6616534186373579,
+        "taperMid": 0.15,
         "totalR": 33000.0
       },
       "visual": {
@@ -289,7 +290,7 @@
       }
     }
   ],
-  "description": "Silicon Fuzzrite, 22 kΩ-loaded version. Two common-emitter stages use 470 kΩ collector and feedback resistors, 47 nF input/interstage capacitors and 2.2 nF blend capacitors. The 22 kΩ shunt is at the second-stage end of the 350 kΩ Depth control, as drawn on the FuzzDog Fuzz Rite v2 trace. Other drawings omit the resistor or put it on the first-stage side. The 33 kΩ Volume and 350 kΩ Depth controls use linear travel. The uncertain original transistor marking is represented by two 2N2222 models.",
+  "description": "Silicon Fuzzrite, 22 kΩ-loaded version. Two common-emitter stages use 470 kΩ collector and feedback resistors, 47 nF input/interstage capacitors and 2.2 nF blend capacitors. The 22 kΩ shunt is at the second-stage end of the 350 kΩ Depth control, as drawn on the FuzzDog Fuzz Rite v2 trace. Other drawings omit the resistor or put it on the first-stage side. The 33 kΩ Volume is audio taper and the 350 kΩ Depth linear. The uncertain original transistor marking is represented by two 2N2222 models.",
   "groundNode": "0",
   "inputNode": "in",
   "layout": {
