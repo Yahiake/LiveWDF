@@ -225,7 +225,8 @@ void ChainView::resized() {
     // The size of the circuit's own knobs, or as large as four fit across a phone.
     const int count = chain::rig ? 4 : 2;
     const int cell = juce::jmin(92, strip.getWidth() / count);
-    strip = strip.withSizeKeepingCentre(cell * count, strip.getHeight());
+    strip = knobsRightInset > 0 ? strip.withTrimmedRight(knobsRightInset).removeFromRight(cell * count)
+                                : strip.withSizeKeepingCentre(cell * count, strip.getHeight());
     for (auto* knob : {&inputKnob_, &outputKnob_, &echoKnob_, &reverbKnob_})
         knob->setBounds(strip.removeFromLeft(cell));
     placeLoopLevel();
