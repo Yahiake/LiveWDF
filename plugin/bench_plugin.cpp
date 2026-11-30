@@ -2304,10 +2304,10 @@ namespace livewdf {
 
 bool checkPowerAmp(const juce::File& file) {
     LiveWDFPluginProcessor processor;
-    if (processor.getCurrentDocument().name != "Marshall JCM800 2203 - High Input"
-        || !processor.powerAmpProfileActive_)
+    if (processor.getCurrentDocument().name != "Marshall JCM800 2203 - High Input")
         return false;
     processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    processor.getAPVTS().getParameter("power_amp_profile")->setValueNotifyingHost(1.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
     processor.prepareToPlay(kSampleRate, 128);
     if (!processor.loadCircuitFromFile(file)) {
