@@ -1,6 +1,7 @@
 #include "format/AcSource.h"
 #include "format/ControlGroups.h"
 #include "format/LiveWDFFile.h"
+#include "format/MainsSupply.h"
 #include "format/PortImpedance.h"
 #include "spice/SpiceExport.h"
 #include "wdf/Engine.h"
@@ -163,8 +164,11 @@ int main(int argc, char** argv) try {
     std::string error;
     if (!document.loadFromFile(configuration["circuit"].asString(), error)) throw std::runtime_error(error);
     setDocumentControls(document, configuration["switches"], true);
+    const auto defaults = document;
     setDocumentControls(document, configuration["positions"], false);
-    const auto circuit = wdf::circuitWithPortImpedances(document);
+    auto circuit = wdf::circuitWithPortImpedances(document);
+    if (!accurate)
+        wdf::replaceMainsSupplies(circuit, defaults, sampleRate, preview);
     const auto source = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name);
     if (source == circuit.src.end()) throw std::runtime_error("Circuit has no audio input");
     const auto input = static_cast<size_t>(source - circuit.src.begin());
