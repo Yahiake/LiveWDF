@@ -7,5 +7,5 @@
   <PARAM id="distortion_bypass" value="1"/>
   <KNOB slot="distortion" name="Attack" value="6"/>
   <KNOB slot="distortion" name="Volume" value="8"/>
-  <KNOB slot="amp" name="Volume" value="6"/>
+  <KNOB slot="amp" name="Volume" value="6.98"/>
 </Parameters>

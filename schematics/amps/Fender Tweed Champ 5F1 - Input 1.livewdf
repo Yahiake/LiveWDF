@@ -239,7 +239,8 @@
       "type": "pot",
       "values": {
         "totalR": 1000000.0,
-        "pos": 0.59
+        "pos": 0.6929450151166314,
+        "taperMid": 0.1
       },
       "properties": {
         "taper": "Log"
