@@ -1284,7 +1284,8 @@ void LiveWDFPluginEditor::resized() {
     chainBottom_ = chain_.getBottom();
     auto chainEnds = chain_.getBounds().removeFromTop(ChainView::stripHeight).reduced(16, 12);
     auto chainIn = chainEnds.removeFromLeft(170), chainOut = chainEnds.removeFromRight(190);
-    auto quickRigs = chainEnds.withRight(chain_.getX() + chain_.knobsLeft() - 8).withSizeKeepingCentre(chainEnds.getWidth(), 36);
+    auto quickRigs = chainEnds.withRight(chain_.getX() + chain_.knobsLeft() - 8);
+    quickRigs = quickRigs.withSizeKeepingCentre(quickRigs.getWidth(), 36);
     quickRigs = quickRigs.removeFromRight(juce::jmin(quickRigs.getWidth(), 4 * 120));
     for (auto& block : quickRigBtns_)
         block.setBounds(quickRigs.removeFromLeft(quickRigs.getWidth() / static_cast<int>(&quickRigBtns_.back() - &block + 1)).reduced(4, 0));
