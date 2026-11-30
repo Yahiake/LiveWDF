@@ -658,10 +658,16 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     float* fallbackFlag = fallback ? profileFallback_.getWritePointer(1) : nullptr;
     const double tapScale = 1. / (matchOutput ? powerAmpCutVolts_[compiledPreview ? 2 : fastLive ? 1 : 0] : chainVolts);
     const double tapDcAlpha = 10. * juce::MathConstants<double>::pi / sampleRate_;
-    const auto fallbackBudget = std::chrono::duration<double>(kFallbackBudget * numSamples / sampleRate_);
+    // A pipelined chain hands the amp its host block in chunks, so the budget and a miss span the whole block.
+    const int blockSamples = pipelineChunk_ ? hostBlock_ : numSamples, blockDone = pipelineChunk_ ? tailChunkEnd - numSamples : 0;
+    const auto blockStart = pipelineChunk_ ? std::chrono::steady_clock::time_point(
+        std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed))) : solveStart;
+    const auto fallbackBudget = std::chrono::duration<double>(kFallbackBudget * blockSamples / sampleRate_);
     double tapVolts = 0., tapSum = 0.;
     int tapSteps = 0;
-    bool rejected = false, missed = false;
+    bool rejected = false;
+    bool& missed = fallbackMissed_;
+    missed &= blockDone > 0;
     const auto watchTap = [&](const wdf::Engine& engine, const OutputSample& result) {
         if (result.nodes) {
             if (!pipelined)
@@ -693,7 +699,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (!missed)
             fallbackSampleCost_ += (std::chrono::duration<double>(now - lastTap).count() - fallbackSampleCost_) / 4096.;
         lastTap = now;
-        const auto finish = now - solveStart + std::chrono::duration<double>(fallbackSampleCost_ * (numSamples - s - 1));
+        const auto finish = now - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * (blockSamples - blockDone - s - 1));
         if (pipelined && (s + 1) % kFallbackCheck == 0)
             missed = finish > fallbackBudget;
         if (missed)

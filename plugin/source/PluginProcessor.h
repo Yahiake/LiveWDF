@@ -359,6 +359,7 @@ private:
     float calibrationFade_ = 1.f;
     long long profileFallbacks_ = 0;
     int fallbackSettle_ = 0;
+    bool fallbackMissed_ = false;
     double fallbackSampleCost_ = 0.;
     double engineOutputFullScaleVolts_ = 1.0;
     std::atomic<bool> makeupOffered_{false};
