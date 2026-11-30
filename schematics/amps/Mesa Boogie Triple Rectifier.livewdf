@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
+  "powerAmpProfile": "mesa-boogie-triple-rectifier.json",
   "components": [
     {
       "id": "IN1",
