@@ -37,10 +37,12 @@ struct CircuitSlot {
 inline constexpr Option compressors[] = {
     {"Dan Armstrong Orange Squeezer", 149},
     {"Altec-436C", 696},
+    {"SPL Transient Designer 9842 DET Model", 711},
     {"dbx-160-VU", 788},
     {"Manley-Variable-Mu", 791},
     {"API-2500", 816},
     {"Origin Effects Cali76 FET Compressor (Circuit Approximation)", 1003},
+    {"dbx 902 De-Esser", 1013},
     {"Empirical Labs FATSO EL7", 1035},
     {"Pye-4060", 1087},
     {"SSL-4000-G-Bus-Compressor", 1099},
@@ -54,6 +56,7 @@ inline constexpr Option compressors[] = {
     {"ADR-Compex-F760X-RS", 2545},
     {"UREI-1176LN-Rev-D", 4176},
     {"Boss CS-3 Compression Sustainer (August 1986)", 4806},
+    {"UREI-LA-3A", 7421},
 };
 inline constexpr Option overdrives[] = {
     {"MXR Micro Amp", 84},
@@ -61,9 +64,12 @@ inline constexpr Option overdrives[] = {
     {"DOD 250 Overdrive Preamp Gray", 132},
     {"Klon Centaur", 246},
     {"Boss SD-1 Super OverDrive", 277},
+    {"API 312 Preamp VP312 Rev A", 301},
     {"Colorsound Power Boost 18V", 309},
     {"Marshall Bluesbreaker Mk I", 316},
     {"Nobels ODR-1 Natural Overdrive", 511},
+    {"Neve 1073 Line Preamp EH10023", 832},
+    {"MCI JH-400B Mic Preamp 43E241", 1220},
     {"Boss BD-2 Blues Driver", 5573},
 };
 inline constexpr Option distortions[] = {
@@ -72,6 +78,7 @@ inline constexpr Option distortions[] = {
     {"Marshall Guv'nor", 322},
     {"Boss DS-1A Distortion", 568},
     {"Fuzz Face", 871},
+    {"Thermionic-Culture-Vulture", 1038},
     {"Roger Mayer Octavia Transistor", 1185},
     {"ZVEX Fuzz Factory", 1782},
     {"Boss HM-2 Heavy Metal", 2075},
@@ -102,22 +109,30 @@ inline constexpr Option amps[] = {
     {"Marshall JCM800 2203 - High Input", 614, 3246},
     {"Roland JC-120", 637, 192},
     {"Fender Deluxe Reverb AB763", 720, 4855},
-    {"Marshall JTM45", 858},
+    {"Peavey 5150 - Lead", 807, 4337},
+    {"EVH 5150 III 100S Stealth - Channel 3", 850, 3180},
+    {"Marshall JTM45", 858, 3424},
     {"Orange Rockerverb 50w - Dirty Channel", 874, 1669},
+    {"Laney GH100L - Drive", 924, 6844},
     {"Mesa Boogie Dual Rectifier", 1008, 3200},
-    {"Fender Super Reverb AB763", 1051},
+    {"Fender Super Reverb AB763", 1051, 2621},
     {"Fender Tweed Deluxe 5E3 - Instrument", 1316, 298},
     {"Marshall 2555 Silver Jubilee - Lead", 1390, 2036},
+    {"Soldano SLO-100 - Overdrive", 1410, 3458},
     {"Marshall Valvestate 8100 - Boost Channel", 1632, 1357},
+    {"Mesa Boogie Mark IIC+ - Lead", 2196, 1860},
 };
 inline constexpr Option modulations[] = {
     {"Boss BF-2 Flanger", 613},
     {"EHX Electric Mistress 9V", 730},
     {"EHX Small Clone MN3007", 932},
     {"Boss CE-2 Chorus", 962},
+    {"EHX Deluxe Memory Man", 1251},
     {"Boss TR-2 Tremolo", 1490},
     {"MXR Phase 90 Script", 1926},
+    {"Boss DM-2 Analog Delay", 1927},
     {"MXR M234 Analog Chorus", 2551},
+    {"MXR Carbon Copy Analog Delay", 2990},
     {"Shin-ei Univox Uni-Vibe 915", 3246},
     {"EHX Small Stone Issue J", 3576},
 };
@@ -133,6 +148,7 @@ inline constexpr Option eqs[] = {
     {"Neve 1081 Gold Label Equalizer", 692},
     {"API 550A Proportional-Q Circuit Model", 812},
     {"GML 8200 Series II Circuit Model", 882},
+    {"BBE 482i Sonic Maximizer Channel B", 939},
     {"Pultec EQP-1A Program Equalizer", 1133},
     {"Sontec MES-432C-9 Circuit Model", 1364},
     {"MXR M108S Ten Band EQ (Rev E Reference)", 1545},
@@ -140,6 +156,8 @@ inline constexpr Option eqs[] = {
     {"Boss GE-7 Equalizer", 1846},
     {"Boss PQ-4 Parametric EQ", 1898},
     {"Manley Massive Passive Standard Circuit Model", 2162},
+    {"Aphex Aural Exciter Type B", 6507},
+    {"Soundcraft Series 600 Mono Input", 21792},
 };
 
 inline constexpr std::array<CircuitSlot, 7> circuitSlots{{
