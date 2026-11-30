@@ -244,7 +244,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         return false;
     // Stages are the order places of the playing circuits; the amp's stage also plays its loop.
     // A loop that sits at the cut gets stages of its own between the amp's head and its tail.
-    const bool split = (powerAmpProfileActive_ || loopSplit_) && loopHas(order_, true) && !dynamicsCircuit_.load()
+    const bool split = (loopSplit_ || (powerAmpProfileActive_ && ampSection_ != AmpSection::powerAmp)) && loopHas(order_, true) && !dynamicsCircuit_.load()
         && *apvts_.getRawParameterValue("mix") >= 99.9f;
     constexpr int tailPlace = chain::unitCount;
     std::array<int, chain::circuitSlots.size() + 1> stages{};
@@ -628,12 +628,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     // Stereo needs a live right engine. Mono deliberately leaves it untouched,
     // which is where the CPU saving comes from: one engine instead of two.
-    const bool processStereo = wantStereo && rightEngine_ != nullptr;
+    // A power amp alone on its Light profile solves nothing: its input is already the signal at the cut.
+    const bool profileOnly = powerAmpProfileActive_ && ampSection_ == AmpSection::powerAmp;
+    const bool processStereo = wantStereo && rightEngine_ != nullptr && !profileOnly;
     // Two cores needs the worker: one engine step per hand-over, at most two in a host sample.
     const int pipeSteps = activeOversampler ? currentOversamplingFactor_ : 1;
     // Only a circuit with power tubes has a cut; anything else keeps its one-core Preview routes.
     const bool twoCores = !processStereo && numChannels > 1 && compiledPreview && rightEngine_ && !useHalfBand_ && pipeSteps <= 2 &&
-        leftEngine_->pentodeCount() > 0 && kAmpTwoCores;
+        leftEngine_->pentodeCount() > 0 && kAmpTwoCores && !profileOnly;
     const bool secondEngine = processStereo || twoCores;
 
     // In Fast Live, finish a gesture in the callback that first receives it.
@@ -901,7 +903,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (rightEngine_) rightEngine_->pausePipeline();
         if (!twoCores) pipeTried_ = -1;
     }
-    if (!processStereo && !pipelined) {
+    if (!processStereo && !pipelined && !profileOnly) {
         maxAbsOut = runChannel(*leftEngine_, svLeft_, halfBandOversamplerL_, leftData, 0, numSamples, acSampleCounter_,
                                &lastLeft, [&](int, double& scale, double& gainMakeup) {
             advanceControls(true);
@@ -1091,8 +1093,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (loopSplit_)
             slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
     }
+    if (profileOnly)
+        buffer.applyGain(static_cast<float>(inputScale / presetInput));
     if (powerAmpProfileActive_)
         playPowerProfile(buffer, wantStereo);
+    if (profileOnly)
+        buffer.applyGain(powerOnlyProfileGain_);
     if (fallback) {
         for (const auto& [knob, position] : powerAmpProfileKnobs_)
             powerAmpProfileLeft_.setKnob(knob, position->load(std::memory_order_relaxed));

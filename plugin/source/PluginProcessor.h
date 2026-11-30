@@ -406,6 +406,7 @@ private:
     std::vector<std::pair<int, int>> standbyPots_, standbyVarRes_;
     std::vector<std::pair<int, double>> standbyPotValues_, standbyVarResValues_;
     std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
+    float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;
     float profileFallbackMix_ = 0.f;
     float calibrationFade_ = 1.f;
