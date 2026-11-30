@@ -546,9 +546,11 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
     const int active = cpu_.active.load(std::memory_order_relaxed);
     unsigned helpers = 0, playing = 0, over = 0;
     for (int i = 1; i < active; ++i)
-        helpers |= cpu_.thread[static_cast<size_t>(i)].units.load(std::memory_order_relaxed);
+        if (const auto& thread = cpu_.thread[static_cast<size_t>(i)]; thread.budget.load(std::memory_order_relaxed) > 0.f)
+            helpers |= thread.units.load(std::memory_order_relaxed);
     for (int unit = 0; unit < chain::cabUnit; ++unit)
         playing |= slotPlaying(unit) ? 1u << unit : 0u;
+    cpu_.thread[0].units.store(playing & ~helpers, std::memory_order_relaxed);
     for (int i = 0; i < active && over == 0; ++i) {
         const auto& thread = cpu_.thread[static_cast<size_t>(i)];
         // The amp's right engine publishes no budget and plays one circuit.

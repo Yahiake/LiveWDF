@@ -272,6 +272,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         editor::AboutDialog::show(this, editor::AboutDialog::Mode::Plugin);
     };
     addAndMakeVisible(aboutBtn_);
+    cpuMeter_.deviceName = [this](int unit) { return processor_.slot(unit).getCurrentCircuitFile().getFileNameWithoutExtension(); };
     addAndMakeVisible(cpuMeter_);
 
     // 4. Oversampling ComboBox
