@@ -1224,7 +1224,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     attemptedLoopSplit_ = loopHas(chainOrder(), false);
     SuperSimplePowerAmp newProfileLeft, newProfileRight;
     bool profileLoaded = false;
-    if (hasPowerAmp && section == AmpSection::both
+    if (hasPowerAmp && section != AmpSection::preamp
         && !doc.powerAmpProfile.empty() && FactorySchematics::ensureInstalled().wasOk()) {
         const auto profileFile = FactorySchematics::folder().getChildFile("power-profiles")
             .getChildFile(doc.powerAmpProfile);
@@ -1264,7 +1264,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         return false;
     const bool cutReady = section == AmpSection::both && (profileLoaded || loopSplit)
         && doc.makePreampDocument(sectionDoc, lastError_);
-    if ((profileActive || loopSplit) && !cutReady)
+    if ((profileActive || loopSplit) && section == AmpSection::both && !cutReady)
         return false;
     const auto& playbackDoc = section == AmpSection::both && !profileActive && !loopSplit ? doc : sectionDoc;
 
@@ -1361,7 +1361,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         powerAmpProfileRight_ = std::move(newProfileRight);
         powerAmpProfileActive_ = profileActive;
         loopSplit_ = loopSplit;
-        loopAtPreamp_ = loopSplit || profileActive || !hasPowerAmp || section == AmpSection::preamp;
+        loopAtPreamp_ = section != AmpSection::powerAmp && (loopSplit || profileActive || !hasPowerAmp || section == AmpSection::preamp);
         powerAmpProfileAvailable_ = profileAvailable;
         profileLoaded_ = profileLoaded;
         powerAmpProfileControlDefaults_ = std::move(profileControlDefaults);
@@ -1398,8 +1398,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         engineOutputFullScaleVolts_ = playbackDoc.outputFullScaleVolts();
         const auto* out = playbackDoc.terminal("out");
         makeupOffered_ = out && out->values.contains("offerLevelMatch") && out->values.at("offerLevelMatch") > 0.5;
-        outputFullScaleVolts_.store(profileActive || loopSplit ? doc.outputFullScaleVolts()
+        outputFullScaleVolts_.store(section == AmpSection::both && (profileActive || loopSplit) ? doc.outputFullScaleVolts()
                                                   : engineOutputFullScaleVolts_, std::memory_order_relaxed);
+        powerOnlyProfileGain_ = static_cast<float>(doc.outputFullScaleVolts() / engineOutputFullScaleVolts_);
         outputFastTrim_.store(playbackDoc.outputTrim(false), std::memory_order_relaxed);
         outputPreviewTrim_.store(playbackDoc.outputTrim(true), std::memory_order_relaxed);
         outputAtSpeakerLevel_.store(hasPowerAmp && section != AmpSection::preamp, std::memory_order_relaxed);
