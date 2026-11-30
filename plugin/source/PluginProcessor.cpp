@@ -156,9 +156,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{"match_output", 1}, "Match output level", true,
         juce::AudioParameterBoolAttributes().withAutomatable(false)));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{"loop_level", 5}, "Loop Level", juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
-        juce::AudioParameterFloatAttributes().withLabel("dB")));
 
     for (size_t i = 0; i < numPorts; ++i)
         params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -609,11 +606,10 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
             auto& unit = slot(i);
             unit.firstInChain_ = at[static_cast<size_t>(i)] == first;
             unit.lastInChain_ = at[static_cast<size_t>(i)] == last;
-            // After the amp's level-matched output a circuit plays at pedal level, -18 dBFS = -10 dBV, and in the loop
-            // the Loop level knob drives it hotter or cooler; it hands back the same scale, so a unity pedal changes nothing.
-            const bool inLoop = at[static_cast<size_t>(i)] > ampAt_ && at[static_cast<size_t>(i)] < cabAt_;
+            // After the amp's level-matched output a circuit plays at pedal level, -18 dBFS = -10 dBV, and hands back the
+            // same scale, so a unity pedal changes nothing.
             unit.afterAmp_ = i != chain::ampSlot && unitPlaying(chain::ampSlot) && at[static_cast<size_t>(i)] > ampAt_;
-            unit.afterAmpVolts_ = pedalVoltsPerFullScale * (inLoop ? juce::Decibels::decibelsToGain(loopLevelDb_->load(std::memory_order_relaxed)) : 1.f);
+            unit.afterAmpVolts_ = pedalVoltsPerFullScale;
         }
 }
 
@@ -2142,7 +2138,7 @@ namespace {
 bool setsChain(const juce::String& id) {
     return std::any_of(chain::circuitSlots.begin(), chain::circuitSlots.end(), [&](const auto& slot) { return id.startsWith(juce::String(slot.id) + "_"); })
         || id.startsWith("pot_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
-        || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id == "loop_level";
+        || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input";
 }
 
 /// Factory circuits since merged into one file behind a switch: a preset naming the old file plays the merged one there.

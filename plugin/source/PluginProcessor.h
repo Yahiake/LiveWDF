@@ -269,7 +269,6 @@ private:
     const std::atomic<float>* echoType_ = apvts_.getRawParameterValue("echo_type");
     const std::atomic<float>* reverbSize_ = apvts_.getRawParameterValue("reverb_size");
     const std::atomic<float>* reverbPreDelay_ = apvts_.getRawParameterValue("reverb_predelay");
-    const std::atomic<float>* loopLevelDb_ = apvts_.getRawParameterValue("loop_level");
     // -10 dBV RMS at -18 dBFS.
     static constexpr double pedalVoltsPerFullScale = 0.3162 * 1.4142 * 7.943;
     const std::atomic<float>* chorus_ = apvts_.getRawParameterValue("chorus");
