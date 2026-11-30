@@ -42,6 +42,8 @@ public:
 
     /// Classify and sort the installed catalog without reading the circuits.
     static std::vector<Preset> list(const juce::File& root);
+    /// A "(DSP)" sheet only names the knobs of a plain-DSP device that the Rig plays, so only the Rig lists one.
+    static inline bool listDsp = false;
     static juce::String collectionName(Collection collection);
 };
 
