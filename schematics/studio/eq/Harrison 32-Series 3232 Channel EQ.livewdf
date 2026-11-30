@@ -152,7 +152,8 @@
       "type": "pot",
       "values": {
         "pos": 0.0,
-        "totalR": 50000.0
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -170,7 +171,8 @@
       "type": "pot",
       "values": {
         "pos": 0.0,
-        "totalR": 50000.0
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -327,7 +329,8 @@
       "type": "pot",
       "values": {
         "pos": 1.0,
-        "totalR": 50000.0
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -345,7 +348,8 @@
       "type": "pot",
       "values": {
         "pos": 1.0,
-        "totalR": 50000.0
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -708,8 +712,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -726,8 +731,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1136,8 +1142,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1154,8 +1161,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1456,8 +1464,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1474,8 +1483,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1776,8 +1786,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1794,8 +1805,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
