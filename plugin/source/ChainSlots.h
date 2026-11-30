@@ -19,7 +19,8 @@ namespace livewdf::chain {
 inline constexpr bool rig = LIVEWDF_RIG;
 
 /// A factory circuit a slot offers, with its p99.9 cost per 128-sample block at 48 kHz in Preview at recorded level past
-/// the first two seconds; an amp's is its preamp, which is what it costs on Light, and powerUs is what Full adds.
+/// the first two seconds; an amp's is its preamp, which is what it costs on Light, and powerUs is what Full adds, at its
+/// p80 because the per-chunk profile fallback covers the power section's tail.
 struct Option {
     std::string_view name;
     int worstUs;
@@ -87,28 +88,28 @@ inline constexpr Option gates[] = {
     {"Drawmer-DS201", 2124},
 };
 inline constexpr Option amps[] = {
-    {"Ampeg B-15N Portaflex", 64, 537},
-    {"Orange Rockerverb 50w - Clean Channel", 120, 543},
-    {"Fender Tweed Champ 5F1 - Input 1", 114, 86},
-    {"Fender Princeton Reverb AA1164", 150, 354},
-    {"Orange OR120 Graphic MkII", 121, 772},
-    {"Vox AC30 - Top Boost", 337, 588},
-    {"Marshall 1959 Super Lead - Jumped", 318, 632},
-    {"Fender Bassman 5F6-A", 344, 438},
-    {"Hiwatt DR103", 345, 661},
-    {"Fender Twin Reverb AB763", 388, 503},
-    {"Vox AC15 No. 3 - EF86 Normal", 151, 655},
-    {"ENGL E530 - Lead Hi Gain", 582, 72},
-    {"Marshall JCM800 2203 - High Input", 486, 544},
-    {"Roland JC-120", 574, 63},
-    {"Fender Deluxe Reverb AB763", 720, 820},
-    {"Marshall JTM45", 384, 773},
-    {"Orange Rockerverb 50w - Dirty Channel", 548, 557},
-    {"Mesa Boogie Dual Rectifier", 813, 913},
-    {"Fender Super Reverb AB763", 396, 343},
-    {"Fender Tweed Deluxe 5E3 - Instrument", 1316, 306},
-    {"Marshall 2555 Silver Jubilee - Lead", 1827, 800},
-    {"Marshall Valvestate 8100 - Boost Channel", 1324, 57},
+    {"Ampeg B-15N Portaflex", 64, 380},
+    {"Orange Rockerverb 50w - Clean Channel", 120, 383},
+    {"Fender Tweed Champ 5F1 - Input 1", 114, 64},
+    {"Fender Princeton Reverb AA1164", 150, 257},
+    {"Orange OR120 Graphic MkII", 121, 462},
+    {"Vox AC30 - Top Boost", 337, 392},
+    {"Marshall 1959 Super Lead - Jumped", 318, 435},
+    {"Fender Bassman 5F6-A", 344, 349},
+    {"Hiwatt DR103", 345, 450},
+    {"Fender Twin Reverb AB763", 388, 350},
+    {"Vox AC15 No. 3 - EF86 Normal", 151, 432},
+    {"ENGL E530 - Lead Hi Gain", 582, 50},
+    {"Marshall JCM800 2203 - High Input", 486, 435},
+    {"Roland JC-120", 574, 46},
+    {"Fender Deluxe Reverb AB763", 720, 476},
+    {"Marshall JTM45", 384, 467},
+    {"Orange Rockerverb 50w - Dirty Channel", 548, 417},
+    {"Mesa Boogie Dual Rectifier", 813, 557},
+    {"Fender Super Reverb AB763", 396, 273},
+    {"Fender Tweed Deluxe 5E3 - Instrument", 1316, 248},
+    {"Marshall 2555 Silver Jubilee - Lead", 1827, 317},
+    {"Marshall Valvestate 8100 - Boost Channel", 1324, 37},
 };
 inline constexpr Option modulations[] = {
     {"Boss BF-2 Flanger", 776},
