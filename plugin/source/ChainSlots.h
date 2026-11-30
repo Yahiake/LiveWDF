@@ -116,6 +116,7 @@ inline constexpr Option amps[] = {
     {"Orange Rockerverb 50w - Dirty Channel", 548, 417},
     {"Laney GH100L - Drive", 929, 435},
     {"Mesa Boogie Dual Rectifier", 813, 557},
+    {"Mesa Boogie Triple Rectifier", 813, 836}, // the Dual's, power scaled by six tubes over four, not measured
     {"Fender Super Reverb AB763", 396, 273},
     {"Fender Tweed Deluxe 5E3 - Instrument", 1316, 248},
     {"Marshall 2555 Silver Jubilee - Lead", 1827, 317},
