@@ -295,8 +295,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.72,
-        "totalR": 500000.0
+        "pos": 0.7133124128363817,
+        "totalR": 500000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -800,8 +801,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.5888317255942072,
-        "totalR": 250000.0
+        "pos": 0.6343739854761985,
+        "totalR": 250000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,

@@ -5,6 +5,6 @@
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="reverb_mix" value="10"/>
-  <KNOB slot="amp" name="Volume" value="6"/>
-  <KNOB slot="amp" name="Cut" value="3"/>
+  <KNOB slot="amp" name="Volume" value="6.41"/>
+  <KNOB slot="amp" name="Cut" value="4.51"/>
 </Parameters>
