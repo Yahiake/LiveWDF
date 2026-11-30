@@ -40,6 +40,7 @@ public:
 private:
     LiveWDFPluginProcessor& processor_;
     std::uint64_t restoredDocumentRevision_;
+    const LiveWDFPluginProcessor* shown_ = nullptr;
 
     // Top Toolbar
     juce::Label titleLabel_;
@@ -124,7 +125,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> experimentalAttach_;
 
     ChainView chain_{processor_.getAPVTS()};
-    LiveWDFPluginProcessor& circuit() const { return processor_.slot(circuitSlot_); }
+    LiveWDFPluginProcessor& circuit() const { return processor_.shown().slot(circuitSlot_); }
     int circuitSlot_ = ChainView::amp;
     int selectedSlot_ = ChainView::amp;
     int chainBottom_ = 52;

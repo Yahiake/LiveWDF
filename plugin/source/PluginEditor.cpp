@@ -498,7 +498,7 @@ void LiveWDFPluginEditor::addImpedanceKnob(const wdf::LiveWDFDocument& doc, bool
     knob->setAccentColor(juce::Colour(input ? 0xFF00E5A0 : 0xFFFFB800));
     auto& slider = knob->slider();
     slider.setName(name);
-    auto attachment = std::make_unique<SliderAttachment>(circuit().getAPVTS(), parameter, slider);
+    auto attachment = std::make_unique<SliderAttachment>(processor_.slot(circuitSlot_).getAPVTS(), parameter, slider);
 
     const auto ohmSymbol = juce::String::charToString(0x03a9);
     const auto ohms = [ohmSymbol](double value) {
@@ -553,7 +553,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         const bool amp = circuitSlot_ == ChainView::amp;
         // Detach first: the new attachment sets the knob, and the old one would write that into the previous slot.
         slotTrimAttach_.reset();
-        slotTrimAttach_ = std::make_unique<SliderAttachment>(amp ? processor_.getAPVTS() : circuit().getAPVTS(),
+        slotTrimAttach_ = std::make_unique<SliderAttachment>(processor_.slot(circuitSlot_).getAPVTS(),
                                                              amp ? "amp_input_trim" : "input_trim", slotTrimKnob_.slider());
         slotMakeupAttach_.reset();
         slotMakeupBtn_.setVisible(!amp);
@@ -742,7 +742,7 @@ void LiveWDFPluginEditor::saveRigPreset() {
 }
 
 void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<void(bool)> then) {
-    auto& circuit = this->circuit();
+    auto& circuit = processor_.slot(circuitSlot_);
     processor_.loadAsync([&circuit, file] { return circuit.loadCircuitFromFile(file); },
                          [safe = juce::Component::SafePointer(this), &circuit, slot = circuitSlot_, file, then](bool loaded) {
         if (then)
@@ -783,7 +783,7 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
 void LiveWDFPluginEditor::refreshChain() {
     ChainView::Models models;
     for (int slot = 0; slot < ChainView::cab; ++slot) {
-        auto& circuit = processor_.slot(slot);
+        auto& circuit = processor_.shown().slot(slot);
         const auto file = circuit.getCurrentCircuitFile();
         models[static_cast<size_t>(slot)] = !circuit.hasCircuit() ? juce::String()
             : file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(circuit.getDocumentSnapshot().name);
@@ -1107,7 +1107,8 @@ void LiveWDFPluginEditor::timerCallback() {
     }
     refreshChain();
     const auto revision = processor_.getRestoredDocumentRevision();
-    if (revision != restoredDocumentRevision_) {
+    // A quick switch shows the stand-in's rig from the click on, and this chain's again once it has loaded it.
+    if (const auto* shown = &processor_.shown(); revision != restoredDocumentRevision_ || shown != std::exchange(shown_, shown)) {
         restoredDocumentRevision_ = revision;
         refreshCircuitView();
     }
