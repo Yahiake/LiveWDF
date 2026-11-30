@@ -574,7 +574,8 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.396,
+        "pos": 0.5163,
+        "taperMid": 0.15,
         "totalR": 50000.0
       },
       "visual": {
@@ -1211,11 +1212,12 @@
       "id": "VR3",
       "properties": {
         "label": "Attack",
-        "taper": "Log"
+        "taper": "RevLog"
       },
       "type": "pot",
       "values": {
-        "pos": 0.6,
+        "pos": 0.2027,
+        "taperMid": 0.15,
         "totalR": 250000.0
       },
       "visual": {
