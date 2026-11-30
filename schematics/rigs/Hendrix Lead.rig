@@ -5,17 +5,20 @@
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="reverb_mix" value="20"/>
+  <PARAM id="wah_bypass" value="1"/>
+  <PARAM id="overdrive_bypass" value="1"/>
+  <PARAM id="modulation_bypass" value="1"/>
   <KNOB slot="wah" name="WAH WAH" value="5"/>
   <KNOB slot="overdrive" name="Drive" value="7"/>
   <KNOB slot="overdrive" name="Volume" value="6"/>
-  <KNOB slot="distortion" name="FUZZ" value="9"/>
+  <KNOB slot="distortion" name="FUZZ" value="7"/>
   <KNOB slot="distortion" name="VOLUME" value="7"/>
-  <KNOB slot="amp" name="Loudness I" value="8"/>
-  <KNOB slot="amp" name="Loudness II" value="0"/>
+  <KNOB slot="amp" name="Loudness I" value="10"/>
+  <KNOB slot="amp" name="Loudness II" value="10"/>
   <KNOB slot="amp" name="Treble" value="6"/>
-  <KNOB slot="amp" name="Middle" value="7"/>
-  <KNOB slot="amp" name="Bass" value="5"/>
-  <KNOB slot="amp" name="Presence" value="6"/>
+  <KNOB slot="amp" name="Middle" value="8"/>
+  <KNOB slot="amp" name="Bass" value="3"/>
+  <KNOB slot="amp" name="Presence" value="7"/>
   <KNOB slot="modulation" name="Speed" value="5"/>
   <KNOB slot="modulation" name="Intensity" value="7"/>
 </Parameters>

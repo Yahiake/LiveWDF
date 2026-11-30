@@ -8,6 +8,7 @@
   <PARAM id="echo_delay" value="400"/>
   <PARAM id="echo_feedback" value="30"/>
   <PARAM id="echo_type" value="0"/>
+  <PARAM id="wah_bypass" value="1"/>
   <KNOB slot="wah" name="WAH WAH" value="5"/>
   <KNOB slot="overdrive" name="DRIVE" value="7"/>
   <KNOB slot="overdrive" name="TONE" value="6"/>

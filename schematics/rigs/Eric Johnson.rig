@@ -9,6 +9,7 @@
   <PARAM id="echo_feedback" value="30"/>
   <PARAM id="echo_type" value="1"/>
   <PARAM id="reverb_mix" value="20"/>
+  <PARAM id="modulation_bypass" value="1"/>
   <KNOB slot="overdrive" name="DRIVE" value="5"/>
   <KNOB slot="overdrive" name="TONE" value="0"/>
   <KNOB slot="overdrive" name="LEVEL" value="10"/>

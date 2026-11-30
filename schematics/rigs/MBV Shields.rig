@@ -12,6 +12,8 @@
   <PARAM id="chorus_depth" value="60"/>
   <PARAM id="chorus_rate" value="1.5"/>
   <PARAM id="reverb_mix" value="80"/>
+  <PARAM id="overdrive_bypass" value="1"/>
+  <PARAM id="modulation_bypass" value="1"/>
   <KNOB slot="overdrive" name="Drive" value="7"/>
   <KNOB slot="overdrive" name="Volume" value="6"/>
   <KNOB slot="distortion" name="Gain" value="7"/>
