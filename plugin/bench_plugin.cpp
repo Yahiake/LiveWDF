@@ -3014,7 +3014,7 @@ static bool checkSingleLegPot() {
 
 // AndroidStandalone.cpp's frame without USB: audio buttons and a status row over the editor, which scrolls below 440.
 struct AndroidFrame final : juce::Component {
-    explicit AndroidFrame(juce::Component& editor) : editor_(editor) {
+    AndroidFrame(juce::Component& editor, juce::BorderSize<int> insets) : editor_(editor), insets_(insets) {
         status_.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
         viewport_.setViewedComponent(&editor_, false);
         viewport_.setScrollBarsShown(true, false);
@@ -3023,7 +3023,7 @@ struct AndroidFrame final : juce::Component {
     }
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff161d27)); }
     void resized() override {
-        auto area = getLocalBounds();
+        auto area = insets_.subtractedFrom(getLocalBounds());
         auto controls = area.removeFromTop(45).reduced(5, 3);
         audio_.setBounds(controls.removeFromLeft(controls.getWidth() / 2).reduced(3, 0));
         stop_.setBounds(controls.reduced(3, 0));
@@ -3033,6 +3033,7 @@ struct AndroidFrame final : juce::Component {
         editor_.setSize(juce::jmax(0, area.getWidth() - scrollbar), juce::jmax(440, area.getHeight()));
     }
     juce::Component& editor_;
+    juce::BorderSize<int> insets_;
     juce::TextButton audio_{"Android audio"}, stop_{"Stop audio"};
     juce::Label status_{{}, "Audio stopped. Connect headphones before monitoring."};
     juce::Viewport viewport_;
@@ -3044,7 +3045,13 @@ static int uiSnapshot(int argc, char** argv) {
     float scale = 1.f;
     juce::String preset = "Gilmour Lead";
     int slot = -1;
-    bool android = false, tuner = false;
+    bool android = false, tuner = false, browse = false, presets = false;
+    juce::BorderSize<int> insets;
+    const auto slotNamed = [](const char* name) {
+        const auto* titles = livewdf::ChainView::titles;
+        return static_cast<int>(std::find_if(titles, titles + livewdf::ChainView::slotCount,
+                                             [&](const char* title) { return juce::String(name).toUpperCase() == title; }) - titles);
+    };
     for (int i = 5; i < argc; ++i) {
         const std::string flag(argv[i]);
         if (flag == "--android")
@@ -3055,17 +3062,24 @@ static int uiSnapshot(int argc, char** argv) {
             scale = std::stof(argv[++i]);
         else if (flag == "--rig-preset" && i + 1 < argc)
             preset = argv[++i];
-        else if (flag == "--slot" && i + 1 < argc) {
-            const auto name = juce::String(argv[++i]).toUpperCase();
-            const auto* titles = livewdf::ChainView::titles;
-            slot = static_cast<int>(std::find_if(titles, titles + livewdf::ChainView::slotCount,
-                                                 [&](const char* title) { return name == title; }) - titles);
+        else if (flag == "--slot" && i + 1 < argc)
+            slot = slotNamed(argv[++i]);
+        else if (flag == "--browse") {
+            browse = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-')
+                slot = slotNamed(argv[++i]);
+        } else if (flag == "--presets")
+            presets = true;
+        else if (const auto sides = juce::StringArray::fromTokens(i + 1 < argc ? argv[i + 1] : "", ",", "");
+                 flag == "--insets" && sides.size() == 4) {
+            insets = {sides[0].getIntValue(), sides[1].getIntValue(), sides[2].getIntValue(), sides[3].getIntValue()};
+            ++i;
         } else
             slot = livewdf::ChainView::slotCount;
     }
     if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
         std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--rig-preset <name|file.rig>] "
-                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--android] [--tuner]\n");
+                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot]] [--presets] [--tuner] [--android [--insets top,left,bottom,right]]\n");
         return 1;
     }
 
@@ -3079,15 +3093,26 @@ static int uiSnapshot(int argc, char** argv) {
     }
     livewdf::LiveWDFPluginEditor::compactLayout = android;
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
-    std::unique_ptr<AndroidFrame> frame = android ? std::make_unique<AndroidFrame>(*editor) : nullptr;
+    std::unique_ptr<AndroidFrame> frame = android ? std::make_unique<AndroidFrame>(*editor, insets) : nullptr;
     juce::Component& shown = frame ? static_cast<juce::Component&>(*frame) : *editor;
     shown.setSize(width, height);
     for (auto* child : editor->getChildren())
         if (auto* chain = dynamic_cast<livewdf::ChainView*>(child); chain != nullptr && slot >= 0)
             chain->onSelect(slot);
-    for (auto* child : editor->getChildren())
-        if (auto* button = dynamic_cast<juce::Button*>(child); tuner && button != nullptr && button->getButtonText() == "Tuner")
-            button->triggerClick();
+    // Pages open the way a player opens them: by clicking their button.
+    const auto click = [&](auto&& matches) {
+        for (auto* child : editor->getChildren())
+            if (auto* button = dynamic_cast<juce::Button*>(child); button != nullptr && matches(*button))
+                return button->triggerClick();
+    };
+    if (tuner)
+        click([](juce::Button& button) { return button.getButtonText() == "Tuner"; });
+    if (browse)
+        click([](juce::Button& button) { return button.getTitle() == "Browse factory circuits"; });
+    if (presets)
+        click([](juce::Button& button) {
+            return button.isVisible() && (button.getButtonText() == "Presets" || button.getTooltip().startsWith("Click to play this rig"));
+        });
     // A steady A2 seven cents flat, so the open tuner shows a real reading.
     juce::AudioBuffer<float> tone(juce::jmax(processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels()), 256);
     juce::MidiBuffer midi;
