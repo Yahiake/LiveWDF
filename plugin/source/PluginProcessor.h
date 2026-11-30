@@ -56,7 +56,7 @@ public:
     /// The pipeline's threads in the chain's order, the audio thread last, each with the table's cost on this computer.
     struct Thread { juce::String title; double us = 0; bool candidate = false; int worker = 0; };
     std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
-    /// The first thread over its share of a block, or nothing when the chain fits.
+    /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
     /// The chain does not fit with the amp on Full.
     bool fullOverBudget() const noexcept { return fullOverBudget_.load(std::memory_order_relaxed); }

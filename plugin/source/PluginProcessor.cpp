@@ -530,8 +530,9 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
 }
 
 juce::String LiveWDFPluginProcessor::overloaded(const std::vector<Thread>& threads) const {
+    const bool anyCandidate = std::ranges::any_of(threads, &Thread::candidate);
     for (size_t i = 0; i < threads.size(); ++i)
-        if (threads[i].us > blockMicros() * (i + 1 < threads.size() ? chain::helperShare : chain::audioShare))
+        if ((!anyCandidate || threads[i].candidate) && threads[i].us > blockMicros() * (i + 1 < threads.size() ? chain::helperShare : chain::audioShare))
             return threads[i].title;
     return {};
 }
