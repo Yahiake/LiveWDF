@@ -199,11 +199,11 @@
       "id": "VR OD Gain",
       "properties": {
         "label": "Overdrive Preamp",
-        "taper": "Log"
+        "taper": "Linear"
       },
       "type": "pot",
       "values": {
-        "pos": 0.014,
+        "pos": 0.003640156195710823,
         "totalR": 500000.0
       },
       "visual": {
@@ -573,7 +573,7 @@
       "id": "VR Normal Gain",
       "properties": {
         "label": "Normal Preamp",
-        "taper": "Log"
+        "taper": "Linear"
       },
       "type": "pot",
       "values": {
@@ -1168,7 +1168,8 @@
       "type": "varres",
       "values": {
         "maxR": 1000000.0,
-        "pos": 0.5
+        "pos": 0.5811999894823117,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -1241,8 +1242,9 @@
       },
       "type": "pot",
       "values": {
-        "pos": 0.51,
-        "totalR": 1000000.0
+        "pos": 0.5872492144390387,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,

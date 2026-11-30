@@ -5,11 +5,11 @@
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="reverb_mix" value="20"/>
-  <KNOB slot="amp" name="Overdrive Preamp" value="5"/>
+  <KNOB slot="amp" name="Overdrive Preamp" value="2.4"/>
   <KNOB slot="amp" name="Normal Preamp" value="0"/>
   <KNOB slot="amp" name="Treble" value="6"/>
-  <KNOB slot="amp" name="Bass" value="5"/>
+  <KNOB slot="amp" name="Bass" value="5.81"/>
   <KNOB slot="amp" name="Middle" value="6"/>
-  <KNOB slot="amp" name="Overdrive Master" value="5"/>
+  <KNOB slot="amp" name="Overdrive Master" value="5.81"/>
   <KNOB slot="amp" name="Presence" value="5"/>
 </Parameters>
