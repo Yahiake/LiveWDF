@@ -102,6 +102,7 @@ inline constexpr Option amps[] = {
     {"Orange OR120 Graphic MkII", 121, 462},
     {"Vox AC30 - Top Boost", 337, 392},
     {"Marshall 1959 Super Lead - Jumped", 318, 435},
+    {"Marshall Major 1967 - Jumped", 318, 435}, // the 1959's cost, not measured
     {"Fender Bassman 5F6-A", 344, 349},
     {"Hiwatt DR103", 345, 450},
     {"Fender Twin Reverb AB763", 388, 350},
