@@ -59,7 +59,9 @@
     },
     {
       "id": "B+ Input",
-      "properties": {},
+      "properties": {
+        "preampOnly": "1"
+      },
       "type": "rail",
       "values": {
         "dc": 290
@@ -306,7 +308,8 @@
     {
       "id": "B+ Top Boost",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "preampOnly": "1"
       },
       "type": "rail",
       "values": {
@@ -736,7 +739,8 @@
       },
       "type": "cap",
       "values": {
-        "value": 8e-06
+        "value": 8e-06,
+        "initialVolts": 267
       },
       "visual": {
         "flipped": false,
@@ -1013,22 +1017,6 @@
         "rotation": 270,
         "x": 215,
         "y": 47
-      }
-    },
-    {
-      "id": "Output B+",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "rail",
-      "values": {
-        "dc": 320
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 226,
-        "y": 1
       }
     },
     {
@@ -1701,6 +1689,339 @@
         "rotation": 0,
         "x": 4,
         "y": 22
+      }
+    },
+    {
+      "id": "HT_AC30_SCREEN at Output B+",
+      "properties": {
+        "name": "HT_AC30_SCREEN",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 228,
+        "y": 1
+      }
+    },
+    {
+      "id": "HT_AC30_PLATE at OT1",
+      "properties": {
+        "name": "HT_AC30_PLATE",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 227,
+        "y": 33
+      }
+    },
+    {
+      "id": "HT_AC30_PREAMP at PI B+ filter",
+      "properties": {
+        "name": "HT_AC30_PREAMP",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 183,
+        "y": 5
+      }
+    },
+    {
+      "id": "HT_AC30_PREAMP at B+ Input",
+      "properties": {
+        "name": "HT_AC30_PREAMP",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 23,
+        "y": 0
+      }
+    },
+    {
+      "id": "HT_AC30_TB at B+ Top Boost",
+      "properties": {
+        "name": "HT_AC30_TB",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 66,
+        "y": 0
+      }
+    },
+    {
+      "id": "HT_AC30_PLATE supply end",
+      "properties": {
+        "name": "HT_AC30_PLATE",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 341,
+        "y": 12
+      }
+    },
+    {
+      "id": "HT_AC30_SCREEN supply end",
+      "properties": {
+        "name": "HT_AC30_SCREEN",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 341,
+        "y": 18
+      }
+    },
+    {
+      "id": "HT_AC30_TB supply end",
+      "properties": {
+        "name": "HT_AC30_TB",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 341,
+        "y": 21
+      }
+    },
+    {
+      "id": "Supply ground",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 261,
+        "y": 26
+      }
+    },
+    {
+      "id": "T2 HV half A",
+      "properties": {
+        "mode": "AC",
+        "label": "T2 280 VAC half, 50 Hz",
+        "powerAmp": "1"
+      },
+      "type": "src",
+      "values": {
+        "ac": 395.9797974644666,
+        "freq": 50
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 265,
+        "y": 31
+      }
+    },
+    {
+      "id": "T2 HV half A resistance",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 42.58
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 271,
+        "y": 31
+      }
+    },
+    {
+      "id": "T2 HV half B",
+      "properties": {
+        "mode": "AC",
+        "label": "T2 280 VAC half, 50 Hz",
+        "powerAmp": "1"
+      },
+      "type": "src",
+      "values": {
+        "ac": -395.9797974644666,
+        "freq": 50
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 277,
+        "y": 31
+      }
+    },
+    {
+      "id": "T2 HV half B resistance",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 42.58
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 283,
+        "y": 31
+      }
+    },
+    {
+      "id": "V10 GZ34 plate A",
+      "properties": {
+        "model": "GZ34",
+        "powerAmp": "1"
+      },
+      "type": "diode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 289,
+        "y": 31
+      }
+    },
+    {
+      "id": "V10 GZ34 plate B",
+      "properties": {
+        "model": "GZ34",
+        "powerAmp": "1"
+      },
+      "type": "diode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 295,
+        "y": 31
+      }
+    },
+    {
+      "id": "C39 16uF reservoir",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1.6e-05,
+        "initialVolts": 314
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 301,
+        "y": 31
+      }
+    },
+    {
+      "id": "CN1 choke",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "ind",
+      "values": {
+        "value": 15.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 307,
+        "y": 31
+      }
+    },
+    {
+      "id": "CN1 choke resistance",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 517.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 313,
+        "y": 31
+      }
+    },
+    {
+      "id": "C40 16uF screen filter",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1.6e-05,
+        "initialVolts": 300
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 319,
+        "y": 31
+      }
+    },
+    {
+      "id": "10K Top Boost feed",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 325,
+        "y": 31
+      }
+    },
+    {
+      "id": "32uF Top Boost filter",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 3.2e-05,
+        "initialVolts": 270
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 331,
+        "y": 31
       }
     }
   ],
@@ -2771,18 +3092,6 @@
         {
           "x": 226,
           "y": 2
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 225,
-          "y": 33
-        },
-        {
-          "x": 224,
-          "y": 33
         }
       ]
     },
@@ -4331,6 +4640,402 @@
         {
           "x": 181,
           "y": 9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 261,
+          "y": 0
+        },
+        {
+          "x": 339,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 261,
+          "y": 3
+        },
+        {
+          "x": 339,
+          "y": 3
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 261,
+          "y": 6
+        },
+        {
+          "x": 339,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 261,
+          "y": 9
+        },
+        {
+          "x": 339,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 261,
+          "y": 12
+        },
+        {
+          "x": 339,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 261,
+          "y": 15
+        },
+        {
+          "x": 339,
+          "y": 15
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 261,
+          "y": 18
+        },
+        {
+          "x": 339,
+          "y": 18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 261,
+          "y": 21
+        },
+        {
+          "x": 339,
+          "y": 21
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 261,
+          "y": 24
+        },
+        {
+          "x": 339,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 267,
+          "y": 31
+        },
+        {
+          "x": 267,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 263,
+          "y": 31
+        },
+        {
+          "x": 263,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 273,
+          "y": 31
+        },
+        {
+          "x": 273,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 269,
+          "y": 31
+        },
+        {
+          "x": 269,
+          "y": 3
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 279,
+          "y": 31
+        },
+        {
+          "x": 279,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 275,
+          "y": 31
+        },
+        {
+          "x": 275,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 285,
+          "y": 31
+        },
+        {
+          "x": 285,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 281,
+          "y": 31
+        },
+        {
+          "x": 281,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 291,
+          "y": 31
+        },
+        {
+          "x": 291,
+          "y": 3
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 287,
+          "y": 31
+        },
+        {
+          "x": 287,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 297,
+          "y": 31
+        },
+        {
+          "x": 297,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 293,
+          "y": 31
+        },
+        {
+          "x": 293,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 303,
+          "y": 31
+        },
+        {
+          "x": 303,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 299,
+          "y": 31
+        },
+        {
+          "x": 299,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 309,
+          "y": 31
+        },
+        {
+          "x": 309,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 305,
+          "y": 31
+        },
+        {
+          "x": 305,
+          "y": 15
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 315,
+          "y": 31
+        },
+        {
+          "x": 315,
+          "y": 15
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 311,
+          "y": 31
+        },
+        {
+          "x": 311,
+          "y": 18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 321,
+          "y": 31
+        },
+        {
+          "x": 321,
+          "y": 18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 317,
+          "y": 31
+        },
+        {
+          "x": 317,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 327,
+          "y": 31
+        },
+        {
+          "x": 327,
+          "y": 18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 323,
+          "y": 31
+        },
+        {
+          "x": 323,
+          "y": 21
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 333,
+          "y": 31
+        },
+        {
+          "x": 333,
+          "y": 21
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 329,
+          "y": 31
+        },
+        {
+          "x": 329,
+          "y": 24
         }
       ]
     }
