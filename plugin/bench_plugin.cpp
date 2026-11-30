@@ -7,6 +7,7 @@
 
 #include "source/PluginProcessor.h"
 #include "source/Calibration.h"
+#include "source/ChainView.h"
 
 #include "format/AcSource.h"
 #include "format/Document.h"
@@ -3008,8 +3009,108 @@ static bool checkSingleLegPot() {
         && engine.resistors()[static_cast<size_t>(leg)].value == expected;
 }
 
+// AndroidStandalone.cpp's frame without USB: audio buttons and a status row over the editor, which scrolls below 440.
+struct AndroidFrame final : juce::Component {
+    explicit AndroidFrame(juce::Component& editor) : editor_(editor) {
+        status_.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
+        viewport_.setViewedComponent(&editor_, false);
+        viewport_.setScrollBarsShown(true, false);
+        for (auto* child : std::initializer_list<juce::Component*>{&audio_, &stop_, &status_, &viewport_})
+            addAndMakeVisible(child);
+    }
+    void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff161d27)); }
+    void resized() override {
+        auto area = getLocalBounds();
+        auto controls = area.removeFromTop(45).reduced(5, 3);
+        audio_.setBounds(controls.removeFromLeft(controls.getWidth() / 2).reduced(3, 0));
+        stop_.setBounds(controls.reduced(3, 0));
+        status_.setBounds(area.removeFromTop(24).reduced(7, 0));
+        viewport_.setBounds(area);
+        const int scrollbar = area.getHeight() < 440 ? viewport_.getScrollBarThickness() : 0;
+        editor_.setSize(juce::jmax(0, area.getWidth() - scrollbar), juce::jmax(440, area.getHeight()));
+    }
+    juce::Component& editor_;
+    juce::TextButton audio_{"Android audio"}, stop_{"Stop audio"};
+    juce::Label status_{{}, "Audio stopped. Connect headphones before monitoring."};
+    juce::Viewport viewport_;
+};
+
+static int uiSnapshot(int argc, char** argv) {
+    const auto out = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
+    const int width = std::atoi(argv[3]), height = std::atoi(argv[4]);
+    float scale = 1.f;
+    juce::String preset = "Gilmour Lead";
+    int slot = -1;
+    bool android = false;
+    for (int i = 5; i < argc; ++i) {
+        const std::string flag(argv[i]);
+        if (flag == "--android")
+            android = true;
+        else if (flag == "--scale" && i + 1 < argc)
+            scale = std::stof(argv[++i]);
+        else if (flag == "--rig-preset" && i + 1 < argc)
+            preset = argv[++i];
+        else if (flag == "--slot" && i + 1 < argc) {
+            const auto name = juce::String(argv[++i]).toUpperCase();
+            const auto* titles = livewdf::ChainView::titles;
+            slot = static_cast<int>(std::find_if(titles, titles + livewdf::ChainView::slotCount,
+                                                 [&](const char* title) { return name == title; }) - titles);
+        } else
+            slot = livewdf::ChainView::slotCount;
+    }
+    if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
+        std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--rig-preset <name|file.rig>] "
+                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--android]\n");
+        return 1;
+    }
+
+    livewdf::LiveWDFPluginProcessor processor;
+    processor.prepareToPlay(48000.0, 256);
+    const auto rig = juce::File::getCurrentWorkingDirectory().getChildFile(
+        preset.endsWith(".rig") ? preset : "schematics/rigs/" + preset + ".rig");
+    if (!processor.rigPresetLoad(rig)()) {
+        std::printf("cannot load rig preset %s\n", rig.getFullPathName().toRawUTF8());
+        return 1;
+    }
+    std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
+    std::unique_ptr<AndroidFrame> frame = android ? std::make_unique<AndroidFrame>(*editor) : nullptr;
+    juce::Component& shown = frame ? static_cast<juce::Component&>(*frame) : *editor;
+    shown.setSize(width, height);
+    for (auto* child : editor->getChildren())
+        if (auto* chain = dynamic_cast<livewdf::ChainView*>(child); chain != nullptr && slot >= 0)
+            chain->onSelect(slot);
+
+    // The editor's and processor's timers start their own loads on their first ticks, so `loading()` is only
+    // trusted after those have had time to run.
+    const auto start = juce::Time::getMillisecondCounter();
+    bool settled = false;
+    juce::TimedCallback poll([&] {
+        const auto elapsed = juce::Time::getMillisecondCounter() - start;
+        settled = elapsed > 2000 && !processor.loading();
+        if (settled || elapsed > 30000)
+            juce::MessageManager::getInstance()->stopDispatchLoop();
+    });
+    poll.startTimer(100);
+    juce::MessageManager::getInstance()->runDispatchLoop();
+    poll.stopTimer();
+
+    const auto image = shown.createComponentSnapshot(shown.getLocalBounds(), true, scale);
+    out.deleteFile();
+    juce::FileOutputStream stream(out);
+    if (!stream.openedOk() || !juce::PNGImageFormat().writeImageToStream(image, stream)) {
+        std::printf("cannot write %s\n", out.getFullPathName().toRawUTF8());
+        return 1;
+    }
+    std::printf("%s %dx%d%s\n", out.getFullPathName().toRawUTF8(), image.getWidth(), image.getHeight(),
+                settled ? "" : " (loads still running after 30 s)");
+    return settled ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI init;
+
+    if (argc >= 5 && std::string(argv[1]) == "--ui-snapshot")
+        return uiSnapshot(argc, argv);
 
     if (argc == 2 && std::string(argv[1]) == "--calibrate") {
         livewdf::Calibration::start(true);
