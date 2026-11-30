@@ -177,6 +177,51 @@ int LiveWDFPluginProcessor::publishRightWorker(int ring) noexcept {
     return 1;
 }
 
+// The incoming side plays the full input and fades in after a warm-up; the outgoing side's input fades out so its
+// echo and reverb keep ringing, and once its circuits are quiet only its effects run, on silence, for their tail.
+void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept {
+    const auto swap = swap_.load(std::memory_order_acquire);
+    if (swap == Swap::committing)
+        return standIn_->processBlock(buffer, midi);
+    const bool toStandIn = swap == Swap::toStandIn;
+    auto& incoming = toStandIn ? *standIn_ : *this;
+    auto& outgoing = toStandIn ? *this : *standIn_;
+    const int channels = buffer.getNumChannels(), samples = buffer.getNumSamples();
+    swapBuffer_.setSize(channels, samples, false, false, true);
+    for (int ch = 0; ch < channels; ++ch)
+        swapBuffer_.copyFrom(ch, 0, buffer, ch, 0, samples);
+    // Two different rigs fade at equal power; the hand back is the same rig on both sides, so equal gain.
+    const int warm = static_cast<int>(sampleRate_ * (toStandIn ? .05 : .25)), fade = static_cast<int>(sampleRate_ * .03);
+    const auto progress = [&](int sample) { return juce::jlimit(0.f, 1.f, static_cast<float>(swapSamples_ + sample - warm) / static_cast<float>(fade)); };
+    const auto gain = [&](float x) { return toStandIn ? std::sin(x * juce::MathConstants<float>::halfPi) : x; };
+    if (swapSamples_ < warm + 2 * fade) {
+        for (int ch = 0; ch < channels; ++ch)
+            for (int i = 0; i < samples; ++i)
+                buffer.getWritePointer(ch)[i] *= gain(1.f - progress(i));
+        outgoing.processBlock(buffer, midi);
+    } else {
+        buffer.clear();
+        outgoing.ringOut(buffer);
+    }
+    incoming.processBlock(swapBuffer_, midi);
+    for (int ch = 0; ch < channels; ++ch)
+        for (int i = 0; i < samples; ++i)
+            buffer.getWritePointer(ch)[i] += swapBuffer_.getSample(ch, i) * gain(progress(i));
+    swapSamples_ += samples;
+    if (swapSamples_ >= warm + 2 * fade + static_cast<int>(sampleRate_ * std::min(8., outgoing.getTailLengthSeconds())))
+        swap_.store(toStandIn ? Swap::committing : Swap::idle, std::memory_order_release);
+}
+
+void LiveWDFPluginProcessor::ringOut(juce::AudioBuffer<float>& buffer) noexcept {
+    for (int i = 0; i < chain::unitCount; ++i) {
+        if (const int unit = order_[static_cast<size_t>(i)]; unit >= chain::cabUnit)
+            outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime(),
+                                   1 << (unit - chain::cabUnit));
+        if (i == gainAt_)
+            buffer.applyGain(postGain_);
+    }
+}
+
 void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, int from) noexcept {
     playUnits(buffer, from, chain::unitCount);
     outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
@@ -381,6 +426,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (top && Calibration::running()) {
         buffer.clear();
         calibrationFade_ = 0.f;
+        return;
+    }
+    if (top && !inSwap_ && swap_.load(std::memory_order_acquire) != Swap::idle) {
+        inSwap_ = true;
+        playSwap(buffer, midiMessages);
+        inSwap_ = false;
         return;
     }
     struct FadeIn {
