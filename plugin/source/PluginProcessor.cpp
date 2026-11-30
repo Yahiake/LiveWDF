@@ -2159,17 +2159,24 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& preset) {
         if (const auto file = preset.getStringAttribute(juce::String(chain::circuitSlots[static_cast<size_t>(i)].id) + "_file");
             file.isNotEmpty() && !slot(i).loadCircuitFromFile(FactorySchematics::folder().getChildFile(file)))
             return false;
-    for (const auto* knob : preset.getChildWithTagNameIterator("KNOB")) {
+    for (const auto* knob : preset.getChildIterator()) {
+        const bool isSwitch = knob->hasTagName("SWITCH");
+        if (!isSwitch && !knob->hasTagName("KNOB"))
+            continue;
         const auto at = std::find_if(chain::circuitSlots.begin(), chain::circuitSlots.end(),
                                      [&](const auto& slot) { return knob->getStringAttribute("slot") == slot.id; });
         if (at == chain::circuitSlots.end())
             return false;
         auto& circuit = slot(static_cast<int>(at - chain::circuitSlots.begin()));
-        const auto groups = circuit.getPotGroups();
+        const auto groups = isSwitch ? circuit.getSwitchGroups() : circuit.getPotGroups();
         const auto group = std::find_if(groups.begin(), groups.end(),
                                         [&](const auto& g) { return knob->getStringAttribute("name").equalsIgnoreCase(juce::String(g.name)); });
-        if (group == groups.end() || group - groups.begin() >= kMaxPotKnobs)
+        if (group == groups.end() || (!isSwitch && group - groups.begin() >= kMaxPotKnobs))
             return false;
+        if (isSwitch) {
+            circuit.setSwitchGroupPosition(static_cast<int>(group - groups.begin()), knob->getIntAttribute("value"));
+            continue;
+        }
         auto* parameter = circuit.knobParameters().getParameter(circuit.potParameterId(static_cast<int>(group - groups.begin())));
         parameter->setValueNotifyingHost(static_cast<float>(knob->getDoubleAttribute("value") / 10.0));
     }
