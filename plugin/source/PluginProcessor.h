@@ -53,13 +53,14 @@ public:
     bool hasCircuit() const noexcept { return hasCircuit_.load(std::memory_order_acquire); }
     int costUs() const noexcept { return costUs_.load(std::memory_order_relaxed); }
     /// The pipeline's threads in the chain's order, the audio thread last, each with the table's cost on this computer.
-    struct Thread { juce::String title; double us = 0; bool candidate = false; };
+    struct Thread { juce::String title; double us = 0; bool candidate = false; int worker = 0; };
     std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
     /// The first thread over its share of a block, or nothing when the chain fits.
     juce::String overloaded(const std::vector<Thread>& threads) const;
     /// The amp plays Light because the chain does not fit with it on Full.
     bool autoLight() const noexcept { return autoLight_.load(std::memory_order_relaxed); }
-    double blockMicros() const noexcept { return samplesPerBlock_ * 1.0e6 / sampleRate_; }
+    /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
+    double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
     void clearCircuit();
     /// The parameter that drives knob `index`: a slot's knobs are host parameters of the chain.
     juce::String potParameterId(int index) const { return slotPrefix_ + "pot_" + juce::String(index); }

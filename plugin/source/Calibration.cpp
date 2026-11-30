@@ -1,5 +1,6 @@
 #include "Calibration.h"
 
+#include "ChainSlots.h"
 #include "FactorySchematics.h"
 #include "format/Document.h"
 #include "format/PortImpedance.h"
@@ -8,8 +9,15 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <thread>
 #include <vector>
+#if JUCE_WINDOWS
+#include <windows.h>
+#else
+#include <pthread.h>
+#include <sched.h>
+#endif
 
 namespace livewdf {
 
@@ -20,7 +28,8 @@ namespace {
 constexpr double referenceUs = 162.0;
 constexpr int blockSize = 128, blocks = 150;
 
-// The slowest of five short runs, so the budgets hold when other work slows this computer down.
+// The fastest of five short runs: the table's p99.9 already holds the spikes, and a run the player's audio or
+// the scheduler slowed down would count them twice.
 double microsPerBlock(const wdf::LiveWDFDocument& document) {
     const auto circuit = wdf::circuitWithPortImpedances(document);
     wdf::Engine engine(circuit, 48000.);
@@ -29,33 +38,123 @@ double microsPerBlock(const wdf::LiveWDFDocument& document) {
         return 0.;
     auto sources = engine.dcValues();
     const auto at = static_cast<size_t>(input - circuit.src.begin());
-    double slowest = 0.;
-    // One warm-up run first, so the slowest counted run is not just cold caches.
-    for (int run = -1; run < 5; ++run) {
+    double fastest = std::numeric_limits<double>::max();
+    for (int run = 0; run < 5; ++run) {
         const auto begin = std::chrono::steady_clock::now();
         for (int sample = 0; sample < blockSize * blocks; ++sample) {
             sources[at] = document.inputVoltsPerFullScale() * .5 * std::sin(.05 * sample);
             engine.step(sources);
         }
-        if (run >= 0)
-            slowest = std::max(slowest, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begin).count() / blocks);
+        fastest = std::min(fastest, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begin).count() / blocks);
     }
-    return slowest;
+    return fastest;
+}
+
+// The first logical cpu of `cpu`'s physical core, so siblings count once.
+int core(int cpu) {
+    const auto siblings = juce::File("/sys/devices/system/cpu/cpu" + juce::String(cpu) + "/topology/thread_siblings_list");
+    return siblings.existsAsFile() ? siblings.loadFileAsString().getIntValue() : cpu;
+}
+
+int currentCpu() noexcept {
+#if JUCE_WINDOWS
+    return static_cast<int>(GetCurrentProcessorNumber());
+#elif JUCE_LINUX || JUCE_ANDROID
+    return sched_getcpu();
+#else
+    return -1;
+#endif
+}
+
+std::thread::native_handle_type selfHandle() noexcept {
+#if JUCE_WINDOWS
+    return GetCurrentThread();
+#else
+    return pthread_self();
+#endif
 }
 
 } // namespace
 
 juce::File Calibration::store() {
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-        .getChildFile("LiveWDF").getChildFile("calibration.txt");
+        .getChildFile("LiveWDF").getChildFile("core-speeds.txt");
+}
+
+double Calibration::factor(int cpu) noexcept {
+    if (cpu >= 0 && cpu < static_cast<int>(factors_.size()))
+        if (const double own = factors_[static_cast<size_t>(cpu)].load(std::memory_order_relaxed); own > 0.)
+            return own;
+    double slowest = 0.;
+    for (const auto& speed : factors_)
+        slowest = std::max(slowest, speed.load(std::memory_order_relaxed));
+    return slowest > 0. ? slowest : 1.;
+}
+
+double Calibration::factor() noexcept {
+    double fastest = 0.;
+    for (const auto& speed : factors_)
+        if (const double own = speed.load(std::memory_order_relaxed); own > 0. && (fastest == 0. || own < fastest))
+            fastest = own;
+    return fastest > 0. ? fastest : 1.;
+}
+
+int Calibration::threads() noexcept {
+    return static_cast<int>(std::ranges::count_if(factors_, [](const auto& speed) { return speed.load(std::memory_order_relaxed) > 0.; }));
+}
+
+int Calibration::helperCpu(int index) noexcept {
+    std::array<int, std::tuple_size_v<decltype(factors_)>> cpus{};
+    int count = 0;
+    const int audio = audioCpu() >= 0 ? core(audioCpu()) : -1;
+    for (int cpu = 0; cpu < static_cast<int>(factors_.size()); ++cpu)
+        if (factors_[static_cast<size_t>(cpu)].load(std::memory_order_relaxed) > 0. && cpu != audio)
+            cpus[static_cast<size_t>(count++)] = cpu;
+    std::stable_sort(cpus.begin(), cpus.begin() + count, [](int a, int b) { return factor(a) < factor(b); });
+    return index < count ? cpus[static_cast<size_t>(index)] : -1;
+}
+
+bool Calibration::pin(std::thread::native_handle_type thread, int cpu) noexcept {
+    if (cpu < 0)
+        return false;
+#if JUCE_WINDOWS
+    return SetThreadAffinityMask(thread, DWORD_PTR(1) << cpu) != 0;
+#elif JUCE_LINUX || JUCE_ANDROID
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    CPU_SET(cpu, &set);
+   #if JUCE_ANDROID
+    return sched_setaffinity(pthread_gettid_np(thread), sizeof(set), &set) == 0;
+   #else
+    return pthread_setaffinity_np(thread, sizeof(set), &set) == 0;
+   #endif
+#else
+    juce::ignoreUnused(thread);
+    return false;
+#endif
+}
+
+void Calibration::noteAudioCpu([[maybe_unused]] bool ownApp) noexcept {
+#if JUCE_LINUX || JUCE_ANDROID
+    // The fastest class, not one core, so the scheduler can still move it off a busy one.
+    if (cpu_set_t set; ownApp) {
+        CPU_ZERO(&set);
+        for (int cpu = 0; cpu < static_cast<int>(factors_.size()); ++cpu)
+            if (const double own = factors_[static_cast<size_t>(cpu)].load(std::memory_order_relaxed); own > 0. && own <= 1.15 * factor())
+                CPU_SET(cpu, &set);
+        sched_setaffinity(0, sizeof(set), &set);
+    }
+#endif
+    audioCpu_.store(currentCpu(), std::memory_order_relaxed);
 }
 
 void Calibration::start(bool again) {
     if (running_.exchange(true))
         return;
-    if (const auto saved = juce::StringArray::fromTokens(store().loadFileAsString(), false); !again && saved.size() == 2) {
-        factor_.store(std::max(.1, saved[0].getDoubleValue()));
-        threads_.store(std::max(1, saved[1].getIntValue()));
+    if (const auto saved = juce::StringArray::fromTokens(store().loadFileAsString(), false);
+        !again && !saved.isEmpty() && saved.size() <= static_cast<int>(factors_.size())) {
+        for (int i = 0; i < saved.size(); ++i)
+            factors_[static_cast<size_t>(i)].store(saved[i].getDoubleValue());
         running_.store(false);
         return;
     }
@@ -72,25 +171,47 @@ void Calibration::measure() {
     if (!FactorySchematics::ensureInstalled().wasOk() || !full.loadFromFile(file.getFullPathName().toStdString(), error)
         || !full.makePreampDocument(preamp, error))
         return;
-    const double alone = microsPerBlock(preamp);
-    if (alone <= 0.)
+    // A core counts when it plays the preamp, a typical stage, within a helper's share of a 128-sample block.
+    const auto speed = [&] {
+        const double us = microsPerBlock(preamp);
+        return us > 0. && us <= chain::helperShare * blockSize * 1.0e6 / 48000. ? us / referenceUs : 0.;
+    };
+    std::array<double, std::tuple_size_v<decltype(factors_)>> measured{};
+    const int cpus = std::min(static_cast<int>(std::thread::hardware_concurrency()), static_cast<int>(measured.size()));
+    bool pinned = false;
+#if JUCE_LINUX || JUCE_ANDROID
+    // Only the cores this process may use, such as a taskset leaves it.
+    cpu_set_t allowed;
+    const auto mayUse = [&](int cpu) { return CPU_ISSET(cpu, &allowed); };
+    if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0)
         return;
-    // Side by side every thread runs the same work; the ones that keep near the best speed are usable for stages.
-    // Half the hardware threads, so two siblings of one core do not slow each other into the count.
-    const int candidates = static_cast<int>(std::clamp(std::thread::hardware_concurrency() / 2, 1u, 16u));
-    std::vector<double> together(static_cast<size_t>(candidates));
-    std::vector<std::thread> workers;
-    for (int i = 0; i < candidates; ++i)
-        workers.emplace_back([&, i] { together[static_cast<size_t>(i)] = microsPerBlock(preamp); });
-    for (auto& worker : workers)
-        worker.join();
-    // All cores loaded run slower than one alone, so the fast class is measured against the best of them.
-    const double best = std::ranges::min(together);
-    const auto usable = static_cast<int>(std::ranges::count_if(together, [&](double us) { return us <= 1.3 * best; }));
-    factor_.store(alone / referenceUs);
-    threads_.store(std::max(1, usable));
+#else
+    const auto mayUse = [](int) { return true; };
+#endif
+    for (int cpu = 0; cpu < cpus; ++cpu)
+        if (core(cpu) == cpu && mayUse(cpu) && pin(selfHandle(), cpu)) {
+            pinned = true;
+            measured[static_cast<size_t>(cpu)] = speed();
+        }
+    // Where threads cannot be pinned, half the hardware threads run side by side and all count at the slowest speed.
+    if (!pinned) {
+        const int candidates = std::clamp(cpus / 2, 1, 16);
+        std::vector<double> together(static_cast<size_t>(candidates));
+        std::vector<std::thread> workers;
+        for (int i = 0; i < candidates; ++i)
+            workers.emplace_back([&, i] { together[static_cast<size_t>(i)] = speed(); });
+        for (auto& worker : workers)
+            worker.join();
+        if (std::ranges::find(together, 0.) == together.end())
+            std::fill_n(measured.begin(), candidates, std::ranges::max(together));
+    }
+    juce::StringArray saved;
+    for (size_t cpu = 0; cpu < measured.size(); ++cpu) {
+        factors_[cpu].store(measured[cpu], std::memory_order_relaxed);
+        saved.add(juce::String(measured[cpu]));
+    }
     store().create();
-    store().replaceWithText(juce::String(factor()) + " " + juce::String(threads()));
+    store().replaceWithText(saved.joinIntoString(" "));
 }
 
 } // namespace livewdf

@@ -160,7 +160,7 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
         if (level > circuit.livePeak_.load(std::memory_order_relaxed))
             circuit.livePeak_.store(level, std::memory_order_relaxed);
         const int powerUs = i == chain::ampSlot && !powerAmpProfileActive_ ? powerUs_.load(std::memory_order_relaxed) : 0;
-        circuit.liveBudget_.store(static_cast<float>((circuit.costUs_.load(std::memory_order_relaxed) + powerUs) * 1.0e3 / blockNs),
+        circuit.liveBudget_.store(static_cast<float>((circuit.costUs_.load(std::memory_order_relaxed) + powerUs) * Calibration::factor() / blockMicros()),
                                   std::memory_order_relaxed);
         circuit.busyNs_ = 0;
     }
@@ -216,12 +216,12 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         const int at = stages[static_cast<size_t>(k)];
         return at == tailPlace || (at == ampAt_ && !split) ? cabAt_ : at + 1;
     };
-    // Neighbours share a thread until a stage outweighs its chunk hand-offs; a cheap tail joins the stage before.
+    // Neighbours share a thread until they outweigh its chunk hand-offs, a heavy stage gets its own; a cheap tail joins the stage before.
     constexpr int stageUs = 300;
     std::array<bool, chain::circuitSlots.size() + 1> starts{};
     int groups = 0, lastStart = 0, cost = 0;
     for (int k = 0; k < count; ++k) {
-        if (k == 0 || cost >= stageUs) {
+        if (k == 0 || cost >= stageUs || stageCost(k) >= stageUs) {
             starts[static_cast<size_t>(k)] = true;
             lastStart = k;
             ++groups;
@@ -384,6 +384,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     } publishLoads{chain::rig && !host_ && !pipelineChunk_ && ampPart == AmpPart::whole ? this : nullptr};
     // Two cores replays the chain in short chunks; ramps still follow the host's block.
     if (!host_ && !pipelineChunk_) {
+        if (Calibration::audioCpu() < 0 && Calibration::threads() > 0 && !isNonRealtime())
+            Calibration::noteAudioCpu(wrapperType == wrapperType_Standalone);
         hostBlock_ = numSamples;
         blockStartNs_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
         for (auto& unit : slots_)

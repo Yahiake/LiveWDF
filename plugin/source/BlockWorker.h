@@ -2,6 +2,8 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include "Calibration.h"
+
 #include <atomic>
 #include <thread>
 #include <type_traits>
@@ -44,10 +46,11 @@ public:
         thread_.join();
     }
 
-    // Message thread only.
-    void start() {
+    // Message thread only. A chain helper passes its index and is pinned to its calibrated core.
+    void start(int helper = -1) {
 #if LIVEWDF_BLOCK_WORKER
         if (started_.load(std::memory_order_relaxed)) return;
+        helper_ = helper;
         thread_ = std::thread([this] { loop(); });
         started_.store(true, std::memory_order_release);
 #endif
@@ -84,6 +87,10 @@ public:
         if (!priorityMatched_) {
             priorityMatched_ = true;
             realtime_ = matchCallerPriority();
+        }
+        if (helper_ >= 0 && Calibration::audioCpu() >= 0) {
+            Calibration::pin(thread_.native_handle(), Calibration::helperCpu(helper_));
+            helper_ = -1;
         }
         return realtime_;
     }
@@ -152,6 +159,7 @@ private:
     std::atomic<int> state_{idle};
     std::atomic<bool> started_{false};
     bool priorityMatched_ = false, realtime_ = false;
+    int helper_ = -1;
     void (*job_)(void*) = nullptr;
     void* context_ = nullptr;
     std::thread thread_;

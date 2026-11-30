@@ -483,7 +483,7 @@ int LiveWDFPluginProcessor::helperThreads() noexcept {
     return Calibration::threads() > 0 ? Calibration::threads() - 1 : std::max(0, static_cast<int>(std::thread::hardware_concurrency()) - 2);
 }
 
-// Grouped as playChainPipelined groups: cheap neighbours share a thread, a cheap tail joins the one before, stages past
+// Grouped as playChainPipelined groups: cheap neighbours share a thread, a heavy one gets its own, a cheap tail joins the one before, stages past
 // the helpers join the last helper. With a loop the amp's power section is a stage of its own before the cab.
 std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads(int slot, const juce::String* name, bool full) {
     constexpr double stageUs = 300.0;
@@ -507,12 +507,11 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
                 + (unit == chain::ampSlot && !split ? power : 0);
         else
             continue;
-        if (threads.empty() || cost >= stageUs) {
-            threads.push_back({});
+        if (threads.empty() || cost >= stageUs || us >= stageUs) {
+            threads.push_back({.worker = std::min(unit, static_cast<int>(chain::circuitSlots.size()))});
             cost = 0.0;
         }
         auto& thread = threads.back();
-        us *= Calibration::factor();
         thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(unit == chain::cabUnit ? chain::ampSlot : unit)].title;
         thread.us += us;
         thread.candidate |= candidate;
@@ -522,6 +521,10 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
         join(threads.size() - 1);
     for (const auto helpers = static_cast<size_t>(helperThreads()); threads.size() > helpers + 1;)
         join(std::max<size_t>(helpers, 1));
+    // Each thread at the speed of the core it plays on: a helper's pinned core, the audio thread's own.
+    for (size_t i = 0; i < threads.size(); ++i)
+        threads[i].us *= i + 1 < threads.size() ? Calibration::factor(Calibration::helperCpu(threads[i].worker))
+            : Calibration::audioCpu() >= 0 ? Calibration::factor(Calibration::audioCpu()) : Calibration::factor();
     return threads;
 }
 
@@ -656,7 +659,7 @@ void LiveWDFPluginProcessor::timerCallback() {
         standbyWorker_.start();
     for (int i = 0; i < static_cast<int>(chainWorkers_.size()); ++i)
         if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
-            chainWorkers_[static_cast<size_t>(i)].start();
+            chainWorkers_[static_cast<size_t>(i)].start(i);
     if (!isNonRealtime()) {
         outputEffects_.applyReverbSize(reverbSize_->load(std::memory_order_relaxed) * 0.01f, false);
         applyCabinetShape();

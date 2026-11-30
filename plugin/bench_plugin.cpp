@@ -3014,7 +3014,9 @@ int main(int argc, char** argv) {
         livewdf::Calibration::start(true);
         while (livewdf::Calibration::running())
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        std::printf("speed factor %.3f, threads %d\n", livewdf::Calibration::factor(), livewdf::Calibration::threads());
+        for (int cpu = 0; cpu < static_cast<int>(std::thread::hardware_concurrency()); ++cpu)
+            std::printf("cpu %d speed factor %.3f\n", cpu, livewdf::Calibration::factor(cpu));
+        std::printf("usable cores %d\n", livewdf::Calibration::threads());
         return 0;
     }
     if (argc == 2 && std::string(argv[1]) == "--check-output-effect-controls")
