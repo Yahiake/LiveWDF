@@ -56,6 +56,7 @@ private:
 };
 
 class PresetLibraryPanel : public juce::Component,
+                           public juce::TooltipClient,
                            private juce::ListBoxModel {
 public:
     enum class Mode { Editor, Factory };
@@ -159,6 +160,7 @@ private:
                           bool selected) override;
     void listBoxItemClicked(int row, const juce::MouseEvent& e) override;
     juce::String getTooltipForRow(int row) override;
+    juce::String getTooltip() override;
     juce::String blockedReason(int row) const;
     void returnKeyPressed(int lastRowSelected) override;
 

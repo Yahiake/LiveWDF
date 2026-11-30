@@ -100,8 +100,10 @@ void ChainView::setFull(const std::array<juce::String, slotCount>& reasons) {
 juce::String ChainView::getTooltip() {
     const auto mouse = getMouseXYRelative().toFloat();
     for (int at = 0; at < slotCount; ++at)
-        if (blockBounds(at, order_).contains(mouse))
-            return full_[static_cast<size_t>(order_[static_cast<size_t>(at)])];
+        if (const auto block = blockBounds(at, order_); block.contains(mouse)) {
+            const auto& full = full_[static_cast<size_t>(order_[static_cast<size_t>(at)])];
+            return full.isNotEmpty() || !cpuRingBounds(block).contains(mouse) ? full : "CPU: how much of this core's audio time the device needs";
+        }
     return {};
 }
 
@@ -333,8 +335,7 @@ void ChainView::paint(juce::Graphics& g) {
             g.drawText(juce::String::charToString(0x00D7), clearBounds(block), juce::Justification::centred);
         }
         if (const auto& load = loads_[index]; !empty && slot < cab)
-            glow::drawCpuRing(g, block.withSizeKeepingCentre(block.getWidth(), block.getHeight()).removeFromTop(18.0f).removeFromLeft(18.0f).translated(3.0f, 3.0f),
-                              load.level, load.peak, load.budget);
+            glow::drawCpuRing(g, cpuRingBounds(block), load.level, load.peak, load.budget);
         g.endTransparencyLayer();
     }
 }

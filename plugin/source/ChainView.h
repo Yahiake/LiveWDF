@@ -54,6 +54,7 @@ private:
     chain::Order dropped(int slot, juce::Point<float> point) const;
     static juce::Rectangle<float> bypassBounds(juce::Rectangle<float> block);
     static juce::Rectangle<float> clearBounds(juce::Rectangle<float> block);
+    static juce::Rectangle<float> cpuRingBounds(juce::Rectangle<float> block) { return {block.getX() + 3.0f, block.getY() + 3.0f, 18.0f, 18.0f}; }
     bool clearable(int slot) const { return slot < cab && slot != amp && models_[static_cast<size_t>(slot)].isNotEmpty(); }
     bool bypassed(int slot) const;
     void toggleBypass(int slot);

@@ -18,7 +18,7 @@ public:
     static constexpr int width = 140;
 
     explicit CpuMeterView(CpuMeter& meter) : meter_(meter) {
-        setTooltip("CPU per thread, share of the block's time. Click for details.");
+        setTooltip("CPU budget per core: how much of each core's audio time the work needs; red = would not fit. Click for details.");
         startTimerHz(30);
     }
 
@@ -35,8 +35,13 @@ public:
         const float ring = std::min(rest.getHeight(), rest.getWidth() / static_cast<float>(std::max(1, shown_)));
         for (int i = 0; i < shown_; ++i) {
             const auto& s = state_[static_cast<size_t>(i)];
-            const auto area = rest.removeFromLeft(ring);
+            const auto area = rest.removeFromLeft(ring).withSizeKeepingCentre(ring, ring).reduced(1.0f);
             glow::drawCpuRing(g, area, s.level, s.hold, meter_.thread[static_cast<size_t>(i)].budget.load(std::memory_order_relaxed));
+            if (area.getWidth() >= 20.0f) {
+                g.setColour(juce::Colour(0xFFEDF3F6));
+                g.setFont(editor::Fonts::monoSemiBold(area.getWidth() * .32f));
+                g.drawText(juce::String(juce::roundToInt(s.level * 100)), area, juce::Justification::centred);
+            }
             if (now - s.missAt < 3000.0) {
                 g.setColour(juce::Colour(0xFFE77870));
                 g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre({area.getCentreX(), area.getBottom() - 2.0f}));

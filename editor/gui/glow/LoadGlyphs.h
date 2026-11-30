@@ -16,34 +16,36 @@ inline juce::Colour getColourCpu(float share) {
     return amber.interpolatedWith(red, std::min(1.0f, (share - .85f) / .15f));
 }
 
-// A 270-degree ring: the arc fills to `level`, a dot sits at the `budget`, a short outer mark at the `peak`.
+// A 270-degree ring: the arc fills to `level`, a dot sits at the `budget`, a tick across the track at the `peak`.
 inline void drawCpuRing(juce::Graphics& g, juce::Rectangle<float> area, float level, float peak, float budget) {
-    const auto box = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight()), std::min(area.getWidth(), area.getHeight()));
-    const float radius = box.getWidth() * .5f - 2.0f, stroke = std::max(1.5f, radius * .3f);
-    const auto centre = box.getCentre();
+    const float size = std::min(area.getWidth(), area.getHeight());
+    const float stroke = std::clamp(size * .12f, 1.5f, 3.0f), radius = size * .5f - stroke * .5f - .5f;
+    const auto centre = area.getCentre();
     constexpr float start = -2.356f, sweep = 4.712f;
     const auto angle = [&](float share) { return start + sweep * std::clamp(share, 0.0f, 1.0f); };
+    const juce::PathStrokeType pen(stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
     const auto arc = [&](float to) {
         juce::Path path;
         path.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, start, to, true);
         return path;
     };
-    g.setColour(juce::Colour(0xFF2A3A46));
-    g.strokePath(arc(start + sweep), juce::PathStrokeType(stroke));
+    const juce::Colour light(0xFFEDF3F6);
+    g.setColour(light.withAlpha(.1f));
+    g.strokePath(arc(start + sweep), pen);
     if (level > 0.0f) {
         g.setColour(getColourCpu(level));
-        g.strokePath(arc(angle(level)), juce::PathStrokeType(stroke));
+        g.strokePath(arc(angle(level)), pen);
     }
     const auto at = [&](float share, float r) {
         return centre + juce::Point<float>(std::sin(angle(share)), -std::cos(angle(share))) * r;
     };
     if (peak > 0.0f) {
-        g.setColour(juce::Colour(0xFFEDF3F6));
-        g.drawLine(juce::Line<float>(at(peak, radius + stroke * .5f), at(peak, radius + stroke * .5f + 2.0f)), 1.2f);
+        g.setColour(light.withAlpha(.85f));
+        g.drawLine(juce::Line<float>(at(peak, radius - stroke * .5f), at(peak, radius + stroke * .5f)), 1.2f);
     }
     if (budget > 0.0f) {
-        g.setColour(juce::Colour(0xFFEDF3F6));
-        g.fillEllipse(juce::Rectangle<float>(2.5f, 2.5f).withCentre(at(budget, radius)));
+        g.setColour(light);
+        g.fillEllipse(juce::Rectangle<float>(stroke * .8f, stroke * .8f).withCentre(at(budget, radius)));
     }
 }
 
