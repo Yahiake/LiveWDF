@@ -140,6 +140,12 @@ if(LIVEWDF_BUILD_TESTS)
         CAB_IR="${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/cabinet/air-twin-oxford-sm57.wav")
     target_link_libraries(livewdf_cab_shape_test PRIVATE livewdf_options juce::juce_dsp juce::juce_audio_formats)
     add_test(NAME livewdf_cab_shape COMMAND livewdf_cab_shape_test)
+
+    # A manual check, not a test: most iconic rigs do not fit the low-end budget it prints against.
+    add_executable(livewdf_rig_presets_check tests/check_rig_presets.cpp)
+    target_include_directories(livewdf_rig_presets_check PRIVATE source)
+    target_compile_definitions(livewdf_rig_presets_check PRIVATE JUCE_USE_CURL=0)
+    target_link_libraries(livewdf_rig_presets_check PRIVATE livewdf_options juce::juce_core)
 endif()
 
 # Manual instrument, not a test and not part of the default build: times the
