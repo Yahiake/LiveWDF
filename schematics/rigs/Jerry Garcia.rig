@@ -5,6 +5,7 @@
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="reverb_mix" value="20"/>
+  <PARAM id="wah_bypass" value="1"/>
   <KNOB slot="wah" name="Gain" value="5"/>
   <KNOB slot="wah" name="Peak" value="4"/>
   <KNOB slot="amp" name="VOLUME" value="5"/>

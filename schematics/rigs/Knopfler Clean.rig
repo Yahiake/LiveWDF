@@ -5,6 +5,7 @@
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="reverb_mix" value="20"/>
+  <PARAM id="compressor_bypass" value="1"/>
   <KNOB slot="compressor" name="Sensitivity" value="4"/>
   <KNOB slot="compressor" name="Output" value="6"/>
   <KNOB slot="amp" name="VOLUME" value="5"/>
