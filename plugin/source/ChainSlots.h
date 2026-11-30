@@ -105,6 +105,7 @@ inline constexpr Option amps[] = {
     {"Fender Bassman 5F6-A", 344, 349},
     {"Hiwatt DR103", 345, 450},
     {"Fender Twin Reverb AB763", 388, 350},
+    {"Fender Dual Showman AB763", 388, 350}, // the Twin's cost, not measured
     {"Vox AC15 No. 3 - EF86 Normal", 151, 432},
     {"ENGL E530 - Lead Hi Gain", 582, 50},
     {"Marshall JCM800 2203 - High Input", 486, 435},

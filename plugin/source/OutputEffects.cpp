@@ -79,6 +79,7 @@ constexpr std::pair<std::string_view, const char*> cabinetSuggestions[] = {
     {"EVH 5150 III", "air-evh-g12-sm57"},
     {"Fender Bassman", "air-bassman-c12na-sm57"},
     {"Fender Deluxe Reverb", "air-deluxe-p12q-sm57"},
+    {"Fender Dual Showman", "air-twin-oxford-sm57"},
     {"Fender Princeton Reverb", "air-princeton-p10r-sm57"},
     {"Fender Super Reverb", "air-bassman-c12na-sm57"},
     {"Fender Tweed Champ", "air-champ-g8c-or57"},
