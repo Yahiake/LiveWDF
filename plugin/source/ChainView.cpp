@@ -2,6 +2,7 @@
 #include "ChainSlots.h"
 #include "Fonts.h"
 #include "gui/glow/LoadGlyphs.h"
+#include "gui/DevicePicture.h"
 
 #include <limits>
 #include <vector>
@@ -81,6 +82,7 @@ ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters) : parameter
         loopLevel_.setColour(juce::Slider::rotarySliderFillColourId, gold);
         loopLevel_.setColour(juce::Slider::rotarySliderOutlineColourId, line);
         loopLevel_.setColour(juce::Slider::thumbColourId, gold);
+        loopLevel_.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
         loopLevel_.setTooltip("Loop level: drives the pedals in the loop hotter or cooler; the return makes it up again");
         addChildComponent(loopLevel_);
     }
@@ -114,7 +116,8 @@ void ChainView::placeLoopLevel() {
     loopLevel_.setVisible(chain::rig && cabAt > ampAt + 1 && getHeight() > topStrip());
     if (loopLevel_.isVisible()) {
         const auto loop = loopRow(shown_);
-        loopLevel_.setBounds(loop.withY(loop.getY() - loopHeader()).removeFromRight(loopHeader()).withHeight(loopHeader()).toNearestInt());
+        loopLevel_.setTextBoxStyle(narrow(getWidth()) ? juce::Slider::TextBoxRight : juce::Slider::NoTextBox, true, 56, 18);
+        loopLevel_.setBounds(loop.withY(loop.getY() - loopHeader()).removeFromRight(loopKnobWidth()).withHeight(loopHeader()).toNearestInt());
     }
 }
 
@@ -348,7 +351,7 @@ void ChainView::paint(juce::Graphics& g) {
         auto header = loop.withY(loop.getY() - loopHeader()).withHeight(loopHeader()).withTrimmedLeft(6.0f);
         g.setColour(muted);
         if (loopFirst == ampAt + 1) {
-            header.removeFromRight(loopHeader() + 4.0f);
+            header.removeFromRight(loopKnobWidth() + 4.0f);
             g.setFont(editor::Fonts::semiBold(11.0f));
             g.drawText("Loop level", header.removeFromRight(56.0f), juce::Justification::centredRight);
         }
@@ -391,9 +394,13 @@ void ChainView::paint(juce::Graphics& g) {
         g.setColour(muted);
         drawWrapped(g, titles[index], title, touch ? 13.5f : titleSize, 1, juce::Justification::centredLeft);
         content.removeFromBottom(20.0f);
-        const float artHeight = juce::jlimit(22.0f, 52.0f, content.getHeight() - 36.0f);
-        const auto art = content.removeFromTop(artHeight + 4.0f).withSizeKeepingCentre(juce::jmin(artHeight * 1.45f, content.getWidth()), artHeight);
-        if (empty) {
+        const bool pictured = !empty && slot < cab;
+        const float artHeight = juce::jlimit(22.0f, pictured ? 72.0f : 52.0f, content.getHeight() - 36.0f);
+        const auto art = content.removeFromTop(artHeight + 4.0f)
+                             .withSizeKeepingCentre(pictured ? content.getWidth() : juce::jmin(artHeight * 1.45f, content.getWidth()), artHeight);
+        if (pictured) {
+            editor::DevicePicture::draw(g, art, model);
+        } else if (empty) {
             g.setColour(muted);
             g.drawRoundedRectangle(art, 6.0f, 1.5f);
             g.setColour(full_[index].isEmpty() ? gold : muted.withAlpha(0.5f));

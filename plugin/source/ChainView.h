@@ -37,7 +37,7 @@ public:
     /// Empties a pedal slot from the cross on its block.
     std::function<void(int)> onClear;
 
-    static constexpr int stripHeight = 112, slimStripHeight = 64;
+    static constexpr int stripHeight = 112, slimStripHeight = 76;
     /// Landscape phones: a one-row strip with small knobs at its right, the editor's header on its left.
     void setSlimStrip(bool slim);
     int topStrip() const { return slim_ ? slimStripHeight : stripHeight; }
@@ -59,7 +59,9 @@ private:
     static bool narrow(int width) { return width < 1000; }
     /// Where each row of blocks starts, then the end.
     std::vector<int> rowStarts(const chain::Order& order) const;
-    float loopHeader() const { return narrow(getWidth()) ? 26.0f : 18.0f; }
+    float loopHeader() const { return narrow(getWidth()) ? 34.0f : 18.0f; }
+    /// The loop level knob, with its value beside it on touch.
+    float loopKnobWidth() const { return loopHeader() + (narrow(getWidth()) ? 56.0f : 0.0f); }
     juce::Rectangle<float> blockBounds(int at, const chain::Order& order) const;
     juce::Rectangle<float> loopRow(const chain::Order& order) const;
     int nearest(juce::Point<float> point) const;

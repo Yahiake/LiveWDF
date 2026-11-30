@@ -270,8 +270,7 @@ void VintageKnob::setAccentColor(juce::Colour color) {
 
 void VintageKnob::setCompact(bool compact) {
     compact_ = compact;
-    slider_.setTextBoxStyle(compact ? juce::Slider::NoTextBox : juce::Slider::TextBoxBelow, false, 74, 20);
-    slider_.setPopupDisplayEnabled(compact, compact, nullptr);
+    slider_.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 74, compact ? 14 : 20);
     label_.setFont(editor::Fonts::semiBold(compact ? 10.5f : 12.5f));
     resized();
 }

@@ -55,7 +55,11 @@ void draw(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& de
     if (picture->second.isValid())
         return g.drawImage(picture->second, area, juce::RectanglePlacement::centred);
 
-    const auto file = factoryFile(deviceName);
+    static std::map<juce::String, juce::File> files;
+    const auto [found, looked] = files.try_emplace(deviceName);
+    if (looked)
+        found->second = factoryFile(deviceName);
+    const auto& file = found->second;
     const auto folder = file.getParentDirectory().getFileName();
     const auto body = juce::Colour::fromHSV(static_cast<float>(std::abs(deviceName.hashCode() % 360)) / 360.0f, 0.45f, 0.7f, 1.0f);
     const auto dark = juce::Colour(0xFF182128), pale = juce::Colour(0xFFEDF3F6);
