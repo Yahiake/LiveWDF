@@ -329,6 +329,7 @@ private:
     // Serialises loads from the timer, a bounce, prepareToPlay and the host state; recursive so a caller can hold it across its load.
     mutable std::recursive_mutex loadMutex_;
     mutable std::mutex engineMutex_;
+    int autosaveTicks_ = 0;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
     SuperSimplePowerAmp powerAmpProfileLeft_, powerAmpProfileRight_;
