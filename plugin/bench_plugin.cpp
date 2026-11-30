@@ -8,6 +8,7 @@
 #include "source/PluginProcessor.h"
 #include "source/Calibration.h"
 #include "source/ChainView.h"
+#include "source/PluginEditor.h"
 
 #include "format/AcSource.h"
 #include "format/Document.h"
@@ -3041,11 +3042,13 @@ static int uiSnapshot(int argc, char** argv) {
     float scale = 1.f;
     juce::String preset = "Gilmour Lead";
     int slot = -1;
-    bool android = false;
+    bool android = false, tuner = false;
     for (int i = 5; i < argc; ++i) {
         const std::string flag(argv[i]);
         if (flag == "--android")
             android = true;
+        else if (flag == "--tuner")
+            tuner = true;
         else if (flag == "--scale" && i + 1 < argc)
             scale = std::stof(argv[++i]);
         else if (flag == "--rig-preset" && i + 1 < argc)
@@ -3060,7 +3063,7 @@ static int uiSnapshot(int argc, char** argv) {
     }
     if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
         std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--rig-preset <name|file.rig>] "
-                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--android]\n");
+                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--android] [--tuner]\n");
         return 1;
     }
 
@@ -3072,6 +3075,7 @@ static int uiSnapshot(int argc, char** argv) {
         std::printf("cannot load rig preset %s\n", rig.getFullPathName().toRawUTF8());
         return 1;
     }
+    livewdf::LiveWDFPluginEditor::compactLayout = android;
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
     std::unique_ptr<AndroidFrame> frame = android ? std::make_unique<AndroidFrame>(*editor) : nullptr;
     juce::Component& shown = frame ? static_cast<juce::Component&>(*frame) : *editor;
@@ -3079,6 +3083,14 @@ static int uiSnapshot(int argc, char** argv) {
     for (auto* child : editor->getChildren())
         if (auto* chain = dynamic_cast<livewdf::ChainView*>(child); chain != nullptr && slot >= 0)
             chain->onSelect(slot);
+    for (auto* child : editor->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child); tuner && button != nullptr && button->getButtonText() == "Tuner")
+            button->triggerClick();
+    // A steady A2 seven cents flat, so the open tuner shows a real reading.
+    juce::AudioBuffer<float> tone(juce::jmax(processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels()), 256);
+    juce::MidiBuffer midi;
+    const double step = 110.0 * std::pow(2.0, -7.0 / 1200.0) / 48000.0;
+    double phase = 0.0;
 
     // The editor's and processor's timers start their own loads on their first ticks, so `loading()` is only
     // trusted after those have had time to run.
@@ -3086,6 +3098,12 @@ static int uiSnapshot(int argc, char** argv) {
     bool settled = false;
     juce::TimedCallback poll([&] {
         const auto elapsed = juce::Time::getMillisecondCounter() - start;
+        for (int block = 0; tuner && block < 19; ++block) {
+            for (int i = 0; i < tone.getNumSamples(); ++i, phase += step)
+                for (int channel = 0; channel < tone.getNumChannels(); ++channel)
+                    tone.setSample(channel, i, .3f * static_cast<float>(std::sin(juce::MathConstants<double>::twoPi * phase)));
+            processor.processBlock(tone, midi);
+        }
         settled = elapsed > 2000 && !processor.loading();
         if (settled || elapsed > 30000)
             juce::MessageManager::getInstance()->stopDispatchLoop();

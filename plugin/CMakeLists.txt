@@ -159,7 +159,9 @@ target_include_directories(LiveWDF_PluginBench PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/source"
     "${CMAKE_CURRENT_SOURCE_DIR}/gui"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../editor"
     "${CMAKE_CURRENT_SOURCE_DIR}/../editor/gui"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../editor/source"
     "${CMAKE_CURRENT_SOURCE_DIR}/../src"
 )
 target_compile_definitions(LiveWDF_PluginBench PRIVATE
