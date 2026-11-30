@@ -9,8 +9,8 @@
   <PARAM id="echo_feedback" value="35"/>
   <PARAM id="echo_type" value="0"/>
   <PARAM id="reverb_mix" value="25"/>
-  <KNOB slot="amp" name="Brilliant Volume" value="5"/>
-  <KNOB slot="amp" name="Treble" value="6"/>
-  <KNOB slot="amp" name="Bass" value="5"/>
-  <KNOB slot="amp" name="Cut" value="3"/>
+  <KNOB slot="amp" name="Brilliant Volume" value="5.81"/>
+  <KNOB slot="amp" name="Treble" value="6.41"/>
+  <KNOB slot="amp" name="Bass" value="5.81"/>
+  <KNOB slot="amp" name="Cut" value="2.99"/>
 </Parameters>
