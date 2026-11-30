@@ -222,9 +222,9 @@ protected:
         bool lagView = false, paused = true;
         long long revision = -1;
         std::vector<NewtonBlock> blocks;
-        std::vector<int> order, ownPorts, inPorts;
+        std::vector<int> order, ownPorts, inPorts, gridInputs;
         std::vector<unsigned char> frozen;
-        std::vector<double> held, input;
+        std::vector<double> held, input, lastGrid;
     } pipe_;
 
     bool lampFolded() const noexcept { return lamp_.held > 0.0 && !lamp_.Z.empty() && loadedJunctionEnabled_; }
@@ -535,6 +535,13 @@ protected:
         for (size_t k = 0; k < n; ++k) {
             ii_[static_cast<size_t>(pipe_.inPorts[k])] = pipe_.input[k];
             vv_[static_cast<size_t>(pipe_.inPorts[k])] = pipe_.input[n + k];
+        }
+        // Stage 1 reads the power side's grid currents two steps late; carry them forward along their slope.
+        static const bool extrapolateGrids = std::getenv("LIVEWDF_CUT_GRID_EXTRAPOLATE");
+        for (size_t g = 0; extrapolateGrids && g < pipe_.gridInputs.size(); ++g) {
+            const auto k = static_cast<size_t>(pipe_.gridInputs[g]);
+            ii_[static_cast<size_t>(pipe_.inPorts[k])] = std::max(0.0, 3.0 * pipe_.input[k] - 2.0 * pipe_.lastGrid[g]);
+            pipe_.lastGrid[g] = pipe_.input[k];
         }
         auto ctx = makeBlockSolveContext();
         ctx.mixedEnabled &= !adjusted;
