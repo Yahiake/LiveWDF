@@ -265,8 +265,6 @@ private:
     std::atomic<int> costUs_{0}, powerUs_{0};
     void setCost(std::string_view name) noexcept;
     std::atomic<bool> autoLight_{false};
-    int seenMisses_ = 0;
-    double overrunUs_ = std::numeric_limits<double>::infinity();
     void updateAutoLight();
     bool lightRequested() const noexcept;
     static int helperThreads() noexcept;
