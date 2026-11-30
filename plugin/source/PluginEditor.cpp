@@ -310,8 +310,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     powerAmpModeBox_.addItemList({"Power amp: Full", "Power amp: Light"}, 1);
     powerAmpModeBox_.setTooltip("Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
     addAndMakeVisible(powerAmpModeBox_);
-    powerAmpProfileAttach_ = std::make_unique<ComboBoxAttachment>(
-        processor_.getAPVTS(), "power_amp_profile", powerAmpModeBox_);
+    powerAmpModeBox_.onChange = [this] { processor_.choosePowerAmp(powerAmpModeBox_.getSelectedId() == 2); };
 
     // 4b. Mono / stereo. Off (mono) is the default; the processor runs one
     // engine and folds the input to mono. Turning it on runs the right-hand
@@ -1102,15 +1101,14 @@ void LiveWDFPluginEditor::timerCallback() {
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
     recalibrateBtn_.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate CPU");
-    if (const juce::String shown = processor_.autoLight() ? "Power amp: Light (auto)" : "Power amp: Full";
-        powerAmpModeBox_.getSelectedId() == 1 && powerAmpModeBox_.getText() != shown) {
-        // Auto Light is a state, not a choice: only the shown label changes, the Full item keeps its text.
-        powerAmpModeBox_.changeItemText(1, shown);
-        powerAmpModeBox_.setSelectedId(1, juce::dontSendNotification);
-        powerAmpModeBox_.changeItemText(1, "Power amp: Full");
-        powerAmpModeBox_.setTooltip(processor_.autoLight() ? "Free some budget to use Full"
-                                                           : "Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
-    }
+    // setText leaves no item selected for the auto label, so picking Full from it still counts as a choice.
+    const bool light = processor_.getAPVTS().getRawParameterValue("power_amp_profile")->load() > 0.5f;
+    if (const juce::String shown = light ? "Power amp: Light" : processor_.autoLight() ? "Power amp: Light (auto)" : "Power amp: Full";
+        powerAmpModeBox_.getText() != shown)
+        powerAmpModeBox_.setText(shown, juce::dontSendNotification);
+    powerAmpModeBox_.setTooltip(processor_.autoLight() ? "Over CPU budget, so Light. Choose Full to play it anyway."
+        : !light && processor_.fullOverBudget() ? "Over CPU budget: may crackle"
+        : "Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
 
     // The parameter can move from automation or host state restore, not only
     // from the button, so the label follows the parameter rather than the click.

@@ -59,6 +59,9 @@ public:
     juce::String overloaded(const std::vector<Thread>& threads) const;
     /// The amp plays Light because the chain does not fit with it on Full.
     bool autoLight() const noexcept { return autoLight_.load(std::memory_order_relaxed); }
+    bool fullOverBudget() const noexcept { return fullOverBudget_.load(std::memory_order_relaxed); }
+    /// The user's pick sticks for this amp: auto Light never overrides it.
+    void choosePowerAmp(bool light);
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
     void clearCircuit();
@@ -269,7 +272,7 @@ private:
     int slotIndex_ = chain::ampSlot;
     std::atomic<int> costUs_{0}, powerUs_{0};
     void setCost(std::string_view name) noexcept;
-    std::atomic<bool> autoLight_{false};
+    std::atomic<bool> autoLight_{false}, fullOverBudget_{false};
     // Auto Light is decided only when the chain changes, so it never flips while playing.
     std::atomic<bool> chainChanged_{true};
     bool calibrating_ = false;
