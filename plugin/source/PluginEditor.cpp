@@ -2,6 +2,7 @@
 #include "Calibration.h"
 #include "FactorySchematics.h"
 #include "Fonts.h"
+#include "RigPresets.h"
 #include "format/PortImpedance.h"
 #include "format/ValueFormat.h"
 #include "gui/AboutDialog.h"
@@ -233,6 +234,12 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
 
     loadFileBtn_.onClick = [this] { openCircuitFileChooser(); };
     addAndMakeVisible(loadFileBtn_);
+    if (chain::rig) {
+        rigPresetsBtn_.setTooltip("Load a whole rig: every device, its knobs, the cab, echo and reverb");
+        rigPresetsBtn_.onClick = [this] { showRigPresets(); };
+        addAndMakeVisible(rigPresetsBtn_);
+        titleLabel_.setVisible(false);
+    }
 
     // 3. Reload Button
     reloadBtn_.onClick = [this] {
@@ -686,6 +693,38 @@ void LiveWDFPluginEditor::openCircuitFileChooser() {
             loadCircuitFile(result);
 #endif
     });
+}
+
+void LiveWDFPluginEditor::showRigPresets() {
+    auto panel = std::make_unique<RigPresetPanel>();
+    panel->onChosen = [this](const juce::File& file) {
+        const auto preset = juce::parseXML(file);
+        const bool loaded = preset != nullptr && processor_.loadRigPreset(*preset);
+        refreshCircuitView();
+        refreshOutputSelectors();
+        presetStepper_.setName((loaded ? "" : "Could not load rig preset ") + file.getFileNameWithoutExtension());
+    };
+    panel->onSave = [this] { saveRigPreset(); };
+    juce::CallOutBox::launchAsynchronously(std::move(panel), rigPresetsBtn_.getBounds(), this);
+}
+
+void LiveWDFPluginEditor::saveRigPreset() {
+    auto* window = new juce::AlertWindow("Save rig preset", "Name", juce::MessageBoxIconType::NoIcon, this);
+    window->addTextEditor("name", {});
+    window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    window->enterModalState(true, juce::ModalCallbackFunction::create(
+        [safe = juce::Component::SafePointer<LiveWDFPluginEditor>(this), window](int result) {
+            const auto name = juce::File::createLegalFileName(window->getTextEditorContents("name").trim());
+            if (safe == nullptr || result != 1 || name.isEmpty())
+                return;
+            juce::MemoryBlock state;
+            safe->processor_.getStateInformation(state);
+            const auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+            const auto file = RigPresetPanel::userFolder().getChildFile(name + ".rig");
+            const bool saved = xml != nullptr && RigPresetPanel::userFolder().createDirectory().wasOk() && xml->writeTo(file);
+            safe->presetStepper_.setName(saved ? "Saved rig preset " + name : "Could not save rig preset " + name);
+        }), true);
 }
 
 bool LiveWDFPluginEditor::loadCircuitFile(const juce::File& file) {
@@ -1214,6 +1253,7 @@ void LiveWDFPluginEditor::resized() {
     stereoBtn_.setBounds(topBar.removeFromRight(88).reduced(6, 10));
     reloadBtn_.setBounds(topBar.removeFromRight(78).reduced(6, 10));
     loadFileBtn_.setBounds(topBar.removeFromRight(128).reduced(6, 10));
+    rigPresetsBtn_.setBounds(topBar.reduced(6, 10));
     titleLabel_.setBounds(16, 16, juce::jmin(240, juce::jmax(0, topBar.getWidth() - 22)), 20);
     chain_.setBounds(bounds.removeFromTop(ChainView::heightFor(bounds.getWidth())));
     chainBottom_ = chain_.getBottom();
@@ -1334,6 +1374,8 @@ void LiveWDFPluginEditor::resizedMobile() {
     layoutChainPanel(bounds);
     layoutSourceSelectors(bounds.removeFromTop(sourceRowsHeight));
     auto actions = bounds.removeFromTop(39);
+    if (chain::rig)
+        rigPresetsBtn_.setBounds(actions.removeFromLeft(actions.getWidth() / 2).reduced(3, 2));
     loadFileBtn_.setBounds(actions.reduced(3, 2));
     auto options = bounds.removeFromTop(38);
     oversamplingCombo_.setBounds(options.removeFromLeft(options.getWidth() * 3 / 5).reduced(3, 2));

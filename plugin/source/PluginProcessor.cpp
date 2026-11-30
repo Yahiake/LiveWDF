@@ -485,44 +485,29 @@ int LiveWDFPluginProcessor::helperThreads() noexcept {
     return Calibration::threads() > 0 ? Calibration::threads() - 1 : std::max(0, static_cast<int>(std::thread::hardware_concurrency()) - 2);
 }
 
-// Grouped as playChainPipelined groups: cheap neighbours share a thread, a heavy one gets its own, a cheap tail joins the one before, stages past
-// the helpers join the last helper. With a loop the amp's power section is a stage of its own before the cab.
+// With a loop the amp's power section is a stage of its own before the cab.
 std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads(int slot, const juce::String* name, bool full) {
-    constexpr double stageUs = 300.0;
     const bool split = loopHas(chainOrder(), false);
-    std::vector<Thread> threads;
-    double cost = 0.0;
-    const auto join = [&](size_t i) {
-        threads[i - 1].title << "+" << threads[i].title;
-        threads[i - 1].us += threads[i].us;
-        threads[i - 1].candidate |= threads[i].candidate;
-        threads.erase(threads.begin() + static_cast<std::ptrdiff_t>(i));
-    };
+    std::vector<std::pair<int, double>> units;
     for (const int unit : chainOrder()) {
         const bool candidate = name != nullptr && unit == slot;
         const int power = !full ? 0 : candidate && slot == chain::ampSlot ? chain::powerUs(name->toStdString()) : ampSection_ == AmpSection::both ? powerUs_.load() : 0;
-        double us = 0.0;
         if (unit == chain::cabUnit && split && power > 0)
-            us = power;
+            units.emplace_back(unit, power);
         else if (unit < chain::cabUnit && (candidate || (unit != slot && this->slot(unit).hasCircuit())))
-            us = (candidate ? chain::worstUs(slot, name->toStdString()) : this->slot(unit).costUs())
-                + (unit == chain::ampSlot && !split ? power : 0);
-        else
-            continue;
-        if (threads.empty() || cost >= stageUs || us >= stageUs) {
-            threads.push_back({.worker = std::min(unit, static_cast<int>(chain::circuitSlots.size()))});
-            cost = 0.0;
-        }
-        auto& thread = threads.back();
-        thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(unit == chain::cabUnit ? chain::ampSlot : unit)].title;
-        thread.us += us;
-        thread.candidate |= candidate;
-        cost += us;
+            units.emplace_back(unit, (candidate ? chain::worstUs(slot, name->toStdString()) : this->slot(unit).costUs())
+                + (unit == chain::ampSlot && !split ? power : 0));
     }
-    if (threads.size() > 1 && cost < stageUs)
-        join(threads.size() - 1);
-    for (const auto helpers = static_cast<size_t>(helperThreads()); threads.size() > helpers + 1;)
-        join(std::max<size_t>(helpers, 1));
+    std::vector<Thread> threads;
+    for (const auto& group : chain::group(units, static_cast<size_t>(helperThreads()))) {
+        auto& thread = threads.emplace_back();
+        thread.us = group.us;
+        thread.worker = std::min(group.units.front(), static_cast<int>(chain::circuitSlots.size()));
+        for (const int unit : group.units) {
+            thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(unit == chain::cabUnit ? chain::ampSlot : unit)].title;
+            thread.candidate |= name != nullptr && unit == slot;
+        }
+    }
     // Each thread at the speed of the core it plays on: a helper's pinned core, the audio thread's own.
     for (size_t i = 0; i < threads.size(); ++i)
         threads[i].us *= i + 1 < threads.size() ? Calibration::factor(Calibration::helperCpu(threads[i].worker))
@@ -2041,6 +2026,50 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             selectSuggestedCabinet();
         updateReportedLatency();
     }
+}
+
+bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& preset) {
+    if (!preset.hasTagName(apvts_.state.getType()))
+        return false;
+    const auto setsChain = [](const juce::String& id) {
+        return std::any_of(chain::circuitSlots.begin(), chain::circuitSlots.end(), [&](const auto& slot) { return id.startsWith(juce::String(slot.id) + "_"); })
+            || id.startsWith("pot_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
+            || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id == "loop_level";
+    };
+    std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    juce::MemoryBlock current;
+    getStateInformation(current);
+    const auto player = getXmlFromBinary(current.getData(), static_cast<int>(current.getSize()));
+    juce::XmlElement state(preset);
+    state.deleteAllChildElements();
+    for (const juce::XmlElement* source : {&preset, static_cast<const juce::XmlElement*>(player.get())})
+        for (const auto* param : source->getChildWithTagNameIterator("PARAM"))
+            if (setsChain(param->getStringAttribute("id")) == (source == &preset))
+                state.addChildElement(new juce::XmlElement(*param));
+    state.setAttribute("trim_fixed", true);
+    juce::MemoryBlock block;
+    copyXmlToBinary(state, block);
+    setStateInformation(block.getData(), static_cast<int>(block.getSize()));
+
+    for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i)
+        if (const auto file = preset.getStringAttribute(juce::String(chain::circuitSlots[static_cast<size_t>(i)].id) + "_file");
+            file.isNotEmpty() && !slot(i).loadCircuitFromFile(FactorySchematics::folder().getChildFile(file)))
+            return false;
+    for (const auto* knob : preset.getChildWithTagNameIterator("KNOB")) {
+        const auto at = std::find_if(chain::circuitSlots.begin(), chain::circuitSlots.end(),
+                                     [&](const auto& slot) { return knob->getStringAttribute("slot") == slot.id; });
+        if (at == chain::circuitSlots.end())
+            return false;
+        auto& circuit = slot(static_cast<int>(at - chain::circuitSlots.begin()));
+        const auto groups = circuit.getPotGroups();
+        const auto group = std::find_if(groups.begin(), groups.end(),
+                                        [&](const auto& g) { return knob->getStringAttribute("name").equalsIgnoreCase(juce::String(g.name)); });
+        if (group == groups.end() || group - groups.begin() >= kMaxPotKnobs)
+            return false;
+        auto* parameter = circuit.knobParameters().getParameter(circuit.potParameterId(static_cast<int>(group - groups.begin())));
+        parameter->setValueNotifyingHost(static_cast<float>(knob->getDoubleAttribute("value") / 10.0));
+    }
+    return true;
 }
 
 juce::AudioProcessorEditor* LiveWDFPluginProcessor::createEditor() {

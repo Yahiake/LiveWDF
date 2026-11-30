@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #ifndef LIVEWDF_RIG
 #define LIVEWDF_RIG 0
@@ -201,6 +204,39 @@ inline int powerUs(std::string_view name) {
 
 /// The share of a block the pipeline plans per thread; the audio thread also plays the output effects.
 inline constexpr double helperShare = .8, audioShare = .6;
+
+/// One pipeline thread: the units it plays, in the chain's order, and their table cost.
+struct Group {
+    std::vector<int> units;
+    double us = 0.0;
+};
+
+/// The chain's costed units grouped as playChainPipelined groups them: cheap neighbours share a thread, a heavy one
+/// gets its own, a cheap tail joins the one before, and stages past the helpers join the last helper.
+inline std::vector<Group> group(std::span<const std::pair<int, double>> units, std::size_t helpers) {
+    constexpr double stageUs = 300.0;
+    std::vector<Group> groups;
+    double cost = 0.0;
+    const auto join = [&](std::size_t i) {
+        groups[i - 1].units.insert(groups[i - 1].units.end(), groups[i].units.begin(), groups[i].units.end());
+        groups[i - 1].us += groups[i].us;
+        groups.erase(groups.begin() + static_cast<std::ptrdiff_t>(i));
+    };
+    for (const auto& [unit, us] : units) {
+        if (groups.empty() || cost >= stageUs || us >= stageUs) {
+            groups.emplace_back();
+            cost = 0.0;
+        }
+        groups.back().units.push_back(unit);
+        groups.back().us += us;
+        cost += us;
+    }
+    if (groups.size() > 1 && cost < stageUs)
+        join(groups.size() - 1);
+    while (groups.size() > helpers + 1)
+        join(std::max<std::size_t>(helpers, 1));
+    return groups;
+}
 
 /// A circuit's share of its stage's budget, Light then Full; only an amp has two.
 inline std::array<float, 2> costShares(int slot, std::string_view name) {

@@ -100,6 +100,9 @@ public:
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
+    /// A rig preset is a saved state that sets the chain and leaves the player's own settings as they are. A factory
+    /// one names its circuits by file under the factory folder (`amp_file`, ...) and its knobs by label, 0 to 10.
+    bool loadRigPreset(const juce::XmlElement& preset);
 
     bool loadOutputImpulse(bool reverb, const juce::File& file);
     bool selectFactoryOutputImpulse(bool reverb, juce::StringRef id);

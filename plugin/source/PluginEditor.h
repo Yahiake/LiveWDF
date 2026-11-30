@@ -47,6 +47,7 @@ private:
     juce::ComboBox powerAmpSelector_;
     juce::Label factoryHint_{{}, "Browse"};
     juce::TextButton loadFileBtn_ { "Load .livewdf..." };
+    juce::TextButton rigPresetsBtn_ { "Presets" };
     juce::Label circuitLabel_{{}, "Circuit"};
     class ImpulseSelector : public juce::ComboBox {
     public:
@@ -183,6 +184,8 @@ private:
     void updateScopeScales();
     void updateSwitchButton(int index, juce::TextButton& button);
     void openCircuitFileChooser();
+    void showRigPresets();
+    void saveRigPreset();
     void showFactoryBrowser();
     juce::String overloadedThread(int slot, const juce::String& name) const;
     void layoutSourceSelectors(juce::Rectangle<int> bounds);
