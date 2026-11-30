@@ -100,6 +100,7 @@ inline constexpr Option amps[] = {
     {"Fender Tweed Champ 5F1 - Input 1", 114, 64},
     {"Fender Princeton Reverb AA1164", 150, 257},
     {"Orange OR120 Graphic MkII", 121, 462},
+    {"Orange OR100", 121, 462}, // the OR120's cost, not measured
     {"Vox AC30 - Top Boost", 337, 392},
     {"Marshall 1959 Super Lead - Jumped", 318, 435},
     {"Fender Bassman 5F6-A", 344, 349},
