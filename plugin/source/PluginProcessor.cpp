@@ -2193,6 +2193,13 @@ bool LiveWDFPluginProcessor::loadQuickRig(LiveWDFPluginProcessor& target, int in
     return preset != nullptr && target.loadRigPreset(*preset);
 }
 
+void LiveWDFPluginProcessor::runTimers(bool run) {
+    run ? startTimerHz(10) : stopTimer();
+    for (auto& slot : slots_)
+        if (slot)
+            slot->runTimers(run);
+}
+
 bool LiveWDFPluginProcessor::settling() const {
     return settledTransferJob_.valid() || std::any_of(slots_.begin(), slots_.end(), [](const auto& slot) { return slot && slot->settling(); });
 }
@@ -2213,21 +2220,33 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
         return;
     for (auto& rig : quickRigs_) {
         auto& processor = rig.processor;
+        if (rig.building.valid()) {
+            if (rig.building.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                return;
+            processor = rig.building.get();
+            processor->runTimers(true);
+        }
         if (rig.file == juce::File()) {
             processor.reset();
         } else if (processor && rig.built == rig.file && processor->sampleRate_ == sampleRate_ && processor->samplesPerBlock_ == samplesPerBlock_
                    && processor->getTotalNumOutputChannels() == getTotalNumOutputChannels()) {
             syncPlayerSettings(*processor);
         } else {
-            // One build per tick keeps the message thread responsive while all four are prepared.
-            processor = std::make_unique<LiveWDFPluginProcessor>(false);
-            processor->quickRig_ = true;
-            processor->setNonRealtime(isNonRealtime());
-            processor->setPlayConfigDetails(getTotalNumInputChannels(), getTotalNumOutputChannels(), sampleRate_, samplesPerBlock_);
-            processor->prepareToPlay(sampleRate_, samplesPerBlock_);
-            syncPlayerSettings(*processor);
-            loadQuickRig(*processor, static_cast<int>(&rig - quickRigs_.data()));
+            // Compiling a rig takes long, so it builds on its own thread, one at a time. Nothing else touches the new
+            // processor until it is done: no audio plays it and its timers, which would race the load, are stopped.
+            auto built = std::make_unique<LiveWDFPluginProcessor>(false);
+            built->quickRig_ = true;
+            built->runTimers(false);
+            built->setNonRealtime(isNonRealtime());
+            built->setPlayConfigDetails(getTotalNumInputChannels(), getTotalNumOutputChannels(), sampleRate_, samplesPerBlock_);
+            syncPlayerSettings(*built);
             rig.built = rig.file;
+            rig.building = std::async(std::launch::async, [built = std::move(built), file = rig.file, rate = sampleRate_, block = samplesPerBlock_]() mutable {
+                built->prepareToPlay(rate, block);
+                if (const auto preset = juce::parseXML(file))
+                    built->loadRigPreset(*preset);
+                return std::move(built);
+            });
             return;
         }
     }

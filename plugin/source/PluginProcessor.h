@@ -321,7 +321,7 @@ private:
     void finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept;
     void syncSlotSettings();
 
-    struct QuickRig { juce::File file, built; std::unique_ptr<LiveWDFPluginProcessor> processor; };
+    struct QuickRig { juce::File file, built; std::unique_ptr<LiveWDFPluginProcessor> processor; std::future<std::unique_ptr<LiveWDFPluginProcessor>> building; };
     std::array<QuickRig, kQuickRigs> quickRigs_;
     int activeRig_ = -1, requestedRig_ = -1, commitTicks_ = 0;
     bool quickRig_ = false;
@@ -337,6 +337,7 @@ private:
     void serviceQuickRigs();
     void syncPlayerSettings(LiveWDFPluginProcessor& rig);
     bool loadQuickRig(LiveWDFPluginProcessor& target, int index);
+    void runTimers(bool run);
     bool settling() const;
 
     // Oversampling (1x bypass, 2x, 4x, 8x polyphase IIR, 2x/4x Halfband Butterworth IIR)
