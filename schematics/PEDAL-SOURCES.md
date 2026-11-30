@@ -47,6 +47,11 @@ The included presets document which revisions and circuit approximations they us
 - Recommended later 18 V version complete, inspectable schematic + parts/netlist: https://bench.swellamps.com/boost-3t-1970/. It identifies its stock configuration as later version, has an interactive schematic, component-by-component connections and SPICE netlist download. The active tone circuit is Baxandall feedback around Q3, not a passive tone filter; Q1/Q2 form a feedback pair with emitter drive pot. Three silicon BC109C, 18 V, drive, bass, treble; stock has no separate output volume. Preserve transistor nonlinearities and both feedback loops.
 - Alternative documented early-version drawing (schematic and vero layout): https://turretboard.knucklehead.dk/wp-content/uploads/2012/05/powerboostearlyMonkeyxx.pdf. Early and later sourcing descriptions differ on capacitor values and output resistor, so do not combine values across sources without checking diagram. A reconstructed early parts list: https://akashic.cryptideffects.com/circuit/revolutiondeux-2012-02-colorsound-power-boost-overdriver-power-boost-early. Archive marks values read by eye; treat this as an aid, not verified ground truth. Historical discussion https://community.element14.com/members-area/personalblogs/b/blog/posts/colorsound-power-boost-18v-effects-pedal. The 9 V Overdriver is a distinct configuration, not the selected 18 V Power Boost.
 
+### Dallas Rangemaster Treble Booster
+- Factory circuit: [Rangemaster](pedals_fx/Dallas%20Rangemaster%20Treble%20Booster.livewdf). Values from the ElectroSmash drawing of the original: OC44, 5 nF in, 470 kΩ / 68 kΩ base divider, 3.9 kΩ with 47 µF in the emitter, 10 kΩ audio Volume as collector load, 10 nF out, positive ground on 9 V. https://electrosmash.mas-effects.com/dallas-rangemaster
+- The OC44 uses the library card fitted to the measured germanium PNP curves in DAFx-17 (Holmes, Holters, van Walstijn). Early units sometimes had a 20 kΩ Volume pot; the 10 kΩ is used.
+- Ritchie Blackmore's documented booster is a Hornby-Skewes treble booster (Vintage Guitar interview, https://www.vintageguitar.com/32424), but no schematic of it was found, only clone redraws, so the Rangemaster stands in.
+
 ### DOD Overdrive Preamp 250
 - Factory circuit: [Gray version](pedals_fx/DOD%20250%20Overdrive%20Preamp%20Gray.livewdf).
 - Recommended full '77 Gray replica schematic: https://generalguitargadgets.com/pdf/ggg_dist_g250_sc.pdf. Project identifies it as '77 Gray https://generalguitargadgets.com/effects-projects/distortion/dod-overdrive-250/. Copyright notice forbids rehosting; link rather than bundle. Standard variant also linked on project page, do not mix BOM values between variants.
@@ -93,6 +98,10 @@ The reference is Martin Chittum’s corrected April 2009 tracing of original uni
 ## Distortion
 
 Use exact listed revisions. These are sources for component-level transcription, not completed verified netlists. Schematic artwork must be inspected directly; automatic PDF descriptions can miss wiring and falsely infer values.
+
+### MXR Distortion+
+- Factory circuit: [Distortion+](pedals_fx/MXR%20Distortion+.livewdf). Values from the ElectroSmash drawing of the original board: LM741 non-inverting, 1 MΩ Distortion rheostat with 4.7 kΩ and 47 nF, 1 MΩ feedback, 10 kΩ into antiparallel germanium diodes with 1 nF, 10 kΩ Output, two 1 MΩ bias resistors with 1 µF. https://electrosmash.mas-effects.com/mxr-distortion-plus-analysis
+- The original 1N270 diodes use the 1N34A card, the nearest germanium part in the library; a 1N270 card would be the alternative. The Distortion pot is reverse-log at 1 MΩ; Tonepad gives 500 kΩ reverse-log for early units.
 
 ### Boss MT-2 Metal Zone
 - Revision: Boss/Roland service notes **April 1991, First Edition**, PCB 22930117RT (main 1/2, controls 2/2), 9 V PSA.
