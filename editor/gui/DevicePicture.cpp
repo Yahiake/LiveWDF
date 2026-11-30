@@ -62,6 +62,7 @@ struct Ctx {
     Rect face;
     float px;     // millimetres per output pixel
     float bevel;  // millimetres, the same share of the card for every device
+    float least;  // smallest control diameter, so a lone knob or a toggle still shows on a small card
     Colour body;
 
     Pt at(const var& a) const {
@@ -130,7 +131,7 @@ void knob(Ctx& c, const var& k) {
     const int index = size.toString() == "s" ? 0 : size.toString() == "l" ? 2 : 1;
     const float d = size.isString() || size.isVoid() ? (sizes.isArray() ? static_cast<float>(sizes[index]) : std::array{11.0f, 16.0f, 23.0f}[static_cast<size_t>(index)])
                                                      : static_cast<float>(size);
-    const float r = d / 2, angle = juce::degreesToRadians(-135.0f + 27.0f * num(k, "v", 5.0f));
+    const float r = std::max(d, c.least) / 2, angle = juce::degreesToRadians(-135.0f + 27.0f * num(k, "v", 5.0f));
     const auto centre = c.at(k["at"]);
     const auto style = k.getProperty("style", c.look.getProperty("knobStyle", "black")).toString();
     struct Kind {
@@ -142,20 +143,21 @@ void knob(Ctx& c, const var& k) {
     const auto* kind = std::find_if(std::begin(kinds), std::end(kinds), [&](const Kind& x) { return style == x.name; });
     const auto body = colour(k["colour"], style == "alu" ? Colour(0xFFCDD1D4) : Colour(0xFF1C1C1C));
 
-    dropShadow(c, Rect(d, d).withCentre(centre));
+    dropShadow(c, Rect(2 * r, 2 * r).withCentre(centre));
     disc(c, centre, r, body);
     if (kind != std::end(kinds))
         disc(c, centre, r * kind->capR, Colour(kind->cap));
     const auto ink = colour(k["pointer"], body.getPerceivedBrightness() > 0.5f ? Colour(0xFF202020) : Colours::white);
-    stroke(c, polar(centre, r * 0.25f, angle), polar(centre, r * 0.85f, angle), d * 0.08f, ink);
+    stroke(c, polar(centre, r * 0.25f, angle), polar(centre, r * 0.85f, angle), r * 0.16f, ink);
 }
 
 void slider(Ctx& c, const var& s) {
     const auto centre = c.at(s["at"]);
-    const float length = num(s, "len", 25.0f), w = num(s, "w", 5.0f), h = num(s, "h", 7.0f);
+    const float length = num(s, "len", 25.0f), w = num(s, "w", 5.0f), h = num(s, "h", 7.0f), travel = num(s, "v", 0.0f) * (length - h) * 0.5f;
+    const bool across = s["horizontal"];
     c.g.setColour(Colour(0xFF050505));
-    c.g.fillRoundedRectangle(Rect(1.5f, length).withCentre(centre), 0.75f);
-    const auto cap = Rect(w, h).withCentre(centre.translated(0.0f, -num(s, "v", 0.0f) * (length - h) * 0.5f));
+    c.g.fillRoundedRectangle(across ? Rect(length, 1.5f).withCentre(centre) : Rect(1.5f, length).withCentre(centre), 0.75f);
+    const auto cap = across ? Rect(h, w).withCentre(centre.translated(travel, 0.0f)) : Rect(w, h).withCentre(centre.translated(0.0f, -travel));
     dropShadow(c, cap);
     c.g.setGradientFill(lit(colour(s["colour"], Colour(0xFFE6E0CB)), cap));
     c.g.fillRoundedRectangle(cap, w * 0.3f);
@@ -168,6 +170,23 @@ void lamp(Ctx& c, Pt centre, float d, Colour col, bool on) {
         c.g.fillEllipse(Rect(r * 4.8f, r * 4.8f).withCentre(centre));
     }
     disc(c, centre, r, on ? col.brighter(0.3f) : col.darker(1.0f));
+}
+
+/** A guitar plug sticking out of the face edge at `at`, along `dir`. */
+void plug(Ctx& c, Pt at, Pt dir, float length) {
+    const Pt side(-dir.y, dir.x);
+    const auto bar = [&](float from, float to, float width, Colour col) {
+        Path p;
+        p.addQuadrilateral(at.x + dir.x * from + side.x * width / 2, at.y + dir.y * from + side.y * width / 2, at.x + dir.x * to + side.x * width / 2,
+                           at.y + dir.y * to + side.y * width / 2, at.x + dir.x * to - side.x * width / 2, at.y + dir.y * to - side.y * width / 2,
+                           at.x + dir.x * from - side.x * width / 2, at.y + dir.y * from - side.y * width / 2);
+        c.g.setGradientFill(lit(col, p.getBounds()));
+        c.g.fillPath(p);
+    };
+    bar(0.0f, length * 0.3f, 11.0f, Colour(0xFFA9ADB1));
+    bar(length * 0.3f, length * 0.82f, 6.5f, Colour(0xFFD4D8DB));
+    bar(length * 0.82f, length * 0.88f, 5.0f, Colour(0xFF1A1A1A));
+    disc(c, at + dir * length * 0.93f, 3.2f, Colour(0xFFD4D8DB));
 }
 
 void vu(Ctx& c, Rect r, const var& m) {
@@ -192,7 +211,7 @@ void vu(Ctx& c, Rect r, const var& m) {
     stroke(c, pivot, polar(pivot, reach * 1.12f, num(m, "v", -0.3f)), ink, Colour(0xFF111111));
 }
 
-/** Grille cloth: its colour with the same quiet horizontal weave for every cloth. */
+/** Grille cloth: its colour with the same fine, quiet weave for every cloth; `plain` is vinyl, no weave. */
 void grille(Ctx& c, Rect r, const var& gr) {
     const auto pattern = gr["pattern"].toString();
     struct Cloth {
@@ -215,10 +234,12 @@ void grille(Ctx& c, Rect r, const var& gr) {
     c.g.fillPath(p);
     Graphics::ScopedSaveState state(c.g);
     c.g.reduceClipRegion(p);
-    c.g.setColour((base.getPerceivedBrightness() > 0.4f ? Colours::black : Colours::white).withAlpha(0.1f));
-    const float pitch = c.bevel * 2.5f;
+    if (pattern == "plain")
+        return;
+    c.g.setColour((base.getPerceivedBrightness() > 0.4f ? Colours::black : Colours::white).withAlpha(0.06f));
+    const float pitch = c.px * 2.0f;
     for (float y = r.getY() + pitch * 0.5f; y < r.getBottom(); y += pitch)
-        c.g.fillRect(Rect(r.getX(), y, r.getWidth(), pitch * 0.4f));
+        c.g.fillRect(Rect(r.getX(), y, r.getWidth(), c.px));
 }
 
 /** A rectangle with an optional round notch bitten out of its top edge (the Big Muff's field around the pi). */
@@ -291,17 +312,19 @@ void item(Ctx& c, const var& it) {
         vu(c, c.box(it["rect"]), it);
     else if (type == "wedge")
         wedge(c, it);
+    else if (type == "plug")
+        plug(c, c.at(it["at"]), {num(it, "dx", -1.0f), num(it, "dy", 0.0f)}, num(it, "len", 24.0f));
     else if (type == "led" || type == "jewel")
         lamp(c, c.at(it["at"]), num(it, "d", 3.0f), colour(it["colour"], Colour(0xFFFF2A1C)), it.getProperty("lit", true));
     else if (type == "stomp") {
         const auto at = c.at(it["at"]);
-        const float d = num(it, "d", 11.0f);
+        const float d = std::max(num(it, "d", 11.0f), c.least);
         dropShadow(c, Rect(d, d).withCentre(at));
         disc(c, at, d * 0.62f, Colour(0xFF9A9EA2));
         disc(c, at, d * 0.5f, Colour(0xFFDDE0E3));
     } else if (type == "toggle") {
         const auto at = c.at(it["at"]);
-        const float d = num(it, "d", 7.0f);
+        const float d = std::max(num(it, "d", 7.0f), c.least);
         disc(c, at, d * 0.4f, Colour(0xFF9A9EA2));
         stroke(c, at, at.translated(0.0f, it["down"] ? d * 0.6f : -d * 0.6f), d * 0.24f, Colour(0xFFDDE0E3));
     } else if (type == "button" || type == "rocker") {
@@ -415,7 +438,9 @@ void render(Graphics& g, Rect area, const var& look) {
     const auto size = sizeOf(form, look);
     const float depth = isPedal(form) ? std::max(size.x, size.y) * 0.035f : 0.0f;
     const float handle = isAmp(form) && look["handle"] ? size.y * 0.04f + 6.0f : 0.0f;
-    const Rect extent(0.0f, -handle, size.x, size.y + handle + depth);
+    const auto& pad = look["pad"];
+    const auto extra = [&](int i) { return pad.isArray() ? static_cast<float>(pad[i]) : 0.0f; };
+    const Rect extent(-extra(0), -handle - extra(1), size.x + extra(0) + extra(2), size.y + handle + depth + extra(1) + extra(3));
 
     // Every picture covers about the same share of the card, so a rack strip and a pedal read as the same size.
     const auto room = area.reduced(area.getWidth() * 0.08f, area.getHeight() * 0.1f);
@@ -430,7 +455,15 @@ void render(Graphics& g, Rect area, const var& look) {
     juce::DropShadow(Colours::black.withAlpha(0.55f), blur, {0, juce::roundToInt(blur * 0.5f)}).drawForPath(g, shadow);
 
     g.addTransform(toPixels);
-    Ctx c{g, look, {0, 0, size.x, size.y}, 1.0f / k, std::max(1.0f, area.getHeight() * 0.012f) / k, colour(look["body"], Colour(0xFF888888))};
+    // Controls grow to about a tenth of the card, but never into their neighbours.
+    float least = area.getHeight() * 0.09f / k;
+    if (const auto* items = look["items"].getArray())
+        for (const auto& a : *items)
+            for (const auto& b : *items)
+                if (&a != &b && a["at"].isArray() && b["at"].isArray() && a["t"] != "led" && b["t"] != "led")
+                    least = std::min(least, 0.9f * Pt(size.x * static_cast<float>(a["at"][0]), size.y * static_cast<float>(a["at"][1]))
+                                                       .getDistanceFrom({size.x * static_cast<float>(b["at"][0]), size.y * static_cast<float>(b["at"][1])}));
+    Ctx c{g, look, {0, 0, size.x, size.y}, 1.0f / k, std::max(1.0f, area.getHeight() * 0.012f) / k, least, colour(look["body"], Colour(0xFF888888))};
     enclosure(c, form, size, depth, handle);
     if (const auto* items = look["items"].getArray())
         for (const auto& it : *items)
