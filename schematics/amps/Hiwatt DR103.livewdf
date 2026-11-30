@@ -137,12 +137,14 @@
       "id": "GAIN",
       "properties": {
         "label": "Normal Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "DR103 sheet 10: Normal volume 470K log; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.55,
-        "totalR": 470000.0
+        "pos": 0.6112525476623536,
+        "totalR": 470000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -339,7 +341,8 @@
       "id": "TREBLE",
       "properties": {
         "label": "TREBLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DR103 sheet 10: 220K lin"
       },
       "type": "pot",
       "values": {
@@ -357,7 +360,8 @@
       "id": "MIDDLE",
       "properties": {
         "label": "MIDDLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DR103 sheet 10: 100K lin, wiper tied to top lug"
       },
       "type": "pot",
       "values": {
@@ -389,12 +393,14 @@
       "id": "BASS",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "DR103 sheet 10: 470K log, wiper tied to top lug; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 470000.0
+        "pos": 0.5811999894823117,
+        "totalR": 470000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -407,7 +413,8 @@
       "id": "MASTER",
       "properties": {
         "label": "Master Volume",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DR103 sheet 10: 220K lin"
       },
       "type": "pot",
       "values": {
@@ -976,7 +983,8 @@
       "properties": {
         "label": "Presence",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DR103 sheet 10: 100K lin, 100 nF to feedback node"
       },
       "type": "pot",
       "values": {

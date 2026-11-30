@@ -76,7 +76,8 @@
       "id": "VR3",
       "properties": {
         "label": "Low shelf",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "ED3001 (not local) / A-Range manual: centre-detent boost/cut fader 100K B; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -523,7 +524,8 @@
       "id": "VR2",
       "properties": {
         "label": "High shelf",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "ED3001 (not local) / A-Range manual: centre-detent boost/cut fader 100K B; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -871,7 +873,8 @@
       "id": "VR4",
       "properties": {
         "label": "Low mid",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "ED3001 (not local) / A-Range manual: centre-detent boost/cut fader 10K B; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -889,7 +892,8 @@
       "id": "VR1",
       "properties": {
         "label": "High mid",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "ED3001 (not local) / A-Range manual: centre-detent boost/cut fader 10K B; Linear kept"
       },
       "type": "pot",
       "values": {

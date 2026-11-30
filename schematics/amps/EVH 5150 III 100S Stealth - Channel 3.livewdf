@@ -281,7 +281,8 @@
       "id": "POT1",
       "properties": {
         "label": "GAIN",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "EVH 7700254000 drawing: Gain R11 1M5A, so 5% audio"
       },
       "type": "pot",
       "values": {
@@ -1262,7 +1263,8 @@
       "id": "POT2",
       "properties": {
         "label": "HIGH",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EVH 7700254000 drawing: High R14 250K B"
       },
       "type": "pot",
       "values": {
@@ -1280,7 +1282,8 @@
       "id": "POT3",
       "properties": {
         "label": "LOW",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "EVH 7700254000 drawing: Low R12 1M10A rheostat, so 10% audio"
       },
       "type": "pot",
       "values": {
@@ -1299,7 +1302,8 @@
       "id": "POT4",
       "properties": {
         "label": "MID",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EVH 7700254000 drawing: Mid R13 25K B"
       },
       "type": "pot",
       "values": {
@@ -1330,7 +1334,8 @@
       "properties": {
         "label": "VOLUME",
         "preampTap": "wiper",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "EVH 7700254000 drawing: Volume R15 1M30A, so 30% audio"
       },
       "type": "pot",
       "values": {
@@ -1974,7 +1979,8 @@
       "properties": {
         "label": "Resonance",
         "powerAmp": "1",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "EVH 7700254000 drawing: Resonance R33 1M10A rheostat, so 10% audio"
       },
       "type": "varres",
       "values": {
@@ -2088,7 +2094,8 @@
       "properties": {
         "label": "Presence",
         "powerAmp": "1",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "EVH 7700254000 drawing: Presence R3 10K20A rheostat, so 20% audio"
       },
       "type": "pot",
       "values": {

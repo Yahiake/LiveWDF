@@ -6,13 +6,13 @@
   <PARAM id="cab_enabled" value="1"/>
   <KNOB slot="gate" name="Threshold" value="4"/>
   <KNOB slot="gate" name="Decay" value="3"/>
-  <KNOB slot="amp" name="Pre Gain" value="8"/>
-  <KNOB slot="amp" name="Post Gain" value="6"/>
+  <KNOB slot="amp" name="Pre Gain" value="8.65"/>
+  <KNOB slot="amp" name="Post Gain" value="6.41"/>
   <KNOB slot="amp" name="High" value="7"/>
   <KNOB slot="amp" name="Mid" value="3"/>
-  <KNOB slot="amp" name="Low" value="7.5"/>
-  <KNOB slot="amp" name="Presence" value="6.5"/>
-  <KNOB slot="amp" name="Resonance" value="6"/>
+  <KNOB slot="amp" name="Low" value="7.32"/>
+  <KNOB slot="amp" name="Presence" value="7.9"/>
+  <KNOB slot="amp" name="Resonance" value="8.68"/>
   <KNOB slot="eq" name="31.25 Hz" value="4.2"/>
   <KNOB slot="eq" name="62.5 Hz" value="4.2"/>
   <KNOB slot="eq" name="125 Hz" value="4.2"/>

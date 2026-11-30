@@ -57,7 +57,8 @@
       "type": "pot",
       "properties": {
         "label": "Input",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Manley manual: continuous, full attenuation CCW = pos 0, matches; Log no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 10000,
@@ -261,7 +262,8 @@
       "properties": {
         "internal": "true",
         "label": "DC Balance",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "internal DC balance trimmer; centred"
       },
       "values": {
         "totalR": 100,
@@ -596,7 +598,8 @@
       "type": "pot",
       "properties": {
         "label": "Output",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Manley manual: continuous, full attenuation CCW = pos 0, matches; Log no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 10000,
@@ -713,7 +716,8 @@
       "type": "pot",
       "properties": {
         "label": "Threshold",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Manley manual: most reduction fully CCW; bench pos 0.1 compresses more, matches; Linear no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 50000,
@@ -822,14 +826,15 @@
     },
     {
       "id": "ATTACK",
-      "type": "varres",
+      "type": "pot",
       "properties": {
         "label": "Attack",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Manley manual: attack fully CCW = slowest 70 ms; turned round so CW lowers R, Linear"
       },
       "values": {
-        "maxR": 12000,
-        "pos": 0.42
+        "pos": 0.5800000000000001,
+        "totalR": 12000
       },
       "visual": {
         "x": 105,
@@ -857,7 +862,8 @@
       "type": "varres",
       "properties": {
         "label": "Recovery",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Manley manual: recovery is a 5-position switch (.2..8 s); synthesized rheostat, left"
       },
       "values": {
         "maxR": 1650000.0,
@@ -2639,6 +2645,22 @@
         {
           "x": 125,
           "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 105,
+          "y": 109
+        },
+        {
+          "x": 105,
+          "y": 106
+        },
+        {
+          "x": 103,
+          "y": 106
         }
       ]
     }

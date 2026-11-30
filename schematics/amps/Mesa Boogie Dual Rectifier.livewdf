@@ -302,12 +302,14 @@
       "id": "POT1",
       "properties": {
         "label": "GAIN",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "RP-1F drawing: Gain 1M, no code; audio, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000
+        "pos": 0.5811999894823117,
+        "totalR": 1000000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1067,12 +1069,13 @@
       "id": "POT2",
       "properties": {
         "label": "Orange Treble",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "RP-1F drawing: Orange treble 250K, no code; was 220K, linear kept"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 220000
+        "totalR": 250000.0
       },
       "visual": {
         "flipped": false,
@@ -1085,12 +1088,14 @@
       "id": "VR1",
       "properties": {
         "label": "Orange Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "RP-1F drawing: Orange bass 1M rheostat, no code; audio, no maker printed, 15% (alt 10%)"
       },
       "type": "varres",
       "values": {
         "maxR": 1000000,
-        "pos": 0.5
+        "pos": 0.5811999894823117,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1103,7 +1108,8 @@
       "id": "POT3",
       "properties": {
         "label": "Orange Middle",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "RP-1F drawing: Orange mid 25K, no code; linear kept"
       },
       "type": "pot",
       "values": {
@@ -1147,12 +1153,13 @@
       "id": "POT4",
       "properties": {
         "label": "Red Treble",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "RP-1F drawing: Red treble 250K, no code; was 220K, linear kept"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 220000
+        "totalR": 250000.0
       },
       "visual": {
         "flipped": true,
@@ -1165,12 +1172,14 @@
       "id": "VR2",
       "properties": {
         "label": "Red Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "RP-1F drawing: Red bass 1M rheostat, no code; audio, no maker printed, 15% (alt 10%)"
       },
       "type": "varres",
       "values": {
         "maxR": 1000000,
-        "pos": 0.5
+        "pos": 0.5811999894823117,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1183,7 +1192,8 @@
       "id": "POT5",
       "properties": {
         "label": "Red Middle",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "RP-1F drawing: Red mid 25K, no code; linear kept"
       },
       "type": "pot",
       "values": {
@@ -1255,7 +1265,8 @@
       "id": "VR3",
       "properties": {
         "label": "Red Presence",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "RP-1F drawing: Red presence 25K rheostat, no code; generic Log kept (open)"
       },
       "type": "varres",
       "values": {
@@ -1285,12 +1296,14 @@
       "id": "POT6",
       "properties": {
         "label": "Red Master",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "RP-1F drawing: Red master 1M, no code; audio, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000
+        "pos": 0.5811999894823117,
+        "totalR": 1000000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -1411,12 +1424,14 @@
       "id": "POT7",
       "properties": {
         "label": "Orange Master",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "RP-1F drawing: Orange master 1M, no code; audio, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000
+        "pos": 0.5811999894823117,
+        "totalR": 1000000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -2244,7 +2259,8 @@
       "properties": {
         "label": "Orange Presence",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "RP-1F drawing: Orange presence 25K on PI tail, no code; linear kept"
       },
       "type": "pot",
       "values": {

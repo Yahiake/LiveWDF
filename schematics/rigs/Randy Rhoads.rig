@@ -8,11 +8,11 @@
   <PARAM id="modulation_bypass" value="1"/>
   <KNOB slot="distortion" name="Distortion" value="6"/>
   <KNOB slot="distortion" name="Output" value="7"/>
-  <KNOB slot="amp" name="Loudness I" value="8"/>
-  <KNOB slot="amp" name="Loudness II" value="4"/>
+  <KNOB slot="amp" name="Loudness I" value="7.65"/>
+  <KNOB slot="amp" name="Loudness II" value="5.19"/>
   <KNOB slot="amp" name="Treble" value="7"/>
   <KNOB slot="amp" name="Middle" value="7"/>
-  <KNOB slot="amp" name="Bass" value="5"/>
+  <KNOB slot="amp" name="Bass" value="5.81"/>
   <KNOB slot="amp" name="Presence" value="6"/>
   <KNOB slot="modulation" name="Rate" value="3"/>
   <KNOB slot="modulation" name="Depth" value="4"/>

@@ -236,7 +236,8 @@
       "properties": {
         "internal": "true",
         "label": "Zero balance trim",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "internal trimmer; no local service drawing, not checked"
       },
       "values": {
         "totalR": 4700,
@@ -311,7 +312,8 @@
       "properties": {
         "internal": "true",
         "label": "DC balance trim",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "internal trimmer; no local service drawing, not checked"
       },
       "values": {
         "totalR": 100,
@@ -619,7 +621,8 @@
       "properties": {
         "internal": "true",
         "label": "FET bias trim",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "internal trimmer; no local service drawing, not checked"
       },
       "values": {
         "totalR": 22000.0,
@@ -773,7 +776,8 @@
       "type": "pot",
       "properties": {
         "label": "Range",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DS201: only the operators manual is local; 4.7K Linear no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 4700,
@@ -933,7 +937,8 @@
       "type": "varres",
       "properties": {
         "label": "Key Low-pass",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DS201 key LP 250 Hz-35 kHz, ganged with LP2; linear rheostat on a 140:1 sweep is suspect, no drawing \u2014 undecidable"
       },
       "values": {
         "maxR": 100000.0,
@@ -965,7 +970,8 @@
       "type": "varres",
       "properties": {
         "label": "Key Low-pass",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "ganged with LP1 (Key Low-pass); same note \u2014 undecidable without the service drawing"
       },
       "values": {
         "maxR": 100000.0,
@@ -1053,7 +1059,8 @@
       "type": "varres",
       "properties": {
         "label": "Key High-pass",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DS201 key HP 25 Hz-4 kHz, ganged with HP2; linear rheostat on a 160:1 sweep is suspect, no drawing \u2014 undecidable"
       },
       "values": {
         "maxR": 100000.0,
@@ -1085,7 +1092,8 @@
       "type": "varres",
       "properties": {
         "label": "Key High-pass",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "ganged with HP1 (Key High-pass); same note \u2014 undecidable without the service drawing"
       },
       "values": {
         "maxR": 100000.0,
@@ -1145,7 +1153,8 @@
       "type": "pot",
       "properties": {
         "label": "Threshold",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DS201: no local drawing; 10K Linear no code, kept \u2014 undecidable"
       },
       "values": {
         "totalR": 10000,
@@ -1471,7 +1480,8 @@
       "type": "varres",
       "properties": {
         "label": "Hold",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "DS201: no local drawing; 470K Log, CW longer; no code, kept \u2014 undecidable"
       },
       "values": {
         "maxR": 470000.0,
@@ -1701,7 +1711,8 @@
       "type": "varres",
       "properties": {
         "label": "Decay",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "DS201: no local drawing; 470K Log, CW longer; no code, kept \u2014 undecidable"
       },
       "values": {
         "maxR": 470000.0,
@@ -1747,7 +1758,8 @@
       "type": "varres",
       "properties": {
         "label": "Attack",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "DS201: no local drawing; 100K Log, CW slower; no code, kept \u2014 undecidable"
       },
       "values": {
         "maxR": 100000.0,

@@ -1030,7 +1030,8 @@
       "id": "RV_BASS",
       "properties": {
         "label": "Bass Boost",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No local source (IA-H9 tracing not on disk); 50K linear boost rheostat kept, law unverified"
       },
       "type": "pot",
       "values": {
@@ -1144,7 +1145,8 @@
       "id": "RV_MID",
       "properties": {
         "label": "Mid Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No local source; 20K linear mid gain kept, law unverified"
       },
       "type": "pot",
       "values": {

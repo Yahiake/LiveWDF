@@ -812,7 +812,8 @@
       "type": "pot",
       "properties": {
         "label": "Threshold",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "160 manual: fully CW = 3 V (highest); model pos 1 = high threshold end, matches; Linear DC pot kept"
       },
       "values": {
         "totalR": 10000,
@@ -917,7 +918,8 @@
       "type": "pot",
       "properties": {
         "label": "Ratio",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "160 manual: CCW = 1:1, model pos 0 grounds the drive, matches; Linear kept"
       },
       "values": {
         "totalR": 100000,
@@ -947,7 +949,8 @@
       "type": "pot",
       "properties": {
         "label": "Output Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "160 manual: \u00b120 dB, 0 dB at 12 o'clock; Linear DC command, bench pos up = more gain, matches"
       },
       "values": {
         "totalR": 20000,

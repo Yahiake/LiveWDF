@@ -235,12 +235,14 @@
       "id": "TREBLE",
       "properties": {
         "label": "TREBLE",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 250K-A, wiper to Volume top; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 250000.0
+        "pos": 0.642814804918707,
+        "totalR": 250000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -253,12 +255,14 @@
       "id": "BASS",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 250K-A, wiper tied to CCW lug; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.55,
-        "totalR": 250000.0
+        "pos": 0.6709491721150846,
+        "totalR": 250000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": true,
@@ -271,12 +275,14 @@
       "id": "MIDDLE",
       "properties": {
         "label": "MIDDLE",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 10K-A, one lug to ground; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.6,
-        "totalR": 10000.0
+        "pos": 0.698394008738827,
+        "totalR": 10000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": true,
@@ -289,12 +295,14 @@
       "id": "VOLUME",
       "properties": {
         "label": "VOLUME",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 1M-A; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.43,
-        "totalR": 1000000.0
+        "pos": 0.601630302701863,
+        "totalR": 1000000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,

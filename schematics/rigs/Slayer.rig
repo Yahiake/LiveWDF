@@ -6,9 +6,9 @@
   <PARAM id="cab_enabled" value="1"/>
   <KNOB slot="gate" name="Threshold" value="5"/>
   <KNOB slot="gate" name="Decay" value="2"/>
-  <KNOB slot="amp" name="Preamp Volume" value="7"/>
-  <KNOB slot="amp" name="Master Volume" value="6"/>
-  <KNOB slot="amp" name="Bass" value="4"/>
+  <KNOB slot="amp" name="Preamp Volume" value="7.01"/>
+  <KNOB slot="amp" name="Master Volume" value="6.41"/>
+  <KNOB slot="amp" name="Bass" value="5.19"/>
   <KNOB slot="amp" name="Middle" value="7"/>
   <KNOB slot="amp" name="Treble" value="7"/>
   <KNOB slot="amp" name="Presence" value="6"/>

@@ -9,11 +9,11 @@
   <KNOB slot="distortion" name="Distortion" value="5"/>
   <KNOB slot="distortion" name="Tone" value="5"/>
   <KNOB slot="distortion" name="Level" value="6"/>
-  <KNOB slot="amp" name="Loudness I" value="6"/>
+  <KNOB slot="amp" name="Loudness I" value="6.41"/>
   <KNOB slot="amp" name="Loudness II" value="0"/>
   <KNOB slot="amp" name="Treble" value="6"/>
   <KNOB slot="amp" name="Middle" value="6"/>
-  <KNOB slot="amp" name="Bass" value="5"/>
+  <KNOB slot="amp" name="Bass" value="5.81"/>
   <KNOB slot="amp" name="Presence" value="5"/>
   <KNOB slot="modulation" name="Rate" value="4"/>
   <KNOB slot="modulation" name="Color" value="5"/>

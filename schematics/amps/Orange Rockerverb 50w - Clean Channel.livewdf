@@ -187,12 +187,14 @@
       "id": "POT1",
       "properties": {
         "label": "VOLUME",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "ORA-CD204: Clean volume RV1 500K A, was 1M; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000
+        "pos": 0.5811999894823117,
+        "totalR": 500000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -425,12 +427,14 @@
       "id": "POT2",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "ORA-CD204: Clean bass RV2 250K A, 6K8 from wiper to ground; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 250000
+        "pos": 0.5811999894823117,
+        "totalR": 250000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -455,7 +459,8 @@
       "id": "POT3",
       "properties": {
         "label": "TREBLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "ORA-CD204: Clean treble RV3 250K B"
       },
       "type": "pot",
       "values": {

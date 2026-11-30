@@ -794,7 +794,8 @@
       "id": "P_LS",
       "properties": {
         "label": "Low Shelf Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No local source; synthesized 27K linear low shelf gain standing in for switched resistors; kept"
       },
       "type": "pot",
       "values": {
@@ -840,7 +841,8 @@
       "id": "P_HS",
       "properties": {
         "label": "High Shelf Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No local source; synthesized 27K linear high shelf gain; kept"
       },
       "type": "pot",
       "values": {
@@ -1202,7 +1204,8 @@
       "id": "P4_G",
       "properties": {
         "label": "Low Bell Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Synthesized Low bell 50K linear gain deck for factory switched resistors; kept"
       },
       "type": "pot",
       "values": {
@@ -1314,7 +1317,8 @@
       "id": "P4_Q",
       "properties": {
         "label": "Low Bell Bandwidth",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "MEP-250A width: 5K lin divider, wiper to A4 + input; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -1419,7 +1423,8 @@
       "id": "P4_F1",
       "properties": {
         "label": "Low Bell Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value Low bell frequency deck, RevLog generic for a log sweep; kept"
       },
       "type": "pot",
       "values": {
@@ -1437,7 +1442,8 @@
       "id": "P4_F2",
       "properties": {
         "label": "Low Bell Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value Low bell frequency deck, RevLog generic for a log sweep; kept"
       },
       "type": "pot",
       "values": {
@@ -1636,7 +1642,8 @@
       "id": "P5_G",
       "properties": {
         "label": "Mid Bell Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Synthesized Mid bell 50K linear gain deck for factory switched resistors; kept"
       },
       "type": "pot",
       "values": {
@@ -1748,7 +1755,8 @@
       "id": "P5_Q",
       "properties": {
         "label": "Mid Bell Bandwidth",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "MEP-250A width: 5K lin divider, wiper to A5 + input; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -1853,7 +1861,8 @@
       "id": "P5_F1",
       "properties": {
         "label": "Mid Bell Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value Mid bell frequency deck, RevLog generic for a log sweep; kept"
       },
       "type": "pot",
       "values": {
@@ -1871,7 +1880,8 @@
       "id": "P5_F2",
       "properties": {
         "label": "Mid Bell Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value Mid bell frequency deck, RevLog generic for a log sweep; kept"
       },
       "type": "pot",
       "values": {
@@ -2070,7 +2080,8 @@
       "id": "P6_G",
       "properties": {
         "label": "High Bell Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Synthesized High bell 50K linear gain deck for factory switched resistors; kept"
       },
       "type": "pot",
       "values": {
@@ -2182,7 +2193,8 @@
       "id": "P6_Q",
       "properties": {
         "label": "High Bell Bandwidth",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "MEP-250A width: 5K lin divider, wiper to A6 + input; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -2287,7 +2299,8 @@
       "id": "P6_F1",
       "properties": {
         "label": "High Bell Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value High bell frequency deck, RevLog generic for a log sweep; kept"
       },
       "type": "pot",
       "values": {
@@ -2305,7 +2318,8 @@
       "id": "P6_F2",
       "properties": {
         "label": "High Bell Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized odd-value High bell frequency deck, RevLog generic for a log sweep; kept"
       },
       "type": "pot",
       "values": {

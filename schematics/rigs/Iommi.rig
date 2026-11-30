@@ -7,11 +7,11 @@
   <KNOB slot="overdrive" name="Drive" value="7"/>
   <KNOB slot="overdrive" name="Bass" value="2"/>
   <KNOB slot="overdrive" name="Treble" value="9"/>
-  <KNOB slot="amp" name="Drive" value="7"/>
-  <KNOB slot="amp" name="Gain" value="8"/>
+  <KNOB slot="amp" name="Drive" value="7.01"/>
+  <KNOB slot="amp" name="Gain" value="7.65"/>
   <KNOB slot="amp" name="Treble" value="10"/>
   <KNOB slot="amp" name="Middle" value="10"/>
   <KNOB slot="amp" name="Bass" value="0"/>
   <KNOB slot="amp" name="Presence" value="10"/>
-  <KNOB slot="amp" name="Master" value="7"/>
+  <KNOB slot="amp" name="Master" value="7.01"/>
 </Parameters>

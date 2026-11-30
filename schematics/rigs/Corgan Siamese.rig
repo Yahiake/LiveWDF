@@ -8,9 +8,9 @@
   <KNOB slot="distortion" name="Sustain" value="10"/>
   <KNOB slot="distortion" name="Tone" value="6"/>
   <KNOB slot="distortion" name="Volume" value="6"/>
-  <KNOB slot="amp" name="Preamp Volume" value="3"/>
-  <KNOB slot="amp" name="Master Volume" value="8"/>
-  <KNOB slot="amp" name="Bass" value="5"/>
+  <KNOB slot="amp" name="Preamp Volume" value="4.51"/>
+  <KNOB slot="amp" name="Master Volume" value="7.65"/>
+  <KNOB slot="amp" name="Bass" value="5.81"/>
   <KNOB slot="amp" name="Middle" value="6"/>
   <KNOB slot="amp" name="Treble" value="5"/>
   <KNOB slot="amp" name="Presence" value="6"/>

@@ -166,12 +166,14 @@
       "id": "VOLUME",
       "properties": {
         "label": "Normal Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "5F6-A drawing: 1M AUD; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.56,
-        "totalR": 1000000.0
+        "pos": 0.6764831441471824,
+        "totalR": 1000000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -340,11 +342,12 @@
       "id": "TREBLE",
       "properties": {
         "label": "TREBLE",
-        "taper": "Log"
+        "taper": "Linear",
+        "taperNote": "5F6-A drawing: 250K LIN; was Log, now Linear"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
+        "pos": 0.24025307335204216,
         "totalR": 250000.0
       },
       "visual": {
@@ -358,12 +361,14 @@
       "id": "BASS",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "5F6-A drawing: 1M AUD as rheostat in series with Middle; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.55,
-        "totalR": 1000000.0
+        "pos": 0.6709491721150846,
+        "totalR": 1000000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": true,
@@ -376,7 +381,8 @@
       "id": "MIDDLE",
       "properties": {
         "label": "MIDDLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "5F6-A drawing: 25K LIN, one lug to ground"
       },
       "type": "pot",
       "values": {
@@ -727,7 +733,8 @@
       "properties": {
         "label": "Presence",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "5F6-A drawing: 5K LIN with .1 µF to ground"
       },
       "type": "pot",
       "values": {

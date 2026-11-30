@@ -149,12 +149,14 @@
       "id": "R7A",
       "properties": {
         "label": "Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "dbx 902 drawing (per description): 20K reverse-log, no maker → RevLog 15%; ganged with R7B"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 20000.0
+        "pos": 0.4188000105176882,
+        "totalR": 20000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -181,12 +183,14 @@
       "id": "R7B",
       "properties": {
         "label": "Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "ganged with R7A, 20K reverse-log, no maker → RevLog 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 20000.0
+        "pos": 0.4188000105176882,
+        "totalR": 20000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -732,7 +736,8 @@
       "id": "R50",
       "properties": {
         "label": "Range",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "dbx 902: Range 20K Linear per model; drawing not local, no code, kept — undecidable"
       },
       "type": "pot",
       "values": {

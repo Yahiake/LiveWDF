@@ -1587,7 +1587,8 @@
       "id": "P_TRIM",
       "properties": {
         "label": "Gain Trim",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Estimated makeup trim (not in manual); 10K Linear kept"
       },
       "type": "pot",
       "values": {
@@ -2099,7 +2100,8 @@
       "id": "P_A_DB_PLUS",
       "properties": {
         "label": "Low Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized Low gain boost half, ganged with cut half, 0 = flat; RevLog generic kept"
       },
       "type": "pot",
       "values": {
@@ -2117,7 +2119,8 @@
       "id": "P_A_DB_MINUS",
       "properties": {
         "label": "Low Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized Low gain cut half, ganged with boost half; RevLog generic kept"
       },
       "type": "pot",
       "values": {
@@ -2400,7 +2403,8 @@
       "id": "P_A_Q",
       "properties": {
         "label": "Low Bandwidth",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized Low bandwidth damping rheostat with stop resistor; RevLog generic kept"
       },
       "type": "pot",
       "values": {
@@ -3208,7 +3212,8 @@
       "id": "P_B_DB_PLUS",
       "properties": {
         "label": "Low Mid Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized Low Mid gain boost half, ganged with cut half, 0 = flat; RevLog generic kept"
       },
       "type": "pot",
       "values": {
@@ -3226,7 +3231,8 @@
       "id": "P_B_DB_MINUS",
       "properties": {
         "label": "Low Mid Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized Low Mid gain cut half, ganged with boost half; RevLog generic kept"
       },
       "type": "pot",
       "values": {
@@ -3509,7 +3515,8 @@
       "id": "P_B_Q",
       "properties": {
         "label": "Low Mid Bandwidth",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized Low Mid bandwidth damping rheostat with stop resistor; RevLog generic kept"
       },
       "type": "pot",
       "values": {
@@ -4317,7 +4324,8 @@
       "id": "P_C_DB_PLUS",
       "properties": {
         "label": "High Mid Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized High Mid gain boost half, ganged with cut half, 0 = flat; RevLog generic kept"
       },
       "type": "pot",
       "values": {
@@ -4335,7 +4343,8 @@
       "id": "P_C_DB_MINUS",
       "properties": {
         "label": "High Mid Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized High Mid gain cut half, ganged with boost half; RevLog generic kept"
       },
       "type": "pot",
       "values": {
@@ -4618,7 +4627,8 @@
       "id": "P_C_Q",
       "properties": {
         "label": "High Mid Bandwidth",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized High Mid bandwidth damping rheostat with stop resistor; RevLog generic kept"
       },
       "type": "pot",
       "values": {
@@ -5426,7 +5436,8 @@
       "id": "P_D_DB_PLUS",
       "properties": {
         "label": "High Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized High gain boost half, ganged with cut half, 0 = flat; RevLog generic kept"
       },
       "type": "pot",
       "values": {
@@ -5444,7 +5455,8 @@
       "id": "P_D_DB_MINUS",
       "properties": {
         "label": "High Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized High gain cut half, ganged with boost half; RevLog generic kept"
       },
       "type": "pot",
       "values": {
@@ -5727,7 +5739,8 @@
       "id": "P_D_Q",
       "properties": {
         "label": "High Bandwidth",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Synthesized High bandwidth damping rheostat with stop resistor; RevLog generic kept"
       },
       "type": "pot",
       "values": {

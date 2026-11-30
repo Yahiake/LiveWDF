@@ -198,12 +198,14 @@
     {
       "id": "Bass",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OR120 1974 drawing: 1M log; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.61,
-        "totalR": 1000000.0
+        "pos": 0.6469577270250142,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -297,12 +299,14 @@
     {
       "id": "Treble",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OR120 1974 drawing: value and code not printed; 1M log like Bass assumed, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.57,
-        "totalR": 1000000.0
+        "pos": 0.6231737095615912,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -340,12 +344,14 @@
     {
       "id": "Volume",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OR120 1974 drawing: 1M log; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.68,
-        "totalR": 1000000.0
+        "pos": 0.688855874251399,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -685,7 +691,8 @@
       "properties": {
         "label": "HF Drive",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "OR120 1974 drawing: 1K lin with 47 µF"
       },
       "type": "pot",
       "values": {

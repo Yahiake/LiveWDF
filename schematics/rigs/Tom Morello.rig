@@ -11,8 +11,8 @@
   <PARAM id="wah_bypass" value="1"/>
   <PARAM id="modulation_bypass" value="1"/>
   <KNOB slot="wah" name="WAH WAH" value="5"/>
-  <KNOB slot="amp" name="Preamp Volume" value="9"/>
-  <KNOB slot="amp" name="Master Volume" value="6"/>
+  <KNOB slot="amp" name="Preamp Volume" value="8.4"/>
+  <KNOB slot="amp" name="Master Volume" value="6.41"/>
   <KNOB slot="amp" name="Bass" value="10"/>
   <KNOB slot="amp" name="Middle" value="10"/>
   <KNOB slot="amp" name="Treble" value="7"/>

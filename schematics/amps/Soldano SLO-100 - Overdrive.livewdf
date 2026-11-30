@@ -199,11 +199,12 @@
       "id": "VR OD Gain",
       "properties": {
         "label": "Overdrive Preamp",
-        "taper": "Log"
+        "taper": "Linear",
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): OD gain 500KL, was Log"
       },
       "type": "pot",
       "values": {
-        "pos": 0.014,
+        "pos": 0.003640156195710823,
         "totalR": 500000.0
       },
       "visual": {
@@ -573,7 +574,8 @@
       "id": "VR Normal Gain",
       "properties": {
         "label": "Normal Preamp",
-        "taper": "Log"
+        "taper": "Linear",
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): Normal gain 500KL, was Log"
       },
       "type": "pot",
       "values": {
@@ -1145,7 +1147,8 @@
       "id": "VR Treble",
       "properties": {
         "label": "Treble",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): Treble 250KL"
       },
       "type": "pot",
       "values": {
@@ -1163,12 +1166,14 @@
       "id": "VR Bass",
       "properties": {
         "label": "Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): Bass 1MA rheostat; no maker printed, 15% (alt 10%)"
       },
       "type": "varres",
       "values": {
         "maxR": 1000000.0,
-        "pos": 0.5
+        "pos": 0.5811999894823117,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -1181,7 +1186,8 @@
       "id": "VR Middle",
       "properties": {
         "label": "Middle",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): Mid 25KL"
       },
       "type": "pot",
       "values": {
@@ -1237,12 +1243,14 @@
       "id": "VR OD Master",
       "properties": {
         "label": "Overdrive Master",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): OD master 1MA; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.51,
-        "totalR": 1000000.0
+        "pos": 0.5872492144390387,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -2034,7 +2042,8 @@
       "properties": {
         "label": "Presence",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Soldano drawing: Presence 25K-L"
       },
       "type": "pot",
       "values": {

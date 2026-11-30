@@ -165,7 +165,8 @@
       "id": "Volume II",
       "properties": {
         "label": "Volume II",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "JTM45 drawing 1M, no code; StewMac kit list 1M A, Alpha 15%"
       },
       "type": "pot",
       "values": {
@@ -338,7 +339,8 @@
       "id": "TREBLE",
       "properties": {
         "label": "TREBLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "JTM45 drawing 1M, no code; StewMac kit list 250K L"
       },
       "type": "pot",
       "values": {
@@ -356,7 +358,8 @@
       "id": "BASS",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "JTM45 drawing 1M, no code; StewMac kit list 1M A, Alpha 15%"
       },
       "type": "pot",
       "values": {
@@ -375,7 +378,8 @@
       "id": "MIDDLE",
       "properties": {
         "label": "MIDDLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "JTM45 drawing 1M, no code; StewMac kit list 25K L"
       },
       "type": "pot",
       "values": {
@@ -702,7 +706,8 @@
       "properties": {
         "label": "Presence",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "JTM45 drawing 1M, no code; StewMac kit list 5K L"
       },
       "type": "pot",
       "values": {
@@ -1096,7 +1101,8 @@
       "id": "Volume I",
       "properties": {
         "label": "Volume I",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "JTM45 drawing 1M, no code; StewMac kit list 1M A, Alpha 15%"
       },
       "type": "pot",
       "values": {

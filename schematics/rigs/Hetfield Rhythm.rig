@@ -7,11 +7,11 @@
   <KNOB slot="gate" name="Threshold" value="4"/>
   <KNOB slot="gate" name="Decay" value="3"/>
   <KNOB slot="amp" name="Treble" value="7"/>
-  <KNOB slot="amp" name="Bass" value="6"/>
+  <KNOB slot="amp" name="Bass" value="6.41"/>
   <KNOB slot="amp" name="Middle" value="3"/>
-  <KNOB slot="amp" name="Lead Drive" value="7"/>
-  <KNOB slot="amp" name="Lead Master" value="6"/>
-  <KNOB slot="amp" name="Master" value="5"/>
+  <KNOB slot="amp" name="Lead Drive" value="7.01"/>
+  <KNOB slot="amp" name="Lead Master" value="6.41"/>
+  <KNOB slot="amp" name="Master" value="5.81"/>
   <KNOB slot="amp" name="Presence" value="5"/>
   <KNOB slot="eq" name="100 Hz" value="6"/>
   <KNOB slot="eq" name="400 Hz" value="3.7"/>

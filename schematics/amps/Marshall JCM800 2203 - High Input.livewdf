@@ -242,12 +242,14 @@
     {
       "id": "Preamp Volume",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "2203 drawing: VR1 1M log; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.15,
-        "totalR": 1000000.0
+        "pos": 0.32498144891171044,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -563,7 +565,8 @@
     {
       "id": "Treble",
       "properties": {
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "2203 drawing: VR3 220K lin"
       },
       "type": "pot",
       "values": {
@@ -580,12 +583,14 @@
     {
       "id": "Bass",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "2203 drawing: VR5 1M log, wiper tied to top lug; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.54,
-        "totalR": 1000000.0
+        "pos": 0.6052756489345501,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -597,7 +602,8 @@
     {
       "id": "Middle",
       "properties": {
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "2203 drawing: VR4 22K lin"
       },
       "type": "pot",
       "values": {
@@ -626,12 +632,14 @@
     {
       "id": "Master Volume",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "2203 drawing: VR2 1M log; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.53,
-        "totalR": 1000000.0
+        "pos": 0.5992844866842062,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -912,7 +920,8 @@
       "id": "Presence",
       "properties": {
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "2203 drawing: 22K LIN"
       },
       "type": "pot",
       "values": {

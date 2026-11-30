@@ -14,7 +14,7 @@
   <KNOB slot="amp" name="VOLUME" value="6"/>
   <KNOB slot="amp" name="TREBLE" value="6"/>
   <KNOB slot="amp" name="MIDDLE" value="5"/>
-  <KNOB slot="amp" name="BASS" value="4"/>
+  <KNOB slot="amp" name="BASS" value="5.19"/>
   <KNOB slot="modulation" name="Rate" value="4"/>
   <KNOB slot="modulation" name="Depth" value="5"/>
 </Parameters>

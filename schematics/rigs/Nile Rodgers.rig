@@ -6,7 +6,7 @@
   <PARAM id="cab_enabled" value="1"/>
   <KNOB slot="compressor" name="Sensitivity" value="6"/>
   <KNOB slot="compressor" name="Output" value="5"/>
-  <KNOB slot="amp" name="VOLUME" value="4"/>
-  <KNOB slot="amp" name="TREBLE" value="7"/>
-  <KNOB slot="amp" name="BASS" value="5"/>
+  <KNOB slot="amp" name="VOLUME" value="5.83"/>
+  <KNOB slot="amp" name="TREBLE" value="7.53"/>
+  <KNOB slot="amp" name="BASS" value="6.43"/>
 </Parameters>

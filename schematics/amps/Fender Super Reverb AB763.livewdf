@@ -259,7 +259,8 @@
       "properties": {
         "enabledBy": "CHANNEL",
         "label": "Vibrato Treble",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 Super drawing: 250K-A; CTS A track 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
@@ -279,7 +280,8 @@
       "properties": {
         "enabledBy": "CHANNEL",
         "label": "Vibrato Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 Super drawing: 250K-A, wiper tied to one end; CTS 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
@@ -299,7 +301,8 @@
       "properties": {
         "enabledBy": "CHANNEL",
         "label": "Vibrato Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 Super drawing: 1M-A; CTS A track 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
@@ -576,7 +579,8 @@
       "id": "INTENSITY",
       "properties": {
         "label": "Intensity",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "AB763 Super drawing: 50K-RA; CTS reverse track 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
@@ -719,7 +723,8 @@
       "properties": {
         "enabledBy": "VIBRATO",
         "label": "Speed",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "AB763 Super drawing: 3M-RA; CTS reverse track 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
@@ -1819,7 +1824,8 @@
       "properties": {
         "enabledBy": "CHANNEL",
         "label": "Vibrato Middle",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 Super drawing: 10K-A, one lug to ground; CTS A track 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
@@ -2015,7 +2021,8 @@
       "properties": {
         "enabledBy": "!CHANNEL",
         "label": "Normal Treble",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 Super drawing: 250K-A; CTS A track 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
@@ -2035,7 +2042,8 @@
       "properties": {
         "enabledBy": "!CHANNEL",
         "label": "Normal Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 Super drawing: 250K-A, 6.8K to ground in place of Middle; CTS 10%"
       },
       "type": "pot",
       "values": {
@@ -2055,7 +2063,8 @@
       "properties": {
         "enabledBy": "!CHANNEL",
         "label": "Normal Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 Super drawing: 1M-A; CTS A track 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
@@ -2378,7 +2387,8 @@
       "properties": {
         "enabledBy": "CHANNEL",
         "label": "Reverb",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "AB763 Super drawing: 100K-L, return pot only"
       },
       "type": "pot",
       "values": {

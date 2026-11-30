@@ -8,8 +8,8 @@
   <PARAM id="wah_bypass" value="1"/>
   <KNOB slot="wah" name="Gain" value="5"/>
   <KNOB slot="wah" name="Peak" value="4"/>
-  <KNOB slot="amp" name="VOLUME" value="5"/>
-  <KNOB slot="amp" name="TREBLE" value="6"/>
-  <KNOB slot="amp" name="MIDDLE" value="5"/>
-  <KNOB slot="amp" name="BASS" value="5"/>
+  <KNOB slot="amp" name="VOLUME" value="6.43"/>
+  <KNOB slot="amp" name="TREBLE" value="6.98"/>
+  <KNOB slot="amp" name="MIDDLE" value="6.43"/>
+  <KNOB slot="amp" name="BASS" value="6.43"/>
 </Parameters>

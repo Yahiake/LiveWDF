@@ -180,7 +180,8 @@
       "id": "VOLUME",
       "properties": {
         "label": "VOLUME",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "591722 Rev C: 1M LIN (1968 manual says Log); drawing kept"
       },
       "type": "pot",
       "values": {
@@ -301,12 +302,14 @@
       "id": "BASS",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "591722 Rev C: 1M LOG (manual says Lin); drawing kept, no maker, 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000.0
+        "pos": 0.5811999894823117,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -361,12 +364,14 @@
       "id": "TREBLE",
       "properties": {
         "label": "TREBLE",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "591722 Rev C: 1M LOG (manual says Lin); drawing kept, no maker, 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000.0
+        "pos": 0.5811999894823117,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,

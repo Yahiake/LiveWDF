@@ -279,12 +279,14 @@
       "id": "VR2",
       "properties": {
         "label": "Pre Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Peavey 5150 drawing: Lead pre VR2 1M5%A, read as 5% audio like the 5150 III 1M5A"
       },
       "type": "pot",
       "values": {
-        "pos": 0.017,
-        "totalR": 1000000.0
+        "pos": 0.1998553319754322,
+        "totalR": 1000000.0,
+        "taperMid": 0.05
       },
       "visual": {
         "flipped": false,
@@ -1175,7 +1177,8 @@
       "id": "VR6",
       "properties": {
         "label": "High",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Peavey 5150 drawing: High VR5 250KBVB, linear"
       },
       "type": "pot",
       "values": {
@@ -1193,12 +1196,14 @@
       "id": "VR3",
       "properties": {
         "label": "Low",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Peavey 5150 drawing: Low VR3 1MAVBPS rheostat; no maker printed, 15% (alt 10%)"
       },
       "type": "varres",
       "values": {
         "maxR": 1000000.0,
-        "pos": 0.48
+        "pos": 0.569025358601619,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -1225,7 +1230,8 @@
       "id": "VR4",
       "properties": {
         "label": "Mid",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Peavey 5150 drawing: Mid VR4 50KBVB, linear"
       },
       "type": "pot",
       "values": {
@@ -1269,12 +1275,14 @@
       "id": "VR7",
       "properties": {
         "label": "Post Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Peavey 5150 drawing: Lead post VR7 1MAVB; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.56,
-        "totalR": 1000000.0
+        "pos": 0.6172177191529578,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -2283,12 +2291,14 @@
       "properties": {
         "label": "Resonance",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Log",
+        "taperNote": "Peavey 5150 drawing: Resonance VR8 1M5%A rheostat, was Linear; 5% audio"
       },
       "type": "varres",
       "values": {
         "maxR": 1000000,
-        "pos": 0.5
+        "pos": 0.8394550818241258,
+        "taperMid": 0.05
       },
       "visual": {
         "flipped": false,
@@ -2396,12 +2406,14 @@
       "properties": {
         "label": "Presence",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Log",
+        "taperNote": "Peavey 5150 drawing: Presence VR9 10KAVB, was Linear; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 10000
+        "pos": 0.726014534440514,
+        "totalR": 10000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,

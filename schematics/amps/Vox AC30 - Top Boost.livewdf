@@ -255,12 +255,14 @@
       "id": "Volume",
       "properties": {
         "label": "Brilliant Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OS/065: VR2 500K LOG, no maker, 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.64,
-        "totalR": 500000.0
+        "pos": 0.664829571964002,
+        "totalR": 500000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -480,12 +482,14 @@
     {
       "id": "Treble",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OS/010: 1M LOG, no maker, 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000.0
+        "pos": 0.5811999894823117,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -497,12 +501,14 @@
     {
       "id": "Bass",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OS/010: 1M LOG, no maker, 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.55,
-        "totalR": 1000000.0
+        "pos": 0.6112525476623536,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1057,12 +1063,14 @@
       "id": "Cut",
       "properties": {
         "powerAmp": "1",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "OS/065: 250K LOG, slow end on cap side (settled), so RevLog; no maker, 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.1475,
-        "totalR": 250000.0
+        "pos": 0.19812471662376746,
+        "totalR": 250000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,

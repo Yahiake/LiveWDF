@@ -6,15 +6,15 @@
   <PARAM id="cab_enabled" value="1"/>
   <KNOB slot="gate" name="Threshold" value="5"/>
   <KNOB slot="gate" name="Decay" value="2"/>
-  <KNOB slot="amp" name="GAIN" value="8"/>
+  <KNOB slot="amp" name="GAIN" value="7.65"/>
   <KNOB slot="amp" name="Orange Treble" value="6"/>
-  <KNOB slot="amp" name="Orange Bass" value="7"/>
+  <KNOB slot="amp" name="Orange Bass" value="7.01"/>
   <KNOB slot="amp" name="Orange Middle" value="3"/>
   <KNOB slot="amp" name="Orange Presence" value="6"/>
-  <KNOB slot="amp" name="Orange Master" value="5"/>
+  <KNOB slot="amp" name="Orange Master" value="5.81"/>
   <KNOB slot="amp" name="Red Treble" value="6"/>
-  <KNOB slot="amp" name="Red Bass" value="7"/>
+  <KNOB slot="amp" name="Red Bass" value="7.01"/>
   <KNOB slot="amp" name="Red Middle" value="3"/>
   <KNOB slot="amp" name="Red Presence" value="6"/>
-  <KNOB slot="amp" name="Red Master" value="5"/>
+  <KNOB slot="amp" name="Red Master" value="5.81"/>
 </Parameters>

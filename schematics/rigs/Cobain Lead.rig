@@ -9,11 +9,11 @@
   <KNOB slot="distortion" name="Tone" value="4"/>
   <KNOB slot="distortion" name="Level" value="8"/>
   <KNOB slot="amp" name="Treble" value="6"/>
-  <KNOB slot="amp" name="Bass" value="5"/>
+  <KNOB slot="amp" name="Bass" value="5.81"/>
   <KNOB slot="amp" name="Middle" value="5"/>
-  <KNOB slot="amp" name="Lead Drive" value="3"/>
-  <KNOB slot="amp" name="Lead Master" value="7"/>
-  <KNOB slot="amp" name="Master" value="5"/>
+  <KNOB slot="amp" name="Lead Drive" value="4.51"/>
+  <KNOB slot="amp" name="Lead Master" value="7.01"/>
+  <KNOB slot="amp" name="Master" value="5.81"/>
   <KNOB slot="amp" name="Presence" value="5"/>
   <KNOB slot="modulation" name="Rate" value="5"/>
 </Parameters>
