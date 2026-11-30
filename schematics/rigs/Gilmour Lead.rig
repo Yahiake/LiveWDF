@@ -9,7 +9,10 @@
   <PARAM id="echo_feedback" value="30"/>
   <PARAM id="echo_type" value="1"/>
   <PARAM id="reverb_mix" value="30"/>
-  <PARAM id="leslie" value="1"/>
+  <PARAM id="leslie" value="0"/>
+  <PARAM id="compressor_bypass" value="1"/>
+  <PARAM id="overdrive_bypass" value="1"/>
+  <PARAM id="modulation_bypass" value="1"/>
   <KNOB slot="compressor" name="Volume" value="5"/>
   <KNOB slot="overdrive" name="Drive" value="6"/>
   <KNOB slot="overdrive" name="Bass" value="5"/>

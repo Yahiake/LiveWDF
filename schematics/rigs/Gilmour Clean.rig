@@ -9,7 +9,7 @@
   <PARAM id="echo_feedback" value="30"/>
   <PARAM id="echo_type" value="1"/>
   <PARAM id="reverb_mix" value="30"/>
-  <PARAM id="leslie" value="1"/>
+  <PARAM id="leslie" value="0"/>
   <KNOB slot="compressor" name="Volume" value="5"/>
   <KNOB slot="amp" name="Normal Volume" value="7"/>
   <KNOB slot="amp" name="BASS" value="6"/>

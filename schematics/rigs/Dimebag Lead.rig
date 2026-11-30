@@ -8,6 +8,8 @@
   <PARAM id="echo_delay" value="350"/>
   <PARAM id="echo_feedback" value="30"/>
   <PARAM id="echo_type" value="0"/>
+  <PARAM id="wah_bypass" value="1"/>
+  <PARAM id="modulation_bypass" value="1"/>
   <KNOB slot="wah" name="WAH WAH" value="5"/>
   <KNOB slot="gate" name="Threshold" value="4"/>
   <KNOB slot="gate" name="Decay" value="3"/>
