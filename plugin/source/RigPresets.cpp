@@ -37,9 +37,10 @@ RigPresetPanel::RigPresetPanel() {
     addAndMakeVisible(search_);
     save_.onClick = [this] { choose({}); };
     addAndMakeVisible(save_);
-    list_.setRowHeight(48);
-    list_.setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
-    addAndMakeVisible(list_);
+    viewport_.setViewedComponent(&rows_, false);
+    viewport_.setScrollBarsShown(true, false);
+    viewport_.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::all);
+    addAndMakeVisible(viewport_);
     filter();
     setSize(380, 480);
 }
@@ -57,8 +58,11 @@ void RigPresetPanel::filter() {
             shown_.push_back({preset->group, preset->group, {}});
         shown_.push_back(*preset);
     }
-    list_.updateContent();
-    list_.repaint();
+    int height = 0;
+    for (size_t row = 0; row < shown_.size(); ++row)
+        height += rowHeight(row);
+    rows_.setSize(viewport_.getMaximumVisibleWidth(), height);
+    rows_.repaint();
 }
 
 void RigPresetPanel::paint(juce::Graphics& g) {
@@ -70,38 +74,54 @@ void RigPresetPanel::resized() {
     auto top = bounds.removeFromTop(26);
     save_.setBounds(top.removeFromRight(130));
     search_.setBounds(top.withTrimmedRight(6));
-    list_.setBounds(bounds.withTrimmedTop(6));
+    viewport_.setBounds(bounds.withTrimmedTop(6));
+    filter();
 }
 
-void RigPresetPanel::paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool selected) {
-    if (row < 0 || row >= getNumRows())
-        return;
-    const auto& entry = shown_[static_cast<size_t>(row)];
-    auto area = juce::Rectangle<int>(0, 0, width, height).reduced(12, 6);
-    if (entry.file == juce::File()) {
-        g.setColour(glow::getColourTextSecondary());
-        g.setFont(editor::Fonts::semiBold(11.0f));
-        g.drawText(entry.group.toUpperCase(), area.withTrimmedLeft(-10), juce::Justification::bottomLeft, true);
-        return;
-    }
-    if (selected) {
-        g.setColour(glow::getColourElevated());
-        g.fillRect(0, 0, width, height);
-    }
-    const bool grouped = row > 0 && shown_[static_cast<size_t>(row) - 1].group == entry.group;
-    g.setColour(glow::getColourTextPrimary());
-    g.setFont(editor::Fonts::semiBold(14.0f));
-    g.drawText(entry.name, grouped ? area : area.removeFromTop(height / 2 - 4), juce::Justification::centredLeft, true);
-    if (!grouped) {
+// The player beneath a preset's name, when no heading names it and it says more than the name.
+juce::String RigPresetPanel::subtitle(size_t row) const {
+    const auto& entry = shown_[row];
+    const bool grouped = row > 0 && shown_[row - 1].group == entry.group;
+    return grouped || entry.group.equalsIgnoreCase(entry.name) ? juce::String() : entry.group;
+}
+
+int RigPresetPanel::rowHeight(size_t row) const {
+    return shown_[row].file == juce::File() ? 28 : subtitle(row).isEmpty() ? 44 : 52;
+}
+
+void RigPresetPanel::Rows::paint(juce::Graphics& g) {
+    int y = 0;
+    for (size_t row = 0; row < panel_.shown_.size(); ++row) {
+        const auto& entry = panel_.shown_[row];
+        auto area = juce::Rectangle<int>(0, y, getWidth(), panel_.rowHeight(row)).reduced(12, 6);
+        y += panel_.rowHeight(row);
+        if (!area.expanded(12, 6).intersects(g.getClipBounds()))
+            continue;
+        if (entry.file == juce::File()) {
+            g.setColour(glow::getColourTextSecondary());
+            g.setFont(editor::Fonts::semiBold(11.0f));
+            g.drawText(entry.group.toUpperCase(), area.withTrimmedLeft(-10), juce::Justification::bottomLeft, true);
+            continue;
+        }
+        const auto subtitle = panel_.subtitle(row);
+        g.setColour(glow::getColourTextPrimary());
+        g.setFont(editor::Fonts::semiBold(14.0f));
+        g.drawText(entry.name, subtitle.isEmpty() ? area : area.removeFromTop(area.getHeight() / 2 + 2), juce::Justification::centredLeft, true);
         g.setColour(glow::getColourTextSecondary());
         g.setFont(editor::Fonts::medium(11.5f));
-        g.drawText(entry.group, area, juce::Justification::centredLeft, true);
+        g.drawText(subtitle, area, juce::Justification::centredLeft, true);
     }
 }
 
-void RigPresetPanel::listBoxItemClicked(int row, const juce::MouseEvent&) {
-    if (row >= 0 && row < getNumRows() && shown_[static_cast<size_t>(row)].file != juce::File())
-        choose(shown_[static_cast<size_t>(row)].file);
+void RigPresetPanel::Rows::mouseUp(const juce::MouseEvent& event) {
+    if (!event.mouseWasClicked())
+        return;
+    for (size_t row = 0, y = 0; row < panel_.shown_.size(); y += static_cast<size_t>(panel_.rowHeight(row++)))
+        if (event.y < static_cast<int>(y) + panel_.rowHeight(row)) {
+            if (panel_.shown_[row].file != juce::File())
+                panel_.choose(panel_.shown_[row].file);
+            return;
+        }
 }
 
 void RigPresetPanel::choose(const juce::File& file) {
