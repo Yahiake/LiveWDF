@@ -7,6 +7,7 @@
 #include <limits>
 #include <cstddef>
 #include <cstring>
+#include <cstdlib>
 
 #include "wdf/DenseTopology.h"
 #include "wdf/solver/RootResidual.h"
@@ -288,6 +289,144 @@ public:
         return std::min(boundary * 1.01, rejected * .95);
     }
 
+    // Experiment, LIVEWDF_STEP_FALLBACK=1 Cauchy, 2 Adam, 3 Adagrad: when every Newton trial
+    // worsens the residual, search with first-order steps on |F|^2 instead of keeping the worst
+    // trial; Newton resumes from the best point found.
+    static int stepFallbackMode() noexcept {
+        static const int mode = [] {
+            const char* e = std::getenv("LIVEWDF_STEP_FALLBACK");
+            return e ? std::atoi(e) : 0;
+        }();
+        return mode;
+    }
+
+    // Line-search trial after which a worsening Newton step hands over (LIVEWDF_STEP_FALLBACK_AT,
+    // default 1: the first full step that diverges); 0 keeps the usual backtracking first.
+    static int stepFallbackAt() noexcept {
+        static const int at = [] {
+            if (stepFallbackMode() == 0)
+                return 0;
+            const char* e = std::getenv("LIVEWDF_STEP_FALLBACK_AT");
+            return e ? std::atoi(e) : 1;
+        }();
+        return at;
+    }
+
+    static double sumSq(const double* a, int n) noexcept {
+        double s = 0.0;
+        for (int i = 0; i < n; ++i)
+            s += a[i] * a[i];
+        return s;
+    }
+
+    // g = d(|F|^2 / 2)/dv = F + (Z J)^T F over the reduced current columns.
+    static void residualGradient(const NewtonContext& ctx, const double* F, const double* J,
+                                 double* g, double* w) noexcept {
+        const int K = ctx.K;
+        std::fill(w, w + K, 0.0);
+        for (int j = 0; j < ctx.nRed; ++j) {
+            const int c = ctx.redCol[static_cast<size_t>(j)];
+            double s = 0.0;
+            for (int r = 0; r < K; ++r)
+                s += ctx.Z[static_cast<size_t>(r) * K + c] * F[r];
+            w[c] = s;
+        }
+        std::copy(F, F + K, g);
+        for (const auto& dev : ctx.rootDevices)
+            for (int c = dev.portBase; c < dev.portBase + dev.numPorts; ++c)
+                if (w[c] != 0.0)
+                    for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q)
+                        g[q] += J[static_cast<size_t>(c) * K + q] * w[c];
+    }
+
+    static bool firstOrderFallback(NewtonContext& ctx, int mode, double lr, double& ftNorm) noexcept {
+        const int K = ctx.K;
+        const size_t KK = static_cast<size_t>(K) * K;
+        thread_local std::vector<double> g, w, m, s, x, bestX, curF, curJ;
+        g.assign(K, 0.0); w.assign(K, 0.0); m.assign(K, 0.0); s.assign(K, 0.0);
+        x.assign(ctx.vv.begin(), ctx.vv.begin() + K);
+        bestX = x;
+        curF.assign(ctx.F.begin(), ctx.F.begin() + K);
+        curJ.assign(ctx.J.begin(), ctx.J.begin() + static_cast<long>(KK));
+        const double f0 = sumSq(curF.data(), K);
+        double best = f0;
+        const auto evaluate = [&] {
+            ++ctx.lineTrials;
+            limitDiodePorts(ctx, ctx.vt.data(), x.data());
+            limitBjtJunctions(ctx, ctx.vt.data(), x.data());
+            currentsInto(ctx, ctx.vt, ctx.iv, ctx.Jt);
+            residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
+            return sumSq(ctx.ft.data(), K);
+        };
+        if (mode == 1) {
+            residualGradient(ctx, curF.data(), curJ.data(), g.data(), w.data());
+            for (const auto& dev : ctx.rootDevices)
+                for (int c = dev.portBase; c < dev.portBase + dev.numPorts; ++c) {
+                    double u = 0.0;
+                    for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q)
+                        u += curJ[static_cast<size_t>(c) * K + q] * g[static_cast<size_t>(q)];
+                    m[static_cast<size_t>(c)] = u;
+                }
+            double jg = 0.0;
+            for (int r = 0; r < K; ++r) {
+                double v = g[static_cast<size_t>(r)];
+                for (int j = 0; j < ctx.nRed; ++j) {
+                    const int c = ctx.redCol[static_cast<size_t>(j)];
+                    v += ctx.Z[static_cast<size_t>(r) * K + c] * m[static_cast<size_t>(c)];
+                }
+                jg += v * v;
+            }
+            const double gn = sumSq(g.data(), K);
+            if (jg <= 0.0 || gn <= 0.0)
+                return false;
+            double alpha = gn / jg;
+            for (int t = 0; t < 6; ++t, alpha *= 0.25) {
+                for (int r = 0; r < K; ++r)
+                    ctx.vt[static_cast<size_t>(r)] = x[static_cast<size_t>(r)] - alpha * g[static_cast<size_t>(r)];
+                if (evaluate() < best) {
+                    ftNorm = maxAbs(ctx.ft, K);
+                    return true;
+                }
+            }
+            return false;
+        }
+        constexpr double b1 = 0.9, b2 = 0.999;
+        double p1 = 1.0, p2 = 1.0;
+        for (int t = 0; t < 8; ++t) {
+            residualGradient(ctx, curF.data(), curJ.data(), g.data(), w.data());
+            p1 *= b1;
+            p2 *= b2;
+            for (int r = 0; r < K; ++r) {
+                const size_t i = static_cast<size_t>(r);
+                double step;
+                if (mode == 2) {
+                    m[i] = b1 * m[i] + (1.0 - b1) * g[i];
+                    s[i] = b2 * s[i] + (1.0 - b2) * g[i] * g[i];
+                    step = lr * (m[i] / (1.0 - p1)) / (std::sqrt(s[i] / (1.0 - p2)) + 1e-300);
+                } else {
+                    s[i] += g[i] * g[i];
+                    step = lr * g[i] / (std::sqrt(s[i]) + 1e-300);
+                }
+                ctx.vt[i] = x[i] - step;
+            }
+            const double f = evaluate();
+            x.assign(ctx.vt.begin(), ctx.vt.begin() + K);
+            curF.assign(ctx.ft.begin(), ctx.ft.begin() + K);
+            curJ.assign(ctx.Jt.begin(), ctx.Jt.begin() + static_cast<long>(KK));
+            if (f < best) {
+                best = f;
+                bestX = x;
+            }
+        }
+        if (best >= f0)
+            return false;
+        std::copy(bestX.begin(), bestX.end(), ctx.vt.begin());
+        currentsInto(ctx, ctx.vt, ctx.iv, ctx.Jt);
+        residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
+        ftNorm = maxAbs(ctx.ft, K);
+        return true;
+    }
+
     static double predict(double last, double older, double down, double up) noexcept {
         return last + std::clamp(last - older, -down, up);
     }
@@ -471,9 +610,14 @@ public:
                 ftNorm = maxAbs(ctx.ft, ctx.K);
                 if (platePair && (ftNorm >= base || h > 0))
                     ftNorm = projectPentodePlates(ctx, platePair, ctx.vt, ctx.iv, stepHasJ ? &ctx.Jt : nullptr, ctx.ft, ftNorm);
-                if (ftNorm <= base || h + 1 == maxTrials)
+                if (ftNorm <= base || h + 1 == maxTrials || h + 1 == stepFallbackAt())
                     break;
                 stepSize = clampAwareStep(ctx, stepSize);
+            }
+            if (ftNorm > base && stepFallbackMode() != 0) {
+                if (!firstOrderFallback(ctx, stepFallbackMode(), 0.5 * stepSize * maxAbs(ctx.dv, ctx.K), ftNorm))
+                    break;
+                stepHasJ = true;
             }
             usedExtraBacktracking |= h >= 4;
             if (ctx.prof)
