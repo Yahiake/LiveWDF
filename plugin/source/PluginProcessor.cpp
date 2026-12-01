@@ -671,7 +671,7 @@ bool LiveWDFPluginProcessor::powerAmpProfileControlsAtDefaults() const {
 // The drawn mains supply with its ripple only in Accurate. Fast uses its sagging DC equivalent; Preview holds every
 // supply node at its idle voltage, because the filter chain otherwise couples the stages and costs more than fixed rails.
 LiveWDFPluginProcessor::MainsSupply LiveWDFPluginProcessor::mainsSupplyRequested() const {
-    if (shouldForceAccurate() || *apvts_.getRawParameterValue("solve_quality") <= 0.5f)
+    if (std::getenv("LIVEWDF_TMP_DRAWN") || shouldForceAccurate() || *apvts_.getRawParameterValue("solve_quality") <= 0.5f)
         return MainsSupply::drawn;
     return compiledPreviewRequested() ? MainsSupply::stiff : MainsSupply::sagging;
 }
