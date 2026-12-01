@@ -35,11 +35,11 @@
       "properties": {
         "label": "Threshold",
         "taper": "Linear",
-        "taperNote": "DSP stub (plugin NoiseGate.h): -80 dB plus raw knob times 60 dB of the slot's full scale, opens above, closes 6 dB below; no change"
+        "taperNote": "DSP (plugin NoiseGate.h): the NS-2's 1MC Threshold rheostat in IC2a's gain, its C track applied in the code; shown as the 1 kHz peak in dBFS where the gate starts to open"
       },
       "type": "pot",
       "values": {
-        "pos": 0.3125,
+        "pos": 0.8274,
         "totalR": 100000
       },
       "visual": {
@@ -52,13 +52,13 @@
     {
       "id": "VR2",
       "properties": {
-        "label": "Release",
+        "label": "Decay",
         "taper": "Linear",
-        "taperNote": "DSP stub: 50 ms plus raw knob times 450 ms, the time the gain takes to fall 60 dB; no change"
+        "taperNote": "DSP: the NS-2's 250KA Decay rheostat on C19, its A track applied in the code; shown as the release time constant"
       },
       "type": "pot",
       "values": {
-        "pos": 0.222222,
+        "pos": 0.5317,
         "totalR": 100000
       },
       "visual": {
@@ -71,13 +71,13 @@
     {
       "id": "VR3",
       "properties": {
-        "label": "Range",
+        "label": "Mode",
         "taper": "Linear",
-        "taperNote": "DSP stub: raw knob times 80 dB, how far the gain falls when closed; no change"
+        "taperNote": "DSP: the NS-2's mode switch, Reduction below half, Mute above"
       },
       "type": "pot",
       "values": {
-        "pos": 1.0,
+        "pos": 0.0,
         "totalR": 100000
       },
       "visual": {
@@ -88,7 +88,7 @@
       }
     }
   ],
-  "description": "Noise gate as DSP, not a circuit: a 100 Hz high-passed peak detector on the input, 6 dB hysteresis, 40 ms hold, about 1 ms opening, an exponential release, no lookahead.",
+  "description": "The Boss NS-2 noise suppressor as DSP, not a circuit: its detector filter, the peak hold on C19 with the Decay drain, and the VCA's gain linear in the held voltage, so it fades over about 12 dB and then shuts; Mute silences the output.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -97,8 +97,8 @@
   "layout": {
     "pots": [
       "Threshold",
-      "Release",
-      "Range"
+      "Decay",
+      "Mode"
     ]
   },
   "name": "Noise Gate (DSP)",
