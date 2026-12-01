@@ -50,6 +50,7 @@ private:
     void attachKnob(Knob& knob, const juce::String& parameterId, const juce::String& name);
     void refreshKnobs();
     void showDeviceSettings();
+    void refreshCab();
 
     std::unique_ptr<LiveWDFPluginProcessor> processor_;
     juce::AudioDeviceManager devices_;
@@ -62,11 +63,10 @@ private:
     juce::File wav_;
     int sourceId_ = 1;
 
-    juce::ComboBox source_, mode_, power_;
-    juce::TextButton loop_{"Loop"}, play_{"Play"}, cab_{"Cab"}, settings_{"Audio..."};
-    std::unique_ptr<juce::ParameterAttachment> qualityAttachment_, previewAttachment_;
+    juce::ComboBox source_, mode_, power_, cab_;
+    juce::TextButton loop_{"Loop"}, play_{"Play"}, settings_{"Audio..."};
+    std::unique_ptr<juce::ParameterAttachment> qualityAttachment_, previewAttachment_, cabAttachment_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> powerAttachment_;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> cabAttachment_;
     Knob input_, output_;
     std::vector<std::unique_ptr<Knob>> knobs_;
     std::unique_ptr<juce::FileChooser> chooser_;

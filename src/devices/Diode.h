@@ -501,7 +501,8 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     {"1S1588-Proxy",   4.352e-9, 1.906, 0.6458, 1e6, 110.0, 1e-4},
     {"MA150-Proxy",    4.352e-9, 1.906, 0.6458, 1e6, 110.0, 1e-4},
     {"1S2075",        1.387e-9, 1.702, 1.53,   1e6, 75.0, 100e-15},
-    {"1N34A-MiSTer",  2.6e-6,   1.6,   4.0,    1e6},
+    // MiSTer-Discrete circuits/parts/d1n34a.lib: typical germanium VF, no vendor card.
+    {"1N34A (typical VF)",  2.6e-6,   1.6,   4.0,    1e6},
     {"1N4002",        14.11e-9, 1.984, 0.03389,1e6},
     // Nexperia's 1N4148 model fits reverse leakage with a 5.827 Gohm shunt.
     // https://assets.nexperia.com/documents/spice-model/1N4148.txt

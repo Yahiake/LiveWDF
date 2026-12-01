@@ -12,7 +12,7 @@ using namespace wdf;
 
 TEST_CASE("BJT presets valid and evaluate at representative points", "[bjt][presets]") {
     const char* names[] = {"2N3904","2N2222A","2N2222","BC547B","2N5088","BC109C","2SC2240",
-                           "2N3906","2N2907","BC557B","2N5087","2N3904-MiSTer","2N3906-MiSTer"};
+                           "2N3906","2N2907","BC557B","2N5087","2N3904 (Early + leakage)","2N3906 (Early)"};
     for (const char* n : names) {
         const BjtEntry* e = findBjtByName(n);
         REQUIRE(e != nullptr);
@@ -37,7 +37,7 @@ TEST_CASE("Germanium junction caps add linear stamps without changing transport"
           "[bjt][presets]") {
     using namespace wdf;
     const auto* oc44 = findBjtByName("OC44");
-    const auto* withCaps = findBjtByName("OC44-DAFx-Cap");
+    const auto* withCaps = findBjtByName("OC44 (junction caps)");
     REQUIRE(oc44 != nullptr);
     REQUIRE(withCaps != nullptr);
     const auto original = oc44->model.evaluateTerminals(-2.0, -0.15);
@@ -59,7 +59,7 @@ TEST_CASE("Germanium junction caps add linear stamps without changing transport"
 }
 
 TEST_CASE("MiSTer BJT corrections affect gain and retain an exact Jacobian", "[bjt][presets]") {
-    const auto* preset = findBjtByName("2N3904-MiSTer");
+    const auto* preset = findBjtByName("2N3904 (Early + leakage)");
     REQUIRE(preset != nullptr);
     const auto& model = preset->model;
     const auto atOneVolt = model.evaluateTerminals(1.0, 0.60);
@@ -89,8 +89,8 @@ TEST_CASE("Opt-in MiSTer BJT forward roll-off retains exact terminal derivatives
         double ikf;
         double forwardDrive;
     };
-    for (const Card card : {Card{"2N3904-MiSTer", "2N3904-MiSTer-IKF", 66.78e-3, .78},
-                            Card{"2N3906-MiSTer", "2N3906-MiSTer-IKF", 80e-3, .82}}) {
+    for (const Card card : {Card{"2N3904 (Early + leakage)", "2N3904 (Early + leakage + high-current rolloff)", 66.78e-3, .78},
+                            Card{"2N3906 (Early)", "2N3906 (Early + high-current rolloff)", 80e-3, .82}}) {
         INFO(card.corrected);
         const auto* original = findBjtByName(card.unchanged);
         const auto* rolled = findBjtByName(card.corrected);
@@ -132,7 +132,7 @@ TEST_CASE("Exported IKF BJT matches native transport at elevated current",
           "[bjt][ikf][ngspice]") {
     if (!lwdf_test::requireNgspice("IKF BJT transport")) return;
 
-    for (const char* name : {"2N3904-MiSTer-IKF", "2N3906-MiSTer-IKF"}) {
+    for (const char* name : {"2N3904 (Early + leakage + high-current rolloff)", "2N3906 (Early + high-current rolloff)"}) {
         INFO(name);
         const auto& model = findBjtByName(name)->model;
         const double sign = model.pnp ? -1.0 : 1.0;
