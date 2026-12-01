@@ -25,7 +25,7 @@ What's in the Rig:
 - About 120 modelled devices, each drawn in the picker with its CPU cost. The Delay slot also has a Digital and a Tape Echo.
 - Factory rig presets by player and band, your own, and on the desktop four quick rigs to switch between.
 - A tuner, and Preview, Fast and Accurate modes to trade CPU for detail.
-- Full or Light power amp, where Light is a fitted copy that costs far less CPU.
+- Full or Lite power amp, where Lite is a fitted copy that costs far less CPU.
 - Cab and reverb impulse responses.
 
 The [LiveWDF website](https://yahiake.github.io/LiveWDF/) has the details: the [guide](https://yahiake.github.io/LiveWDF/guide.html), [how it works](https://yahiake.github.io/LiveWDF/how-it-works.html), [optimizations and decisions](https://yahiake.github.io/LiveWDF/optimizations.html) and the searchable [factory preset catalogue](https://yahiake.github.io/LiveWDF/#presets).

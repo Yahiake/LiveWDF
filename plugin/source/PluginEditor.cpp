@@ -475,8 +475,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     };
     refreshSolveQuality();
 
-    powerAmpModeBox_.addItemList({"Power amp: Full", "Power amp: Light"}, 1);
-    powerAmpModeBox_.setTooltip("Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
+    powerAmpModeBox_.addItemList({"Power amp: Full", "Power amp: Lite"}, 1);
+    powerAmpModeBox_.setTooltip("Lite uses a fitted copy of the power amp: far less CPU, slightly less detail.");
     addAndMakeVisible(powerAmpModeBox_);
     powerAmpProfileAttach_ = std::make_unique<ComboBoxAttachment>(
         processor_.getAPVTS(), "power_amp_profile", powerAmpModeBox_);
@@ -1403,7 +1403,7 @@ void LiveWDFPluginEditor::timerCallback() {
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
     recalibrateBtn_.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate");
     powerAmpModeBox_.setTooltip(powerAmpModeBox_.getSelectedId() == 1 && processor_.fullOverBudget() ? "Over CPU budget: may crackle"
-        : "Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
+        : "Lite uses a fitted copy of the power amp: far less CPU, slightly less detail.");
 
     // The parameter can move from automation or host state restore, not only
     // from the button, so the label follows the parameter rather than the click.

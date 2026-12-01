@@ -875,7 +875,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     if (lightOnly && lightOnly(entry.file)) {
         g.setColour(glow::getColourTextSecondary());
         g.setFont(Fonts::semiBold(8.0f));
-        g.drawText("Light only", card.removeFromBottom(10.0f), juce::Justification::centred);
+        g.drawText("Lite only", card.removeFromBottom(10.0f), juce::Justification::centred);
     }
     g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary());
     DevicePicture::drawName(g, entry.label + (note ? note(entry.file) : juce::String()), card.removeFromBottom(28.0f), 11.0f, 2,
@@ -904,7 +904,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     g.fillRect(track.withWidth(track.getWidth() * std::min(1.0f, share[1])));
     if (share[1] > share[0]) {
         g.setFont(Fonts::semiBold(8.0f));
-        for (const auto& [at, label] : {std::pair{share[0], "Light"}, std::pair{share[1], "Full"}}) {
+        for (const auto& [at, label] : {std::pair{share[0], "Lite"}, std::pair{share[1], "Full"}}) {
             const float x = track.getX() + track.getWidth() * std::min(1.0f, at);
             g.setColour(glow::getColourTextPrimary());
             g.fillRect(x - 1.0f, track.getY() - 2.0f, 2.0f, track.getHeight() + 2.0f);

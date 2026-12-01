@@ -52,7 +52,7 @@
       <a href="#preview">Preview</a>
       <a href="#newton">Newton stops and near misses</a>
       <a href="#supply">Supplies, lamps and oscillators</a>
-      <a href="#amps">Amps: two cores, Full and Light</a>
+      <a href="#amps">Amps: two cores, Full and Lite</a>
       <a href="#chain">The Rig chain</a>
       <a href="#ui">Loading and the UI</a>
       <a href="#gaps">Known gaps</a>
@@ -426,7 +426,7 @@
     </section>
 
     <section id="amps" class="doc-section">
-      <h2>Amps: two cores, Full and Light</h2>
+      <h2>Amps: two cores, Full and Lite</h2>
 
       <h3>An amp split across two cores</h3>
       <p>Preview can split an amp at the first power tube block: the preamp runs on a helper thread and the power section on the audio thread, exchanging port currents every sample, with the preamp reading the power section two steps back. The audio thread waits a few sample periods at most, then solves the rest itself, so the worst case is the one-core result. The split only runs when the helper got real-time priority, drops to one core while a knob moves, and only applies to circuits with power tubes.</p>
@@ -437,22 +437,22 @@
         <tr><th scope="row">Status</th><td>Off by default since 29 November 2026: the helper made some amps miss more buffers.</td></tr>
       </table></div>
 
-      <h3>Light: a fitted power section</h3>
-      <p>The power section is where big amps spend their time. Light replaces it with a profile fitted to that amp's exact power section: three layers, each a filter followed by a clip, the shape of a Marshall plexi profile. Profiles follow the amp's power knobs, such as Presence or Resonance, over their range. 29 profiles cover the factory tube amps; the Peavey Decade, a power chip amp, has none and always plays Full.</p>
+      <h3>Lite: a fitted power section</h3>
+      <p>The power section is where big amps spend their time. Lite replaces it with a profile fitted to that amp's exact power section: three layers, each a filter followed by a clip, the shape of a Marshall plexi profile. Profiles follow the amp's power knobs, such as Presence or Resonance, over their range. 29 profiles cover the factory tube amps; the Peavey Decade, a power chip amp, has none and always plays Full.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Amps with big power sections.</td></tr>
-        <tr><th scope="row">Time</th><td>p50, Fast, 128-sample buffers, Full to Light: Peavey 5150 58 to 8.5%, JTM45 58 to 22%, Super Reverb 53 to 28%, Twin 48 to 18%.</td></tr>
+        <tr><th scope="row">Time</th><td>p50, Fast, 128-sample buffers, Full to Lite: Peavey 5150 58 to 8.5%, JTM45 58 to 22%, Super Reverb 53 to 28%, Twin 48 to 18%.</td></tr>
         <tr><th scope="row">Waveform difference</th><td>−8 to −28 dB against Full. A profile is a different model, so it does not null.</td></tr>
         <tr><th scope="row">Band difference</th><td>Level within about 0.5 dB of Full. In the fit study, the worst held-out band error of a three-layer fit was 1.97 to 2.60 dB on the SLO-100, Dual Rectifier, Laney and JCM800.</td></tr>
       </table></div>
-      <p>When an amp is picked, Full or Light is chosen once from the CPU budget. After that it is your setting: it never switches by itself, and Full over budget only shows a warning. A power amp played alone on Light solves nothing at all, since its input is already the signal at the cut.</p>
+      <p>When an amp is picked, Full or Lite is chosen once from the CPU budget. After that it is your setting: it never switches by itself, and Full over budget only shows a warning. A power amp played alone on Lite solves nothing at all, since its input is already the signal at the cut.</p>
 
       <h3>Full, with the profile as a safety net</h3>
-      <p>On two cores the amp plays its host buffer in 16-sample chunks. Before each chunk the engine predicts whether the exact power section would finish past 75% of the buffer's time. If so, that chunk plays through the Light profile, with a short crossfade, while the exact power section holds its last good step, and the profile keeps playing for 256 samples until it has settled. This only happens live in Preview: Fast, Accurate and every export stay exact, and offline renders never let the clock decide.</p>
+      <p>On two cores the amp plays its host buffer in 16-sample chunks. Before each chunk the engine predicts whether the exact power section would finish past 75% of the buffer's time. If so, that chunk plays through the Lite profile, with a short crossfade, while the exact power section holds its last good step, and the profile keeps playing for 256 samples until it has settled. This only happens live in Preview: Fast, Accurate and every export stay exact, and offline renders never let the clock decide.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Heavy amps played in Full.</td></tr>
         <tr><th scope="row">How often</th><td>About 7% of the playing on the Peavey 5150 in Full, on hard picks.</td></tr>
-        <tr><th scope="row">Accuracy</th><td>Those chunks sound like Light. That is the intended trade: no crackle matters more than always being exact.</td></tr>
+        <tr><th scope="row">Accuracy</th><td>Those chunks sound like Lite. That is the intended trade: no crackle matters more than always being exact.</td></tr>
       </table></div>
       <p>While the exact power section is skipped, the full circuit's preamp tap sees a frozen load and spikes. So a standby preamp, the preamp alone with the stand-in load the profile was fitted on, runs on its own thread beside the main solve and feeds the profile during those chunks. On the Deluxe, paced at 128 samples, bursts over 10 times the normal level went from 14 to 0 and bursts over 4 times from 58 to 0, with the level within 0.01 dB of unpaced Preview.</p>
       <p>Because the fallback covers the power section's tail, Full is budgeted as the preamp's p99.9 plus the power section's p80, not its worst case.</p>
@@ -466,7 +466,7 @@
       <p>The cost table can underrate a circuit, so a shared thread that keeps overrunning moves its measured heaviest circuit onto a free thread. Workers are capped to the free cores, because spinning workers that outnumber the cores starve the stage they wait for. A thread that waits too long on the stage before it takes that stage over, and a test checks the chain plays the same with stalled workers.</p>
 
       <h3>Costs from a table, scaled to your computer</h3>
-      <p>Each factory circuit's cost is its p99.9 per 128-sample buffer at 48 kHz in Preview, at recorded level, past its first two seconds, timed on a fast core of the reference machine. An amp's entry is its preamp, which is what it costs on Light; Full adds the power section at its p80. Costs scale with the buffer size.</p>
+      <p>Each factory circuit's cost is its p99.9 per 128-sample buffer at 48 kHz in Preview, at recorded level, past its first two seconds, timed on a fast core of the reference machine. An amp's entry is its preamp, which is what it costs on Lite; Full adds the power section at its p80. Costs scale with the buffer size.</p>
       <p>To know what that means on your computer, the Rig times the JCM800 preamp on a loud sine, one core at a time, off the audio thread, while the audio is silenced and faded back in. It keeps the fastest of five short runs, because the table's p99.9 already holds the spikes and a run slowed by the scheduler would count them twice. It waits for a quiet moment, each core keeps its best result, and a run whose fastest core is well behind the stored best is ignored, so a busy moment can never make the machine look slower.</p>
 
       <h3>Pinning</h3>
@@ -488,7 +488,7 @@
 
     <section id="gaps" class="doc-section">
       <h2>Known gaps</h2>
-      <p>Some Preview routes still differ from Accurate more than they should. These are being fixed. Figures are differences against Accurate at the 20 µV stop on one take, past the first two seconds. The amp renders of that day still let the timed profile fallback run, so their figures mix in Light and are left out until they are rendered again.</p>
+      <p>Some Preview routes still differ from Accurate more than they should. These are being fixed. Figures are differences against Accurate at the 20 µV stop on one take, past the first two seconds. The amp renders of that day still let the timed profile fallback run, so their figures mix in Lite and are left out until they are rendered again.</p>
       <div class="facts-wrap"><table class="facts">
         <thead><tr><th scope="col">Circuit</th><th scope="col">Against Accurate</th><th scope="col">Cause</th></tr></thead>
         <tr><td>BD-2</td><td class="num">−42 dB peak, −51 dB RMS, bands within 0.02 dB</td><td>Loaded-junction laws</td></tr>
@@ -514,7 +514,7 @@
         <li><strong>A stall break</strong> in powered Preview solves. On the SLO-100 lead it handed back a bad answer, samples got rejected and the amp restarted from its resting point with a thump.</li>
         <li><strong>Keeping a block's answer on a near miss, per circuit.</strong> It gave the EVH and ENGL a lot of headroom but was a per-circuit switch. Removed, brought back when the ENGL dimed at +12 dB overran (2.75 against 62.97 M instructions), and removed for good once repairs bounded the exact route: 5.28 M on the ENGL and 19.66 M on the EVH, against 2.33 and 18.81 with the shortcut. A more exact, simpler path was worth that headroom.</li>
         <li><strong>One 6L6GC table everywhere.</strong> Merged, then reverted the same day for the deadline misses shown above.</li>
-        <li><strong>Automatic Light while playing.</strong> It kept switching a chosen Full back to Light. Now Full or Light is picked once at load and is yours after that.</li>
+        <li><strong>Automatic Lite while playing.</strong> It kept switching a chosen Full back to Lite. Now Full or Lite is picked once at load and is yours after that.</li>
       </ul>
     </section>
 
@@ -522,7 +522,7 @@
       <h2>How it is checked</h2>
       <ul>
         <li><strong>Accurate is the reference.</strong> Fast and Preview are compared with it, and with each other where a route changes only one of them.</li>
-        <li><strong>Tolerance changes are judged against a strict version of the same mode</strong>, not against Accurate, which would mix in Light, LFO phase and route differences.</li>
+        <li><strong>Tolerance changes are judged against a strict version of the same mode</strong>, not against Accurate, which would mix in Lite, LFO phase and route differences.</li>
         <li><strong>Offline renders are deterministic.</strong> No timed fallback runs in them, so the same input always gives the same output and versions can be compared fairly.</li>
         <li><strong>Every factory preset is rendered in all three modes</strong> and compared with saved recordings, and control suites move every knob, so a change that moves the sound is caught.</li>
         <li><strong>Some circuits are compared with a reference circuit simulator</strong> at several frequencies, settings and clipping levels.</li>
@@ -544,7 +544,7 @@
         <div><dt>2026-11-27</dt><dd>The kind of error matters more than its size; Preview is the base. Loose tolerance only for power tube blocks, with a landing step. Matched pairs in every mode, lamp replay, sagging Preview rails, supply lag in Fast, slow couplings read late, stereo on a second core.</dd></div>
         <div><dt>2026-11-28</dt><dd>A block that misses the deadline is broken, so Preview prefers in time with a small error. A shortcut that is less exact and more complex goes when the exact route fits: the per-circuit block-answer shortcut is removed.</dd></div>
         <div><dt>2026-11-29</dt><dd>One 6L6GC table reverted for deadline misses. Two-core amp split off by default. Power profiles in the plexi three-layer shape. The Rig chain is pipelined with a profile safety net.</dd></div>
-        <div><dt>2026-11-30</dt><dd>Near-miss accepts at 0.1 mV and 30 µV. Preview stop at 10 µV, then 20 µV after a listening test. The 75% fallback bar stays. Full or Light is picked once and your choice wins. Calibration per core with performance cores first. Offline calibration renders exclude the timed fallback.</dd></div>
+        <div><dt>2026-11-30</dt><dd>Near-miss accepts at 0.1 mV and 30 µV. Preview stop at 10 µV, then 20 µV after a listening test. The 75% fallback bar stays. Full or Lite is picked once and your choice wins. Calibration per core with performance cores first. Offline calibration renders exclude the timed fallback.</dd></div>
       </dl>
     </section>
   </main>
