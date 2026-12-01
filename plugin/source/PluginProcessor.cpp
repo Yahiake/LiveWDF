@@ -1340,7 +1340,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         const auto groups = wdf::potControlGroups(doc);
         for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
             if (const int knob = newDynamics.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
-                dynamicsKnobs.emplace_back(knob, apvts_.getRawParameterValue("pot_" + juce::String(group)));
+                dynamicsKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
         newDynamics.prepare(effectiveFs);
     }
     std::unique_ptr<wdf::Engine> newStandby;
