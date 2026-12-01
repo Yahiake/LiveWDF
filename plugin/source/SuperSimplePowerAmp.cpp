@@ -42,7 +42,7 @@ float SuperSimplePowerAmp::Biquad::process(float input) noexcept {
 }
 
 // The fit's RBJ sections at its 48 kHz.
-void SuperSimplePowerAmp::Layer::follow(const std::array<float, maxKnobs>& knobs) noexcept {
+void SuperSimplePowerAmp::Layer::follow(const std::array<float, knobControls>& knobs) noexcept {
     double levelDb = 0.;
     for (size_t k = 0; k < knobs.size(); ++k)
         levelDb += knobLevelDb[k] * knobs[k];
@@ -77,7 +77,7 @@ void SuperSimplePowerAmp::Layer::follow(const std::array<float, maxKnobs>& knobs
 void SuperSimplePowerAmp::Layer::reset() noexcept {
     for (auto& branch : history) branch.fill(0.f);
     for (auto& section : biquads) section.reset();
-    previous = lowState = 0.f;
+    previous = lowState = sagState = 0.f;
 }
 
 float SuperSimplePowerAmp::Layer::process(
@@ -98,12 +98,6 @@ float SuperSimplePowerAmp::Layer::process(
         }
     }
 
-    std::array<float, layerControls> controls{};
-    for (int output = 0; output < layerControls; ++output)
-        for (int source = 0; source < sharedControls; ++source)
-            controls[static_cast<size_t>(output)] +=
-                controlMix[static_cast<size_t>(output)][static_cast<size_t>(source)] * shared[static_cast<size_t>(source)];
-
     float mixed = fast;
     if (biquad)
         for (int section = 0; section < biquadCount; ++section)
@@ -113,18 +107,34 @@ float SuperSimplePowerAmp::Layer::process(
     if (!clip)
         return mixed * outputGain * knobLevel;
 
+    std::array<float, layerControls> controls{};
+    for (int output = 0; output < rows; ++output)
+        for (int source = 0; source < columns; ++source)
+            controls[static_cast<size_t>(output)] +=
+                controlMix[static_cast<size_t>(output)][static_cast<size_t>(source)] * shared[static_cast<size_t>(source)];
+
     const float driveScale = std::max(.25f, 1.f + controls[0]);
     const float driven = mixed * inputGain * driveScale;
-    const float spiked = driven + overshootBeta * std::max(0.f, 1.f + controls[3]) * (driven - previous);
+    const float slope = driven - previous;
+    const float spiked = driven + overshootBeta * std::max(0.f, 1.f + controls[3]) * slope;
     previous = driven;
     const float shape = std::clamp(clipShape, .25f, 8.f);
     const float threshold = std::clamp(clipGateThreshold, .1f, 1.5f)
         * std::max(.25f, 1.f + controls[1]);
-    const float biased = spiked + clipBias;
-    const float gate = sigmoid((smoothAbs(biased) - threshold)
-        * std::clamp(clipGateSharpness, 1.f, 12.f));
-    const float dynamicShape = shape * std::max(.25f, 1.f + controls[2]
-        + std::clamp(textureAmount, 0.f, 2.f) * gate);
+    float bias = clipBias;
+    if (biasEnv)
+        bias += controls[4];
+    if (sag)
+        bias -= sagAmount * onePole(std::max(0.f, spiked), sagDecay, sagState);
+    float biased = spiked + bias;
+    const float sharpness = std::clamp(clipGateSharpness, 1.f, 12.f);
+    const float gate = sigmoid((smoothAbs(biased) - threshold) * sharpness);
+    float hardness = 1.f + controls[2] + std::clamp(textureAmount, 0.f, 2.f) * gate;
+    if (memory)
+        hardness += hysteresis * sigmoid((smoothAbs(shared[2] + controls[5]) - threshold) * sharpness);
+    const float dynamicShape = shape * std::max(.25f, hardness);
+    if (edge)
+        biased += edgeAmount * gate * std::tanh(edgeGain * slope);
     const float clipped = biased / (1.f + dynamicShape * smoothAbs(biased)) - clipBias / (1.f + dynamicShape * smoothAbs(clipBias));
     const float restored = onePole((spiked - clipped) * lowInputGain, lowAlpha, lowState);
     return (clipped + std::clamp(postClipLowLeak, 0.f, 1.f) * restored) * outputGain;
@@ -159,6 +169,10 @@ float SuperSimplePowerAmp::knobCurve(int index, float position) const noexcept {
 void SuperSimplePowerAmp::setKnob(int index, float position) noexcept {
     const float value = knobCurve(index, position) - knobCurve(index, knobDefaults_[static_cast<size_t>(index)]);
     knobsMoved_ |= value != std::exchange(control_.knobs[static_cast<size_t>(index)], value);
+    // Pairs in the fit's order (0,1), (0,2) ... (1,2) ...
+    for (size_t i = 0, pair = static_cast<size_t>(knobCount_); knobPairs_ && i < static_cast<size_t>(knobCount_); ++i)
+        for (size_t j = i + 1; j < static_cast<size_t>(knobCount_); ++j)
+            control_.knobs[pair++] = control_.knobs[i] * control_.knobs[j];
 }
 
 bool SuperSimplePowerAmp::load(const std::string& json) {
@@ -199,8 +213,18 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
         }
     }
 
+    const auto has = [&](const char* feature) {
+        return std::ranges::any_of(root["features"].arrVal, [&](const auto& name) { return name.asString("") == feature; });
+    };
+    next.knobPairs_ = has("knob_pairs");
     for (int index = 0; index < count; ++index) {
         auto& layer = next.layers_[static_cast<size_t>(index)];
+        layer.sag = has("sag");
+        layer.biasEnv = has("bias_env");
+        layer.memory = has("memory");
+        layer.edge = has("edge");
+        layer.rows = layer.memory ? 6 : layer.biasEnv ? 5 : 4;
+        layer.columns = 3 + next.knobCount_ + (next.knobPairs_ ? next.knobCount_ * (next.knobCount_ - 1) / 2 : 0);
         const auto& value = layerJson[static_cast<size_t>(index)];
         const auto mode = value["layer_mode"].asString("full");
         layer.branches = branches;
@@ -278,6 +302,11 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
         layer.railLow = number(value["rail_low"], 0.f);
         layer.railHigh = number(value["rail_high"], 0.f);
         layer.clipBias = number(value["clip_bias"], 0.f);
+        layer.sagAmount = number(value["sag_amount"], 0.f);
+        layer.sagDecay = number(value["sag_decay"], .988f);
+        layer.hysteresis = number(value["hysteresis_amount"], 0.f);
+        layer.edgeAmount = number(value["edge_texture_amount"], 0.f);
+        layer.edgeGain = number(value["edge_texture_gain"], 4.f);
         for (size_t knob = 0; knob < value["knob_level_db"].arrVal.size() && knob < layer.knobLevelDb.size(); ++knob)
             layer.knobLevelDb[knob] = number(value["knob_level_db"][knob], 0.f);
     }
