@@ -283,6 +283,7 @@ PresetLibraryPanel::PresetLibraryPanel(Mode mode) : mode_(mode) {
         grid_ = std::make_unique<Grid>(*this);
         viewport_.setViewedComponent(grid_.get(), false);
         viewport_.setScrollBarsShown(true, false);
+        viewport_.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::all);
         addChildComponent(viewport_);
     }
 

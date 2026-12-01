@@ -565,6 +565,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         mobileControlsViewport_.setViewedComponent(&mobileControls_, false);
         mobileControlsViewport_.setScrollBarsShown(true, false);
         mobileControlsViewport_.setScrollBarThickness(10);
+        mobileControlsViewport_.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::all);
         mobileControlsViewport_.setViewportIgnoreDragFlag(true);
         mixKnob_.setViewportIgnoreDragFlag(true);
         mobileControls_.addAndMakeVisible(mixKnob_);

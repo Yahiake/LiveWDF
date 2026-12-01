@@ -279,6 +279,11 @@ void VintageKnob::paint(juce::Graphics& g) {
     juce::ignoreUnused(g);
 }
 
+// On a scrolling page only the dial's column takes a press, so a drag beside it scrolls the page.
+bool VintageKnob::hitTest(int x, int y) {
+    return !getViewportIgnoreDragFlag() || (y >= slider_.getY() && std::abs(2 * x - getWidth()) <= slider_.getHeight());
+}
+
 void VintageKnob::resized() {
     auto bounds = getLocalBounds();
     const int labelHeight = compact_ ? 14 : 20;
