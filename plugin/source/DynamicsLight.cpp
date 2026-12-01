@@ -60,7 +60,6 @@ bool DynamicsLight::load(const std::string& json) {
     next.highPassQ_ = number(root["highpass"]["q"], .707);
     next.peakHz_ = number(root["peak"]["hz"], 1000.);
     next.peakQ_ = number(root["peak"]["q"], .7);
-    next.peakDb_ = number(root["peak"]["gain_db"], 0.);
     next.clip_ = number(root["clip_volts"], 1.);
     next.diode_ = number(root["diode_volts"], .6);
     next.sharpness_ = number(root["diode_sharpness"], 20.);
@@ -70,7 +69,7 @@ bool DynamicsLight::load(const std::string& json) {
     for (const auto& slope : root["slopes"].arrVal)
         next.slopes_.push_back(number(slope, 0.));
     for (size_t law = 0; law < next.laws_.size(); ++law) {
-        const auto& entry = root[std::array{"attack", "release", "gain"}[law]];
+        const auto& entry = root[std::array{"attack", "release", "gain", "peak_gain"}[law]];
         const auto& values = entry["values"].arrVal;
         if (values.empty() || values.size() > static_cast<size_t>(tablePoints))
             return false;
@@ -91,7 +90,6 @@ void DynamicsLight::prepare(double sampleRate) noexcept {
     rate_ = sampleRate;
     design(highPass_.b0, highPass_.b1, highPass_.b2, highPass_.a1, highPass_.a2, true, highPassHz_, highPassQ_, 0.,
            rate_);
-    design(peak_.b0, peak_.b1, peak_.b2, peak_.a1, peak_.a2, false, peakHz_, peakQ_, peakDb_, rate_);
     update();
 }
 
@@ -99,6 +97,8 @@ void DynamicsLight::update() noexcept {
     attackMix_ = -std::expm1(-1. / (rate_ * laws_[0].at()));
     releaseMix_ = -std::expm1(-1. / (rate_ * laws_[1].at()));
     gain_ = laws_[2].at();
+    design(peak_.b0, peak_.b1, peak_.b2, peak_.a1, peak_.a2, false, peakHz_, peakQ_, 20. * std::log10(laws_[3].at()),
+           rate_);
 }
 
 void DynamicsLight::reset() noexcept {

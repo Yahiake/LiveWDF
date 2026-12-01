@@ -32,7 +32,8 @@ private:
         double b0 = 1., b1 = 0., b2 = 0., a1 = 0., a2 = 0., z1 = 0., z2 = 0.;
         double process(double x) noexcept;
     };
-    /// Attack and release seconds or sidechain gain, sampled at evenly spaced positions of the knob that sets it.
+    /// Attack and release seconds, sidechain gain or peak gain, sampled at evenly spaced positions of the knob
+    /// that sets it.
     struct Law {
         std::string knob;
         std::array<double, tablePoints> values{};
@@ -42,10 +43,10 @@ private:
     };
 
     Biquad highPass_, peak_;
-    double highPassHz_ = 30., highPassQ_ = .707, peakHz_ = 1000., peakQ_ = .7, peakDb_ = 0.;
+    double highPassHz_ = 30., highPassQ_ = .707, peakHz_ = 1000., peakQ_ = .7;
     double clip_ = 1., diode_ = .6, sharpness_ = 20., quiescent_ = 0.;
     std::vector<double> knots_, slopes_;
-    std::array<Law, 3> laws_{};
+    std::array<Law, 4> laws_{};
     double rate_ = 48000., attackMix_ = 1., releaseMix_ = 1., gain_ = 1., level_ = 0.;
     void update() noexcept;
 };
