@@ -96,19 +96,27 @@ void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept 
     leslie_.process(juce::dsp::AudioBlock<float>(buffer), knob(0) > 0.5f, knob(1), knob(2));
 }
 
-void LiveWDFPluginProcessor::playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept {
+namespace {
+template <typename Model>
+void playLayers(Model& left, Model& right, const std::vector<std::pair<int, const std::atomic<float>*>>& knobs,
+                juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept {
     const int numSamples = buffer.getNumSamples();
-    for (const auto& [knob, position] : lightKnobs_) {
-        lightLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
-        lightRight_.setKnob(knob, position->load(std::memory_order_relaxed));
+    for (const auto& [knob, position] : knobs) {
+        left.setKnob(knob, position->load(std::memory_order_relaxed));
+        right.setKnob(knob, position->load(std::memory_order_relaxed));
     }
-    lightLeft_.process(buffer.getWritePointer(0), numSamples);
+    left.process(buffer.getWritePointer(0), numSamples);
     if (buffer.getNumChannels() > 1) {
         if (wantStereo)
-            lightRight_.process(buffer.getWritePointer(1), numSamples);
+            right.process(buffer.getWritePointer(1), numSamples);
         else
             buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
     }
+}
+} // namespace
+
+void LiveWDFPluginProcessor::playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept {
+    playLayers(lightLeft_, lightRight_, lightKnobs_, buffer, wantStereo);
 }
 
 // The amp after its loop: the power section, then the master when nothing after the amp carries it.
@@ -662,12 +670,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // which is where the CPU saving comes from: one engine instead of two.
     // A power amp alone on its Light profile solves nothing: its input is already the signal at the cut.
     const bool profileOnly = powerAmpProfileActive_ && ampSection_ == AmpSection::powerAmp;
-    const bool processStereo = wantStereo && rightEngine_ != nullptr && !profileOnly;
+    const bool lightOnly = profileOnly || preampLight_;
+    const bool processStereo = wantStereo && rightEngine_ != nullptr && !lightOnly;
     // Two cores needs the worker: one engine step per hand-over, at most two in a host sample.
     const int pipeSteps = activeOversampler ? currentOversamplingFactor_ : 1;
     // Only a circuit with power tubes has a cut; anything else keeps its one-core Preview routes.
     const bool twoCores = !processStereo && numChannels > 1 && compiledPreview && rightEngine_ && !useHalfBand_ && pipeSteps <= 2 &&
-        leftEngine_->pentodeCount() > 0 && kAmpTwoCores && !profileOnly;
+        leftEngine_->pentodeCount() > 0 && kAmpTwoCores && !lightOnly;
     const bool secondEngine = processStereo || twoCores;
 
     // In Fast Live, finish a gesture in the callback that first receives it.
@@ -948,7 +957,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (rightEngine_) rightEngine_->pausePipeline();
         if (!twoCores) pipeTried_ = -1;
     }
-    if (!processStereo && !pipelined && !profileOnly) {
+    if (!processStereo && !pipelined && !lightOnly) {
         maxAbsOut = runChannel(*leftEngine_, svLeft_, halfBandOversamplerL_, leftData, 0, numSamples, acSampleCounter_,
                                &lastLeft, [&](int, double& scale, double& gainMakeup) {
             advanceControls(true);
@@ -1127,6 +1136,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     } else if (useHalfBand_) {
         juce::dsp::ProcessContextReplacing<float> context(block);
         halfBandPadding_.process(context);
+    }
+    if (preampLight_) {
+        // Fitted from input volts to the cut as the engine's output, so that output's scale carries it on.
+        buffer.applyGain(static_cast<float>(inputScale));
+        playLayers(preampLeft_, preampRight_, preampKnobs_, buffer, wantStereo);
+        buffer.applyGain(static_cast<float>(engineOutputFullScaleVolts_) * outputScale);
     }
     // The loop runs at line level, as an amp's effects send does; a split amp's power section takes the
     // preamp's level-matched return at its own input calibration. A coupled amp that has not split yet plays it after its output instead.

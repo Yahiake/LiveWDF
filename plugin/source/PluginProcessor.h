@@ -407,6 +407,10 @@ private:
     bool powerAmpProfileAvailable_ = false;
     std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
     std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs_;
+    // A whole amp on Lite: the preamp's fitted layers stand in for the engine up to the cut.
+    SuperSimplePowerAmp preampLeft_, preampRight_;
+    bool preampLight_ = false;
+    std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs_;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
     static constexpr int kFallbackFade = 32, kFallbackCheck = 16, kFallbackSettle = 256;
