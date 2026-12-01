@@ -340,7 +340,7 @@ public:
                     v[static_cast<size_t>(r)] += rhs[static_cast<size_t>(r)];
                 continue;
             }
-            double step = 1.0, m = 0.0;
+            double step = 1.0;
             std::vector<double> vt(static_cast<size_t>(eng.K_));
             for (int h = 0; h < 32; ++h) {
                 for (int r = 0; r < eng.K_; ++r)
@@ -350,7 +350,7 @@ public:
                 std::vector<double> iv, Jt;
                 dcCurrents(vt, iv, Jt);
                 const std::vector<double> ft = eng.residual(vt, vOc, Z, iv);
-                m = 0.0;
+                double m = 0.0;
                 for (double e : ft)
                     m = std::max(m, std::fabs(e));
                 if (m <= base)
@@ -358,9 +358,6 @@ public:
                 step *= 0.5;
             }
             v = vt;
-            // No step along this direction lowers the residual, so the next start (gmin, then source stepping) takes over.
-            if (m > base)
-                break;
         }
         dcCurrents(v, i, Jm);
         node.assign(static_cast<size_t>(eng.N_), 0.0);
