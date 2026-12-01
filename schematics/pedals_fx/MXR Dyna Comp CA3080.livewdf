@@ -183,7 +183,7 @@
       "id": "Q1",
       "type": "bjt",
       "properties": {
-        "model": "2N3904 (Early + leakage)",
+        "model": "2N3904",
         "polarity": "NPN"
       },
       "values": {},
@@ -430,7 +430,7 @@
       "id": "Q2",
       "type": "bjt",
       "properties": {
-        "model": "2N3904 (Early + leakage)",
+        "model": "2N3904",
         "polarity": "NPN"
       },
       "values": {},
@@ -617,7 +617,7 @@
       "id": "Q3",
       "type": "bjt",
       "properties": {
-        "model": "2N3904 (Early + leakage)",
+        "model": "2N3904",
         "polarity": "NPN"
       },
       "values": {},
@@ -644,7 +644,7 @@
       "id": "Q4",
       "type": "bjt",
       "properties": {
-        "model": "2N3904 (Early + leakage)",
+        "model": "2N3904",
         "polarity": "NPN"
       },
       "values": {},
@@ -711,7 +711,7 @@
       "id": "Q5",
       "type": "bjt",
       "properties": {
-        "model": "2N3904 (Early + leakage)",
+        "model": "2N3904",
         "polarity": "NPN"
       },
       "values": {},

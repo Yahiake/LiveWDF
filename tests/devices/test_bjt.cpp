@@ -12,7 +12,7 @@ using namespace wdf;
 
 TEST_CASE("BJT presets valid and evaluate at representative points", "[bjt][presets]") {
     const char* names[] = {"2N3904","2N2222A","2N2222","BC547B","2N5088","BC109C","2SC2240",
-                           "2N3906","2N2907","BC557B","2N5087","2N3904 (Early + leakage)","2N3906 (Early)"};
+                           "2N3906","2N2907","BC557B","2N5087"};
     for (const char* n : names) {
         const BjtEntry* e = findBjtByName(n);
         REQUIRE(e != nullptr);
@@ -33,20 +33,9 @@ TEST_CASE("BJT presets valid and evaluate at representative points", "[bjt][pres
     }
 }
 
-TEST_CASE("Germanium junction caps add linear stamps without changing transport",
-          "[bjt][presets]") {
-    using namespace wdf;
-    const auto* oc44 = findBjtByName("OC44");
-    const auto* withCaps = findBjtByName("OC44 (junction caps)");
-    REQUIRE(oc44 != nullptr);
+TEST_CASE("Germanium junction caps add linear stamps", "[bjt][presets]") {
+    const auto* withCaps = findBjtByName("OC44");
     REQUIRE(withCaps != nullptr);
-    const auto original = oc44->model.evaluateTerminals(-2.0, -0.15);
-    const auto revised = withCaps->model.evaluateTerminals(-2.0, -0.15);
-    REQUIRE(original.valid);
-    REQUIRE(revised.valid);
-    CHECK(original.iC == revised.iC);
-    CHECK(original.iB == revised.iB);
-
     Circuit circuit;
     circuit.addBjt("c", "b", "e", withCaps->model, "Q1");
     REQUIRE(circuit.cap.size() == 2);
@@ -59,7 +48,7 @@ TEST_CASE("Germanium junction caps add linear stamps without changing transport"
 }
 
 TEST_CASE("MiSTer BJT corrections affect gain and retain an exact Jacobian", "[bjt][presets]") {
-    const auto* preset = findBjtByName("2N3904 (Early + leakage)");
+    const auto* preset = findBjtByName("2N3904");
     REQUIRE(preset != nullptr);
     const auto& model = preset->model;
     const auto atOneVolt = model.evaluateTerminals(1.0, 0.60);
@@ -78,35 +67,26 @@ TEST_CASE("MiSTer BJT corrections affect gain and retain an exact Jacobian", "[b
     const auto collectorPlus = model.evaluateTerminals(5.0 + h, 0.60);
     CHECK(atFiveVolts.diC_dVce == Approx((collectorPlus.iC - collectorMinus.iC) / (2.0 * h))
                                      .epsilon(1e-7));
-    CHECK_FALSE(findBjtByName("2N3904")->model.hasLowCurrentCorrections());
 }
 
-TEST_CASE("Opt-in MiSTer BJT forward roll-off retains exact terminal derivatives",
-          "[bjt][ikf]") {
+TEST_CASE("BJT forward roll-off retains exact terminal derivatives", "[bjt][ikf]") {
     struct Card {
-        const char* unchanged;
-        const char* corrected;
-        double ikf;
+        const char* name;
         double forwardDrive;
     };
-    for (const Card card : {Card{"2N3904 (Early + leakage)", "2N3904 (high current)", 66.78e-3, .78},
-                            Card{"2N3906 (Early)", "2N3906 (high current)", 80e-3, .82}}) {
-        INFO(card.corrected);
-        const auto* original = findBjtByName(card.unchanged);
-        const auto* rolled = findBjtByName(card.corrected);
-        REQUIRE(original != nullptr);
-        REQUIRE(rolled != nullptr);
-        CHECK(original->model.Ikf == 0.0);
-        CHECK(rolled->model.Ikf == card.ikf);
-        const auto& model = rolled->model;
+    for (const Card card : {Card{"2N3904", .78}, Card{"2N3906", .82}}) {
+        INFO(card.name);
+        const auto& model = findBjtByName(card.name)->model;
+        const auto original = withForwardRolloff(model, 0.0);
+        REQUIRE(model.Ikf > 0.0);
         const double sign = model.pnp ? -1.0 : 1.0;
         const double lightDrive = model.pnp ? .61 : .57;
         const auto light = model.evaluateTerminals(sign, sign * lightDrive);
-        const auto originalLight = original->model.evaluateTerminals(sign, sign * lightDrive);
+        const auto originalLight = original.evaluateTerminals(sign, sign * lightDrive);
         REQUIRE(light.valid);
         CHECK(light.iC == Approx(originalLight.iC).epsilon(0.001));
         const auto strong = model.evaluateTerminals(sign, sign * card.forwardDrive);
-        const auto originalStrong = original->model.evaluateTerminals(sign, sign * card.forwardDrive);
+        const auto originalStrong = original.evaluateTerminals(sign, sign * card.forwardDrive);
         REQUIRE(strong.valid);
         CHECK(std::abs(strong.iC) < 0.7 * std::abs(originalStrong.iC));
         CHECK(strong.iB == originalStrong.iB);
@@ -132,7 +112,7 @@ TEST_CASE("Exported IKF BJT matches native transport at elevated current",
           "[bjt][ikf][ngspice]") {
     if (!lwdf_test::requireNgspice("IKF BJT transport")) return;
 
-    for (const char* name : {"2N3904 (high current)", "2N3906 (high current)"}) {
+    for (const char* name : {"2N3904", "2N3906"}) {
         INFO(name);
         const auto& model = findBjtByName(name)->model;
         const double sign = model.pnp ? -1.0 : 1.0;

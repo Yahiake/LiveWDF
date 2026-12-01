@@ -175,7 +175,7 @@ TEST_CASE("class-AB opamp drives a heavy load only up to its source current",
     wdf::Circuit c;
     c.addSrc("in", "0", 0.0, 0.0, {}, "Vin");
     c.addRes("out", "0", 100.0, "Rload");
-    const auto model = wdf::OpAmpModel::fromType(wdf::OpAmpType::Lm741ClassAB);
+    const auto model = wdf::OpAmpModel::fromType(wdf::OpAmpType::Lm741);
     c.addOpAmp("out", "0", "in", "0", "0", model, "U1");
     wdf::Engine e(c, kFs);
     e.reset();
@@ -193,7 +193,7 @@ TEST_CASE("class-AB opamp drives a heavy load only up to its source current",
 TEST_CASE("class-AB negative feedback follows the load line across output limits",
           "[opamp][engine][class-ab]") {
     constexpr double ri = 10000.0, rf = 100000.0;
-    const auto model = opamp(wdf::OpAmpType::Rc4558ClassAB, 13.1, 13.1);
+    const auto model = opamp(wdf::OpAmpType::Rc4558, 13.1, 13.1);
     for (const double load : {100.0, 2000.0}) {
         auto circuit = inverting(ri, rf, model);
         circuit.addRes("out", "0", load);

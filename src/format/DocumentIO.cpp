@@ -165,16 +165,15 @@ std::string LiveWDFDocument::toJson() const {
 
         return root.serialize(2);}
 
-// Released files still name these cards after their sources.
+// Released files name variants that are now the one card of their part.
 static std::string renamedModel(const std::string& name) {
     static const std::map<std::string, std::string> renamed{
-        {"2N3904-MiSTer", "2N3904 (Early + leakage)"},
-        {"2N3906-MiSTer", "2N3906 (Early)"},
-        {"2N3904-MiSTer-IKF", "2N3904 (high current)"},
-        {"2N3906-MiSTer-IKF", "2N3906 (high current)"},
-        {"AC128-DAFx-Cap", "AC128 (junction caps)"},
-        {"OC44-DAFx-Cap", "OC44 (junction caps)"},
-        {"1N34A-MiSTer", "1N34A (typical VF)"}};
+        {"AC128-DAFx-Cap", "AC128"}, {"OC44-DAFx-Cap", "OC44"},
+        {"2N3904-onsemi", "2N3904"}, {"2N3906-onsemi", "2N3906"},
+        {"1N914-Nexperia", "1N914"}, {"1N914-Nexperia-LowLeakage", "1N914"},
+        {"1S2075-LowLeakage", "1S2075"}, {"1N4002-LowLeakage", "1N4002"},
+        {"RC4558-Class-AB", "RC4558"}, {"NJM4558-Class-AB", "JRC4558"},
+        {"TL082-Class-AB", "TL082"}, {"LM741-Class-AB", "LM741"}};
     const auto it = renamed.find(name);
     return it == renamed.end() ? name : it->second;
 }

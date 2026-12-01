@@ -60,10 +60,6 @@ enum class OpAmpType {
     Mc33174,
     Mc33179,
     Ba728N,
-    Rc4558ClassAB,
-    Njm4558ClassAB,
-    Tl082ClassAB,
-    Lm741ClassAB,
     Tl061,
     Op275,
     Api2520,
@@ -82,7 +78,7 @@ inline OpAmpType opAmpTypeFromString(std::string_view name) {
     if (lower == "tl071") return OpAmpType::Tl071;
     if (lower == "tl072") return OpAmpType::Tl072;
     if (lower == "tl082") return OpAmpType::Tl082;
-    if (lower == "jrc4558" || lower == "4558") return OpAmpType::Jrc4558;
+    if (lower == "jrc4558" || lower == "njm4558" || lower == "4558") return OpAmpType::Jrc4558;
     if (lower == "rc4558") return OpAmpType::Rc4558;
     if (lower == "lm308" || lower == "lm308n") return OpAmpType::Lm308;
     if (lower == "lm741" || lower == "ua741") return OpAmpType::Lm741;
@@ -102,10 +98,6 @@ inline OpAmpType opAmpTypeFromString(std::string_view name) {
     if (lower == "mc33174") return OpAmpType::Mc33174;
     if (lower == "mc33179") return OpAmpType::Mc33179;
     if (lower == "ba728n" || lower == "ba728" || lower == "ba728f") return OpAmpType::Ba728N;
-    if (lower == "rc4558-class-ab") return OpAmpType::Rc4558ClassAB;
-    if (lower == "njm4558-class-ab") return OpAmpType::Njm4558ClassAB;
-    if (lower == "tl082-class-ab") return OpAmpType::Tl082ClassAB;
-    if (lower == "lm741-class-ab") return OpAmpType::Lm741ClassAB;
     if (lower == "tl061" || lower == "tl061c") return OpAmpType::Tl061;
     return OpAmpType::Generic;
 }
@@ -135,10 +127,6 @@ inline const char* opAmpTypeName(OpAmpType type) {
         case OpAmpType::Mc33174: return "MC33174";
         case OpAmpType::Mc33179: return "MC33179";
         case OpAmpType::Ba728N: return "BA728N";
-        case OpAmpType::Rc4558ClassAB: return "RC4558-Class-AB";
-        case OpAmpType::Njm4558ClassAB: return "NJM4558-Class-AB";
-        case OpAmpType::Tl082ClassAB: return "TL082-Class-AB";
-        case OpAmpType::Lm741ClassAB: return "LM741-Class-AB";
         case OpAmpType::Tl061: return "TL061";
     }
     return "Generic";
@@ -158,7 +146,7 @@ inline constexpr const char* kOpAmpTypeNames[] = {
     "TL071", "TL072", "TL082", "JRC4558", "RC4558",
     "LM308", "LM741", "NE5532", "CA3080", "OP07",
     "M5218AL", "TL022", "MC33174", "MC33179", "BA728N",
-    "RC4558-Class-AB", "NJM4558-Class-AB", "TL082-Class-AB", "LM741-Class-AB", "TL061", "OP275", "API2520",
+    "TL061", "OP275", "API2520",
     "LM324", "MCI2001", "LM358", "TBA820M", "Discrete Class-AB"};
 inline constexpr int kNumOpAmpTypes =
     static_cast<int>(sizeof(kOpAmpTypeNames) / sizeof(kOpAmpTypeNames[0]));
@@ -266,42 +254,12 @@ struct OpAmpModel {
                 m.outputCapacitance = 20e-12;
                 m.setVMax(13.5);  // typical at ±15 V into 10 kΩ, TI SLOS080W p.15
                 break;
-            case OpAmpType::Tl082:
-                m.openLoopGain = 200000.0;
-                m.gbw = 4.0e6;
-                m.slewRate = 13.0;
-                m.outputImpedance = 75.0;
-                m.outputCapacitance = 20e-12;
-                break;
-            case OpAmpType::Jrc4558:
-                m.openLoopGain = 100000.0;
-                m.gbw = 3.0e6;
-                m.slewRate = 1.7;
-                m.outputImpedance = 75.0;
-                m.outputCapacitance = 20e-12;
-                m.setVMax(14.0);  // typical at ±15 V into 10 kΩ, NJM4558 data sheet p.2
-                break;
-            case OpAmpType::Rc4558:
-                m.openLoopGain = 100000.0;
-                m.gbw = 3.0e6;
-                m.slewRate = 1.5;
-                m.outputImpedance = 75.0;
-                m.outputCapacitance = 20e-12;
-                m.setVMax(14.1);  // typical at ±15 V into 10 kΩ, TI SLOS073H p.6
-                break;
             case OpAmpType::Lm308:
                 m.openLoopGain = 300000.0;
                 m.gbw = 1.0e6;
                 m.slewRate = 0.3;
                 m.outputImpedance = 200.0;
                 m.outputCapacitance = 30e-12;
-                break;
-            case OpAmpType::Lm741:
-                m.openLoopGain = 200000.0;
-                m.gbw = 1.0e6;
-                m.slewRate = 0.5;
-                m.outputImpedance = 75.0;
-                m.outputCapacitance = 20e-12;
                 break;
             case OpAmpType::Ne5532:
                 m.openLoopGain = 100000.0;
@@ -424,25 +382,25 @@ struct OpAmpModel {
             // rc4558.lib, tl082.lib and ua741.lib. The rail bounds below
             // assume ±15 V; the schematic can set different bounds.
             // https://github.com/jopdorp/MiSTer-Discrete/tree/692e777112e4a3c05a17578d9cfda1ecbc9b98d6/circuits/parts
-            case OpAmpType::Rc4558ClassAB:
+            case OpAmpType::Rc4558:
                 m.openLoopGain = 300000.0;
                 m.gbw = 3.0e6;
                 m.slewRate = 1.7;
                 m.setClassABOutput(25e-3, 6e-8, 1.9);
                 break;
-            case OpAmpType::Njm4558ClassAB:
+            case OpAmpType::Jrc4558:
                 m.openLoopGain = 100000.0;
                 m.gbw = 3.0e6;
                 m.slewRate = 1.0;
                 m.setClassABOutput(25e-3, 6e-8, 1.9);
                 break;
-            case OpAmpType::Tl082ClassAB:
+            case OpAmpType::Tl082:
                 m.openLoopGain = 200000.0;
                 m.gbw = 3.0e6;
                 m.slewRate = 13.0;
                 m.setClassABOutput(26e-3, 5.8e-8, 1.44);
                 break;
-            case OpAmpType::Lm741ClassAB:
+            case OpAmpType::Lm741:
                 m.openLoopGain = 200000.0;
                 m.gbw = 1.0e6;
                 m.slewRate = 0.5;
