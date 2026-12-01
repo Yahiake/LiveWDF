@@ -106,7 +106,7 @@ public:
         const int buttonWidth = wide ? 120 : (controls.getWidth() - (buttonCount - 1) * Ui::gap) / buttonCount;
         for (auto* button : {&androidAudio, &usbAudio, &stop})
             if (button->isVisible()) {
-                button->setBounds(controls.removeFromLeft(buttonWidth));
+                button->setBounds(controls.removeFromLeft(button == &stop && !wide ? controls.getWidth() : buttonWidth));
                 controls.removeFromLeft(Ui::gap);
             }
         if (!wide)

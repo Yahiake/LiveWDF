@@ -3042,7 +3042,7 @@ struct AndroidFrame final : juce::Component {
         auto controls = area.removeFromTop(Ui::globalButton).reduced(Ui::gutter, 0);
         const int buttonWidth = wide ? 120 : (controls.getWidth() - 2 * Ui::gap) / 3;
         for (auto* button : {&audio_, &usb_, &stop_}) {
-            button->setBounds(controls.removeFromLeft(buttonWidth));
+            button->setBounds(controls.removeFromLeft(button == &stop_ && !wide ? controls.getWidth() : buttonWidth));
             controls.removeFromLeft(Ui::gap);
         }
         if (!wide)

@@ -18,6 +18,7 @@ inline constexpr int deviceButton = 36;   // a slot page's rows and switches
 inline constexpr float titleFont = 17.0f, bodyFont = 13.0f, smallFont = 11.0f;
 inline constexpr int globalKnob = 84;     // a strip knob: small label, dial about 56, value
 inline constexpr int deviceKnob = 106;    // a device knob: label, dial about 66, value
+inline constexpr int valueBox = 64;       // every knob's value box
 }  // namespace Ui
 
 class UiLookAndFeel : public juce::LookAndFeel_V4 {

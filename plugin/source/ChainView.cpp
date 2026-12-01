@@ -293,21 +293,23 @@ void ChainView::paint(juce::Graphics& g) {
         const int loopFirst = std::max(ampAt + 1, rowFirst), loopLast = std::min(cabAt - 1, rowLast);
         if (loopFirst > loopLast)
             continue;
-        // The loop has a frame of its own inside the unit, so the cab reads as the unit's end; named once, where it starts.
-        const auto loop = blockBounds(loopFirst, order).getUnion(blockBounds(loopLast, order)).expanded(6.0f, 5.0f).getIntersection(unit.reduced(1.5f));
+        // The loop is a bracket over its devices in the unit's top margin, so the cab reads as the unit's end. Split by a
+        // row break, each part runs on to the unit's edge where the loop goes on; it is named once, where it starts.
+        const auto span = blockBounds(loopFirst, order).getUnion(blockBounds(loopLast, order));
+        const float y = span.getY() - 3.5f, edge = editor::Ui::corner + 3.0f;
+        const bool fromBefore = loopFirst > ampAt + 1, onAfter = loopLast < cabAt - 1;
+        juce::Path bracket;
+        bracket.startNewSubPath(fromBefore ? unit.getX() + edge : span.getX(), fromBefore ? y : y + 3.0f);
+        bracket.lineTo(fromBefore ? unit.getX() + edge : span.getX(), y);
+        bracket.lineTo(onAfter ? unit.getRight() - edge : span.getRight(), y);
+        bracket.lineTo(onAfter ? unit.getRight() - edge : span.getRight(), onAfter ? y : y + 3.0f);
         g.setColour(muted.withAlpha(0.6f));
-        {
-            // Split by a row break, each part stays open where it goes on, so the two read as one frame.
-            const juce::Graphics::ScopedSaveState clip(g);
-            g.reduceClipRegion(loop.expanded(1.0f).toNearestInt());
-            g.drawRoundedRectangle(loop.withLeft(loop.getX() - (loopFirst > ampAt + 1 ? 20.0f : 0.0f))
-                                       .withRight(loop.getRight() + (loopLast < cabAt - 1 ? 20.0f : 0.0f)), editor::Ui::corner, 1.0f);
-        }
-        g.setFont(editor::Fonts::bold(9.5f));
+        g.strokePath(bracket, juce::PathStrokeType(1.0f));
+        g.setFont(editor::Fonts::bold(narrow(getWidth()) ? editor::Ui::smallFont : 9.5f));
         const float width = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), "LOOP") + 8.0f;
-        if (width > loop.getWidth() || loopFirst != ampAt + 1)
+        if (width > span.getWidth() || fromBefore)
             continue;
-        const juce::Rectangle<float> legend{loop.getCentreX() - width / 2.0f, loop.getY() - 5.0f, width, 10.0f};
+        const juce::Rectangle<float> legend{span.getCentreX() - width / 2.0f, y - 6.0f, width, 12.0f};
         g.setColour(juce::Colour(0xFF1D2A34));
         g.fillRect(legend);
         g.setColour(muted);
