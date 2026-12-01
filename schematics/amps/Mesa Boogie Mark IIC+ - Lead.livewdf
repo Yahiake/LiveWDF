@@ -2169,7 +2169,7 @@
       "type": "cap",
       "values": {
         "value": 3e-05,
-        "initialVolts": 478
+        "initialVolts": 476.1
       },
       "visual": {
         "flipped": false,
@@ -3119,7 +3119,7 @@
       "type": "cap",
       "values": {
         "value": 0.00022,
-        "initialVolts": 240
+        "initialVolts": 238.8
       },
       "visual": {
         "flipped": false,
@@ -3136,7 +3136,7 @@
       "type": "cap",
       "values": {
         "value": 0.00022,
-        "initialVolts": 240
+        "initialVolts": 238.8
       },
       "visual": {
         "flipped": false,
@@ -3201,7 +3201,7 @@
       "type": "cap",
       "values": {
         "value": 3e-05,
-        "initialVolts": 414
+        "initialVolts": 416.4
       },
       "visual": {
         "flipped": false,
@@ -3234,7 +3234,7 @@
       "type": "cap",
       "values": {
         "value": 3e-05,
-        "initialVolts": 411
+        "initialVolts": 413.8
       },
       "visual": {
         "flipped": false,

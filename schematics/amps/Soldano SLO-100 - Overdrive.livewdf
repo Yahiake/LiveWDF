@@ -2913,7 +2913,7 @@
       "type": "cap",
       "values": {
         "value": 4e-05,
-        "initialVolts": 360
+        "initialVolts": 369.6
       },
       "visual": {
         "flipped": false,
@@ -2946,7 +2946,7 @@
       "type": "cap",
       "values": {
         "value": 1e-05,
-        "initialVolts": 341
+        "initialVolts": 343.4
       },
       "visual": {
         "flipped": false,
@@ -2979,7 +2979,7 @@
       "type": "cap",
       "values": {
         "value": 1e-05,
-        "initialVolts": 332
+        "initialVolts": 351.8
       },
       "visual": {
         "flipped": false,
