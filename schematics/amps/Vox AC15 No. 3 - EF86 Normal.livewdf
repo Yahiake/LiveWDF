@@ -59,7 +59,9 @@
     },
     {
       "id": "B+",
-      "properties": {},
+      "properties": {
+        "preampOnly": "1"
+      },
       "type": "rail",
       "values": {
         "dc": 310
@@ -734,22 +736,6 @@
       }
     },
     {
-      "id": "Output B+",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "rail",
-      "values": {
-        "dc": 310
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 168,
-        "y": 5
-      }
-    },
-    {
       "id": "Output cathodes",
       "properties": {
         "powerAmp": "1"
@@ -1098,9 +1084,501 @@
         "x": 4,
         "y": 23
       }
+    },
+    {
+      "id": "HT_AC15_B supply 1",
+      "properties": {
+        "name": "HT_AC15_B",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 33,
+        "y": 0
+      }
+    },
+    {
+      "id": "HT_AC15_B supply 2",
+      "properties": {
+        "name": "HT_AC15_B",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 170,
+        "y": 5
+      }
+    },
+    {
+      "id": "T2 half A",
+      "properties": {
+        "powerAmp": "1",
+        "mode": "AC",
+        "label": "T2 300 VAC half, 50 Hz"
+      },
+      "type": "src",
+      "values": {
+        "ac": 424.26406871192853,
+        "freq": 50
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 107
+      }
+    },
+    {
+      "id": "T2 half A emf supply 3",
+      "properties": {
+        "name": "T2 half A emf",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 105
+      }
+    },
+    {
+      "id": "Supply ground 4",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 111
+      }
+    },
+    {
+      "id": "T2 half A resistance",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 171.1
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 107
+      }
+    },
+    {
+      "id": "T2 half A emf supply 5",
+      "properties": {
+        "name": "T2 half A emf",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 105
+      }
+    },
+    {
+      "id": "AC15 anode A supply 6",
+      "properties": {
+        "name": "AC15 anode A",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 109
+      }
+    },
+    {
+      "id": "T2 half B",
+      "properties": {
+        "powerAmp": "1",
+        "mode": "AC",
+        "label": "T2 300 VAC half, 50 Hz"
+      },
+      "type": "src",
+      "values": {
+        "ac": -424.26406871192853,
+        "freq": 50
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 107
+      }
+    },
+    {
+      "id": "T2 half B emf supply 7",
+      "properties": {
+        "name": "T2 half B emf",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 105
+      }
+    },
+    {
+      "id": "Supply ground 8",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 111
+      }
+    },
+    {
+      "id": "T2 half B resistance",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 171.1
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 107
+      }
+    },
+    {
+      "id": "T2 half B emf supply 9",
+      "properties": {
+        "name": "T2 half B emf",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 105
+      }
+    },
+    {
+      "id": "AC15 anode B supply 10",
+      "properties": {
+        "name": "AC15 anode B",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 109
+      }
+    },
+    {
+      "id": "EZ81 anode A",
+      "properties": {
+        "powerAmp": "1",
+        "model": "EZ81"
+      },
+      "type": "diode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 107
+      }
+    },
+    {
+      "id": "AC15 anode A supply 11",
+      "properties": {
+        "name": "AC15 anode A",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 105
+      }
+    },
+    {
+      "id": "AC15 C40 supply 12",
+      "properties": {
+        "name": "AC15 C40",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 109
+      }
+    },
+    {
+      "id": "EZ81 anode B",
+      "properties": {
+        "powerAmp": "1",
+        "model": "EZ81"
+      },
+      "type": "diode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 107
+      }
+    },
+    {
+      "id": "AC15 anode B supply 13",
+      "properties": {
+        "name": "AC15 anode B",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 105
+      }
+    },
+    {
+      "id": "AC15 C40 supply 14",
+      "properties": {
+        "name": "AC15 C40",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 109
+      }
+    },
+    {
+      "id": "C40 16uF reservoir",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1.6e-05,
+        "initialVolts": 333
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 107
+      }
+    },
+    {
+      "id": "AC15 C40 supply 15",
+      "properties": {
+        "name": "AC15 C40",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 105
+      }
+    },
+    {
+      "id": "Supply ground 16",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 111
+      }
+    },
+    {
+      "id": "CH1 choke",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "ind",
+      "values": {
+        "value": 15.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 102,
+        "y": 107
+      }
+    },
+    {
+      "id": "AC15 C40 supply 17",
+      "properties": {
+        "name": "AC15 C40",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 105
+      }
+    },
+    {
+      "id": "AC15 CH1 supply 18",
+      "properties": {
+        "name": "AC15 CH1",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 104,
+        "y": 109
+      }
+    },
+    {
+      "id": "CH1 choke resistance",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 169
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 116,
+        "y": 107
+      }
+    },
+    {
+      "id": "AC15 CH1 supply 19",
+      "properties": {
+        "name": "AC15 CH1",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 105
+      }
+    },
+    {
+      "id": "HT_AC15_B supply 20",
+      "properties": {
+        "name": "HT_AC15_B",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 118,
+        "y": 109
+      }
+    },
+    {
+      "id": "C41 16uF",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1.6e-05,
+        "initialVolts": 318
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 107
+      }
+    },
+    {
+      "id": "HT_AC15_B supply 21",
+      "properties": {
+        "name": "HT_AC15_B",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 132,
+        "y": 105
+      }
+    },
+    {
+      "id": "Supply ground 22",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 130,
+        "y": 111
+      }
     }
   ],
-  "description": "Jennings OA/031 EF86 Normal channel, ECC83 long-tail phase splitter, Cut control and cathode-biased EL84 output stage. Fixed rectified supply, estimated transformer parasitics and resistive speaker load. Power Amp off uses the calibrated preamp. Input picks Normal jack 1 (High, default) or 2 (Low).",
+  "description": "Jennings OA/031 EF86 Normal channel, ECC83 long-tail phase splitter, Cut control and cathode-biased EL84 output stage. Drawn EZ81 supply, estimated transformer parasitics and resistive speaker load. Power Amp off uses the calibrated preamp. Input picks Normal jack 1 (High, default) or 2 (Low).",
   "io": {
     "groundNode": "0",
     "inputNode": "in",

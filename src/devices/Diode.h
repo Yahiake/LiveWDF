@@ -515,6 +515,12 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     // Philips GZ34 (1958), p. 6, one anode. Fit to the 100–600 mA curve.
     // https://frank.pocnet.net/sheets/030/g/GZ34.pdf
     {"GZ34", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.00396},
+    // GE 5Y3-GT (1955), p. 5, each section. Fit to the 60–115 V curve.
+    // https://frank.pocnet.net/sheets/093/5/5Y3GT.pdf
+    {"5Y3GT", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.000349},
+    // Philips EZ81 (1970), p. 3, one anode. Fit to the 100–280 mA curve.
+    // https://frank.pocnet.net/sheets/010/e/EZ81.pdf
+    {"EZ81", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0017},
 };
 
 inline constexpr int kNumDiodes = static_cast<int>(sizeof(kDiodeTable) / sizeof(kDiodeTable[0]));

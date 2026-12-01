@@ -4,7 +4,7 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "fender-tweed-champ-5f1-input-1.json",
-  "description": "Fender 5F1, Input picks jack 1 (default, both 68k in parallel) or jack 2 (68k into a 68k shunt), two 12AX7 stages and a cathode-biased 6V6 with transformer feedback. Uses a fixed rectifier supply, a 4 \u03a9 resistive load and an estimated single-ended transformer.",
+  "description": "Fender 5F1, Input picks jack 1 (default, both 68k in parallel) or jack 2 (68k into a 68k shunt), two 12AX7 stages and a cathode-biased 6V6 with transformer feedback. Runs from its drawn 5Y3GT supply, uses a 4 Ω resistive load and an estimated single-ended transformer.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -78,10 +78,11 @@
       "id": "B+ Rectified",
       "type": "rail",
       "values": {
-        "dc": 340,
-        "preampDc": 316.5641
+        "dc": 316.5641
       },
-      "properties": {},
+      "properties": {
+        "preampOnly": "1"
+      },
       "visual": {
         "x": 89,
         "y": 1,
@@ -121,7 +122,8 @@
       "id": "C-Screen-Filter",
       "type": "cap",
       "values": {
-        "value": 8e-06
+        "value": 8e-06,
+        "initialVolts": 288
       },
       "properties": {},
       "visual": {
@@ -147,7 +149,8 @@
       "id": "C-Preamp-Filter",
       "type": "cap",
       "values": {
-        "value": 8e-06
+        "value": 8e-06,
+        "initialVolts": 249
       },
       "properties": {},
       "visual": {
@@ -444,7 +447,7 @@
         "turnsSecondary": 1.0
       },
       "properties": {
-        "model": "Real \u2014 Manual",
+        "model": "Real — Manual",
         "powerAmp": "1"
       },
       "visual": {
@@ -670,6 +673,345 @@
         "rotation": 0,
         "x": 4,
         "y": 20
+      }
+    },
+    {
+      "id": "HT_5F1_PLATE supply 1",
+      "properties": {
+        "name": "HT_5F1_PLATE",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 91,
+        "y": 1
+      }
+    },
+    {
+      "id": "PT half A",
+      "properties": {
+        "powerAmp": "1",
+        "mode": "AC",
+        "label": "290AX 275 VAC half, 60 Hz"
+      },
+      "type": "src",
+      "values": {
+        "ac": 420.4456920935212,
+        "freq": 60
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 81
+      }
+    },
+    {
+      "id": "PT half A emf supply 2",
+      "properties": {
+        "name": "PT half A emf",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 79
+      }
+    },
+    {
+      "id": "Supply ground 3",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 85
+      }
+    },
+    {
+      "id": "PT half A resistance",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 141.4
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 81
+      }
+    },
+    {
+      "id": "PT half A emf supply 4",
+      "properties": {
+        "name": "PT half A emf",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 79
+      }
+    },
+    {
+      "id": "5F1 anode A supply 5",
+      "properties": {
+        "name": "5F1 anode A",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 83
+      }
+    },
+    {
+      "id": "PT half B",
+      "properties": {
+        "powerAmp": "1",
+        "mode": "AC",
+        "label": "290AX 275 VAC half, 60 Hz"
+      },
+      "type": "src",
+      "values": {
+        "ac": -420.4456920935212,
+        "freq": 60
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 81
+      }
+    },
+    {
+      "id": "PT half B emf supply 6",
+      "properties": {
+        "name": "PT half B emf",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 79
+      }
+    },
+    {
+      "id": "Supply ground 7",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 85
+      }
+    },
+    {
+      "id": "PT half B resistance",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 141.4
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 81
+      }
+    },
+    {
+      "id": "PT half B emf supply 8",
+      "properties": {
+        "name": "PT half B emf",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 79
+      }
+    },
+    {
+      "id": "5F1 anode B supply 9",
+      "properties": {
+        "name": "5F1 anode B",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 83
+      }
+    },
+    {
+      "id": "5Y3GT plate A",
+      "properties": {
+        "powerAmp": "1",
+        "model": "5Y3GT"
+      },
+      "type": "diode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 81
+      }
+    },
+    {
+      "id": "5F1 anode A supply 10",
+      "properties": {
+        "name": "5F1 anode A",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 79
+      }
+    },
+    {
+      "id": "HT_5F1_PLATE supply 11",
+      "properties": {
+        "name": "HT_5F1_PLATE",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 83
+      }
+    },
+    {
+      "id": "5Y3GT plate B",
+      "properties": {
+        "powerAmp": "1",
+        "model": "5Y3GT"
+      },
+      "type": "diode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 81
+      }
+    },
+    {
+      "id": "5F1 anode B supply 12",
+      "properties": {
+        "name": "5F1 anode B",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 79
+      }
+    },
+    {
+      "id": "HT_5F1_PLATE supply 13",
+      "properties": {
+        "name": "HT_5F1_PLATE",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 76,
+        "y": 83
+      }
+    },
+    {
+      "id": "16uF reservoir",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1.6e-05,
+        "initialVolts": 338
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 81
+      }
+    },
+    {
+      "id": "HT_5F1_PLATE supply 14",
+      "properties": {
+        "name": "HT_5F1_PLATE",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 90,
+        "y": 79
+      }
+    },
+    {
+      "id": "Supply ground 15",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 85
       }
     }
   ],
