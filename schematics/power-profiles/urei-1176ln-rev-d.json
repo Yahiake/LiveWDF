@@ -233,14 +233,15 @@
   "layers": {
    "branches": 1,
    "kernel_size": 32,
-   "num_layers": 6,
+   "num_layers": 7,
    "layer_pattern": [
     "biquad",
     "clip",
     "biquad",
     "clip",
     "fir",
-    "clip"
+    "clip",
+    "biquad"
    ],
    "gain_scale": 1.0053739547729492,
    "control": {
@@ -850,6 +851,111 @@
      "clip_gate_threshold": 0.5500007271766663,
      "clip_gate_sharpness": 5.999999523162842,
      "texture_amount": 1.999997721213731e-06,
+     "edge_texture_amount": 9.999997701015673e-07,
+     "edge_texture_gain": 4.0,
+     "hysteresis_amount": 1.499999598308932e-06
+    },
+    {
+     "branch_gain": [
+      1.0
+     ],
+     "branch_bias": [
+      0.0
+     ],
+     "fir_taps": [
+      [
+       0.25,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "input_gain": 1.0,
+     "overshoot_beta": 0.3472128286957741,
+     "output_gain": 1.0,
+     "layer_mode": "biquad",
+     "fir_enabled": false,
+     "clip_enabled": false,
+     "biquad_enabled": true,
+     "biquad_sections": [
+      {
+       "type": "high_shelf",
+       "freq_hz": 10105.84931571606,
+       "gain_db": 8.454482797189218,
+       "q": 0.9271938286229662,
+       "b0": 1.7584104788729988,
+       "b1": -1.086906300593798,
+       "b2": 0.6184971563639743,
+       "a1": -0.009334737312133457,
+       "a2": 0.2993360719553084
+      },
+      {
+       "type": "peak",
+       "freq_hz": 14037.865458061933,
+       "gain_db": -0.05545873822383798,
+       "q": 4.999999999981718,
+       "b0": 0.9994384331024868,
+       "b1": 0.48068994849271746,
+       "b2": 0.8240953608650327,
+       "a1": 0.48068994849271746,
+       "a2": 0.8235337939675194
+      }
+     ],
+     "post_clip_low_leak": 0.03999999910593033,
+     "control_mix": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ],
+     "clip_shape": 1.0,
+     "clip_gate_threshold": 0.550000011920929,
+     "clip_gate_sharpness": 6.0,
+     "texture_amount": 1.9999995402031345e-06,
      "edge_texture_amount": 9.999997701015673e-07,
      "edge_texture_gain": 4.0,
      "hysteresis_amount": 1.499999598308932e-06
