@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
+  "powerAmpProfile": "diezel-vh4-channel-3.json",
   "components": [
     {
       "id": "IN1",
@@ -805,13 +806,10 @@
     },
     {
       "id": "C-Send",
-      "properties": {
-        "preampTap": "a"
-      },
+      "properties": {},
       "type": "cap",
       "values": {
-        "value": 2.2e-07,
-        "preampFullScaleVolts": 121.91545
+        "value": 2.2e-07
       },
       "visual": {
         "flipped": false,
@@ -850,9 +848,7 @@
     },
     {
       "id": "R1-Return",
-      "properties": {
-        "powerAmp": "1"
-      },
+      "properties": {},
       "type": "res",
       "values": {
         "value": 220000.0
@@ -868,12 +864,13 @@
       "id": "Master",
       "properties": {
         "label": "Master",
-        "taper": "Log",
-        "powerAmp": "1"
+        "preampTap": "wiper",
+        "taper": "Log"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
+        "preampFullScaleVolts": 23.99091,
         "totalR": 1000000.0
       },
       "visual": {

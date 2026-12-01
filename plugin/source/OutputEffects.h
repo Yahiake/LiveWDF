@@ -52,8 +52,9 @@ public:
     static constexpr float maxEchoDelayMs = 1500.0f;
     static constexpr float maxPreDelayMs = 250.0f;
 
-    /// The rig plays each part at its own place in the chain, possibly on several threads at once.
-    enum Part { cabinetPart = 1, echoPart = 2, reverbPart = 4, allParts = 7 };
+    /// The rig plays each part at its own place in the chain, possibly on several threads at once; the cab and reverb
+    /// parts are 1 << (unit - cabUnit), and the Delay slot's echo devices play the echo part.
+    enum Part { cabinetPart = 1, reverbPart = 2, echoPart = 4, allParts = 7 };
     void process(juce::dsp::AudioBlock<float>, const Settings&, bool offline, int parts = allParts) noexcept;
     /// Before the parts play on their own: takes a new prepared set, once per block.
     void takePending() noexcept;

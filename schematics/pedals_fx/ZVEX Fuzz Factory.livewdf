@@ -143,34 +143,6 @@
       }
     },
     {
-      "id": "Ccb2",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 1e-10
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 270,
-        "x": 48,
-        "y": 8
-      }
-    },
-    {
-      "id": "Ccb3",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 1e-10
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 270,
-        "x": 86,
-        "y": 24
-      }
-    },
-    {
       "id": "R3",
       "properties": {},
       "type": "res",
@@ -425,7 +397,7 @@
       }
     }
   ],
-  "description": "Five-control germanium Fuzz Factory, following the common three-transistor trace reproduced by Guitar Gear Finder (2020). Q1 is a 2N3904. Q2 and Q3 use the AC128 card with selected nominal forward gains of 85 and 125. Gate changes Q2 collector resistance, Comp changes Q3 emitter resistance, Drive bypasses that emitter at audio frequencies, and Stab varies the supply feed. The five pots use linear travel. Each AC128 includes 100 pF collector-base capacitance from the Holmes et al. extraction. Leakage, temperature and oscillation frequency vary between physical units.",
+  "description": "Five-control germanium Fuzz Factory, following the common three-transistor trace reproduced by Guitar Gear Finder (2020). Q1 is a 2N3904. Q2 and Q3 use the AC128 card with selected nominal forward gains of 85 and 125. Gate changes Q2 collector resistance, Comp changes Q3 emitter resistance, Drive bypasses that emitter at audio frequencies, and Stab varies the supply feed. The five pots use linear travel. Leakage, temperature and oscillation frequency vary between physical units.",
   "groundNode": "0",
   "inputNode": "in",
   "layout": {
@@ -689,31 +661,11 @@
       "points": [
         {
           "x": 51,
-          "y": 28
-        },
-        {
-          "x": 46,
-          "y": 28
-        },
-        {
-          "x": 46,
-          "y": 8
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 51,
           "y": 29
         },
         {
-          "x": 88,
+          "x": 72,
           "y": 29
-        },
-        {
-          "x": 88,
-          "y": 24
         }
       ]
     },
@@ -853,10 +805,6 @@
       "points": [
         {
           "x": 84,
-          "y": 24
-        },
-        {
-          "x": 84,
           "y": 28
         },
         {
@@ -977,7 +925,7 @@
         },
         {
           "x": 50,
-          "y": 8
+          "y": 16
         }
       ]
     },

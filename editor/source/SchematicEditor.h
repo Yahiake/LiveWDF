@@ -276,6 +276,9 @@ public:
     /// move should drive it.
     std::function<void(juce::Point<float>)> onPointerMoved;
 
+    /// Fired when the zoom or the pan changed, so the rulers redraw with it.
+    std::function<void()> onViewChanged;
+
     // ---------------------------------------------------------------------
     // Component overrides
     // ---------------------------------------------------------------------
@@ -289,6 +292,7 @@ public:
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
+    void mouseMagnify(const juce::MouseEvent& e, float scaleFactor) override;
     bool keyPressed(const juce::KeyPress& key) override;
 
     void rebuildGeometry();
@@ -363,8 +367,7 @@ public:
     void setViewState(const ViewState& state) {
         view_.gridSize = state.gridSize;
         view_.origin = {state.originX, state.originY};
-        rebuildGeometry();
-        repaint();
+        viewChanged();
     }
 
     /// The selected parts, for a host that is keeping a selection of its own
@@ -384,6 +387,10 @@ private:
     // ---------------------------------------------------------------------
     /// Line weight for a wire at the current zoom.
     float wireThickness() const noexcept;
+    /// Zoom keeping the sheet under `anchor` (pixels) where it is.
+    void zoomAbout(juce::Point<float> anchor, float gridSize);
+    /// Every change of `view_` ends here: geometry, hover, repaint, rulers.
+    void viewChanged();
 
     // ---------------------------------------------------------------------
     // Drawing
@@ -550,6 +557,7 @@ private:
     bool dragMovedSomething_ = false;
 
     bool boxSelecting_ = false;
+    /// In grid units, so a zoom or pan mid-drag keeps the box on the sheet.
     juce::Point<float> boxAnchor_, boxCurrent_;
 
     bool draggingWire_ = false;

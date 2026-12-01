@@ -5,8 +5,13 @@
 // reads, per-block live-control refresh, oversampling, scope buffers, and the
 // WDF engine -- so a plugin CPU regression can be separated from engine cost.
 
+#include "Fonts.h"
+#include "DevicePicture.h"
+#include "FactorySchematics.h"
 #include "source/PluginProcessor.h"
 #include "source/Calibration.h"
+#include "source/ChainView.h"
+#include "source/PluginEditor.h"
 
 #include "format/AcSource.h"
 #include "format/Document.h"
@@ -458,6 +463,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         dest.write(reinterpret_cast<const char*>(wet.getReadPointer(0)), frames * sizeof(float));
     }
     dest.close();
+    if (!processor.lastError().empty() || processor.eqGyratorRatio() > 0.)
+        std::fprintf(stderr, "%s EQ gyrator ratio %.3f\n", processor.lastError().c_str(), processor.eqGyratorRatio());
     return source.eof() && !source.bad() && dest ? 0 : 1;
 }
 
@@ -808,8 +815,10 @@ bool checkPhysicalRouting() {
             std::fill_n(audio.getWritePointer(ch), frames, sample);
         processor.processBlock(audio, midi);
         const double inputVolts = sample * (receive ? doc.kChainVoltsPerFullScale : inputRef);
-        const double dry = inputVolts / (receive ? inputRef : doc.kChainVoltsPerFullScale);
-        const double wet = .5 * inputVolts / (receive ? matchedRef : doc.kChainVoltsPerFullScale);
+        // The rig's amp always ends level matched.
+        const bool matched = receive || livewdf::chain::rig;
+        const double dry = inputVolts / (matched ? inputRef : doc.kChainVoltsPerFullScale);
+        const double wet = .5 * inputVolts / (matched ? matchedRef : doc.kChainVoltsPerFullScale);
         if (!(std::abs(audio.getSample(0, frames - 1) - .5 * (dry + wet)) < 1e-6))
             return false;
     }
@@ -2765,17 +2774,14 @@ static bool checkOutputEffectsState() {
         if (!source.loadOutputImpulse(false, file.getFile()) || !source.loadOutputImpulse(true, file.getFile()))
             return false;
         source.getAPVTS().getParameter("cab_enabled")->setValueNotifyingHost(1.0f);
-        source.getAPVTS().getParameter("echo_mix")->setValueNotifyingHost(0.5f);
         source.getAPVTS().getParameter("reverb_mix")->setValueNotifyingHost(1.0f);
         source.getStateInformation(saved);
     }
     auto old = juce::ValueTree::fromXml(*juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize())));
-    for (const auto* id : {"output_master", "echo_delay", "echo_feedback", "reverb_size", "reverb_predelay", "circuit_bypass"})
+    for (const auto* id : {"output_master", "reverb_size", "reverb_predelay", "circuit_bypass"})
         old.removeChild(old.getChildWithProperty("id", id), nullptr);
     juce::AudioProcessor::copyXmlToBinary(*old.createXml(), saved);
     livewdf::LiveWDFPluginProcessor restored(false);
-    restored.getAPVTS().getParameter("echo_delay")->setValueNotifyingHost(1.0f);
-    restored.getAPVTS().getParameter("echo_feedback")->setValueNotifyingHost(1.0f);
     restored.getAPVTS().getParameter("circuit_bypass")->setValueNotifyingHost(1.0f);
     restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     restored.setNonRealtime(true);
@@ -2784,20 +2790,17 @@ static bool checkOutputEffectsState() {
     const auto close = [](float value, float expected) { return std::abs(value - expected) < 1e-5f; };
     const bool customRestored = restored.getAPVTS().getRawParameterValue("circuit_bypass")->load() < 0.5f
         && restored.outputImpulseName(false) == irName && restored.outputImpulseName(true) == irName
-        && restored.getTailLengthSeconds() > 4.0 && restored.getLatencySamples() == 0
+        && restored.getTailLengthSeconds() > 0.0 && restored.getLatencySamples() == 0
         && close(audio.getSample(0, 0), 0.1875f)
         && close(audio.getSample(0, lateSample), 0.125f)
         && close(audio.getSample(1, lateSample), 0.0f)
         && close(audio.getSample(1, lateSample + 1), 0.125f)
-        && close(audio.getSample(0, 2 * lateSample), 0.015625f)
-        && close(audio.getSample(0, echoSample), 0.09375f)
-        && close(audio.getSample(0, 2 * echoSample), 0.039375f);
+        && close(audio.getSample(0, 2 * lateSample), 0.015625f);
     if (!customRestored)
         return false;
 
     restored.resetOutputImpulse(true);
     restored.getAPVTS().getParameter("cab_enabled")->setValueNotifyingHost(0.0f);
-    restored.getAPVTS().getParameter("echo_mix")->setValueNotifyingHost(0.0f);
     const auto hall = render(restored);
     const auto* wet = hall.getReadPointer(0);
     return close(wet[0], 0.25f) && std::any_of(wet + 1, wet + hall.getNumSamples(),
@@ -2834,12 +2837,25 @@ static bool checkOutputEffectControls() {
     };
     const auto close = [](float value, float expected) { return std::abs(value - expected) < 1.e-5f; };
 
+    // A session from before the echo was a Delay slot device plays it there, as it played on its own.
     Processor echo(false);
     echo.setNonRealtime(true);
     set(echo, "output_master", 0.0f);
-    set(echo, "echo_delay", 80.0f);
-    set(echo, "echo_feedback", 55.0f);
-    set(echo, "echo_mix", 100.0f);
+    {
+        juce::MemoryBlock old;
+        echo.getStateInformation(old);
+        auto xml = juce::AudioProcessor::getXmlFromBinary(old.getData(), static_cast<int>(old.getSize()));
+        xml->removeAttribute("chain_order");
+        for (const auto& [id, value] : {std::pair{"echo_mix", 100.0}, std::pair{"echo_delay", 80.0}, std::pair{"echo_feedback", 55.0}}) {
+            auto* parameter = xml->createNewChildElement("PARAM");
+            parameter->setAttribute("id", id);
+            parameter->setAttribute("value", value);
+        }
+        juce::AudioProcessor::copyXmlToBinary(*xml, old);
+        if (livewdf::FactorySchematics::ensureInstalled().failed())
+            return false;
+        echo.setStateInformation(old.getData(), static_cast<int>(old.getSize()));
+    }
     echo.prepareToPlay(rate, blockSize);
     const auto repeats = render(echo);
     if (!close(repeats.getSample(0, 0), 0.25f) ||
@@ -2875,12 +2891,10 @@ static bool checkOutputEffectControls() {
     Processor room(false);
     room.setNonRealtime(true);
     room.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
-    if (!close(room.getAPVTS().getRawParameterValue("echo_delay")->load(), 80.0f) ||
-        !close(room.getAPVTS().getRawParameterValue("echo_feedback")->load(), 55.0f) ||
-        !close(room.getAPVTS().getRawParameterValue("reverb_size")->load(), 150.0f) ||
+    if (!close(room.getAPVTS().getRawParameterValue("reverb_size")->load(), 150.0f) ||
         !close(room.getAPVTS().getRawParameterValue("reverb_predelay")->load(), 50.0f))
         return false;
-    set(room, "echo_mix", 0.0f);
+    set(room, "delay_bypass", 1.0f);
     room.prepareToPlay(rate, blockSize);
     const auto stretched = render(room);
     if (room.getLatencySamples() != 0 ||
@@ -3008,8 +3022,218 @@ static bool checkSingleLegPot() {
         && engine.resistors()[static_cast<size_t>(leg)].value == expected;
 }
 
+// AndroidStandalone.cpp's frame as the shipped USB build lays it out with USB audio stopped: the segmented audio
+// buttons and the status over the editor, which scrolls below 440 in portrait.
+struct AndroidFrame final : juce::Component {
+    AndroidFrame(juce::Component& editor, juce::BorderSize<int> insets) : editor_(editor), insets_(insets) {
+        setLookAndFeel(&lookAndFeel_);
+        status_.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
+        status_.setFont(juce::FontOptions(livewdf::editor::Ui::smallFont));
+        viewport_.setViewedComponent(&editor_, false);
+        viewport_.setScrollBarsShown(true, false);
+        for (auto* child : std::initializer_list<juce::Component*>{&audio_, &usb_, &stop_, &status_, &viewport_})
+            addAndMakeVisible(child);
+    }
+    ~AndroidFrame() override { setLookAndFeel(nullptr); }
+    void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff161d27)); }
+    void resized() override {
+        namespace Ui = livewdf::editor::Ui;
+        auto area = insets_.subtractedFrom(getLocalBounds());
+        const bool wide = area.getWidth() > area.getHeight();
+        area.removeFromTop(Ui::gutter);
+        auto controls = area.removeFromTop(Ui::globalButton).reduced(Ui::gutter, 0);
+        const int buttonWidth = wide ? 120 : (controls.getWidth() - 2 * Ui::gap) / 3;
+        for (auto* button : {&audio_, &usb_, &stop_}) {
+            button->setBounds(controls.removeFromLeft(button == &stop_ && !wide ? controls.getWidth() : buttonWidth));
+            controls.removeFromLeft(Ui::gap);
+        }
+        if (!wide)
+            area.removeFromTop(Ui::gap / 2);
+        status_.setBounds(wide ? controls : area.removeFromTop(16).reduced(Ui::gutter, 0));
+        viewport_.setBounds(area);
+        const int minimum = wide ? 0 : 440;
+        const int scrollbar = area.getHeight() < minimum ? viewport_.getScrollBarThickness() : 0;
+        editor_.setSize(juce::jmax(0, area.getWidth() - scrollbar), juce::jmax(minimum, area.getHeight()));
+    }
+    livewdf::editor::UiLookAndFeel lookAndFeel_;
+    juce::Component& editor_;
+    juce::BorderSize<int> insets_;
+    juce::TextButton audio_{"Android audio"}, usb_{"USB direct"}, stop_{"Stop audio"};
+    juce::Label status_{{}, "Audio stopped. Connect headphones first."};
+    juce::Viewport viewport_;
+};
+
+static int uiSnapshot(int argc, char** argv) {
+    const auto out = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
+    const int width = std::atoi(argv[3]), height = std::atoi(argv[4]);
+    float scale = 1.f;
+    juce::String preset = "Gilmour Lead";
+    int slot = -1;
+    bool android = false, tuner = false, browse = false, presets = false;
+    juce::BorderSize<int> insets;
+    const auto slotNamed = [](const char* name) {
+        const auto* titles = livewdf::ChainView::titles;
+        return static_cast<int>(std::find_if(titles, titles + livewdf::ChainView::slotCount,
+                                             [&](const char* title) { return juce::String(name).toUpperCase() == title; }) - titles);
+    };
+    for (int i = 5; i < argc; ++i) {
+        const std::string flag(argv[i]);
+        if (flag == "--android")
+            android = true;
+        else if (flag == "--tuner")
+            tuner = true;
+        else if (flag == "--scale" && i + 1 < argc)
+            scale = std::stof(argv[++i]);
+        else if (flag == "--rig-preset" && i + 1 < argc)
+            preset = argv[++i];
+        else if (flag == "--slot" && i + 1 < argc)
+            slot = slotNamed(argv[++i]);
+        else if (flag == "--browse") {
+            browse = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-')
+                slot = slotNamed(argv[++i]);
+        } else if (flag == "--presets")
+            presets = true;
+        else if (const auto sides = juce::StringArray::fromTokens(i + 1 < argc ? argv[i + 1] : "", ",", "");
+                 flag == "--insets" && sides.size() == 4) {
+            insets = {sides[0].getIntValue(), sides[1].getIntValue(), sides[2].getIntValue(), sides[3].getIntValue()};
+            ++i;
+        } else
+            slot = livewdf::ChainView::slotCount;
+    }
+    if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
+        std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--rig-preset <name|file.rig>] "
+                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot]] [--presets] [--tuner] [--android [--insets top,left,bottom,right]]\n");
+        return 1;
+    }
+
+    livewdf::LiveWDFPluginProcessor processor;
+    processor.prepareToPlay(48000.0, 256);
+    const auto rig = juce::File::getCurrentWorkingDirectory().getChildFile(
+        preset.endsWith(".rig") ? preset : "schematics/rigs/" + preset + ".rig");
+    if (!processor.rigPresetLoad(rig)()) {
+        std::printf("cannot load rig preset %s\n", rig.getFullPathName().toRawUTF8());
+        return 1;
+    }
+    livewdf::LiveWDFPluginEditor::compactLayout = android && width < 1000;
+    std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
+    std::unique_ptr<AndroidFrame> frame = android ? std::make_unique<AndroidFrame>(*editor, insets) : nullptr;
+    juce::Component& shown = frame ? static_cast<juce::Component&>(*frame) : *editor;
+    shown.setSize(width, height);
+    for (auto* child : editor->getChildren())
+        if (auto* chain = dynamic_cast<livewdf::ChainView*>(child); chain != nullptr && slot >= 0)
+            chain->onSelect(slot);
+    // Pages open the way a player opens them: by clicking their button.
+    const auto click = [&](auto&& matches) {
+        for (auto* child : editor->getChildren())
+            if (auto* button = dynamic_cast<juce::Button*>(child); button != nullptr && matches(*button))
+                return button->triggerClick();
+    };
+    if (tuner)
+        click([](juce::Button& button) { return button.getButtonText() == "Tuner"; });
+    if (browse)
+        click([](juce::Button& button) { return button.getTitle() == "Browse factory circuits"; });
+    if (presets)
+        click([](juce::Button& button) {
+            return button.isVisible() && (button.getButtonText() == "Presets" || button.getTooltip().startsWith("Click to play this rig"));
+        });
+    // A steady A2 seven cents flat, so the open tuner shows a real reading.
+    juce::AudioBuffer<float> tone(juce::jmax(processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels()), 256);
+    juce::MidiBuffer midi;
+    const double step = 110.0 * std::pow(2.0, -7.0 / 1200.0) / 48000.0;
+    double phase = 0.0;
+
+    // The editor's and processor's timers start their own loads on their first ticks, so `loading()` is only
+    // trusted after those have had time to run.
+    const auto start = juce::Time::getMillisecondCounter();
+    bool settled = false;
+    juce::TimedCallback poll([&] {
+        const auto elapsed = juce::Time::getMillisecondCounter() - start;
+        for (int block = 0; tuner && block < 19; ++block) {
+            for (int i = 0; i < tone.getNumSamples(); ++i, phase += step)
+                for (int channel = 0; channel < tone.getNumChannels(); ++channel)
+                    tone.setSample(channel, i, .3f * static_cast<float>(std::sin(juce::MathConstants<double>::twoPi * phase)));
+            processor.processBlock(tone, midi);
+        }
+        settled = elapsed > 2000 && !processor.loading();
+        if (settled || elapsed > 30000)
+            juce::MessageManager::getInstance()->stopDispatchLoop();
+    });
+    poll.startTimer(100);
+    juce::MessageManager::getInstance()->runDispatchLoop();
+    poll.stopTimer();
+
+    const auto image = shown.createComponentSnapshot(shown.getLocalBounds(), true, scale);
+    out.deleteFile();
+    juce::FileOutputStream stream(out);
+    if (!stream.openedOk() || !juce::PNGImageFormat().writeImageToStream(image, stream)) {
+        std::printf("cannot write %s\n", out.getFullPathName().toRawUTF8());
+        return 1;
+    }
+    std::printf("%s %dx%d%s\n", out.getFullPathName().toRawUTF8(), image.getWidth(), image.getHeight(),
+                settled ? "" : " (loads still running after 30 s)");
+    return settled ? 0 : 1;
+}
+
+static int deviceSheet(int argc, char** argv) {
+    const auto out = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
+    juce::StringArray names;
+    for (int i = 3; i < argc; ++i)
+        names.add(argv[i]);
+    if (names.isEmpty())
+        names = {"Dan Armstrong Orange Squeezer", "MXR Phase 90 Script", "Boss DS-1A Distortion", "EHX Big Muff Pi Ram's Head Violet",
+                 "Dunlop Cry Baby GCB-95", "Boss GE-7 Equalizer", "Fender Deluxe Reverb AB763", "Marshall JCM800 2203 - High Input",
+                 "UREI-1176LN-Rev-D", "Ibanez TS_808", "Pro Co RAT LM308", "Fuzz Face"};
+    if (names[0] == "all") {
+        names.clear();
+        for (const auto& file : juce::File::getCurrentWorkingDirectory().getChildFile("schematics").findChildFiles(juce::File::findFiles, true, "*.livewdf"))
+            names.addIfNotAlreadyThere(file.getFileNameWithoutExtension());
+        names.sort(true);
+    }
+    // A few devices get a row each with a phone-size picture; the whole catalogue gets a grid of card-size pairs.
+    const bool grid = names.size() > 12;
+    const int gap = 20, title = 26, photoW = grid ? 220 : 450, tall = grid ? 160 : 330, columns = grid ? 3 : 1;
+    const int cellW = gap + photoW + gap + 150 + (grid ? 0 : gap + 450), rowH = title + tall + gap, rows = (names.size() + columns - 1) / columns;
+    juce::Image sheet(juce::Image::RGB, cellW * columns + gap, gap + rowH * rows, true);
+    juce::Graphics g(sheet);
+    g.fillAll(juce::Colour(0xFF121A20));
+    const auto refs = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Documents/livewdf-device-refs");
+    for (int i = 0; i < names.size(); ++i) {
+        const float x = static_cast<float>(cellW * (i % columns) + gap), y = static_cast<float>(gap + rowH * (i / columns));
+        g.setColour(juce::Colour(0xFFEDF3F6));
+        g.setFont(livewdf::editor::Fonts::bold(grid ? 13.0f : 16.0f));
+        g.drawText(names[i], juce::Rectangle<float>(x, y, static_cast<float>(cellW - gap), 20.0f), juce::Justification::centredLeft);
+        const juce::Rectangle<float> photo(x, y + title, photoW, tall);
+        juce::Array<juce::File> found;
+        refs.findChildFiles(found, juce::File::findFiles, true, names[i] + ".*");
+        if (const auto image = found.isEmpty() ? juce::Image() : juce::ImageFileFormat::loadFrom(found[0]); image.isValid())
+            g.drawImage(image, photo, juce::RectanglePlacement::centred);
+        else
+            g.drawText("no reference photo", photo, juce::Justification::centred);
+        const juce::Rectangle<float> small(photo.getRight() + gap, y + title, 150.0f, 110.0f), large(small.getRight() + gap, y + title, 450.0f, tall);
+        for (const auto& card : grid ? std::vector{small} : std::vector{small, large}) {
+            g.setColour(juce::Colour(0xFF1D2A34));
+            g.fillRoundedRectangle(card, 9.0f);
+            livewdf::editor::DevicePicture::draw(g, card, names[i]);
+        }
+    }
+    out.deleteFile();
+    juce::FileOutputStream stream(out);
+    if (!stream.openedOk() || !juce::PNGImageFormat().writeImageToStream(sheet, stream)) {
+        std::printf("cannot write %s\n", out.getFullPathName().toRawUTF8());
+        return 1;
+    }
+    std::printf("%s %dx%d\n", out.getFullPathName().toRawUTF8(), sheet.getWidth(), sheet.getHeight());
+    return 0;
+}
+
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI init;
+
+    if (argc >= 5 && std::string(argv[1]) == "--ui-snapshot")
+        return uiSnapshot(argc, argv);
+    if (argc >= 3 && std::string(argv[1]) == "--device-sheet")
+        return deviceSheet(argc, argv);
 
     if (argc == 2 && std::string(argv[1]) == "--calibrate") {
         livewdf::Calibration::start(true);

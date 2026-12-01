@@ -1812,7 +1812,8 @@
       "id": "CHANNEL",
       "properties": {
         "label": "Channel",
-        "select": "1"
+        "select": "1",
+        "enabledBy": "!CHANNEL"
       },
       "type": "switch_res",
       "values": {},
@@ -1852,23 +1853,9 @@
       }
     },
     {
-      "id": "NET LAN drive in 6",
-      "properties": {
-        "name": "LAN drive in"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 5,
-        "y": 226
-      }
-    },
-    {
       "id": "NET LAN drive in 7",
       "properties": {
-        "name": "LAN drive in"
+        "name": "LAN R16 out"
       },
       "type": "net_label",
       "values": {},

@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Dynamics",
+  "powerAmpProfile": "boss-ns-2-noise-suppressor.json",
   "components": [
     {
       "id": "IN1",

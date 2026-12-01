@@ -69,9 +69,14 @@ void LiveWDFPluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buff
 
 OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noexcept {
     const auto load = [](const std::atomic<float>* parameter) { return parameter->load(std::memory_order_relaxed); };
-    return {load(cabinetEnabled_) > 0.5f, load(echoLevel_) * 0.01f, load(reverbLevel_) * 0.01f,
-            load(echoDelay_), load(echoFeedback_) * 0.01f, load(reverbPreDelay_),
-            load(chorus_) > 0.5f, load(chorusRate_), load(chorusDepth_) * 0.01f, load(echoType_) > 0.5f};
+    // An echo device's level is its slot's Mix; its knobs span the echo's old controls in their steps, so sessions
+    // from before the echo moved into the Delay slot play the same: ms, half percents and hundredths of a hertz.
+    const bool echo = echoDevice() && slotBypass_ != nullptr && load(slotBypass_) < 0.5f;
+    const auto steps = [&](size_t i, float count) { return echo ? std::round(load(dspKnobs_[i]) * count) : 0.0f; };
+    return {load(cabinetEnabled_) > 0.5f, echo ? load(mix_) * 0.01f : 0.0f, load(reverbLevel_) * 0.01f,
+            steps(0, OutputEffects::maxEchoDelayMs), steps(1, 190.0f) * 0.5f * 0.01f, load(reverbPreDelay_),
+            steps(2, 1.0f) > 0.5f, 0.1f + 0.01f * steps(3, 490.0f), steps(4, 200.0f) * 0.5f * 0.01f,
+            dsp_.load(std::memory_order_relaxed) == Dsp::tapeEcho};
 }
 
 void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buffer) noexcept {
@@ -79,24 +84,28 @@ void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buff
         finishOutput(buffer, cabAt_);
 }
 
-void LiveWDFPluginProcessor::playLeslie(juce::AudioBuffer<float>& buffer) noexcept {
+void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept {
     const std::unique_lock lock(engineMutex_, std::try_to_lock);
     if (!lock.owns_lock())
         return;
-    const auto knob = [&](size_t i) { return leslieKnobs_[i]->load(std::memory_order_relaxed); };
+    if (echoDevice())
+        return outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime(), OutputEffects::echoPart);
+    const auto knob = [&](size_t i) { return dspKnobs_[i]->load(std::memory_order_relaxed); };
+    if (dsp_.load(std::memory_order_relaxed) == Dsp::gate)
+        return noiseGate_.process(juce::dsp::AudioBlock<float>(buffer), knob(0), knob(1), knob(2) > 0.5f);
     leslie_.process(juce::dsp::AudioBlock<float>(buffer), knob(0) > 0.5f, knob(1), knob(2));
 }
 
 void LiveWDFPluginProcessor::playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept {
     const int numSamples = buffer.getNumSamples();
-    for (const auto& [knob, position] : powerAmpProfileKnobs_) {
-        powerAmpProfileLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
-        powerAmpProfileRight_.setKnob(knob, position->load(std::memory_order_relaxed));
+    for (const auto& [knob, position] : lightKnobs_) {
+        lightLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
+        lightRight_.setKnob(knob, position->load(std::memory_order_relaxed));
     }
-    powerAmpProfileLeft_.process(buffer.getWritePointer(0), numSamples);
+    lightLeft_.process(buffer.getWritePointer(0), numSamples);
     if (buffer.getNumChannels() > 1) {
         if (wantStereo)
-            powerAmpProfileRight_.process(buffer.getWritePointer(1), numSamples);
+            lightRight_.process(buffer.getWritePointer(1), numSamples);
         else
             buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
     }
@@ -114,9 +123,9 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
         float* light = covered ? profileFallback_.getWritePointer(0) : nullptr;
         if (covered) {
             std::copy_n(buffer.getReadPointer(0), numSamples, light);
-            for (const auto& [knob, position] : powerAmpProfileKnobs_)
-                powerAmpProfileLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
-            powerAmpProfileLeft_.process(light, numSamples);
+            for (const auto& [knob, position] : lightKnobs_)
+                lightLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
+            lightLeft_.process(light, numSamples);
             const bool live = !isNonRealtime() && !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
             const auto elapsed = std::chrono::steady_clock::now().time_since_epoch()
                 - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
@@ -226,6 +235,8 @@ void LiveWDFPluginProcessor::ringOut(juce::AudioBuffer<float>& buffer) noexcept 
         if (const int unit = order_[static_cast<size_t>(i)]; unit >= chain::cabUnit)
             outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime(),
                                    1 << (unit - chain::cabUnit));
+        else if (slot(unit).echoDevice())
+            slot(unit).playDsp(buffer);
         if (i == gainAt_)
             buffer.applyGain(postGain_);
     }
@@ -486,8 +497,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const int numSamples = buffer.getNumSamples();
 
     if (numChannels == 0 || numSamples == 0) return;
-    if (host_ && leslieOn_.load(std::memory_order_relaxed))
-        return playLeslie(buffer);
+    if (host_ && dsp_.load(std::memory_order_relaxed) != Dsp::none)
+        return playDsp(buffer);
     const CpuMeter::Scope cpuScope(cpu_, !host_ && !pipelineChunk_, numSamples * 1.0e9 / sampleRate_);
     struct PublishLoads {
         LiveWDFPluginProcessor* processor;
@@ -670,7 +681,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     captureSettledTransferIfRequested();
     leftEngine_->useCompiledOptical(compiledPreview);
     if (secondEngine) rightEngine_->useCompiledOptical(compiledPreview);
-    const bool tryBipolar = compiledPreview && previewPrepared_ && outputOnlyPreviewAllowed_ && !twoCores;
+    if (eqLight_ && isNonRealtime())
+        deriveEqLight(true);
+    const bool tryBipolar = compiledPreview && previewPrepared_ && outputOnlyPreviewAllowed_ && !twoCores && dynamicsControl_ < 0;
+    for (const auto& [knob, position] : lightKnobs_)
+        if (dynamicsControl_ >= 0) {
+            lightLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
+            lightRight_.setKnob(knob, position->load(std::memory_order_relaxed));
+        }
     if (!tryBipolar) {
         leftEngine_->releaseBipolarPreview();
         if (rightEngine_) rightEngine_->releaseBipolarPreview();
@@ -738,10 +756,18 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const double input = sample * scale;
         if (inIdx >= 0)
             sources[static_cast<size_t>(inIdx)] = input;
+        if (eqLight_)
+            if (const auto volts = (&engine == leftEngine_.get() ? eqLeft_ : eqRight_).process(input))
+                return {*volts, nullptr};
+        auto* light = (&engine == leftEngine_.get() ? lightLeft_ : lightRight_).sidechain();
+        if (dynamicsControl_ >= 0)
+            sources[static_cast<size_t>(dynamicsControl_)] = light->process(light->sense);
         double volts;
         if (tryBipolar && engine.stepBipolarPreview(input, volts))
             return {volts, nullptr};
         const auto& nodes = engine.step(sources, maxIterations, solveTolerance);
+        if (dynamicsControl_ >= 0)
+            light->sense = nodes[static_cast<size_t>(dynamicsSense_)];
         return {nodes[static_cast<size_t>(outIdx)], &nodes};
     };
     OutputSample lastLeft{};
@@ -1119,8 +1145,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (profileOnly)
         buffer.applyGain(powerOnlyProfileGain_);
     if (fallback) {
-        for (const auto& [knob, position] : powerAmpProfileKnobs_)
-            powerAmpProfileLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
+        for (const auto& [knob, position] : lightKnobs_)
+            lightLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
         // Flags become fade targets that reach the profile at each flagged sample, then it fades back out.
         // A fade toward a flag at the start of the block starts there; the block before is already played.
         for (int i = numSamples - 1, untilFlag = kFallbackFade; i >= 0; --i) {
@@ -1132,7 +1158,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             for (int i = 0; i < numSamples; ++i)
                 fallbackTap[i] += fallbackFlag[i] * (standbyTap[i] - fallbackTap[i]);
         }
-        powerAmpProfileLeft_.process(fallbackTap, numSamples);
+        lightLeft_.process(fallbackTap, numSamples);
         float* out = buffer.getWritePointer(0);
         bool mixed = false;
         for (int i = 0; i < numSamples; ++i) {

@@ -310,6 +310,15 @@ void SchematicEditor::paint(juce::Graphics& g) {
     paintInFlight(g);
     paintSignalFlow(g);
     paintProbes(g);
+
+    // The plugin's read-only embed takes no keys and cannot zoom, so it shows no zoom.
+    if (!getWantsKeyboardFocus())
+        return;
+
+    g.setColour(valueColour());
+    g.setFont(Fonts::mono(11.0f));
+    g.drawText(juce::String(juce::roundToInt(view_.gridSize / kUnitGridSize * 100.0f)) + "%",
+               getLocalBounds().reduced(6).removeFromBottom(14), juce::Justification::bottomRight);
 }
 
 } // namespace livewdf::editor

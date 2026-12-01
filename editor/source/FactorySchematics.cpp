@@ -32,7 +32,8 @@ const char* pedalEffect(std::string_view name) {
                           "EHX Big Muff Pi Ram's Head Violet", "Fuzz Face", "Maestro FZ-1 Fuzz-Tone 1962",
                           "Mosrite Fuzzrite Silicon", "Roger Mayer Octavia Transistor",
                           "Sola Sound Tone Bender Professional Mk II", "ZVEX Fuzz Factory"}},
-        {"Delay", {"Boss DM-2 Analog Delay", "EHX Deluxe Memory Man", "MXR Carbon Copy Analog Delay"}},
+        {"Delay", {"Boss DM-2 Analog Delay", "EHX Deluxe Memory Man", "MXR Carbon Copy Analog Delay",
+                   "Digital Echo (DSP)", "Tape Echo (DSP)"}},
         {"Modulation", {"Boss CE-2 Chorus", "EHX Small Clone MN3007", "MXR M234 Analog Chorus",
                         "Boss BF-2 Flanger", "EHX Electric Mistress 9V", "EHX Small Stone Issue J",
                         "MXR Phase 90 Script", "Shin-ei Univox Uni-Vibe 915", "Boss TR-2 Tremolo",
@@ -43,7 +44,8 @@ const char* pedalEffect(std::string_view name) {
         {"Dynamics", {"Boss CS-3 Compression Sustainer (August 1986)", "Dan Armstrong Orange Squeezer",
                       "Diamond CPR-1 (Quartz Reference)", "MXR Dyna Comp CA3080",
                       "Origin Effects Cali76 FET Compressor (Circuit Approximation)",
-                      "Boss NS-2 Noise Suppressor", "ISP Decimator II G String (Noise Terminator Reference)"}},
+                      "Boss NS-2 Noise Suppressor", "ISP Decimator II G String (Noise Terminator Reference)",
+                      "Noise Gate (DSP)"}},
     };
     for (const auto& category : categories)
         if (std::find(category.names.begin(), category.names.end(), name) != category.names.end())

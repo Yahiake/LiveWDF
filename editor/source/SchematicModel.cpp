@@ -700,6 +700,8 @@ void Schematic::clear() {
     description_ = "";
     allowPreviewInputPad_ = false;
     previewPadDb_ = 0.;
+    powerAmpProfile_.clear();
+    profileSections_.clear();
     inputNode_ = "in";
     outputNode_ = "out";
     groundNode_ = "0";
@@ -742,6 +744,8 @@ void Schematic::fromDocument(const wdf::LiveWDFDocument& doc) {
     description_ = doc.description;
     allowPreviewInputPad_ = doc.allowPreviewInputPad;
     previewPadDb_ = doc.previewPadDb;
+    powerAmpProfile_ = doc.powerAmpProfile;
+    profileSections_ = doc.profileSections;
     inputNode_ = doc.inputNode;
     outputNode_ = doc.outputNode;
     groundNode_ = doc.groundNode;
@@ -791,6 +795,8 @@ wdf::LiveWDFDocument Schematic::toDocument() const {
     doc.description = description_;
     doc.allowPreviewInputPad = allowPreviewInputPad_;
     doc.previewPadDb = previewPadDb_;
+    doc.powerAmpProfile = powerAmpProfile_;
+    doc.profileSections = profileSections_;
     doc.inputNode = inputNode_;
     doc.outputNode = outputNode_;
     doc.groundNode = groundNode_;

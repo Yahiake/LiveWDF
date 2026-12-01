@@ -91,7 +91,10 @@ inline constexpr Option distortions[] = {
     {"Sola Sound Tone Bender Professional Mk II", 1502},
     {"Maestro FZ-1 Fuzz-Tone 1962", 1365},
 };
+/// The Gate slot's lightest option is the rig's own DSP, not a circuit, like the Leslie.
+inline constexpr std::string_view noiseGate = "Noise Gate (DSP)";
 inline constexpr Option gates[] = {
+    {noiseGate, 5}, // estimated from its code, not measured
     {"Boss NS-2 Noise Suppressor", 945},
     {"ISP Decimator II G String (Noise Terminator Reference)", 1899},
     {"Drawmer-DS201", 2124},
@@ -173,7 +176,11 @@ inline constexpr Option wahs[] = {
     {"Musitronics Mu-Tron III", 3145},
 };
 
+/// The Delay slot's two echoes are the rig's own DSP, not circuits, like the Leslie.
+inline constexpr std::string_view digitalEcho = "Digital Echo (DSP)", tapeEcho = "Tape Echo (DSP)";
 inline constexpr Option delays[] = {
+    {digitalEcho, 30}, // estimated from its code, not measured
+    {tapeEcho, 40},    // estimated from its code, not measured
     {"EHX Deluxe Memory Man", 1251},
     {"Boss DM-2 Analog Delay", 1927},
     {"MXR Carbon Copy Analog Delay", 2990},
@@ -190,14 +197,13 @@ inline constexpr std::array<CircuitSlot, 9> circuitSlots{{
     {"wah", "WAH", 2000, wahs},
     {"delay", "DELAY", 2000, delays},
 }};
-inline constexpr int ampSlot = 4, modulationSlot = 5;
+inline constexpr int ampSlot = 4, modulationSlot = 5, delaySlot = 8;
 
-/// The rig's blocks: the circuit slots, then the cab, echo and reverb, played in the player's order. The cab plays
+/// The rig's blocks: the circuit slots, then the cab and reverb, played in the player's order. The cab plays
 /// right after the amp's power section; blocks between the amp and the cab sit in the amp's effects loop.
-inline constexpr int cabUnit = static_cast<int>(circuitSlots.size()), echoUnit = cabUnit + 1, reverbUnit = cabUnit + 2,
-                     unitCount = cabUnit + 3;
+inline constexpr int cabUnit = static_cast<int>(circuitSlots.size()), reverbUnit = cabUnit + 1, unitCount = cabUnit + 2;
 using Order = std::array<int, unitCount>;
-inline constexpr Order defaultOrder{3, 7, 0, 1, 2, ampSlot, 5, 6, cabUnit, 8, echoUnit, reverbUnit};
+inline constexpr Order defaultOrder{3, 7, 0, 1, 2, ampSlot, 5, 6, cabUnit, delaySlot, reverbUnit};
 
 // One word, so the audio thread takes a whole order with one atomic load.
 inline constexpr std::uint64_t pack(const Order& order) {
@@ -214,11 +220,22 @@ inline constexpr Order unpack(std::uint64_t word) {
     return order;
 }
 
+/// An order saved while the echo was a block of its own, numbered right after the cab: without it.
+inline constexpr std::uint64_t withoutEcho(std::uint64_t word, int circuits) {
+    std::uint64_t kept = 0;
+    for (int i = 0, shift = 0; i < circuits + 3; ++i, word >>= 4)
+        if (const auto unit = word & 15; unit != static_cast<std::uint64_t>(circuits + 1)) {
+            kept |= (unit > static_cast<std::uint64_t>(circuits + 1) ? unit - 1 : unit) << shift;
+            shift += 4;
+        }
+    return kept;
+}
+
 /// An order saved when the rig had fewer circuit slots: the units numbered after them move up, and each new slot goes
 /// in after the unit it follows in the default order.
 inline constexpr Order upgrade(std::uint64_t word, int circuits) {
     Order order{};
-    auto end = order.begin() + circuits + 3;
+    auto end = order.begin() + circuits + (unitCount - cabUnit);
     for (auto at = order.begin(); at != end; ++at, word >>= 4) {
         const int unit = static_cast<int>(word & 15);
         *at = unit < circuits ? unit : unit + cabUnit - circuits;
@@ -310,6 +327,7 @@ inline std::array<float, 2> costShares(int slot, std::string_view name) {
 
 /// The picker's featured devices per slot: iconic and light.
 inline constexpr std::pair<std::string_view, std::string_view> featuredDevices[] = {
+    {"gate", noiseGate},
     {"gate", "Boss NS-2 Noise Suppressor"},
     {"gate", "ISP Decimator II G String (Noise Terminator Reference)"},
     {"wah", "Dunlop Cry Baby GCB-95"},
@@ -340,6 +358,8 @@ inline constexpr std::pair<std::string_view, std::string_view> featuredDevices[]
     {"eq", "Neve 1081 Gold Label Equalizer"},
     {"eq", "API 560 Graphic EQ Gyrator Model"},
     {"eq", "Helios Type 69 Musicland EQ"},
+    {"delay", digitalEcho},
+    {"delay", tapeEcho},
     {"delay", "EHX Deluxe Memory Man"},
     {"delay", "Boss DM-2 Analog Delay"},
     {"delay", "MXR Carbon Copy Analog Delay"},

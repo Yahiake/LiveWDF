@@ -8,7 +8,7 @@
 namespace livewdf {
 
 /// The rig presets to pick from: the factory ones grouped by player or band, then the player's own, with a search.
-class RigPresetPanel final : public juce::Component, private juce::ListBoxModel {
+class RigPresetPanel final : public juce::Component {
 public:
     /// The player's own rig presets, beside their circuits.
     static juce::File userFolder();
@@ -28,14 +28,20 @@ private:
     std::vector<Row> presets_, shown_;
     juce::TextEditor search_;
     juce::TextButton save_{"Save rig preset..."};
-    juce::ListBox list_{"Rig presets", this};
+    // Rows of their own heights: a heading, a preset, a preset with its player beneath.
+    struct Rows final : juce::Component {
+        explicit Rows(RigPresetPanel& panel) : panel_(panel) {}
+        void paint(juce::Graphics& g) override;
+        void mouseUp(const juce::MouseEvent& event) override;
+        RigPresetPanel& panel_;
+    } rows_{*this};
+    juce::Viewport viewport_;
+    int rowHeight(size_t row) const;
+    juce::String subtitle(size_t row) const;
 
     void filter();
     /// Close the box and load `file`, or save when there is none.
     void choose(const juce::File& file);
-    int getNumRows() override { return static_cast<int>(shown_.size()); }
-    void paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool selected) override;
-    void listBoxItemClicked(int row, const juce::MouseEvent&) override;
 };
 
 } // namespace livewdf

@@ -1,5 +1,6 @@
 #include "VintageKnob.h"
 #include "Fonts.h"
+#include "UiLookAndFeel.h"
 #include <cmath>
 
 namespace livewdf {
@@ -236,7 +237,7 @@ void VintageLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
 VintageKnob::VintageKnob(const juce::String& name, const juce::String& suffix)
     : suffix_(suffix) {
     slider_.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-    slider_.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 74, 20);
+    slider_.setTextBoxStyle(juce::Slider::TextBoxBelow, false, editor::Ui::valueBox, 20);
     slider_.setTextValueSuffix(suffix);
     slider_.setLookAndFeel(&lookAndFeel_);
     slider_.setRotaryParameters(juce::MathConstants<float>::pi * 1.25f,
@@ -268,13 +269,28 @@ void VintageKnob::setAccentColor(juce::Colour color) {
     repaint();
 }
 
+void VintageKnob::setCompact(bool compact) {
+    compact_ = compact;
+    slider_.setTextBoxStyle(juce::Slider::TextBoxBelow, false, editor::Ui::valueBox, compact ? 14 : 20);
+    label_.setFont(editor::Fonts::semiBold(compact ? 10.5f : 12.5f));
+    resized();
+}
+
 void VintageKnob::paint(juce::Graphics& g) {
     juce::ignoreUnused(g);
 }
 
+bool VintageKnob::hitTest(int x, int y) {
+    if (!dialHitsOnly)
+        return true;
+    const auto dial = slider_.getLookAndFeel().getSliderLayout(slider_).sliderBounds.translated(slider_.getX(), slider_.getY()).toFloat();
+    const float radius = juce::jmax(22.0f, juce::jmin(dial.getWidth(), dial.getHeight()) * 0.5f + 6.0f);
+    return dial.getCentre().getDistanceFrom({static_cast<float>(x), static_cast<float>(y)}) <= radius;
+}
+
 void VintageKnob::resized() {
     auto bounds = getLocalBounds();
-    const int labelHeight = 20;
+    const int labelHeight = compact_ ? 14 : 20;
     label_.setBounds(bounds.removeFromTop(labelHeight));
     slider_.setBounds(bounds);
 }

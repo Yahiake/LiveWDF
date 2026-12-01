@@ -33,11 +33,16 @@ public:
     void setLabel(const juce::String& text);
     void setSuffix(const juce::String& suffix);
     void setAccentColor(juce::Colour color);
+    /// Small: a short label and a short value box.
+    void setCompact(bool compact);
 
     juce::Slider& slider() { return slider_; }
     const juce::Slider& slider() const { return slider_; }
 
     void resized() override;
+    /// Phone: a knob takes a press only on its dial and a few dp around it, so a drag anywhere else scrolls the page.
+    static inline bool dialHitsOnly = false;
+    bool hitTest(int x, int y) override;
     void paint(juce::Graphics& g) override;
 
 private:
@@ -45,6 +50,7 @@ private:
     juce::Slider slider_;
     juce::Label label_;
     juce::String suffix_;
+    bool compact_ = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VintageKnob)
 };

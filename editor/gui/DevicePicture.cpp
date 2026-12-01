@@ -1,0 +1,651 @@
+#include "DevicePicture.h"
+#include "FactorySchematics.h"
+#include "Fonts.h"
+
+#include <BinaryData.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <map>
+#include <tuple>
+
+// Devices are drawn from schematics/device-looks.json as a set of flat icons: a form factor (the enclosure, in
+// millimetres) plus colours and controls placed in fractions of the face. One light, one bevel, one shadow and
+// one knob design for all, so only shape, colour and layout tell the devices apart. Cached per device and size.
+namespace livewdf::editor::DevicePicture {
+namespace {
+
+using juce::AffineTransform;
+using juce::Colour;
+using juce::ColourGradient;
+using juce::Graphics;
+using juce::Path;
+using juce::PathStrokeType;
+using juce::var;
+using Pt = juce::Point<float>;
+using Rect = juce::Rectangle<float>;
+namespace Colours = juce::Colours;
+constexpr float pi = juce::MathConstants<float>::pi;
+
+const var& looks() {
+    static const var all = [] {
+        for (int i = 0; i < ArtworkData::namedResourceListSize; ++i) {
+            const auto* resource = ArtworkData::namedResourceList[i];
+            int size = 0;
+            if (juce::String(ArtworkData::getNamedResourceOriginalFilename(resource)) == "device-looks.json")
+                if (const auto* data = ArtworkData::getNamedResource(resource, size))
+                    return juce::JSON::parse(juce::String::fromUTF8(data, size));
+        }
+        return var();
+    }();
+    return all;
+}
+
+float num(const var& object, const char* key, float fallback) {
+    const auto& value = object[key];
+    return value.isVoid() ? fallback : static_cast<float>(value);
+}
+
+Colour colour(const var& value, Colour fallback) {
+    auto hex = value.toString().trimCharactersAtStart("#");
+    if (hex.length() == 3)
+        hex = juce::String::repeatedString(hex.substring(0, 1), 2) + juce::String::repeatedString(hex.substring(1, 2), 2)
+              + juce::String::repeatedString(hex.substring(2, 3), 2);
+    return hex.isEmpty() ? fallback : Colour::fromString(hex.length() == 6 ? "ff" + hex : hex);
+}
+
+/** The point at clock angle `radians` (0 at twelve, clockwise) and distance `r` from `centre`. */
+Pt polar(Pt centre, float r, float radians) {
+    return centre + Pt(std::sin(radians), -std::cos(radians)) * r;
+}
+
+struct Ctx {
+    Graphics& g;
+    const var& look;
+    Rect face;
+    float px;     // millimetres per output pixel
+    float bevel;  // millimetres, the same share of the card for every device
+    float least;  // smallest control diameter, so a lone knob or a toggle still shows on a small card
+    Colour body;
+
+    Pt at(const var& a) const {
+        return {face.getX() + face.getWidth() * static_cast<float>(a[0]), face.getY() + face.getHeight() * static_cast<float>(a[1])};
+    }
+    Rect box(const var& a) const {
+        return {face.getX() + face.getWidth() * static_cast<float>(a[0]), face.getY() + face.getHeight() * static_cast<float>(a[1]),
+                face.getWidth() * static_cast<float>(a[2]), face.getHeight() * static_cast<float>(a[3])};
+    }
+    float line(float mm) const { return std::max(mm, 0.9f * px); }
+};
+
+// --- the shared style ---------------------------------------------------------------------------------------
+
+/** Lit from above: a touch lighter at the top edge, a touch darker at the bottom. */
+ColourGradient lit(Colour c, Rect b) {
+    return {c.brighter(0.12f), b.getCentreX(), b.getY(), c.darker(0.12f), b.getCentreX(), b.getBottom(), false};
+}
+
+/** A body or panel: flat colour, a bevel catching the light on top and falling off at the bottom, a crisp edge. */
+void raised(Ctx& c, const Path& path, Colour col) {
+    const auto b = path.getBounds();
+    c.g.setGradientFill(lit(col, b));
+    c.g.fillPath(path);
+    {
+        Graphics::ScopedSaveState state(c.g);
+        c.g.reduceClipRegion(path);
+        ColourGradient edge(Colours::white.withAlpha(0.35f), b.getCentreX(), b.getY(), Colours::black.withAlpha(0.3f), b.getCentreX(), b.getBottom(),
+                            false);
+        edge.addColour(0.4, Colours::transparentWhite);
+        edge.addColour(0.6, Colours::transparentBlack);
+        c.g.setGradientFill(edge);
+        c.g.strokePath(path, PathStrokeType(c.bevel * 2.0f));
+    }
+    c.g.setColour(col.darker(1.2f).withAlpha(0.6f));
+    c.g.strokePath(path, PathStrokeType(c.px));
+}
+
+void disc(Ctx& c, Pt centre, float r, Colour col) {
+    const Rect b(centre.x - r, centre.y - r, 2 * r, 2 * r);
+    c.g.setGradientFill(lit(col, b));
+    c.g.fillEllipse(b);
+}
+
+void dropShadow(Ctx& c, Rect b) {
+    const auto at = b.getCentre().translated(0.0f, b.getHeight() * 0.12f);
+    const float r = std::max(b.getWidth(), b.getHeight()) * 0.62f;
+    c.g.setGradientFill(ColourGradient(Colours::black.withAlpha(0.4f), at, Colours::transparentBlack, at.translated(r, 0.0f), true));
+    c.g.fillEllipse(Rect(2 * r, 2 * r).withCentre(at));
+}
+
+void stroke(Ctx& c, Pt from, Pt to, float width, Colour col) {
+    Path p;
+    p.startNewSubPath(from);
+    p.lineTo(to);
+    c.g.setColour(col);
+    c.g.strokePath(p, PathStrokeType(c.line(width), PathStrokeType::curved, PathStrokeType::rounded));
+}
+
+// --- controls -----------------------------------------------------------------------------------------------
+
+/** One knob design: a disc in the knob's colour, an optional cap, a pointer. Sizes s/m/l come from the look. */
+void knob(Ctx& c, const var& k) {
+    const auto& size = k["d"];
+    const auto& sizes = c.look["knobSizes"];
+    const int index = size.toString() == "s" ? 0 : size.toString() == "l" ? 2 : 1;
+    const float d = size.isString() || size.isVoid() ? (sizes.isArray() ? static_cast<float>(sizes[index]) : std::array{11.0f, 16.0f, 23.0f}[static_cast<size_t>(index)])
+                                                     : static_cast<float>(size);
+    const float r = std::max(d, c.least) / 2, angle = juce::degreesToRadians(-135.0f + 27.0f * num(k, "v", 5.0f));
+    const auto centre = c.at(k["at"]);
+    const auto style = k.getProperty("style", c.look.getProperty("knobStyle", "black")).toString();
+    struct Kind {
+        const char* name;
+        juce::uint32 cap;
+        float capR;
+    };
+    static constexpr Kind kinds[] = {{"boss", 0xFFC9CDD1, 0.6f}, {"fender", 0xFFD5D9DC, 0.4f}, {"marshall", 0xFFD9B65A, 0.7f}};
+    const auto* kind = std::find_if(std::begin(kinds), std::end(kinds), [&](const Kind& x) { return style == x.name; });
+    const auto body = colour(k["colour"], style == "alu" ? Colour(0xFFCDD1D4) : Colour(0xFF1C1C1C));
+
+    dropShadow(c, Rect(2 * r, 2 * r).withCentre(centre));
+    disc(c, centre, r, body);
+    if (kind != std::end(kinds))
+        disc(c, centre, r * kind->capR, Colour(kind->cap));
+    const auto ink = colour(k["pointer"], body.getPerceivedBrightness() > 0.5f ? Colour(0xFF202020) : Colours::white);
+    stroke(c, polar(centre, r * 0.25f, angle), polar(centre, r * 0.85f, angle), r * 0.16f, ink);
+}
+
+void slider(Ctx& c, const var& s) {
+    const auto centre = c.at(s["at"]);
+    const float length = num(s, "len", 25.0f), w = num(s, "w", 5.0f), h = num(s, "h", 7.0f), travel = num(s, "v", 0.0f) * (length - h) * 0.5f;
+    const bool across = s["horizontal"];
+    c.g.setColour(Colour(0xFF050505));
+    c.g.fillRoundedRectangle(across ? Rect(length, 1.5f).withCentre(centre) : Rect(1.5f, length).withCentre(centre), 0.75f);
+    const auto cap = across ? Rect(h, w).withCentre(centre.translated(travel, 0.0f)) : Rect(w, h).withCentre(centre.translated(0.0f, -travel));
+    dropShadow(c, cap);
+    c.g.setGradientFill(lit(colour(s["colour"], Colour(0xFFE6E0CB)), cap));
+    c.g.fillRoundedRectangle(cap, w * 0.3f);
+}
+
+void lamp(Ctx& c, Pt centre, float d, Colour col, bool on) {
+    const float r = d / 2;
+    if (on) {
+        c.g.setGradientFill(ColourGradient(col.withAlpha(0.5f), centre, col.withAlpha(0.0f), centre.translated(r * 2.4f, 0), true));
+        c.g.fillEllipse(Rect(r * 4.8f, r * 4.8f).withCentre(centre));
+    }
+    disc(c, centre, r, on ? col.brighter(0.3f) : col.darker(1.0f));
+}
+
+/** A guitar plug sticking out of the face edge at `at`, along `dir`. */
+void plug(Ctx& c, Pt at, Pt dir, float length) {
+    const Pt side(-dir.y, dir.x);
+    const auto bar = [&](float from, float to, float width, Colour col) {
+        Path p;
+        p.addQuadrilateral(at.x + dir.x * from + side.x * width / 2, at.y + dir.y * from + side.y * width / 2, at.x + dir.x * to + side.x * width / 2,
+                           at.y + dir.y * to + side.y * width / 2, at.x + dir.x * to - side.x * width / 2, at.y + dir.y * to - side.y * width / 2,
+                           at.x + dir.x * from - side.x * width / 2, at.y + dir.y * from - side.y * width / 2);
+        c.g.setGradientFill(lit(col, p.getBounds()));
+        c.g.fillPath(p);
+    };
+    bar(0.0f, length * 0.3f, 11.0f, Colour(0xFFA9ADB1));
+    bar(length * 0.3f, length * 0.82f, 6.5f, Colour(0xFFD4D8DB));
+    bar(length * 0.82f, length * 0.88f, 5.0f, Colour(0xFF1A1A1A));
+    disc(c, at + dir * length * 0.93f, 3.2f, Colour(0xFFD4D8DB));
+}
+
+void vu(Ctx& c, Rect r, const var& m) {
+    c.g.setColour(Colour(0xFF1A1A1A));
+    c.g.fillRoundedRectangle(r, r.getHeight() * 0.06f);
+    const auto face = r.reduced(r.getHeight() * 0.09f);
+    c.g.setColour(colour(m["face"], Colour(0xFFF2E6B4)));
+    c.g.fillRect(face);
+    Graphics::ScopedSaveState state(c.g);
+    Path window;
+    window.addRectangle(face);
+    c.g.reduceClipRegion(window);
+    const Pt pivot(face.getCentreX(), face.getBottom() + face.getHeight() * 0.45f);
+    const float reach = face.getHeight() * 1.18f, ink = face.getHeight() * 0.03f;
+    Path scale, red;
+    scale.addCentredArc(pivot.x, pivot.y, reach, reach, 0.0f, -0.72f, 0.25f, true);
+    red.addCentredArc(pivot.x, pivot.y, reach, reach, 0.0f, 0.25f, 0.72f, true);
+    c.g.setColour(Colour(0xFF222222));
+    c.g.strokePath(scale, PathStrokeType(c.line(ink)));
+    c.g.setColour(Colour(0xFFD0241C));
+    c.g.strokePath(red, PathStrokeType(c.line(ink * 2.5f)));
+    stroke(c, pivot, polar(pivot, reach * 1.12f, num(m, "v", -0.3f)), ink, Colour(0xFF111111));
+}
+
+/** Grille cloth: its colour with the same fine, quiet weave for every cloth; `plain` is vinyl, no weave. */
+void grille(Ctx& c, Rect r, const var& gr) {
+    const auto pattern = gr["pattern"].toString();
+    struct Cloth {
+        const char* name;
+        juce::uint32 base;
+    };
+    static constexpr Cloth cloths[] = {{"silver", 0xFFA4AAAD}, {"basket", 0xFF262626}, {"oxblood", 0xFF5A2622}, {"wheat", 0xFFB9A574},
+                                       {"diamond", 0xFF4A3528}, {"salt", 0xFF6A6A66},   {"black", 0xFF1E1E1E},   {"mesh", 0xFF1A1A1A}};
+    const auto* cloth = std::find_if(std::begin(cloths), std::end(cloths), [&](const Cloth& x) { return pattern == x.name; });
+    const auto base = colour(gr["colour"], Colour(cloth == std::end(cloths) ? cloths[6].base : cloth->base));
+    const float corner = num(gr, "r", 2.0f);
+    if (gr.hasProperty("piping")) {
+        const float w = num(gr, "pw", 2.5f);
+        c.g.setColour(colour(gr["piping"], Colours::white));
+        c.g.drawRoundedRectangle(r.expanded(w * 0.5f), corner + w * 0.5f, c.line(w));
+    }
+    Path p;
+    p.addRoundedRectangle(r, corner);
+    c.g.setGradientFill(lit(base, r));
+    c.g.fillPath(p);
+    Graphics::ScopedSaveState state(c.g);
+    c.g.reduceClipRegion(p);
+    if (pattern == "plain")
+        return;
+    c.g.setColour((base.getPerceivedBrightness() > 0.4f ? Colours::black : Colours::white).withAlpha(0.06f));
+    const float pitch = c.px * 2.0f;
+    for (float y = r.getY() + pitch * 0.5f; y < r.getBottom(); y += pitch)
+        c.g.fillRect(Rect(r.getX(), y, r.getWidth(), c.px));
+}
+
+/** A rectangle with an optional round notch bitten out of its top edge (the Big Muff's field around the pi). */
+Path notched(Rect r, float corner, float notchX, float notchR) {
+    Path p;
+    if (notchR <= 0.0f) {
+        p.addRoundedRectangle(r, corner);
+        return p;
+    }
+    p.startNewSubPath(r.getX() + corner, r.getY());
+    p.lineTo(notchX - notchR, r.getY());
+    p.addCentredArc(notchX, r.getY(), notchR, notchR, 0.0f, -0.5f * pi, -1.5f * pi);
+    p.lineTo(r.getRight() - corner, r.getY());
+    p.quadraticTo(r.getTopRight(), {r.getRight(), r.getY() + corner});
+    p.lineTo(r.getRight(), r.getBottom() - corner);
+    p.quadraticTo(r.getBottomRight(), {r.getRight() - corner, r.getBottom()});
+    p.lineTo(r.getX() + corner, r.getBottom());
+    p.quadraticTo(r.getBottomLeft(), {r.getX(), r.getBottom() - corner});
+    p.lineTo(r.getX(), r.getY() + corner);
+    p.quadraticTo(r.getTopLeft(), {r.getX() + corner, r.getY()});
+    p.closeSubPath();
+    return p;
+}
+
+/** A coloured panel or plate; `raised` ones (a Boss rubber pad, a switch plate) get the shared bevel. */
+void panel(Ctx& c, const var& it) {
+    const auto r = c.box(it["rect"]);
+    const auto& notch = it["notch"];
+    const auto path = notched(r, num(it, "r", 0.0f), notch.isArray() ? c.face.getX() + c.face.getWidth() * static_cast<float>(notch[0]) : 0.0f,
+                              notch.isArray() ? static_cast<float>(notch[1]) : 0.0f);
+    const auto fill = colour(it["fill"], c.body);
+    if (it["raised"]) {
+        dropShadow(c, r.reduced(r.getWidth() * 0.1f, r.getHeight() * 0.1f));
+        raised(c, path, fill);
+    } else {
+        c.g.setGradientFill(lit(fill, r));
+        c.g.fillPath(path);
+    }
+    if (it.hasProperty("line")) {
+        c.g.setColour(colour(it["line"], Colours::grey));
+        c.g.strokePath(path, PathStrokeType(c.line(num(it, "lw", 0.6f))));
+    }
+}
+
+/** The Fuzz Face's rubber wedge: from `apex` out to the rim between two screen angles (degrees from three o'clock). */
+void wedge(Ctx& c, const var& it) {
+    const auto centre = c.face.getCentre();
+    const float radius = c.face.getWidth() * num(it, "r", 0.46f);
+    const float from = juce::degreesToRadians(num(it, "from", 0.0f) + 90.0f), to = juce::degreesToRadians(num(it, "to", 90.0f) + 90.0f);
+    Path p;
+    p.startNewSubPath(c.at(it["apex"]));
+    p.lineTo(polar(centre, radius, from));
+    p.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, from, to);
+    p.closeSubPath();
+    c.g.setColour(colour(it["fill"], Colour(0xFF1A1A1A)));
+    c.g.fillPath(p.createPathWithRoundedCorners(radius * 0.06f));
+}
+
+void item(Ctx& c, const var& it) {
+    const auto type = it["t"].toString();
+    if (type == "knob")
+        knob(c, it);
+    else if (type == "slider")
+        slider(c, it);
+    else if (type == "rect")
+        panel(c, it);
+    else if (type == "grille")
+        grille(c, c.box(it["rect"]), it);
+    else if (type == "vu")
+        vu(c, c.box(it["rect"]), it);
+    else if (type == "wedge")
+        wedge(c, it);
+    else if (type == "cone") {
+        // A speaker seen through the grille cloth: just a shade darker.
+        const auto at = c.at(it["at"]);
+        const float d = num(it, "d", 300.0f);
+        c.g.setColour(Colours::black.withAlpha(0.18f));
+        c.g.fillEllipse(Rect(d, d).withCentre(at));
+        c.g.fillEllipse(Rect(d * 0.3f, d * 0.3f).withCentre(at));
+    } else if (type == "plug")
+        plug(c, c.at(it["at"]), {num(it, "dx", -1.0f), num(it, "dy", 0.0f)}, num(it, "len", 24.0f));
+    else if (type == "led" || type == "jewel")
+        lamp(c, c.at(it["at"]), num(it, "d", 3.0f), colour(it["colour"], Colour(0xFFFF2A1C)), it.getProperty("lit", true));
+    else if (type == "stomp") {
+        const auto at = c.at(it["at"]);
+        const float d = std::max(num(it, "d", 11.0f), c.least);
+        dropShadow(c, Rect(d, d).withCentre(at));
+        disc(c, at, d * 0.62f, Colour(0xFF9A9EA2));
+        disc(c, at, d * 0.5f, Colour(0xFFDDE0E3));
+    } else if (type == "toggle") {
+        const auto at = c.at(it["at"]);
+        const float d = std::max(num(it, "d", 7.0f), c.least);
+        disc(c, at, d * 0.4f, Colour(0xFF9A9EA2));
+        stroke(c, at, at.translated(0.0f, it["down"] ? d * 0.6f : -d * 0.6f), d * 0.24f, Colour(0xFFDDE0E3));
+    } else if (type == "button" || type == "rocker") {
+        const auto r = c.box(it["rect"]);
+        c.g.setGradientFill(lit(colour(it["colour"], Colour(0xFF151515)), r));
+        c.g.fillRoundedRectangle(r, std::min(r.getWidth(), r.getHeight()) * 0.2f);
+    } else if (type == "lines") {
+        const auto r = c.box(it["rect"]);
+        const int n = static_cast<int>(num(it, "n", 5.0f));
+        for (int i = 0; i < n; ++i) {
+            const float y = r.getY() + r.getHeight() * static_cast<float>(i) / static_cast<float>(std::max(1, n - 1));
+            stroke(c, {r.getX(), y}, {r.getRight(), y}, num(it, "lw", 0.3f), colour(it["colour"], Colours::lightgrey));
+        }
+    }
+}
+
+// --- enclosures ---------------------------------------------------------------------------------------------
+
+Pt sizeOf(const juce::String& form, const var& look) {
+    static const std::map<juce::String, Pt> sizes{
+        {"mini", {39, 94}},         {"small", {60, 112}},  {"medium", {67, 122}},     {"boss", {73, 129}},         {"wide", {120, 150}}, {"bb", {94, 119}},
+        {"round", {150, 150}},      {"wah", {255, 90}},    {"combo", {622, 445}},     {"combo-small", {470, 390}}, {"combo-wide", {680, 520}},
+        {"combo-4x10", {600, 670}}, {"head", {740, 300}},  {"module500", {38, 133}}, {"strip", {45, 400}}};
+    if (look["size"].isArray())
+        return {static_cast<float>(look["size"][0]), static_cast<float>(look["size"][1])};
+    if (form == "rack")
+        return {483.0f, 44.45f * num(look, "u", 1.0f)};
+    const auto found = sizes.find(form);
+    return found != sizes.end() ? found->second : Pt(73, 129);
+}
+
+bool isAmp(const juce::String& form) { return form.startsWith("combo") || form == "head"; }
+bool isPedal(const juce::String& form) { return !isAmp(form) && form != "rack" && form != "module500" && form != "strip" && form != "wah"; }
+
+/** A wah or volume pedal from the side: base, and the treadle tilted up at the toe. */
+struct Wah {
+    Rect base;
+    Path treadle;
+    explicit Wah(Pt size) : base(0.0f, size.y * 0.56f, size.x, size.y * 0.4f) {
+        const Pt heel(size.x * 0.1f, size.y * 0.55f);
+        treadle.addRoundedRectangle(heel.x - size.x * 0.08f, heel.y - size.y * 0.17f, size.x * 0.97f, size.y * 0.17f, size.y * 0.05f);
+        treadle.applyTransform(AffineTransform::rotation(juce::degreesToRadians(-7.0f), heel.x, heel.y));
+    }
+};
+
+Path silhouette(const juce::String& form, Pt size, float depth, float handle) {
+    Path p;
+    if (form == "round")
+        p.addEllipse(0, 0, size.x, size.y + depth);
+    else if (form == "wah") {
+        const Wah wah(size);
+        p.addRoundedRectangle(wah.base, size.y * 0.05f);
+        p.addPath(wah.treadle);
+    } else
+        p.addRoundedRectangle(0, 0, size.x, size.y + depth, std::min(size.x, size.y) * 0.05f);
+    if (handle > 0.0f)
+        p.addRoundedRectangle(size.x * 0.39f, -handle, size.x * 0.22f, handle + 2.0f, handle * 0.4f);
+    return p;
+}
+
+void enclosure(Ctx& c, const juce::String& form, Pt size, float depth, float handle) {
+    const auto& look = c.look;
+    const float w = size.x, h = size.y;
+    if (isPedal(form)) {
+        const float corner = form == "round" ? 0.0f : std::min(w, h) * 0.07f;
+        const auto shape = [&](Rect r) {
+            Path p;
+            form == "round" ? p.addEllipse(r) : p.addRoundedRectangle(r, corner);
+            return p;
+        };
+        c.g.setColour(c.body.darker(0.6f));
+        c.g.fillPath(shape({0, depth, w, h}));
+        if (form == "boss") {
+            const float split = h * num(look, "split", 0.34f), inset = num(look, "topInset", 4.4f);
+            raised(c, shape({inset, 0, w - 2 * inset, split + corner}), colour(look["top"], c.body));
+            raised(c, shape({0, split, w, h - split}), c.body);
+        } else {
+            raised(c, shape({0, 0, w, h}), c.body);
+        }
+        return;
+    }
+    if (form == "wah") {
+        const Wah wah(size);
+        raised(c, wah.treadle, c.body.brighter(0.1f));
+        Path base;
+        base.addRoundedRectangle(wah.base, h * 0.05f);
+        raised(c, base, c.body);
+        return;
+    }
+    if (isAmp(form)) {
+        if (handle > 0.0f) {
+            Path strap;
+            strap.addRoundedRectangle(w * 0.39f, -handle, w * 0.22f, handle + 2.0f, handle * 0.4f);
+            raised(c, strap, Colour(0xFF1A1A1A));
+        }
+        Path cab;
+        cab.addRoundedRectangle(0, 0, w, h, std::min(w, h) * 0.03f);
+        raised(c, cab, colour(look["tolex"], Colour(0xFF1A1A1A)));
+        return;
+    }
+    Path plate;
+    plate.addRoundedRectangle(0, 0, w, h, std::min(w, h) * 0.02f);
+    raised(c, plate, c.body);
+    if (form == "rack")
+        for (const float x : {19.0f, w - 19.0f})
+            stroke(c, {x, 0.0f}, {x, h}, c.px, Colours::black.withAlpha(0.2f));
+}
+
+void render(Graphics& g, Rect area, const var& look) {
+    const auto form = look["form"].toString();
+    const auto size = sizeOf(form, look);
+    const float depth = isPedal(form) ? std::max(size.x, size.y) * 0.035f : 0.0f;
+    const float handle = isAmp(form) && look["handle"] ? size.y * 0.04f + 6.0f : 0.0f;
+    const auto& pad = look["pad"];
+    const auto extra = [&](int i) { return pad.isArray() ? static_cast<float>(pad[i]) : 0.0f; };
+    const Rect extent(-extra(0), -handle - extra(1), size.x + extra(0) + extra(2), size.y + handle + depth + extra(1) + extra(3));
+
+    // Every picture covers about the same share of the card, so a rack strip and a pedal read as the same size.
+    const auto room = area.reduced(area.getWidth() * 0.04f, area.getHeight() * 0.07f);
+    const float fit = std::min(room.getWidth() / extent.getWidth(), room.getHeight() / extent.getHeight());
+    const float k = std::min(fit, std::sqrt(0.6f * room.getWidth() * room.getHeight() / (extent.getWidth() * extent.getHeight())));
+    const auto toPixels = AffineTransform::translation(-extent.getCentreX(), -extent.getCentreY())
+                              .scaled(k)
+                              .translated(room.getCentreX(), room.getCentreY() - area.getHeight() * 0.02f);
+    const int blur = std::max(2, juce::roundToInt(area.getHeight() * 0.05f));
+    auto shadow = silhouette(form, size, depth, handle);
+    shadow.applyTransform(toPixels);
+    juce::DropShadow(Colours::black.withAlpha(0.55f), blur, {0, juce::roundToInt(blur * 0.5f)}).drawForPath(g, shadow);
+
+    g.addTransform(toPixels);
+    // Controls grow to about a tenth of the card, but never into their neighbours.
+    float least = area.getHeight() * 0.09f / k;
+    if (const auto* items = look["items"].getArray())
+        for (const auto& a : *items)
+            for (const auto& b : *items)
+                if (&a != &b && a["at"].isArray() && b["at"].isArray() && a["t"] != "led" && b["t"] != "led")
+                    least = std::min(least, 0.9f * Pt(size.x * static_cast<float>(a["at"][0]), size.y * static_cast<float>(a["at"][1]))
+                                                       .getDistanceFrom({size.x * static_cast<float>(b["at"][0]), size.y * static_cast<float>(b["at"][1])}));
+    Ctx c{g, look, {0, 0, size.x, size.y}, 1.0f / k, std::max(1.0f, area.getHeight() * 0.012f) / k, least, colour(look["body"], Colour(0xFF888888))};
+    enclosure(c, form, size, depth, handle);
+    if (const auto* items = look["items"].getArray())
+        for (const auto& it : *items)
+            item(c, it);
+}
+
+// --- devices without a look yet ------------------------------------------------------------------------------
+
+juce::File factoryFile(const juce::String& name) {
+    for (const auto* folder : {"amps", "pedals_fx", "studio"})
+        if (const auto file = FactorySchematics::folder().getChildFile(folder).getChildFile(name + ".livewdf"); file.existsAsFile())
+            return file;
+    return {};
+}
+
+int knobCount(const juce::File& file) {
+    juce::StringArray labels;
+    const auto document = juce::JSON::parse(file);
+    if (const auto* parts = document.getProperty("components", {}).getArray())
+        for (const auto& part : *parts)
+            if (const auto type = part["type"].toString(); type == "pot" || type == "varres")
+                labels.addIfNotAlreadyThere(part["properties"]["label"].toString());
+    return juce::jlimit(1, 8, labels.size());
+}
+
+/** A plain look made up from the folder and the knob count. */
+var guessedLook(const juce::String& name) {
+    const auto file = factoryFile(name);
+    const auto folder = file.getParentDirectory().getFileName();
+    const int knobs = knobCount(file);
+    auto* look = new juce::DynamicObject();
+    look->setProperty("body", "#" + Colour::fromHSV(static_cast<float>(std::abs(name.hashCode() % 360)) / 360.0f, 0.5f, 0.75f, 1.0f).toDisplayString(false));
+    juce::Array<var> items;
+    const auto row = [&](float y, const juce::String& rest) {
+        for (int i = 0; i < knobs; ++i)
+            items.add(juce::JSON::parse("{\"t\":\"knob\",\"at\":[" + juce::String((static_cast<float>(i) + 0.5f) / static_cast<float>(knobs) * 0.9f + 0.05f)
+                                        + "," + juce::String(y) + "]," + rest + "}"));
+    };
+    if (folder == "amps") {
+        look->setProperty("form", "head");
+        look->setProperty("handle", true);
+        items.add(juce::JSON::parse(R"({"t":"grille","rect":[0.03,0.06,0.94,0.62],"pattern":"black"})"));
+        items.add(juce::JSON::parse(R"({"t":"rect","rect":[0.03,0.71,0.94,0.24],"fill":"#2A2A2A"})"));
+        row(0.83f, R"("d":20)");
+    } else if (folder == "studio") {
+        look->setProperty("form", "rack");
+        look->setProperty("u", 2);
+        look->setProperty("body", "#5B6168");
+        row(0.5f, R"("d":22,"style":"alu")");
+    } else {
+        look->setProperty("form", "medium");
+        row(0.18f, knobs > 3 ? R"("d":"s")" : R"("d":"m")");
+        items.add(juce::JSON::parse(R"({"t":"stomp","at":[0.5,0.78],"d":11})"));
+    }
+    look->setProperty("items", items);
+    return var(look);
+}
+
+/** The cabinet or reverb look for a name like "Cabinet: Marshall Greenback": the entry of that kind whose
+    match words say most about the name, else the kind's entry without match words. */
+var outputLook(const juce::String& name) {
+    const auto kind = name.upToFirstOccurrenceOf(": ", true, false);
+    const auto* all = looks().getDynamicObject();
+    if (kind == name || all == nullptr)
+        return {};
+    var best, fallback;
+    int longest = 0;
+    for (const auto& entry : all->getProperties())
+        if (entry.name.toString().startsWith(kind)) {
+            if (const auto* words = entry.value["match"].getArray(); words == nullptr || words->isEmpty())
+                fallback = entry.value;
+            else
+                for (const auto& word : *words)
+                    if (name.containsIgnoreCase(word.toString()) && word.toString().length() > longest)
+                        longest = word.toString().length(), best = entry.value;
+        }
+    return best.isObject() ? best : fallback;
+}
+
+}  // namespace
+
+void draw(Graphics& g, Rect area, const juce::String& deviceName) {
+    struct Key {
+        juce::String name;
+        int w, h;
+        bool operator<(const Key& other) const { return std::tie(w, h, name) < std::tie(other.w, other.h, other.name); }
+    };
+    static std::map<Key, juce::Image> cache;
+    const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+    const Key key{deviceName, juce::roundToInt(area.getWidth() * scale), juce::roundToInt(area.getHeight() * scale)};
+    if (key.w <= 0 || key.h <= 0)
+        return;
+    auto found = cache.find(key);
+    if (found == cache.end()) {
+        // Window resizes keep adding sizes; starting over now and then is cheaper than tracking use.
+        if (cache.size() > 600)
+            cache.clear();
+        juce::Image image(juce::Image::ARGB, key.w, key.h, true);
+        Graphics canvas(image);
+        auto look = deviceName.isEmpty() ? var() : looks()[juce::Identifier(deviceName)];
+        if (!look.isObject())
+            look = outputLook(deviceName);
+        // A device named without its channel suffix borrows the first channel's look.
+        if (const auto* all = looks().getDynamicObject(); all != nullptr && !look.isObject())
+            for (const auto& entry : all->getProperties())
+                if (entry.name.toString().startsWith(deviceName + " - "))
+                    look = entry.value;
+        render(canvas, {static_cast<float>(key.w), static_cast<float>(key.h)}, look.isObject() ? look : guessedLook(deviceName));
+        found = cache.emplace(key, image).first;
+    }
+    g.drawImage(found->second, area);
+}
+
+bool isDsp(const juce::String& deviceName) { return deviceName.contains(" (DSP)"); }
+
+juce::String shownName(const juce::String& deviceName) { return deviceName.replace(" (DSP)", ""); }
+
+static juce::Font tagFont(const juce::Font& font) { return Fonts::bold(std::max(8.0f, font.getHeight() * 0.6f)); }
+
+float dspTagWidth(const juce::Font& font) { return juce::GlyphArrangement::getStringWidth(tagFont(font), "DSP") + 8.0f; }
+
+void drawDspTag(Graphics& g, float x, float centreY, const juce::Font& font) {
+    const Graphics::ScopedSaveState state(g);
+    const auto small = tagFont(font);
+    const Rect tag{x, centreY - small.getHeight() * 0.6f, dspTagWidth(font), small.getHeight() * 1.2f};
+    g.setColour(Colour(0xFF2A7F92));
+    g.fillRoundedRectangle(tag, 3.0f);
+    g.setColour(Colour(0xFFE6F8FC));
+    g.setFont(small);
+    g.drawText("DSP", tag, juce::Justification::centred);
+}
+
+void drawName(Graphics& g, const juce::String& deviceName, Rect area, float size, int maxLines, juce::Justification justification) {
+    const bool dsp = isDsp(deviceName);
+    auto words = juce::StringArray::fromTokens(shownName(deviceName), " ", "");
+    words.removeEmptyStrings();
+    juce::StringArray lines;
+    auto font = Fonts::semiBold(size);
+    // The tag stays beside the last word.
+    const auto width = [&](const juce::String& line, bool last) {
+        return juce::GlyphArrangement::getStringWidth(font, line) + (dsp && last ? 4.0f + dspTagWidth(font) : 0.0f);
+    };
+    for (;; size -= 0.5f) {
+        font = Fonts::semiBold(size);
+        lines.clear();
+        for (int i = 0; i < words.size(); ++i)
+            if (!lines.isEmpty() && width(lines[lines.size() - 1] + " " + words[i], i == words.size() - 1) <= area.getWidth())
+                lines.set(lines.size() - 1, lines[lines.size() - 1] + " " + words[i]);
+            else
+                lines.add(words[i]);
+        bool fits = lines.size() <= maxLines;
+        for (int i = 0; i < lines.size(); ++i)
+            fits = fits && width(lines[i], i == lines.size() - 1) <= area.getWidth();
+        if (fits || size <= 9.0f)
+            break;
+    }
+    g.setFont(font);
+    const int shown = std::min(maxLines, lines.size());
+    area = justification.appliedToRectangle(Rect(area.getWidth(), static_cast<float>(shown) * font.getHeight()), area);
+    for (int i = 0; i < shown; ++i) {
+        const auto text = i == shown - 1 ? lines.joinIntoString(" ", i) : lines[i];
+        auto line = area.removeFromTop(font.getHeight());
+        if (!dsp || i < shown - 1) {
+            g.drawText(text, line, justification, true);
+            continue;
+        }
+        const float tag = 4.0f + dspTagWidth(font);
+        const auto box = justification.appliedToRectangle(Rect(std::min(line.getWidth(), width(text, true)), line.getHeight()), line);
+        g.drawText(text, box.withTrimmedRight(tag), juce::Justification::centredLeft, true);
+        drawDspTag(g, box.getRight() - tag + 4.0f, box.getCentreY(), font);
+    }
+}
+
+}  // namespace livewdf::editor::DevicePicture

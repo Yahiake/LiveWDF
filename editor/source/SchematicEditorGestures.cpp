@@ -87,8 +87,7 @@ void SchematicEditor::mouseDrag(const juce::MouseEvent& e) {
 
     if (panning_) {
         view_.origin = e.position - panOrigin_;
-        rebuildGeometry();
-        repaint();
+        viewChanged();
         return;
     }
 
@@ -134,7 +133,7 @@ void SchematicEditor::mouseDrag(const juce::MouseEvent& e) {
     if (boxSelectionStarted_) {
         // A rectangle selection box, dragged from a corner. There is no resize
         // handle on a two-pin symbol that means anything, so this is the box.
-        boxCurrent_ = e.position;
+        boxCurrent_ = view_.toGridExact(e.position);
         boxSelecting_ = true;
         repaint();
         return;
@@ -155,7 +154,7 @@ void SchematicEditor::mouseDrag(const juce::MouseEvent& e) {
     }
 
     if (boxSelecting_) {
-        boxCurrent_ = e.position;
+        boxCurrent_ = view_.toGridExact(e.position);
         repaint();
     }
 }
@@ -341,24 +340,56 @@ void SchematicEditor::mouseExit(const juce::MouseEvent&) {
 
 void SchematicEditor::mouseWheelMove(const juce::MouseEvent& e,
                                      const juce::MouseWheelDetails& wheel) {
-    // A press hard enough to start a pan can nudge the wheel, so a pan would zoom
-    // as it went. While panning, panning wins. (Celine's guard, ported.)
-    if (panning_ || e.mods.isPopupMenu())
+    if (e.mods.isPopupMenu())
         return;
 
-    // Zoom about the cursor. The *unrounded* position: `toGrid` snaps, and
-    // anchoring on a snapped point drifts the sheet up to half a square a wheel
-    // step. (Celine's `toGridExact` anchor.)
-    const auto before = view_.toGridExact(e.position);
+    if (e.mods.isCommandDown()) {
+        zoomAbout(e.position, view_.gridSize * (wheel.deltaY > 0.0f ? kZoomStep : 1.0f / kZoomStep));
+        return;
+    }
 
-    const float factor = wheel.deltaY > 0.0f ? kZoomStep : (1.0f / kZoomStep);
-    view_.gridSize = std::clamp(view_.gridSize * factor, kMinGridSize, kMaxGridSize);
+    // Shift turns a plain wheel sideways, for a mouse without a horizontal wheel.
+    const bool sideways = e.mods.isShiftDown() && juce::exactlyEqual(wheel.deltaX, 0.0f);
+    view_.origin += juce::Point<float>(sideways ? wheel.deltaY : wheel.deltaX,
+                                       sideways ? 0.0f : wheel.deltaY) * kWheelPanPixels;
+    viewChanged();
+}
 
-    view_.origin = e.position
-                   - juce::Point<float>(before.x * view_.gridSize, before.y * view_.gridSize);
+void SchematicEditor::mouseMagnify(const juce::MouseEvent& e, float scaleFactor) {
+    zoomAbout(e.position, view_.gridSize * scaleFactor);
+}
+
+void SchematicEditor::zoomAbout(juce::Point<float> anchor, float gridSize) {
+    // A press hard enough to start a pan can nudge the wheel, so a pan would zoom
+    // as it went. While panning, panning wins. (Celine's guard, ported.)
+    if (panning_)
+        return;
+
+    // The *unrounded* anchor: `toGrid` snaps, and anchoring on a snapped point
+    // drifts the sheet up to half a square a step. (Celine's `toGridExact`.)
+    const auto before = view_.toGridExact(anchor);
+    // A fit may sit below the floor, and zooming in from there must not jump.
+    view_.gridSize = std::clamp(gridSize, std::min(kMinGridSize, view_.gridSize), kMaxGridSize);
+    view_.origin = anchor - before * view_.gridSize;
+    viewChanged();
+}
+
+void SchematicEditor::viewChanged() {
+    // The pointer did not move but the sheet under it did, so the hover (the
+    // ghost, the paste position) is asked again.
+    if (isMouseOver()) {
+        const auto p = getMouseXYRelative().toFloat();
+        hoverPart_ = partAtPixel(p);
+        hoverGrid_ = view_.toGrid(p);
+        hoverPin_ = pinAtPixel(p);
+        hoverTerminal_ = hoveredTerminal();
+    }
 
     rebuildGeometry();
     repaint();
+
+    if (onViewChanged)
+        onViewChanged();
 }
 
 // ============================================================================
@@ -488,8 +519,8 @@ void SchematicEditor::beginSelectGesture(const juce::MouseEvent& e, juce::Point<
         setSelection(std::string());
 
     boxSelectionStarted_ = true;
-    boxCurrent_ = e.position;
-    boxAnchor_ = e.position;
+    boxCurrent_ = view_.toGridExact(e.position);
+    boxAnchor_ = boxCurrent_;
     boxSelecting_ = false;
 }
 
@@ -591,9 +622,7 @@ bool SchematicEditor::deleteAtPixel(juce::Point<float> pixel) {
 }
 
 juce::Rectangle<float> SchematicEditor::getSelectionBox() const noexcept {
-    return juce::Rectangle<float>::leftTopRightBottom(
-        std::min(boxAnchor_.x, boxCurrent_.x), std::min(boxAnchor_.y, boxCurrent_.y),
-        std::max(boxAnchor_.x, boxCurrent_.x), std::max(boxAnchor_.y, boxCurrent_.y));
+    return {view_.toPixel(boxAnchor_.x, boxAnchor_.y), view_.toPixel(boxCurrent_.x, boxCurrent_.y)};
 }
 
 bool SchematicEditor::isCrossingBox() const noexcept {

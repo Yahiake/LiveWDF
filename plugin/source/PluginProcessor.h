@@ -5,10 +5,12 @@
 #include "wdf/Engine.h"
 #include "dsp/HalfBandOversampler.h"
 #include "Leslie.h"
+#include "NoiseGate.h"
 #include "OutputEffects.h"
 #include "BlockWorker.h"
 #include "CpuMeter.h"
-#include "SuperSimplePowerAmp.h"
+#include "EqLight.h"
+#include "SectionModel.h"
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
@@ -104,6 +106,13 @@ public:
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
+    /// The phone plays one way whatever a rig saved: instrument input, mono, 1x, Preview, the Light power amp.
+#if JUCE_ANDROID
+    static constexpr bool phoneSettings = true;
+#else
+    static constexpr bool phoneSettings = false;
+#endif
+    void forcePhoneSettings();
     /// A rig preset is a saved state that sets the chain and leaves the player's own settings as they are. A factory
     /// one names its circuits by file under the factory folder (`amp_file`, ...) and its knobs by label, 0 to 10.
     bool loadRigPreset(const juce::XmlElement& preset);
@@ -153,6 +162,7 @@ public:
     /// network" says the solver gave up and not why; this says which part is
     /// joined to nothing, which is a thing the user can go and fix.
     const std::string& lastError() const noexcept { return lastError_; }
+    double eqGyratorRatio() const noexcept { return eqGyratorRatio_.load(std::memory_order_relaxed); }
 
     /// Re-read the file the circuit came from and rebuild the engine from it.
     ///
@@ -262,19 +272,12 @@ private:
     const std::atomic<float>* cabinetAdjustOn_ = apvts_.getRawParameterValue("cab_adjust_on");
     const std::atomic<float>* cabinetTightness_ = apvts_.getRawParameterValue("cab_tightness");
     const std::atomic<float>* cabinetTransparency_ = apvts_.getRawParameterValue("cab_transparency");
-    const std::atomic<float>* echoLevel_ = apvts_.getRawParameterValue("echo_mix");
     const std::atomic<float>* reverbLevel_ = apvts_.getRawParameterValue("reverb_mix");
-    const std::atomic<float>* echoDelay_ = apvts_.getRawParameterValue("echo_delay");
-    const std::atomic<float>* echoFeedback_ = apvts_.getRawParameterValue("echo_feedback");
-    const std::atomic<float>* echoType_ = apvts_.getRawParameterValue("echo_type");
     const std::atomic<float>* reverbSize_ = apvts_.getRawParameterValue("reverb_size");
     const std::atomic<float>* reverbPreDelay_ = apvts_.getRawParameterValue("reverb_predelay");
-    const std::atomic<float>* loopLevelDb_ = apvts_.getRawParameterValue("loop_level");
     // -10 dBV RMS at -18 dBFS.
     static constexpr double pedalVoltsPerFullScale = 0.3162 * 1.4142 * 7.943;
-    const std::atomic<float>* chorus_ = apvts_.getRawParameterValue("chorus");
-    const std::atomic<float>* chorusRate_ = apvts_.getRawParameterValue("chorus_rate");
-    const std::atomic<float>* chorusDepth_ = apvts_.getRawParameterValue("chorus_depth");
+    const std::atomic<float>* mix_ = apvts_.getRawParameterValue("mix");
     OutputEffects::Settings outputEffectSettings() const noexcept;
     void processOutputEffects(juce::AudioBuffer<float>&) noexcept;
     void finishOutput(juce::AudioBuffer<float>&, int from) noexcept;
@@ -287,10 +290,13 @@ private:
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
     std::atomic<bool> hasCircuit_{false};
-    // The Mod slot plays this instead of an engine while its sheet is the Leslie stub.
+    // A slot plays DSP instead of an engine while its sheet is a stub: the Leslie, the gate, or an echo from its own output effects.
+    enum class Dsp { none, leslie, gate, digitalEcho, tapeEcho };
+    std::atomic<Dsp> dsp_{Dsp::none};
+    bool echoDevice() const noexcept { return dsp_.load(std::memory_order_relaxed) >= Dsp::digitalEcho; }
     Leslie leslie_;
-    std::atomic<bool> leslieOn_{false};
-    std::array<const std::atomic<float>*, 3> leslieKnobs_{};
+    NoiseGate noiseGate_;
+    std::array<const std::atomic<float>*, 5> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
     std::atomic<int> costUs_{0}, powerUs_{0};
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
@@ -309,7 +315,7 @@ private:
     bool loopHas(const chain::Order& order, bool playing) const noexcept;
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
-    void playLeslie(juce::AudioBuffer<float>& buffer) noexcept;
+    void playDsp(juce::AudioBuffer<float>& buffer) noexcept;
     std::atomic<std::uint64_t> chainOrder_{chain::pack(chain::defaultOrder)};
     // This block's order and the places in it, set by the audio thread before the chain plays.
     chain::Order order_ = chain::defaultOrder;
@@ -395,11 +401,12 @@ private:
     int autosaveTicks_ = 0;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
-    SuperSimplePowerAmp powerAmpProfileLeft_, powerAmpProfileRight_;
+    SectionModel lightLeft_, lightRight_;
+    int dynamicsControl_ = -1, dynamicsSense_ = -1;
     bool powerAmpProfileActive_ = false;
     bool powerAmpProfileAvailable_ = false;
     std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
-    std::vector<std::pair<int, const std::atomic<float>*>> powerAmpProfileKnobs_;
+    std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs_;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
     static constexpr int kFallbackFade = 32, kFallbackCheck = 16, kFallbackSettle = 256;
@@ -639,6 +646,17 @@ private:
     std::future<StaticGain> staticGainJob_;
     std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
     void measureStaticGain();
+    std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
+                                     std::vector<std::pair<int, double>>& resistors) const;
+    void deriveEqLight(bool wait);
+    struct EqDerivation { std::optional<EqLight::Model> model; std::string error; };
+    std::future<EqDerivation> eqJob_;
+    EqLight eqLeft_, eqRight_;
+    bool eqLight_ = false;
+    double eqRate_ = 0.;
+    std::vector<std::string> eqSeries_;
+    std::vector<double> eqDerivedKey_;
+    std::atomic<double> eqGyratorRatio_{0.};
     void applyCabinetShape();
     void updateGainReduction(double inputPower, double outputPower, double voltsRatio, int samples) noexcept;
 

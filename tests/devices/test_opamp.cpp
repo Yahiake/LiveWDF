@@ -128,9 +128,7 @@ TEST_CASE("LM324-N datasheet card supports single-supply rails", "[opamp][model]
 }
 
 TEST_CASE("MiSTer class-AB stage has a small-signal slope and bounded drive", "[opamp][model][class-ab]") {
-    const auto type = wdf::opAmpTypeFromString("LM741-Class-AB");
-    REQUIRE(type == wdf::OpAmpType::Lm741ClassAB);
-    const auto model = wdf::OpAmpModel::fromType(type);
+    const auto model = wdf::OpAmpModel::fromType(wdf::OpAmpType::Lm741);
     REQUIRE(model.valid());
     double slope = 0.0;
     CHECK(model.outputCurrent(0.0, slope) == 0.0);
@@ -145,10 +143,6 @@ TEST_CASE("MiSTer class-AB stage has a small-signal slope and bounded drive", "[
     const double above = model.outputCurrent(0.13 + 1e-6, unused);
     model.outputCurrent(0.13, slope);
     CHECK(slope == Approx((above - below) / 2e-6).epsilon(1e-7));
-
-    const auto legacy = wdf::OpAmpModel::fromType(wdf::OpAmpType::Lm741);
-    CHECK_FALSE(legacy.hasClassABOutput());
-    CHECK(legacy.outputCurrent(1.0, slope) == Approx(1.0 / 75.0));
 }
 
 TEST_CASE("opamp LM308 rolls off high frequencies more than TL072", "[opamp][gbw]") {
