@@ -2,6 +2,22 @@
   "author": "LiveWDF User",
   "category": "Custom",
   "powerAmpProfile": "evh-5150-iii-100s-stealth-channel-3.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "evh-5150-iii-100s-stealth-channel-3.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "evh-5150-iii-100s-stealth-channel-3-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",

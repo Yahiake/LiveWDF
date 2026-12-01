@@ -477,7 +477,7 @@ std::vector<ProfileSection> LiveWDFDocument::sections() const {
 bool LiveWDFDocument::inSection(const SchematicComponent& part, const ProfileSection& section) const {
     const auto member = part.properties.find("section");
     return member != part.properties.end() ? member->second == section.id
-                                           : section.type == "power-amp" && isPowerAmpPart(part);
+                                           : section.type == "power-amp" ? isPowerAmpPart(part) : section.type == "preamp" && !isPowerAmpPart(part);
 }
 
 std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) const {

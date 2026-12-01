@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "marshall-jcm800-2203.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "marshall-jcm800-2203.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "marshall-jcm800-2203-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
