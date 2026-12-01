@@ -565,6 +565,11 @@ juce::String OutputEffects::factoryCredits() {
     return credits;
 }
 
+juce::AudioBuffer<float> OutputEffects::trainingSignal() {
+    const auto data = factoryResource("nam-v3-training-signal.flac");
+    return decode(juce::MemoryBlock(data.data(), data.size()), "NAM v3 training signal", true).samples;
+}
+
 OutputEffects::Impulse OutputEffects::factoryImpulse(bool room, juce::StringRef id) {
     const auto entries = factoryImpulses(room);
     const auto entry = std::find_if(entries.begin(), entries.end(),
