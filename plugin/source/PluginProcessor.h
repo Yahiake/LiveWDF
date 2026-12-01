@@ -9,6 +9,7 @@
 #include "OutputEffects.h"
 #include "BlockWorker.h"
 #include "CpuMeter.h"
+#include "EqLight.h"
 #include "SectionModel.h"
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
@@ -161,6 +162,7 @@ public:
     /// network" says the solver gave up and not why; this says which part is
     /// joined to nothing, which is a thing the user can go and fix.
     const std::string& lastError() const noexcept { return lastError_; }
+    double eqGyratorRatio() const noexcept { return eqGyratorRatio_.load(std::memory_order_relaxed); }
 
     /// Re-read the file the circuit came from and rebuild the engine from it.
     ///
@@ -644,6 +646,17 @@ private:
     std::future<StaticGain> staticGainJob_;
     std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
     void measureStaticGain();
+    std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
+                                     std::vector<std::pair<int, double>>& resistors) const;
+    void deriveEqLight(bool wait);
+    struct EqDerivation { std::optional<EqLight::Model> model; std::string error; };
+    std::future<EqDerivation> eqJob_;
+    EqLight eqLeft_, eqRight_;
+    bool eqLight_ = false;
+    double eqRate_ = 0.;
+    std::vector<std::string> eqSeries_;
+    std::vector<double> eqDerivedKey_;
+    std::atomic<double> eqGyratorRatio_{0.};
     void applyCabinetShape();
     void updateGainReduction(double inputPower, double outputPower, double voltsRatio, int samples) noexcept;
 

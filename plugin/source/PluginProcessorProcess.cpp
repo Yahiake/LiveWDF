@@ -681,6 +681,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     captureSettledTransferIfRequested();
     leftEngine_->useCompiledOptical(compiledPreview);
     if (secondEngine) rightEngine_->useCompiledOptical(compiledPreview);
+    if (eqLight_ && isNonRealtime())
+        deriveEqLight(true);
     const bool tryBipolar = compiledPreview && previewPrepared_ && outputOnlyPreviewAllowed_ && !twoCores && dynamicsControl_ < 0;
     for (const auto& [knob, position] : lightKnobs_)
         if (dynamicsControl_ >= 0) {
@@ -754,6 +756,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const double input = sample * scale;
         if (inIdx >= 0)
             sources[static_cast<size_t>(inIdx)] = input;
+        if (eqLight_)
+            if (const auto volts = (&engine == leftEngine_.get() ? eqLeft_ : eqRight_).process(input))
+                return {*volts, nullptr};
         auto* light = (&engine == leftEngine_.get() ? lightLeft_ : lightRight_).sidechain();
         if (dynamicsControl_ >= 0)
             sources[static_cast<size_t>(dynamicsControl_)] = light->process(light->sense);

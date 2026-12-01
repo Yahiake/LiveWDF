@@ -18,29 +18,30 @@ private:
     static constexpr int maxBranches = 4;
     static constexpr int maxKernel = 128;
     static constexpr int maxLayers = 8;
-    static constexpr int maxBiquads = 10;
+    static constexpr int maxBiquads = 16;
     static constexpr int maxKnobs = 4;
     static constexpr int curvePoints = 5;
     static constexpr int sharedControls = 3 + maxKnobs;
     static constexpr int layerControls = 4;
 
+    // Double: a float recursion cannot place a low EQ band's poles within -84 dB.
     struct Biquad {
-        float b0 = 1.f, b1 = 0.f, b2 = 0.f, a1 = 0.f, a2 = 0.f;
-        float z1 = 0.f, z2 = 0.f;
+        double b0 = 1., b1 = 0., b2 = 0., a1 = 0., a2 = 0.;
+        double z1 = 0., z2 = 0.;
         float process(float input) noexcept;
-        void reset() noexcept { z1 = z2 = 0.f; }
+        void reset() noexcept { z1 = z2 = 0.; }
     };
 
     struct Layer {
         int branches = 0, kernelSize = 0, biquadCount = 0;
-        bool fir = true, clip = true, biquad = false;
+        bool fir = true, clip = true, biquad = false, rail = false;
         std::array<float, maxBranches> branchGain{}, branchBias{};
         std::array<std::array<float, maxKernel>, maxBranches> taps{}, history{};
         std::array<Biquad, maxBiquads> biquads{};
         std::array<std::array<float, sharedControls>, layerControls> controlMix{};
         float postClipLowLeak = 0.f, inputGain = 1.f, overshootBeta = 0.f;
         float outputGain = 1.f, clipShape = 1.f, clipGateThreshold = .55f;
-        float clipGateSharpness = 6.f, textureAmount = 0.f;
+        float clipGateSharpness = 6.f, textureAmount = 0.f, railLow = 0.f, railHigh = 0.f;
         float previous = 0.f, lowState = 0.f;
         float process(float input, const std::array<float, sharedControls>& control,
                       float lowInputGain, float lowAlpha) noexcept;

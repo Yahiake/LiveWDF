@@ -713,6 +713,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (auto& top = host_ ? *host_ : *this; &top.shown() == &top)
         applyPendingCircuitOptions();
     measureStaticGain();
+    if (!isNonRealtime())
+        deriveEqLight(false);
     if (!isNonRealtime() && !currentDoc_.components.empty()) {
         const auto audioRevision = audioTransferRevision_.exchange(noAudioSinceTick, std::memory_order_relaxed);
         prepareSettledLiveTransfer(audioRevision != noAudioSinceTick);
@@ -1235,7 +1237,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     SectionModel newLight;
     const auto sections = doc.sections();
     const auto* lightSection = sections.empty() ? nullptr : &sections.front();
-    const bool lightLoaded = lightSection != nullptr
+    const bool lightLoaded = lightSection != nullptr && lightSection->type != "eq"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection))
         && FactorySchematics::ensureInstalled().wasOk()
@@ -1278,6 +1280,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         && doc.makePreampDocument(sectionDoc, lastError_);
     if ((profileActive || loopSplit) && section == AmpSection::both && !cutReady)
         return false;
+    const bool eqLight = !hasPowerAmp && attemptedPowerAmpProfile_ && lightSection != nullptr && lightSection->type == "eq";
+    auto eqSeries = eqLight ? EqLight::seriesOpAmps(doc) : std::vector<std::string>{};
     // A dynamics device on Light drops its heavy sidechain circuit, and DynamicsLight drives the rail it leaves.
     constexpr auto dynamicsRail = "LIGHT_CONTROL";
     auto* newDynamics = lightLoaded ? newLight.sidechain() : nullptr;
@@ -1405,6 +1409,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         powerAmpProfileControlDefaults_ = std::move(profileControlDefaults);
         lightKnobs_ = std::move(lightKnobs);
         dynamicsControl_ = dynamicsControl;
+        eqJob_ = {};
+        eqLeft_.clear();
+        eqRight_.clear();
+        eqLight_ = eqLight && acSources.empty();
+        eqRate_ = effectiveFs;
+        eqSeries_ = std::move(eqSeries);
+        eqDerivedKey_.clear();
         dynamicsSense_ = dynamicsSense;
         const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit
@@ -1929,6 +1940,60 @@ void LiveWDFPluginProcessor::appendSwitchMoves(std::vector<std::pair<int, double
     }
 }
 
+std::vector<double> LiveWDFPluginProcessor::controlMoves(std::vector<std::pair<int, double>>& pots,
+                                                       std::vector<std::pair<int, double>>& varRes,
+                                                       std::vector<std::pair<int, double>>& resistors) const {
+    std::vector<double> key;
+    for (const auto& t : potTargets_) {
+        const auto& control = potControls_[static_cast<size_t>(t.group)];
+        double position = control.knob->load(std::memory_order_relaxed);
+        key.push_back(position);
+        if (control.impedance != nullptr) {
+            if (position <= 0.)
+                continue;
+            position = control.impedance->ohmsAt(position) / control.impedance->maxOhms;
+        }
+        (t.varRes ? varRes : pots).emplace_back(t.index, position);
+    }
+    appendSwitchMoves(resistors);
+    for (const auto& move : resistors)
+        key.push_back(move.second);
+    return key;
+}
+
+// An EQ on Light derives its layers again whenever a control moves; offline renders wait for them.
+void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
+    const auto take = [&](const EqDerivation& result) {
+        if (!result.model) {
+            lastError_ = "The EQ plays Full: " + result.error;
+            return;
+        }
+        eqLeft_.offer(*result.model);
+        eqRight_.offer(*result.model);
+        eqGyratorRatio_.store(result.model->gyratorRatio, std::memory_order_relaxed);
+    };
+    if (eqJob_.valid() && (wait || eqJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
+        take(eqJob_.get());
+    if (!eqLight_ || eqJob_.valid())
+        return;
+    std::vector<std::pair<int, double>> pots, varRes, resistors;
+    auto key = controlMoves(pots, varRes, resistors);
+    if (key == eqDerivedKey_)
+        return;
+    eqDerivedKey_ = std::move(key);
+    auto job = [circuit = settledControlCircuit_, rate = eqRate_, pots = std::move(pots), varRes = std::move(varRes),
+                resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
+                output = outNodeIndex_, series = eqSeries_] {
+        EqDerivation result;
+        result.model = EqLight::derive(circuit, rate, pots, varRes, resistors, sources, input, output, series, result.error);
+        return result;
+    };
+    if (wait)
+        take(job());
+    else
+        eqJob_ = std::async(std::launch::async, std::move(job));
+}
+
 void LiveWDFPluginProcessor::measureStaticGain() {
     if (staticGainJob_.valid()) {
         if (staticGainJob_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
@@ -1945,20 +2010,7 @@ void LiveWDFPluginProcessor::measureStaticGain() {
     const double inputScale = playedInputScale_.load(std::memory_order_relaxed);
     std::vector<double> key{static_cast<double>(engineGeneration_), inputScale};
     std::vector<std::pair<int, double>> pots, varRes, resistors;
-    for (const auto& t : potTargets_) {
-        const auto& control = potControls_[static_cast<size_t>(t.group)];
-        double position = control.knob->load(std::memory_order_relaxed);
-        key.push_back(position);
-        if (control.impedance != nullptr) {
-            if (position <= 0.)
-                continue;
-            position = control.impedance->ohmsAt(position) / control.impedance->maxOhms;
-        }
-        (t.varRes ? varRes : pots).emplace_back(t.index, position);
-    }
-    appendSwitchMoves(resistors);
-    for (const auto& move : resistors)
-        key.push_back(move.second);
+    std::ranges::copy(controlMoves(pots, varRes, resistors), std::back_inserter(key));
     // Measure once the knobs have stood still for a timer tick.
     const bool settled = key == observedStaticGainKey_;
     observedStaticGainKey_ = key;
