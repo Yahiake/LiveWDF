@@ -67,8 +67,8 @@ EditorAudio::EditorAudio() : processor_(std::make_unique<LiveWDFPluginProcessor>
     };
     showMode(0.0f);
 
-    power_.addItemList({"Full", "Light"}, 1);
-    power_.setTooltip("Power amp: Light uses a fitted copy, far less CPU");
+    power_.addItemList({"Full", "Lite"}, 1);
+    power_.setTooltip("Power amp: Lite uses a fitted copy, far less CPU");
     powerAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         parameters, "power_amp_profile", power_);
     cabAttachment_ = std::make_unique<juce::ParameterAttachment>(*parameters.getParameter("cab_enabled"), [this](float) { refreshCab(); });

@@ -562,7 +562,7 @@ bool LiveWDFDocument::makeDynamicsLightDocument(const std::vector<std::string>& 
                                                 LiveWDFDocument& light, std::string& error) const {
     const auto control = std::ranges::find(components, controlPart, &SchematicComponent::id);
     if (control == components.end()) {
-        error = "The Light control pin is unavailable";
+        error = "The Lite control pin is unavailable";
         return false;
     }
     auto drawing = *this;
