@@ -652,6 +652,10 @@ struct LiveWDFDocument {
     const SchematicComponent* preampTap() const;
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
     bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const;
+    /// The drawing without a dynamics device's heavy sidechain, with a rail on its gain element's control pin.
+    bool makeDynamicsLightDocument(const std::vector<std::string>& removed, const std::string& controlPart,
+                                   int controlPin, double volts, const std::string& railId,
+                                   LiveWDFDocument& light, std::string& error) const;
 
     /// One source's AC settings: how big the swing is, and how fast it moves.
     struct SourceAc {

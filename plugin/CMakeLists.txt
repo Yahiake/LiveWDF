@@ -72,6 +72,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/ChainView.h
         source/Calibration.cpp
         source/Calibration.h
+        source/DynamicsLight.cpp
+        source/DynamicsLight.h
         source/SuperSimplePowerAmp.cpp
         source/SuperSimplePowerAmp.h
         source/OutputEffects.cpp

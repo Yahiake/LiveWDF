@@ -9,6 +9,7 @@
 #include "OutputEffects.h"
 #include "BlockWorker.h"
 #include "CpuMeter.h"
+#include "DynamicsLight.h"
 #include "SuperSimplePowerAmp.h"
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
@@ -400,6 +401,9 @@ private:
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
     SuperSimplePowerAmp powerAmpProfileLeft_, powerAmpProfileRight_;
+    DynamicsLight dynamicsLeft_, dynamicsRight_;
+    int dynamicsControl_ = -1, dynamicsSense_ = -1;
+    std::vector<std::pair<int, const std::atomic<float>*>> dynamicsKnobs_;
     bool powerAmpProfileActive_ = false;
     bool powerAmpProfileAvailable_ = false;
     std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
