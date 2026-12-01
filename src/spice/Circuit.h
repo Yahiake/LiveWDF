@@ -850,7 +850,7 @@ struct Circuit {
         addCurrentVca(vref, invIn, cellIn, 20e3, 5e3, {rectCap, gnd, 5.6}, local("cell"));
         addRes(invIn, r3, 20e3, local("R3"));
         addRes(invIn, gnd, 30e3, local("R4"));
-        addOpAmp(out, invIn, vref, vcc, gnd, OpAmpModel::fromType(OpAmpType::Lm741), name);
+        addOpAmp(out, invIn, vref, vcc, gnd, OpAmpModel::fromType(OpAmpType::Lm741).linearOutput(), name);
     }
 
     void addCa3080(const std::string& out, const std::string& neg, const std::string& pos,

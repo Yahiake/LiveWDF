@@ -449,6 +449,13 @@ struct OpAmpModel {
 
     bool hasClassABOutput() const noexcept { return outputCurrentLimit > 0.0; }
 
+    /// The card on the linear output law its class-AB stage has at idle.
+    OpAmpModel linearOutput() const noexcept {
+        auto model = *this;
+        model.outputCurrentLimit = 0.0;
+        return model;
+    }
+
     /// Smallest voltage error that gives the specified Class AB current.
     /// This inverts the same symmetric steering fractions as outputCurrent.
     double classABVoltageError(double current, double& conductance) const noexcept {
