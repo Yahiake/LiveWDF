@@ -3117,7 +3117,7 @@ static int uiSnapshot(int argc, char** argv) {
     float scale = 1.f;
     juce::String preset = "Gilmour Lead";
     int slot = -1;
-    bool android = false, tuner = false, browse = false, presets = false;
+    bool android = false, tuner = false, browse = false, presets = false, routing = false;
     juce::BorderSize<int> insets;
     const auto slotNamed = [](const char* name) {
         const auto* titles = livewdf::ChainView::titles;
@@ -3130,6 +3130,8 @@ static int uiSnapshot(int argc, char** argv) {
             android = true;
         else if (flag == "--tuner")
             tuner = true;
+        else if (flag == "--routing")
+            routing = true;
         else if (flag == "--scale" && i + 1 < argc)
             scale = std::stof(argv[++i]);
         else if (flag == "--rig-preset" && i + 1 < argc)
@@ -3151,7 +3153,7 @@ static int uiSnapshot(int argc, char** argv) {
     }
     if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
         std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--rig-preset <name|file.rig>] "
-                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot]] [--presets] [--tuner] [--android [--insets top,left,bottom,right]]\n");
+                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot]] [--presets] [--tuner] [--routing] [--android [--insets top,left,bottom,right]]\n");
         return 1;
     }
 
@@ -3210,6 +3212,13 @@ static int uiSnapshot(int argc, char** argv) {
     poll.startTimer(100);
     juce::MessageManager::getInstance()->runDispatchLoop();
     poll.stopTimer();
+    // The routing button shows once the editor has read the chain's jacks.
+    for (auto* child : editor->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child); routing && button != nullptr && button->isVisible()
+            && button->getButtonText().endsWith(" routing")) {
+            button->setToggleState(true, juce::dontSendNotification);
+            button->onClick();
+        }
 
     const auto image = shown.createComponentSnapshot(shown.getLocalBounds(), true, scale);
     out.deleteFile();

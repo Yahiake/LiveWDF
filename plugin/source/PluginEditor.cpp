@@ -542,6 +542,25 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         addAndMakeVisible(slotTrimKnob_);
         addChildComponent(slotMakeupBtn_);
         slotMakeupBtn_.setTooltip("Play this device at its level-matched loudness instead of its raw volume");
+        addChildComponent(routingBtn_);
+        editor::UiLookAndFeel::setLevel(routingBtn_, editor::UiLookAndFeel::ButtonLevel::device);
+        routingBtn_.setClickingTogglesState(true);
+        routingBtn_.setTooltip("Drag from an output to a jack to plug a cable; click a plugged jack to pull it");
+        routingBtn_.onClick = [this] { chain_.setRouting(routingBtn_.getToggleState()); };
+        // One cable per jack: a new one replaces what was plugged there.
+        const auto replug = [this](int slot, int jack, std::optional<int> from) {
+            const auto jacks = processor_.slot(slot).inputJacks();
+            if (jack >= static_cast<int>(jacks.size()))
+                return;
+            auto cables = processor_.cables();
+            std::erase_if(cables, [&](const auto& cable) { return cable.to == slot && cable.jack == jacks[static_cast<size_t>(jack)].name; });
+            if (from)
+                cables.push_back({*from, slot, jacks[static_cast<size_t>(jack)].name});
+            processor_.setCables(std::move(cables));
+            refreshChain();
+        };
+        chain_.onCable = [replug](const ChainView::Cable& cable) { replug(cable.to, cable.jack, cable.from); };
+        chain_.onUnplug = [replug](int slot, int jack) { replug(slot, jack, std::nullopt); };
         addAndMakeVisible(recalibrateBtn_);
         recalibrateBtn_.setTooltip("Measure again how fast this computer runs circuits; the budgets follow it");
         recalibrateBtn_.onClick = [] { Calibration::start(true); };
@@ -1086,6 +1105,31 @@ void LiveWDFPluginEditor::refreshChain() {
             full[static_cast<size_t>(slot)] = overloadedThread(slot, juce::String(std::string(options.front().name)));
     chain_.setFull(full);
     chain_.setOrder(processor_.chainOrder());
+    ChainView::Jacks jacks;
+    for (int slot = 0; chain::rig && slot < ChainView::cab; ++slot)
+        for (const auto& jack : processor_.shown().slot(slot).inputJacks())
+            jacks[static_cast<size_t>(slot)].push_back({jack.name, jack.detector});
+    std::vector<ChainView::Cable> cables;
+    for (const auto& cable : processor_.shown().cables()) {
+        const auto& to = jacks[static_cast<size_t>(cable.to)];
+        if (const auto jack = std::ranges::find(to, cable.jack, &ChainView::Jack::name); jack != to.end())
+            cables.push_back({cable.from, cable.to, static_cast<int>(jack - to.begin()),
+                              processor_.shown().cablePlays(cable, processor_.chainOrder())});
+    }
+    chain_.setCables(jacks, processor_.shown().sidechainBusEnabled(), cables);
+    // The selected device's jacks: a detector's are its sidechain, any other its loop.
+    const auto& selected = jacks[static_cast<size_t>(std::min<int>(circuitSlot_, ChainView::cab))];
+    const bool routable = chain::rig && selectedSlot_ < ChainView::cab && selected.size() > 1;
+    const auto text = std::ranges::any_of(selected, &ChainView::Jack::detector) ? "Sidechain routing" : "Loop routing";
+    if (routable != routingBtn_.isVisible() || (routable && routingBtn_.getButtonText() != text)) {
+        routingBtn_.setButtonText(text);
+        routingBtn_.setVisible(routable);
+        if (!routable && routingBtn_.getToggleState()) {
+            routingBtn_.setToggleState(false, juce::dontSendNotification);
+            chain_.setRouting(false);
+        }
+        resized();
+    }
     chain_.refresh();
 }
 
@@ -1604,6 +1648,7 @@ void LiveWDFPluginEditor::resized() {
     auto routes = knobStrip.removeFromBottom(28).reduced(0, 2);
     previewPadBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
     slotMakeupBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
+    routingBtn_.setBounds(routes.removeFromLeft(140).reduced(5, 0));
 
     if (chain::rig)
         slotTrimKnob_.setBounds(knobStrip.removeFromLeft(fixedKnobWidth));
@@ -1745,6 +1790,8 @@ void LiveWDFPluginEditor::resizedMobile() {
         powerAmpSelector_.setBounds(title.removeFromRight(fitted("Power amp")));
     else
         slotMakeupBtn_.setBounds(title.removeFromRight(fitted(slotMakeupBtn_.getButtonText())));
+    if (routingBtn_.isVisible())
+        routingBtn_.setBounds(title.removeFromRight(fitted(routingBtn_.getButtonText())).withTrimmedRight(Ui::gap));
     circuitLabel_.setBounds(title);
     bounds.removeFromTop(Ui::gap);
     auto selector = bounds.removeFromTop(Ui::deviceButton);

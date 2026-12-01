@@ -8,6 +8,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace livewdf {
@@ -38,6 +39,27 @@ public:
     std::function<void(int)> onSelect;
     /// Empties a pedal slot from the cross on its block.
     std::function<void(int)> onClear;
+
+    /// A device's input jacks, its main input first, and the cables into them: from the rig input, the host's
+    /// sidechain bus or a slot's output to a slot's jack. A cable that cannot play in this order is drawn dashed.
+    struct Jack {
+        juce::String name;
+        bool detector = false;
+        bool operator==(const Jack&) const = default;
+    };
+    static constexpr int rigInput = -1, hostSidechain = -2;
+    struct Cable {
+        int from, to, jack;
+        bool plays = true;
+        bool operator==(const Cable&) const = default;
+    };
+    using Jacks = std::array<std::vector<Jack>, slotCount>;
+    void setCables(const Jacks& jacks, bool sidechain, const std::vector<Cable>& cables);
+    /// Routing shows every jack; a drag from a source to an input jack is a cable, a click on a plugged jack pulls it.
+    void setRouting(bool routing);
+    bool routing() const { return routing_; }
+    std::function<void(const Cable&)> onCable;
+    std::function<void(int slot, int jack)> onUnplug;
 
     /// The desktop strip, and a phone's: the global knobs with half a gap above and below.
     static constexpr int stripHeight = 112, phoneStripHeight = editor::Ui::globalKnob + editor::Ui::gap;
@@ -88,6 +110,20 @@ private:
     bool slim_ = false;
     std::array<bool, slotCount> bypassed_{};
     float restoreLevel_ = 20.0f;
+
+    Jacks jacks_;
+    std::vector<Cable> cables_;
+    bool sidechain_ = false, routing_ = false;
+    std::optional<int> cableFrom_;
+    juce::Point<float> cableEnd_;
+    /// Desktop cards make room below them for the cables' lanes.
+    bool cableBand() const { return routing_ || !cables_.empty(); }
+    bool offered(int slot, int jack) const;
+    std::vector<int> sources() const;
+    juce::Point<float> sourcePort(int from) const;
+    juce::Point<float> jackPort(int slot, int jack) const;
+    std::vector<juce::Point<float>> cableRoute(const Cable& cable, int lane) const;
+    void paintCables(juce::Graphics& g);
 };
 
 } // namespace livewdf
