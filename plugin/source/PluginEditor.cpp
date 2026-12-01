@@ -20,9 +20,12 @@ namespace {
 constexpr int sourceRowHeight = 30;
 constexpr int sourceRowsHeight = sourceRowHeight + 8;
 
-// The phone's device knobs at the size of the chain strip's global ones, three across even a narrow phone.
-constexpr int phoneKnobHeight = ChainView::stripHeight - 6;
+namespace Ui = editor::Ui;
+// The phone's device knobs, three across even a narrow phone.
 int phoneKnobColumns(int width) { return juce::jmax(3, width / 120); }
+// A phone page's slot row: the slot's name and a section or Level match on the left; the device row under it:
+// ‹ name ›, then Browse and ••• on the right, gap apart.
+constexpr int phoneBrowseWidth = 88;
 
 const char* outputParameter(bool reverb) { return reverb ? "reverb_mix" : "cab_enabled"; }
 
@@ -78,12 +81,14 @@ struct DspUnit {
     float offset, step, steps;
     const char* units;
     const char *off = nullptr, *on = nullptr;
+    float (*tapered)(float) = nullptr;
 };
 
 std::optional<DspUnit> dspUnit(const std::string& device, size_t knob) {
     static constexpr DspUnit echo[] = {{0.0f, 1.0f, OutputEffects::maxEchoDelayMs, " ms"}, {0.0f, 0.5f, 190.0f, " %"},
                                        {0.0f, 0.0f, 1.0f, "", "Off", "On"}, {0.1f, 0.01f, 490.0f, " Hz"}, {0.0f, 0.5f, 200.0f, " %"}};
-    static constexpr DspUnit gate[] = {{-100.0f, 1.0f, 80.0f, " dB"}, {50.0f, 1.0f, 450.0f, " ms"}, {0.0f, 1.0f, 80.0f, " dB"}};
+    static constexpr DspUnit gate[] = {{0.0f, 1.0f, 0.0f, " dB", nullptr, nullptr, NoiseGate::thresholdDb},
+                                       {0.0f, 1.0f, 0.0f, " ms", nullptr, nullptr, NoiseGate::decayMs}, {0.0f, 0.0f, 1.0f, "", "Reduction", "Mute"}};
     static constexpr DspUnit leslie[] = {{0.0f, 0.0f, 1.0f, "", "Slow", "Fast"}, {0.0f, 1.0f, 100.0f, " %"}, {0.0f, 1.0f, 100.0f, " %"}};
     if ((device == chain::digitalEcho || device == chain::tapeEcho) && knob < std::size(echo))
         return echo[knob];
@@ -126,8 +131,8 @@ public:
         };
         cabAdjust_.onClick();
         addChildComponent(cabAdjust_);
-        title_.setFont(editor::Fonts::bold(compactLayout ? 15.0f : 13.0f));
-        name_.setFont(editor::Fonts::bold(compactLayout ? 18.0f : 15.0f));
+        title_.setFont(editor::Fonts::bold(compactLayout ? Ui::titleFont : 13.0f));
+        name_.setFont(editor::Fonts::bold(compactLayout ? Ui::titleFont : 15.0f));
         name_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
         previous_.onClick = [this] { step(-1); };
         next_.onClick = [this] { step(1); };
@@ -168,10 +173,12 @@ public:
         g.fillAll(juce::Colour(0xFF0F1216));
         if (slot_ < ChainView::cab)
             return;
-        g.setColour(juce::Colour(0xFF12151A));
-        g.fillRect(bar_);
-        g.setColour(juce::Colour(0xFF262E3B));
-        g.drawHorizontalLine(bar_.getBottom(), 0.0f, static_cast<float>(getWidth()));
+        if (!compactLayout) {
+            g.setColour(juce::Colour(0xFF12151A));
+            g.fillRect(bar_);
+            g.setColour(juce::Colour(0xFF262E3B));
+            g.drawHorizontalLine(bar_.getBottom(), 0.0f, static_cast<float>(getWidth()));
+        }
         const auto kind = slot_ == ChainView::cab ? "Cabinet: " : "Reverb: ";
         if (!picking_) {
             g.setColour(juce::Colour(0xFF14171C));
@@ -201,18 +208,17 @@ public:
         auto area = getLocalBounds();
         // The slot bar: one row on desktop as the circuit's, a title row over a big name on a phone.
         if (compactLayout) {
-            auto title = area.removeFromTop(44).reduced(6, 0);
-            more_.setBounds(title.removeFromRight(52).reduced(2, 2));
-            title_.setBounds(title);
+            title_.setBounds(area.removeFromTop(Ui::deviceButton));
+            area.removeFromTop(Ui::gap);
         }
-        bar_ = compactLayout ? area.removeFromTop(52) : area.removeFromTop(sourceRowsHeight);
-        auto bar = compactLayout ? bar_.reduced(3, 4) : bar_.reduced(12, 6);
-        if (!compactLayout) {
+        bar_ = compactLayout ? area.removeFromTop(Ui::deviceButton) : area.removeFromTop(sourceRowsHeight);
+        auto bar = compactLayout ? bar_ : bar_.reduced(12, 6);
+        if (!compactLayout)
             title_.setBounds(bar.removeFromLeft(72));
-            more_.setBounds(bar.removeFromRight(52).reduced(4, 0));
-        }
-        browse_.setBounds(bar.removeFromRight(compactLayout ? 104 : 96).reduced(4, 0));
-        const int arrow = compactLayout ? 44 : 24;
+        more_.setBounds(bar.removeFromRight(compactLayout ? Ui::deviceButton : 52).reduced(compactLayout ? 0 : 4, 0));
+        bar.removeFromRight(compactLayout ? Ui::gap : 0);
+        browse_.setBounds(bar.removeFromRight(compactLayout ? phoneBrowseWidth : 96).reduced(compactLayout ? 0 : 4, 0));
+        const int arrow = compactLayout ? Ui::deviceButton : 24;
         previous_.setBounds(bar.removeFromLeft(arrow).reduced(1, 0));
         const int text = juce::roundToInt(juce::GlyphArrangement::getStringWidth(name_.getFont(), name_.getText())) + 12;
         name_.setBounds(bar.removeFromLeft(juce::jmin(text, bar.getWidth() - arrow)));
@@ -224,18 +230,18 @@ public:
         cabAdjust_.setVisible(!picking_ && slot_ == ChainView::cab);
         cards_.clear();
         if (picking_)
-            return layoutCards(area.reduced(12, 8));
+            return layoutCards(compactLayout ? area.withTrimmedTop(Ui::gap) : area.reduced(12, 8));
 
         juce::Component* toggle = cabAdjust_.isVisible() ? &cabAdjust_ : nullptr;
         if (compactLayout) {
-            picture_ = area.removeFromTop(juce::jmin(180, area.getHeight() / 3)).reduced(12, 8).toFloat();
+            picture_ = area.removeFromTop(juce::jmin(180, area.getHeight() / 3)).reduced(0, Ui::gap).toFloat();
             if (toggle != nullptr)
-                toggle->setBounds(area.removeFromTop(48).reduced(12, 4));
+                toggle->setBounds(area.removeFromTop(Ui::deviceButton));
             const int columns = phoneKnobColumns(area.getWidth());
             for (size_t i = 0; i < shown.size(); ++i) {
                 const int column = static_cast<int>(i) % columns, row = static_cast<int>(i) / columns;
-                shown[i]->setBounds(area.getX() + area.getWidth() * column / columns, area.getY() + row * phoneKnobHeight,
-                                    area.getWidth() / columns, phoneKnobHeight);
+                shown[i]->setBounds(area.getX() + area.getWidth() * column / columns, area.getY() + row * Ui::deviceKnob,
+                                    area.getWidth() / columns, Ui::deviceKnob);
             }
             knobRow_ = {};
             return;
@@ -469,8 +475,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     };
     refreshSolveQuality();
 
-    powerAmpModeBox_.addItemList({"Power amp: Full", "Power amp: Light"}, 1);
-    powerAmpModeBox_.setTooltip("Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
+    powerAmpModeBox_.addItemList({"Power amp: Full", "Power amp: Lite"}, 1);
+    powerAmpModeBox_.setTooltip("Lite uses a fitted copy of the power amp: far less CPU, slightly less detail.");
     addAndMakeVisible(powerAmpModeBox_);
     powerAmpProfileAttach_ = std::make_unique<ComboBoxAttachment>(
         processor_.getAPVTS(), "power_amp_profile", powerAmpModeBox_);
@@ -592,7 +598,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
 
     // The status line says what is playing, so the plugin is never a mystery.
     statusLabel_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
-    statusLabel_.setFont(editor::Fonts::bold(compactLayout ? 18.0f : 15.0f));
+    statusLabel_.setFont(editor::Fonts::bold(compactLayout ? Ui::titleFont : 15.0f));
     statusLabel_.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(statusLabel_);
 
@@ -621,8 +627,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&moreBtn_));
         };
         addAndMakeVisible(moreBtn_);
-        circuitLabel_.setFont(editor::Fonts::bold(15.0f));
-        presetStepper_.buttonWidth = 44;
+        circuitLabel_.setFont(editor::Fonts::bold(Ui::titleFont));
+        circuitLabel_.setBorderSize({});
+        presetStepper_.buttonWidth = Ui::deviceButton;
     }
     settingsBtn_.setTooltip("Settings");
     settingsBtn_.onClick = [this] { showPhoneSettings(); };
@@ -791,10 +798,22 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         if (unit) {
             auto& slider = knob->slider();
             slider.textFromValueFunction = [unit = *unit](double position) {
+                if (unit.off != nullptr)
+                    return juce::String(position > 0.5 ? unit.on : unit.off);
+                if (unit.tapered != nullptr)
+                    return juce::String(unit.tapered(static_cast<float>(position)), 0) + unit.units;
                 return juce::String(unit.offset + std::round(position * unit.steps) * unit.step, unit.step < 1.0f ? 1 : 0)
                        + unit.units;
             };
             slider.valueFromTextFunction = [unit = *unit](const juce::String& text) {
+                if (unit.off != nullptr)
+                    return text.trim().equalsIgnoreCase(unit.on) ? 1.0 : 0.0;
+                if (unit.tapered != nullptr) {  // both tapers rise with the knob
+                    double low = 0.0, high = 1.0;
+                    for (int i = 0; i < 30; ++i)
+                        (unit.tapered(static_cast<float>(0.5 * (low + high))) < text.getDoubleValue() ? low : high) = 0.5 * (low + high);
+                    return low;
+                }
                 return juce::jlimit(0.0, 1.0, (text.getDoubleValue() - unit.offset) / (unit.step * unit.steps));
             };
             slider.updateText();
@@ -954,18 +973,19 @@ void LiveWDFPluginEditor::showPhoneSettings() {
             for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &about, hostSettings})
                 if (child != nullptr)
                     addAndMakeVisible(child);
-            setSize(juce::jmin(340, owner.getWidth() - 24), 116 + (hostSettings != nullptr ? hostSettings->getHeight() + 6 : 0));
+            setSize(juce::jmin(340, owner.getWidth() - 2 * Ui::gutter), 2 * (Ui::gap + Ui::globalButton) + Ui::gap
+                    + (hostSettings != nullptr ? hostSettings->getHeight() + Ui::gap : 0));
             timerCallback();
             startTimerHz(4);
         }
         void timerCallback() override { recalibrate.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate CPU"); }
         void resized() override {
-            auto area = getLocalBounds().reduced(8);
-            recalibrate.setBounds(area.removeFromTop(44));
-            area.removeFromTop(6);
+            auto area = getLocalBounds().reduced(Ui::gap);
+            recalibrate.setBounds(area.removeFromTop(Ui::globalButton));
+            area.removeFromTop(Ui::gap);
             if (hostSettings != nullptr)
                 hostSettings->setBounds(area.removeFromTop(hostSettings->getHeight()));
-            about.setBounds(area.removeFromBottom(44));
+            about.setBounds(area.removeFromBottom(Ui::globalButton));
         }
         juce::TextButton recalibrate, about{"About"};
     };
@@ -1383,7 +1403,7 @@ void LiveWDFPluginEditor::timerCallback() {
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
     recalibrateBtn_.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate");
     powerAmpModeBox_.setTooltip(powerAmpModeBox_.getSelectedId() == 1 && processor_.fullOverBudget() ? "Over CPU budget: may crackle"
-        : "Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
+        : "Lite uses a fitted copy of the power amp: far less CPU, slightly less detail.");
 
     // The parameter can move from automation or host state restore, not only
     // from the button, so the label follows the parameter rather than the click.
@@ -1670,30 +1690,33 @@ void LiveWDFPluginEditor::layoutChainPanel(juce::Rectangle<int> bounds) {
     }
     for (auto* shown : std::initializer_list<juce::Component*>{browser_.get(), rigPresetPage_.get()})
         if (shown != nullptr) {
-            shown->setBounds(bounds.withTrimmedTop(compactLayout ? 0 : 52).reduced(8, 0));
+            shown->setBounds(compactLayout ? bounds : bounds.withTrimmedTop(52).reduced(8, 0));
             shown->toFront(false);
         }
 }
 
 void LiveWDFPluginEditor::resizedMobile() {
-    auto bounds = getLocalBounds().reduced(4);
+    auto bounds = getLocalBounds().reduced(Ui::gutter);
     // In landscape the header shares the chain's strip row, the global knobs at its right, so the chain keeps the
     // height for its two rows.
     const bool wide = bounds.getWidth() > bounds.getHeight();
     chain_.setSlimStrip(wide);
-    const int top = wide ? chain_.topStrip() : 0;
-    auto header = wide ? bounds.withHeight(top).withTrimmedRight(4 * 60 + 12).reduced(0, (top - 48) / 2) : bounds.removeFromTop(48);
-    const auto below = bounds.withTrimmedTop(top);
+    auto header = wide ? bounds.withHeight(chain_.topStrip()).withTrimmedRight(chain_.slimKnobsWidth() + Ui::gap)
+                       : bounds.removeFromTop(Ui::globalButton);
+    header = header.withSizeKeepingCentre(header.getWidth(), Ui::globalButton);
+    if (!wide)
+        bounds.removeFromTop(Ui::gap);
+    const auto below = wide ? bounds.withTrimmedTop(chain_.topStrip() + Ui::gap) : bounds;
     backBtn_.setVisible(detailOpen_);
     rigPresetsBtn_.setVisible(chain::rig && !detailOpen_);
-    if (detailOpen_)
-        backBtn_.setBounds(header.removeFromLeft(72).reduced(3, 2));
-    else
-        rigPresetsBtn_.setBounds(header.removeFromLeft(100).reduced(3, 2));
-    settingsBtn_.setBounds(header.removeFromRight(50).reduced(3, 2));
-    tunerBtn_.setBounds(header.removeFromRight(96).reduced(3, 2));
+    // Header buttons: one height, one width for the words, ••• square, gap apart; the CPU meter takes the rest.
+    constexpr int wordButton = 88;
+    (detailOpen_ ? backBtn_ : static_cast<juce::Component&>(rigPresetsBtn_)).setBounds(header.removeFromLeft(wordButton));
+    settingsBtn_.setBounds(header.removeFromRight(Ui::globalButton));
+    header.removeFromRight(Ui::gap);
+    tunerBtn_.setBounds(header.removeFromRight(wordButton));
+    cpuMeter_.setBounds(header.reduced(Ui::gap, 0));
     tuner_.setBounds(below);
-    cpuMeter_.setBounds(header.reduced(4, 8));
     const auto raiseHeader = [this] {
         for (auto* control : std::initializer_list<juce::Component*>{&backBtn_, &rigPresetsBtn_, &cpuMeter_, &tunerBtn_, &settingsBtn_})
             control->toFront(false);
@@ -1711,18 +1734,26 @@ void LiveWDFPluginEditor::resizedMobile() {
     }
     chain_.setBounds(bounds.removeFromTop(chain_.topStrip()));
     raiseHeader();
+    bounds.removeFromTop(Ui::gap);
     layoutChainPanel(bounds);
-    // The slot as a title over the device's name, big, between its arrows; Browse beside them opens the browser.
-    auto title = bounds.removeFromTop(44).reduced(6, 0);
-    moreBtn_.setBounds(title.removeFromRight(52).reduced(2, 2));
+    auto title = bounds.removeFromTop(Ui::deviceButton);
+    // As wide as its words, right on the gutter.
+    const auto fitted = [](const juce::String& words) {
+        return Ui::deviceButton + juce::roundToInt(juce::GlyphArrangement::getStringWidth(editor::Fonts::semiBold(Ui::bodyFont), words));
+    };
     if (powerAmpSelector_.isVisible())
-        powerAmpSelector_.setBounds(title.removeFromRight(120).reduced(4, 4));
+        powerAmpSelector_.setBounds(title.removeFromRight(fitted("Power amp")));
     else
-        slotMakeupBtn_.setBounds(title.removeFromRight(124).reduced(4, 4));
+        slotMakeupBtn_.setBounds(title.removeFromRight(fitted(slotMakeupBtn_.getButtonText())));
     circuitLabel_.setBounds(title);
-    auto selector = bounds.removeFromTop(52).reduced(3, 4);
-    factoryBtn_.setBounds(selector.removeFromRight(104));
-    presetStepper_.setBounds(selector.withTrimmedRight(6));
+    bounds.removeFromTop(Ui::gap);
+    auto selector = bounds.removeFromTop(Ui::deviceButton);
+    moreBtn_.setBounds(selector.removeFromRight(Ui::deviceButton));
+    selector.removeFromRight(Ui::gap);
+    factoryBtn_.setBounds(selector.removeFromRight(phoneBrowseWidth));
+    selector.removeFromRight(Ui::gap);
+    presetStepper_.setBounds(selector);
+    bounds.removeFromTop(Ui::gap);
 
     mobileControlsViewport_.setBounds(bounds);
     const int width = juce::jmax(0, bounds.getWidth() - mobileControlsViewport_.getScrollBarThickness());
@@ -1730,9 +1761,8 @@ void LiveWDFPluginEditor::resizedMobile() {
     const int switchColumns = juce::jmax(1, width / 120);
     const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + (chain::rig ? 2 : 1);
     const int switchCount = static_cast<int>(dynamicSwitchButtons_.size());
-    constexpr int switchHeight = 48;
-    const int switchesHeight = ((switchCount + switchColumns - 1) / switchColumns) * switchHeight;
-    const int knobsHeight = ((knobCount + knobColumns - 1) / knobColumns) * phoneKnobHeight;
+    const int switchesHeight = ((switchCount + switchColumns - 1) / switchColumns) * (Ui::deviceButton + Ui::gap);
+    const int knobsHeight = ((knobCount + knobColumns - 1) / knobColumns) * Ui::deviceKnob;
     mobileControls_.setSize(width, switchesHeight + knobsHeight);
 
     const auto cell = [width](int index, int columns, int height) {
@@ -1741,13 +1771,16 @@ void LiveWDFPluginEditor::resizedMobile() {
         const int right = width * (column + 1) / columns;
         return juce::Rectangle<int>{left, (index / columns) * height, right - left, height};
     };
+    // Switches gap apart, their outer edges on the page's.
     for (int index = 0; index < switchCount; ++index)
         dynamicSwitchButtons_[static_cast<size_t>(index)]->setBounds(
-            cell(index, switchColumns, switchHeight).reduced(3, 2));
+            cell(index, switchColumns, Ui::deviceButton + Ui::gap).withTrimmedBottom(Ui::gap)
+                .withTrimmedLeft(index % switchColumns == 0 ? 0 : Ui::gap / 2)
+                .withTrimmedRight(index % switchColumns == switchColumns - 1 ? 0 : Ui::gap / 2));
 
     int knobIndex = 0;
     const auto placeKnob = [&](VintageKnob& knob) {
-        knob.setBounds(cell(knobIndex++, knobColumns, phoneKnobHeight).translated(0, switchesHeight));
+        knob.setBounds(cell(knobIndex++, knobColumns, Ui::deviceKnob).translated(0, switchesHeight));
     };
     if (chain::rig)
         placeKnob(slotTrimKnob_);

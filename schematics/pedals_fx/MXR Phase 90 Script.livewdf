@@ -83,7 +83,7 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741-Class-AB"
+        "model": "LM741"
       },
       "visual": {
         "x": 28,
@@ -126,7 +126,7 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741-Class-AB"
+        "model": "LM741"
       },
       "visual": {
         "x": 56,
@@ -253,7 +253,7 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741-Class-AB"
+        "model": "LM741"
       },
       "visual": {
         "x": 89,
@@ -380,7 +380,7 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741-Class-AB"
+        "model": "LM741"
       },
       "visual": {
         "x": 122,
@@ -507,7 +507,7 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741-Class-AB"
+        "model": "LM741"
       },
       "visual": {
         "x": 155,
@@ -798,7 +798,7 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741-Class-AB"
+        "model": "LM741"
       },
       "visual": {
         "x": 42,

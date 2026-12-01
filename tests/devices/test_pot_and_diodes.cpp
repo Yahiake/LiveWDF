@@ -30,8 +30,8 @@ TEST_CASE("named diode registry retains legacy presets and resolves 1SS133", "[d
 
     const auto* d34a = wdf::findDiodeByName("1N34A");
     REQUIRE(d34a != nullptr);
-    REQUIRE(d34a->isat == Approx(1.0e-6));
-    REQUIRE(d34a->rs == Approx(5.0));
+    REQUIRE(d34a->isat == Approx(2.6e-6));
+    REQUIRE(d34a->rs == Approx(4.0));
 
     const auto* d5819 = wdf::findDiodeByName("1N5819");
     REQUIRE(d5819 != nullptr);

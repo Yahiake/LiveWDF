@@ -8,6 +8,19 @@
 
 namespace livewdf::editor {
 
+/// Layout tokens: every phone row, backdrop and button takes its edges, rhythm and type from these.
+namespace Ui {
+inline constexpr int gutter = 8;          // page edge to content
+inline constexpr int gap = 8;             // between rows, and between buttons in a row
+inline constexpr float corner = 6.0f;     // every rounded corner
+inline constexpr int globalButton = 40;   // the audio row and the header
+inline constexpr int deviceButton = 36;   // a slot page's rows and switches
+inline constexpr float titleFont = 17.0f, bodyFont = 13.0f, smallFont = 11.0f;
+inline constexpr int globalKnob = 84;     // a strip knob: small label, dial about 56, value
+inline constexpr int deviceKnob = 106;    // a device knob: label, dial about 66, value
+inline constexpr int valueBox = 64;       // every knob's value box
+}  // namespace Ui
+
 class UiLookAndFeel : public juce::LookAndFeel_V4 {
 public:
     UiLookAndFeel();
@@ -88,9 +101,7 @@ public:
 
     // Typography metrics
     static constexpr float buttonFontFraction = 0.55f;
-    static constexpr float buttonFontMaxHeight = 13.0f;
     static constexpr float comboBoxFontFraction = 0.55f;
-    static constexpr float comboBoxFontMaxHeight = 14.0f;
     static constexpr float popupMenuFontHeight = 14.0f;
 
 private:

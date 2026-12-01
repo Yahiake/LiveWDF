@@ -58,12 +58,12 @@ juce::Font UiLookAndFeel::getTextButtonFont(juce::TextButton& button, int button
     // A lone arrow or mark is the button's whole face, so it grows with the button.
     if (button.getButtonText().length() == 1)
         return Fonts::semiBold(juce::jlimit(12.0f, 22.0f, static_cast<float>(buttonHeight) * 0.6f));
-    const float most = levelOf(button) == ButtonLevel::global ? buttonFontMaxHeight : 12.0f;
-    return Fonts::semiBold(juce::jlimit(11.0f, most, static_cast<float>(buttonHeight) * buttonFontFraction));
+    const float most = levelOf(button) == ButtonLevel::section ? Ui::smallFont : Ui::bodyFont;
+    return Fonts::semiBold(juce::jlimit(Ui::smallFont, most, static_cast<float>(buttonHeight) * buttonFontFraction));
 }
 
 juce::Font UiLookAndFeel::getComboBoxFont(juce::ComboBox& box) {
-    const float h = juce::jlimit(12.0f, comboBoxFontMaxHeight,
+    const float h = juce::jlimit(Ui::smallFont, Ui::bodyFont,
                                 static_cast<float>(box.getHeight()) * comboBoxFontFraction);
     return Fonts::medium(h);
 }
@@ -88,7 +88,7 @@ void UiLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button
                                         bool shouldDrawButtonAsDown) {
     auto bounds = button.getLocalBounds().toFloat();
     const auto level = levelOf(button);
-    const float cornerSize = level == ButtonLevel::global ? 6.0f : 4.5f;
+    const float cornerSize = Ui::corner;
 
     const bool isToggled = button.getToggleState();
     const bool isEnabled = button.isEnabled();

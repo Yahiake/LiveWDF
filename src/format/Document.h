@@ -225,6 +225,18 @@ inline bool validNetLabelName(const std::string& name, const std::string& ground
     });
 }
 
+/// A part of the sheet that can play a Light model instead of being solved. Parts join it by
+/// `properties.section = id`; a power-amp section's parts keep `powerAmp = "1"` instead.
+struct ProfileSection {
+    struct Port {
+        std::string role, part, pin;  // in, out, sense or control
+    };
+    std::string id, type;  // power-amp, eq or dynamics
+    std::vector<Port> ports;
+    std::vector<std::string> held;  // rails frozen across the cut
+    std::string modelFile, modelInline, fingerprint;
+};
+
 struct LiveWDFDocument {
     int version = kLiveWDFVersion;
     std::string name = "Untitled Circuit";
@@ -232,6 +244,7 @@ struct LiveWDFDocument {
     std::string author = "LiveWDF User";
     std::string description = "";
     std::string powerAmpProfile;
+    std::vector<ProfileSection> profileSections;
     // Permit Preview to test a compensated input pad over a verified clean range.
     bool allowPreviewInputPad = false;
     // Optional user-selectable Preview attenuation with reciprocal wet output gain, in dB.
@@ -650,6 +663,11 @@ struct LiveWDFDocument {
     }
 
     const SchematicComponent* preampTap() const;
+    /// The drawn sections, or for a sheet with none the one `powerAmpProfile` and `preampTap` describe.
+    std::vector<ProfileSection> sections() const;
+    bool inSection(const SchematicComponent& part, const ProfileSection& section) const;
+    /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
+    std::string sectionFingerprint(const ProfileSection& section) const;
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
     bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const;
     /// The drawing without a dynamics device's heavy sidechain, with a rail on its gain element's control pin.

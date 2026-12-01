@@ -440,8 +440,9 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> wet(2, blockSize), bypass(2, blockSize);
     float in[blockSize];
-    const auto started = std::chrono::steady_clock::now();
-    std::int64_t framesRendered = 0;
+    // Install the worker's plan before the take instead of pacing it at real time, so its wall-clock arrival never decides what plays.
+    if (fastLive && !waitForBenchmarkPlan(processor, wet, midi, livePreview))
+        return 1;
     while (source.read(reinterpret_cast<char*>(in), sizeof in) || source.gcount() > 0) {
         if (source.gcount() % sizeof(float) != 0) return 1;
         const auto frames = static_cast<int>(source.gcount() / sizeof(float));
@@ -453,16 +454,14 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             std::fprintf(stderr, "1x host bypass differs from source\n");
             return 1;
         }
-        if (fastLive) {
-            // Let the same control-thread timer and worker prepare plans as during playback.
+        if (fastLive)
             juce::Timer::callPendingTimersSynchronously();
-            std::this_thread::sleep_until(started + std::chrono::duration<double>(framesRendered / kSampleRate));
-        }
         processor.processBlock(wet, midi);
-        framesRendered += frames;
         dest.write(reinterpret_cast<const char*>(wet.getReadPointer(0)), frames * sizeof(float));
     }
     dest.close();
+    if (!processor.lastError().empty() || processor.eqGyratorRatio() > 0.)
+        std::fprintf(stderr, "%s EQ gyrator ratio %.3f\n", processor.lastError().c_str(), processor.eqGyratorRatio());
     return source.eof() && !source.bad() && dest ? 0 : 1;
 }
 
@@ -3026,10 +3025,7 @@ struct AndroidFrame final : juce::Component {
     AndroidFrame(juce::Component& editor, juce::BorderSize<int> insets) : editor_(editor), insets_(insets) {
         setLookAndFeel(&lookAndFeel_);
         status_.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
-        status_.setFont(juce::FontOptions(12.0f));
-        audio_.setConnectedEdges(juce::Button::ConnectedOnRight);
-        usb_.setConnectedEdges(juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight);
-        stop_.setConnectedEdges(juce::Button::ConnectedOnLeft);
+        status_.setFont(juce::FontOptions(livewdf::editor::Ui::smallFont));
         viewport_.setViewedComponent(&editor_, false);
         viewport_.setScrollBarsShown(true, false);
         for (auto* child : std::initializer_list<juce::Component*>{&audio_, &usb_, &stop_, &status_, &viewport_})
@@ -3038,13 +3034,19 @@ struct AndroidFrame final : juce::Component {
     ~AndroidFrame() override { setLookAndFeel(nullptr); }
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff161d27)); }
     void resized() override {
+        namespace Ui = livewdf::editor::Ui;
         auto area = insets_.subtractedFrom(getLocalBounds());
         const bool wide = area.getWidth() > area.getHeight();
-        auto controls = area.removeFromTop(48).reduced(4, 2);
-        const int buttonWidth = wide ? 120 : controls.getWidth() / 3;
-        for (auto* button : {&audio_, &usb_, &stop_})
+        area.removeFromTop(Ui::gutter);
+        auto controls = area.removeFromTop(Ui::globalButton).reduced(Ui::gutter, 0);
+        const int buttonWidth = wide ? 120 : (controls.getWidth() - 2 * Ui::gap) / 3;
+        for (auto* button : {&audio_, &usb_, &stop_}) {
             button->setBounds(controls.removeFromLeft(button == &stop_ && !wide ? controls.getWidth() : buttonWidth));
-        status_.setBounds(wide ? controls.withTrimmedLeft(8) : area.removeFromTop(20).reduced(6, 1));
+            controls.removeFromLeft(Ui::gap);
+        }
+        if (!wide)
+            area.removeFromTop(Ui::gap / 2);
+        status_.setBounds(wide ? controls : area.removeFromTop(16).reduced(Ui::gutter, 0));
         viewport_.setBounds(area);
         const int minimum = wide ? 0 : 440;
         const int scrollbar = area.getHeight() < minimum ? viewport_.getScrollBarThickness() : 0;

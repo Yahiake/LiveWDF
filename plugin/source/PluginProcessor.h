@@ -9,8 +9,8 @@
 #include "OutputEffects.h"
 #include "BlockWorker.h"
 #include "CpuMeter.h"
-#include "DynamicsLight.h"
-#include "SuperSimplePowerAmp.h"
+#include "EqLight.h"
+#include "SectionModel.h"
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
@@ -162,6 +162,7 @@ public:
     /// network" says the solver gave up and not why; this says which part is
     /// joined to nothing, which is a thing the user can go and fix.
     const std::string& lastError() const noexcept { return lastError_; }
+    double eqGyratorRatio() const noexcept { return eqGyratorRatio_.load(std::memory_order_relaxed); }
 
     /// Re-read the file the circuit came from and rebuild the engine from it.
     ///
@@ -400,15 +401,13 @@ private:
     int autosaveTicks_ = 0;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
-    SuperSimplePowerAmp powerAmpProfileLeft_, powerAmpProfileRight_;
-    DynamicsLight dynamicsLeft_, dynamicsRight_;
+    SectionModel lightLeft_, lightRight_;
     int dynamicsControl_ = -1, dynamicsSense_ = -1;
     bool dynamicsWhole_ = false;
-    std::vector<std::pair<int, const std::atomic<float>*>> dynamicsKnobs_;
     bool powerAmpProfileActive_ = false;
     bool powerAmpProfileAvailable_ = false;
     std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
-    std::vector<std::pair<int, const std::atomic<float>*>> powerAmpProfileKnobs_;
+    std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs_;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
     static constexpr int kFallbackFade = 32, kFallbackCheck = 16, kFallbackSettle = 256;
@@ -573,6 +572,10 @@ private:
     bool potsMoving_ = false;
     std::atomic<bool> liveControlUpdateFailed_{false};
     std::atomic<bool> gatedSwitchChanged_{false};
+    // A circuit whose cards differ per mode rebuilds on a mode switch. Accurate's class-AB stages
+    // go linear until the next rebuild once a setting rejects samples.
+    bool modeTerms_ = false;
+    std::atomic<bool> classABHeld_{false}, classABRejected_{false};
     std::vector<PotTarget> potTargets_;
     std::vector<SwitchTarget> switchTargets_;
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;
@@ -648,6 +651,17 @@ private:
     std::future<StaticGain> staticGainJob_;
     std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
     void measureStaticGain();
+    std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
+                                     std::vector<std::pair<int, double>>& resistors) const;
+    void deriveEqLight(bool wait);
+    struct EqDerivation { std::optional<EqLight::Model> model; std::string error; };
+    std::future<EqDerivation> eqJob_;
+    EqLight eqLeft_, eqRight_;
+    bool eqLight_ = false;
+    double eqRate_ = 0.;
+    std::vector<std::string> eqSeries_;
+    std::vector<double> eqDerivedKey_;
+    std::atomic<double> eqGyratorRatio_{0.};
     void applyCabinetShape();
     void updateGainReduction(double inputPower, double outputPower, double voltsRatio, int samples) noexcept;
 

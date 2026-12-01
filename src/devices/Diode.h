@@ -477,16 +477,19 @@ struct DiodeEntry {
     }
 };
 
-/// The original Cathodyne cards use the ATTILA extended Shockley fit for
-/// 1N4148/1N914 with a 1 Mohm conductance floor.
+/// The original Cathodyne 1N4148 card uses the ATTILA extended Shockley fit
+/// with a 1 Mohm conductance floor.
 inline constexpr DiodeEntry kDiodeTable[] = {
     {"1N4148", 4.352e-9, 1.905, 0.56, 1e6},
-    {"1N914",  4.352e-9, 1.905, 0.56, 1e6},
+    // Nexperia's 1N4148 fit, whose 5.827 Gohm shunt is its reverse leakage.
+    // https://assets.nexperia.com/documents/spice-model/1N4148.txt
+    {"1N914",  4.352e-9, 1.906, 0.6458, 5.827e9, 110.0, 1e-4},
     {"1N4007", 1.0e-6, 1.0, 0.04, 1e6},
     // Diodes Inc. 1N4003 static SPICE parameters. CJO and TT are not used here.
     // https://www.diodes.com/spice/download/337/1N4003.spice.txt
     {"1N4003", 76.9e-12, 1.45, 0.042, 0.0, 200.0, 5.0e-6},
-    {"1N34A",  1.0e-6, 1.0, 5.0, 1e6},
+    // MiSTer-Discrete circuits/parts/d1n34a.lib: typical germanium VF, no vendor card.
+    {"1N34A",  2.6e-6, 1.6, 4.0, 1e6},
     {"1N5819", 1.0e-6, 1.0, 0.05, 1e6},
     // ROHM 1SS133 in LTspice standard.dio. Only the static junction law is
     // represented here (IS, N, RS); junction capacitance is not modelled.
@@ -496,19 +499,12 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     {"Red-LED-1V8", 93.2e-12, 3.73, 0.042, 1e6, 4.0, 10e-6},
     // From jopdorp/MiSTer-Discrete circuit-compiler@692e777, circuits/parts/.
     // The MA150 and 1S1588 cards there both use the Nexperia 1N4148 fit as a
-    // proxy. Name the substitution explicitly in the picker too.
-    {"1N914-Nexperia", 4.352e-9, 1.906, 0.6458, 1e6, 110.0, 1e-4},
+    // proxy. Name the substitution explicitly in the picker too. The 1S2075
+    // and 1N4002 source cards have no parallel resistor.
     {"1S1588-Proxy",   4.352e-9, 1.906, 0.6458, 1e6, 110.0, 1e-4},
     {"MA150-Proxy",    4.352e-9, 1.906, 0.6458, 1e6, 110.0, 1e-4},
-    {"1S2075",        1.387e-9, 1.702, 1.53,   1e6, 75.0, 100e-15},
-    {"1N34A-MiSTer",  2.6e-6,   1.6,   4.0,    1e6},
-    {"1N4002",        14.11e-9, 1.984, 0.03389,1e6},
-    // Nexperia's 1N4148 model fits reverse leakage with a 5.827 Gohm shunt.
-    // https://assets.nexperia.com/documents/spice-model/1N4148.txt
-    // The 1S2075 and 1N4002 MiSTer source cards have no parallel resistor.
-    {"1N914-Nexperia-LowLeakage", 4.352e-9, 1.906, 0.6458, 5.827e9, 110.0, 1e-4},
-    {"1S2075-LowLeakage",         1.387e-9, 1.702, 1.53,   0.0,      75.0, 100e-15},
-    {"1N4002-LowLeakage",         14.11e-9, 1.984, 0.03389, 0.0},
+    {"1S2075",        1.387e-9, 1.702, 1.53,   0.0, 75.0, 100e-15},
+    {"1N4002",        14.11e-9, 1.984, 0.03389, 0.0},
     // Intrinsic BV subtracts IZT * Rs from the documented terminal voltage.
     {"1N5231B",       1e-14,    1.0,  17.0,    1e6, 5.1 - 0.02 * 17.0, 0.02},
     {"1N5236B",       1e-14,    1.0,   6.0,    1e6, 7.5 - 0.02 * 6.0,  0.02},

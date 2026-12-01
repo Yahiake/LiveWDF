@@ -223,7 +223,6 @@ int main(int argc, char** argv) {
             passive(), bbd(10000), bbd(100000), photoresistor(), vca(false), vca(true),
             rmsDetector(), dbxVca(), rmsDetector(true), ota(0, true), ota(8, true), ota(8, false),
             amplifier("RC4558", wdf::OpAmpType::Rc4558),
-            amplifier("RC4558 Class AB", wdf::OpAmpType::Rc4558ClassAB),
             amplifier("OP275", wdf::OpAmpType::Op275)
         };
         for (int i = 1; i < argc; ++i)

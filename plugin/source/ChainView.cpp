@@ -12,7 +12,7 @@ namespace livewdf {
 namespace {
 
 constexpr float gap = 16.0f;
-const juce::Colour gold{0xFFE3B85E}, muted{0xFF91A1AC}, line{0xFF354956};
+const juce::Colour gold{0xFFE3B85E}, muted{0xFF91A1AC}, line{0xFF354956}, unitFill{0xFF223039};
 // Slot titles and the strip's knob labels share the size of the circuit's knob labels.
 constexpr float titleSize = 12.5f, nameSize = 14.0f;
 static_assert(ChainView::cab == chain::cabUnit && ChainView::slotCount == chain::unitCount);
@@ -148,7 +148,8 @@ std::vector<int> ChainView::rowStarts(const chain::Order& order) const {
 
 // The block at place `at`.
 juce::Rectangle<float> ChainView::blockBounds(int at, const chain::Order& order) const {
-    auto area = getLocalBounds().toFloat().withTrimmedTop(static_cast<float>(topStrip())).reduced(8.0f, 8.0f);
+    auto area = getLocalBounds().toFloat().withTrimmedTop(static_cast<float>(topStrip() + (narrow(getWidth()) ? editor::Ui::gap : 0)))
+                    .reduced(static_cast<float>(editor::Ui::gap));
     const auto starts = rowStarts(order);
     const int rows = static_cast<int>(starts.size()) - 1;
     const int row = static_cast<int>(std::upper_bound(starts.begin(), starts.end(), at) - starts.begin()) - 1;
@@ -200,44 +201,61 @@ chain::Order ChainView::dropped(int slot, juce::Point<float> point) const {
     return next;
 }
 
-// On touch both are at least 44 wide.
+// On touch both are at least 44 wide. A short card (a landscape phone) has its bypass light in the title row, the
+// clear cross left of it, so name, picture and light never share space.
 juce::Rectangle<float> ChainView::bypassBounds(juce::Rectangle<float> block) const {
     const bool touch = narrow(getWidth());
-    return block.removeFromBottom(touch ? 34.0f : 26.0f).removeFromRight(touch ? 44.0f : 30.0f);
+    const float width = touch ? 44.0f : 30.0f;
+    return shortCard(block) ? block.removeFromTop(touch ? 32.0f : 24.0f).removeFromRight(width)
+                            : block.removeFromBottom(touch ? 34.0f : 26.0f).removeFromRight(width);
 }
 
 juce::Rectangle<float> ChainView::clearBounds(juce::Rectangle<float> block) const {
     const bool touch = narrow(getWidth());
-    return block.removeFromTop(touch ? 32.0f : 24.0f).removeFromRight(touch ? 44.0f : 24.0f);
+    auto row = block.withHeight(touch ? 32.0f : 24.0f);
+    if (shortCard(block))
+        row.setRight(bypassBounds(block).getX());
+    return row.removeFromRight(touch ? 44.0f : 24.0f);
 }
 
 void ChainView::setSlimStrip(bool slim) {
     if (slim == slim_)
         return;
     slim_ = slim;
-    for (auto* knob : {&inputKnob_, &outputKnob_, &delayKnob_, &reverbKnob_})
-        knob->setCompact(slim);
     resized();
     repaint();
 }
 
 void ChainView::resized() {
-    auto strip = getLocalBounds().removeFromTop(topStrip()).reduced(4, 3);
+    const auto band = getLocalBounds().removeFromTop(topStrip());
+    auto strip = narrow(getWidth()) ? band.reduced(0, editor::Ui::gap / 2) : band.reduced(4, 3);
     // The size of the circuit's own knobs, or as large as four fit across a phone.
     const int count = chain::rig ? 4 : 2;
-    const int cell = slim_ ? 60 : juce::jmin(92, strip.getWidth() / count);
+    const int cell = slim_ ? slimKnobCell : juce::jmin(92, strip.getWidth() / count);
     strip = knobsRightInset > 0 || slim_ ? strip.withTrimmedRight(knobsRightInset).removeFromRight(cell * count)
                                          : strip.withSizeKeepingCentre(cell * count, strip.getHeight());
-    for (auto* knob : {&inputKnob_, &outputKnob_, &delayKnob_, &reverbKnob_})
+    for (auto* knob : {&inputKnob_, &outputKnob_, &delayKnob_, &reverbKnob_}) {
+        knob->setCompact(narrow(getWidth()));
         knob->setBounds(strip.removeFromLeft(cell));
+    }
 }
 
 void ChainView::paint(juce::Graphics& g) {
-    g.fillAll(juce::Colour(0xFF17212A));
-    g.setColour(juce::Colour(0xFF202D37));
-    g.fillRect(getLocalBounds().removeFromTop(topStrip()));
-    g.setColour(line);
-    g.drawHorizontalLine(topStrip(), 0.0f, static_cast<float>(getWidth()));
+    // On a phone the knob band and the chain are two rounded panels a gap apart, inside the page's gutter.
+    if (narrow(getWidth())) {
+        const auto corner = editor::Ui::corner;
+        g.fillAll(juce::Colour(0xFF0F1216));
+        g.setColour(juce::Colour(0xFF202D37));
+        g.fillRoundedRectangle(getLocalBounds().removeFromTop(topStrip()).toFloat(), corner);
+        g.setColour(juce::Colour(0xFF17212A));
+        g.fillRoundedRectangle(getLocalBounds().withTrimmedTop(topStrip() + editor::Ui::gap).toFloat(), corner);
+    } else {
+        g.fillAll(juce::Colour(0xFF17212A));
+        g.setColour(juce::Colour(0xFF202D37));
+        g.fillRect(getLocalBounds().removeFromTop(topStrip()));
+        g.setColour(line);
+        g.drawHorizontalLine(topStrip(), 0.0f, static_cast<float>(getWidth()));
+    }
     // The phone's device page shows only the strip.
     if (!chain::rig || getHeight() <= topStrip())
         return;
@@ -246,7 +264,7 @@ void ChainView::paint(juce::Graphics& g) {
     const auto starts = rowStarts(order);
     const int rows = static_cast<int>(starts.size()) - 1;
     const int ampAt = place(order, amp), cabAt = place(order, cab);
-    g.setFont(editor::Fonts::bold(titleSize));
+    g.setFont(editor::Fonts::bold(narrow(getWidth()) ? editor::Ui::smallFont : titleSize));
     g.setColour(gold);
     const auto first = blockBounds(0, order), last = blockBounds(slotCount - 1, order);
     if (rows > 1) {
@@ -271,30 +289,42 @@ void ChainView::paint(juce::Graphics& g) {
                                                                 rowStart.getCentreX(), bottom - 1.0f); return p; }()));
     }
 
-    // The amp and its cab are one unit, widened around the blocks in its effects loop; a row break splits its box.
+    // The amp and its cab are one unit: a shared fill behind it and its loop, reaching half a gap into the gaps beside
+    // them but never past the card column's edges; a row break splits it.
     for (int row = 0; row < rows; ++row) {
         const int rowFirst = starts[static_cast<size_t>(row)], rowLast = starts[static_cast<size_t>(row) + 1] - 1;
         if (std::max(ampAt, rowFirst) > std::min(cabAt, rowLast))
             continue;
-        const auto unit = blockBounds(std::max(ampAt, rowFirst), order).getUnion(blockBounds(std::min(cabAt, rowLast), order))
-                              .expanded(3.0f).withTrimmedTop(-4.0f);
-        g.setColour(juce::Colour(0xFF1D2A34));
-        g.fillRoundedRectangle(unit, 11.0f);
-        g.setColour(line);
-        g.drawRoundedRectangle(unit.reduced(0.5f), 11.0f, 1.0f);
+        const int unitFirst = std::max(ampAt, rowFirst), unitLast = std::min(cabAt, rowLast);
+        const float half = static_cast<float>(editor::Ui::gap) / 2.0f;
+        const auto unit = blockBounds(unitFirst, order).getUnion(blockBounds(unitLast, order))
+                              .withTrimmedLeft(unitFirst > rowFirst ? -half : 0.0f).withTrimmedRight(unitLast < rowLast ? -half : 0.0f)
+                              .expanded(0.0f, 2.0f * half);
+        g.setColour(unitFill);
+        g.fillRoundedRectangle(unit, editor::Ui::corner);
         const int loopFirst = std::max(ampAt + 1, rowFirst), loopLast = std::min(cabAt - 1, rowLast);
         if (loopFirst > loopLast)
             continue;
-        // The loop has a frame of its own inside the unit, so the cab reads as the unit's end; named once, where it starts.
-        const auto loop = blockBounds(loopFirst, order).getUnion(blockBounds(loopLast, order)).expanded(6.0f, 5.0f).getIntersection(unit.reduced(1.5f));
-        g.setColour(muted.withAlpha(0.6f));
-        g.drawRoundedRectangle(loop, 8.0f, 1.0f);
-        g.setFont(editor::Fonts::bold(9.5f));
-        const float width = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), "LOOP") + 8.0f;
-        if (width > loop.getWidth() || loopFirst != ampAt + 1)
+        // The loop is a named bracket over its devices in the unit's top margin, so the cab reads as the unit's end. Split
+        // by a row break, only the first part has it, open towards the next row; the shared fill carries the rest.
+        const auto span = blockBounds(loopFirst, order).getUnion(blockBounds(loopLast, order));
+        if (loopFirst > ampAt + 1)
             continue;
-        const juce::Rectangle<float> legend{loop.getCentreX() - width / 2.0f, loop.getY() - 5.0f, width, 10.0f};
-        g.setColour(juce::Colour(0xFF1D2A34));
+        const float y = span.getY() - half, edge = editor::Ui::corner;
+        const bool onAfter = loopLast < cabAt - 1;
+        juce::Path bracket;
+        bracket.startNewSubPath(span.getX(), y + 3.0f);
+        bracket.lineTo(span.getX(), y);
+        bracket.lineTo(onAfter ? unit.getRight() - edge : span.getRight(), y);
+        bracket.lineTo(onAfter ? unit.getRight() - edge : span.getRight(), onAfter ? y : y + 3.0f);
+        g.setColour(muted.withAlpha(0.6f));
+        g.strokePath(bracket, juce::PathStrokeType(1.0f));
+        g.setFont(editor::Fonts::bold(narrow(getWidth()) ? editor::Ui::smallFont : 9.5f));
+        const float width = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), "LOOP") + 8.0f;
+        if (width > span.getWidth())
+            continue;
+        const juce::Rectangle<float> legend{span.getCentreX() - width / 2.0f, y - 6.0f, width, 12.0f};
+        g.setColour(unitFill);
         g.fillRect(legend);
         g.setColour(muted);
         g.drawText("LOOP", legend, juce::Justification::centred);
@@ -306,7 +336,7 @@ void ChainView::paint(juce::Graphics& g) {
         const auto index = static_cast<size_t>(slot);
         const auto block = blockBounds(at, order);
         const auto& model = models_[index];
-        const bool inUnit = at >= ampAt && at <= cabAt, ampOrCab = slot == amp || slot == cab;
+        const bool inUnit = at >= ampAt && at <= cabAt;
         const bool rowEnd = std::find(starts.begin(), starts.end(), at + 1) != starts.end();
         if (!rowEnd && !(at >= ampAt && at < cabAt)) {
             g.setColour(gold);
@@ -317,27 +347,26 @@ void ChainView::paint(juce::Graphics& g) {
         const bool moving = dragged_ == slot || (inUnit && (dragged_ == amp || dragged_ == cab));
         g.beginTransparencyLayer((bypassed_[index] ? 0.42f : 1.0f) * (moving ? 0.6f : 1.0f));
         const bool selected = slot == selected_;
-        // The amp and the cab draw on the unit's own background, joined.
-        if (!ampOrCab) {
-            g.setColour(selected ? juce::Colour(0xFF302C24) : juce::Colour(0xFF1D2A34));
-            g.fillRoundedRectangle(block, 9.0f);
-        }
-        if (!ampOrCab || selected) {
-            g.setColour(selected ? gold : line);
-            g.drawRoundedRectangle(block.reduced(0.5f), 9.0f, selected ? 2.0f : 1.0f);
-        }
+        g.setColour(selected ? juce::Colour(0xFF302C24) : juce::Colour(0xFF1D2A34));
+        g.fillRoundedRectangle(block, editor::Ui::corner);
+        g.setColour(selected ? gold : line);
+        g.drawRoundedRectangle(block.reduced(0.5f), editor::Ui::corner, selected ? 2.0f : 1.0f);
 
         // Title left, clear cross right; the CPU ring and the bypass light share the bottom row.
         auto content = block.reduced(6.0f, 5.0f);
         auto title = content.removeFromTop(touch ? 22.0f : 16.0f);
+        const bool low = shortCard(block);
         if (clearable(slot))
-            title.removeFromRight(clearBounds(block).getWidth() - 6.0f);
+            title.setRight(clearBounds(block).getX() + 6.0f);
+        else if (low && !empty)
+            title.setRight(bypassBounds(block).getX() + 6.0f);
         g.setColour(muted);
-        editor::DevicePicture::drawName(g, titles[index], title, touch ? 13.5f : titleSize, 1, juce::Justification::centredLeft);
-        content.removeFromBottom(20.0f);
-        // Two lines of name first; the picture takes what is left.
-        const float textSize = touch ? 15.0f : nameSize;
-        const auto name = content.removeFromBottom(juce::jmin(content.getHeight() - 22.0f, 2.0f * textSize * 1.25f));
+        editor::DevicePicture::drawName(g, titles[index], title, touch ? editor::Ui::smallFont : titleSize, 1, juce::Justification::centredLeft);
+        if (!low)
+            content.removeFromBottom(20.0f);
+        // Two lines of name first, one on a short card; the picture takes what is left.
+        const float textSize = touch ? editor::Ui::bodyFont : nameSize;
+        const auto name = content.removeFromBottom(juce::jmin(content.getHeight() - 22.0f, (low ? 1.0f : 2.0f) * textSize * 1.25f));
         const float artHeight = juce::jlimit(22.0f, 72.0f, content.getHeight() - 4.0f);
         const auto art = content.withSizeKeepingCentre(empty ? juce::jmin(artHeight * 1.45f, content.getWidth()) : content.getWidth(), artHeight);
         if (!empty) {

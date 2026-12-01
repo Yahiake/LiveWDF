@@ -117,8 +117,17 @@ if(LIVEWDF_BUILD_EDITOR)
         COMPANY_NAME "LiveWDF"
     )
 
+    # The audio bar's built-in loop: a CC0 DI take (see its README).
+    juce_add_binary_data(LiveWDF_EditorDi
+        SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav"
+                "${CMAKE_CURRENT_SOURCE_DIR}/../plugin/assets/training/nam-v3-training-signal.flac"
+        NAMESPACE EditorDi
+        HEADER_NAME EditorDi.h)
+
     target_sources(LiveWDF_Editor PRIVATE
         source/Main.cpp
+        source/EditorAudio.cpp
+        source/EditorAudio.h
         source/EditorWindow.cpp
         source/EditorWindowFiles.cpp
         source/EditorWindowEngine.cpp
@@ -141,12 +150,20 @@ if(LIVEWDF_BUILD_EDITOR)
     target_compile_definitions(LiveWDF_Editor PRIVATE
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
+        $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>
         JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:LiveWDF_Editor,JUCE_PRODUCT_NAME>"
         JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:LiveWDF_Editor,JUCE_VERSION>"
     )
 
+    # The audio bar plays the sheet through the plugin's processor, so the editor links the plugin's code.
+    target_include_directories(LiveWDF_Editor PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../plugin"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../plugin/source")
     target_link_libraries(LiveWDF_Editor PRIVATE
         LiveWDF_EditorCore
+        LiveWDF_Plugin
+        LiveWDF_EditorDi
+        juce::juce_audio_processors
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_gui_basics

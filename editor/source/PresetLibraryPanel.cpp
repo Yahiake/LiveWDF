@@ -17,12 +17,12 @@ namespace {
 constexpr int kRowH = 24;
 constexpr int kSearchH = 26;
 constexpr int kFilterH = 24;
-constexpr int kPad = 9;
+constexpr int kPad = Ui::gap;
 constexpr int kMaxFiles = 2000;
 constexpr int kBudgetH = 18;
 constexpr int kCardW = 168;
 constexpr int kCardH = 116;
-constexpr int kGap = 8;
+constexpr int kGap = Ui::gap;
 constexpr const char* kOverBudget = "OVER CPU BUDGET";
 
 /** Natural order: "Bass 9" before "Bass 10". */
@@ -685,10 +685,10 @@ void PresetLibraryPanel::paint(juce::Graphics& g) {
     auto bounds = getLocalBounds().toFloat().reduced(0.5f);
 
     g.setColour(glow::getColourPanel());
-    g.fillRoundedRectangle(bounds, 7.0f);
+    g.fillRoundedRectangle(bounds, Ui::corner);
 
     g.setColour(glow::getColourBorder());
-    g.drawRoundedRectangle(bounds, 7.0f, 1.0f);
+    g.drawRoundedRectangle(bounds, Ui::corner, 1.0f);
 
     // A tiny pointer notch toward the toolbar button would be nice, but the
     // panel is anchored under it and a notch that misses by two pixels is worse
@@ -866,16 +866,16 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     const bool current = isRowCurrent(row);
     auto card = area.toFloat();
     g.setColour(row == hovered_ ? glow::getColourElevated() : glow::getColourBackground());
-    g.fillRoundedRectangle(card, 6.0f);
+    g.fillRoundedRectangle(card, Ui::corner);
     g.setColour(current ? glow::getColourAccent() : glow::getColourBorder());
-    g.drawRoundedRectangle(card.reduced(0.5f), 6.0f, 1.0f);
+    g.drawRoundedRectangle(card.reduced(0.5f), Ui::corner, 1.0f);
     card.reduce(6.0f, 6.0f);
 
     auto bar = card.removeFromBottom(12.0f);
     if (lightOnly && lightOnly(entry.file)) {
         g.setColour(glow::getColourTextSecondary());
         g.setFont(Fonts::semiBold(8.0f));
-        g.drawText("Light only", card.removeFromBottom(10.0f), juce::Justification::centred);
+        g.drawText("Lite only", card.removeFromBottom(10.0f), juce::Justification::centred);
     }
     g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary());
     DevicePicture::drawName(g, entry.label + (note ? note(entry.file) : juce::String()), card.removeFromBottom(28.0f), 11.0f, 2,
@@ -904,7 +904,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     g.fillRect(track.withWidth(track.getWidth() * std::min(1.0f, share[1])));
     if (share[1] > share[0]) {
         g.setFont(Fonts::semiBold(8.0f));
-        for (const auto& [at, label] : {std::pair{share[0], "Light"}, std::pair{share[1], "Full"}}) {
+        for (const auto& [at, label] : {std::pair{share[0], "Lite"}, std::pair{share[1], "Full"}}) {
             const float x = track.getX() + track.getWidth() * std::min(1.0f, at);
             g.setColour(glow::getColourTextPrimary());
             g.fillRect(x - 1.0f, track.getY() - 2.0f, 2.0f, track.getHeight() + 2.0f);
