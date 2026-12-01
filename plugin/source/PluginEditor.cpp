@@ -129,7 +129,7 @@ public:
         };
         cabAdjust_.onClick();
         addChildComponent(cabAdjust_);
-        title_.setFont(editor::Fonts::bold(compactLayout ? Ui::smallFont : 13.0f));
+        title_.setFont(editor::Fonts::bold(compactLayout ? Ui::titleFont : 13.0f));
         name_.setFont(editor::Fonts::bold(compactLayout ? Ui::titleFont : 15.0f));
         name_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
         previous_.onClick = [this] { step(-1); };
@@ -625,7 +625,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&moreBtn_));
         };
         addAndMakeVisible(moreBtn_);
-        circuitLabel_.setFont(editor::Fonts::bold(Ui::smallFont));
+        circuitLabel_.setFont(editor::Fonts::bold(Ui::titleFont));
         circuitLabel_.setBorderSize({});
         presetStepper_.buttonWidth = Ui::deviceButton;
     }
@@ -1723,8 +1723,14 @@ void LiveWDFPluginEditor::resizedMobile() {
     bounds.removeFromTop(Ui::gap);
     layoutChainPanel(bounds);
     auto title = bounds.removeFromTop(Ui::deviceButton);
-    (powerAmpSelector_.isVisible() ? static_cast<juce::Component&>(powerAmpSelector_) : slotMakeupBtn_)
-        .setBounds(title.removeFromRight(phoneBrowseWidth + Ui::gap + Ui::deviceButton));
+    // As wide as its words, right on the gutter.
+    const auto fitted = [](const juce::String& words) {
+        return Ui::deviceButton + juce::roundToInt(juce::GlyphArrangement::getStringWidth(editor::Fonts::semiBold(Ui::bodyFont), words));
+    };
+    if (powerAmpSelector_.isVisible())
+        powerAmpSelector_.setBounds(title.removeFromRight(fitted("Power amp")));
+    else
+        slotMakeupBtn_.setBounds(title.removeFromRight(fitted(slotMakeupBtn_.getButtonText())));
     circuitLabel_.setBounds(title);
     bounds.removeFromTop(Ui::gap);
     auto selector = bounds.removeFromTop(Ui::deviceButton);
