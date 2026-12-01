@@ -546,7 +546,12 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         editor::UiLookAndFeel::setLevel(routingBtn_, editor::UiLookAndFeel::ButtonLevel::device);
         routingBtn_.setClickingTogglesState(true);
         routingBtn_.setTooltip("Drag from an output to a jack to plug a cable; click a plugged jack to pull it");
-        routingBtn_.onClick = [this] { chain_.setRouting(routingBtn_.getToggleState()); };
+        routingBtn_.onClick = [this] {
+            chain_.setRouting(routingBtn_.getToggleState());
+            // A phone shows the chain, where the cables are, in place of the device page.
+            if (compactLayout && routingBtn_.getToggleState())
+                backBtn_.onClick();
+        };
         // One cable per jack: a new one replaces what was plugged there.
         const auto replug = [this](int slot, int jack, std::optional<int> from) {
             const auto jacks = processor_.slot(slot).inputJacks();

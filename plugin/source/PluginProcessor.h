@@ -78,7 +78,8 @@ public:
     }
     void setNonRealtime(bool nonRealtime) noexcept override;
 
-    /// A device's input jacks as printed on it, its main input first; a detector jack feeds only its detector.
+    /// A device's input jacks as printed on it, its main input first; a detector jack feeds its detector, and only that
+    /// unless it is the main input.
     struct Jack { juce::String name, switchName; bool detector = false; };
     std::vector<Jack> inputJacks() const;
     /// A cable into a slot's input jack, from the rig input, the host's sidechain bus or a circuit slot's output.

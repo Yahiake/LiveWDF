@@ -20,7 +20,7 @@ constexpr int longPressMs = 350;
 // Cables take the colour of what they feed, never the main signal's: a detector blue, a return purple. Each runs in a
 // lane of its own under the cards, clear of the row turn's run at 14.
 const juce::Colour sidechainCable{0xFF4EA8DE}, returnCable{0xFFB07CE8};
-constexpr float laneOffsets[] = {5.0f, 9.0f, 19.0f, 23.0f}, laneBand = 26.0f;
+constexpr float laneBand = 32.0f, deskLanes[] = {7.0f, 14.0f, 21.0f, 28.0f}, phoneLanes[] = {6.0f, 10.0f, 19.0f, 23.0f};
 
 template <class List>
 int place(const List& list, int slot) {
@@ -462,7 +462,7 @@ std::vector<juce::Point<float>> ChainView::cableRoute(const Cable& cable, int la
         return static_cast<int>(std::upper_bound(starts.begin(), starts.end(), place(shown_, slot)) - starts.begin()) - 1;
     };
     const auto laneY = [&](int row) {
-        return blockBounds(starts[static_cast<size_t>(row)], shown_).getBottom() + laneOffsets[lane % 4];
+        return blockBounds(starts[static_cast<size_t>(row)], shown_).getBottom() + (starts.size() == 2 ? deskLanes : phoneLanes)[lane % 4];
     };
     const float edge = blockBounds(0, shown_).getX() - 2.0f - 2.0f * static_cast<float>(lane % 4);
     const auto from = sourcePort(cable.from), to = jackPort(cable.to, cable.jack);
@@ -537,10 +537,9 @@ void ChainView::paintCables(juce::Graphics& g) {
             juce::PathStrokeType(2.0f).createDashedStroke(dashed, rounded, dashes, 2);
             g.fillPath(dashed);
         }
-        // Into the jack, and along the lane towards it.
-        const auto tip = route.back(), lane = route[route.size() - 2], before = route[route.size() - 3];
+        // Along the lane towards the jack.
+        const auto lane = route[route.size() - 2], before = route[route.size() - 3];
         juce::Path arrows;
-        arrows.addTriangle(tip.x - 4.5f, tip.y + 8.0f, tip.x + 4.5f, tip.y + 8.0f, tip.x, tip.y + 1.0f);
         if (const float run = lane.x - before.x; std::abs(run) > 40.0f) {
             const float x = before.x + run * 0.5f, d = run > 0.0f ? 1.0f : -1.0f;
             arrows.addTriangle(x - d * 3.5f, lane.y - 3.5f, x - d * 3.5f, lane.y + 3.5f, x + d * 3.5f, lane.y);
@@ -551,9 +550,10 @@ void ChainView::paintCables(juce::Graphics& g) {
     const bool touch = narrow(getWidth());
     const float radius = touch ? 5.5f : 4.5f;
     g.setFont(editor::Fonts::bold(touch ? editor::Ui::smallFont : 9.5f));
-    const auto label = [&](juce::Point<float> port, const juce::String& text, juce::Colour colour) {
+    // A card's jack names stack upwards, so neighbours never cover each other.
+    const auto label = [&](juce::Point<float> port, const juce::String& text, juce::Colour colour, int row) {
         const float width = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), text) + 6.0f;
-        const juce::Rectangle<float> box{port.x - width / 2.0f, port.y - radius - 15.0f, width, 13.0f};
+        const juce::Rectangle<float> box{port.x - width / 2.0f, port.y - radius - 15.0f - 14.0f * static_cast<float>(row), width, 13.0f};
         g.setColour(juce::Colour(0xE60F1216));
         g.fillRoundedRectangle(box, 3.0f);
         g.setColour(colour);
@@ -576,14 +576,14 @@ void ChainView::paintCables(juce::Graphics& g) {
                 continue;
             port(jackPort(slot, jack), kindOf(slot, jack), plugged);
             if (routing_)
-                label(jackPort(slot, jack), jacks_[static_cast<size_t>(slot)][static_cast<size_t>(jack)].name, kindOf(slot, jack));
+                label(jackPort(slot, jack), jacks_[static_cast<size_t>(slot)][static_cast<size_t>(jack)].name, kindOf(slot, jack), jack);
         }
     if (!routing_)
         return;
     for (const int from : sources()) {
         port(sourcePort(from), juce::Colour(0xFFEDF3F6), false);
         if (from == hostSidechain)
-            label(sourcePort(from), "Sidechain", juce::Colour(0xFFEDF3F6));
+            label(sourcePort(from), "Sidechain", juce::Colour(0xFFEDF3F6), 0);
     }
     if (cableFrom_) {
         g.setColour(juce::Colour(0xFFEDF3F6));

@@ -1813,12 +1813,15 @@ std::vector<LiveWDFPluginProcessor::Jack> LiveWDFPluginProcessor::inputJacks() c
                 return juce::String(jack->second);
         return juce::String(unnamed);
     };
-    std::vector<Jack> jacks{{name(currentDoc_.terminal("in"), "Input"), {}, false}};
+    const auto detector = [](const wdf::SchematicComponent* part) {
+        return part && part->properties.contains("detector") && part->properties.at("detector") == "true";
+    };
+    const auto* in = currentDoc_.terminal("in");
+    std::vector<Jack> jacks{{name(in, "Input"), {}, detector(in)}};
     for (const auto* part : jackParts(currentDoc_, kJacks - 1)) {
-        const bool detector = part->properties.contains("detector") && part->properties.at("detector") == "true";
         const auto switchName = part->properties.find("switch");
-        jacks.push_back({name(part, detector ? "Sidechain" : "Return"),
-                         switchName != part->properties.end() ? juce::String(switchName->second) : juce::String(), detector});
+        jacks.push_back({name(part, detector(part) ? "Sidechain" : "Return"),
+                         switchName != part->properties.end() ? juce::String(switchName->second) : juce::String(), detector(part)});
     }
     return jacks;
 }
@@ -1849,7 +1852,7 @@ void LiveWDFPluginProcessor::routeCables() {
             });
             if (cable != cables.end())
                 word |= static_cast<std::uint32_t>(cable->from == rigInput ? 1 : cable->from == hostSidechain ? 2 : 3 + cable->from) << (8 * j);
-            else if (chainJack == jacks.size() && !jacks[j].detector)
+            else if (chainJack == jacks.size() && (j == 0 || !jacks[j].detector))
                 chainJack = j;
         }
         target.feeds_.store(word | static_cast<std::uint32_t>(chainJack % std::max<size_t>(jacks.size(), 1)) << 24, std::memory_order_relaxed);

@@ -53,6 +53,7 @@
     {
       "id": "IN1",
       "properties": {
+        "detector": "true",
         "jack": "Guitar In"
       },
       "type": "in",
