@@ -440,8 +440,9 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> wet(2, blockSize), bypass(2, blockSize);
     float in[blockSize];
-    const auto started = std::chrono::steady_clock::now();
-    std::int64_t framesRendered = 0;
+    // Install the worker's plan before the take instead of pacing it at real time, so its wall-clock arrival never decides what plays.
+    if (fastLive && !waitForBenchmarkPlan(processor, wet, midi, livePreview))
+        return 1;
     while (source.read(reinterpret_cast<char*>(in), sizeof in) || source.gcount() > 0) {
         if (source.gcount() % sizeof(float) != 0) return 1;
         const auto frames = static_cast<int>(source.gcount() / sizeof(float));
@@ -453,13 +454,9 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             std::fprintf(stderr, "1x host bypass differs from source\n");
             return 1;
         }
-        if (fastLive) {
-            // Let the same control-thread timer and worker prepare plans as during playback.
+        if (fastLive)
             juce::Timer::callPendingTimersSynchronously();
-            std::this_thread::sleep_until(started + std::chrono::duration<double>(framesRendered / kSampleRate));
-        }
         processor.processBlock(wet, midi);
-        framesRendered += frames;
         dest.write(reinterpret_cast<const char*>(wet.getReadPointer(0)), frames * sizeof(float));
     }
     dest.close();
