@@ -21,7 +21,7 @@ constexpr int kPad = 9;
 constexpr int kMaxFiles = 2000;
 constexpr int kBudgetH = 18;
 constexpr int kCardW = 168;
-constexpr int kCardH = 122;
+constexpr int kCardH = 116;
 constexpr int kGap = 8;
 constexpr const char* kOverBudget = "OVER CPU BUDGET";
 
@@ -871,7 +871,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     g.drawRoundedRectangle(card.reduced(0.5f), 6.0f, 1.0f);
     card.reduce(6.0f, 6.0f);
 
-    auto bar = card.removeFromBottom(16.0f);
+    auto bar = card.removeFromBottom(12.0f);
     if (lightOnly && lightOnly(entry.file)) {
         g.setColour(glow::getColourTextSecondary());
         g.setFont(Fonts::semiBold(8.0f));
@@ -879,7 +879,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     }
     g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary());
     DevicePicture::drawName(g, entry.label + (note ? note(entry.file) : juce::String()), card.removeFromBottom(28.0f), 11.0f, 2,
-                            juce::Justification::centred);
+                            juce::Justification::centredBottom);
     paintIcon(g, entry, card);
     if (favouritesKey.isNotEmpty()) {
         juce::Path star;

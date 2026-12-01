@@ -40,6 +40,8 @@ public:
     const juce::Slider& slider() const { return slider_; }
 
     void resized() override;
+    /// Phone: a knob takes a press only on its dial and a few dp around it, so a drag anywhere else scrolls the page.
+    static inline bool dialHitsOnly = false;
     bool hitTest(int x, int y) override;
     void paint(juce::Graphics& g) override;
 
