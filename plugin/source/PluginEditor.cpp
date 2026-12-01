@@ -334,6 +334,7 @@ private:
 
 LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     : AudioProcessorEditor(&p), processor_(p), restoredDocumentRevision_(p.getRestoredDocumentRevision()) {
+    VintageKnob::dialHitsOnly = compactLayout;
     setLookAndFeel(&lookAndFeel_);
 
     // 1. Title Label
