@@ -21,7 +21,7 @@ constexpr int kPad = 9;
 constexpr int kMaxFiles = 2000;
 constexpr int kBudgetH = 18;
 constexpr int kCardW = 168;
-constexpr int kCardH = 122;
+constexpr int kCardH = 116;
 constexpr int kGap = 8;
 constexpr const char* kOverBudget = "OVER CPU BUDGET";
 
@@ -56,26 +56,27 @@ public:
         const int width = panel_.viewport_.getWidth() - panel_.viewport_.getScrollBarThickness();
         if (width <= 0)
             return;
-        const int columns = std::max(1, (width + kGap) / (kCardW + kGap));
-        const int cardW = (width - (columns - 1) * kGap) / columns;
+        // Two across even a phone, their pictures taller there.
+        const int columns = std::max(2, (width + kGap) / (kCardW + kGap));
+        const int cardW = (width - (columns - 1) * kGap) / columns, cardH = cardW < kCardW ? kCardH + 24 : kCardH;
         int column = 0, y = 0;
         rects_.clear();
         for (const auto& entry : panel_.shown_) {
             if (entry.kind == Kind::File) {
-                rects_.push_back({column * (cardW + kGap), y, cardW, kCardH});
+                rects_.push_back({column * (cardW + kGap), y, cardW, cardH});
                 if (++column == columns) {
                     column = 0;
-                    y += kCardH + kGap;
+                    y += cardH + kGap;
                 }
                 continue;
             }
             if (column > 0)
-                y += kCardH + kGap;
+                y += cardH + kGap;
             column = 0;
             rects_.push_back({0, y, width, kRowH});
             y += kRowH;
         }
-        setSize(width, y + (column > 0 ? kCardH : 0));
+        setSize(width, y + (column > 0 ? cardH : 0));
         repaint();
     }
 
@@ -870,7 +871,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     g.drawRoundedRectangle(card.reduced(0.5f), 6.0f, 1.0f);
     card.reduce(6.0f, 6.0f);
 
-    auto bar = card.removeFromBottom(16.0f);
+    auto bar = card.removeFromBottom(12.0f);
     if (lightOnly && lightOnly(entry.file)) {
         g.setColour(glow::getColourTextSecondary());
         g.setFont(Fonts::semiBold(8.0f));
@@ -878,7 +879,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     }
     g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary());
     DevicePicture::drawName(g, entry.label + (note ? note(entry.file) : juce::String()), card.removeFromBottom(28.0f), 11.0f, 2,
-                            juce::Justification::centred);
+                            juce::Justification::centredBottom);
     paintIcon(g, entry, card);
     if (favouritesKey.isNotEmpty()) {
         juce::Path star;

@@ -633,6 +633,7 @@ void drawName(Graphics& g, const juce::String& deviceName, Rect area, float size
     }
     g.setFont(font);
     const int shown = std::min(maxLines, lines.size());
+    area = justification.appliedToRectangle(Rect(area.getWidth(), static_cast<float>(shown) * font.getHeight()), area);
     for (int i = 0; i < shown; ++i) {
         const auto text = i == shown - 1 ? lines.joinIntoString(" ", i) : lines[i];
         auto line = area.removeFromTop(font.getHeight());
