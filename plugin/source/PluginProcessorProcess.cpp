@@ -91,6 +91,8 @@ void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept 
     if (echoDevice())
         return outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime(), OutputEffects::echoPart);
     const auto knob = [&](size_t i) { return dspKnobs_[i]->load(std::memory_order_relaxed); };
+    if (dsp_.load(std::memory_order_relaxed) == Dsp::gate)
+        return noiseGate_.process(juce::dsp::AudioBlock<float>(buffer), -80.0f + 60.0f * knob(0), 50.0f + 450.0f * knob(1), 80.0f * knob(2));
     leslie_.process(juce::dsp::AudioBlock<float>(buffer), knob(0) > 0.5f, knob(1), knob(2));
 }
 
