@@ -349,6 +349,12 @@ inline BjtModel withForwardRolloff(BjtModel model, double ikf) {
     return model;
 }
 
+/// The card on the plain Ebers-Moll law, the one Preview's junction solve has.
+inline BjtModel plainEbersMoll(BjtModel model) noexcept {
+    model.Vaf = model.Var = model.Ise = model.Ikf = 0.0;
+    return model;
+}
+
 inline BjtModel withJunctionCaps(BjtModel model, double cbe, double cbc) noexcept {
     model.cbe = cbe;
     model.cbc = cbc;

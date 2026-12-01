@@ -766,6 +766,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (tryBipolar && engine.stepBipolarPreview(input, volts))
             return {volts, nullptr};
         const auto& nodes = engine.step(sources, maxIterations, solveTolerance);
+        if (engine.lastStateRejected() && classABHeld_.load(std::memory_order_relaxed)
+            && !classABRejected_.exchange(true))
+            gatedSwitchChanged_.store(true, std::memory_order_relaxed);
         if (dynamicsControl_ >= 0)
             light->sense = nodes[static_cast<size_t>(dynamicsSense_)];
         return {nodes[static_cast<size_t>(outIdx)], &nodes};

@@ -524,6 +524,19 @@ struct Circuit {
     // Names of equivalent voltages eliminated by an exact reduction.
     std::vector<std::pair<std::string, std::string>> nodeAliases;
 
+    /// Each mode solves the terms of a card it can afford: Accurate all of
+    /// them, Fast and Preview the op-amps' linear output, Preview also the
+    /// transistors' plain Ebers-Moll law.
+    bool hasModeTerms() const {
+        return std::ranges::any_of(opamp, [](const auto& a) { return a.model.hasClassABOutput(); }) ||
+               std::ranges::any_of(bjt, [](const auto& q) { return q.model.hasLowCurrentCorrections() || q.model.Ikf != 0.0; });
+    }
+    void useModeTerms(bool preview) {
+        for (auto& a : opamp) a.model = a.model.linearOutput();
+        if (preview)
+            for (auto& q : bjt) q.model = plainEbersMoll(q.model);
+    }
+
     void addRes(const std::string& a, const std::string& b, double v,
                 const std::string& name = {}) {
         res.push_back({a, b, v, name});
