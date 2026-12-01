@@ -17,6 +17,8 @@ struct LoadedJunctionPlan {
     struct Law {
         Term sense;
         int pole = -1, bjt = -1, fet = -1, photo = -1;
+        // A full card's Gummel-Poon current beyond Ebers-Moll, at the base if forward, else the collector.
+        int excess = -1;
         bool forward = false;
         int diode = -1, opposite = -1, oppositePort = -1, string = -1;
         double resistance = 0.0, inversePole = 0.0;
