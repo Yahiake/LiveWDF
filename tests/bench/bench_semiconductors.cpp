@@ -33,24 +33,19 @@ struct Part {
 };
 
 const std::vector<Part> parts{
-    {"2n3904-mister", "2N3904 (Early + leakage)", Kind::bjt, 1, .44, .80, .002, .61, .07},
-    {"2n3906-mister", "2N3906 (Early)", Kind::bjt, -1, -.44, -.82, -.002, -.645, .07},
-    {"2n3904-mister-ikf", "2N3904 (high current)", Kind::bjt, 1, .44, .80, .002, .61, .07},
-    {"2n3906-mister-ikf", "2N3906 (high current)", Kind::bjt, -1, -.44, -.82, -.002, -.645, .07},
+    {"2n3904-mister", "2N3904", Kind::bjt, 1, .44, .80, .002, .61, .07},
+    {"2n3906-mister", "2N3906", Kind::bjt, -1, -.44, -.82, -.002, -.645, .07},
     {"bc109c", "BC109C", Kind::bjt, 5, .44, .76, .002, .61, .07},
     {"2sc2240", "2SC2240", Kind::bjt, 6, .44, .80, .002, .64, .07},
     {"2n270", "2N270", Kind::bjt, -1, -.02, -.21, -.001, -.10, .055},
     {"2sk184-gr", "2SK184-GR", Kind::jfet, 10, -1.55, 0, .005, -.233, .23},
     {"2n5458", "2N5458", Kind::jfet, 15, -7, 0, .025, -1.35, 1.05},
-    {"1n914-nexperia", "1N914-Nexperia", Kind::diode, 0, 0, 1.1, .005, 0, 1.8, -20, true},
-    {"1n914-nexperia-lowleakage", "1N914-Nexperia-LowLeakage", Kind::diode, 0, 0, 1.1, .005, 0, 1.8, -20, true},
+    {"1n914-nexperia", "1N914", Kind::diode, 0, 0, 1.1, .005, 0, 1.8, -20, true},
     {"1s1588-proxy", "1S1588-Proxy", Kind::diode, 0, 0, 1.1, .005, 0, 1.8, -20},
     {"ma150-proxy", "MA150-Proxy", Kind::diode, 0, 0, 1.1, .005, 0, 1.8, -20},
     {"1s2075", "1S2075", Kind::diode, 0, 0, 1.05, .005, 0, 1.8, -30, true},
-    {"1s2075-lowleakage", "1S2075-LowLeakage", Kind::diode, 0, 0, 1.05, .005, 0, 1.8, -30, true},
-    {"1n34a-mister", "1N34A (typical VF)", Kind::diode, 0, 0, .6, .003, 0, 1.8, -50},
+    {"1n34a-mister", "1N34A", Kind::diode, 0, 0, .6, .003, 0, 1.8, -50},
     {"1n4002", "1N4002", Kind::diode, 0, 0, 1.2, .005, 0, 1.8, -100, true},
-    {"1n4002-lowleakage", "1N4002-LowLeakage", Kind::diode, 0, 0, 1.2, .005, 0, 1.8, -100, true},
     {"1ss133", "1SS133", Kind::diode, 0, 0, 1.1, .005, 0, 1.8, -80},
 };
 

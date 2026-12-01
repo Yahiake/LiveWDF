@@ -44,7 +44,7 @@ ReferenceCurrents referenceTerminals(const wdf::BjtModel& m, double vce, double 
 
 TEST_CASE("BJT device independent reference", "[bjt][equation][independent]") {
     using namespace wdf;
-    const BjtEntry* e = findBjtByName("2N3904");
+    const BjtEntry* e = findBjtByName("2N2222A");
     REQUIRE(e != nullptr);
     const BjtModel& m = e->model;
     REQUIRE(m.valid());
@@ -96,7 +96,7 @@ TEST_CASE("BJT device independent reference", "[bjt][equation][independent]") {
 TEST_CASE("PNP device currents match the mirrored independent reference",
           "[bjt][equation][independent][pnp]") {
     using namespace wdf;
-    const BjtEntry* e = findBjtByName("2N3906");
+    const BjtEntry* e = findBjtByName("2N2907");
     REQUIRE(e != nullptr);
     const BjtModel& m = e->model;
     REQUIRE(m.pnp);

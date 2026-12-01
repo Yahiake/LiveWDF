@@ -17,8 +17,6 @@ MISTER_REVISION = '692e777'
 MISTER_MODELS = {
     '2n3904-mister': ('discretes', 'q2n3904'),
     '2n3906-mister': ('discretes', 'q2n3906'),
-    '2n3904-mister-ikf': ('discretes', 'q2n3904'),
-    '2n3906-mister-ikf': ('discretes', 'q2n3906'),
     '1n914-nexperia': ('1n914', '1n914'),
     '1s1588-proxy': ('1s1588', '1s1588'),
     'ma150-proxy': ('ma150', 'ma150'),
@@ -26,7 +24,6 @@ MISTER_MODELS = {
     '1n34a-mister': ('d1n34a', 'd1n34a'),
     '1n4002': ('1n4002', '1n4002'),
 }
-LOW_LEAKAGE = ('1n914-nexperia', '1s2075', '1n4002')
 
 SOURCE_REFERENCES = {
     '2n3904-mister': ('onsemi 2N3904, p. 2', 'https://www.onsemi.com/pdf/datasheet/2n3904-d.pdf'),
@@ -119,12 +116,11 @@ def load_sweep(path, row, spice, mister_repo):
     run_ngspice(spice, path, f'{identifier}-export')
     export = ngspice_traces(path, row, 'ngspice')
     curves = [native, export]
-    donor = row['id'].removesuffix('-lowleakage')
-    if mister_repo and donor in MISTER_MODELS:
-        model, card = get_mister_model(mister_repo, donor)
+    if mister_repo and row['id'] in MISTER_MODELS:
+        model, card = get_mister_model(mister_repo, row['id'])
         filename = path / f'{identifier}-original.cir'
         template = (path / f'{identifier}-export.cir').read_text()
-        vendor_shunt = row['id'] == '1n914-nexperia-lowleakage'
+        vendor_shunt = row['id'] == '1n914-nexperia'
         filename.write_text(source_deck(template, identifier, model, card, row['kind'], vendor_shunt))
         run_ngspice(spice, path, f'{identifier}-original')
         curves.append(ngspice_traces(path, row, 'original'))
@@ -158,8 +154,7 @@ def interpolate(x, y, value):
     return np.interp(value, x, y)
 
 
-def physical_checks(item, forward, reverse):
-    base = item.removesuffix('-ikf').removesuffix('-lowleakage')
+def physical_checks(base, forward, reverse):
     card = forward[0]
     if base in BJT_GAIN:
         test_i, low, high = BJT_GAIN[base]
@@ -192,7 +187,7 @@ def plot_card(path, part, kind, title, data):
     _, curves = data[part]
     reverse = data[part + '-reverse'][1] if kind == 'diode' else None
     series = SERIES
-    if part == '1n914-nexperia-lowleakage':
+    if part == '1n914-nexperia':
         series = [*SERIES[:2], ('Nexperia junction and shunt', *SERIES[2][1:])]
     fig, axes = plt.subplots(3, 1, figsize=(8.0, 9.2), layout='constrained')
     fig.suptitle(title, fontsize=17, weight='bold', x=.025, ha='left')
@@ -211,7 +206,7 @@ def plot_card(path, part, kind, title, data):
     if reverse:
         for curve, (name, color, style) in zip(reverse, series):
             axes[1].plot(-curve[:, 1], -curve[:, 3]*1e6, c=color, ls=style, lw=1.8, label=name)
-        limits = DIODE_LIMITS.get(part.removesuffix('-lowleakage'))
+        limits = DIODE_LIMITS.get(part)
         if limits:
             test_i, vf, test_v, ir = limits
             axes[0].plot([vf], [1000*test_i], marker='v', ms=7, color='#243036', label='Manufacturer maximum')
@@ -219,7 +214,7 @@ def plot_card(path, part, kind, title, data):
         axes[1].set(xlabel='Reverse voltage (V)', ylabel='Reverse current magnitude (µA)')
     elif kind == 'bjt':
         axes[1].set(xlabel='Collector current (mA)', ylabel='DC current gain hFE')
-        limits = BJT_GAIN.get(part.removesuffix('-ikf'))
+        limits = BJT_GAIN.get(part)
         if limits:
             test_i, low, high = limits
             center = (low + high) / 2
@@ -243,33 +238,6 @@ def plot_card(path, part, kind, title, data):
         if axis.get_legend_handles_labels()[0]:
             axis.legend(frameon=False, loc='best')
     fig.savefig(path / f'{part}.png', dpi=160)
-    plt.close(fig)
-
-
-def plot_leakage_comparison(path, cases):
-    if not all(f'{ident}-lowleakage' in cases and ident in cases for ident in LOW_LEAKAGE):
-        return
-    fig, axes = plt.subplots(2, 3, figsize=(12, 6), layout='constrained')
-    fig.suptitle('Diode shunt comparison', fontsize=17, weight='bold')
-    for (reverse, forward), ident in zip(axes.T, LOW_LEAKAGE):
-        corrected = f'{ident}-lowleakage'
-        reverse.set_title(cases[ident][0]['card'], weight='bold')
-        for key, label, color in ((ident, 'Original LiveWDF card', '#175c85'),
-                                  (corrected, 'LowLeakage card', '#cf6022')):
-            curve = cases[key+'-reverse'][1][0]
-            reverse.semilogy(-curve[1:, 1], np.abs(curve[1:, 3])*1e6,
-                             color=color, label=label, lw=1.8)
-        _, _, test_v, limit = DIODE_LIMITS[ident]
-        reverse.plot([test_v], [limit*1e6], '^', color='#243036', label='Manufacturer maximum')
-        reverse.set(xlabel='Reverse voltage (V)', ylabel='Reverse current (µA)')
-        before, after = cases[ident][1][0], cases[corrected][1][0]
-        aligned = np.interp(before[:, 1], after[:, 1], after[:, 3])
-        forward.plot(before[:, 1], (before[:, 3] - aligned)*1e6, color='#175c85', lw=1.8)
-        forward.set(xlabel='Forward voltage (V)', ylabel='Current reduction (µA)')
-        reverse.grid(alpha=.24)
-        forward.grid(alpha=.24)
-    axes[0, 0].legend(frameon=False)
-    fig.savefig(path / 'leakage-before-after.png', dpi=160)
     plt.close(fig)
 
 
@@ -303,9 +271,8 @@ def report(path, cases, metrics):
             ident = row['id']
             _, primary = cases[ident]
             reverse = cases.get(ident+'-reverse')
-            ref_case = ident.removesuffix('-ikf').removesuffix('-lowleakage')
             for summary, meets in physical_checks(ident, primary, reverse[1] if reverse else None):
-                reference = SOURCE_REFERENCES[ref_case]
+                reference = SOURCE_REFERENCES[ident]
                 title = cases[ident][0]['card']
                 result = 'Within limit' if meets else 'Outside limit'
                 summary = summary.replace('|', r'\|')
@@ -315,8 +282,6 @@ def report(path, cases, metrics):
             file.write('\nThe clipping fixture uses two opposing diodes, a 1 kΩ source resistance '
                        'and a 100 kΩ load. It uses the same timing protocol and a ±1.8 V sine. '
                        '[Clipping timing](clipping-timing.csv)\n')
-        if (path / 'leakage-before-after.png').exists():
-            file.write('\n[Forward and reverse shunt comparison](leakage-before-after.png)\n')
 
 
 def main():
@@ -353,7 +318,6 @@ def main():
     for ident, (row, _) in cases.items():
         if ident == row['id']:
             plot_card(output, ident, row['kind'], row['card'], cases)
-    plot_leakage_comparison(output, cases)
     report(output, cases, metrics)
 
 
