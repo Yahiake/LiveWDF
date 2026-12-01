@@ -407,8 +407,8 @@ inline const BjtEntry kBjtTable[] = {
     {"OC44",    kOC44},
     {"NKT275",  makeEM(1.5e-6,    85.0,   8.0,   1.05,  1.05,  true)},
     // Same static cards with the constant AC terms in DAFx-17 Table 1.
-    {"AC128-DAFx-Cap", withJunctionCaps(kAC128, 0.0, 100e-12)},
-    {"OC44-DAFx-Cap", withJunctionCaps(kOC44, 410e-12, 10e-12)},
+    {"AC128 (junction caps)", withJunctionCaps(kAC128, 0.0, 100e-12)},
+    {"OC44 (junction caps)", withJunctionCaps(kOC44, 410e-12, 10e-12)},
 
     // Gert Willmann's 25 °C 2N270 fit, reproduced in Greg Whitehead's FZ-1 study:
     // https://github.com/grwhitehead/us3213181/blob/661e935/ngspice/fuzztone.mod
@@ -417,10 +417,10 @@ inline const BjtEntry kBjtTable[] = {
     {"2N270", withLowCurrentCorrections(makeEM(24.3e-6, 172.0, 17.2, 1.055, 1.055, true),
                                          25.0, 2.57e-6, 1.99, 25.0)},
 
-    {"2N3904-MiSTer", kMiSTer2N3904},
-    {"2N3906-MiSTer", kMiSTer2N3906},
-    {"2N3904-MiSTer-IKF", withForwardRolloff(kMiSTer2N3904, 66.78e-3)},
-    {"2N3906-MiSTer-IKF", withForwardRolloff(kMiSTer2N3906, 80e-3)},
+    {"2N3904 (Early + leakage)", kMiSTer2N3904},
+    {"2N3906 (Early)", kMiSTer2N3906},
+    {"2N3904 (Early + leakage + high-current rolloff)", withForwardRolloff(kMiSTer2N3904, 66.78e-3)},
+    {"2N3906 (Early + high-current rolloff)", withForwardRolloff(kMiSTer2N3906, 80e-3)},
     // onsemi typical forward gain: 2N3904 Fig. 1 and 2N3906 Fig. 13.
     // The PNP figure is normalized. Use about 200 at 10 mA within its 100–300 limit.
     {"2N3904-onsemi", withForwardRolloff(withLowCurrentCorrections(
