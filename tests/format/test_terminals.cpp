@@ -231,3 +231,21 @@ TEST_CASE("External impedance ranges are optional per terminal and round-trip in
     values["externalMaxOhms"] = 50.;
     CHECK_FALSE(wdf::portImpedanceRange(doc, true));
 }
+
+TEST_CASE("A legacy amp reads as its power section and drawn sections survive a save") {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    REQUIRE(wdf::LiveWDFDocument::loadFromFile("schematics/amps/Fender Deluxe Reverb AB763.livewdf", doc, error));
+    const auto legacy = doc.sections();
+    REQUIRE(legacy.size() == 1);
+    CHECK(legacy[0].type == "power-amp");
+    CHECK(legacy[0].modelFile == doc.powerAmpProfile);
+    CHECK(legacy[0].ports[0].part == doc.preampTap()->id);
+    CHECK(doc.toJson().find("profileSections") == std::string::npos);
+
+    doc.profileSections = {{"eq", "eq", {{"in", "IN1", "out"}}, {"R1"}, "", "{}", "0f1e2d3c4b5a6978"}};
+    wdf::LiveWDFDocument back;
+    REQUIRE(wdf::LiveWDFDocument::fromJson(doc.toJson(), back, error));
+    CHECK(back.toJson() == doc.toJson());
+    CHECK(back.sections()[0].modelInline == "{}");
+}
