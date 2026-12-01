@@ -80,9 +80,6 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
             return false;
     }
     if (!screenBenefit || fullJunctions) {
-        // The plan's junction law is plain Ebers-Moll; only the screen admits it for a card with more terms.
-        if (std::ranges::any_of(bjts_, [](const auto& b) { return b.hasLowCurrentCorrections() || b.Ikf != 0.0; }))
-            return false;
         loadedJunction_.fullJunctions = fullJunctions;
         return finish({});
     }
@@ -149,6 +146,8 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.injection.push_back({r, j, .001}); // q in mA, i in A
         } else if (d.kind == RootKind::Bjt) {
             const auto& b = bjts_[ci];
+            if (b.hasLowCurrentCorrections() || b.Ikf != 0.0)
+                return false;
             const double sign = b.pnp ? -1.0 : 1.0;
             if (bufferTransistors[ci]) {
                 const auto a = b.evaluateTerminals(vv_[r], vv_[r + 1]);
