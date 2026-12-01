@@ -72,7 +72,7 @@ bool DynamicsLight::load(const std::string& json) {
     next.whole_ = whole.isObject();
     for (size_t law = 0; law < next.laws_.size(); ++law) {
         const auto& entry = law < 4 ? root[std::array{"attack", "release", "gain", "peak_gain"}[law]]
-                                    : whole[law == 4 ? "input_gain" : "sense_gain"];
+                                    : whole[std::array{"input_gain", "sense_gain", "output_gain"}[law - 4]];
         const auto& values = entry["values"].arrVal;
         if (law >= 4 && !next.whole_) {
             next.laws_[law].values[0] = 1.;
@@ -129,6 +129,7 @@ void DynamicsLight::update() noexcept {
     gain_ = laws_[2].at();
     inputGain_ = laws_[4].at();
     senseGain_ = laws_[5].at();
+    outputGain_ = laws_[6].at();
     design(peak_.b0, peak_.b1, peak_.b2, peak_.a1, peak_.a2, false, peakHz_, peakQ_, 20. * std::log10(laws_[3].at()),
            rate_);
 }
@@ -171,6 +172,8 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
         samples[n] = static_cast<float>(after);
     }
     layers_.process(samples, frames);
+    for (int n = 0; n < frames; ++n)
+        samples[n] = static_cast<float>(samples[n] * outputGain_);
 }
 
 double DynamicsLight::process(double input) noexcept {
