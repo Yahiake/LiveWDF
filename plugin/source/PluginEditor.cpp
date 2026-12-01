@@ -20,6 +20,10 @@ namespace {
 constexpr int sourceRowHeight = 30;
 constexpr int sourceRowsHeight = sourceRowHeight + 8;
 
+// The phone's device knobs at the size of the chain strip's global ones, three across even a narrow phone.
+constexpr int phoneKnobHeight = ChainView::stripHeight - 6;
+int phoneKnobColumns(int width) { return juce::jmax(3, width / 120); }
+
 const char* outputParameter(bool reverb) { return reverb ? "reverb_mix" : "cab_enabled"; }
 
 /// **The loader's own words, on the line that says what is playing.** Reading
@@ -222,10 +226,11 @@ public:
             picture_ = area.removeFromTop(juce::jmin(180, area.getHeight() / 3)).reduced(12, 8).toFloat();
             if (toggle != nullptr)
                 toggle->setBounds(area.removeFromTop(48).reduced(12, 4));
-            const int columns = juce::jmax(1, area.getWidth() / 120);
+            const int columns = phoneKnobColumns(area.getWidth());
             for (size_t i = 0; i < shown.size(); ++i) {
                 const int column = static_cast<int>(i) % columns, row = static_cast<int>(i) / columns;
-                shown[i]->setBounds(area.getX() + area.getWidth() * column / columns, area.getY() + row * 124, area.getWidth() / columns, 124);
+                shown[i]->setBounds(area.getX() + area.getWidth() * column / columns, area.getY() + row * phoneKnobHeight,
+                                    area.getWidth() / columns, phoneKnobHeight);
             }
             knobRow_ = {};
             return;
@@ -1677,14 +1682,13 @@ void LiveWDFPluginEditor::resizedMobile() {
 
     mobileControlsViewport_.setBounds(bounds);
     const int width = juce::jmax(0, bounds.getWidth() - mobileControlsViewport_.getScrollBarThickness());
-    const int knobColumns = juce::jmax(1, width / 120);
+    const int knobColumns = phoneKnobColumns(width);
     const int switchColumns = juce::jmax(1, width / 120);
     const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + (chain::rig ? 2 : 1);
     const int switchCount = static_cast<int>(dynamicSwitchButtons_.size());
-    constexpr int knobHeight = 124;
     constexpr int switchHeight = 48;
     const int switchesHeight = ((switchCount + switchColumns - 1) / switchColumns) * switchHeight;
-    const int knobsHeight = ((knobCount + knobColumns - 1) / knobColumns) * knobHeight;
+    const int knobsHeight = ((knobCount + knobColumns - 1) / knobColumns) * phoneKnobHeight;
     mobileControls_.setSize(width, switchesHeight + knobsHeight);
 
     const auto cell = [width](int index, int columns, int height) {
@@ -1699,7 +1703,7 @@ void LiveWDFPluginEditor::resizedMobile() {
 
     int knobIndex = 0;
     const auto placeKnob = [&](VintageKnob& knob) {
-        knob.setBounds(cell(knobIndex++, knobColumns, knobHeight).translated(0, switchesHeight));
+        knob.setBounds(cell(knobIndex++, knobColumns, phoneKnobHeight).translated(0, switchesHeight));
     };
     if (chain::rig)
         placeKnob(slotTrimKnob_);
