@@ -463,36 +463,44 @@ public:
         std::vector<double> nodeTry(static_cast<size_t>(eng.N_));
         std::vector<double> rootTry(static_cast<size_t>(eng.K_));
         const double tol = 1e-10;
-        const auto accept = [&] {
-            node = nodeTry;
-            rootV = rootTry;
-            return true;
-        };
 
-        // Source stepping first: its short warm-started solves are cheap, where
-        // a gmin rung that cannot converge grinds its whole iteration budget.
-        const double gmin = 1e-10;
-        if (solveDcAt(eng, nodeTry, rootTry, 0.0, gmin, tol, nullptr, currentOverrides)) {
-            std::vector<double> warm = rootTry;
-            double reached = 0.0;
-            double rung = 0.125;
-            for (int guard = 0; guard < 64 && reached < 1.0 && rung >= 1.0 / 1024.0; ++guard) {
-                const double next = std::min(1.0, reached + rung);
-                if (solveDcAt(eng, nodeTry, rootTry, next, gmin, tol, &warm, currentOverrides)) {
-                    reached = next;
-                    warm = rootTry;
-                    if (reached == 1.0 || solveDcAt(eng, nodeTry, rootTry, 1.0, gmin, tol, &warm, currentOverrides))
-                        return accept();
-                    rung = std::min(0.25, rung * 1.5);
-                } else {
-                    rung *= 0.5;
-                }
+        for (double gmin : {1e-12, 1e-11, 1e-10, 1e-9, 1e-8}) {
+            if (solveDcAt(eng, nodeTry, rootTry, 1.0, gmin, tol, nullptr, currentOverrides)) {
+                node = nodeTry;
+                rootV = rootTry;
+                return true;
             }
         }
 
-        for (double gminRung : {1e-12, 1e-11, 1e-10, 1e-9, 1e-8})
-            if (solveDcAt(eng, nodeTry, rootTry, 1.0, gminRung, tol, nullptr, currentOverrides))
-                return accept();
+        const double gmin = 1e-10;
+        if (!solveDcAt(eng, nodeTry, rootTry, 0.0, gmin, tol, nullptr, currentOverrides))
+            return solvePseudoTransient(eng, node, rootV, currentOverrides);
+
+        std::vector<double> warm = rootTry;
+        double reached = 0.0;
+        double rung = 0.125;
+        for (int guard = 0; guard < 64 && reached < 1.0; ++guard) {
+            const double next = std::min(1.0, reached + rung);
+            if (solveDcAt(eng, nodeTry, rootTry, next, gmin, tol, &warm, currentOverrides)) {
+                reached = next;
+                warm = rootTry;
+                if (reached == 1.0) {
+                    node = nodeTry;
+                    rootV = rootTry;
+                    return true;
+                }
+                if (solveDcAt(eng, nodeTry, rootTry, 1.0, gmin, tol, &warm, currentOverrides)) {
+                    node = nodeTry;
+                    rootV = rootTry;
+                    return true;
+                }
+                rung = std::min(0.25, rung * 1.5);
+            } else {
+                rung *= 0.5;
+                if (rung < 1.0 / 1024.0)
+                    return solvePseudoTransient(eng, node, rootV, currentOverrides);
+            }
+        }
         return solvePseudoTransient(eng, node, rootV, currentOverrides);
     }
 
