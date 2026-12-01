@@ -138,7 +138,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
 }
 
 std::string keepClassABWhereItHolds(Circuit& circuit, size_t input, double fs) {
-    if (std::ranges::none_of(circuit.opamp, [](const auto& a) { return a.model.hasClassABOutput(); }))
+    if (!circuit.hasClassABOutputs())
         return {};
     Engine probe(circuit, fs);
     std::vector<double> node, rootV;
@@ -148,12 +148,12 @@ std::string keepClassABWhereItHolds(Circuit& circuit, size_t input, double fs) {
         const double t = n / fs;
         source[input] = probe.dcValues()[input] + (n < 64 ? 0. : 2.*(.6*std::sin(t*1730.) + .4*std::sin(t*31700.)));
         probe.step(source);
-        if (probe.lastStateRejected())
-            why = "a loud burst rejects samples";
+        if (probe.lastStateRejected() || !probe.lastConverged())
+            why = "a loud burst does not converge";
     }
     if (why.empty())
         return {};
-    for (auto& a : circuit.opamp) a.model = a.model.linearOutput();
+    circuit.useLinearOutputs();
     return "Accurate plays the op-amps on their linear output stage: with class-AB " + why;
 }
 } // namespace wdf

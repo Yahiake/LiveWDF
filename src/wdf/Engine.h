@@ -169,7 +169,7 @@ private:
 };
 
 /// Accurate keeps the op-amps' class-AB output stages where Newton holds them: a DC point, then a
-/// loud burst at `input` without a rejected sample. Elsewhere it uses their linear output law and says why.
+/// loud burst at `input` that converges every sample. Elsewhere it uses their linear output law and says why.
 std::string keepClassABWhereItHolds(Circuit& circuit, size_t input, double fs);
 
 }  // namespace wdf

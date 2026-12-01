@@ -1039,10 +1039,10 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
     wdf::Circuit c;
     try {
         c = wdf::circuitWithPortImpedances(doc, &portPositions, &fixtureNames);
-        modeTerms_ = modeTerms_ || c.hasModeTerms();
+        modeTerms_ = modeTerms_ || c.hasClassABOutputs();
         if (const auto supply = mainsSupplyRequested(); supply != MainsSupply::drawn) {
             wdf::replaceMainsSupplies(c, doc, fs, supply == MainsSupply::stiff);
-            c.useModeTerms(supply == MainsSupply::stiff);
+            c.useLinearOutputs();
         }
     } catch (const std::exception& e) {
         left.reset();
@@ -1097,14 +1097,14 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
 
     if (const bool rejected = classABRejected_.exchange(false); mainsSupplyRequested() == MainsSupply::drawn) {
         if (rejected) {
-            c.useModeTerms(false);
+            c.useLinearOutputs();
             lastError_ = "Accurate plays the op-amps on their linear output stage: with class-AB a setting rejected samples";
         } else if (inSrcIdx >= 0) {
             if (auto why = wdf::keepClassABWhereItHolds(c, static_cast<size_t>(inSrcIdx), fs); !why.empty())
                 lastError_ = std::move(why);
         }
     }
-    classABHeld_ = classABHeld_ || std::ranges::any_of(c.opamp, [](const auto& a) { return a.model.hasClassABOutput(); });
+    classABHeld_ = classABHeld_ || c.hasClassABOutputs();
 
     baseSources.resize(c.src.size());
     for (size_t i = 0; i < c.src.size(); ++i) {

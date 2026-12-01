@@ -849,7 +849,7 @@ TEST_CASE("Guarded reverse transport returns to physical solving before BJT satu
         c.addRes("drive", "base", 330.);
         c.addRes("emitter", "0", 220.);
         c.addCap("collector", "0", 1e-9);
-        const auto model = wdf::plainEbersMoll(wdf::findBjtByName(sign > 0. ? "2N3904" : "2N3906")->model);
+        const auto model = sign > 0. ? wdf::makeEM(1.428e-14, 126.9, 4.0, 1.0, 1.0) : wdf::makeEM(1e-14, 200.0, 4.0, 1.0, 1.0, true);
         c.addBjt("collector", "base", "emitter", model, "Q");
         c.addDiode("base", "emitter", wdf::DiodeModel(1e-14, 1.6, 4.0), "D");
 
