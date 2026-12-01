@@ -2518,6 +2518,66 @@
         "x": 256,
         "y": 36
       }
+    },
+    {
+      "id": "HT_GH100L_WINDING supply 1",
+      "properties": {
+        "name": "HT_GH100L_WINDING",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 172,
+        "y": 36
+      }
+    },
+    {
+      "id": "TX6087 HT winding leak",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 330000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -12,
+        "y": 248
+      }
+    },
+    {
+      "id": "HT_GH100L_WINDING supply 2",
+      "properties": {
+        "name": "HT_GH100L_WINDING",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -10,
+        "y": 246
+      }
+    },
+    {
+      "id": "Supply ground 3",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -12,
+        "y": 252
+      }
     }
   ],
   "description": "Channel picks Clean (Gain only) or Drive (default, Drive into Gain); Input picks the High (default) or Low jack. Both gain controls, cold clipper and three-band EQ. Fixed supply rails and bypassed effects loop. Includes the Laney GH100L 2188 four-EL34 output stage, Presence and Resonance circuits at the 4 Ω feedback tap. Transformer winding parameters are estimated.",

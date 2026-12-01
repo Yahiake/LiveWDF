@@ -6108,6 +6108,66 @@
         "x": 422,
         "y": 37
       }
+    },
+    {
+      "id": "HT_VH4_WINDING supply 1",
+      "properties": {
+        "name": "HT_VH4_WINDING",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 332,
+        "y": 37
+      }
+    },
+    {
+      "id": "HT winding leak",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 330000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 200
+      }
+    },
+    {
+      "id": "HT_VH4_WINDING supply 2",
+      "properties": {
+        "name": "HT_VH4_WINDING",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 198
+      }
+    },
+    {
+      "id": "Supply ground 3",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 204
+      }
     }
   ],
   "description": "Diezel VH4, all four channels, from the \"VH4 / Kojak\" v1.0 hobbyist trace (2012): V1a, the 1 nF and 220 kΩ into Gain, V2a, V3a and the V3b follower into the channel 3 stack and Volume, with the muted channels still loading the mix (Bank picks channels 1-2 or 3-4 (default), Channel picks the first or second of the pair, so the default is channel 3; channel 1 is the 220 nF ladder into its gain, channel 2 adds V2b, channel 4 adds V1b ahead of V2a, each with its own stack and volume), then V4 normalled to the return ahead of the send pad. Master, a long-tailed 12AX7 with Presence and the Depth inductor on its feedback return, and four EL34 into the 8 Ω tap. Source: https://music-electronics-forum.com/forum/schematic-requests/49843-",

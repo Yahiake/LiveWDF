@@ -1998,6 +1998,66 @@
         "x": 296,
         "y": 40
       }
+    },
+    {
+      "id": "HT_DR103_WINDING supply 1",
+      "properties": {
+        "name": "HT_DR103_WINDING",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 176,
+        "y": 40
+      }
+    },
+    {
+      "id": "TH7548 HT winding leak",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 330000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 181
+      }
+    },
+    {
+      "id": "HT_DR103_WINDING supply 2",
+      "properties": {
+        "name": "HT_DR103_WINDING",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 179
+      }
+    },
+    {
+      "id": "Supply ground 3",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 185
+      }
     }
   ],
   "description": "Four-input DR103 Normal high path with the plate-driven three-band stack, master volume and V3A stage. The Audio Brothers 1975-circuit reissue uses the ECC81 phase inverter, matched EL34 quartet, 16 Ω output and original feedback and Presence network.",

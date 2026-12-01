@@ -3968,6 +3968,66 @@
         "x": 326,
         "y": 36
       }
+    },
+    {
+      "id": "HT_5150_WINDING supply 1",
+      "properties": {
+        "name": "HT_5150_WINDING",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 236,
+        "y": 36
+      }
+    },
+    {
+      "id": "70518727 HT winding leak",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 330000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -12,
+        "y": 270
+      }
+    },
+    {
+      "id": "HT_5150_WINDING supply 2",
+      "properties": {
+        "name": "HT_5150_WINDING",
+        "powerAmp": "1"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -10,
+        "y": 268
+      }
+    },
+    {
+      "id": "Supply ground 3",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -12,
+        "y": 274
+      }
     }
   ],
   "description": "Both channels: Channel picks Rhythm or Lead (default), Rhythm has its own Pre/Post Gain and the Crunch and Bright switches. Original 5150 high-input Lead path with the 39k cold clipper, parallel V5 feed, passive EQ and Post control. Includes the original 5150 post-loop recovery, four-6L6GC power stage, Presence and Resonance controls. The 8 Ω load and output transformer use estimated winding parameters.",
