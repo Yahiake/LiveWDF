@@ -46,6 +46,7 @@ void EditorWindow::Content::rebuildEngine() {
     }
 
     editor_.setProblemPart({});
+    audio_.load(editor_.getDocument());
 
     refreshOperatingPoint();
 
@@ -399,6 +400,7 @@ void EditorWindow::Content::resized() {
     inspector_.setBounds(right);
 
     scope_.setBounds(area.removeFromBottom(kScopeH));
+    audio_.setBounds(area.removeFromBottom(EditorAudio::kHeight));
     auto editorArea = area;
     // Feed the rulers before the sheet lays the rest out: the strips take their
     // own thickness off the top and left, and the canvas gets what is left. The
