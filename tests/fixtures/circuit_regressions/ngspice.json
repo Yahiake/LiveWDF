@@ -164,83 +164,83 @@
       "circuit_sha256": "50af42190756e7a9686a7861bab90001119be557f42c86e02144efa401b90159"
     },
     "Ibanez TS_808/TONE/0.2/375Hz": {
-      "deck": "Ibanez-TS-808-TONE-0-2-375Hz-395deba649-f307171c3bde.cir",
-      "deck_sha256": "f307171c3bde0bf8c83471de85bb2ef05b8ee58c1d1491febdb338645efbc2d2",
+      "deck": "Ibanez-TS-808-TONE-0-2-375Hz-395deba649-a2277b706bbf.cir",
+      "deck_sha256": "a2277b706bbfde624ee7b24475c0df6a8d9302275e32d028210599e65178b557",
       "response": [
-        2.9030966193026724,
-        3.080216630711056
+        4.49296317983393,
+        4.812252041719561
       ],
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a"
     },
     "Ibanez TS_808/TONE/0.2/1500Hz": {
-      "deck": "Ibanez-TS-808-TONE-0-2-1500Hz-8e327d9ad0-2f8dc07ca332.cir",
-      "deck_sha256": "2f8dc07ca332f88734809ba5171790142491562dd513af38e0c2ebef8b73118d",
+      "deck": "Ibanez-TS-808-TONE-0-2-1500Hz-8e327d9ad0-56a0bd3f334e.cir",
+      "deck_sha256": "56a0bd3f334e160e77903222f72c58d88403fadcc7f02ed1c8735fc8f458940a",
       "response": [
-        5.694236205136966,
-        -2.3208020448750473
+        8.644782057021313,
+        -3.986093158148219
       ],
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a"
     },
     "Ibanez TS_808/TONE/0.2/6000Hz": {
-      "deck": "Ibanez-TS-808-TONE-0-2-6000Hz-4978b0fd62-4cd1d9fc9682.cir",
-      "deck_sha256": "4cd1d9fc96820dcb3459476e8ab0b98857461c523ac3617192998761624f9b5d",
+      "deck": "Ibanez-TS-808-TONE-0-2-6000Hz-4978b0fd62-2498bff5a5a7.cir",
+      "deck_sha256": "2498bff5a5a7f6be3c061ff4584579338076fed035ce4695c7da5f2bef555eda",
       "response": [
-        0.12984367189909163,
-        -2.2877501768912323
+        -0.3573088132017399,
+        -3.2928794171107625
       ],
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a"
     },
     "Ibanez TS_808/TONE/0.5/375Hz": {
-      "deck": "Ibanez-TS-808-TONE-0-5-375Hz-b73731119a-eb994f468b9e.cir",
-      "deck_sha256": "eb994f468b9e31c52eeca478afe9aaeb3e7bca2a36194bc393339e087ca5c1e0",
+      "deck": "Ibanez-TS-808-TONE-0-5-375Hz-b73731119a-9e5214aca015.cir",
+      "deck_sha256": "9e5214aca015df4b641eac69d6b3a059088edd02ea8f8ba047c08798047878d5",
       "response": [
-        3.0850158729759047,
-        3.432851522930391
+        4.773340542640927,
+        5.362077515415228
       ],
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a"
     },
     "Ibanez TS_808/TONE/0.5/1500Hz": {
-      "deck": "Ibanez-TS-808-TONE-0-5-1500Hz-9895279930-d913f999ca5d.cir",
-      "deck_sha256": "d913f999ca5dfa95987f4f8349ea2ded0be44a17f8ee53367f84ad384f185708",
+      "deck": "Ibanez-TS-808-TONE-0-5-1500Hz-9895279930-d295922b430e.cir",
+      "deck_sha256": "d295922b430e6f5196aa91f4f30dad3c3662b8fb99dd2b375c6de92992a3952e",
       "response": [
-        6.057879191329668,
-        -2.6480257213948755
+        9.184376478748636,
+        -4.517511043773352
       ],
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a"
     },
     "Ibanez TS_808/TONE/0.5/6000Hz": {
-      "deck": "Ibanez-TS-808-TONE-0-5-6000Hz-8b30e7a0ad-1d0fd484d803.cir",
-      "deck_sha256": "1d0fd484d803f5c390b5f1e274447f32ed8b053605ba1618b99fa8b341f32c8d",
+      "deck": "Ibanez-TS-808-TONE-0-5-6000Hz-8b30e7a0ad-b9d878ad36a9.cir",
+      "deck_sha256": "b9d878ad36a9ad2183743e7e2316e0b4bf6859c2b3ad202af9c37ff7c71869b2",
       "response": [
-        0.09862083881917323,
-        -2.3814681098327406
+        -0.424050892236953,
+        -3.419107925909342
       ],
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a"
     },
     "Ibanez TS_808/TONE/0.8/375Hz": {
-      "deck": "Ibanez-TS-808-TONE-0-8-375Hz-04012c69bc-d11d785bce6a.cir",
-      "deck_sha256": "d11d785bce6abaf86ca3f685623c799047b4c7b166375a6ee83f10c7a0aced33",
+      "deck": "Ibanez-TS-808-TONE-0-8-375Hz-04012c69bc-dd9b33da4614.cir",
+      "deck_sha256": "dd9b33da46140721c279b2bf981195c842528d6bb48bd444f7908de8dd82931d",
       "response": [
-        3.2136276164691058,
-        3.990280889675497
+        4.969304417794511,
+        6.230051494999153
       ],
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a"
     },
     "Ibanez TS_808/TONE/0.8/1500Hz": {
-      "deck": "Ibanez-TS-808-TONE-0-8-1500Hz-7429d19621-fe73c50c05a7.cir",
-      "deck_sha256": "fe73c50c05a7f99b61a552e942aa3736dcc8d3656f434081abafb97fda7c8165",
+      "deck": "Ibanez-TS-808-TONE-0-8-1500Hz-7429d19621-e7a2f8e357c7.cir",
+      "deck_sha256": "e7a2f8e357c753695f3d4a037ba4d87810b12386173fb8147b8c23db76a27e39",
       "response": [
-        6.894262247323049,
-        -2.9368227939928757
+        10.457772313339026,
+        -5.022442030738598
       ],
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a"
     },
     "Ibanez TS_808/TONE/0.8/6000Hz": {
-      "deck": "Ibanez-TS-808-TONE-0-8-6000Hz-1c9bd7bc90-4961c1b5dda8.cir",
-      "deck_sha256": "4961c1b5dda8a74f866e6a816ea12adfe1e594ac64dfc9679218223be8ce913a",
+      "deck": "Ibanez-TS-808-TONE-0-8-6000Hz-1c9bd7bc90-40d0543d6028.cir",
+      "deck_sha256": "40d0543d60283c3950003b7f3ba60a43555e94573e2da9f47a8f27603c04b858",
       "response": [
-        0.11230427952729377,
-        -2.6840579798422657
+        -0.47628731372516886,
+        -3.8538137461752857
       ],
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a"
     },
@@ -2390,8 +2390,8 @@
   },
   "simulator": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Wed Nov 18 09:39:14 UTC 2026\n******",
   "provenance": {
-    "declared_core_revision": "148f18bbd1c43cd1f2de3e4190aeb945a948a934",
-    "renderer_sha256": "b91c5ae536c712ff6569faf0e0a2e4b81850b013b251e99599aa5f6163d072af",
+    "declared_core_revision": "177007aa",
+    "renderer_sha256": "94da33a811e650b55e3742182e9023aa674e408c723c83d9c000ed51c3465089",
     "sample_rate": 48000,
     "block_size": 128,
     "oversampling": 1,
