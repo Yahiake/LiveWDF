@@ -239,8 +239,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
 // Processor Construction & Audio Callbacks
 // ==============================================================================
 LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp)
-    : AudioProcessor(BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), true)
-                                      .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor([&] {
+          const auto buses = BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), true)
+                                              .withOutput("Output", juce::AudioChannelSet::stereo(), true);
+          // Off until the host routes something to it.
+          return chain::rig && !host ? buses.withInput("Sidechain", juce::AudioChannelSet::stereo(), false) : buses;
+      }()),
       apvts_(*this, nullptr, "Parameters", createParameterLayout()), host_(host),
       slotPrefix_(host && slotIndex != chain::ampSlot ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
       slotIndex_(slotIndex) {
@@ -297,7 +301,8 @@ bool LiveWDFPluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) 
     if (mainIn != mainOut && !mainIn.isDisabled())
         return false;
 
-    return true;
+    const auto sidechain = layouts.inputBuses.size() > 1 ? layouts.getChannelSet(true, 1) : juce::AudioChannelSet::disabled();
+    return sidechain.isDisabled() || sidechain == juce::AudioChannelSet::mono() || sidechain == juce::AudioChannelSet::stereo();
 }
 
 void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {

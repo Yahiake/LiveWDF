@@ -2635,7 +2635,8 @@ bool checkGainReduction(const juce::File& file) {
     return ok;
 }
 
-// The DS201's Key jack cabled from the rig input opens the gate on a tone the input trim leaves too quiet to open it.
+// The DS201's Key jack cabled from the rig input, or from the host's sidechain bus, opens the gate on a tone the input
+// trim leaves too quiet to open it.
 bool checkKeyedGate(const juce::File& file) {
     LiveWDFPluginProcessor processor(false);
     auto& apvts = processor.getAPVTS();
@@ -2658,7 +2659,7 @@ bool checkKeyedGate(const juce::File& file) {
         double power = 0.;
         for (int b = 0; b < 375; ++b) {
             for (int i = 0; i < 128; ++i, ++sample)
-                for (int ch = 0; ch < 2; ++ch)
+                for (int ch = 0; ch < block.getNumChannels(); ++ch)
                     block.setSample(ch, i, static_cast<float>(.5 * std::sin(2. * kPi * 220. * sample / kSampleRate)));
             processor.processBlock(block, midi);
             for (int i = 0; b >= 250 && i < 128; ++i)
@@ -2673,8 +2674,14 @@ bool checkKeyedGate(const juce::File& file) {
         processor.setCables({{LiveWDFPluginProcessor::rigInput, gate, "Key"}});
         const double keyed = play();
         std::printf("Threshold %.1f: unkeyed %.1f dB, keyed by the rig input %.1f dB\n", position, unkeyed, keyed);
-        if (keyed - unkeyed > 20.)
-            return true;
+        if (keyed - unkeyed < 20.)
+            continue;
+        processor.enableAllBuses();
+        block.setSize(4, 128);
+        processor.setCables({{LiveWDFPluginProcessor::hostSidechain, gate, "Key"}});
+        const double sidechain = play();
+        std::printf("Keyed by the sidechain bus %.1f dB\n", sidechain);
+        return sidechain - unkeyed > 20.;
     }
     return false;
 }

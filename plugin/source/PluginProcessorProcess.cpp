@@ -56,6 +56,10 @@ void LiveWDFPluginProcessor::processDryDelay(juce::dsp::AudioBlock<float> block,
 void LiveWDFPluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer,
                                                    juce::MidiBuffer& midiMessages) {
     juce::ScopedNoDenormals noDenormals;
+    if (buffer.getNumChannels() > getMainBusNumOutputChannels()) {
+        auto main = getBusBuffer(buffer, false, 0);
+        return processBlockBypassed(main, midiMessages);
+    }
     juce::ignoreUnused(midiMessages);
     const int inputChannels = std::min(getMainBusNumInputChannels(), buffer.getNumChannels());
     for (int ch = inputChannels; ch < buffer.getNumChannels(); ++ch)
@@ -199,6 +203,7 @@ int LiveWDFPluginProcessor::publishRightWorker(int ring) noexcept {
 // echo and reverb keep ringing, and once its circuits are quiet only its effects run, on silence, for their tail.
 void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept {
     const auto swap = swap_.load(std::memory_order_acquire);
+    standIn_->sidechain_ = sidechain_;
     if (swap == Swap::committing)
         return standIn_->processBlock(buffer, midi);
     const bool toStandIn = swap == Swap::toStandIn;
@@ -446,6 +451,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // deadline -- which is exactly why this belongs to the plugin and not to
     // the engine. Cathodyne's processBlock opens with the same guard.
     juce::ScopedNoDenormals noDenormals;
+    // The sidechain bus only feeds cables; the chain plays the main bus.
+    if (!host_ && !pipelineChunk_ && buffer.getNumChannels() > getMainBusNumOutputChannels()) {
+        auto main = getBusBuffer(buffer, false, 0);
+        sidechain_ = sidechainBusEnabled() ? getBusBuffer(buffer, true, 1).getReadPointer(0) : nullptr;
+        processBlock(main, midiMessages);
+        sidechain_ = nullptr;
+        return;
+    }
     // Calibration times the cores on a quiet machine, then the sound fades back in.
     const bool top = !host_ && !pipelineChunk_;
     // Outside the swap's nested calls, so the tuner hears the DI once and every path out is muted.
