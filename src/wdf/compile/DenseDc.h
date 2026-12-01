@@ -19,6 +19,12 @@ namespace wdf::engine {
 
 class DenseDc {
 public:
+    // Every rung of one DC search opens the same capacitors, so it reuses one transfer.
+    struct DirectTransfer {
+        Dense Xe, Xr;
+        bool ok = false, built = false;
+    };
+
     template <typename EngineType>
     static bool solveDcAt(const EngineType& eng,
                           std::vector<double>& node,
@@ -29,7 +35,8 @@ public:
                           const std::vector<double>* warmStart,
                           const std::vector<double>* currentOverrides = nullptr,
                           double capStep = 0.0,
-                          const std::vector<double>* capVolts = nullptr) {
+                          const std::vector<double>* capVolts = nullptr,
+                          DirectTransfer* direct = nullptr) {
         const bool savedStatic = eng.staticMode_;
         eng.staticMode_ = true;
         struct StaticModeGuard {
@@ -49,9 +56,14 @@ public:
                 g = 1.0 / kIndDcR;
             elements.push_back({eng.net_.epA[j], eng.net_.epB[j], g});
         }
-        Dense Xe, Xr;
-        const bool directTransfer =
-            rootTransfer(elements, eng.net_.allRoots, eng.N_, Xe, Xr, eng.net_.mutualPairs, eng.net_.vcvsList);
+        DirectTransfer local, &transfer = direct ? *direct : local;
+        if (!transfer.built) {
+            transfer.ok = rootTransfer(elements, eng.net_.allRoots, eng.N_, transfer.Xe, transfer.Xr,
+                                       eng.net_.mutualPairs, eng.net_.vcvsList);
+            transfer.built = true;
+        }
+        Dense Xe = transfer.Xe, Xr = transfer.Xr;
+        const bool directTransfer = transfer.ok;
         if (std::getenv("LIVEWDF_DEBUG_DC"))
             std::fprintf(stderr, "solveDcAt scale %.6g gmin %.3g directTransfer %d\n",
                          sourceScale, gminOverride, directTransfer ? 1 : 0);
@@ -126,8 +138,14 @@ public:
                     leaky.push_back({n, -1, kGminDc});
             }
 
-            if (!rootTransfer(leaky, eng.net_.allRoots, eng.N_, Xe, Xr,
-                              eng.net_.mutualPairs, eng.net_.vcvsList)) {
+            // With nothing added the direct transfer stands, and a cold
+            // full-scale rung would only replay the failed direct solve.
+            const bool sameAsDirect = directTransfer && embeddedConductances.empty() &&
+                                      leaky.size() == elements.size();
+            if (sameAsDirect && sourceScale == 1.0 && warmStart == nullptr)
+                return false;
+            if (!sameAsDirect && !rootTransfer(leaky, eng.net_.allRoots, eng.N_, Xe, Xr,
+                                               eng.net_.mutualPairs, eng.net_.vcvsList)) {
                 if (directTransfer || gminOverride <= 0.0)
                     return false;
                 // The passive graph cannot account for an active element's
@@ -454,7 +472,8 @@ public:
     static bool solveDcWithCurrents(const EngineType& eng, std::vector<double>& node,
                                     std::vector<double>& rootV,
                                     const std::vector<double>* currentOverrides) {
-        if (solveDcAt(eng, node, rootV, 1.0, 0.0, 1e-14, nullptr, currentOverrides))
+        DirectTransfer direct;
+        if (solveDcAt(eng, node, rootV, 1.0, 0.0, 1e-14, nullptr, currentOverrides, 0.0, nullptr, &direct))
             return true;
 
         std::vector<double> nodeTry(static_cast<size_t>(eng.N_));
@@ -462,7 +481,7 @@ public:
         const double tol = 1e-10;
 
         for (double gmin : {1e-12, 1e-11, 1e-10, 1e-9, 1e-8}) {
-            if (solveDcAt(eng, nodeTry, rootTry, 1.0, gmin, tol, nullptr, currentOverrides)) {
+            if (solveDcAt(eng, nodeTry, rootTry, 1.0, gmin, tol, nullptr, currentOverrides, 0.0, nullptr, &direct)) {
                 node = nodeTry;
                 rootV = rootTry;
                 return true;
@@ -470,7 +489,7 @@ public:
         }
 
         const double gmin = 1e-10;
-        if (!solveDcAt(eng, nodeTry, rootTry, 0.0, gmin, tol, nullptr, currentOverrides))
+        if (!solveDcAt(eng, nodeTry, rootTry, 0.0, gmin, tol, nullptr, currentOverrides, 0.0, nullptr, &direct))
             return solvePseudoTransient(eng, node, rootV, currentOverrides);
 
         std::vector<double> warm = rootTry;
@@ -478,7 +497,7 @@ public:
         double rung = 0.125;
         for (int guard = 0; guard < 64 && reached < 1.0; ++guard) {
             const double next = std::min(1.0, reached + rung);
-            if (solveDcAt(eng, nodeTry, rootTry, next, gmin, tol, &warm, currentOverrides)) {
+            if (solveDcAt(eng, nodeTry, rootTry, next, gmin, tol, &warm, currentOverrides, 0.0, nullptr, &direct)) {
                 reached = next;
                 warm = rootTry;
                 if (reached == 1.0) {
@@ -486,7 +505,7 @@ public:
                     rootV = rootTry;
                     return true;
                 }
-                if (solveDcAt(eng, nodeTry, rootTry, 1.0, gmin, tol, &warm, currentOverrides)) {
+                if (solveDcAt(eng, nodeTry, rootTry, 1.0, gmin, tol, &warm, currentOverrides, 0.0, nullptr, &direct)) {
                     node = nodeTry;
                     rootV = rootTry;
                     return true;
