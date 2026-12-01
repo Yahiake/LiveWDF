@@ -285,6 +285,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     samplesPerBlock_ = samplesPerBlock;
     chainChanged_ = true;
     leslie_.prepare(sampleRate);
+    noiseGate_.prepare(sampleRate);
     syncSlotSettings();
     for (auto& slot : slots_)
         if (slot)
@@ -1194,12 +1195,14 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     lastError_.clear();
     liveControlUpdateFailed_.store(false, std::memory_order_relaxed);
 
-    if (const auto dsp = doc.name == chain::leslie ? Dsp::leslie : doc.name == chain::digitalEcho ? Dsp::digitalEcho
-                         : doc.name == chain::tapeEcho ? Dsp::tapeEcho : Dsp::none; dsp != Dsp::none) {
+    if (const auto dsp = doc.name == chain::leslie ? Dsp::leslie : doc.name == chain::noiseGate ? Dsp::gate
+                         : doc.name == chain::digitalEcho ? Dsp::digitalEcho : doc.name == chain::tapeEcho ? Dsp::tapeEcho
+                         : Dsp::none; dsp != Dsp::none) {
         {
             const std::lock_guard engineLock(engineMutex_);
             const std::lock_guard controlLock(controlMutex_);
             leslie_.prepare(sampleRate_);
+            noiseGate_.prepare(sampleRate_);
             leftEngine_.reset();
             rightEngine_.reset();
             potGroupsInCircuit_ = wdf::potControlGroups(doc);

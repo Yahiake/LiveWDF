@@ -73,7 +73,7 @@ bool loadImpulseFromUrl(LiveWDFPluginProcessor& processor, bool reverb, const ju
 }
 
 // A knob of the rig's own DSP devices in its effect's units, as the processor maps the pot to it
-// (outputEffectSettings for the echoes, Leslie::process). None for a circuit's pot.
+// (outputEffectSettings for the echoes, playDsp for the others). None for a circuit's pot.
 struct DspUnit {
     float offset, step, steps;
     const char* units;
@@ -83,9 +83,12 @@ struct DspUnit {
 std::optional<DspUnit> dspUnit(const std::string& device, size_t knob) {
     static constexpr DspUnit echo[] = {{0.0f, 1.0f, OutputEffects::maxEchoDelayMs, " ms"}, {0.0f, 0.5f, 190.0f, " %"},
                                        {0.0f, 0.0f, 1.0f, "", "Off", "On"}, {0.1f, 0.01f, 490.0f, " Hz"}, {0.0f, 0.5f, 200.0f, " %"}};
+    static constexpr DspUnit gate[] = {{-100.0f, 1.0f, 80.0f, " dB"}, {50.0f, 1.0f, 450.0f, " ms"}, {0.0f, 1.0f, 80.0f, " dB"}};
     static constexpr DspUnit leslie[] = {{0.0f, 0.0f, 1.0f, "", "Slow", "Fast"}, {0.0f, 1.0f, 100.0f, " %"}, {0.0f, 1.0f, 100.0f, " %"}};
     if ((device == chain::digitalEcho || device == chain::tapeEcho) && knob < std::size(echo))
         return echo[knob];
+    if (device == chain::noiseGate && knob < std::size(gate))
+        return gate[knob];
     if (device == chain::leslie && knob < std::size(leslie))
         return leslie[knob];
     return std::nullopt;

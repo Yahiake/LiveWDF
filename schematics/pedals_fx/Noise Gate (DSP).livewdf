@@ -1,0 +1,107 @@
+{
+  "author": "LiveWDF",
+  "category": "Dynamics",
+  "components": [
+    {
+      "id": "IN1",
+      "properties": {},
+      "type": "in",
+      "values": {
+        "referenceMillivoltsRms": 77.5
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 5,
+        "y": 10
+      }
+    },
+    {
+      "id": "OUT1",
+      "properties": {},
+      "type": "out",
+      "values": {
+        "fullScaleVolts": 0.67188222
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 40,
+        "y": 10
+      }
+    },
+    {
+      "id": "VR1",
+      "properties": {
+        "label": "Threshold",
+        "taper": "Linear",
+        "taperNote": "DSP stub (plugin NoiseGate.h): -80 dB plus raw knob times 60 dB of the slot's full scale, opens above, closes 6 dB below; no change"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.3125,
+        "totalR": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 10,
+        "y": 30
+      }
+    },
+    {
+      "id": "VR2",
+      "properties": {
+        "label": "Release",
+        "taper": "Linear",
+        "taperNote": "DSP stub: 50 ms plus raw knob times 450 ms, the time the gain takes to fall 60 dB; no change"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.222222,
+        "totalR": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 30
+      }
+    },
+    {
+      "id": "VR3",
+      "properties": {
+        "label": "Range",
+        "taper": "Linear",
+        "taperNote": "DSP stub: raw knob times 80 dB, how far the gain falls when closed; no change"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 1.0,
+        "totalR": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 30,
+        "y": 30
+      }
+    }
+  ],
+  "description": "Noise gate as DSP, not a circuit: a 100 Hz high-passed peak detector on the input, 6 dB hysteresis, 40 ms hold, about 1 ms opening, an exponential release, no lookahead.",
+  "io": {
+    "groundNode": "0",
+    "inputNode": "in",
+    "outputNode": "out"
+  },
+  "layout": {
+    "pots": [
+      "Threshold",
+      "Release",
+      "Range"
+    ]
+  },
+  "name": "Noise Gate (DSP)",
+  "version": 3,
+  "wires": []
+}

@@ -5,6 +5,7 @@
 #include "wdf/Engine.h"
 #include "dsp/HalfBandOversampler.h"
 #include "Leslie.h"
+#include "NoiseGate.h"
 #include "OutputEffects.h"
 #include "BlockWorker.h"
 #include "CpuMeter.h"
@@ -287,11 +288,12 @@ private:
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
     std::atomic<bool> hasCircuit_{false};
-    // A slot plays DSP instead of an engine while its sheet is a stub: the Leslie, or an echo from its own output effects.
-    enum class Dsp { none, leslie, digitalEcho, tapeEcho };
+    // A slot plays DSP instead of an engine while its sheet is a stub: the Leslie, the gate, or an echo from its own output effects.
+    enum class Dsp { none, leslie, gate, digitalEcho, tapeEcho };
     std::atomic<Dsp> dsp_{Dsp::none};
     bool echoDevice() const noexcept { return dsp_.load(std::memory_order_relaxed) >= Dsp::digitalEcho; }
     Leslie leslie_;
+    NoiseGate noiseGate_;
     std::array<const std::atomic<float>*, 5> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
     std::atomic<int> costUs_{0}, powerUs_{0};
