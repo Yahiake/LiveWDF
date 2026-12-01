@@ -140,16 +140,22 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
 std::string keepClassABWhereItHolds(Circuit& circuit, size_t input, double fs) {
     if (!circuit.hasClassABOutputs())
         return {};
-    Engine probe(circuit, fs);
-    std::vector<double> node, rootV;
-    std::string why = probe.solveDc(node, rootV) ? "" : "it has no DC point";
-    auto source = probe.dcValues();
-    for (int n = 0; why.empty() && n < 448 && input < source.size(); ++n) {
-        const double t = n / fs;
-        source[input] = probe.dcValues()[input] + (n < 64 ? 0. : 2.*(.6*std::sin(t*1730.) + .4*std::sin(t*31700.)));
-        probe.step(source);
-        if (probe.lastStateRejected() || !probe.lastConverged())
-            why = "a loud burst does not converge";
+    std::string why;
+    try {
+        Engine probe(circuit, fs);
+        std::vector<double> node, rootV;
+        if (!probe.solveDc(node, rootV))
+            why = "it has no DC point";
+        auto source = probe.dcValues();
+        for (int n = 0; why.empty() && n < 448 && input < source.size(); ++n) {
+            const double t = n / fs;
+            source[input] = probe.dcValues()[input] + (n < 64 ? 0. : 2.*(.6*std::sin(t*1730.) + .4*std::sin(t*31700.)));
+            probe.step(source);
+            if (probe.lastStateRejected() || !probe.lastConverged())
+                why = "a loud burst does not converge";
+        }
+    } catch (const std::exception& error) {
+        why = error.what();
     }
     if (why.empty())
         return {};
