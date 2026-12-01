@@ -26,6 +26,9 @@ public:
     /// Compiles on a worker through the Rig's load path; the previous circuit plays until this one is in.
     void load(const wdf::LiveWDFDocument& doc);
 
+    /// The NAM v3 training signal, mono at 48 kHz.
+    static juce::AudioBuffer<float> trainingSignal();
+
     /// A knob was let go: the parts it moves and where it stopped, so the sheet can follow.
     std::function<void(const std::vector<std::string>& ids, double position)> onKnobReleased;
 
