@@ -122,15 +122,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     // Dynamic Potentiometers. The layout has to exist before the document is
     // known, so this is the ceiling: kMaxPotKnobs groups always get a
     // parameter, and a document with more keeps their saved positions.
+    const auto dial = juce::AudioParameterFloatAttributes()  // read as the 0 to 10 a pot's dial shows
+        .withStringFromValueFunction([](float value, int) { return juce::String(value * 10.0f, 1); })
+        .withValueFromStringFunction([](const juce::String& text) { return text.getFloatValue() / 10.0f; });
     for (int i = 0; i < kMaxPotKnobs; ++i) {
         const juce::String potId = "pot_" + juce::String(i);
         const juce::String potName = "Pot " + juce::String(i + 1);
         params.push_back(std::make_unique<juce::AudioParameterFloat>(
             juce::ParameterID{potId, 1}, potName,
-            juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f,
-            juce::AudioParameterFloatAttributes()  // read as the 0 to 10 a pot's dial shows
-                .withStringFromValueFunction([](float value, int) { return juce::String(value * 10.0f, 1); })
-                .withValueFromStringFunction([](const juce::String& text) { return text.getFloatValue() / 10.0f; })));
+            juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f, dial));
     }
 
     params.push_back(std::make_unique<juce::AudioParameterBool>(
@@ -207,7 +207,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         for (int i = 0; i < kMaxPotKnobs; ++i)
             params.push_back(std::make_unique<juce::AudioParameterFloat>(
                 juce::ParameterID{id + "_pot_" + juce::String(i), 4}, name + "Pot " + juce::String(i + 1),
-                juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f));
+                juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f, dial));
     }
 
     return { params.begin(), params.end() };
