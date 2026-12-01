@@ -272,7 +272,6 @@ void ChainView::paint(juce::Graphics& g) {
     }
 
     // The amp and its cab are one unit, widened around the blocks in its effects loop; a row break splits its box.
-    // The loop is named on the box's top line, where that fits.
     for (int row = 0; row < rows; ++row) {
         const int rowFirst = starts[static_cast<size_t>(row)], rowLast = starts[static_cast<size_t>(row) + 1] - 1;
         if (std::max(ampAt, rowFirst) > std::min(cabAt, rowLast))
@@ -286,13 +285,16 @@ void ChainView::paint(juce::Graphics& g) {
         const int loopFirst = std::max(ampAt + 1, rowFirst), loopLast = std::min(cabAt - 1, rowLast);
         if (loopFirst > loopLast)
             continue;
-        const auto loop = blockBounds(loopFirst, order).getUnion(blockBounds(loopLast, order));
+        // The loop has a frame of its own inside the unit, so the cab reads as the unit's end; named once, where it starts.
+        const auto loop = blockBounds(loopFirst, order).getUnion(blockBounds(loopLast, order)).expanded(6.0f, 5.0f).getIntersection(unit.reduced(1.5f));
+        g.setColour(muted.withAlpha(0.6f));
+        g.drawRoundedRectangle(loop, 8.0f, 1.0f);
         g.setFont(editor::Fonts::bold(9.5f));
         const float width = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), "LOOP") + 8.0f;
-        if (width > loop.getWidth())
+        if (width > loop.getWidth() || loopFirst != ampAt + 1)
             continue;
-        const juce::Rectangle<float> legend{loop.getCentreX() - width / 2.0f, unit.getY() - 5.0f, width, 10.0f};
-        g.setColour(juce::Colour(0xFF17212A));
+        const juce::Rectangle<float> legend{loop.getCentreX() - width / 2.0f, loop.getY() - 5.0f, width, 10.0f};
+        g.setColour(juce::Colour(0xFF1D2A34));
         g.fillRect(legend);
         g.setColour(muted);
         g.drawText("LOOP", legend, juce::Justification::centred);
