@@ -21,7 +21,7 @@ RigPresetPanel::RigPresetPanel() {
     for (const auto& entry : juce::RangedDirectoryIterator(userFolder(), false, "*.rig"))
         presets_.push_back({"Your rigs", entry.getFile().getFileNameWithoutExtension(), entry.getFile()});
 
-    search_.setFont(editor::Fonts::mono(12.0f));
+    search_.setFont(editor::Fonts::medium(13.0f));
     search_.setIndents(9, 0);
     search_.setTextToShowWhenEmpty("Search rig presets...", glow::getColourTextSecondary());
     search_.setColour(juce::TextEditor::backgroundColourId, glow::getColourBackground());
@@ -37,7 +37,7 @@ RigPresetPanel::RigPresetPanel() {
     addAndMakeVisible(search_);
     save_.onClick = [this] { choose({}); };
     addAndMakeVisible(save_);
-    list_.setRowHeight(24);
+    list_.setRowHeight(48);
     list_.setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     addAndMakeVisible(list_);
     filter();
@@ -47,12 +47,15 @@ RigPresetPanel::RigPresetPanel() {
 void RigPresetPanel::filter() {
     const auto search = search_.getText().trim();
     shown_.clear();
-    for (const auto& preset : presets_) {
-        if (!preset.name.containsIgnoreCase(search) && !preset.group.containsIgnoreCase(search))
+    const auto matches = [&](const Row& preset) { return preset.name.containsIgnoreCase(search) || preset.group.containsIgnoreCase(search); };
+    // A player with one preset has it as a row of its own, the player beneath its name; several share a heading.
+    for (auto preset = presets_.begin(); preset != presets_.end(); ++preset) {
+        if (!matches(*preset))
             continue;
-        if (shown_.empty() || shown_.back().group != preset.group)
-            shown_.push_back({preset.group, preset.group, {}});
-        shown_.push_back(preset);
+        const bool first = shown_.empty() || shown_.back().group != preset->group;
+        if (first && std::count_if(preset, presets_.end(), [&](const Row& other) { return other.group == preset->group && matches(other); }) > 1)
+            shown_.push_back({preset->group, preset->group, {}});
+        shown_.push_back(*preset);
     }
     list_.updateContent();
     list_.repaint();
@@ -74,20 +77,26 @@ void RigPresetPanel::paintListBoxItem(int row, juce::Graphics& g, int width, int
     if (row < 0 || row >= getNumRows())
         return;
     const auto& entry = shown_[static_cast<size_t>(row)];
-    const juce::Rectangle<int> area(0, 0, width, height);
+    auto area = juce::Rectangle<int>(0, 0, width, height).reduced(12, 6);
     if (entry.file == juce::File()) {
-        g.setColour(glow::getColourTextSecondary().withAlpha(0.65f));
-        g.setFont(editor::Fonts::semiBold(9.0f));
-        g.drawText(entry.group.toUpperCase(), area.withTrimmedLeft(2), juce::Justification::centredLeft, true);
+        g.setColour(glow::getColourTextSecondary());
+        g.setFont(editor::Fonts::semiBold(11.0f));
+        g.drawText(entry.group.toUpperCase(), area.withTrimmedLeft(-10), juce::Justification::bottomLeft, true);
         return;
     }
     if (selected) {
         g.setColour(glow::getColourElevated());
-        g.fillRect(area);
+        g.fillRect(0, 0, width, height);
     }
+    const bool grouped = row > 0 && shown_[static_cast<size_t>(row) - 1].group == entry.group;
     g.setColour(glow::getColourTextPrimary());
-    g.setFont(editor::Fonts::mono(12.0f));
-    g.drawText(entry.name, area.withTrimmedLeft(12), juce::Justification::centredLeft, true);
+    g.setFont(editor::Fonts::semiBold(14.0f));
+    g.drawText(entry.name, grouped ? area : area.removeFromTop(height / 2 - 4), juce::Justification::centredLeft, true);
+    if (!grouped) {
+        g.setColour(glow::getColourTextSecondary());
+        g.setFont(editor::Fonts::medium(11.5f));
+        g.drawText(entry.group, area, juce::Justification::centredLeft, true);
+    }
 }
 
 void RigPresetPanel::listBoxItemClicked(int row, const juce::MouseEvent&) {
