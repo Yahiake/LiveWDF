@@ -33,6 +33,8 @@ public:
 #else
     static inline bool compactLayout = false;
 #endif
+    /// The Android app's USB audio settings, shown in the phone's settings sheet; owned by the app.
+    static inline juce::Component* hostSettings = nullptr;
     ~LiveWDFPluginEditor() override;
 
     void paint(juce::Graphics& g) override;
@@ -140,6 +142,8 @@ private:
     int chainBottom_ = 52;
     juce::TextButton backBtn_{"Back"};
     juce::TextButton moreBtn_; // the phone's rare actions: load a file, reload
+    juce::TextButton settingsBtn_{juce::String::fromUTF8("\u2022\u2022\u2022")};
+    void showPhoneSettings();
     std::unique_ptr<editor::PresetLibraryPanel> browser_;
     std::unique_ptr<RigPresetPanel> rigPresetPage_; // the phone's rig presets, a page of their own
     void closeBrowser();

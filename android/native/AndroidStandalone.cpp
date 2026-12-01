@@ -38,6 +38,9 @@ class StandalonePlayer final : public juce::Component, private juce::Timer {
 public:
     StandalonePlayer() {
         setLookAndFeel(&lookAndFeel);
+#if LIVEWDF_ANDROID_USB
+        livewdf::LiveWDFPluginEditor::hostSettings = &usbSettings;
+#endif
         juce::MemoryBlock saved;
         if (sessionFile().loadFileAsData(saved))
             processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
@@ -69,12 +72,14 @@ public:
             usbBlockSize.addItem("USB " + juce::String(frames) + " samples", frames);
         usbBlockSize.setSelectedId(128, juce::dontSendNotification);
         usbBlockSize.setTitle("USB audio buffer");
-        addAndMakeVisible(usbBlockSize);
         for (auto* label : {&usbPriority, &usbDiagnostics, &captureDiagnostics}) {
             label->setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
             label->setFont(juce::FontOptions(13.0f));
-            addAndMakeVisible(*label);
         }
+        usbSettings.rows = {&usbBlockSize, &usbPriority, &usbDiagnostics, &captureDiagnostics};
+        for (auto* row : usbSettings.rows)
+            usbSettings.addAndMakeVisible(row);
+        usbSettings.setSize(300, 100);
         testUsbOutput.onClick = [this] { testToneRequested.store(true, std::memory_order_relaxed); };
         addChildComponent(testUsbOutput);
         startTimerHz(4);
@@ -84,6 +89,7 @@ public:
     ~StandalonePlayer() override {
         stopAudio(false);
         saveSession();
+        livewdf::LiveWDFPluginEditor::hostSettings = nullptr;
         setLookAndFeel(nullptr);
     }
 
@@ -102,14 +108,8 @@ public:
                 button->setBounds(controls.removeFromLeft(button == &stop && !wide ? controls.getWidth() : buttonWidth));
         auto statusRow = wide ? controls.withTrimmedLeft(8) : area.removeFromTop(32).reduced(4, 2);
 #if LIVEWDF_ANDROID_USB
-        usbBlockSize.setBounds(statusRow.removeFromLeft(150).reduced(0, wide ? 4 : 0));
-        statusRow.removeFromLeft(8);
         if (testUsbOutput.isVisible())
             testUsbOutput.setBounds(statusRow.removeFromRight(97));
-        // The USB counters only mean something while USB audio runs.
-        const auto diagnostics = [&] { return usbPrepared ? area.removeFromTop(20).reduced(7, 0) : juce::Rectangle<int>(); };
-        for (auto* label : {&usbPriority, &usbDiagnostics, &captureDiagnostics})
-            label->setBounds(diagnostics());
 #endif
         status.setBounds(statusRow);
         // Phones and portrait tablets get the compact layout, a window as wide as a desktop one the desktop layout;
@@ -384,6 +384,15 @@ private:
     juce::Label usbDiagnostics;
     juce::Label captureDiagnostics;
     juce::TextButton testUsbOutput{"Test output"};
+    // The buffer and the counters, shown in the editor's settings sheet.
+    struct Rows final : juce::Component {
+        std::array<juce::Component*, 4> rows;
+        void resized() override {
+            auto area = getLocalBounds();
+            for (auto* row : rows)
+                row->setBounds(area.removeFromTop(row == rows.front() ? 40 : 20).reduced(0, row == rows.front() ? 2 : 0));
+        }
+    } usbSettings;
     bool usbPrepared = false;
 #else
     static constexpr int buttonCount = 2;

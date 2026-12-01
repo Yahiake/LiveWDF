@@ -620,6 +620,10 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         circuitLabel_.setFont(editor::Fonts::bold(15.0f));
         presetStepper_.buttonWidth = 44;
     }
+    settingsBtn_.setTooltip("Settings");
+    settingsBtn_.onClick = [this] { showPhoneSettings(); };
+    if (compactLayout || hostSettings != nullptr)
+        addAndMakeVisible(settingsBtn_);
 }
 
 juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDocument& doc) const {
@@ -917,6 +921,38 @@ void LiveWDFPluginEditor::showRigPresets(int block) {
     addAndMakeVisible(*rigPresetPage_);
     detailOpen_ = compactLayout;
     resized();
+}
+
+void LiveWDFPluginEditor::showPhoneSettings() {
+    // Recalibrate CPU, the app's USB audio settings, About.
+    struct Sheet final : juce::Component, juce::Timer {
+        explicit Sheet(LiveWDFPluginEditor& owner) {
+            recalibrate.onClick = [] { Calibration::start(true); };
+            about.onClick = [this, safe = juce::Component::SafePointer(&owner)] {
+                if (auto* box = findParentComponentOfClass<juce::CallOutBox>())
+                    box->dismiss();
+                if (safe != nullptr)
+                    editor::AboutDialog::show(safe, editor::AboutDialog::Mode::Plugin);
+            };
+            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &about, hostSettings})
+                if (child != nullptr)
+                    addAndMakeVisible(child);
+            setSize(juce::jmin(340, owner.getWidth() - 24), 116 + (hostSettings != nullptr ? hostSettings->getHeight() + 6 : 0));
+            timerCallback();
+            startTimerHz(4);
+        }
+        void timerCallback() override { recalibrate.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate CPU"); }
+        void resized() override {
+            auto area = getLocalBounds().reduced(8);
+            recalibrate.setBounds(area.removeFromTop(44));
+            area.removeFromTop(6);
+            if (hostSettings != nullptr)
+                hostSettings->setBounds(area.removeFromTop(hostSettings->getHeight()));
+            about.setBounds(area.removeFromBottom(44));
+        }
+        juce::TextButton recalibrate, about{"About"};
+    };
+    juce::CallOutBox::launchAsynchronously(std::make_unique<Sheet>(*this), settingsBtn_.getBounds(), this);
 }
 
 void LiveWDFPluginEditor::saveRigPreset(int block) {
@@ -1475,6 +1511,7 @@ void LiveWDFPluginEditor::resized() {
 
     // 1. Top Bar (height 52px)
     auto topBar = bounds.removeFromTop(52);
+    settingsBtn_.setBounds(topBar.removeFromRight(settingsBtn_.isVisible() ? 50 : 0).reduced(6, 10));
     aboutBtn_.setBounds(topBar.removeFromRight(70).reduced(6, 10));
     cpuMeter_.setBounds(topBar.removeFromRight(CpuMeterView::width).reduced(0, 10));
     recalibrateBtn_.setBounds(topBar.removeFromRight(chain::rig ? 100 : 0).reduced(6, 10));
@@ -1636,11 +1673,12 @@ void LiveWDFPluginEditor::resizedMobile() {
         backBtn_.setBounds(header.removeFromLeft(72).reduced(3, 2));
     else
         rigPresetsBtn_.setBounds(header.removeFromLeft(100).reduced(3, 2));
+    settingsBtn_.setBounds(header.removeFromRight(50).reduced(3, 2));
     tunerBtn_.setBounds(header.removeFromRight(96).reduced(3, 2));
     tuner_.setBounds(below);
     cpuMeter_.setBounds(header.reduced(4, 8));
     const auto raiseHeader = [this] {
-        for (auto* control : std::initializer_list<juce::Component*>{&backBtn_, &rigPresetsBtn_, &cpuMeter_, &tunerBtn_})
+        for (auto* control : std::initializer_list<juce::Component*>{&backBtn_, &rigPresetsBtn_, &cpuMeter_, &tunerBtn_, &settingsBtn_})
             control->toFront(false);
     };
     if (rigPresetPage_ != nullptr) {
