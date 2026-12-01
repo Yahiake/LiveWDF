@@ -236,6 +236,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     }
     for (size_t i = 0; i < numPorts; ++i)
         ports_[i].parameter = apvts_.getRawParameterValue(portParameterIds[i]);
+    forcePhoneSettings();
     startTimerHz(10);
 
     // Initialize oversamplers (2x = factor 1, 4x = factor 2, 8x = factor 3)
@@ -526,6 +527,16 @@ juce::String LiveWDFPluginProcessor::overloaded(const std::vector<Thread>& threa
         if ((!anyCandidate || threads[i].candidate) && threads[i].us > blockMicros() * (i + 1 < threads.size() ? chain::helperShare : chain::audioShare))
             return threads[i].title;
     return {};
+}
+
+void LiveWDFPluginProcessor::forcePhoneSettings() {
+    if (!phoneSettings)
+        return;
+    static constexpr std::pair<const char*, float> forced[] = {{"chain_input", 0.0f}, {"stereo", 0.0f}, {"oversampling", 0.0f},
+                                                               {"solve_quality", 1.0f}, {"compiled_preview", 1.0f}, {"power_amp_profile", 1.0f}};
+    for (const auto& [id, value] : forced)
+        if (auto* parameter = apvts_.getParameter(id); parameter->getValue() != value)
+            parameter->setValueNotifyingHost(value);
 }
 
 bool LiveWDFPluginProcessor::lightRequested() const noexcept {
@@ -2062,6 +2073,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             state.removeChild(state.getChildWithProperty("id", id), nullptr);
         outputEffects_.restore(state);
         apvts_.replaceState(state);
+        forcePhoneSettings();
         const auto word = static_cast<std::uint64_t>(static_cast<juce::int64>(
             state.getProperty("chain_order", static_cast<juce::int64>(chain::pack(chain::defaultOrder)))));
         const auto saved = [&](int circuits) { return legacy("echo_mix") && state.hasProperty("chain_order") ? chain::withoutEcho(word, circuits) : word; };

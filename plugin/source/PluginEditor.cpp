@@ -460,8 +460,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     };
     refreshSolveQuality();
 
-    powerAmpModeBox_.addItemList(compactLayout ? juce::StringArray{"Power: Full", "Power: Light"}
-                                               : juce::StringArray{"Power amp: Full", "Power amp: Light"}, 1);
+    powerAmpModeBox_.addItemList({"Power amp: Full", "Power amp: Light"}, 1);
     powerAmpModeBox_.setTooltip("Light uses a fitted copy of the power amp: far less CPU, slightly less detail.");
     addAndMakeVisible(powerAmpModeBox_);
     powerAmpProfileAttach_ = std::make_unique<ComboBoxAttachment>(
@@ -582,6 +581,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
                               static_cast<juce::Component*>(&oscilloscope_)})
             control->setVisible(false);
     }
+    if (compactLayout || LiveWDFPluginProcessor::phoneSettings)
+        for (auto* control : std::initializer_list<juce::Component*>{&inputRoute_, &powerAmpModeBox_, &oversamplingCombo_, &stereoBtn_, &solveQualityCombo_})
+            control->setVisible(false);
 
     // 8. Rebuild dynamic circuit potentiometers
     refreshCircuitView();
@@ -946,7 +948,7 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
                                                           : "Could not open circuit -- " + reason);
             return;
         }
-        if (chain::rig && slot == chain::ampSlot) {
+        if (chain::rig && slot == chain::ampSlot && !LiveWDFPluginProcessor::phoneSettings) {
             const auto name = file.getFileNameWithoutExtension();
             safe->processor_.getAPVTS().getParameter("power_amp_profile")->setValueNotifyingHost(
                 safe->processor_.overloaded(safe->processor_.chainThreads(slot, &name, true)).isNotEmpty() ? 1.0f : 0.0f);
@@ -1622,12 +1624,11 @@ void LiveWDFPluginEditor::resizedMobile() {
         backBtn_.setBounds(header.removeFromLeft(72).reduced(3, 2));
     else
         rigPresetsBtn_.setBounds(header.removeFromLeft(100).reduced(3, 2));
-    solveQualityCombo_.setBounds(header.removeFromRight(112).reduced(3, 2));
     tunerBtn_.setBounds(header.removeFromRight(96).reduced(3, 2));
     tuner_.setBounds(below);
     cpuMeter_.setBounds(header.reduced(4, 8));
     const auto raiseHeader = [this] {
-        for (auto* control : std::initializer_list<juce::Component*>{&backBtn_, &rigPresetsBtn_, &cpuMeter_, &tunerBtn_, &solveQualityCombo_})
+        for (auto* control : std::initializer_list<juce::Component*>{&backBtn_, &rigPresetsBtn_, &cpuMeter_, &tunerBtn_})
             control->toFront(false);
     };
     if (rigPresetPage_ != nullptr) {
@@ -1649,20 +1650,12 @@ void LiveWDFPluginEditor::resizedMobile() {
     moreBtn_.setBounds(title.removeFromRight(52).reduced(2, 2));
     if (powerAmpSelector_.isVisible())
         powerAmpSelector_.setBounds(title.removeFromRight(120).reduced(4, 4));
+    else
+        slotMakeupBtn_.setBounds(title.removeFromRight(124).reduced(4, 4));
     circuitLabel_.setBounds(title);
     auto selector = bounds.removeFromTop(52).reduced(3, 4);
     factoryBtn_.setBounds(selector.removeFromRight(104));
     presetStepper_.setBounds(selector.withTrimmedRight(6));
-    auto options = bounds.removeFromTop(48);
-    oversamplingCombo_.setBounds(options.removeFromLeft(124).reduced(3, 2));
-    powerAmpModeBox_.setBounds(options.removeFromLeft(options.getWidth() / 2).reduced(3, 2));
-    stereoBtn_.setBounds(options.reduced(3, 2));
-    if (chain::rig) {
-        auto routes = bounds.removeFromTop(48);
-        if (slotMakeupBtn_.isVisible())
-            slotMakeupBtn_.setBounds(routes.removeFromRight(routes.getWidth() / 2).reduced(6, 2));
-        inputRoute_.setBounds(routes.reduced(3, 2));
-    }
 
     mobileControlsViewport_.setBounds(bounds);
     const int width = juce::jmax(0, bounds.getWidth() - mobileControlsViewport_.getScrollBarThickness());
