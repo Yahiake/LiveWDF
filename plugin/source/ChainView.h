@@ -38,10 +38,11 @@ public:
     /// Empties a pedal slot from the cross on its block.
     std::function<void(int)> onClear;
 
-    static constexpr int stripHeight = 112, slimStripHeight = 76;
+    /// Desktop, phone portrait (smaller knobs) and landscape phone strips.
+    static constexpr int stripHeight = 112, phoneStripHeight = 90, slimStripHeight = 76;
     /// Landscape phones: a one-row strip with small knobs at its right, the editor's header on its left.
     void setSlimStrip(bool slim);
-    int topStrip() const { return slim_ ? slimStripHeight : stripHeight; }
+    int topStrip() const { return slim_ ? slimStripHeight : narrow(getWidth()) ? phoneStripHeight : stripHeight; }
     static int heightFor(int width);
     /// Above zero the knobs end this far from the right edge, so the editor can group its quick rigs left of them.
     int knobsRightInset = 0;

@@ -215,8 +215,6 @@ void ChainView::setSlimStrip(bool slim) {
     if (slim == slim_)
         return;
     slim_ = slim;
-    for (auto* knob : {&inputKnob_, &outputKnob_, &delayKnob_, &reverbKnob_})
-        knob->setCompact(slim);
     resized();
     repaint();
 }
@@ -228,8 +226,10 @@ void ChainView::resized() {
     const int cell = slim_ ? 60 : juce::jmin(92, strip.getWidth() / count);
     strip = knobsRightInset > 0 || slim_ ? strip.withTrimmedRight(knobsRightInset).removeFromRight(cell * count)
                                          : strip.withSizeKeepingCentre(cell * count, strip.getHeight());
-    for (auto* knob : {&inputKnob_, &outputKnob_, &delayKnob_, &reverbKnob_})
+    for (auto* knob : {&inputKnob_, &outputKnob_, &delayKnob_, &reverbKnob_}) {
+        knob->setCompact(narrow(getWidth()));
         knob->setBounds(strip.removeFromLeft(cell));
+    }
 }
 
 void ChainView::paint(juce::Graphics& g) {
@@ -288,7 +288,13 @@ void ChainView::paint(juce::Graphics& g) {
         // The loop has a frame of its own inside the unit, so the cab reads as the unit's end; named once, where it starts.
         const auto loop = blockBounds(loopFirst, order).getUnion(blockBounds(loopLast, order)).expanded(6.0f, 5.0f).getIntersection(unit.reduced(1.5f));
         g.setColour(muted.withAlpha(0.6f));
-        g.drawRoundedRectangle(loop, 8.0f, 1.0f);
+        {
+            // Split by a row break, each part stays open where it goes on, so the two read as one frame.
+            const juce::Graphics::ScopedSaveState clip(g);
+            g.reduceClipRegion(loop.expanded(1.0f).toNearestInt());
+            g.drawRoundedRectangle(loop.withLeft(loop.getX() - (loopFirst > ampAt + 1 ? 20.0f : 0.0f))
+                                       .withRight(loop.getRight() + (loopLast < cabAt - 1 ? 20.0f : 0.0f)), 8.0f, 1.0f);
+        }
         g.setFont(editor::Fonts::bold(9.5f));
         const float width = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), "LOOP") + 8.0f;
         if (width > loop.getWidth() || loopFirst != ampAt + 1)
