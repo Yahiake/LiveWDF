@@ -57,6 +57,8 @@ std::string LiveWDFDocument::toJson() const {
                     entry["model"]["inline"] = section.modelInline;
                 if (!section.fingerprint.empty())
                     entry["fingerprint"] = section.fingerprint;
+                if (!section.audio.empty())
+                    entry["audio"] = section.audio;
                 sectionsJson.arrVal.push_back(std::move(entry));
             }
             root["profileSections"] = std::move(sectionsJson);
@@ -350,6 +352,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             section.modelFile = entry["model"]["file"].asString();
             section.modelInline = entry["model"]["inline"].asString();
             section.fingerprint = entry["fingerprint"].asString();
+            section.audio = entry["audio"].asString();
             if (section.id.empty() || (section.type != "power-amp" && section.type != "eq" && section.type != "dynamics")) {
                 error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, eq or dynamics";
                 return false;

@@ -96,7 +96,8 @@ bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<f
         }
         const bool installed = preview ? processor.previewPrepared_ :
             processor.leftEngine_->circuitPlanPrepared() && processor.rightEngine_->circuitPlanPrepared();
-        if (installed) {
+        // A Lite derivation is taken on a later timer tick, so wait for that too.
+        if (installed && !processor.eqJob_.valid()) {
             std::printf("  %s worker installed\n", mode);
             return true;
         }

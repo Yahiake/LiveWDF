@@ -9,6 +9,7 @@
 #include <complex>
 #include <functional>
 #include <limits>
+#include <map>
 #include <numbers>
 #include <set>
 
@@ -222,8 +223,6 @@ std::vector<Complex> resolvent(const std::vector<double>& a, const std::vector<d
 struct Tap {
     std::vector<double> c;
     double d = 0.;
-    bool clamp = false;
-    float low = 0.f, high = 0.f;
     Complex at(const std::vector<Complex>& x) const {
         Complex sum = d;
         for (size_t i = 0; i < c.size(); ++i) sum += c[i] * x[i];
@@ -260,15 +259,12 @@ std::vector<Factor> factors(const Roots& roots) {
     return out;
 }
 
-struct Section {
-    double b1 = 0., b2 = 0., a1 = 0., a2 = 0.;
-};
+using Section = EqLight::Biquad;
 
 constexpr size_t maxSections = 16;
 
-// The biquads with these poles and zeros, after the coincident pairs cancel: none when a pole sits on or outside
-// the unit circle or there are too many. A pair cancels only while the error it leaves at its own peak is ~-100 dB.
-std::optional<std::vector<Section>> sections(Roots poles, Roots zeros) {
+// Coincident pole and zero pairs cancel while the error each leaves at its own peak is ~-100 dB.
+void cancel(Roots& poles, Roots& zeros) {
     for (auto zero = zeros.begin(); zero != zeros.end();) {
         const auto pole = std::ranges::min_element(poles, {}, [&](Complex p) { return std::abs(p - *zero); });
         if (pole != poles.end() && std::abs(*pole - *zero) <= 1e-12 + 1e-5 * std::abs(1. - std::abs(*pole))) {
@@ -278,6 +274,12 @@ std::optional<std::vector<Section>> sections(Roots poles, Roots zeros) {
             ++zero;
         }
     }
+}
+
+// The biquads with these poles and zeros, after the coincident pairs cancel: none when a pole sits on or outside
+// the unit circle or there are too many.
+std::optional<std::vector<Section>> sections(Roots poles, Roots zeros) {
+    cancel(poles, zeros);
     if (std::ranges::any_of(poles, [](Complex p) { return std::abs(p) >= 1.; }))
         return std::nullopt;
     auto denominators = factors(poles), numerators = factors(zeros);
@@ -311,9 +313,146 @@ Complex response(const std::vector<Section>& layer, Complex z) {
     return h;
 }
 
+using Reading = std::function<double(const wdf::Engine&, const std::vector<double>&)>;
+
+// The step linearised where `base` stands: next states = A states + B_k inputs over the capacitor and inductor
+// waves and op-amp poles, and each reading's row of C and D.
+struct Linear {
+    size_t n = 0;
+    std::vector<double> a;
+    std::vector<std::vector<double>> b, c, d;
+    Tap tap(size_t reading, size_t input) const { return {c[reading], d[reading][input]}; }
+    Complex at(const Tap& tap, size_t input, Complex z) const { return tap.at(resolvent(a, b[input], n, z)); }
+};
+
+// Tight enough that the central differences carry the solve's error far under -84 dB.
+constexpr int iterations = 100;
+constexpr double tolerance = 1e-13, delta = 1e-6;
+
+Linear linearise(const wdf::Engine& base, wdf::Engine& probe, const std::vector<double>& sources,
+                 const std::vector<size_t>& inputs, const std::vector<Reading>& readings) {
+    const size_t caps = base.capState_.size(), inductors = base.indState_.size();
+    Linear out;
+    const size_t n = out.n = caps + inductors + static_cast<size_t>(base.opAmpCount());
+    const size_t columns = n + inputs.size(), rows = n + readings.size();
+    const auto state = [&](wdf::Engine& engine, size_t k) -> double& {
+        return k < caps ? engine.capState_[k] : k < caps + inductors ? engine.indState_[k - caps]
+                                                                     : engine.opAmpPole(k - caps - inductors);
+    };
+    std::vector<double> jacobian(rows * columns), plus(rows);
+    for (size_t column = 0; column < columns; ++column)
+        for (const double side : {1., -1.}) {
+            probe.copyStateFrom(base);
+            auto values = sources;
+            (column < n ? state(probe, column) : values[inputs[column - n]]) += side * delta;
+            const auto& nodes = probe.step(values, iterations, tolerance);
+            for (size_t row = 0; row < rows; ++row) {
+                const double value = row < n ? state(probe, row) : readings[row - n](probe, nodes);
+                if (side > 0.) plus[row] = value;
+                else jacobian[row * columns + column] = (plus[row] - value) / (2. * delta);
+            }
+        }
+    const auto entry = [&](size_t row, size_t column) { return jacobian[row * columns + column]; };
+    out.a.resize(n * n);
+    for (size_t i = 0; i < n; ++i)
+        for (size_t j = 0; j < n; ++j) out.a[i * n + j] = entry(i, j);
+    for (size_t k = 0; k < inputs.size(); ++k) {
+        auto& b = out.b.emplace_back(n);
+        for (size_t i = 0; i < n; ++i) b[i] = entry(i, n + k);
+    }
+    for (size_t r = n; r < rows; ++r) {
+        auto& c = out.c.emplace_back(n);
+        for (size_t j = 0; j < n; ++j) c[j] = entry(r, j);
+        auto& d = out.d.emplace_back();
+        for (size_t k = 0; k < inputs.size(); ++k) d.push_back(entry(r, n + k));
+    }
+    return out;
+}
+
+// A tap's zeros are the eigenvalues of A - b c / d.
+std::optional<Roots> zerosOf(const Linear& linear, size_t input, const Tap& tap) {
+    if (!(std::abs(tap.d) > 0.))
+        return std::nullopt;
+    auto shifted = linear.a;
+    for (size_t i = 0; i < linear.n; ++i)
+        for (size_t j = 0; j < linear.n; ++j) shifted[i * linear.n + j] -= linear.b[input][i] * tap.c[j] / tap.d;
+    auto roots = eigenvalues(std::move(shifted), static_cast<int>(linear.n));
+    if (roots.empty())
+        return std::nullopt;
+    return structural(std::move(roots));
+}
+
+struct Derived {
+    std::vector<Section> sections;
+    double gain = 1.;
+};
+
+// The filter from one tap to the next: the first tap's zeros become its poles, and the gain matches at z0.
+std::optional<Derived> between(const Roots& poles, Complex poleAt, const Roots& zeros, Complex zeroAt, Complex z0) {
+    auto layer = sections(poles, zeros);
+    if (!layer)
+        return std::nullopt;
+    const Complex gain = zeroAt / poleAt / response(*layer, z0);
+    if (std::abs(gain.imag()) > 1e-4 * std::abs(gain))
+        return std::nullopt;
+    return Derived{std::move(*layer), gain.real()};
+}
+
+EqLight::Cascade cascade(const Derived& derived) {
+    return {derived.sections, derived.gain};
+}
+
+// Below their clamps the derived filters must be the circuit itself; anything else plays Full.
+bool matches(const std::string& what, const std::function<Complex(Complex)>& derived, const Linear& linear, size_t input,
+             const Tap& tap, double rate, std::string& error) {
+    for (const double hz : {30., 300., 3000., 15000.}) {
+        const Complex z = std::polar(1., 2. * std::numbers::pi * std::min(hz, .45 * rate) / rate);
+        const Complex mine = derived(z), exact = linear.at(tap, input, z);
+        if (std::abs(mine - exact) > 1e-4 * std::abs(exact) + 1e-9) {
+            error = what + " miss the circuit by " + std::to_string(20. * std::log10(std::abs(mine - exact) / std::abs(exact)))
+                + " dB at " + std::to_string(static_cast<int>(hz)) + " Hz";
+            return false;
+        }
+    }
+    return true;
+}
+
+wdf::json::Value layerJson(const std::vector<Section>& sections, double gain, const char* mode) {
+    wdf::json::Value json(wdf::json::Type::Object), biquads(wdf::json::Type::Array);
+    for (const auto& s : sections) {
+        wdf::json::Value biquad(wdf::json::Type::Object);
+        biquad["b0"] = 1.;
+        biquad["b1"] = s.b1;
+        biquad["b2"] = s.b2;
+        biquad["a1"] = s.a1;
+        biquad["a2"] = s.a2;
+        biquads.arrVal.push_back(std::move(biquad));
+    }
+    json["layer_mode"] = mode;
+    json["branch_gain"] = std::vector<wdf::json::Value>{0.};
+    json["branch_bias"] = std::vector<wdf::json::Value>{0.};
+    json["fir_taps"] = std::vector<wdf::json::Value>{std::vector<wdf::json::Value>{0.}};
+    json["biquad_sections"] = std::move(biquads);
+    json["output_gain"] = gain;
+    return json;
+}
+
+double conductance(EqLight::Model& model, double volts) noexcept {
+    if (model.element == EqLight::Model::Element::jfet)
+        return model.jfet.evaluate(volts, 0.).did_ds;
+    double sum = 0.;
+    for (auto& cell : model.cells) {
+        const double target = cell.law.targetConductance(volts, cell.darkOhms);
+        cell.conductance += (target > cell.conductance ? cell.attack : cell.release) * (target - cell.conductance);
+        sum += cell.conductance;
+    }
+    return sum;
+}
+
 } // namespace
 
-std::vector<std::string> EqLight::seriesOpAmps(const wdf::LiveWDFDocument& doc) {
+std::optional<EqLight::Plan> EqLight::plan(const wdf::LiveWDFDocument& doc, const std::string& senseNet, std::string& error) {
+    using Kind = Plan::Point::Kind;
     const auto supply = [](const wdf::SchematicComponent& part) { return part.type == "rail" || part.type == "gnd"; };
     std::set<std::string> supplies{doc.groundNode};
     for (const auto& part : doc.components)
@@ -332,187 +471,394 @@ std::vector<std::string> EqLight::seriesOpAmps(const wdf::LiveWDFDocument& doc) 
         }
         return seen;
     };
-    std::vector<std::pair<size_t, std::string>> series;
-    for (const auto& part : doc.components)
-        if (const auto out = part.pins.find("out"); part.type == "opamp" && out != part.pins.end())
-            if (const auto reached = reach(out->second); !reached.contains(doc.outputNet()))
-                series.emplace_back(reached.size(), part.id);
-    std::ranges::sort(series);
-    std::vector<std::string> ids;
-    for (auto& entry : series) ids.push_back(std::move(entry.second));
-    return ids;
+    const auto pin = [](const wdf::SchematicComponent& part, const std::string& name) {
+        const auto found = part.pins.find(name);
+        return found != part.pins.end() ? found->second : std::string{};
+    };
+    const bool dynamics = !senseNet.empty();
+    Plan plan;
+    if (dynamics) {
+        for (const auto& part : doc.components)
+            if (part.type == "photores" || part.type == "vca")
+                plan.element.push_back(part.id);
+        if (plan.element.empty())
+            for (const auto& part : doc.components)
+                if (part.type == "jfet" && (supplies.contains(pin(part, "drain")) || supplies.contains(pin(part, "source"))))
+                    plan.element.push_back(part.id);
+    }
+    std::vector<std::pair<size_t, Plan::Point>> points;
+    // A stage leaves at its plate, collector, drain or output, or at its follower pin while that one sits on a rail.
+    const std::map<std::string, std::pair<std::string, std::string>> outputs{
+        {"opamp", {"out", "out"}}, {"triode", {"plate", "cathode"}}, {"pentode", {"plate", "cathode"}},
+        {"bjt", {"collector", "emitter"}}, {"jfet", {"drain", "source"}}, {"mosfet", {"drain", "source"}}};
+    for (const auto& part : doc.components) {
+        const auto stage = outputs.find(part.type);
+        if (stage == outputs.end() || (!dynamics && part.type != "opamp") || std::ranges::find(plan.element, part.id) != plan.element.end())
+            continue;
+        auto net = pin(part, stage->second.first);
+        if (supplies.contains(net))
+            net = pin(part, stage->second.second);
+        if (!net.empty() && !supplies.contains(net))
+            if (const auto reached = reach(net); !reached.contains(doc.outputNet()))
+                points.emplace_back(reached.size(), Plan::Point{Kind::stage, part.id, net});
+    }
+    if (dynamics) {
+        // A shunt element joins one net to a rail; a VCA hands the signal on at its output.
+        const std::map<std::string, std::vector<std::string>> signalPins{{"photores", {"a", "b"}}, {"jfet", {"drain", "source"}}, {"vca", {"out"}}};
+        std::set<std::string> nets, types;
+        for (const auto& id : plan.element) {
+            const auto& part = *std::ranges::find(doc.components, id, &wdf::SchematicComponent::id);
+            types.insert(part.type);
+            for (const auto& name : signalPins.at(part.type))
+                if (const auto net = pin(part, name); !supplies.contains(net))
+                    nets.insert(net);
+        }
+        const bool vca = types.contains("vca");
+        if (nets.size() != 1 || (vca && plan.element.size() != 1)) {
+            error = "the gain element is neither one shunt nor one VCA";
+            return std::nullopt;
+        }
+        const auto reached = reach(*nets.begin());
+        if (reached.contains(doc.outputNet())) {
+            error = "the signal passes the gain element by";
+            return std::nullopt;
+        }
+        points.emplace_back(reached.size(), Plan::Point{vca ? Kind::vca : Kind::shunt, plan.element.front(), *nets.begin()});
+        size_t after = 0;
+        for (const auto& [size, point] : points)
+            if (!reach(point.net).contains(senseNet))
+                after = std::max(after, size);
+        points.emplace_back(after, Plan::Point{Kind::sense, "", senseNet});
+    }
+    std::ranges::stable_sort(points, {}, [](const auto& point) { return point.first; });
+    for (auto& point : points) plan.points.push_back(std::move(point.second));
+    return plan;
 }
 
 std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, double rate, const Moves& pots,
                                                const Moves& varRes, const Moves& resistors,
                                                const std::vector<double>& sources, size_t input, int output,
-                                               const std::vector<std::string>& series, std::string& error) try {
+                                               const Plan& plan, int control, std::string& error) try {
+    using Kind = Plan::Point::Kind;
     wdf::Engine base(circuit, rate), probe(circuit, rate);
-    for (auto* engine : {&base, &probe}) {
-        if (!engine->setParametersByIndex(pots, varRes, resistors)) {
-            error = "the knob settings did not apply";
-            return std::nullopt;
-        }
-        engine->reset();
+    const auto settle = [&](wdf::Engine& engine) { return engine.setParametersByIndex(pots, varRes, resistors) && (engine.reset(), true); };
+    if (!settle(base) || !settle(probe)) {
+        error = "the knob settings did not apply";
+        return std::nullopt;
     }
-    // Tight enough that the central differences below carry the solve's error far under -84 dB.
-    constexpr int iterations = 100;
-    constexpr double tolerance = 1e-13, delta = 1e-6;
-    const auto outputIndex = static_cast<size_t>(output);
     Model model;
     model.inputDc = sources[input];
-    model.outputDc = base.step(sources, iterations, tolerance)[outputIndex];
+    const auto nodes = base.step(sources, iterations, tolerance);
     model.fadeSamples = std::max(1, static_cast<int>(std::lround(.01 * rate)));
-
-    // The step's Jacobian around the operating point: states are capacitor and inductor waves and op-amp poles.
-    const size_t caps = base.capState_.size(), inductors = base.indState_.size();
-    const size_t n = caps + inductors + static_cast<size_t>(base.opAmpCount()), m = n + 1;
-    const auto state = [&](wdf::Engine& engine, size_t k) -> double& {
-        return k < caps ? engine.capState_[k] : k < caps + inductors ? engine.indState_[k - caps]
-                                                                     : engine.opAmpPole(k - caps - inductors);
+    const auto volts = [](int index) -> Reading {
+        return [index](const wdf::Engine&, const std::vector<double>& v) { return index >= 0 ? v[static_cast<size_t>(index)] : 0.; };
     };
-    std::vector<double> jacobian(m * m), plus(m);
-    for (size_t column = 0; column < m; ++column)
-        for (const double side : {1., -1.}) {
-            probe.copyStateFrom(base);
-            auto values = sources;
-            (column < n ? state(probe, column) : values[input]) += side * delta;
-            const double out = probe.step(values, iterations, tolerance)[outputIndex];
-            for (size_t row = 0; row < m; ++row) {
-                const double value = row < n ? state(probe, row) : out;
-                if (side > 0.) plus[row] = value;
-                else jacobian[row * m + column] = (plus[row] - value) / (2. * delta);
+    const auto across = [&](const std::string& positive, const std::string& negative) -> Reading {
+        return [p = volts(base.nodeIndex(positive)), m = volts(base.nodeIndex(negative))](const wdf::Engine& e, const std::vector<double>& v) {
+            return p(e, v) - m(e, v);
+        };
+    };
+
+    // The gain element, and the port its control voltage reads.
+    Reading port;
+    for (const auto& id : plan.element) {
+        if (const auto res = std::ranges::find(circuit.ctrlRes, id, &wdf::ControlledRes::name); res != circuit.ctrlRes.end()) {
+            const int index = base.controlledResistorIndexByName(id);
+            if (res->photo) {
+                const auto mix = [&](double seconds) { return -std::expm1(-1. / (rate * seconds)); };
+                model.element = Model::Element::cells;
+                model.cells.push_back({*res->photo, res->initialOhms, mix(res->photo->attackSeconds), mix(res->photo->releaseSeconds),
+                                       1. / base.controlledResistanceValues()[static_cast<size_t>(index)]});
+                model.conductance += model.cells.back().conductance;
+                port = across(res->photo->sensePos, res->photo->senseNeg);
+            } else if (res->vca) {
+                model.element = Model::Element::vca;
+                model.vca = *res->vca;
+                // At rest a gate is closed, which leaves no path to derive; the layers are taken at unity gain.
+                base.setControlledResistance(index, res->initialOhms * res->vca->initialGain());
+                port = across(res->vca->control, res->vca->reference);
             }
+        } else if (const auto fet = std::ranges::find(circuit.jfet, id, &wdf::Jfet::name); fet != circuit.jfet.end()) {
+            model.element = Model::Element::jfet;
+            model.jfet = fet->model;
+            port = across(fet->g, fet->s);
         }
-    std::vector<double> a(n * n), b(n);
-    for (size_t i = 0; i < n; ++i) {
-        std::copy_n(jacobian.begin() + static_cast<std::ptrdiff_t>(i * m), n, a.begin() + static_cast<std::ptrdiff_t>(i * n));
-        b[i] = jacobian[i * m + n];
     }
-    const auto row = [&](size_t r) {
-        return Tap{{jacobian.begin() + static_cast<std::ptrdiff_t>(r * m), jacobian.begin() + static_cast<std::ptrdiff_t>(r * m + n)},
-                   jacobian[r * m + n]};
-    };
+    if (!plan.element.empty() && (!port || control < 0)) {
+        error = "the gain element has no control";
+        return std::nullopt;
+    }
 
-    // One tap per series op-amp pole, clamped where the op-amp rails, then the output node.
-    const auto& opAmps = base.compiled().opamp;
-    const auto opAmpTap = [&](size_t index) {
-        auto tap = row(caps + inductors + index);
-        const double bias = base.opAmpPole(index);
-        tap.low = static_cast<float>(base.opAmpModel(index).railLow() - bias);
-        tap.high = static_cast<float>(base.opAmpModel(index).railHigh() - bias);
-        return tap;
+    // One tap per series stage, an op-amp at its pole and clamped where it rails, any other at its output node.
+    struct Point {
+        Kind kind;
+        size_t reading = 0;
+        bool clamp = false;
+        float low = 0.f, high = 0.f;
     };
-    std::vector<Tap> taps, others;
+    std::vector<Reading> readings{volts(output)};
+    std::vector<Point> points, others;
+    const auto& opAmps = base.compiled().opamp;
+    const auto opAmpPoint = [&](size_t index) {
+        readings.push_back([index](const wdf::Engine& e, const std::vector<double>&) { return e.opAmpPole(index); });
+        const double bias = base.opAmpPole(index);
+        return Point{Kind::stage, readings.size() - 1, true, static_cast<float>(base.opAmpModel(index).railLow() - bias),
+                     static_cast<float>(base.opAmpModel(index).railHigh() - bias)};
+    };
     for (size_t index = 0; index < opAmps.size(); ++index)
-        if (std::ranges::find(series, opAmps[index].name) == series.end()) others.push_back(opAmpTap(index));
-    for (const auto& id : series)
-        if (const auto found = std::ranges::find(opAmps, id, &wdf::Compiled::CompiledOpAmp::name); found != opAmps.end()) {
-            taps.push_back(opAmpTap(static_cast<size_t>(found - opAmps.begin())));
-            taps.back().clamp = true;
+        if (std::ranges::none_of(plan.points, [&](const auto& point) { return point.part == opAmps[index].name; }))
+            others.push_back(opAmpPoint(index));
+    for (const auto& point : plan.points) {
+        if (const auto found = std::ranges::find(opAmps, point.part, &wdf::Compiled::CompiledOpAmp::name); point.kind == Kind::stage && found != opAmps.end()) {
+            points.push_back(opAmpPoint(static_cast<size_t>(found - opAmps.begin())));
+            continue;
         }
-    // SuperSimple holds eight layers; the op-amps nearest the input keep no clamp.
-    if (taps.size() > 7)
-        taps.erase(taps.begin(), taps.end() - 7);
-    const Tap out{{jacobian.begin() + static_cast<std::ptrdiff_t>(n * m), jacobian.begin() + static_cast<std::ptrdiff_t>(n * m + n)},
-                  jacobian[n * m + n]};
-    taps.push_back(out);
+        if (point.kind != Kind::vca)
+            readings.push_back(volts(base.nodeIndex(point.net)));
+        points.push_back({point.kind, readings.size() - 1});
+    }
+    // SuperSimple holds eight layers; the stages nearest the input close none.
+    for (auto stages = std::ranges::count(points, Kind::stage, &Point::kind); stages > 7; --stages)
+        points.erase(std::ranges::find(points, Kind::stage, &Point::kind));
+    const size_t controlReading = readings.size();
+    std::vector<size_t> inputs{input};
+    if (port) {
+        readings.push_back(port);
+        inputs.push_back(static_cast<size_t>(control));
+        model.railDc = sources[static_cast<size_t>(control)];
+        model.controlDc = port(base, nodes);
+        if (model.element == Model::Element::jfet)
+            model.conductance = model.jfet.evaluate(model.controlDc, 0.).did_ds;
+    }
+    model.outputDc = nodes[static_cast<size_t>(output)];
+    const Linear linear = linearise(base, probe, sources, inputs, readings);
+    const size_t n = linear.n;
 
     // Layer j runs from tap j-1 to tap j, so its poles are tap j-1's zeros (the circuit's poles for the first).
-    // A tap's zeros are the eigenvalues of A - b c / d.
-    auto poles = eigenvalues(a, static_cast<int>(n));
+    const auto poles = eigenvalues(linear.a, static_cast<int>(n));
     if (poles.empty()) {
         error = "the eigenvalue solve did not converge";
         return std::nullopt;
     }
-    Roots from = structural(std::move(poles));
+    const Roots circuitPoles = structural(poles);
+    Roots from = circuitPoles;
     const Complex z0 = std::polar(1., 2. * std::numbers::pi * 1000. / rate);
-    const auto x0 = resolvent(a, b, n, z0);
+    const auto x0 = resolvent(linear.a, linear.b[0], n, z0);
     Complex fromAt = 1.;
-    wdf::json::Value layers(wdf::json::Type::Array);
-    std::vector<std::pair<std::vector<Section>, double>> derived;
-    for (size_t t = 0; t < taps.size(); ++t) {
-        const auto& tap = taps[t];
-        const bool last = t + 1 == taps.size();
-        std::optional<std::vector<Section>> layer;
-        Roots zeros;
-        if (std::abs(tap.d) > 0.) {
-            auto shifted = a;
-            for (size_t i = 0; i < n; ++i)
-                for (size_t j = 0; j < n; ++j) shifted[i * n + j] -= b[i] * tap.c[j] / tap.d;
-            if (auto roots = eigenvalues(std::move(shifted), static_cast<int>(n)); !roots.empty()) {
-                zeros = structural(std::move(roots));
-                layer = sections(from, zeros);
-            }
+    struct Emitted {
+        Derived layer;
+        Point point;
+        bool after;
+        Roots poles, zeros;
+    };
+    std::vector<Emitted> emitted;
+    bool after = false;
+    size_t senseFrom = 0, senseReading = 0;
+    for (size_t i = 0; i <= points.size(); ++i) {
+        const bool last = i == points.size();
+        // The output closes the last layer, unclipped like the shunt node.
+        const Point point = last ? Point{Kind::shunt} : points[i];
+        if (point.kind == Kind::vca) {
+            after = true;
+            continue;
         }
-        const Complex tapAt = tap.at(x0);
-        const Complex gain = layer ? tapAt / fromAt / response(*layer, z0) : Complex{};
-        if (!layer || std::abs(gain.imag()) > 1e-4 * std::abs(gain)) {
-            if (last) {
-                error = "the output does not split into stable layers";
+        const auto tap = linear.tap(point.reading, 0);
+        const auto zeros = zerosOf(linear, 0, tap);
+        auto layer = zeros ? between(from, fromAt, *zeros, tap.at(x0), z0) : std::nullopt;
+        if (point.kind == Kind::sense) {
+            if (!layer) {
+                error = "the sense pin does not branch off as a stable filter";
                 return std::nullopt;
             }
-            continue;  // this op-amp's clamp goes, its layer joins the next
+            model.sense = cascade(*layer);
+            model.senseDc = readings[point.reading](base, nodes);
+            model.senseAfter = after;
+            model.senseLayer = static_cast<int>(std::ranges::count(emitted, after, &Emitted::after)) - 1;
+            senseFrom = emitted.size();
+            senseReading = point.reading;
+            continue;
         }
-        wdf::json::Value json(wdf::json::Type::Object), biquads(wdf::json::Type::Array);
-        for (const auto& s : *layer) {
-            wdf::json::Value biquad(wdf::json::Type::Object);
-            biquad["b0"] = 1.;
-            biquad["b1"] = s.b1;
-            biquad["b2"] = s.b2;
-            biquad["a1"] = s.a1;
-            biquad["a2"] = s.a2;
-            biquads.arrVal.push_back(std::move(biquad));
+        if (!layer) {
+            if (last || point.kind == Kind::shunt) {
+                error = last ? "the output does not split into stable layers" : "the gain element's node does not split into stable layers";
+                return std::nullopt;
+            }
+            continue;  // this stage's clip goes, its layer joins the next
         }
-        json["layer_mode"] = tap.clamp ? "rail" : "biquad";
-        json["branch_gain"] = std::vector<wdf::json::Value>{0.};
-        json["branch_bias"] = std::vector<wdf::json::Value>{0.};
-        json["fir_taps"] = std::vector<wdf::json::Value>{std::vector<wdf::json::Value>{0.}};
-        json["biquad_sections"] = std::move(biquads);
-        json["output_gain"] = gain.real();
-        json["rail_low"] = static_cast<double>(tap.low);
-        json["rail_high"] = static_cast<double>(tap.high);
-        layers.arrVal.push_back(std::move(json));
-        derived.emplace_back(std::move(*layer), gain.real());
-        from = std::move(zeros);
-        fromAt = tapAt;
+        emitted.push_back({std::move(*layer), point, after, from, *zeros});
+        from = *zeros;
+        fromAt = tap.at(x0);
+        after |= point.kind == Kind::shunt;
     }
 
-    // The layers below their clamps must be the circuit itself; anything else plays Full.
-    for (const double hz : {30., 300., 3000., 15000.}) {
-        const Complex z = std::polar(1., 2. * std::numbers::pi * std::min(hz, .45 * rate) / rate);
-        Complex cascade = 1.;
-        for (const auto& [layer, gain] : derived) cascade *= gain * response(layer, z);
-        const Complex exact = out.at(resolvent(a, b, n, z));
-        if (std::abs(cascade - exact) > 1e-4 * std::abs(exact) + 1e-9) {
-            error = "the derived layers miss the circuit by " + std::to_string(20. * std::log10(std::abs(cascade - exact) / std::abs(exact)))
-                + " dB at " + std::to_string(static_cast<int>(hz)) + " Hz";
+    const auto through = [&](size_t count, Complex z) {
+        Complex h = 1.;
+        for (size_t e = 0; e < count; ++e) h *= emitted[e].layer.gain * response(emitted[e].layer.sections, z);
+        return h;
+    };
+    if (!matches("the derived layers", [&](Complex z) { return through(emitted.size(), z); }, linear, 0, linear.tap(0, 0), rate, error))
+        return std::nullopt;
+    if (senseReading > 0
+        && !matches("the sense branch", [&](Complex z) { return through(senseFrom, z) * model.sense.gain * response(model.sense.sections, z); },
+                    linear, 0, linear.tap(senseReading, 0), rate, error))
+        return std::nullopt;
+    if (port) {
+        const auto tap = linear.tap(controlReading, 1);
+        const auto zeros = zerosOf(linear, 1, tap);
+        const auto layer = zeros ? between(circuitPoles, 1., *zeros, linear.at(tap, 1, z0), z0) : std::nullopt;
+        if (!layer) {
+            error = "the control path does not split into stable sections";
+            return std::nullopt;
+        }
+        model.control = cascade(*layer);
+        if (!matches("the control path", [&](Complex z) { return layer->gain * response(layer->sections, z); }, linear, 1, tap, rate, error))
+            return std::nullopt;
+    }
+
+    // A shunt element's change of conductance draws current from its node through the impedance the rest of the
+    // network shows there, found by a current source on the node.
+    if (const auto shunt = std::ranges::find(plan.points, Kind::shunt, &Plan::Point::kind); shunt != plan.points.end()) {
+        auto injected = circuit;
+        injected.addIsrc(shunt->net, "0", 0., 0., {}, "LIGHT_PORT");
+        wdf::Engine portBase(injected, rate), portProbe(injected, rate);
+        if (!settle(portBase) || !settle(portProbe)) {
+            error = "the knob settings did not apply";
+            return std::nullopt;
+        }
+        auto values = sources;
+        values.resize(circuit.src.size());
+        for (const auto& source : injected.isrc) values.push_back(source.dc);
+        portBase.step(values, iterations, tolerance);
+        const auto impedance = linearise(portBase, portProbe, values, {values.size() - 1}, {volts(portBase.nodeIndex(shunt->net))});
+        const auto tap = impedance.tap(0, 0);
+        const auto zeros = zerosOf(impedance, 0, tap);
+        const auto all = eigenvalues(impedance.a, static_cast<int>(impedance.n));
+        const auto layer = zeros && !all.empty() ? between(structural(all), 1., *zeros, impedance.at(tap, 0, z0), z0) : std::nullopt;
+        if (!layer) {
+            error = "the gain element's node impedance does not split into stable sections";
+            return std::nullopt;
+        }
+        if (!matches("the node impedance's sections", [&](Complex z) { return layer->gain * response(layer->sections, z); }, impedance, 0, tap, rate, error))
+            return std::nullopt;
+        model.port = cascade(*layer);
+        // Whichever way the source counts its current, the impedance is passive.
+        if (impedance.at(tap, 0, z0).real() < 0.)
+            model.port.gain = -model.port.gain;
+    }
+
+    // How much sooner the worst op-amp off the series path rails than the first series one, over the band.
+    for (double hz = 20.; hz < std::min(20000., .45 * rate); hz *= 1.35) {
+        const auto x = resolvent(linear.a, linear.b[0], n, std::polar(1., 2. * std::numbers::pi * hz / rate));
+        const auto drive = [&](const Point& point) {
+            return std::abs(linear.tap(point.reading, 0).at(x)) / std::max(1e-9, static_cast<double>(std::min(point.high, -point.low)));
+        };
+        double first = 0.;
+        for (const auto& point : points)
+            if (point.clamp) first = std::max(first, drive(point));
+        for (const auto& point : others)
+            if (first > 0.) model.gyratorRatio = std::max(model.gyratorRatio, drive(point) / first);
+    }
+
+    // A stage's static curve at its operating point: one step from there with the input moved by u, so the
+    // capacitors hold the bias. Its linear drive is what the tap before it measured times its layer's gain.
+    const auto curved = [](const Emitted& e) { return e.point.kind == Kind::stage && !e.point.clamp; };
+    std::vector<std::vector<std::pair<double, double>>> curves(emitted.size());
+    if (std::ranges::any_of(emitted, curved)) {
+        std::vector<double> rest(readings.size());
+        for (const double side : {1., -1.})
+            for (int k = -1; k <= 20; ++k) {
+                const double u = k < 0 ? 0. : side * 1e-3 * std::pow(10., k / 4.);
+                probe.copyStateFrom(base);
+                auto values = sources;
+                values[input] += u;
+                const auto& swept = probe.step(values, iterations, 1e-9);
+                if (!probe.lastConverged() || probe.lastStateRejected())
+                    break;
+                if (k < 0) {
+                    for (size_t r = 0; r < readings.size(); ++r) rest[r] = readings[r](probe, swept);
+                    continue;
+                }
+                double drive = u;
+                for (size_t e = 0; e < emitted.size(); ++e) {
+                    const double swing = readings[emitted[e].point.reading](probe, swept) - rest[emitted[e].point.reading];
+                    curves[e].emplace_back(emitted[e].layer.gain * drive, swing);
+                    drive = swing;
+                }
+            }
+    }
+
+    std::array<wdf::json::Value, 2> layers{wdf::json::Value(wdf::json::Type::Array), wdf::json::Value(wdf::json::Type::Array)};
+    for (size_t e = 0; e < emitted.size(); ++e) {
+        const auto& [layer, point, later, layerPoles, layerZeros] = emitted[e];
+        auto& curve = curves[e];
+        curve.emplace_back(0., 0.);
+        std::ranges::sort(curve);
+        curve.erase(std::unique(curve.begin(), curve.end(), [](const auto& kept, const auto& next) { return !(next.first > kept.first); }),
+                    curve.end());
+        const bool shaped = curved(emitted[e]) && curve.size() >= 3;
+        auto json = layerJson(layer.sections, layer.gain, point.clamp ? "rail" : shaped ? "curve" : "biquad");
+        json["rail_low"] = static_cast<double>(point.low);
+        json["rail_high"] = static_cast<double>(point.high);
+        if (shaped) {
+            std::vector<wdf::json::Value> xs, ys;
+            for (const auto& [x, y] : curve) {
+                xs.emplace_back(x);
+                ys.emplace_back(y);
+            }
+            json["curve_x"] = std::move(xs);
+            json["curve_y"] = std::move(ys);
+            // A bypassed cathode or emitter resistor: the shelf's zero and pole give the bypass capacitor's time
+            // constant and the feedback it holds back at DC, which the stage's clipped excess now drives.
+            auto shelfPoles = layerPoles, shelfZeros = layerZeros;
+            cancel(shelfPoles, shelfZeros);
+            const auto largest = [](const Roots& roots, double below) {
+                double best = 0.;
+                for (const auto r : roots)
+                    if (!(std::abs(r.imag()) > 0.) && r.real() > best && r.real() < below) best = r.real();
+                return best;
+            };
+            const double zero = largest(shelfZeros, 1.), pole = largest(shelfPoles, zero);
+            if (pole > 0.) {
+                json["bias_mix"] = 1. - zero;
+                json["bias_loop"] = std::log(pole) / std::log(zero) - 1.;
+            }
+        }
+        layers[later ? 1 : 0].arrVal.push_back(std::move(json));
+    }
+    for (size_t segment = 0; segment < (model.element == Model::Element::none ? 1u : 2u); ++segment) {
+        if (layers[segment].arrVal.empty())
+            layers[segment].arrVal.push_back(layerJson({Section{}}, 1., "biquad"));
+        wdf::json::Value root(wdf::json::Type::Object);
+        root["branches"] = 1;
+        root["kernel_size"] = 1;
+        root["num_layers"] = static_cast<int>(layers[segment].arrVal.size());
+        root["layers"] = std::move(layers[segment]);
+        if (!(segment == 0 ? model.layers : model.after).load(root.serialize())) {
+            error = "the derived layers did not load";
             return std::nullopt;
         }
     }
-    // How much sooner the worst op-amp off the series path rails than the first series one, over the band.
-    for (double hz = 20.; hz < std::min(20000., .45 * rate); hz *= 1.35) {
-        const auto x = resolvent(a, b, n, std::polar(1., 2. * std::numbers::pi * hz / rate));
-        const auto drive = [&](const Tap& tap) { return std::abs(tap.at(x)) / std::max(1e-9, static_cast<double>(std::min(tap.high, -tap.low))); };
-        double first = 0.;
-        for (size_t t = 0; t + 1 < taps.size(); ++t) first = std::max(first, drive(taps[t]));
-        for (const auto& tap : others)
-            if (first > 0.) model.gyratorRatio = std::max(model.gyratorRatio, drive(tap) / first);
-    }
-
-    wdf::json::Value root(wdf::json::Type::Object);
-    root["branches"] = 1;
-    root["kernel_size"] = 1;
-    root["num_layers"] = static_cast<int>(layers.arrVal.size());
-    root["layers"] = std::move(layers);
-    if (!model.layers.load(root.serialize())) {
-        error = "the derived layers did not load";
-        return std::nullopt;
-    }
+    (model.senseAfter ? model.after : model.layers).tapLayer = model.senseLayer;
     return model;
 } catch (const std::exception& e) {
     error = e.what();
     return std::nullopt;
+}
+
+double EqLight::Cascade::memory() const noexcept {
+    double sum = 0.;
+    for (const auto& s : sections) sum += s.z1;
+    return gain * sum;
+}
+
+double EqLight::Cascade::process(double input) noexcept {
+    for (auto& s : sections) {
+        const double output = input + s.z1;
+        s.z1 = s.b1 * input - s.a1 * output + s.z2;
+        s.z2 = s.b2 * input - s.a2 * output;
+        input = output;
+    }
+    return gain * input;
 }
 
 void EqLight::offer(const Model& model) {
@@ -531,20 +877,41 @@ void EqLight::clear() {
     fade_ = 0;
 }
 
-std::optional<double> EqLight::process(double inputVolts) noexcept {
+std::optional<double> EqLight::process(double inputVolts, double controlVolts) noexcept {
     if (fade_ == 0 && hasPending_.load(std::memory_order_acquire))
         if (const std::unique_lock lock(mutex_, std::try_to_lock); lock.owns_lock() && hasPending_.load(std::memory_order_relaxed)) {
             const bool first = !current_;
             std::swap(first ? current_ : next_, pending_);
             hasPending_.store(false, std::memory_order_relaxed);
             fade_ = first ? 0 : next_->fadeSamples;
+            // The photocells keep their light across a new derivation.
+            if (!first)
+                for (size_t c = 0; c < std::min(next_->cells.size(), current_->cells.size()); ++c)
+                    next_->cells[c].conductance = current_->cells[c].conductance;
         }
     if (!current_)
         return std::nullopt;
     const auto play = [&](Model& model) {
         auto sample = static_cast<float>(inputVolts - model.inputDc);
+        const double input = sample;
         model.layers.process(&sample, 1);
-        return model.outputDc + sample;
+        if (model.element == Model::Element::none)
+            return model.outputDc + sample;
+        const double drive = model.controlDc + model.control.process(controlVolts - model.railDc);
+        double volts = sample;
+        if (model.element == Model::Element::vca) {
+            volts *= model.vca.normalizedGain(drive);
+        } else {
+            const double change = conductance(model, drive) - model.conductance;
+            volts = (volts - model.port.memory()) / (1. + change * model.port.gain);
+            model.port.process(change * volts);
+        }
+        auto output = static_cast<float>(volts);
+        model.after.process(&output, 1);
+        const double branch = model.senseLayer >= 0 ? (model.senseAfter ? model.after : model.layers).tapped
+                                                     : model.senseAfter ? volts : input;
+        model.senseVolts = model.senseDc + model.sense.process(branch);
+        return model.outputDc + output;
     };
     double volts = play(*current_);
     if (fade_ > 0) {

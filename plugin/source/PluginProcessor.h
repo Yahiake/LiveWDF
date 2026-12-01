@@ -654,7 +654,7 @@ private:
     EqLight eqLeft_, eqRight_;
     bool eqLight_ = false;
     double eqRate_ = 0.;
-    std::vector<std::string> eqSeries_;
+    EqLight::Plan eqPlan_;
     std::vector<double> eqDerivedKey_;
     std::atomic<double> eqGyratorRatio_{0.};
     void applyCabinetShape();

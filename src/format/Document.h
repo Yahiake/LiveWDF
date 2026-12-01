@@ -235,6 +235,7 @@ struct ProfileSection {
     std::vector<Port> ports;
     std::vector<std::string> held;  // rails frozen across the cut
     std::string modelFile, modelInline, fingerprint;
+    std::string audio;  // "light": a dynamics section's audio path plays Lite too, not only its sidechain
 };
 
 struct LiveWDFDocument {

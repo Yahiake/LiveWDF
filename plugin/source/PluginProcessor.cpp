@@ -1281,7 +1281,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if ((profileActive || loopSplit) && section == AmpSection::both && !cutReady)
         return false;
     const bool eqLight = !hasPowerAmp && attemptedPowerAmpProfile_ && lightSection != nullptr && lightSection->type == "eq";
-    auto eqSeries = eqLight ? EqLight::seriesOpAmps(doc) : std::vector<std::string>{};
+    auto eqPlan = eqLight ? EqLight::plan(doc, {}, lastError_) : std::nullopt;
     // A dynamics device on Light drops its heavy sidechain circuit, and DynamicsLight drives the rail it leaves.
     constexpr auto dynamicsRail = "LIGHT_CONTROL";
     auto* newDynamics = lightLoaded ? newLight.sidechain() : nullptr;
@@ -1341,6 +1341,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             if (const int knob = newDynamics->knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
                 lightKnobs.emplace_back(knob, apvts_.getRawParameterValue("pot_" + juce::String(group)));
         newDynamics->prepare(effectiveFs);
+        // Marked for a Lite audio path too, the gain element and the stages around it play derived layers.
+        if (std::string reason; lightSection->audio == "light" && !(eqPlan = EqLight::plan(playbackDoc, net->second, reason)))
+            lastError_ = "The audio path plays Full: " + reason;
     }
     std::unique_ptr<wdf::Engine> newStandby;
     std::vector<double> standbySources;
@@ -1412,9 +1415,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         eqJob_ = {};
         eqLeft_.clear();
         eqRight_.clear();
-        eqLight_ = eqLight && acSources.empty();
+        eqLight_ = eqPlan && acSources.empty();
         eqRate_ = effectiveFs;
-        eqSeries_ = std::move(eqSeries);
+        eqPlan_ = eqPlan.value_or(EqLight::Plan{});
         eqDerivedKey_.clear();
         dynamicsSense_ = dynamicsSense;
         const auto* tap = doc.preampTap();
@@ -1965,7 +1968,7 @@ std::vector<double> LiveWDFPluginProcessor::controlMoves(std::vector<std::pair<i
 void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     const auto take = [&](const EqDerivation& result) {
         if (!result.model) {
-            lastError_ = "The EQ plays Full: " + result.error;
+            lastError_ = "The device plays Full: " + result.error;
             return;
         }
         eqLeft_.offer(*result.model);
@@ -1983,9 +1986,9 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     eqDerivedKey_ = std::move(key);
     auto job = [circuit = settledControlCircuit_, rate = eqRate_, pots = std::move(pots), varRes = std::move(varRes),
                 resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
-                output = outNodeIndex_, series = eqSeries_] {
+                output = outNodeIndex_, plan = eqPlan_, control = dynamicsControl_] {
         EqDerivation result;
-        result.model = EqLight::derive(circuit, rate, pots, varRes, resistors, sources, input, output, series, result.error);
+        result.model = EqLight::derive(circuit, rate, pots, varRes, resistors, sources, input, output, plan, control, result.error);
         return result;
     };
     if (wait)
