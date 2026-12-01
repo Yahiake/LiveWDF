@@ -76,6 +76,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/DynamicsLight.h
         source/SuperSimplePowerAmp.cpp
         source/SuperSimplePowerAmp.h
+        source/SectionModel.h
         source/OutputEffects.cpp
         source/OutputEffects.h
         source/CabShape.cpp
