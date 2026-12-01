@@ -461,6 +461,20 @@ public:
         if (solveDcAt(eng, node, rootV, 1.0, 0.0, 1e-14, nullptr, currentOverrides))
             return true;
 
+        // A cold Newton drives a class-AB output into its current limit, where it has no
+        // conductance and its node floats away. Start from the idle linear output instead.
+        auto& opAmps = const_cast<EngineType&>(eng).opAmps_;
+        if (std::ranges::any_of(opAmps, [](const OpAmpModel& a) { return a.hasClassABOutput(); })) {
+            const auto cards = opAmps;
+            for (auto& a : opAmps)
+                a.outputCurrentLimit = 0.0;
+            const bool linear = solveDcWithCurrents(eng, node, rootV, currentOverrides);
+            opAmps = cards;
+            const std::vector<double> warm = rootV;
+            if (linear && solveDcAt(eng, node, rootV, 1.0, 0.0, 1e-14, &warm, currentOverrides))
+                return true;
+        }
+
         std::vector<double> nodeTry(static_cast<size_t>(eng.N_));
         std::vector<double> rootTry(static_cast<size_t>(eng.K_));
         const double tol = 1e-10;
