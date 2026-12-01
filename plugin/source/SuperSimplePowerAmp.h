@@ -14,6 +14,10 @@ public:
     int knobIndex(const std::string& name) const noexcept;
     void setKnob(int index, float position) noexcept;
 
+    /// After `process`, the output of layer `tapLayer`, for a branch that leaves the cascade there.
+    int tapLayer = -1;
+    float tapped = 0.f;
+
 private:
     static constexpr int maxBranches = 4;
     static constexpr int maxKernel = 128;
@@ -21,6 +25,7 @@ private:
     static constexpr int maxBiquads = 16;
     static constexpr int maxKnobs = 4;
     static constexpr int curvePoints = 5;
+    static constexpr int maxCurve = 48;
     static constexpr int sharedControls = 3 + maxKnobs;
     static constexpr int layerControls = 4;
 
@@ -34,7 +39,7 @@ private:
 
     struct Layer {
         int branches = 0, kernelSize = 0, biquadCount = 0;
-        bool fir = true, clip = true, biquad = false, rail = false;
+        bool fir = true, clip = true, biquad = false, rail = false, curve = false;
         std::array<float, maxBranches> branchGain{}, branchBias{};
         std::array<std::array<float, maxKernel>, maxBranches> taps{}, history{};
         std::array<Biquad, maxBiquads> biquads{};
@@ -43,6 +48,11 @@ private:
         float outputGain = 1.f, clipShape = 1.f, clipGateThreshold = .55f;
         float clipGateSharpness = 6.f, textureAmount = 0.f, railLow = 0.f, railHigh = 0.f;
         float previous = 0.f, lowState = 0.f;
+        // A stage's static transfer, and its bias, which a bypass capacitor moves while the stage clips.
+        int curveCount = 0;
+        std::array<float, maxCurve> curveX{}, curveY{};
+        float biasMix = 0.f, biasLoop = 0.f, bias = 0.f;
+        float shape(float input) const noexcept;
         float process(float input, const std::array<float, sharedControls>& control,
                       float lowInputGain, float lowAlpha) noexcept;
         void reset() noexcept;

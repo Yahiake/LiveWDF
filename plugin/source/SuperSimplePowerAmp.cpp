@@ -43,7 +43,15 @@ float SuperSimplePowerAmp::Biquad::process(float input) noexcept {
 void SuperSimplePowerAmp::Layer::reset() noexcept {
     for (auto& branch : history) branch.fill(0.f);
     for (auto& section : biquads) section.reset();
-    previous = lowState = 0.f;
+    previous = lowState = bias = 0.f;
+}
+
+// Linear between the points, and along the end segments beyond them.
+float SuperSimplePowerAmp::Layer::shape(float input) const noexcept {
+    const auto* begin = curveX.data();
+    const auto i = std::clamp(static_cast<int>(std::upper_bound(begin, begin + curveCount, input) - begin), 1, curveCount - 1);
+    const auto at = [&](int k) { return static_cast<size_t>(k); };
+    return curveY[at(i - 1)] + (input - curveX[at(i - 1)]) * (curveY[at(i)] - curveY[at(i - 1)]) / (curveX[at(i)] - curveX[at(i - 1)]);
 }
 
 float SuperSimplePowerAmp::Layer::process(
@@ -76,6 +84,11 @@ float SuperSimplePowerAmp::Layer::process(
             mixed = biquads[static_cast<size_t>(section)].process(mixed);
     if (rail)
         return std::clamp(mixed * outputGain, railLow, railHigh);
+    if (curve) {
+        const float linear = mixed * outputGain, output = shape(linear + bias);
+        bias += biasMix * (biasLoop * (linear - output) - bias);
+        return output;
+    }
     if (!clip)
         return mixed * outputGain;
 
@@ -173,7 +186,8 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
         layer.fir = mode == "fir" || mode == "full";
         layer.clip = mode == "clip" || mode == "full";
         layer.rail = mode == "rail";
-        layer.biquad = mode == "biquad" || layer.rail;
+        layer.curve = mode == "curve";
+        layer.biquad = mode == "biquad" || layer.rail || layer.curve;
         if (!layer.fir && !layer.clip && !layer.biquad)
             return false;
         const auto& gains = value["branch_gain"];
@@ -230,6 +244,20 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
         layer.textureAmount = number(value["texture_amount"], 0.f);
         layer.railLow = number(value["rail_low"], 0.f);
         layer.railHigh = number(value["rail_high"], 0.f);
+        const auto& curveX = value["curve_x"];
+        const auto& curveY = value["curve_y"];
+        if (layer.curve) {
+            if (!curveX.isArray() || curveX.arrVal.size() < 2 || curveX.arrVal.size() > static_cast<size_t>(maxCurve)
+                || curveY.arrVal.size() != curveX.arrVal.size())
+                return false;
+            layer.curveCount = static_cast<int>(curveX.arrVal.size());
+            for (size_t point = 0; point < curveX.arrVal.size(); ++point) {
+                layer.curveX[point] = number(curveX[point], 0.f);
+                layer.curveY[point] = number(curveY[point], 0.f);
+            }
+        }
+        layer.biasMix = number(value["bias_mix"], 0.f);
+        layer.biasLoop = number(value["bias_loop"], 0.f);
     }
     next.loaded_ = true;
     *this = std::move(next);
@@ -248,9 +276,12 @@ void SuperSimplePowerAmp::process(float* samples, int frames) noexcept {
     for (int frame = 0; frame < frames; ++frame) {
         float sample = samples[frame];
         const auto controls = control_.process(sample);
-        for (int layer = 0; layer < layerCount_; ++layer)
+        for (int layer = 0; layer < layerCount_; ++layer) {
             sample = layers_[static_cast<size_t>(layer)].process(
                 sample, controls, control_.lowInputGain, control_.lowAlpha);
+            if (layer == tapLayer)
+                tapped = sample;
+        }
         samples[frame] = sample * gainScale_;
     }
 }
