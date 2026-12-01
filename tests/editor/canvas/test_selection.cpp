@@ -205,7 +205,8 @@ TEST_CASE("Ctrl+plus and Ctrl+minus zoom about the centre, clamped to 25-400%") 
 
     const juce::Point<float> centre(200.0f, 150.0f);
     const auto& part = *editor.schematic().findPart(fixture.first);
-    const auto origin = centre - (editor.partCentrePixel(part) - editor.gridOriginF());
+    editor.setViewState({16.0f, 0.0f, 0.0f});   // setDocument framed it at another zoom
+    const auto origin = centre - editor.partCentrePixel(part);
     editor.setViewState({16.0f, origin.x, origin.y});
 
     for (const auto [key, gridSize] : {std::pair{'=', 64.0f}, std::pair{'-', 4.0f}}) {
