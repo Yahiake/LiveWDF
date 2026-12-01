@@ -39,6 +39,10 @@ UiLookAndFeel::UiLookAndFeel() {
     setColour(juce::ScrollBar::backgroundColourId, juce::Colours::transparentBlack);
     setColour(juce::ScrollBar::thumbColourId, glow::getColourBorder());
     setColour(juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
+
+    setColour(juce::TextButton::buttonColourId, glow::getColourElevated());
+    setColour(juce::TextButton::textColourOffId, glow::getColourTextPrimary());
+    setColour(juce::TextButton::textColourOnId, glow::getColourAccent());
 }
 
 // ============================================================================
@@ -50,10 +54,12 @@ juce::Typeface::Ptr UiLookAndFeel::getTypefaceForFont(const juce::Font& font) {
     return Fonts::typeface(Fonts::Family::UI, isBold ? Fonts::Weight::Bold : Fonts::Weight::Medium);
 }
 
-juce::Font UiLookAndFeel::getTextButtonFont(juce::TextButton&, int buttonHeight) {
-    const float h = juce::jlimit(12.0f, buttonFontMaxHeight,
-                                static_cast<float>(buttonHeight) * buttonFontFraction);
-    return Fonts::semiBold(h);
+juce::Font UiLookAndFeel::getTextButtonFont(juce::TextButton& button, int buttonHeight) {
+    // A lone arrow or mark is the button's whole face, so it grows with the button.
+    if (button.getButtonText().length() == 1)
+        return Fonts::semiBold(juce::jlimit(12.0f, 22.0f, static_cast<float>(buttonHeight) * 0.6f));
+    const float most = levelOf(button) == ButtonLevel::global ? buttonFontMaxHeight : 12.0f;
+    return Fonts::semiBold(juce::jlimit(11.0f, most, static_cast<float>(buttonHeight) * buttonFontFraction));
 }
 
 juce::Font UiLookAndFeel::getComboBoxFont(juce::ComboBox& box) {
@@ -81,10 +87,23 @@ void UiLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button
                                         bool shouldDrawButtonAsHighlighted,
                                         bool shouldDrawButtonAsDown) {
     auto bounds = button.getLocalBounds().toFloat();
-    const float cornerSize = 4.5f;
+    const auto level = levelOf(button);
+    const float cornerSize = level == ButtonLevel::global ? 6.0f : 4.5f;
 
     const bool isToggled = button.getToggleState();
     const bool isEnabled = button.isEnabled();
+
+    if (level == ButtonLevel::section) {
+        if (isEnabled && (shouldDrawButtonAsHighlighted || shouldDrawButtonAsDown)) {
+            g.setColour(glow::getColourElevated());
+            g.fillRoundedRectangle(bounds, cornerSize);
+        }
+        if (isToggled) {
+            g.setColour(glow::getColourAccent());
+            g.fillRect(bounds.removeFromBottom(2.0f).reduced(4.0f, 0.0f));
+        }
+        return;
+    }
 
     juce::Colour base = backgroundColour.isTransparent()
                             ? glow::getColourElevated()
@@ -115,11 +134,15 @@ void UiLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button
         topColour = base.brighter(0.16f);
         bottomColour = base.brighter(0.05f);
         borderColour = glow::getColourBorder().brighter(0.25f);
+    } else if (level == ButtonLevel::device) {
+        // Resting, outlined on the page's own surface
+        topColour = bottomColour = juce::Colours::transparentBlack;
+        borderColour = glow::getColourTextSecondary().withAlpha(0.55f);
     } else {
         // Resting
         topColour = base.brighter(0.05f);
         bottomColour = base.darker(0.08f);
-        borderColour = glow::getColourBorder();
+        borderColour = glow::getColourBorder().brighter(0.3f);
     }
 
     // Subtle dark gradient surface
@@ -129,7 +152,7 @@ void UiLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button
     g.fillRoundedRectangle(bounds, cornerSize);
 
     // Subtle inner bevel highlight on top edge
-    if (!shouldDrawButtonAsDown && !isToggled) {
+    if (!shouldDrawButtonAsDown && !isToggled && level == ButtonLevel::global) {
         g.setColour(juce::Colour(0x18FFFFFF));
         g.drawLine(bounds.getX() + cornerSize, bounds.getY() + 1.0f,
                    bounds.getRight() - cornerSize, bounds.getY() + 1.0f, 1.0f);
@@ -151,6 +174,8 @@ void UiLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
         textColour = glow::getColourTextSecondary().withAlpha(0.5f);
     } else if (button.getToggleState()) {
         textColour = glow::getColourAccent();
+    } else if (levelOf(button) == ButtonLevel::section && !shouldDrawButtonAsHighlighted) {
+        textColour = glow::getColourTextSecondary();
     } else if (shouldDrawButtonAsHighlighted) {
         textColour = juce::Colours::white;
     } else {
@@ -161,8 +186,7 @@ void UiLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
 
     g.setColour(textColour);
     g.setFont(getTextButtonFont(button, button.getHeight()));
-    g.drawFittedText(button.getButtonText(), bounds.reduced(6, 2),
-                     juce::Justification::centred, 1);
+    g.drawFittedText(button.getButtonText(), bounds.reduced(4, 1), juce::Justification::centred, 1, 0.85f);
 }
 
 void UiLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button,

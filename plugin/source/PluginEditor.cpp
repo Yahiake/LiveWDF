@@ -136,6 +136,8 @@ public:
         more_.onClick = [this] { editor_.showOutputImpulseMenu(slot_ == ChainView::reverb, more_); };
         for (auto* child : std::initializer_list<juce::Component*>{&title_, &name_, &previous_, &next_, &browse_, &more_})
             addAndMakeVisible(child);
+        for (auto* button : {&previous_, &next_, &browse_, &more_})
+            editor::UiLookAndFeel::setLevel(*button, editor::UiLookAndFeel::ButtonLevel::device);
     }
 
     void show(int slot) {
@@ -356,6 +358,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     factoryBtn_.setTooltip("Load a circuit shipped with LiveWDF");
     addAndMakeVisible(factoryBtn_);
     factoryBtn_.toBack();
+    editor::UiLookAndFeel::setLevel(factoryBtn_, editor::UiLookAndFeel::ButtonLevel::device);
+    editor::UiLookAndFeel::setLevel(moreBtn_, editor::UiLookAndFeel::ButtonLevel::device);
     addChildComponent(powerAmpSelector_);
     powerAmpSelector_.addItemList({"Preamp", "Power amp", "Both"}, 1);
     powerAmpSelector_.setTooltip("Choose the preamp, power amp, or complete amp circuit.");
@@ -374,10 +378,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             addAndMakeVisible(rigPresetsBtn_);
         else for (int i = 0; i < LiveWDFPluginProcessor::kQuickRigs; ++i) {
             auto& block = quickRigBtns_[static_cast<size_t>(i)];
-            block.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF1A212D));
-            block.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xFF103A3A));
-            block.setColour(juce::TextButton::textColourOffId, juce::Colour(0xFFE2E8F0));
-            block.setColour(juce::TextButton::textColourOnId, juce::Colour(0xFF00E5FF));
             block.setTooltip("Click to play this rig, right-click to change or clear it");
             block.onPress = [this, i, &block](bool rightClick) {
                 if (processor_.quickRigFile(i) == juce::File())
@@ -474,13 +474,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     // 4b. Mono / stereo. Off (mono) is the default; the processor runs one
     // engine and folds the input to mono. Turning it on runs the right-hand
     // engine as well, at roughly twice the CPU.
-    for (auto* button : std::initializer_list<juce::TextButton*>{&stereoBtn_, &tunerBtn_}) {
-        button->setClickingTogglesState(true);
-        button->setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF1A212D));
-        button->setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xFF103A3A));
-        button->setColour(juce::TextButton::textColourOffId, juce::Colour(0xFFE2E8F0));
-        button->setColour(juce::TextButton::textColourOnId, juce::Colour(0xFF00E5FF));
-    }
+    stereoBtn_.setClickingTogglesState(true);
+    tunerBtn_.setClickingTogglesState(true);
     stereoBtn_.setTooltip("Mono uses one engine; Stereo runs a second engine for the right channel");
     stereoBtn_.onClick = [this] {
         stereoBtn_.setButtonText(stereoBtn_.getToggleState() ? "STEREO" : "MONO");
@@ -804,14 +799,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
 
         auto button = std::make_unique<juce::TextButton>();
         button->setClickingTogglesState(throws == 2);
-        button->setColour(juce::TextButton::buttonColourId,
-                          juce::Colour(0xFF1A212D));
-        button->setColour(juce::TextButton::buttonOnColourId,
-                          juce::Colour(0xFF3A2A12));
-        button->setColour(juce::TextButton::textColourOffId,
-                          juce::Colour(0xFFE2E8F0));
-        button->setColour(juce::TextButton::textColourOnId,
-                          juce::Colour(0xFFFFAB00));
+        editor::UiLookAndFeel::setLevel(*button, editor::UiLookAndFeel::ButtonLevel::device);
         button->setTooltip("Throw every switch named " +
                            juce::String(switchGroups[i].name));
 

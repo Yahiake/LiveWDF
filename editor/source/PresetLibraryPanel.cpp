@@ -5,6 +5,7 @@
 #include "gui/Fonts.h"
 #include "gui/glow/Glow.h"
 #include "gui/DevicePicture.h"
+#include "gui/UiLookAndFeel.h"
 
 #include <algorithm>
 #include <cmath>
@@ -121,6 +122,8 @@ private:
 
 FactoryPresetStepper::FactoryPresetStepper(juce::Component& parent, juce::Label& name)
     : name_(name) {
+    UiLookAndFeel::setLevel(previous_, UiLookAndFeel::ButtonLevel::device);
+    UiLookAndFeel::setLevel(next_, UiLookAndFeel::ButtonLevel::device);
     previous_.setTitle("Previous factory preset");
     next_.setTitle("Next factory preset");
     previous_.setTooltip(previous_.getTitle());
@@ -262,10 +265,7 @@ PresetLibraryPanel::PresetLibraryPanel(Mode mode) : mode_(mode) {
             continue;
         auto& button = scopeButtons_[i];
         button.setButtonText(scopeName(scope));
-        button.setColour(juce::TextButton::buttonColourId, glow::getColourBackground());
-        button.setColour(juce::TextButton::buttonOnColourId, glow::getColourElevated());
-        button.setColour(juce::TextButton::textColourOffId, glow::getColourTextSecondary());
-        button.setColour(juce::TextButton::textColourOnId, glow::getColourAccent());
+        UiLookAndFeel::setLevel(button, UiLookAndFeel::ButtonLevel::section);
         button.onClick = [this, scope] { selectScope(scope); };
         button.setToggleState(scope == scope_, juce::dontSendNotification);
         addAndMakeVisible(button);
