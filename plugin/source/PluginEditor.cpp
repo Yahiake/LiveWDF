@@ -20,9 +20,11 @@ namespace {
 constexpr int sourceRowHeight = 30;
 constexpr int sourceRowsHeight = sourceRowHeight + 8;
 
-// The phone's device knobs at the size of the chain strip's global ones, three across even a narrow phone.
+// The phone's device knobs, the desktop strip's height, three across even a narrow phone.
 constexpr int phoneKnobHeight = ChainView::stripHeight - 6;
 int phoneKnobColumns(int width) { return juce::jmax(3, width / 120); }
+// The slot's name above its device row on a phone page: a label and, beside it, the amp's section or Level match.
+constexpr int phoneTitleHeight = 36;
 
 const char* outputParameter(bool reverb) { return reverb ? "reverb_mix" : "cab_enabled"; }
 
@@ -200,18 +202,14 @@ public:
     void resized() override {
         auto area = getLocalBounds();
         // The slot bar: one row on desktop as the circuit's, a title row over a big name on a phone.
-        if (compactLayout) {
-            auto title = area.removeFromTop(44).reduced(6, 0);
-            more_.setBounds(title.removeFromRight(52).reduced(2, 2));
-            title_.setBounds(title);
-        }
+        if (compactLayout)
+            title_.setBounds(area.removeFromTop(phoneTitleHeight).reduced(6, 0));
         bar_ = compactLayout ? area.removeFromTop(52) : area.removeFromTop(sourceRowsHeight);
         auto bar = compactLayout ? bar_.reduced(3, 4) : bar_.reduced(12, 6);
-        if (!compactLayout) {
+        if (!compactLayout)
             title_.setBounds(bar.removeFromLeft(72));
-            more_.setBounds(bar.removeFromRight(52).reduced(4, 0));
-        }
-        browse_.setBounds(bar.removeFromRight(compactLayout ? 104 : 96).reduced(4, 0));
+        more_.setBounds(bar.removeFromRight(compactLayout ? 48 : 52).reduced(compactLayout ? 0 : 4, 0));
+        browse_.setBounds(bar.removeFromRight(compactLayout ? 92 : 96).reduced(4, 0));
         const int arrow = compactLayout ? 44 : 24;
         previous_.setBounds(bar.removeFromLeft(arrow).reduced(1, 0));
         const int text = juce::roundToInt(juce::GlyphArrangement::getStringWidth(name_.getFont(), name_.getText())) + 12;
@@ -1713,15 +1711,15 @@ void LiveWDFPluginEditor::resizedMobile() {
     raiseHeader();
     layoutChainPanel(bounds);
     // The slot as a title over the device's name, big, between its arrows; Browse beside them opens the browser.
-    auto title = bounds.removeFromTop(44).reduced(6, 0);
-    moreBtn_.setBounds(title.removeFromRight(52).reduced(2, 2));
+    auto title = bounds.removeFromTop(phoneTitleHeight).reduced(6, 0);
     if (powerAmpSelector_.isVisible())
-        powerAmpSelector_.setBounds(title.removeFromRight(120).reduced(4, 4));
+        powerAmpSelector_.setBounds(title.removeFromRight(120).reduced(4, 2));
     else
-        slotMakeupBtn_.setBounds(title.removeFromRight(124).reduced(4, 4));
+        slotMakeupBtn_.setBounds(title.removeFromRight(124).reduced(4, 2));
     circuitLabel_.setBounds(title);
     auto selector = bounds.removeFromTop(52).reduced(3, 4);
-    factoryBtn_.setBounds(selector.removeFromRight(104));
+    moreBtn_.setBounds(selector.removeFromRight(48));
+    factoryBtn_.setBounds(selector.removeFromRight(92).reduced(4, 0));
     presetStepper_.setBounds(selector.withTrimmedRight(6));
 
     mobileControlsViewport_.setBounds(bounds);
