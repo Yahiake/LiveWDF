@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
@@ -13,6 +14,7 @@
 #include "devices/OpAmp.h"
 #include "spice/Net.h"
 #include "spice/RootTransfer.h"
+#include "wdf/compile/DcStarts.h"
 #include "wdf/DenseTopology.h"
 
 namespace wdf::engine {
@@ -472,19 +474,56 @@ public:
     }
 
     template <typename EngineType>
+    static std::uint64_t topologyKey(const EngineType& eng) {
+        std::uint64_t key = 14695981039346656037ull;
+        const auto mix = [&](int x) { key = (key ^ static_cast<std::uint32_t>(x)) * 1099511628211ull; };
+        for (const int x : {eng.N_, eng.P_, eng.K_, eng.nIsrc_})
+            mix(x);
+        for (int j = 0; j < eng.P_; ++j)
+            for (const auto* v : {&eng.net_.epA, &eng.net_.epB, &eng.net_.capOf, &eng.net_.indOf})
+                mix((*v)[static_cast<size_t>(j)]);
+        for (const auto& port : eng.net_.rp)
+            mix(port[0]), mix(port[1]);
+        for (const auto& dev : eng.rootLayout_.devices)
+            mix(static_cast<int>(dev.kind)), mix(dev.compIndex), mix(dev.portBase);
+        return key;
+    }
+
+    template <typename EngineType>
     static bool solveDcWithCurrents(const EngineType& eng, std::vector<double>& node,
                                     std::vector<double>& rootV,
                                     const std::vector<double>* currentOverrides) {
         DirectTransfer direct;
+        const std::uint64_t key = topologyKey(eng);
+        DcStart start;
+        const bool warm = findDcStart(key, static_cast<size_t>(eng.K_), start) &&
+                          solveDcAt(eng, node, rootV, 1.0, start.gmin, start.tol, &start.rootV,
+                                    currentOverrides, 0.0, nullptr, &direct);
+        if (!warm && !solveDcCold(eng, node, rootV, currentOverrides, direct, start.gmin, start.tol))
+            return false;
+        start.rootV = rootV;
+        keepDcStart(key, start);
+        return true;
+    }
+
+    template <typename EngineType>
+    static bool solveDcCold(const EngineType& eng, std::vector<double>& node,
+                            std::vector<double>& rootV,
+                            const std::vector<double>* currentOverrides, DirectTransfer& direct,
+                            double& usedGmin, double& usedTol) {
+        usedGmin = 0.0;
+        usedTol = 1e-14;
         if (solveDcAt(eng, node, rootV, 1.0, 0.0, 1e-14, nullptr, currentOverrides, 0.0, nullptr, &direct))
             return true;
 
         std::vector<double> nodeTry(static_cast<size_t>(eng.N_));
         std::vector<double> rootTry(static_cast<size_t>(eng.K_));
         const double tol = 1e-10;
+        usedTol = tol;
 
         for (double gmin : {1e-12, 1e-11, 1e-10, 1e-9, 1e-8}) {
             if (solveDcAt(eng, nodeTry, rootTry, 1.0, gmin, tol, nullptr, currentOverrides, 0.0, nullptr, &direct)) {
+                usedGmin = gmin;
                 node = nodeTry;
                 rootV = rootTry;
                 return true;
@@ -504,11 +543,13 @@ public:
                 reached = next;
                 warm = rootTry;
                 if (reached == 1.0) {
+                    usedGmin = gmin;
                     node = nodeTry;
                     rootV = rootTry;
                     return true;
                 }
                 if (solveDcAt(eng, nodeTry, rootTry, 1.0, gmin, tol, &warm, currentOverrides, 0.0, nullptr, &direct)) {
+                    usedGmin = gmin;
                     node = nodeTry;
                     rootV = rootTry;
                     return true;

@@ -7,6 +7,7 @@
 
 #include "format/AcSource.h"
 #include "format/MainsSupply.h"
+#include "wdf/compile/DcStarts.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
@@ -237,6 +238,8 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     for (size_t i = 0; i < numPorts; ++i)
         ports_[i].parameter = apvts_.getRawParameterValue(portParameterIds[i]);
     forcePhoneSettings();
+    wdf::engine::keepDcStartsIn(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                                    .getChildFile("LiveWDF").getChildFile("DC starts").getFullPathName().toStdString());
     startTimerHz(10);
 
     // Initialize oversamplers (2x = factor 1, 4x = factor 2, 8x = factor 3)
