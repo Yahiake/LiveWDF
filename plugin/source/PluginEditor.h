@@ -105,6 +105,7 @@ private:
     // the plugin plays a circuit, the editor draws it, and both use the same
     // renderer so a file looks identical in either window.
     editor::SchematicEditor schematicCanvas_;
+    juce::String devicePicture_; // drawn in the canvas's place for a DSP device
 
     // Bottom Dual-Trace Oscilloscope
     DualOscilloscope oscilloscope_;
