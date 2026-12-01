@@ -10,6 +10,7 @@
 namespace livewdf::editor {
 namespace {
 enum SourceId { liveInput = 1, diLoop, openWav, chosenWav };
+enum CabId { cabOff = 1, cabSuggested, firstCab };
 
 juce::File deviceSettingsFile() {
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
@@ -70,8 +71,15 @@ EditorAudio::EditorAudio() : processor_(std::make_unique<LiveWDFPluginProcessor>
     power_.setTooltip("Power amp: Light uses a fitted copy, far less CPU");
     powerAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         parameters, "power_amp_profile", power_);
-    cab_.setClickingTogglesState(true);
-    cabAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(parameters, "cab_enabled", cab_);
+    cabAttachment_ = std::make_unique<juce::ParameterAttachment>(*parameters.getParameter("cab_enabled"), [this](float) { refreshCab(); });
+    cab_.onChange = [this] {
+        const int id = cab_.getSelectedId();
+        const bool on = id == cabSuggested ? processor_->selectSuggestedCabinet()
+            : id >= firstCab && processor_->selectFactoryOutputImpulse(false, processor_->factoryOutputImpulses(false)[static_cast<size_t>(id - firstCab)].id);
+        cabAttachment_->setValueAsCompleteGesture(on ? 1.0f : 0.0f);
+        refreshCab();
+    };
+    refreshCab();
     settings_.onClick = [this] { showDeviceSettings(); };
 
     attachKnob(input_, "input_trim", "IN");
@@ -92,7 +100,9 @@ void EditorAudio::load(const wdf::LiveWDFDocument& doc) {
     processor_->loadAsync([this, doc] { return processor_->loadCircuitDocument(doc); }, [this](bool loaded) {
         if (!loaded)
             return;
-        processor_->selectSuggestedCabinet();
+        if (cab_.getSelectedId() < firstCab)
+            processor_->selectSuggestedCabinet();
+        refreshCab();
         refreshKnobs();
     });
 }
@@ -185,6 +195,30 @@ void EditorAudio::refreshKnobs() {
     repaint();
 }
 
+void EditorAudio::refreshCab() {
+    const auto entries = processor_->factoryOutputImpulses(false);
+    const auto suggested = processor_->suggestedCabinetId();
+    const auto current = processor_->outputImpulseId(false);
+    const bool following = processor_->cabinetFollowsSuggestion();
+    int selected = processor_->getAPVTS().getRawParameterValue("cab_enabled")->load() > 0.5f ? 0 : cabOff;
+    cab_.clear(juce::dontSendNotification);
+    cab_.addItem("Cab off", cabOff);
+    cab_.addItem("Suggested - No match for this circuit", cabSuggested);
+    cab_.setItemEnabled(cabSuggested, false);
+    cab_.addSeparator();
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const int id = firstCab + static_cast<int>(i);
+        cab_.addItem(entries[i].name, id);
+        if (suggested == entries[i].id) {
+            cab_.changeItemText(cabSuggested, "Suggested - " + juce::String(entries[i].name));
+            cab_.setItemEnabled(cabSuggested, true);
+        }
+        if (selected == 0 && current == entries[i].id)
+            selected = following ? cabSuggested : id;
+    }
+    cab_.setSelectedId(selected, juce::dontSendNotification);
+}
+
 void EditorAudio::showDeviceSettings() {
     auto selector = std::make_unique<juce::AudioDeviceSelectorComponent>(devices_, 0, 2, 1, 2, false, false, true, false);
     selector->setSize(500, 380);
@@ -229,7 +263,7 @@ void EditorAudio::resized() {
     row.removeFromLeft(4);
     place(mode_, 86);
     place(power_, 62);
-    place(cab_, 40);
+    place(cab_, 120);
     place(settings_, 64);
     row.removeFromLeft(8);
     const int width = knobs_.empty() ? 0 : std::min(40, row.getWidth() / static_cast<int>(knobs_.size()));
