@@ -182,7 +182,7 @@ TEST_CASE("Newton backtracks through the HM-2 clipping amplifier rail", "[newton
     wdf::LiveWDFDocument document;
     std::string error;
     REQUIRE(document.loadFromFile("schematics/pedals_fx/Boss HM-2 Heavy Metal.livewdf", error));
-    const auto circuit = document.toCircuit();
+    auto circuit = document.toCircuit();
     const auto input = std::find_if(circuit.src.begin(), circuit.src.end(), [&](const auto& source) {
         return source.name == document.inputId();
     });
@@ -193,6 +193,7 @@ TEST_CASE("Newton backtracks through the HM-2 clipping amplifier rail", "[newton
         sources.push_back(source.dc);
 
     const auto fs = GENERATE(48000.0, 96000.0);
+    wdf::keepClassABWhereItHolds(circuit, inputIndex, fs);
     wdf::Engine engine(circuit, fs);
     for (int sample = 0; sample < static_cast<int>(fs * .12); ++sample)
         engine.step(sources);
