@@ -69,6 +69,7 @@ private:
     chain::Order dropped(int slot, juce::Point<float> point) const;
     juce::Rectangle<float> bypassBounds(juce::Rectangle<float> block) const;
     juce::Rectangle<float> clearBounds(juce::Rectangle<float> block) const;
+    static bool shortCard(juce::Rectangle<float> block) { return block.getHeight() < 120.0f; }
     static juce::Rectangle<float> cpuRingBounds(juce::Rectangle<float> block) { return {block.getX() + 4.0f, block.getBottom() - 22.0f, 18.0f, 18.0f}; }
     bool clearable(int slot) const { return slot < cab && slot != amp && models_[static_cast<size_t>(slot)].isNotEmpty(); }
     bool bypassed(int slot) const;

@@ -201,15 +201,21 @@ chain::Order ChainView::dropped(int slot, juce::Point<float> point) const {
     return next;
 }
 
-// On touch both are at least 44 wide.
+// On touch both are at least 44 wide. A short card (a landscape phone) has its bypass light in the title row, the
+// clear cross left of it, so name, picture and light never share space.
 juce::Rectangle<float> ChainView::bypassBounds(juce::Rectangle<float> block) const {
     const bool touch = narrow(getWidth());
-    return block.removeFromBottom(touch ? 34.0f : 26.0f).removeFromRight(touch ? 44.0f : 30.0f);
+    const float width = touch ? 44.0f : 30.0f;
+    return shortCard(block) ? block.removeFromTop(touch ? 32.0f : 24.0f).removeFromRight(width)
+                            : block.removeFromBottom(touch ? 34.0f : 26.0f).removeFromRight(width);
 }
 
 juce::Rectangle<float> ChainView::clearBounds(juce::Rectangle<float> block) const {
     const bool touch = narrow(getWidth());
-    return block.removeFromTop(touch ? 32.0f : 24.0f).removeFromRight(touch ? 44.0f : 24.0f);
+    auto row = block.withHeight(touch ? 32.0f : 24.0f);
+    if (shortCard(block))
+        row.setRight(bypassBounds(block).getX());
+    return row.removeFromRight(touch ? 44.0f : 24.0f);
 }
 
 void ChainView::setSlimStrip(bool slim) {
@@ -349,14 +355,18 @@ void ChainView::paint(juce::Graphics& g) {
         // Title left, clear cross right; the CPU ring and the bypass light share the bottom row.
         auto content = block.reduced(6.0f, 5.0f);
         auto title = content.removeFromTop(touch ? 22.0f : 16.0f);
+        const bool low = shortCard(block);
         if (clearable(slot))
-            title.removeFromRight(clearBounds(block).getWidth() - 6.0f);
+            title.setRight(clearBounds(block).getX() + 6.0f);
+        else if (low && !empty)
+            title.setRight(bypassBounds(block).getX() + 6.0f);
         g.setColour(muted);
         editor::DevicePicture::drawName(g, titles[index], title, touch ? editor::Ui::smallFont : titleSize, 1, juce::Justification::centredLeft);
-        content.removeFromBottom(20.0f);
-        // Two lines of name first; the picture takes what is left.
+        if (!low)
+            content.removeFromBottom(20.0f);
+        // Two lines of name first, one on a short card; the picture takes what is left.
         const float textSize = touch ? editor::Ui::bodyFont : nameSize;
-        const auto name = content.removeFromBottom(juce::jmin(content.getHeight() - 22.0f, 2.0f * textSize * 1.25f));
+        const auto name = content.removeFromBottom(juce::jmin(content.getHeight() - 22.0f, (low ? 1.0f : 2.0f) * textSize * 1.25f));
         const float artHeight = juce::jlimit(22.0f, 72.0f, content.getHeight() - 4.0f);
         const auto art = content.withSizeKeepingCentre(empty ? juce::jmin(artHeight * 1.45f, content.getWidth()) : content.getWidth(), artHeight);
         if (!empty) {
