@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <span>
+#include <cstdlib>
 #include <cstring>
 
 namespace wdf {
@@ -216,8 +217,23 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 // return it to the emitter in the network's active columns.
                 p.injection.push_back({r + 2, j + junction, -ic - ib});
             }
+            // Preview plays the plain Ebers-Moll law. The card's extra current is held at its
+            // operating-point tangent, so the bias is the card's and only signal can differ.
+            static const bool fullCards = std::getenv("LIVEWDF_PREVIEW_FULL_BJT");
             for (const bool base : {false, true}) {
                 if (base ? b.Ise == 0.0 : b.Ikf == 0.0 && b.Vaf == 0.0 && b.Var == 0.0) continue;
+                if (!fullCards) {
+                    const auto x = gummelPoonExcess(b, base, sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r]));
+                    const int row = base ? r + 1 : r;
+                    const double gce = -x.dVbc, gbe = x.dVbe + x.dVbc;
+                    const double c = sign * x.i - gce * vv_[r] - gbe * vv_[r + 1];
+                    for (const auto [port, w] : {std::pair{row, 1.0}, std::pair{r + 2, -1.0}}) {
+                        p.linear.push_back({port, r, w * gce});
+                        p.linear.push_back({port, r + 1, w * gbe});
+                        p.constant[port] += w * c;
+                    }
+                    continue;
+                }
                 const int e = static_cast<int>(p.laws.size());
                 p.laws.emplace_back();
                 p.laws.back().sense = {r + 1, r, sign};
