@@ -294,6 +294,10 @@ EditorWindow::Content::Content() {
         topRuler_.setCursor(p);
         leftRuler_.setCursor(p);
     };
+    editor_.onViewChanged = [this] {
+        topRuler_.repaint();
+        leftRuler_.repaint();
+    };
     selectBtn_.onClick = [this] { editor_.setTool(SchematicEditor::Tool::Select); };
     wireBtn_.onClick = [this] { editor_.setTool(SchematicEditor::Tool::Wire); };
     deleteBtn_.onClick = [this] { editor_.setTool(SchematicEditor::Tool::Delete); };
