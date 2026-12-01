@@ -3,7 +3,7 @@
   "name": "Drawmer DS201",
   "category": "Dynamics",
   "author": "LiveWDF",
-  "description": "One Drawmer DS201 gate lane with the service schematic\u2019s discrete differential JFET gain control, analog key filters, precision rectifier and independent Attack, Hold and Decay networks with diode timing switches. Internal key, Key Listen, Duck, Range and Bypass are available. The external key, linked second channel, LED display and mains supply are excluded.",
+  "description": "One Drawmer DS201 gate lane with the service schematic\u2019s discrete differential JFET gain control, analog key filters, precision rectifier and independent Attack, Hold and Decay networks with diode timing switches. Internal key, Key Listen, Duck, Range and Bypass are available. The Key jack takes an external key through the External Key switch. The linked second channel, LED display and mains supply are excluded.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -929,6 +929,52 @@
         "x": 14,
         "y": 87,
         "rotation": 90,
+        "flipped": false
+      }
+    },
+    {
+      "id": "EXTKEY",
+      "type": "switch_res",
+      "properties": {
+        "label": "External Key",
+        "select": "0"
+      },
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 60,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "KEY",
+      "type": "src",
+      "properties": {
+        "label": "Key Input",
+        "jack": "Key",
+        "detector": "true",
+        "switch": "External Key"
+      },
+      "values": {
+        "dc": 0
+      },
+      "visual": {
+        "x": 20,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G_KEY",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 20,
+        "y": 56,
+        "rotation": 0,
         "flipped": false
       }
     },
@@ -4922,11 +4968,11 @@
     {
       "points": [
         {
-          "x": 12,
-          "y": 87
+          "x": 11,
+          "y": 58
         },
         {
-          "x": 12,
+          "x": 11,
           "y": 40
         },
         {
@@ -4936,6 +4982,38 @@
         {
           "x": 50,
           "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 12,
+          "y": 62
+        },
+        {
+          "x": 12,
+          "y": 87
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 13,
+          "y": 58
+        },
+        {
+          "x": 13,
+          "y": 48
+        },
+        {
+          "x": 20,
+          "y": 48
+        },
+        {
+          "x": 20,
+          "y": 50
         }
       ]
     },

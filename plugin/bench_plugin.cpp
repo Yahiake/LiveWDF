@@ -2635,6 +2635,50 @@ bool checkGainReduction(const juce::File& file) {
     return ok;
 }
 
+// The DS201's Key jack cabled from the rig input opens the gate on a tone the input trim leaves too quiet to open it.
+bool checkKeyedGate(const juce::File& file) {
+    LiveWDFPluginProcessor processor(false);
+    auto& apvts = processor.getAPVTS();
+    apvts.getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    apvts.getParameter("input_trim")->setValueNotifyingHost(0.f);
+    processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
+    processor.prepareToPlay(kSampleRate, 128);
+    constexpr int gate = 3;
+    auto& ds201 = processor.slot(gate);
+    if (!ds201.loadCircuitFromFile(file))
+        return false;
+    const auto pots = ds201.getPotGroups();
+    const auto threshold = std::ranges::find(pots, std::string("Threshold"), &wdf::LiveControlGroup::name);
+    if (threshold == pots.end())
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    long long sample = 0;
+    const auto play = [&] {
+        double power = 0.;
+        for (int b = 0; b < 375; ++b) {
+            for (int i = 0; i < 128; ++i, ++sample)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, static_cast<float>(.5 * std::sin(2. * kPi * 220. * sample / kSampleRate)));
+            processor.processBlock(block, midi);
+            for (int i = 0; b >= 250 && i < 128; ++i)
+                power += block.getSample(0, i) * block.getSample(0, i);
+        }
+        return 10. * std::log10(power / (125 * 128) + 1e-20);
+    };
+    for (const float position : {.2f, .4f, .6f, .8f}) {
+        ds201.knobParameters().getParameter(ds201.potParameterId(static_cast<int>(threshold - pots.begin())))->setValueNotifyingHost(position);
+        processor.setCables({});
+        const double unkeyed = play();
+        processor.setCables({{LiveWDFPluginProcessor::rigInput, gate, "Key"}});
+        const double keyed = play();
+        std::printf("Threshold %.1f: unkeyed %.1f dB, keyed by the rig input %.1f dB\n", position, unkeyed, keyed);
+        if (keyed - unkeyed > 20.)
+            return true;
+    }
+    return false;
+}
+
 } // namespace livewdf
 
 namespace livewdf {
@@ -3276,6 +3320,8 @@ int main(int argc, char** argv) {
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
         return livewdf::checkPowerAmp(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-keyed-gate")
+        return livewdf::checkKeyedGate(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-gain-reduction")
         return livewdf::checkGainReduction(file) ? 0 : 1;
 

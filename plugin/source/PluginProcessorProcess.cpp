@@ -516,8 +516,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         hostBlock_ = numSamples;
         blockStartNs_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
         for (auto& unit : slots_)
-            if (unit)
+            if (unit) {
                 unit->hostBlock_ = numSamples;
+                unit->blockAt_ = 0;
+            }
+        if (const auto taken = static_cast<size_t>(numSamples); chain::rig && taken <= taps_.front().size()) {
+            std::copy_n(buffer.getReadPointer(0), taken, taps_[0].begin());
+            if (sidechain_)
+                std::copy_n(sidechain_, taken, taps_[1].begin());
+        }
     }
     const int hostSamples = hostBlock_ > 0 ? hostBlock_ : numSamples;
 
@@ -683,7 +690,18 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (secondEngine) rightEngine_->useCompiledOptical(compiledPreview);
     if (eqLight_ && isNonRealtime())
         deriveEqLight(true);
-    const bool tryBipolar = compiledPreview && previewPrepared_ && outputOnlyPreviewAllowed_ && !twoCores && dynamicsControl_ < 0;
+    // The jack the chain feeds, and the cable audio the host set for the other jacks.
+    const auto feeds = feeds_.load(std::memory_order_relaxed);
+    const size_t chainJack = std::min<size_t>(feeds >> 24, kJacks - 1);
+    const int inIdx = jackSources_[chainJack] >= 0 ? jackSources_[chainJack] : inSourceIndex_;
+    std::array<std::pair<size_t, const float*>, kJacks> cabled{};
+    size_t cabledCount = 0;
+    for (size_t j = 0; j < kJacks; ++j)
+        if (feed_[j] && j != chainJack && jackSources_[j] >= 0)
+            cabled[cabledCount++] = {static_cast<size_t>(jackSources_[j]), feed_[j]};
+    // Bipolar Preview is a function of the main input alone.
+    const bool tryBipolar = compiledPreview && previewPrepared_ && outputOnlyPreviewAllowed_ && !twoCores && dynamicsControl_ < 0
+        && cabledCount == 0 && inIdx == inSourceIndex_;
     for (const auto& [knob, position] : lightKnobs_)
         if (dynamicsControl_ >= 0) {
             lightLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
@@ -746,7 +764,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const auto compensate = [&](double volts, double gainMakeup) {
         return gainMakeup == 1. ? volts : previewPadOutputBias_ + (volts - previewPadOutputBias_) * gainMakeup;
     };
-    const int inIdx = inSourceIndex_;
     const int outIdx = outNodeIndex_;
     struct OutputSample {
         double volts;
@@ -894,6 +911,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), sources.begin());
                     if (!acSources_.empty())
                         setAcSources();
+                    for (size_t j = 0; j < cabledCount; ++j)
+                        sources[cabled[j].first] = cabled[j].second[s] * scale;
                     const auto result = solveStep(engine, sources, osIn, scale);
                     if (last) *last = result;
                     if (last && fallbackTap) watchTap(engine, result);
@@ -910,6 +929,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 controls(static_cast<int>(s) / oversampling, scale, gainMakeup);
             if (!acSources_.empty())
                 setAcSources();
+            for (size_t j = 0; j < cabledCount; ++j)
+                sources[cabled[j].first] = cabled[j].second[s / static_cast<size_t>(oversampling)] * scale;
             const auto result = solveStep(engine, sources, data[s], scale);
             if (last) *last = result;
             if (last && fallbackTap) {
