@@ -1835,6 +1835,7 @@ bool LiveWDFPluginProcessor::cablePlays(const Cable& cable, const chain::Order& 
 // throws its switch while something is plugged in.
 void LiveWDFPluginProcessor::routeCables() {
     const auto order = chainOrder();
+    const auto cables = this->cables();
     for (int to = 0; to < static_cast<int>(slots_.size()); ++to) {
         if (to == chain::ampSlot)
             continue;
@@ -1843,10 +1844,10 @@ void LiveWDFPluginProcessor::routeCables() {
         std::uint32_t word = 0;
         size_t chainJack = jacks.size();
         for (size_t j = 0; j < jacks.size(); ++j) {
-            const auto cable = std::ranges::find_if(cables_, [&](const Cable& c) {
+            const auto cable = std::ranges::find_if(cables, [&](const Cable& c) {
                 return c.to == to && c.jack == jacks[j].name && cablePlays(c, order);
             });
-            if (cable != cables_.end())
+            if (cable != cables.end())
                 word |= static_cast<std::uint32_t>(cable->from == rigInput ? 1 : cable->from == hostSidechain ? 2 : 3 + cable->from) << (8 * j);
             else if (chainJack == jacks.size() && !jacks[j].detector)
                 chainJack = j;
@@ -2235,7 +2236,7 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
         xml->setAttribute("quick_rigs", files.joinIntoString("\n"));
         xml->setAttribute("quick_rig", activeRig_);
     }
-    for (const auto& cable : cables_) {
+    for (const auto& cable : cables()) {
         auto* saved = xml->createNewChildElement("CABLE");
         saved->setAttribute("from", cableEnd(cable.from));
         saved->setAttribute("to", cableEnd(cable.to));
@@ -2297,11 +2298,15 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         for (const auto* id : {"echo_mix", "echo_type", "echo_delay", "echo_feedback", "chorus", "chorus_rate", "chorus_depth"})
             state.removeChild(state.getChildWithProperty("id", id), nullptr);
         outputEffects_.restore(state);
-        cables_.clear();
+        std::vector<Cable> cables;
         for (auto cable = state.getChildWithName("CABLE"); cable.isValid(); cable = state.getChildWithName("CABLE")) {
             if (const int from = cableEnd(cable["from"].toString()), to = cableEnd(cable["to"].toString()); from != unknownEnd && to >= 0)
-                cables_.push_back({from, to, cable["jack"].toString()});
+                cables.push_back({from, to, cable["jack"].toString()});
             state.removeChild(cable, nullptr);
+        }
+        {
+            const std::lock_guard lock(cablesMutex_);
+            cables_ = std::move(cables);
         }
         apvts_.replaceState(state);
         forcePhoneSettings();

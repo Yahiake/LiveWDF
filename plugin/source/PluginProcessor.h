@@ -88,8 +88,17 @@ public:
         juce::String jack;
         bool operator==(const Cable&) const = default;
     };
-    std::vector<Cable> cables() const { return cables_; }
-    void setCables(std::vector<Cable> cables) { cables_ = std::move(cables); routeCables(); }
+    std::vector<Cable> cables() const {
+        const std::lock_guard lock(cablesMutex_);
+        return cables_;
+    }
+    void setCables(std::vector<Cable> cables) {
+        {
+            const std::lock_guard lock(cablesMutex_);
+            cables_ = std::move(cables);
+        }
+        routeCables();
+    }
     /// Whether a cable plays in this order: its source has to play before its target does.
     bool cablePlays(const Cable& cable, const chain::Order& order) const;
     bool sidechainBusEnabled() const { return getBusCount(true) > 1 && getBus(true, 1)->isEnabled(); }
@@ -306,6 +315,7 @@ private:
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
     std::vector<Cable> cables_;
+    mutable std::mutex cablesMutex_; // the host may save or restore its state off the message thread
     void routeCables();
     // A tap per cable source, the rig input, the sidechain bus, then each circuit slot's output, as this block plays.
     std::array<std::vector<float>, 2 + chain::circuitSlots.size()> taps_;
