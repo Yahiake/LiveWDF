@@ -38,6 +38,8 @@ public:
     static std::span<const FactoryImpulse> factoryImpulses(bool reverb) noexcept;
     static juce::String suggestedCabinet(std::string_view circuit);
     static juce::String factoryCredits();
+    /// The NAM v3 training signal, mono at 48 kHz.
+    static juce::AudioBuffer<float> trainingSignal();
     void save(juce::ValueTree&) const;
     void restore(juce::ValueTree&);
 
