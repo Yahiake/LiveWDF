@@ -436,6 +436,27 @@ bool LiveWDFDocument::makePreampDocument(LiveWDFDocument& preamp, std::string& e
     return fromJson(drawing.toJson(), preamp, error);
 }
 
+bool LiveWDFDocument::makeDynamicsLightDocument(const std::vector<std::string>& removed, const std::string& controlPart,
+                                                int controlPin, double volts, const std::string& railId,
+                                                LiveWDFDocument& light, std::string& error) const {
+    const auto control = std::ranges::find(components, controlPart, &SchematicComponent::id);
+    if (control == components.end()) {
+        error = "The Light control pin is unavailable";
+        return false;
+    }
+    auto drawing = *this;
+    std::erase_if(drawing.components, [&](const auto& part) { return std::ranges::find(removed, part.id) != removed.end(); });
+    SchematicComponent rail;
+    rail.id = railId;
+    rail.type = "rail";
+    rail.values["dc"] = volts;
+    const auto position = livewdf::editor::pinAt(*control, controlPin);
+    rail.visual.x = static_cast<float>(position.x);
+    rail.visual.y = static_cast<float>(position.y);
+    drawing.components.push_back(std::move(rail));
+    return fromJson(drawing.toJson(), light, error);
+}
+
 bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const {
     const auto* tap = preampTap();
     if (tap == nullptr) {

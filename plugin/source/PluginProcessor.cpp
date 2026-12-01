@@ -303,6 +303,8 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     halfBandOversamplerR_.reset();
     powerAmpProfileLeft_.reset();
     powerAmpProfileRight_.reset();
+    dynamicsLeft_.reset();
+    dynamicsRight_.reset();
     const juce::dsp::ProcessSpec spec{sampleRate, static_cast<juce::uint32>(samplesPerBlock), 2};
     halfBandPadding_.prepare(spec);
     dryDelay_.prepare(spec);
@@ -351,6 +353,8 @@ void LiveWDFPluginProcessor::releaseResources() {
     halfBandOversamplerR_.reset();
     powerAmpProfileLeft_.reset();
     powerAmpProfileRight_.reset();
+    dynamicsLeft_.reset();
+    dynamicsRight_.reset();
     halfBandPadding_.reset();
     dryDelay_.reset();
 }
@@ -444,10 +448,10 @@ void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
             rig.processor->setNonRealtime(nonRealtime);
 }
 
-// Every slot plays at the chain's solve quality and oversampling.
+// Every slot plays at the chain's solve quality, oversampling and Full or Light.
 void LiveWDFPluginProcessor::syncSlotSettings() {
     static constexpr const char* shared[] = {"oversampling", "grid_current", "solve_quality", "accurate_export",
-                                             "export_4x", "compiled_preview", "report_latency"};
+                                             "export_4x", "compiled_preview", "report_latency", "power_amp_profile"};
     for (auto& slot : slots_)
         for (const auto* id : shared)
             if (auto* parameter = slot ? slot->apvts_.getParameter(id) : nullptr;
@@ -1275,7 +1279,16 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         && doc.makePreampDocument(sectionDoc, lastError_);
     if ((profileActive || loopSplit) && section == AmpSection::both && !cutReady)
         return false;
-    const auto& playbackDoc = section == AmpSection::both && !profileActive && !loopSplit ? doc : sectionDoc;
+    // A dynamics device on Light drops its heavy sidechain circuit, and DynamicsLight drives the rail it leaves.
+    constexpr auto dynamicsRail = "LIGHT_CONTROL";
+    DynamicsLight newDynamics;
+    const bool dynamicsLight = !hasPowerAmp && attemptedPowerAmpProfile_ && !doc.powerAmpProfile.empty()
+        && FactorySchematics::ensureInstalled().wasOk()
+        && newDynamics.load(FactorySchematics::folder().getChildFile("power-profiles")
+            .getChildFile(doc.powerAmpProfile).loadFileAsString().toStdString())
+        && doc.makeDynamicsLightDocument(newDynamics.removed, newDynamics.controlPart, newDynamics.controlPin,
+                                         newDynamics.quiescentVolts(), dynamicsRail, sectionDoc, lastError_);
+    const auto& playbackDoc = section == AmpSection::both && !profileActive && !loopSplit && !dynamicsLight ? doc : sectionDoc;
 
     attemptedOversamplingChoice_ = effectiveOversamplingChoice();
     attemptedGridCurrent_ = *apvts_.getRawParameterValue("grid_current") > 0.5f;
@@ -1308,6 +1321,27 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
 
     if (!newLeft || !newRight) {
         return false;
+    }
+    int dynamicsControl = -1, dynamicsSense = -1;
+    std::vector<std::pair<int, const std::atomic<float>*>> dynamicsKnobs;
+    if (dynamicsLight) {
+        const auto sources = playbackDoc.toCircuit().src;
+        const auto rail = std::ranges::find(sources, dynamicsRail, &wdf::Src::name);
+        const auto sense = std::ranges::find(playbackDoc.components, newDynamics.sensePart, &wdf::SchematicComponent::id);
+        if (rail == sources.end() || sense == playbackDoc.components.end())
+            return false;
+        const auto& pins = livewdf::editor::partPins(*sense);
+        const auto net = newDynamics.sensePin < static_cast<int>(pins.size())
+            ? sense->pins.find(pins[static_cast<size_t>(newDynamics.sensePin)]) : sense->pins.end();
+        if (net == sense->pins.end())
+            return false;
+        dynamicsControl = static_cast<int>(rail - sources.begin());
+        dynamicsSense = newLeft->nodeIndex(net->second);
+        const auto groups = wdf::potControlGroups(doc);
+        for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
+            if (const int knob = newDynamics.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
+                dynamicsKnobs.emplace_back(knob, apvts_.getRawParameterValue("pot_" + juce::String(group)));
+        newDynamics.prepare(effectiveFs);
     }
     std::unique_ptr<wdf::Engine> newStandby;
     std::vector<double> standbySources;
@@ -1375,6 +1409,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         profileLoaded_ = profileLoaded;
         powerAmpProfileControlDefaults_ = std::move(profileControlDefaults);
         powerAmpProfileKnobs_ = std::move(profileKnobs);
+        dynamicsLeft_ = newDynamics;
+        dynamicsRight_ = std::move(newDynamics);
+        dynamicsControl_ = dynamicsControl;
+        dynamicsSense_ = dynamicsSense;
+        dynamicsKnobs_ = std::move(dynamicsKnobs);
         const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit
             ? leftEngine_->nodeIndex(tap->pins.at(tap->properties.at("preampTap"))) : -1;

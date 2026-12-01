@@ -681,7 +681,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     captureSettledTransferIfRequested();
     leftEngine_->useCompiledOptical(compiledPreview);
     if (secondEngine) rightEngine_->useCompiledOptical(compiledPreview);
-    const bool tryBipolar = compiledPreview && previewPrepared_ && outputOnlyPreviewAllowed_ && !twoCores;
+    const bool tryBipolar = compiledPreview && previewPrepared_ && outputOnlyPreviewAllowed_ && !twoCores && dynamicsControl_ < 0;
+    for (const auto& [knob, position] : dynamicsKnobs_) {
+        dynamicsLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
+        dynamicsRight_.setKnob(knob, position->load(std::memory_order_relaxed));
+    }
     if (!tryBipolar) {
         leftEngine_->releaseBipolarPreview();
         if (rightEngine_) rightEngine_->releaseBipolarPreview();
@@ -749,10 +753,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const double input = sample * scale;
         if (inIdx >= 0)
             sources[static_cast<size_t>(inIdx)] = input;
+        auto& light = &engine == leftEngine_.get() ? dynamicsLeft_ : dynamicsRight_;
+        if (dynamicsControl_ >= 0)
+            sources[static_cast<size_t>(dynamicsControl_)] = light.process(light.sense);
         double volts;
         if (tryBipolar && engine.stepBipolarPreview(input, volts))
             return {volts, nullptr};
         const auto& nodes = engine.step(sources, maxIterations, solveTolerance);
+        if (dynamicsControl_ >= 0)
+            light.sense = nodes[static_cast<size_t>(dynamicsSense_)];
         return {nodes[static_cast<size_t>(outIdx)], &nodes};
     };
     OutputSample lastLeft{};
