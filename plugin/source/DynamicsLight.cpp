@@ -94,7 +94,20 @@ bool DynamicsLight::load(const std::string& json) {
         next.sensePeakHz_ = number(whole["sense_peak"]["hz"], 1000.);
         next.sensePeakQ_ = number(whole["sense_peak"]["q"], .7);
         next.sensePeakDb_ = number(whole["sense_peak"]["gain_db"], 0.);
-        for (const auto& volts : whole["cell"]["control_volts"].arrVal)
+        // A photoresistor cell keys its gain on the log of the cells' total conductance, which follows the
+        // control volts through each cell's own attack and release; any other cell keys on the volts.
+        for (const auto& photo : whole["cell"]["photo"].arrVal) {
+            PhotoCell cell;
+            cell.dark = 1. / number(photo["dark_ohms"], 1.e7);
+            cell.span = 1. / number(photo["bright_ohms"], 1000.) - cell.dark;
+            cell.reference = number(photo["reference_volts"], 1.);
+            cell.gamma = number(photo["gamma"], 1.);
+            cell.attackSeconds = number(photo["attack_seconds"], .01);
+            cell.releaseSeconds = number(photo["release_seconds"], .1);
+            cell.conductance = cell.dark;
+            next.photo_.push_back(cell);
+        }
+        for (const auto& volts : whole["cell"][next.photo_.empty() ? "control_volts" : "log_conductance"].arrVal)
             next.cellVolts_.push_back(number(volts, 0.));
         for (const auto& gain : whole["cell"]["gain"].arrVal)
             next.cellGain_.push_back(number(gain, 1.));
@@ -114,6 +127,10 @@ void DynamicsLight::prepare(double sampleRate) noexcept {
     rate_ = sampleRate;
     design(highPass_.b0, highPass_.b1, highPass_.b2, highPass_.a1, highPass_.a2, true, highPassHz_, highPassQ_, 0.,
            rate_);
+    for (auto& cell : photo_) {
+        cell.attack = -std::expm1(-1. / (rate_ * cell.attackSeconds));
+        cell.release = -std::expm1(-1. / (rate_ * cell.releaseSeconds));
+    }
     design(inputHighPass_.b0, inputHighPass_.b1, inputHighPass_.b2, inputHighPass_.a1, inputHighPass_.a2, true,
            inputHz_, inputQ_, 0., rate_);
     design(senseHighPass_.b0, senseHighPass_.b1, senseHighPass_.b2, senseHighPass_.a1, senseHighPass_.a2, true,
@@ -139,6 +156,8 @@ void DynamicsLight::reset() noexcept {
     for (auto* section : {&inputHighPass_, &senseHighPass_, &sensePeak_})
         section->z1 = section->z2 = 0.;
     control_ = quiescent_;
+    for (auto& cell : photo_)
+        cell.conductance = cell.dark;
     layers_.reset();
 }
 
@@ -162,10 +181,21 @@ void DynamicsLight::setKnob(int index, float position) noexcept {
 
 void DynamicsLight::processWhole(float* samples, int frames) noexcept {
     for (int n = 0; n < frames; ++n) {
-        const auto upper = std::ranges::upper_bound(cellVolts_, control_);
+        double key = control_;
+        if (!photo_.empty()) {
+            double total = 0.;
+            for (auto& cell : photo_) {
+                const double target = cell.dark
+                    + cell.span * std::pow(std::clamp(control_ / cell.reference, 0., 1.), cell.gamma);
+                cell.conductance += (target > cell.conductance ? cell.attack : cell.release) * (target - cell.conductance);
+                total += cell.conductance;
+            }
+            key = std::log(total);
+        }
+        const auto upper = std::ranges::upper_bound(cellVolts_, key);
         const size_t i = static_cast<size_t>(std::clamp<std::ptrdiff_t>(upper - cellVolts_.begin(), 1,
                                                                           static_cast<std::ptrdiff_t>(cellVolts_.size()) - 1));
-        const double t = std::clamp((control_ - cellVolts_[i - 1]) / (cellVolts_[i] - cellVolts_[i - 1]), 0., 1.);
+        const double t = std::clamp((key - cellVolts_[i - 1]) / (cellVolts_[i] - cellVolts_[i - 1]), 0., 1.);
         const double cell = cellGain_[i - 1] + t * (cellGain_[i] - cellGain_[i - 1]);
         const double after = cell * inputGain_ * inputHighPass_.process(samples[n]);
         control_ = process(senseGain_ * sensePeak_.process(senseHighPass_.process(after)));

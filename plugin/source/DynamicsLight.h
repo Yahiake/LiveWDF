@@ -62,6 +62,11 @@ private:
     double inputHz_ = 20., inputQ_ = .707, senseHz_ = 30., senseQ_ = .707;
     double sensePeakHz_ = 1000., sensePeakQ_ = .7, sensePeakDb_ = 0., control_ = 0., inputGain_ = 1., senseGain_ = 1.,
            outputGain_ = 1.;
+    struct PhotoCell {
+        double dark = 1.e-7, span = 1.e-3, reference = 1., gamma = 1., attackSeconds = .01, releaseSeconds = .1;
+        double attack = 1., release = 1., conductance = 1.e-7;
+    };
+    std::vector<PhotoCell> photo_;
     std::vector<double> cellVolts_, cellGain_;
     SuperSimplePowerAmp layers_;
     void update() noexcept;
