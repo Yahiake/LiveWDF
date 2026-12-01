@@ -2667,13 +2667,13 @@ bool checkKeyedGate(const juce::File& file) {
         }
         return 10. * std::log10(power / (125 * 128) + 1e-20);
     };
-    for (const float position : {.2f, .4f, .6f, .8f}) {
+    for (const float position : {.005f, .01f, .02f, .04f, .08f}) {
         ds201.knobParameters().getParameter(ds201.potParameterId(static_cast<int>(threshold - pots.begin())))->setValueNotifyingHost(position);
         processor.setCables({});
         const double unkeyed = play();
         processor.setCables({{LiveWDFPluginProcessor::rigInput, gate, "Key"}});
         const double keyed = play();
-        std::printf("Threshold %.1f: unkeyed %.1f dB, keyed by the rig input %.1f dB\n", position, unkeyed, keyed);
+        std::printf("Threshold %.3f: unkeyed %.1f dB, keyed by the rig input %.1f dB\n", position, unkeyed, keyed);
         if (keyed - unkeyed < 20.)
             continue;
         processor.enableAllBuses();
