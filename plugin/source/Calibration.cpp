@@ -13,6 +13,7 @@
 #include <thread>
 #include <vector>
 #if JUCE_WINDOWS
+#define NOMINMAX
 #include <windows.h>
 #else
 #include <pthread.h>
