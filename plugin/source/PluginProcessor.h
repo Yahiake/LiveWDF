@@ -57,7 +57,8 @@ public:
     int costUs() const noexcept { return std::max(costUs_.load(std::memory_order_relaxed), learnedUs_.load(std::memory_order_relaxed)); }
     bool alone() const noexcept { return learnedUs_.load(std::memory_order_relaxed) > 0; }
     /// The pipeline's threads in the chain's order, the audio thread last, each with the table's cost on this computer.
-    struct Thread { juce::String title; double us = 0; bool candidate = false; int worker = 0; };
+    /// A planned thread: its cost on the core it plays on, that core's speed factor and its share of a block.
+    struct Thread { juce::String title; double us = 0; bool candidate = false; int worker = 0; double factor = 1, budgetUs = 0; };
     std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;

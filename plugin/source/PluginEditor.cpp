@@ -1139,11 +1139,11 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
         browser_->overBudget = [this, slot = circuitSlot_](const juce::File& file) {
             return overloadedThread(slot, file.getFileNameWithoutExtension()).isNotEmpty();
         };
-        browser_->cost = [slot = circuitSlot_](const juce::File& file) {
-            auto shares = chain::costShares(slot, file.getFileNameWithoutExtension().toStdString());
-            for (auto& share : shares)
-                share *= static_cast<float>(Calibration::factor());
-            return shares;
+        browser_->cost = [this, slot = circuitSlot_](const juce::File& file) {
+            const auto name = file.getFileNameWithoutExtension();
+            const auto threads = processor_.chainThreads(slot, &name, false);
+            const auto& thread = *std::ranges::find_if(threads, &LiveWDFPluginProcessor::Thread::candidate);
+            return chain::costShares(slot, name.toStdString(), thread.budgetUs / thread.factor);
         };
         browser_->lightOnly = [this, slot = circuitSlot_](const juce::File& file) {
             const auto name = file.getFileNameWithoutExtension();

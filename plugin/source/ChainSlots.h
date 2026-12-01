@@ -318,11 +318,10 @@ inline std::vector<Group> group(std::span<const std::pair<int, double>> units, s
     return groups;
 }
 
-/// A circuit's share of its stage's budget, Light then Full; only an amp has two.
-inline std::array<float, 2> costShares(int slot, std::string_view name) {
-    const auto& stage = circuitSlots[static_cast<size_t>(slot)];
-    const float light = static_cast<float>(worstUs(slot, name)) / static_cast<float>(stage.shareUs);
-    return {light, light + (slot == ampSlot ? static_cast<float>(powerUs(name)) / static_cast<float>(stage.shareUs) : 0.0f)};
+/// A circuit's share of `budgetUs` table microseconds, Light then Full; only an amp has two.
+inline std::array<float, 2> costShares(int slot, std::string_view name, double budgetUs) {
+    const float light = static_cast<float>(worstUs(slot, name) / budgetUs);
+    return {light, light + (slot == ampSlot ? static_cast<float>(powerUs(name) / budgetUs) : 0.0f)};
 }
 
 /// The picker's featured devices per slot: iconic and light.
