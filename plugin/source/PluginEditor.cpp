@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 
 namespace livewdf {
 
@@ -65,6 +66,25 @@ bool loadImpulseFromUrl(LiveWDFPluginProcessor& processor, bool reverb, const ju
 #else
     return false;
 #endif
+}
+
+// A knob of the rig's own DSP devices in its effect's units, as the processor maps the pot to it
+// (outputEffectSettings for the echoes, Leslie::process). None for a circuit's pot.
+struct DspUnit {
+    float offset, step, steps;
+    const char* units;
+    const char *off = nullptr, *on = nullptr;
+};
+
+std::optional<DspUnit> dspUnit(const std::string& device, size_t knob) {
+    static constexpr DspUnit echo[] = {{0.0f, 1.0f, OutputEffects::maxEchoDelayMs, " ms"}, {0.0f, 0.5f, 190.0f, " %"},
+                                       {0.0f, 0.0f, 1.0f, "", "Off", "On"}, {0.1f, 0.01f, 490.0f, " Hz"}, {0.0f, 0.5f, 200.0f, " %"}};
+    static constexpr DspUnit leslie[] = {{0.0f, 0.0f, 1.0f, "", "Slow", "Fast"}, {0.0f, 1.0f, 100.0f, " %"}, {0.0f, 1.0f, 100.0f, " %"}};
+    if ((device == chain::digitalEcho || device == chain::tapeEcho) && knob < std::size(echo))
+        return echo[knob];
+    if (device == chain::leslie && knob < std::size(leslie))
+        return leslie[knob];
+    return std::nullopt;
 }
 
 } // anonymous
@@ -723,6 +743,21 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
 
         auto attach = std::make_unique<SliderAttachment>(processor_.getAPVTS(), circuit().potParameterId(static_cast<int>(i)),
                                                          knob->slider());
+        if (const auto unit = dspUnit(doc.name, i)) {
+            auto& slider = knob->slider();
+            slider.textFromValueFunction = [unit = *unit](double position) {
+                if (unit.off != nullptr)
+                    return juce::String(position > 0.5 ? unit.on : unit.off);
+                return juce::String(unit.offset + std::round(position * unit.steps) * unit.step, unit.step < 1.0f ? 1 : 0)
+                       + unit.units;
+            };
+            slider.valueFromTextFunction = [unit = *unit](const juce::String& text) {
+                if (unit.off != nullptr)
+                    return text.trim().equalsIgnoreCase(unit.on) ? 1.0 : 0.0;
+                return juce::jlimit(0.0, 1.0, (text.getDoubleValue() - unit.offset) / (unit.step * unit.steps));
+            };
+            slider.updateText();
+        }
 
         knob->setViewportIgnoreDragFlag(compactLayout);
         (compactLayout ? mobileControls_ : static_cast<juce::Component&>(*this)).addAndMakeVisible(*knob);
@@ -923,6 +958,12 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
 void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     const auto doc = circuit().getDocumentSnapshot();
     schematicCanvas_.setDocument(doc);
+    // The rig's own DSP devices have no circuit to draw; their picture stands in its place.
+    devicePicture_ = dspUnit(doc.name, 0) ? juce::String(doc.name) : juce::String();
+    if (!compactLayout) {
+        schematicCanvas_.setVisible(devicePicture_.isEmpty());
+        repaint(schematicCanvas_.getBounds());
+    }
     powerAmpSelector_.setVisible(doc.preampTap() != nullptr);
     syncSchematicLiveState();
     rebuildDynamicControls(doc);
@@ -1377,6 +1418,11 @@ void LiveWDFPluginEditor::paint(juce::Graphics& g) {
         for (int db = 0; db <= static_cast<int>(rangeDb); db += 5)
             g.drawText(juce::String(db), scale.withY(bar.getY() + bar.getHeight() * db / rangeDb - 6.f).withHeight(12.f),
                        juce::Justification::centredLeft);
+    }
+
+    if (devicePicture_.isNotEmpty()) {
+        const auto area = schematicCanvas_.getBounds().toFloat().reduced(8.0f);
+        editor::DevicePicture::draw(g, area.withSizeKeepingCentre(juce::jmin(area.getWidth(), area.getHeight() * 1.8f), area.getHeight()), devicePicture_);
     }
 
     // File Drag & Drop visual indicator
