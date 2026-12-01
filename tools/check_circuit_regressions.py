@@ -8,6 +8,7 @@ from array import array
 from collections import Counter
 import gzip
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -99,11 +100,28 @@ def factory_documents(root):
     return documents
 
 
+def channel_settings(path):
+    """Every position of the switches that gate parts in or out, except the saved one."""
+    components = json.loads(path.read_text())['components']
+    switches = {part['id']: part['properties'] for part in components if part['type'] == 'switch_res'}
+    gates = {part.get('properties', {}).get('enabledBy', '').lstrip('!') for part in components} - {''}
+    groups = {}
+    for gate in sorted(gates):
+        groups.setdefault(switches[gate].get('label') or gate,
+                          (int(switches[gate].get('select', 0)), int(switches[gate].get('throws', 2))))
+    for combination in itertools.product(*(range(throws) for _, throws in groups.values())):
+        if combination != tuple(select for select, _ in groups.values()):
+            yield dict(zip(groups, combination))
+
+
 def cases(root, suite):
     documents = factory_documents(root)
     if suite == 'smoke':
         for name, path in documents.items():
             yield {'name': name, 'circuit': path, 'samples': 2048, 'positions': {}, 'moves': []}
+            for channel in channel_settings(path):
+                yield {'name': name + '/' + ','.join(f'{group}={position}' for group, position in channel.items()),
+                       'circuit': path, 'samples': 2048, 'positions': {}, 'moves': [], 'switches': channel}
         return
     for title, control, behavior, *switch in CONTROL_CASES:
         path = documents.get(title)
