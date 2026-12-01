@@ -89,8 +89,8 @@ TEST_CASE("Opt-in MiSTer BJT forward roll-off retains exact terminal derivatives
         double ikf;
         double forwardDrive;
     };
-    for (const Card card : {Card{"2N3904 (Early + leakage)", "2N3904 (Early + leakage + high-current rolloff)", 66.78e-3, .78},
-                            Card{"2N3906 (Early)", "2N3906 (Early + high-current rolloff)", 80e-3, .82}}) {
+    for (const Card card : {Card{"2N3904 (Early + leakage)", "2N3904 (high current)", 66.78e-3, .78},
+                            Card{"2N3906 (Early)", "2N3906 (high current)", 80e-3, .82}}) {
         INFO(card.corrected);
         const auto* original = findBjtByName(card.unchanged);
         const auto* rolled = findBjtByName(card.corrected);
@@ -132,7 +132,7 @@ TEST_CASE("Exported IKF BJT matches native transport at elevated current",
           "[bjt][ikf][ngspice]") {
     if (!lwdf_test::requireNgspice("IKF BJT transport")) return;
 
-    for (const char* name : {"2N3904 (Early + leakage + high-current rolloff)", "2N3906 (Early + high-current rolloff)"}) {
+    for (const char* name : {"2N3904 (high current)", "2N3906 (high current)"}) {
         INFO(name);
         const auto& model = findBjtByName(name)->model;
         const double sign = model.pnp ? -1.0 : 1.0;

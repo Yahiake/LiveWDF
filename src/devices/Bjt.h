@@ -419,8 +419,8 @@ inline const BjtEntry kBjtTable[] = {
 
     {"2N3904 (Early + leakage)", kMiSTer2N3904},
     {"2N3906 (Early)", kMiSTer2N3906},
-    {"2N3904 (Early + leakage + high-current rolloff)", withForwardRolloff(kMiSTer2N3904, 66.78e-3)},
-    {"2N3906 (Early + high-current rolloff)", withForwardRolloff(kMiSTer2N3906, 80e-3)},
+    {"2N3904 (high current)", withForwardRolloff(kMiSTer2N3904, 66.78e-3)},
+    {"2N3906 (high current)", withForwardRolloff(kMiSTer2N3906, 80e-3)},
     // onsemi typical forward gain: 2N3904 Fig. 1 and 2N3906 Fig. 13.
     // The PNP figure is normalized. Use about 200 at 10 mA within its 100–300 limit.
     {"2N3904-onsemi", withForwardRolloff(withLowCurrentCorrections(

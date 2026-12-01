@@ -35,8 +35,8 @@ struct Part {
 const std::vector<Part> parts{
     {"2n3904-mister", "2N3904 (Early + leakage)", Kind::bjt, 1, .44, .80, .002, .61, .07},
     {"2n3906-mister", "2N3906 (Early)", Kind::bjt, -1, -.44, -.82, -.002, -.645, .07},
-    {"2n3904-mister-ikf", "2N3904 (Early + leakage + high-current rolloff)", Kind::bjt, 1, .44, .80, .002, .61, .07},
-    {"2n3906-mister-ikf", "2N3906 (Early + high-current rolloff)", Kind::bjt, -1, -.44, -.82, -.002, -.645, .07},
+    {"2n3904-mister-ikf", "2N3904 (high current)", Kind::bjt, 1, .44, .80, .002, .61, .07},
+    {"2n3906-mister-ikf", "2N3906 (high current)", Kind::bjt, -1, -.44, -.82, -.002, -.645, .07},
     {"bc109c", "BC109C", Kind::bjt, 5, .44, .76, .002, .61, .07},
     {"2sc2240", "2SC2240", Kind::bjt, 6, .44, .80, .002, .64, .07},
     {"2n270", "2N270", Kind::bjt, -1, -.02, -.21, -.001, -.10, .055},

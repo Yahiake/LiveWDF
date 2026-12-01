@@ -138,8 +138,8 @@ static std::string renamedModel(const std::string& name) {
     static const std::map<std::string, std::string> renamed{
         {"2N3904-MiSTer", "2N3904 (Early + leakage)"},
         {"2N3906-MiSTer", "2N3906 (Early)"},
-        {"2N3904-MiSTer-IKF", "2N3904 (Early + leakage + high-current rolloff)"},
-        {"2N3906-MiSTer-IKF", "2N3906 (Early + high-current rolloff)"},
+        {"2N3904-MiSTer-IKF", "2N3904 (high current)"},
+        {"2N3906-MiSTer-IKF", "2N3906 (high current)"},
         {"AC128-DAFx-Cap", "AC128 (junction caps)"},
         {"OC44-DAFx-Cap", "OC44 (junction caps)"},
         {"1N34A-MiSTer", "1N34A (typical VF)"}};
