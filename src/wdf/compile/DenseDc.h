@@ -22,7 +22,7 @@ public:
     // Every rung of one DC search opens the same capacitors, so it reuses one transfer.
     struct DirectTransfer {
         Dense Xe, Xr;
-        bool ok = false, built = false;
+        bool ok = false, built = false, replayed = false;
     };
 
     template <typename EngineType>
@@ -138,12 +138,15 @@ public:
                     leaky.push_back({n, -1, kGminDc});
             }
 
-            // With nothing added the direct transfer stands, and a cold
-            // full-scale rung would only replay the failed direct solve.
+            // With nothing added the direct transfer stands, and after the first
+            // cold full-scale rung every later one replays it exactly.
             const bool sameAsDirect = directTransfer && embeddedConductances.empty() &&
                                       leaky.size() == elements.size();
-            if (sameAsDirect && sourceScale == 1.0 && warmStart == nullptr)
-                return false;
+            if (sameAsDirect && sourceScale == 1.0 && warmStart == nullptr) {
+                if (transfer.replayed)
+                    return false;
+                transfer.replayed = true;
+            }
             if (!sameAsDirect && !rootTransfer(leaky, eng.net_.allRoots, eng.N_, Xe, Xr,
                                                eng.net_.mutualPairs, eng.net_.vcvsList)) {
                 if (directTransfer || gminOverride <= 0.0)
