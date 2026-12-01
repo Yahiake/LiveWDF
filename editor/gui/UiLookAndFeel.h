@@ -22,6 +22,14 @@ public:
     juce::Font getLabelFont(juce::Label& label) override;
 
     // --- Buttons ----------------------------------------------------------
+    /// One style per level: global actions filled and raised, a device's own controls outlined, section tabs flat
+    /// with an underline when chosen. Unmarked buttons are global.
+    enum class ButtonLevel { global, device, section };
+    static void setLevel(juce::Button& button, ButtonLevel level) { button.getProperties().set("level", static_cast<int>(level)); }
+    static ButtonLevel levelOf(const juce::Button& button) {
+        return static_cast<ButtonLevel>(static_cast<int>(button.getProperties().getWithDefault("level", 0)));
+    }
+
     void drawButtonBackground(juce::Graphics& g, juce::Button& button,
                               const juce::Colour& backgroundColour,
                               bool shouldDrawButtonAsHighlighted,
@@ -80,7 +88,7 @@ public:
 
     // Typography metrics
     static constexpr float buttonFontFraction = 0.55f;
-    static constexpr float buttonFontMaxHeight = 14.5f;
+    static constexpr float buttonFontMaxHeight = 13.0f;
     static constexpr float comboBoxFontFraction = 0.55f;
     static constexpr float comboBoxFontMaxHeight = 14.0f;
     static constexpr float popupMenuFontHeight = 14.0f;

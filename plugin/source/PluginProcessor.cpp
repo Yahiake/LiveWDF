@@ -236,6 +236,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     }
     for (size_t i = 0; i < numPorts; ++i)
         ports_[i].parameter = apvts_.getRawParameterValue(portParameterIds[i]);
+    forcePhoneSettings();
     startTimerHz(10);
 
     // Initialize oversamplers (2x = factor 1, 4x = factor 2, 8x = factor 3)
@@ -527,6 +528,16 @@ juce::String LiveWDFPluginProcessor::overloaded(const std::vector<Thread>& threa
         if ((!anyCandidate || threads[i].candidate) && threads[i].us > blockMicros() * (i + 1 < threads.size() ? chain::helperShare : chain::audioShare))
             return threads[i].title;
     return {};
+}
+
+void LiveWDFPluginProcessor::forcePhoneSettings() {
+    if (!phoneSettings)
+        return;
+    static constexpr std::pair<const char*, float> forced[] = {{"chain_input", 0.0f}, {"stereo", 0.0f}, {"oversampling", 0.0f},
+                                                               {"solve_quality", 1.0f}, {"compiled_preview", 1.0f}, {"power_amp_profile", 1.0f}};
+    for (const auto& [id, value] : forced)
+        if (auto* parameter = apvts_.getParameter(id); parameter->getValue() != value)
+            parameter->setValueNotifyingHost(value);
 }
 
 bool LiveWDFPluginProcessor::lightRequested() const noexcept {
@@ -2000,6 +2011,11 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
 
     // Save active LiveWDF JSON document
     xml->setAttribute("livewdf_json", juce::String(currentDoc_.toJson()));
+    // Factory files by their path in the factory folder, so a rig saved on one device names them on another.
+    if (currentFile_.existsAsFile())
+        xml->setAttribute("livewdf_file", currentFile_.isAChildOf(FactorySchematics::folder())
+            ? currentFile_.getRelativePathFrom(FactorySchematics::folder()).replaceCharacter('\\', '/')
+            : currentFile_.getFullPathName());
     xml->setAttribute("trim_fixed", true);
     if (chain::rig && !host_) {
         juce::StringArray files;
@@ -2065,6 +2081,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             state.removeChild(state.getChildWithProperty("id", id), nullptr);
         outputEffects_.restore(state);
         apvts_.replaceState(state);
+        forcePhoneSettings();
         const auto word = static_cast<std::uint64_t>(static_cast<juce::int64>(
             state.getProperty("chain_order", static_cast<juce::int64>(chain::pack(chain::defaultOrder)))));
         const auto saved = [&](int circuits) { return legacy("echo_mix") && state.hasProperty("chain_order") ? chain::withoutEcho(word, circuits) : word; };
@@ -2082,8 +2099,13 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 // The APVTS state was restored above; that is the user's knob
                 // state. Do not overwrite it with the document's saved `pos`.
                 const bool documentChanged = currentDoc_.toJson() != jsonStr;
-                if (loadCircuitDocument(doc, false) && documentChanged)
+                const bool loaded = loadCircuitDocument(doc, false);
+                if (loaded && documentChanged)
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
+                // The file it came from, so the editor steps on from it and Reload re-reads it.
+                if (const auto file = FactorySchematics::folder().getChildFile(xmlState->getStringAttribute("livewdf_file"));
+                    loaded && xmlState->hasAttribute("livewdf_file") && file.existsAsFile())
+                    currentFile_ = file;
             }
         }
         // Builds up to 0.1.37 could leave a trim at -24 dB, a level correction that never belonged in the knob.

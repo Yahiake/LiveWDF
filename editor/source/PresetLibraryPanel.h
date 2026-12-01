@@ -128,6 +128,8 @@ public:
     std::function<bool(const juce::File&)> overBudget;
     /// Words after a file's name, such as "(experimental)".
     std::function<juce::String(const juce::File&)> note;
+    /// Cards get a star, and starred ones list first; the user's stars are kept per key (the rig's slot). Set before the folder.
+    juce::String favouritesKey;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -171,6 +173,9 @@ private:
     void paintCard(juce::Graphics& g, int row, juce::Rectangle<int> area);
     void paintIcon(juce::Graphics& g, const Entry& entry, juce::Rectangle<float> area);
     void setHovered(int row);
+    juce::File favouritesFile() const;
+    bool favourite(const Entry& entry) const { return favourites_.contains(entry.file.getFileNameWithoutExtension()); }
+    void toggleFavourite(int row);
     bool cardsShown() const { return mode_ == Mode::Factory; }
 
     void rebuild();
@@ -190,6 +195,7 @@ private:
 
     std::vector<Entry> files_;
     std::vector<Entry> shown_;
+    juce::StringArray favourites_;
 
     juce::TextEditor search_;
     juce::ComboBox effectSelector_;

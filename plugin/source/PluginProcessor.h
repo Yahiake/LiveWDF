@@ -105,6 +105,13 @@ public:
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
+    /// The phone plays one way whatever a rig saved: instrument input, mono, 1x, Preview, the Light power amp.
+#if JUCE_ANDROID
+    static constexpr bool phoneSettings = true;
+#else
+    static constexpr bool phoneSettings = false;
+#endif
+    void forcePhoneSettings();
     /// A rig preset is a saved state that sets the chain and leaves the player's own settings as they are. A factory
     /// one names its circuits by file under the factory folder (`amp_file`, ...) and its knobs by label, 0 to 10.
     bool loadRigPreset(const juce::XmlElement& preset);

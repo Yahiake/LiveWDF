@@ -40,6 +40,7 @@ public:
     const juce::Slider& slider() const { return slider_; }
 
     void resized() override;
+    bool hitTest(int x, int y) override;
     void paint(juce::Graphics& g) override;
 
 private:

@@ -5,6 +5,7 @@
 #include "gui/Fonts.h"
 #include "gui/glow/Glow.h"
 #include "gui/DevicePicture.h"
+#include "gui/UiLookAndFeel.h"
 
 #include <algorithm>
 #include <cmath>
@@ -33,6 +34,9 @@ void sortFiles(juce::Array<juce::File>& files, const juce::File& root) {
         return order != 0 ? order < 0 : relativeA < relativeB;
     });
 }
+
+// A card's star, in its top right corner, big enough for a finger.
+juce::Rectangle<int> starArea(juce::Rectangle<int> card) { return card.removeFromTop(30).removeFromRight(30); }
 
 int phraseMatch(const juce::String& name, const juce::String& phrase) {
     if (name.equalsIgnoreCase(phrase))
@@ -101,8 +105,12 @@ public:
         return reason.isNotEmpty() || !onCpuBar ? reason : "CPU: share of one core's time per audio block; red = would not fit";
     }
     void mouseUp(const juce::MouseEvent& e) override {
-        if (e.mouseWasClicked())
-            panel_.chooseRow(rowAt(e.getPosition()));
+        if (!e.mouseWasClicked())
+            return;
+        const int row = rowAt(e.getPosition());
+        if (panel_.favouritesKey.isNotEmpty() && panel_.isRowFile(row) && starArea(rects_[static_cast<size_t>(row)]).contains(e.getPosition()))
+            return panel_.toggleFavourite(row);
+        panel_.chooseRow(row);
     }
 
 private:
@@ -121,6 +129,8 @@ private:
 
 FactoryPresetStepper::FactoryPresetStepper(juce::Component& parent, juce::Label& name)
     : name_(name) {
+    UiLookAndFeel::setLevel(previous_, UiLookAndFeel::ButtonLevel::device);
+    UiLookAndFeel::setLevel(next_, UiLookAndFeel::ButtonLevel::device);
     previous_.setTitle("Previous factory preset");
     next_.setTitle("Next factory preset");
     previous_.setTooltip(previous_.getTitle());
@@ -262,10 +272,7 @@ PresetLibraryPanel::PresetLibraryPanel(Mode mode) : mode_(mode) {
             continue;
         auto& button = scopeButtons_[i];
         button.setButtonText(scopeName(scope));
-        button.setColour(juce::TextButton::buttonColourId, glow::getColourBackground());
-        button.setColour(juce::TextButton::buttonOnColourId, glow::getColourElevated());
-        button.setColour(juce::TextButton::textColourOffId, glow::getColourTextSecondary());
-        button.setColour(juce::TextButton::textColourOnId, glow::getColourAccent());
+        UiLookAndFeel::setLevel(button, UiLookAndFeel::ButtonLevel::section);
         button.onClick = [this, scope] { selectScope(scope); };
         button.setToggleState(scope == scope_, juce::dontSendNotification);
         addAndMakeVisible(button);
@@ -283,6 +290,7 @@ PresetLibraryPanel::PresetLibraryPanel(Mode mode) : mode_(mode) {
         grid_ = std::make_unique<Grid>(*this);
         viewport_.setViewedComponent(grid_.get(), false);
         viewport_.setScrollBarsShown(true, false);
+        viewport_.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::all);
         addChildComponent(viewport_);
     }
 
@@ -297,6 +305,24 @@ void PresetLibraryPanel::setHovered(int row) {
     hovered_ = row;
     grid_->repaint();
     repaint(budgetBounds_);
+}
+
+juce::File PresetLibraryPanel::favouritesFile() const {
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF")
+        .getChildFile("favourites-" + favouritesKey + ".txt");
+}
+
+void PresetLibraryPanel::toggleFavourite(int row) {
+    const auto name = shown_[static_cast<size_t>(row)].file.getFileNameWithoutExtension();
+    if (favourites_.contains(name))
+        favourites_.removeString(name);
+    else
+        favourites_.add(name);
+    favouritesFile().getParentDirectory().createDirectory();
+    favouritesFile().replaceWithText(favourites_.joinIntoString("\n"));
+    const auto position = viewport_.getViewPosition();
+    applyFilter();
+    viewport_.setViewPosition(position);
 }
 
 void PresetLibraryPanel::setFolder(const juce::File& folder) {
@@ -462,6 +488,10 @@ juce::String PresetLibraryPanel::scopeName(Scope scope) {
 
 void PresetLibraryPanel::rebuild() {
     files_.clear();
+    favourites_.clear();
+    if (favouritesKey.isNotEmpty())
+        favourites_.addLines(favouritesFile().loadFileAsString());
+    favourites_.removeEmptyStrings();
     const auto factoryRoot = factoryFolder();
     if (mode_ == Mode::Editor && folder_.isDirectory()) {
         juce::Array<juce::File> presets;
@@ -564,21 +594,22 @@ void PresetLibraryPanel::applyFilter() {
         return aside;
     };
 
-    if (browsingAll) {
-        bool anyFeatured = false;
-        for (const auto& entry : files_) {
-            if (!entry.featured || (accepts && !accepts(entry.file)) || setAside(entry))
-                continue;
-            if (!anyFeatured)
-                addRow(Kind::Section, "FEATURED");
-            anyFeatured = true;
-            shown_.push_back(entry);
+    if (browsingAll)
+        for (const bool favourites : {true, false}) {
+            bool any = false;
+            for (const auto& entry : files_) {
+                if ((favourites ? !favourite(entry) : !entry.featured || favourite(entry)) || (accepts && !accepts(entry.file)) || setAside(entry))
+                    continue;
+                if (!any)
+                    addRow(Kind::Section, favourites ? "FAVOURITES" : "FEATURED");
+                any = true;
+                shown_.push_back(entry);
+            }
         }
-    }
 
     auto lastScope = Scope::All;
     for (const auto& entry : files_) {
-        if (!matchesScope(entry) || (browsingAll && entry.featured)
+        if (!matchesScope(entry) || (browsingAll && (entry.featured || favourite(entry)))
             || (!allEffects && !entry.effect.equalsIgnoreCase(effectSelector_.getText())))
             continue;
 
@@ -846,10 +877,17 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
         g.drawText("Light only", card.removeFromBottom(10.0f), juce::Justification::centred);
     }
     g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary());
-    g.setFont(Fonts::mono(10.5f));
-    g.drawFittedText(entry.label + (note ? note(entry.file) : juce::String()), card.removeFromBottom(28.0f).toNearestInt(),
-                     juce::Justification::centred, 2, 0.9f);
+    DevicePicture::drawName(g, entry.label + (note ? note(entry.file) : juce::String()), card.removeFromBottom(28.0f), 11.0f, 2,
+                            juce::Justification::centred);
     paintIcon(g, entry, card);
+    if (favouritesKey.isNotEmpty()) {
+        juce::Path star;
+        star.addStar(starArea(area).toFloat().getCentre(), 5, 4.0f, 9.0f);
+        g.setColour(favourite(entry) ? glow::getColourAccent() : glow::getColourBackground().withAlpha(0.6f));
+        g.fillPath(star);
+        g.setColour(favourite(entry) ? glow::getColourAccent() : glow::getColourTextSecondary());
+        g.strokePath(star, juce::PathStrokeType(1.2f));
+    }
 
     if (!cost)
         return;
