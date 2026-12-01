@@ -61,8 +61,7 @@ SpiceExportResult spiceExport(const Circuit& c,
         usedNodes.insert(spiceKey(node));
     std::map<std::string, std::string> internalNodes;
     for (const auto& node : circuitNodes) {
-        if (node.find('$') != std::string::npos &&
-            std::any_of(node.begin(), node.end(), [](unsigned char c) { return std::isspace(c); }))
+        if (std::any_of(node.begin(), node.end(), [](unsigned char c) { return std::isspace(c); }))
             internalNodes.try_emplace(node, spiceUnique("lwdf_" + spiceSafe(node), usedNodes));
     }
     const auto nodeOrGround = [&](const std::string& name) -> std::string {
@@ -620,7 +619,7 @@ SpiceExportResult spiceExport(const Circuit& c,
         // Skip internal/synthetic nodes created by transformer expansion
         // (their names contain '$', which ngspice can't reference in v()).
         if (!n.empty() && n != "0" && n.find('$') == std::string::npos)
-            nodes.insert(n);
+            nodes.insert(nodeOrGround(n));
     };
     for (const auto& e : c.res) { addNode(e.a); addNode(e.b); }
     for (const auto& e : c.cap) { addNode(e.a); addNode(e.b); }
