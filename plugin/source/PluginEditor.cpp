@@ -748,7 +748,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
             slider.textFromValueFunction = [unit = *unit](double position) {
                 if (unit.off != nullptr)
                     return juce::String(position > 0.5 ? unit.on : unit.off);
-                return juce::String(unit.offset + std::round(position * unit.steps) * unit.step, unit.step < 0.1f ? 2 : unit.step < 1.0f ? 1 : 0)
+                return juce::String(unit.offset + std::round(position * unit.steps) * unit.step, unit.step < 1.0f ? 1 : 0)
                        + unit.units;
             };
             slider.valueFromTextFunction = [unit = *unit](const juce::String& text) {
