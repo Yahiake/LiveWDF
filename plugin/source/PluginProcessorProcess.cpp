@@ -1138,8 +1138,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         halfBandPadding_.process(context);
     }
     if (preampLight_) {
-        // Fitted from input volts to the cut as the engine's output, so that output's scale carries it on.
-        buffer.applyGain(static_cast<float>(inputScale));
+        // Fitted on the device's calibrated input to the cut in volts, so the engine output's scale carries it on.
+        buffer.applyGain(static_cast<float>(inputScale / presetInput));
         playLayers(preampLeft_, preampRight_, preampKnobs_, buffer, wantStereo);
         buffer.applyGain(static_cast<float>(engineOutputFullScaleVolts_) * outputScale);
     }
