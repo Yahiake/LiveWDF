@@ -72,14 +72,14 @@ public:
             usbBlockSize.addItem("USB " + juce::String(frames) + " samples", frames);
         usbBlockSize.setSelectedId(128, juce::dontSendNotification);
         usbBlockSize.setTitle("USB audio buffer");
-        for (auto* label : {&usbPriority, &usbDiagnostics, &captureDiagnostics}) {
+        for (auto* label : {&usbPriority, &usbDiagnostics, &captureDiagnostics, &dspDiagnostics}) {
             label->setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
             label->setFont(juce::FontOptions(13.0f));
         }
-        usbSettings.rows = {&usbBlockSize, &usbPriority, &usbDiagnostics, &captureDiagnostics};
+        usbSettings.rows = {&usbBlockSize, &usbPriority, &usbDiagnostics, &captureDiagnostics, &dspDiagnostics, &incidents};
         for (auto* row : usbSettings.rows)
             usbSettings.addAndMakeVisible(row);
-        usbSettings.setSize(300, 100);
+        usbSettings.setSize(300, 40 + 4 * 20 + 180);
         testUsbOutput.onClick = [this] { testToneRequested.store(true, std::memory_order_relaxed); };
         addChildComponent(testUsbOutput);
         startTimerHz(4);
@@ -191,11 +191,11 @@ public:
         usbMidi.ensureSize(256);
         processor.setRateAndBufferSizeDetails(format.sampleRate, blockFrames);
         processor.prepareToPlay(format.sampleRate, blockFrames);
-        longestDspMicros.store(0, std::memory_order_relaxed);
         lateDspBlocks.store(0, std::memory_order_relaxed);
         usbPriority.setText({}, juce::dontSendNotification);
         usbDiagnostics.setText({}, juce::dontSendNotification);
         captureDiagnostics.setText({}, juce::dontSendNotification);
+        dspDiagnostics.setText({}, juce::dontSendNotification);
         usbPrepared = true;
         if (!directUsb.start(blockFrames, directUsbCallback, this)) {
             const auto message = usbFailure();
@@ -260,6 +260,8 @@ private:
 
     void timerCallback() override {
 #if LIVEWDF_ANDROID_USB
+        if (incidents.isShowing())
+            incidents.list.repaint();
         if (!usbPrepared)
             return;
         if (!directUsb.isRunning()) {
@@ -280,14 +282,18 @@ private:
 
     void refreshUsbDiagnostics() {
         const auto counters = directUsb.statistics();
-        const auto peak = longestDspMicros.load(std::memory_order_relaxed);
-        usbPriority.setText("Nice USB " + juce::String(counters.usbNice) + " / DSP " + juce::String(counters.dspNice),
+        const auto yes = [](bool realtime) { return juce::String(realtime ? "yes" : "no"); };
+        usbPriority.setText("Realtime USB " + yes(counters.usbRealtime) + " · DSP " + yes(counters.dspRealtime)
+                            + " · Nice " + juce::String(counters.usbNice) + " / " + juce::String(counters.dspNice),
                             juce::dontSendNotification);
         const auto timing = "Play gaps " + juce::String(counters.playbackRecoveries)
-            + " · USB errors " + juce::String(counters.packetErrors)
-            + " · DSP " + juce::String(peak / 1000.0, 2) + " ms"
-            + " · Late " + juce::String(lateDspBlocks.load(std::memory_order_relaxed));
+            + " · Slips " + juce::String(counters.slips)
+            + " · USB late " + juce::String(counters.usbLate)
+            + " · USB errors " + juce::String(counters.packetErrors);
         usbDiagnostics.setText(timing, juce::dontSendNotification);
+        dspDiagnostics.setText("Longest DSP " + juce::String(counters.longestDspMicros / 1000.0, 2) + " ms · Late "
+                               + juce::String(lateDspBlocks.load(std::memory_order_relaxed)), juce::dontSendNotification);
+        incidents.show(directUsb.events());
         const auto capture = "Capture gaps " + juce::String(counters.captureRecoveries)
             + " · Input missing " + juce::String(counters.inputUnderruns)
             + " · Input dropped " + juce::String(counters.inputOverruns);
@@ -334,8 +340,6 @@ private:
         app.processor.processBlock(buffer, app.usbMidi);
         const auto elapsed = static_cast<unsigned>(std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now() - began).count());
-        if (elapsed > app.longestDspMicros.load(std::memory_order_relaxed))
-            app.longestDspMicros.store(elapsed, std::memory_order_relaxed);
         if (std::uint64_t{elapsed} * app.usbSampleRate > std::uint64_t{frames} * 1000000)
             app.lateDspBlocks.fetch_add(1, std::memory_order_relaxed);
         for (unsigned channel = 0; channel < channels; ++channel) {
@@ -376,20 +380,68 @@ private:
     unsigned usbSampleRate = 48000;
     unsigned testTonePosition = 48000 / 4;
     std::atomic<bool> testToneRequested{false};
-    std::atomic<unsigned> longestDspMicros{0};
     std::atomic<unsigned> lateDspBlocks{0};
     juce::ComboBox usbBlockSize;
     juce::Label usbPriority;
     juce::Label usbDiagnostics;
     juce::Label captureDiagnostics;
+    juce::Label dspDiagnostics;
+    // The driver's latest incidents, newest first; kept after the stream stops so a failure can still be read and copied.
+    struct Incidents final : juce::Component, juce::ListBoxModel {
+        std::vector<wdf::android::usb::Event> events;
+        juce::ListBox list{"Recent incidents", this};
+        juce::TextButton copy{"Copy"};
+        Incidents() {
+            list.setRowHeight(18);
+            list.setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
+            copy.onClick = [this] {
+                juce::StringArray lines;
+                for (const auto& event : events)
+                    lines.add(line(event));
+                juce::SystemClipboard::copyTextToClipboard(lines.joinIntoString("\n"));
+            };
+            addAndMakeVisible(list);
+            addAndMakeVisible(copy);
+        }
+        void show(std::vector<wdf::android::usb::Event> latest) {
+            std::reverse(latest.begin(), latest.end());
+            events = std::move(latest);
+            list.updateContent();
+            repaint();
+        }
+        static juce::String line(const wdf::android::usb::Event& event) {
+            static constexpr const char* kinds[] = {"input dropped", "input missing", "DSP late", "USB late", "packet error", "latency shed"};
+            const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+            return juce::String(static_cast<double>(now - static_cast<std::int64_t>(event.nanos)) / 1e9, 1) + " s ago · "
+                   + kinds[static_cast<size_t>(event.kind)] + " · frames " + juce::String(event.frames) + " · fill "
+                   + juce::String(event.fill) + " · DSP " + juce::String(event.dspMicros / 1000.0, 2) + " ms";
+        }
+        int getNumRows() override { return static_cast<int>(events.size()); }
+        void paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool) override {
+            g.setColour(juce::Colour(0xffb8c6d6));
+            g.setFont(juce::FontOptions(12.0f));
+            g.drawText(line(events[static_cast<size_t>(row)]), 0, 0, width, height, juce::Justification::centredLeft, true);
+        }
+        void paint(juce::Graphics& g) override {
+            g.setColour(juce::Colour(0xffb8c6d6));
+            g.setFont(juce::FontOptions(13.0f));
+            g.drawText(events.empty() ? "Recent incidents: none" : "Recent incidents", getLocalBounds().removeFromTop(30),
+                       juce::Justification::centredLeft);
+        }
+        void resized() override {
+            auto area = getLocalBounds();
+            copy.setBounds(area.removeFromTop(30).removeFromRight(72).reduced(0, 2));
+            list.setBounds(area);
+        }
+    } incidents;
     juce::TextButton testUsbOutput{"Test output"};
     // The buffer and the counters, shown in the editor's settings sheet.
     struct Rows final : juce::Component {
-        std::array<juce::Component*, 4> rows;
+        std::array<juce::Component*, 6> rows;
         void resized() override {
             auto area = getLocalBounds();
             for (auto* row : rows)
-                row->setBounds(area.removeFromTop(row == rows.front() ? 40 : 20).reduced(0, row == rows.front() ? 2 : 0));
+                row->setBounds(row == rows.back() ? area : area.removeFromTop(row == rows.front() ? 40 : 20).reduced(0, row == rows.front() ? 2 : 0));
         }
     } usbSettings;
     bool usbPrepared = false;
