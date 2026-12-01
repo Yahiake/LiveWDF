@@ -190,13 +190,26 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 }
                 continue;
             }
+            // Preview plays the plain Ebers-Moll law, its transport and base currents scaled by the
+            // card's ratios at the operating point: the bias is the card's, only signal can differ.
+            static const bool fullCards = std::getenv("LIVEWDF_PREVIEW_FULL_BJT");
+            double transport = 1.0, leak = 0.0;
+            if (!fullCards) {
+                const double vbe = sign * vv_[r + 1], vbc = sign * (vv_[r + 1] - vv_[r]), neVt = b.Ne * b.Vt;
+                const double iBe = b.Is * std::expm1(std::min(kBJtMaxExpArg, vbe / b.nfVt));
+                transport = 1.0 - (b.Vaf > 0.0 ? vbc / b.Vaf : 0.0) - (b.Var > 0.0 ? vbe / b.Var : 0.0);
+                if (b.Ikf > 0.0) transport /= .5 * (1.0 + std::sqrt(1.0 + 4.0 * iBe / b.Ikf));
+                if (b.Ise > 0.0)
+                    leak = iBe != 0.0 ? b.Ise * std::expm1(std::min(kBJtMaxExpArg, vbe / neVt)) / iBe
+                                      : b.Ise * b.nfVt / (b.Is * neVt);
+            }
             for (int junction = 0; junction < 2; ++junction) {
                 const bool forward = junction == 0;
                 if (!forward && omitReverse && (retained.empty() || !retained[ci])) {
                     const double cutoff = reverseCutoffVoltage(b, Z_, K_, r, kFastLiveTolerance / nBjt_);
                     if (sign * (vv_[r + 1] - vv_[r]) <= cutoff) {
                         // The reverse transport current tends to -Is for both polarities.
-                        const double ic = sign * b.Is / b.alphaR;
+                        const double ic = sign * b.Is * (transport + 1.0 / b.Br);
                         const double ib = -sign * b.Is / b.Br;
                         p.constant[r] += ic;
                         p.constant[r + 1] += ib;
@@ -209,31 +222,16 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 p.laws.back().sense = {r + 1, forward ? -1 : r, sign};
                 p.laws.back().bjt = ci;
                 p.laws.back().forward = forward;
-                const double ic = sign * .001 * (forward ? 1.0 : -1.0 / b.alphaR);
-                const double ib = sign * .001 / (forward ? b.Bf : b.Br);
+                const double ic = sign * .001 * (forward ? transport : -transport - 1.0 / b.Br);
+                const double ib = sign * .001 * (forward ? 1.0 / b.Bf + leak : 1.0 / b.Br);
                 p.injection.push_back({r, j + junction, ic});
                 p.injection.push_back({r + 1, j + junction, ib});
                 // Emitter current is diagnostic. The CE and BE ports already
                 // return it to the emitter in the network's active columns.
                 p.injection.push_back({r + 2, j + junction, -ic - ib});
             }
-            // Preview plays the plain Ebers-Moll law. The card's extra current is held at its
-            // operating-point tangent, so the bias is the card's and only signal can differ.
-            static const bool fullCards = std::getenv("LIVEWDF_PREVIEW_FULL_BJT");
             for (const bool base : {false, true}) {
-                if (base ? b.Ise == 0.0 : b.Ikf == 0.0 && b.Vaf == 0.0 && b.Var == 0.0) continue;
-                if (!fullCards) {
-                    const auto x = gummelPoonExcess(b, base, sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r]));
-                    const int row = base ? r + 1 : r;
-                    const double gce = -x.dVbc, gbe = x.dVbe + x.dVbc;
-                    const double c = sign * x.i - gce * vv_[r] - gbe * vv_[r + 1];
-                    for (const auto [port, w] : {std::pair{row, 1.0}, std::pair{r + 2, -1.0}}) {
-                        p.linear.push_back({port, r, w * gce});
-                        p.linear.push_back({port, r + 1, w * gbe});
-                        p.constant[port] += w * c;
-                    }
-                    continue;
-                }
+                if (!fullCards || (base ? b.Ise == 0.0 : b.Ikf == 0.0 && b.Vaf == 0.0 && b.Var == 0.0)) continue;
                 const int e = static_cast<int>(p.laws.size());
                 p.laws.emplace_back();
                 p.laws.back().sense = {r + 1, r, sign};

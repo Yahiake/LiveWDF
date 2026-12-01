@@ -401,6 +401,25 @@ TEST_CASE("Loaded junction Preview follows a transistor-only fuzz through a dept
         CHECK(preview.getCapacitorState(i) == Approx(reference.getCapacitorState(i)).margin(.0005));
 }
 
+TEST_CASE("Loaded junction Preview keeps a full transistor card's bias", "[engine][circuit-plan][live-junction]") {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    REQUIRE(doc.loadFromFile("schematics/pedals_fx/Mosrite Fuzzrite Silicon.livewdf", error));
+    auto circuit = doc.toCircuit();
+    for (auto& bjt : circuit.bjt) bjt.model = wdf::findBjtByName("2N3904")->model;
+    const size_t input = std::ranges::find(circuit.src, doc.inputId(), &wdf::Src::name) - circuit.src.begin();
+    wdf::Engine reference(circuit, 48000.), preview(circuit, 48000.);
+    REQUIRE(preview.prepareLoadedJunctionPreview(input, false));
+    preview.useLoadedJunctionPreview(true);
+    const auto drive = reference.dcValues();
+    for (int i = 0; i < 256; ++i) {
+        const auto expected = reference.step(drive);
+        const auto& actual = preview.step(drive, 60, wdf::Engine::kFastLiveTolerance);
+        for (size_t n = 0; n < expected.size(); ++n) REQUIRE(actual[n] == Approx(expected[n]).margin(20e-6));
+    }
+    CHECK(preview.loadedJunctionHits() > 250);
+}
+
 namespace {
 wdf::Circuit bipolarPreviewStage() {
     wdf::Circuit c;
