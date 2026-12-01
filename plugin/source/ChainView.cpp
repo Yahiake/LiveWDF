@@ -444,7 +444,7 @@ juce::Point<float> ChainView::sourcePort(int from) const {
     if (from < 0) {
         const float step = from == rigInput ? 0.0f : 14.0f;
         return rowStarts(shown_).size() == 2 ? juce::Point{first.getX() - 24.0f + step, first.getBottom()}
-                                              : juce::Point{first.getX() + 26.0f + step, first.getY() - 11.0f};
+                                              : juce::Point{first.getX() - 3.0f + step, first.getY() - 11.0f};
     }
     const auto block = blockBounds(place(shown_, from), shown_);
     return {block.getRight() - block.getWidth() * 0.22f, block.getBottom()};
