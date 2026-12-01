@@ -120,6 +120,7 @@ if(LIVEWDF_BUILD_EDITOR)
     # The audio bar's built-in loop: a CC0 DI take (see its README).
     juce_add_binary_data(LiveWDF_EditorDi
         SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav"
+                "${CMAKE_CURRENT_SOURCE_DIR}/../plugin/assets/training/nam-v3-training-signal.flac"
         NAMESPACE EditorDi
         HEADER_NAME EditorDi.h)
 

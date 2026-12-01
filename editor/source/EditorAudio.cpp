@@ -131,6 +131,15 @@ void EditorAudio::chooseSource() {
         playFile(formats_.createReaderFor(wav_));
 }
 
+juce::AudioBuffer<float> EditorAudio::trainingSignal() {
+    const std::unique_ptr<juce::AudioFormatReader> reader(juce::FlacAudioFormat().createReaderFor(
+        new juce::MemoryInputStream(EditorDi::namv3trainingsignal_flac,
+                                    static_cast<size_t>(EditorDi::namv3trainingsignal_flacSize), false), true));
+    juce::AudioBuffer<float> samples(1, static_cast<int>(reader->lengthInSamples));
+    reader->read(&samples, 0, samples.getNumSamples(), 0, true, false);
+    return samples;
+}
+
 void EditorAudio::playFile(juce::AudioFormatReader* reader) {
     if (reader == nullptr)
         return;
