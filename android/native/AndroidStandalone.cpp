@@ -18,6 +18,9 @@
 
 namespace {
 
+namespace Ui = livewdf::editor::Ui;
+constexpr int statusLine = 16; // one line of small text
+
 bool callActivity(const char* method) {
     auto activity = juce::getMainActivity();
     if (activity == nullptr)
@@ -54,16 +57,13 @@ public:
 
         status.setText("Audio stopped. Connect headphones first.", juce::dontSendNotification);
         status.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
-        status.setFont(juce::FontOptions(12.0f));
+        status.setFont(juce::FontOptions(Ui::smallFont));
         addAndMakeVisible(status);
 
         androidAudio.onClick = [this] { requestAndroidAudio(); };
         addAndMakeVisible(androidAudio);
         stop.onClick = [this] { stopAudio(); };
         addAndMakeVisible(stop);
-        androidAudio.setConnectedEdges(juce::Button::ConnectedOnRight);
-        usbAudio.setConnectedEdges(juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight);
-        stop.setConnectedEdges(juce::Button::ConnectedOnLeft);
 
 #if LIVEWDF_ANDROID_USB
         usbAudio.onClick = [this] { requestAudio(true); };
@@ -74,12 +74,12 @@ public:
         usbBlockSize.setTitle("USB audio buffer");
         for (auto* label : {&usbPriority, &usbDiagnostics, &captureDiagnostics, &dspDiagnostics}) {
             label->setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
-            label->setFont(juce::FontOptions(13.0f));
+            label->setFont(juce::FontOptions(Ui::smallFont));
         }
         usbSettings.rows = {&usbBlockSize, &usbPriority, &usbDiagnostics, &captureDiagnostics, &dspDiagnostics, &incidents};
         for (auto* row : usbSettings.rows)
             usbSettings.addAndMakeVisible(row);
-        usbSettings.setSize(300, 40 + 4 * 20 + 180);
+        usbSettings.setSize(300, Ui::deviceButton + Ui::gap + 4 * statusLine + 180);
         testUsbOutput.onClick = [this] { testToneRequested.store(true, std::memory_order_relaxed); };
         addChildComponent(testUsbOutput);
         startTimerHz(4);
@@ -98,14 +98,20 @@ public:
         const auto& displays = juce::Desktop::getInstance().getDisplays();
         if (const auto* display = displays.getDisplayForRect(getScreenBounds()))
             area = display->safeAreaInsets.subtractedFrom(area);
-        // One segmented row of audio buttons and a line of status under it; in landscape the status shares the row.
+        // A row of audio buttons on the editor's gutter and a line of status under it; in landscape the status
+        // shares the row.
         const bool wide = area.getWidth() > area.getHeight();
-        auto controls = area.removeFromTop(48).reduced(4, 2);
-        const int buttonWidth = wide ? 120 : controls.getWidth() / buttonCount;
+        area.removeFromTop(Ui::gutter);
+        auto controls = area.removeFromTop(Ui::globalButton).reduced(Ui::gutter, 0);
+        const int buttonWidth = wide ? 120 : (controls.getWidth() - (buttonCount - 1) * Ui::gap) / buttonCount;
         for (auto* button : {&androidAudio, &usbAudio, &stop})
-            if (button->isVisible())
-                button->setBounds(controls.removeFromLeft(button == &stop && !wide ? controls.getWidth() : buttonWidth));
-        auto statusRow = wide ? controls.withTrimmedLeft(8) : area.removeFromTop(20).reduced(6, 1);
+            if (button->isVisible()) {
+                button->setBounds(controls.removeFromLeft(buttonWidth));
+                controls.removeFromLeft(Ui::gap);
+            }
+        if (!wide)
+            area.removeFromTop(Ui::gap / 2);
+        auto statusRow = wide ? controls : area.removeFromTop(statusLine).reduced(Ui::gutter, 0);
 #if LIVEWDF_ANDROID_USB
         if (testUsbOutput.isVisible())
             testUsbOutput.setBounds(statusRow.removeFromRight(97));
@@ -144,6 +150,9 @@ public:
         if (releaseJavaConnection)
             callActivity("releaseUsbConnection");
         showStatus("Audio stopped");
+        // The playing mode shows as the selected button.
+        for (auto* button : {&androidAudio, &usbAudio})
+            button->setToggleState(false, juce::dontSendNotification);
     }
 
     void saveSession() {
@@ -204,6 +213,7 @@ public:
         }
 
         callActivity("keepScreenOn");
+        usbAudio.setToggleState(true, juce::dontSendNotification);
         showStatus("USB direct · " + juce::String(format.sampleRate) + " Hz · "
                    + juce::String(inputChannels) + " in / " + juce::String(outputChannels) + " out · "
                    + juce::String(blockFrames) + " samples");
@@ -254,6 +264,7 @@ private:
         player.setProcessor(&processor);
         deviceManager.addAudioCallback(&player);
         callActivity("keepScreenOn");
+        androidAudio.setToggleState(true, juce::dontSendNotification);
         showStatus(device->getTypeName() + " · " + juce::String(device->getCurrentSampleRate(), 0)
                    + " Hz · " + juce::String(device->getCurrentBufferSizeSamples()) + " samples");
     }
@@ -392,7 +403,7 @@ private:
         juce::ListBox list{"Recent incidents", this};
         juce::TextButton copy{"Copy"};
         Incidents() {
-            list.setRowHeight(18);
+            list.setRowHeight(statusLine);
             list.setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
             copy.onClick = [this] {
                 juce::StringArray lines;
@@ -419,18 +430,18 @@ private:
         int getNumRows() override { return static_cast<int>(events.size()); }
         void paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool) override {
             g.setColour(juce::Colour(0xffb8c6d6));
-            g.setFont(juce::FontOptions(12.0f));
+            g.setFont(juce::FontOptions(Ui::smallFont));
             g.drawText(line(events[static_cast<size_t>(row)]), 0, 0, width, height, juce::Justification::centredLeft, true);
         }
         void paint(juce::Graphics& g) override {
             g.setColour(juce::Colour(0xffb8c6d6));
-            g.setFont(juce::FontOptions(13.0f));
-            g.drawText(events.empty() ? "Recent incidents: none" : "Recent incidents", getLocalBounds().removeFromTop(30),
+            g.setFont(juce::FontOptions(Ui::bodyFont));
+            g.drawText(events.empty() ? "Recent incidents: none" : "Recent incidents", getLocalBounds().removeFromTop(Ui::deviceButton),
                        juce::Justification::centredLeft);
         }
         void resized() override {
             auto area = getLocalBounds();
-            copy.setBounds(area.removeFromTop(30).removeFromRight(72).reduced(0, 2));
+            copy.setBounds(area.removeFromTop(Ui::deviceButton).removeFromRight(72));
             list.setBounds(area);
         }
     } incidents;
@@ -441,7 +452,8 @@ private:
         void resized() override {
             auto area = getLocalBounds();
             for (auto* row : rows)
-                row->setBounds(row == rows.back() ? area : area.removeFromTop(row == rows.front() ? 40 : 20).reduced(0, row == rows.front() ? 2 : 0));
+                row->setBounds(row == rows.back() ? area : row == rows.front() ? area.removeFromTop(Ui::deviceButton + Ui::gap).withTrimmedBottom(Ui::gap)
+                                                                              : area.removeFromTop(statusLine));
         }
     } usbSettings;
     bool usbPrepared = false;

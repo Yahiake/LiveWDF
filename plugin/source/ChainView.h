@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "gui/VintageKnob.h"
+#include "UiLookAndFeel.h"
 #include "ChainSlots.h"
 
 #include <array>
@@ -38,10 +39,13 @@ public:
     /// Empties a pedal slot from the cross on its block.
     std::function<void(int)> onClear;
 
-    static constexpr int stripHeight = 112, slimStripHeight = 76;
-    /// Landscape phones: a one-row strip with small knobs at its right, the editor's header on its left.
+    /// The desktop strip, and a phone's: the global knobs with half a gap above and below.
+    static constexpr int stripHeight = 112, phoneStripHeight = editor::Ui::globalKnob + editor::Ui::gap;
+    /// Landscape phones: the knobs at the strip's right, in cells this wide, the editor's header on its left.
     void setSlimStrip(bool slim);
-    int topStrip() const { return slim_ ? slimStripHeight : stripHeight; }
+    static constexpr int slimKnobCell = 60;
+    int slimKnobsWidth() const { return (chain::rig ? 4 : 2) * slimKnobCell; }
+    int topStrip() const { return narrow(getWidth()) ? phoneStripHeight : stripHeight; }
     static int heightFor(int width);
     /// Above zero the knobs end this far from the right edge, so the editor can group its quick rigs left of them.
     int knobsRightInset = 0;
