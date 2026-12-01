@@ -2,6 +2,7 @@
 #include "FactorySchematics.h"
 #include "Fonts.h"
 #include "glow/SchematicConstants.h"
+#include "UiLookAndFeel.h"
 
 #include <algorithm>
 
@@ -21,7 +22,7 @@ RigPresetPanel::RigPresetPanel() {
     for (const auto& entry : juce::RangedDirectoryIterator(userFolder(), false, "*.rig"))
         presets_.push_back({"Your rigs", entry.getFile().getFileNameWithoutExtension(), entry.getFile()});
 
-    search_.setFont(editor::Fonts::medium(13.0f));
+    search_.setFont(editor::Fonts::medium(editor::Ui::bodyFont));
     search_.setIndents(9, 0);
     search_.setTextToShowWhenEmpty("Search rig presets...", glow::getColourTextSecondary());
     search_.setColour(juce::TextEditor::backgroundColourId, glow::getColourBackground());
@@ -66,11 +67,15 @@ void RigPresetPanel::filter() {
 }
 
 void RigPresetPanel::paint(juce::Graphics& g) {
-    g.fillAll(glow::getColourPanel());
+    const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
+    g.setColour(glow::getColourPanel());
+    g.fillRoundedRectangle(bounds, editor::Ui::corner);
+    g.setColour(glow::getColourBorder());
+    g.drawRoundedRectangle(bounds, editor::Ui::corner, 1.0f);
 }
 
 void RigPresetPanel::resized() {
-    auto bounds = getLocalBounds().reduced(9);
+    auto bounds = getLocalBounds().reduced(editor::Ui::gap);
     auto top = bounds.removeFromTop(26);
     save_.setBounds(top.removeFromRight(130));
     search_.setBounds(top.withTrimmedRight(6));
@@ -93,22 +98,22 @@ void RigPresetPanel::Rows::paint(juce::Graphics& g) {
     int y = 0;
     for (size_t row = 0; row < panel_.shown_.size(); ++row) {
         const auto& entry = panel_.shown_[row];
-        auto area = juce::Rectangle<int>(0, y, getWidth(), panel_.rowHeight(row)).reduced(12, 6);
+        auto area = juce::Rectangle<int>(0, y, getWidth(), panel_.rowHeight(row)).reduced(editor::Ui::gap, 6);
         y += panel_.rowHeight(row);
-        if (!area.expanded(12, 6).intersects(g.getClipBounds()))
+        if (!area.expanded(editor::Ui::gap, 6).intersects(g.getClipBounds()))
             continue;
         if (entry.file == juce::File()) {
             g.setColour(glow::getColourTextSecondary());
-            g.setFont(editor::Fonts::semiBold(11.0f));
-            g.drawText(entry.group.toUpperCase(), area.withTrimmedLeft(-10), juce::Justification::bottomLeft, true);
+            g.setFont(editor::Fonts::semiBold(editor::Ui::smallFont));
+            g.drawText(entry.group.toUpperCase(), area, juce::Justification::bottomLeft, true);
             continue;
         }
         const auto subtitle = panel_.subtitle(row);
         g.setColour(glow::getColourTextPrimary());
-        g.setFont(editor::Fonts::semiBold(14.0f));
+        g.setFont(editor::Fonts::semiBold(editor::Ui::bodyFont));
         g.drawText(entry.name, subtitle.isEmpty() ? area : area.removeFromTop(area.getHeight() / 2 + 2), juce::Justification::centredLeft, true);
         g.setColour(glow::getColourTextSecondary());
-        g.setFont(editor::Fonts::medium(11.5f));
+        g.setFont(editor::Fonts::medium(editor::Ui::smallFont));
         g.drawText(subtitle, area, juce::Justification::centredLeft, true);
     }
 }

@@ -3026,10 +3026,7 @@ struct AndroidFrame final : juce::Component {
     AndroidFrame(juce::Component& editor, juce::BorderSize<int> insets) : editor_(editor), insets_(insets) {
         setLookAndFeel(&lookAndFeel_);
         status_.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
-        status_.setFont(juce::FontOptions(12.0f));
-        audio_.setConnectedEdges(juce::Button::ConnectedOnRight);
-        usb_.setConnectedEdges(juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight);
-        stop_.setConnectedEdges(juce::Button::ConnectedOnLeft);
+        status_.setFont(juce::FontOptions(livewdf::editor::Ui::smallFont));
         viewport_.setViewedComponent(&editor_, false);
         viewport_.setScrollBarsShown(true, false);
         for (auto* child : std::initializer_list<juce::Component*>{&audio_, &usb_, &stop_, &status_, &viewport_})
@@ -3038,13 +3035,19 @@ struct AndroidFrame final : juce::Component {
     ~AndroidFrame() override { setLookAndFeel(nullptr); }
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff161d27)); }
     void resized() override {
+        namespace Ui = livewdf::editor::Ui;
         auto area = insets_.subtractedFrom(getLocalBounds());
         const bool wide = area.getWidth() > area.getHeight();
-        auto controls = area.removeFromTop(48).reduced(4, 2);
-        const int buttonWidth = wide ? 120 : controls.getWidth() / 3;
-        for (auto* button : {&audio_, &usb_, &stop_})
-            button->setBounds(controls.removeFromLeft(button == &stop_ && !wide ? controls.getWidth() : buttonWidth));
-        status_.setBounds(wide ? controls.withTrimmedLeft(8) : area.removeFromTop(20).reduced(6, 1));
+        area.removeFromTop(Ui::gutter);
+        auto controls = area.removeFromTop(Ui::globalButton).reduced(Ui::gutter, 0);
+        const int buttonWidth = wide ? 120 : (controls.getWidth() - 2 * Ui::gap) / 3;
+        for (auto* button : {&audio_, &usb_, &stop_}) {
+            button->setBounds(controls.removeFromLeft(buttonWidth));
+            controls.removeFromLeft(Ui::gap);
+        }
+        if (!wide)
+            area.removeFromTop(Ui::gap / 2);
+        status_.setBounds(wide ? controls : area.removeFromTop(16).reduced(Ui::gutter, 0));
         viewport_.setBounds(area);
         const int minimum = wide ? 0 : 440;
         const int scrollbar = area.getHeight() < minimum ? viewport_.getScrollBarThickness() : 0;
