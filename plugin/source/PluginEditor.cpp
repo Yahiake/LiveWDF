@@ -1051,6 +1051,7 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
     using Browser = editor::PresetLibraryPanel;
     browser_ = std::make_unique<Browser>(Browser::Mode::Factory);
     if (chain::rig) {
+        browser_->favouritesKey = chain::circuitSlots[static_cast<size_t>(circuitSlot_)].id;
         browser_->accepts = [this, &slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
             const auto name = file.getFileNameWithoutExtension().toStdString();
             return chain::offers(slot, name) && (!chain::experimental(name)
