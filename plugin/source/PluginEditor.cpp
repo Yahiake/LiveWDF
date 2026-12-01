@@ -81,12 +81,14 @@ struct DspUnit {
     float offset, step, steps;
     const char* units;
     const char *off = nullptr, *on = nullptr;
+    float (*tapered)(float) = nullptr;
 };
 
 std::optional<DspUnit> dspUnit(const std::string& device, size_t knob) {
     static constexpr DspUnit echo[] = {{0.0f, 1.0f, OutputEffects::maxEchoDelayMs, " ms"}, {0.0f, 0.5f, 190.0f, " %"},
                                        {0.0f, 0.0f, 1.0f, "", "Off", "On"}, {0.1f, 0.01f, 490.0f, " Hz"}, {0.0f, 0.5f, 200.0f, " %"}};
-    static constexpr DspUnit gate[] = {{-100.0f, 1.0f, 80.0f, " dB"}, {50.0f, 1.0f, 450.0f, " ms"}, {0.0f, 1.0f, 80.0f, " dB"}};
+    static constexpr DspUnit gate[] = {{0.0f, 1.0f, 0.0f, " dB", nullptr, nullptr, NoiseGate::thresholdDb},
+                                       {0.0f, 1.0f, 0.0f, " ms", nullptr, nullptr, NoiseGate::decayMs}, {0.0f, 0.0f, 1.0f, "", "Reduction", "Mute"}};
     static constexpr DspUnit leslie[] = {{0.0f, 0.0f, 1.0f, "", "Slow", "Fast"}, {0.0f, 1.0f, 100.0f, " %"}, {0.0f, 1.0f, 100.0f, " %"}};
     if ((device == chain::digitalEcho || device == chain::tapeEcho) && knob < std::size(echo))
         return echo[knob];
@@ -796,10 +798,22 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         if (unit) {
             auto& slider = knob->slider();
             slider.textFromValueFunction = [unit = *unit](double position) {
+                if (unit.off != nullptr)
+                    return juce::String(position > 0.5 ? unit.on : unit.off);
+                if (unit.tapered != nullptr)
+                    return juce::String(unit.tapered(static_cast<float>(position)), 0) + unit.units;
                 return juce::String(unit.offset + std::round(position * unit.steps) * unit.step, unit.step < 1.0f ? 1 : 0)
                        + unit.units;
             };
             slider.valueFromTextFunction = [unit = *unit](const juce::String& text) {
+                if (unit.off != nullptr)
+                    return text.trim().equalsIgnoreCase(unit.on) ? 1.0 : 0.0;
+                if (unit.tapered != nullptr) {  // both tapers rise with the knob
+                    double low = 0.0, high = 1.0;
+                    for (int i = 0; i < 30; ++i)
+                        (unit.tapered(static_cast<float>(0.5 * (low + high))) < text.getDoubleValue() ? low : high) = 0.5 * (low + high);
+                    return low;
+                }
                 return juce::jlimit(0.0, 1.0, (text.getDoubleValue() - unit.offset) / (unit.step * unit.steps));
             };
             slider.updateText();
