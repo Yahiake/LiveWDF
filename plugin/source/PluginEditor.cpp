@@ -738,6 +738,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
     // Attachments first: they hold a reference to the knob's slider, so the
     // slider must outlive the attachment, not the other way round.
     dynamicPotAttachments_.clear();
+    dynamicToggleAttachments_.clear();
     dynamicPotKnobs_.clear();
     dynamicSwitchButtons_.clear();
     dynamicSwitchNames_.clear();
@@ -764,6 +765,22 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
     const auto potGroups = circuit().getPotGroups();
     for (size_t i = 0; i < potGroups.size() && i < static_cast<size_t>(kMaxDynamicPots); ++i) {
         const juce::String potLabel = juce::String(potGroups[i].name).toUpperCase();
+        const auto unit = dspUnit(doc.name, i);
+        // Two states are a switch, not a knob.
+        if (unit && unit->off != nullptr) {
+            auto button = std::make_unique<juce::TextButton>();
+            button->setClickingTogglesState(true);
+            editor::UiLookAndFeel::setLevel(*button, editor::UiLookAndFeel::ButtonLevel::device);
+            button->onStateChange = [raw = button.get(), potLabel, unit = *unit] {
+                raw->setButtonText(potLabel + ": " + (raw->getToggleState() ? unit.on : unit.off));
+            };
+            dynamicToggleAttachments_.push_back(std::make_unique<ButtonAttachment>(
+                processor_.getAPVTS(), circuit().potParameterId(static_cast<int>(i)), *button));
+            button->onStateChange();
+            (compactLayout ? mobileControls_ : static_cast<juce::Component&>(*this)).addAndMakeVisible(*button);
+            dynamicSwitchButtons_.push_back(std::move(button));
+            continue;
+        }
 
         auto knob = std::make_unique<VintageKnob>(potLabel, "");
         knob->setAccentColor(juce::Colour(0xFFFFB800)); // Warm Amber
@@ -771,17 +788,13 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
 
         auto attach = std::make_unique<SliderAttachment>(processor_.getAPVTS(), circuit().potParameterId(static_cast<int>(i)),
                                                          knob->slider());
-        if (const auto unit = dspUnit(doc.name, i)) {
+        if (unit) {
             auto& slider = knob->slider();
             slider.textFromValueFunction = [unit = *unit](double position) {
-                if (unit.off != nullptr)
-                    return juce::String(position > 0.5 ? unit.on : unit.off);
                 return juce::String(unit.offset + std::round(position * unit.steps) * unit.step, unit.step < 1.0f ? 1 : 0)
                        + unit.units;
             };
             slider.valueFromTextFunction = [unit = *unit](const juce::String& text) {
-                if (unit.off != nullptr)
-                    return text.trim().equalsIgnoreCase(unit.on) ? 1.0 : 0.0;
                 return juce::jlimit(0.0, 1.0, (text.getDoubleValue() - unit.offset) / (unit.step * unit.steps));
             };
             slider.updateText();

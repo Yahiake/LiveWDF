@@ -186,6 +186,7 @@ private:
     std::unique_ptr<ComboBoxAttachment> powerAmpProfileAttach_;
     std::unique_ptr<ButtonAttachment> stereoAttach_;
     std::vector<std::unique_ptr<SliderAttachment>> dynamicPotAttachments_;
+    std::vector<std::unique_ptr<ButtonAttachment>> dynamicToggleAttachments_; // a DSP device's two-state pots
 
     std::unique_ptr<juce::FileChooser> fileChooser_;
     juce::Component::SafePointer<juce::CallOutBox> factoryIrCredits_;
