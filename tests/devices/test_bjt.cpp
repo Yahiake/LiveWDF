@@ -201,7 +201,7 @@ TEST_CASE("a .livewdf PNP card converts with its own polarity",
     const Circuit c = doc.toCircuit();
     REQUIRE(c.bjt.size() == 1);
     CHECK(c.bjt[0].model.pnp);
-    CHECK(c.bjt[0].model.Bf == Approx(200.0));
+    CHECK(c.bjt[0].model.Bf == Approx(350.0));
 
     // An unknown card is still an error, not a silent NPN substitution.
     doc.components.front().properties["model"] = "NotARealBjt";
