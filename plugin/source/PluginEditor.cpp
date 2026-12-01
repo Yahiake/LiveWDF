@@ -1656,7 +1656,7 @@ void LiveWDFPluginEditor::layoutChainPanel(juce::Rectangle<int> bounds) {
     }
     for (auto* shown : std::initializer_list<juce::Component*>{browser_.get(), rigPresetPage_.get()})
         if (shown != nullptr) {
-            shown->setBounds(bounds.withTrimmedTop(52).reduced(8, 0));
+            shown->setBounds(bounds.withTrimmedTop(compactLayout ? 0 : 52).reduced(8, 0));
             shown->toFront(false);
         }
 }

@@ -56,26 +56,27 @@ public:
         const int width = panel_.viewport_.getWidth() - panel_.viewport_.getScrollBarThickness();
         if (width <= 0)
             return;
-        const int columns = std::max(1, (width + kGap) / (kCardW + kGap));
-        const int cardW = (width - (columns - 1) * kGap) / columns;
+        // Two across even a phone, their pictures taller there.
+        const int columns = std::max(2, (width + kGap) / (kCardW + kGap));
+        const int cardW = (width - (columns - 1) * kGap) / columns, cardH = cardW < kCardW ? kCardH + 24 : kCardH;
         int column = 0, y = 0;
         rects_.clear();
         for (const auto& entry : panel_.shown_) {
             if (entry.kind == Kind::File) {
-                rects_.push_back({column * (cardW + kGap), y, cardW, kCardH});
+                rects_.push_back({column * (cardW + kGap), y, cardW, cardH});
                 if (++column == columns) {
                     column = 0;
-                    y += kCardH + kGap;
+                    y += cardH + kGap;
                 }
                 continue;
             }
             if (column > 0)
-                y += kCardH + kGap;
+                y += cardH + kGap;
             column = 0;
             rects_.push_back({0, y, width, kRowH});
             y += kRowH;
         }
-        setSize(width, y + (column > 0 ? kCardH : 0));
+        setSize(width, y + (column > 0 ? cardH : 0));
         repaint();
     }
 
