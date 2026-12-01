@@ -2008,6 +2008,11 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
 
     // Save active LiveWDF JSON document
     xml->setAttribute("livewdf_json", juce::String(currentDoc_.toJson()));
+    // Factory files by their path in the factory folder, so a rig saved on one device names them on another.
+    if (currentFile_.existsAsFile())
+        xml->setAttribute("livewdf_file", currentFile_.isAChildOf(FactorySchematics::folder())
+            ? currentFile_.getRelativePathFrom(FactorySchematics::folder()).replaceCharacter('\\', '/')
+            : currentFile_.getFullPathName());
     xml->setAttribute("trim_fixed", true);
     if (chain::rig && !host_) {
         juce::StringArray files;
@@ -2091,8 +2096,13 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 // The APVTS state was restored above; that is the user's knob
                 // state. Do not overwrite it with the document's saved `pos`.
                 const bool documentChanged = currentDoc_.toJson() != jsonStr;
-                if (loadCircuitDocument(doc, false) && documentChanged)
+                const bool loaded = loadCircuitDocument(doc, false);
+                if (loaded && documentChanged)
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
+                // The file it came from, so the editor steps on from it and Reload re-reads it.
+                if (const auto file = FactorySchematics::folder().getChildFile(xmlState->getStringAttribute("livewdf_file"));
+                    loaded && xmlState->hasAttribute("livewdf_file") && file.existsAsFile())
+                    currentFile_ = file;
             }
         }
         // Builds up to 0.1.37 could leave a trim at -24 dB, a level correction that never belonged in the knob.
