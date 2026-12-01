@@ -1276,7 +1276,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs;
     const auto preampSection = std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
     const bool preampLight = attemptedPowerAmpProfile_ && preampSection != sections.end()
-        && (section == AmpSection::preamp || (section == AmpSection::both && profileActive))
+        && (section == AmpSection::preamp || (section == AmpSection::both && profileActive)) && doc.sectionSwitchedAsFitted(*preampSection)
         && FactorySchematics::ensureInstalled().wasOk()
         && newPreamp.load(!preampSection->modelInline.empty() ? preampSection->modelInline
             : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(preampSection->modelFile)

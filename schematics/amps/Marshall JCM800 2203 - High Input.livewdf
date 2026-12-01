@@ -36,7 +36,8 @@
     {
       "id": "R2",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -64,7 +65,8 @@
     {
       "id": "R3",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -137,7 +139,8 @@
       "id": "V1A",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "triode",
       "values": {
@@ -153,7 +156,8 @@
     {
       "id": "V1A-RP",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -169,7 +173,8 @@
     {
       "id": "V1A-RK",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -185,7 +190,8 @@
     {
       "id": "V1A-CK",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -213,7 +219,8 @@
     {
       "id": "C2",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -229,7 +236,8 @@
     {
       "id": "C3",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
