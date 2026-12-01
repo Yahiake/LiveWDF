@@ -34,10 +34,10 @@ float sigmoid(float value) noexcept {
 } // namespace
 
 float SuperSimplePowerAmp::Biquad::process(float input) noexcept {
-    const float output = b0 * input + z1;
+    const double output = b0 * input + z1;
     z1 = b1 * input - a1 * output + z2;
     z2 = b2 * input - a2 * output;
-    return output;
+    return static_cast<float>(output);
 }
 
 void SuperSimplePowerAmp::Layer::reset() noexcept {
@@ -74,6 +74,8 @@ float SuperSimplePowerAmp::Layer::process(
     if (biquad)
         for (int section = 0; section < biquadCount; ++section)
             mixed = biquads[static_cast<size_t>(section)].process(mixed);
+    if (rail)
+        return std::clamp(mixed * outputGain, railLow, railHigh);
     if (!clip)
         return mixed * outputGain;
 
@@ -170,7 +172,8 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
         layer.kernelSize = kernel;
         layer.fir = mode == "fir" || mode == "full";
         layer.clip = mode == "clip" || mode == "full";
-        layer.biquad = mode == "biquad";
+        layer.rail = mode == "rail";
+        layer.biquad = mode == "biquad" || layer.rail;
         if (!layer.fir && !layer.clip && !layer.biquad)
             return false;
         const auto& gains = value["branch_gain"];
@@ -210,11 +213,11 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
             for (int section = 0; section < layer.biquadCount; ++section) {
                 const auto& source = sections[static_cast<size_t>(section)];
                 auto& target = layer.biquads[static_cast<size_t>(section)];
-                target.b0 = number(source["b0"], 1.f);
-                target.b1 = number(source["b1"], 0.f);
-                target.b2 = number(source["b2"], 0.f);
-                target.a1 = number(source["a1"], 0.f);
-                target.a2 = number(source["a2"], 0.f);
+                target.b0 = source["b0"].asDouble(1.);
+                target.b1 = source["b1"].asDouble(0.);
+                target.b2 = source["b2"].asDouble(0.);
+                target.a1 = source["a1"].asDouble(0.);
+                target.a2 = source["a2"].asDouble(0.);
             }
         }
         layer.postClipLowLeak = number(value["post_clip_low_leak"], 0.f);
@@ -225,6 +228,8 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
         layer.clipGateThreshold = number(value["clip_gate_threshold"], .55f);
         layer.clipGateSharpness = number(value["clip_gate_sharpness"], 6.f);
         layer.textureAmount = number(value["texture_amount"], 0.f);
+        layer.railLow = number(value["rail_low"], 0.f);
+        layer.railHigh = number(value["rail_high"], 0.f);
     }
     next.loaded_ = true;
     *this = std::move(next);
