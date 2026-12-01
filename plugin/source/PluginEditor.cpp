@@ -79,7 +79,7 @@ struct DspUnit {
 std::optional<DspUnit> dspUnit(const std::string& device, size_t knob) {
     static constexpr DspUnit echo[] = {{0.0f, 1.0f, OutputEffects::maxEchoDelayMs, " ms"}, {0.0f, 0.5f, 190.0f, " %"},
                                        {0.0f, 0.0f, 1.0f, "", "Off", "On"}, {0.1f, 0.01f, 490.0f, " Hz"}, {0.0f, 0.5f, 200.0f, " %"}};
-    static constexpr DspUnit gate[] = {{-80.0f, 1.0f, 60.0f, " dB"}, {50.0f, 1.0f, 450.0f, " ms"}, {0.0f, 1.0f, 80.0f, " dB"}};
+    static constexpr DspUnit gate[] = {{-100.0f, 1.0f, 80.0f, " dB"}, {50.0f, 1.0f, 450.0f, " ms"}, {0.0f, 1.0f, 80.0f, " dB"}};
     static constexpr DspUnit leslie[] = {{0.0f, 0.0f, 1.0f, "", "Slow", "Fast"}, {0.0f, 1.0f, 100.0f, " %"}, {0.0f, 1.0f, 100.0f, " %"}};
     if ((device == chain::digitalEcho || device == chain::tapeEcho) && knob < std::size(echo))
         return echo[knob];
