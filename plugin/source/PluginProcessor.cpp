@@ -516,16 +516,20 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
         }
     }
     // Each thread at the speed of the core it plays on: a helper's pinned core, the audio thread's own.
-    for (size_t i = 0; i < threads.size(); ++i)
-        threads[i].us *= i + 1 < threads.size() ? Calibration::factor(Calibration::helperCpu(threads[i].worker))
+    for (size_t i = 0; i < threads.size(); ++i) {
+        const bool helper = i + 1 < threads.size();
+        threads[i].factor = helper ? Calibration::factor(Calibration::helperCpu(threads[i].worker))
             : Calibration::audioCpu() >= 0 ? Calibration::factor(Calibration::audioCpu()) : Calibration::factor();
+        threads[i].us *= threads[i].factor;
+        threads[i].budgetUs = blockMicros() * (helper ? chain::helperShare : chain::audioShare);
+    }
     return threads;
 }
 
 juce::String LiveWDFPluginProcessor::overloaded(const std::vector<Thread>& threads) const {
     const bool anyCandidate = std::ranges::any_of(threads, &Thread::candidate);
     for (size_t i = 0; i < threads.size(); ++i)
-        if ((!anyCandidate || threads[i].candidate) && threads[i].us > blockMicros() * (i + 1 < threads.size() ? chain::helperShare : chain::audioShare))
+        if ((!anyCandidate || threads[i].candidate) && threads[i].us > threads[i].budgetUs)
             return threads[i].title;
     return {};
 }
