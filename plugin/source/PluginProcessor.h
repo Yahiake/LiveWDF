@@ -403,6 +403,7 @@ private:
     SuperSimplePowerAmp powerAmpProfileLeft_, powerAmpProfileRight_;
     DynamicsLight dynamicsLeft_, dynamicsRight_;
     int dynamicsControl_ = -1, dynamicsSense_ = -1;
+    bool dynamicsWhole_ = false;
     std::vector<std::pair<int, const std::atomic<float>*>> dynamicsKnobs_;
     bool powerAmpProfileActive_ = false;
     bool powerAmpProfileAvailable_ = false;

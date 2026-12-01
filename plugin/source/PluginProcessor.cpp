@@ -1282,10 +1282,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // A dynamics device on Light drops its heavy sidechain circuit, and DynamicsLight drives the rail it leaves.
     constexpr auto dynamicsRail = "LIGHT_CONTROL";
     DynamicsLight newDynamics;
-    const bool dynamicsLight = !hasPowerAmp && attemptedPowerAmpProfile_ && !doc.powerAmpProfile.empty()
+    const bool dynamicsProfile = !hasPowerAmp && attemptedPowerAmpProfile_ && !doc.powerAmpProfile.empty()
         && FactorySchematics::ensureInstalled().wasOk()
         && newDynamics.load(FactorySchematics::folder().getChildFile("power-profiles")
-            .getChildFile(doc.powerAmpProfile).loadFileAsString().toStdString())
+            .getChildFile(doc.powerAmpProfile).loadFileAsString().toStdString());
+    const bool dynamicsWhole = dynamicsProfile && newDynamics.whole();
+    const bool dynamicsLight = dynamicsProfile && !dynamicsWhole
         && doc.makeDynamicsLightDocument(newDynamics.removed, newDynamics.controlPart, newDynamics.controlPin,
                                          newDynamics.quiescentVolts(), dynamicsRail, sectionDoc, lastError_);
     const auto& playbackDoc = section == AmpSection::both && !profileActive && !loopSplit && !dynamicsLight ? doc : sectionDoc;
@@ -1324,6 +1326,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     }
     int dynamicsControl = -1, dynamicsSense = -1;
     std::vector<std::pair<int, const std::atomic<float>*>> dynamicsKnobs;
+    if (dynamicsLight || dynamicsWhole) {
+        const auto groups = wdf::potControlGroups(doc);
+        for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
+            if (const int knob = newDynamics.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
+                dynamicsKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
+        newDynamics.prepare(effectiveFs);
+    }
     if (dynamicsLight) {
         const auto sources = playbackDoc.toCircuit().src;
         const auto rail = std::ranges::find(sources, dynamicsRail, &wdf::Src::name);
@@ -1337,11 +1346,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             return false;
         dynamicsControl = static_cast<int>(rail - sources.begin());
         dynamicsSense = newLeft->nodeIndex(net->second);
-        const auto groups = wdf::potControlGroups(doc);
-        for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
-            if (const int knob = newDynamics.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
-                dynamicsKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
-        newDynamics.prepare(effectiveFs);
     }
     std::unique_ptr<wdf::Engine> newStandby;
     std::vector<double> standbySources;
@@ -1414,6 +1418,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsControl_ = dynamicsControl;
         dynamicsSense_ = dynamicsSense;
         dynamicsKnobs_ = std::move(dynamicsKnobs);
+        dynamicsWhole_ = dynamicsWhole;
         const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit
             ? leftEngine_->nodeIndex(tap->pins.at(tap->properties.at("preampTap"))) : -1;
