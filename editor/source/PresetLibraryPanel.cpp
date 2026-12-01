@@ -846,9 +846,8 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
         g.drawText("Light only", card.removeFromBottom(10.0f), juce::Justification::centred);
     }
     g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary());
-    g.setFont(Fonts::mono(10.5f));
-    g.drawFittedText(entry.label + (note ? note(entry.file) : juce::String()), card.removeFromBottom(28.0f).toNearestInt(),
-                     juce::Justification::centred, 2, 0.9f);
+    DevicePicture::drawName(g, entry.label + (note ? note(entry.file) : juce::String()), card.removeFromBottom(28.0f), 11.0f, 2,
+                            juce::Justification::centred);
     paintIcon(g, entry, card);
 
     if (!cost)

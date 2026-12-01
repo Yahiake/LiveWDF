@@ -585,6 +585,12 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         for (auto* control : std::initializer_list<juce::Component*>{&inputRoute_, &powerAmpModeBox_, &oversamplingCombo_, &stereoBtn_, &solveQualityCombo_})
             control->setVisible(false);
 
+    // The status line says what is playing, so the plugin is never a mystery.
+    statusLabel_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
+    statusLabel_.setFont(editor::Fonts::bold(compactLayout ? 18.0f : 15.0f));
+    statusLabel_.setInterceptsMouseClicks(false, false);
+    addAndMakeVisible(statusLabel_);
+
     // 8. Rebuild dynamic circuit potentiometers
     refreshCircuitView();
 
@@ -600,11 +606,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     // 10. Start UI update timer at 30 Hz
     startTimerHz(30);
 
-    // The status line says what is playing, so the plugin is never a mystery.
-    statusLabel_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
-    statusLabel_.setFont(editor::Fonts::bold(compactLayout ? 18.0f : 15.0f));
-    statusLabel_.setInterceptsMouseClicks(false, false);
-    addAndMakeVisible(statusLabel_);
     if (compactLayout) {
         moreBtn_.setButtonText(juce::String::fromUTF8("\u2022\u2022\u2022"));
         moreBtn_.setTooltip("More");
@@ -625,7 +626,7 @@ juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDo
 
     juce::String base;
     if (file.existsAsFile())
-        base = file.getFileNameWithoutExtension().upToFirstOccurrenceOf(" (DSP)", false, false);
+        base = file.getFileNameWithoutExtension();
     else if (doc.components.empty())
         base = "No circuit loaded";
     else
@@ -636,6 +637,22 @@ juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDo
     // library does not have, or no terminal part, is worth hearing about here
     // rather than nowhere.
     return base + loadNoteSuffix(doc);
+}
+
+// A DSP device's name loses " (DSP)" and keeps room in its right border for the tag, so the stepper's arrows sit after it.
+void LiveWDFPluginEditor::DeviceNameLabel::textWasChanged() {
+    const bool dsp = editor::DevicePicture::isDsp(getText());
+    if (dsp)
+        setText(editor::DevicePicture::shownName(getText()), juce::dontSendNotification);
+    setBorderSize({1, 5, 1, dsp ? 9 + juce::roundToInt(editor::DevicePicture::dspTagWidth(getFont())) : 5});
+}
+
+void LiveWDFPluginEditor::DeviceNameLabel::paint(juce::Graphics& g) {
+    juce::Label::paint(g);
+    if (getBorderSize().getRight() > 5)
+        editor::DevicePicture::drawDspTag(g, static_cast<float>(getBorderSize().getLeft() + 4) + juce::jmin(
+            juce::GlyphArrangement::getStringWidth(getFont(), getText()), static_cast<float>(getWidth() - getBorderSize().getLeftAndRight())),
+            static_cast<float>(getHeight()) / 2.0f, getFont());
 }
 
 LiveWDFPluginEditor::~LiveWDFPluginEditor() {

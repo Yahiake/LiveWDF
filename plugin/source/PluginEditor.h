@@ -98,7 +98,10 @@ private:
     /// It is the difference between "the plugin is playing something" and "the
     /// plugin is playing *the thing I just saved*", which is the whole question
     /// when the editor and the plugin are both open.
-    juce::Label statusLabel_;
+    struct DeviceNameLabel : juce::Label {
+        void textWasChanged() override;
+        void paint(juce::Graphics& g) override;
+    } statusLabel_;
     editor::FactoryPresetStepper presetStepper_{*this, statusLabel_};
 
     // Central schematic. This is the editor's own canvas, embedded read-only:

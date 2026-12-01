@@ -29,31 +29,6 @@ int rowBreak(const chain::Order& order) {
     return amp >= middle || cab < middle ? middle : amp > 0 ? amp : cab + 1;
 }
 
-// `text` on up to `maxLines` lines broken between words, at the largest size down to 9 that fits, so no word is ever
-// split; what still does not fit ends in an ellipsis.
-void drawWrapped(juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area, float size, int maxLines,
-                 juce::Justification justification) {
-    auto words = juce::StringArray::fromTokens(text, " ", "");
-    words.removeEmptyStrings();
-    juce::StringArray lines;
-    juce::Font font = editor::Fonts::semiBold(size);
-    const auto fits = [&](const juce::String& candidate) { return juce::GlyphArrangement::getStringWidth(font, candidate) <= area.getWidth(); };
-    for (;; size -= 0.5f) {
-        font = editor::Fonts::semiBold(size);
-        lines.clear();
-        for (const auto& word : words)
-            if (!lines.isEmpty() && fits(lines[lines.size() - 1] + " " + word))
-                lines.set(lines.size() - 1, lines[lines.size() - 1] + " " + word);
-            else
-                lines.add(word);
-        if ((lines.size() <= maxLines && std::all_of(lines.begin(), lines.end(), fits)) || size <= 9.0f)
-            break;
-    }
-    g.setFont(font);
-    for (int i = 0; i < std::min(maxLines, lines.size()); ++i)
-        g.drawText(i == maxLines - 1 ? lines.joinIntoString(" ", i) : lines[i], area.removeFromTop(font.getHeight()), justification, true);
-}
-
 juce::String circuitBypassId(int slot) {
     return slot == ChainView::amp ? juce::String("circuit_bypass") : juce::String(chain::circuitSlots[static_cast<size_t>(slot)].id) + "_bypass";
 }
@@ -356,7 +331,7 @@ void ChainView::paint(juce::Graphics& g) {
         if (clearable(slot))
             title.removeFromRight(clearBounds(block).getWidth() - 6.0f);
         g.setColour(muted);
-        drawWrapped(g, titles[index], title, touch ? 13.5f : titleSize, 1, juce::Justification::centredLeft);
+        editor::DevicePicture::drawName(g, titles[index], title, touch ? 13.5f : titleSize, 1, juce::Justification::centredLeft);
         content.removeFromBottom(20.0f);
         // Two lines of name first; the picture takes what is left.
         const float textSize = touch ? 15.0f : nameSize;
@@ -374,8 +349,8 @@ void ChainView::paint(juce::Graphics& g) {
             g.drawText("+", art, juce::Justification::centred);
         }
         g.setColour(juce::Colour(0xFFEDF3F6));
-        drawWrapped(g, empty ? juce::String("Add") : model.upToFirstOccurrenceOf(" (DSP)", false, false), name, textSize,
-                    juce::jlimit(1, 2, static_cast<int>(name.getHeight() / (textSize * 1.15f))), juce::Justification::centredTop);
+        editor::DevicePicture::drawName(g, empty ? juce::String("Add") : model, name, textSize,
+                                        juce::jlimit(1, 2, static_cast<int>(name.getHeight() / (textSize * 1.15f))), juce::Justification::centredTop);
         if (!empty) {
             g.setColour(bypassed_[index] ? juce::Colour(0xFFE77870) : juce::Colour(0xFF7FC48A));
             g.drawEllipse(bypassBounds(block).withSizeKeepingCentre(11.0f, 11.0f), 2.0f);
