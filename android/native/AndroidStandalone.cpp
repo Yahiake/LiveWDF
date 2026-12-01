@@ -54,7 +54,7 @@ public:
 
         status.setText("Audio stopped. Connect headphones first.", juce::dontSendNotification);
         status.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
-        status.setFont(juce::FontOptions(13.0f));
+        status.setFont(juce::FontOptions(12.0f));
         addAndMakeVisible(status);
 
         androidAudio.onClick = [this] { requestAndroidAudio(); };
@@ -98,15 +98,14 @@ public:
         const auto& displays = juce::Desktop::getInstance().getDisplays();
         if (const auto* display = displays.getDisplayForRect(getScreenBounds()))
             area = display->safeAreaInsets.subtractedFrom(area);
-        // One segmented row of audio buttons; in landscape the USB buffer and the status share it, so the rig
-        // keeps the height.
+        // One segmented row of audio buttons and a line of status under it; in landscape the status shares the row.
         const bool wide = area.getWidth() > area.getHeight();
         auto controls = area.removeFromTop(48).reduced(4, 2);
         const int buttonWidth = wide ? 120 : controls.getWidth() / buttonCount;
         for (auto* button : {&androidAudio, &usbAudio, &stop})
             if (button->isVisible())
                 button->setBounds(controls.removeFromLeft(button == &stop && !wide ? controls.getWidth() : buttonWidth));
-        auto statusRow = wide ? controls.withTrimmedLeft(8) : area.removeFromTop(32).reduced(4, 2);
+        auto statusRow = wide ? controls.withTrimmedLeft(8) : area.removeFromTop(20).reduced(6, 1);
 #if LIVEWDF_ANDROID_USB
         if (testUsbOutput.isVisible())
             testUsbOutput.setBounds(statusRow.removeFromRight(97));
