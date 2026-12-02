@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "mxr-micro-amp.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Boost",
   "components": [
