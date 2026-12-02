@@ -24,7 +24,7 @@ public:
     /// LIVEWDF_ADAPT=off|last|all, all when unset, so one build compares them by ear.
     static Layers fromEnvironment() noexcept;
     /// One step every this many 256-sample blocks; LIVEWDF_ADAPT_EVERY=<n> overrides it, so one build compares them.
-    static constexpr int every = 1;
+    static constexpr int every = 2;
     static int everyFromEnvironment() noexcept;
     /// The bench's: counts the steps due and times each one taken.
     struct Counts {
