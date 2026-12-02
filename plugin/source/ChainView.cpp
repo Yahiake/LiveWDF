@@ -427,8 +427,8 @@ void ChainView::setRouting(bool routing) {
 // the device in that send's loop.
 bool ChainView::offered(int slot, int jack) const {
     const auto& jacks = jacks_[static_cast<size_t>(slot)];
-    return jack > 0 || (cableFrom_ && *cableFrom_ >= sendSource) || std::ranges::any_of(cables_, [&](const Cable& c) { return c.to == slot && c.jack == 0; })
-        || std::any_of(jacks.begin() + std::min<std::ptrdiff_t>(1, std::ssize(jacks)), jacks.end(), [](const Jack& j) { return !j.detector; });
+    return jack > 0 || (slot != amp && (cableFrom_ && *cableFrom_ >= sendSource) || std::ranges::any_of(cables_, [&](const Cable& c) { return c.to == slot && c.jack == 0; })
+        || std::any_of(jacks.begin() + std::min<std::ptrdiff_t>(1, std::ssize(jacks)), jacks.end(), [](const Jack& j) { return !j.detector; }));
 }
 
 std::vector<int> ChainView::sources() const {
@@ -458,9 +458,12 @@ juce::Point<float> ChainView::sourcePort(int from) const {
     return {block.getRight() - block.getWidth() * (from >= sendSource && from != sendSource + amp ? 0.42f : 0.22f), block.getBottom()};
 }
 
+// The amp's Input takes no cable, so its jacks start in that place.
+int ChainView::column(int slot, int jack) { return slot == amp ? jack - 1 : jack; }
+
 juce::Point<float> ChainView::jackPort(int slot, int jack) const {
     const auto block = blockBounds(place(shown_, slot), shown_);
-    return {block.getX() + block.getWidth() * (0.2f + 0.18f * static_cast<float>(jack)), block.getBottom()};
+    return {block.getX() + block.getWidth() * (0.2f + 0.18f * static_cast<float>(column(slot, jack))), block.getBottom()};
 }
 
 // Down from the source to its lane under its row, along the chain's left edge to the target's row, then up into the jack.
@@ -589,14 +592,15 @@ void ChainView::paintCables(juce::Graphics& g) {
                 continue;
             port(jackPort(slot, jack), kindOf(slot, jack), plugged);
             if (routing_)
-                label(jackPort(slot, jack), jacks_[static_cast<size_t>(slot)][static_cast<size_t>(jack)].name, kindOf(slot, jack), jack);
+                label(jackPort(slot, jack), jacks_[static_cast<size_t>(slot)][static_cast<size_t>(jack)].name, kindOf(slot, jack), column(slot, jack));
         }
     if (!routing_)
         return;
     for (const int from : sources()) {
         port(sourcePort(from), juce::Colour(0xFFEDF3F6), false);
         if (from == hostSidechain || from >= sendSource)
-            label(sourcePort(from), from >= sendSource ? sends_[static_cast<size_t>(from - sendSource)] : "Sidechain", juce::Colour(0xFFEDF3F6), 2);
+            label(sourcePort(from), from >= sendSource ? sends_[static_cast<size_t>(from - sendSource)] : "Sidechain", juce::Colour(0xFFEDF3F6),
+                  from == sendSource + amp ? 0 : 2);
     }
     if (cableFrom_) {
         g.setColour(juce::Colour(0xFFEDF3F6));

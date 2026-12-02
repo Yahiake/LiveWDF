@@ -2022,8 +2022,11 @@ std::vector<LiveWDFPluginProcessor::Cable> LiveWDFPluginProcessor::loopCables() 
             const auto& device = *first == chain::ampSlot ? *this : *slots_[static_cast<size_t>(*first)];
             drawn.push_back({sendSource + owner, *first, device.inputJacks().front().name});
             // A device in the amp's loop takes the amp's Loop Send.
-            if (const int last = order[static_cast<size_t>(loop->to - 1)]; loaded(last))
-                drawn.push_back({last == chain::ampSlot ? sendSource + last : last, owner, loop->returnJack});
+            auto last = order.begin() + loop->to - 1;
+            while (*last < chain::cabUnit && !loaded(*last))
+                --last;
+            if (loaded(*last))
+                drawn.push_back({*last == chain::ampSlot ? sendSource + *last : *last, owner, loop->returnJack});
         }
     return drawn;
 }
