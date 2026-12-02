@@ -2847,6 +2847,7 @@ static bool checkDeviceLite(const juce::File& pedalFile) {
     if (!pedal.loadCircuitFromFile(pedalFile))
         return false;
     auto doc = pedal.getCurrentDocument();
+    doc.profileSections.clear();
     doc.profileSections.push_back({"drive", "drive", {}, {}, "", R"({"branches": 1, "kernel_size": 1, "num_layers": 1, "gain_scale": 0.01,
         "knobs": [{"name": "Gain", "default": 0.5, "curve": [0, 0.25, 0.5, 0.75, 1]}],
         "layers": [{"layer_mode": "biquad", "branch_gain": [1], "branch_bias": [0], "fir_taps": [[1]],
