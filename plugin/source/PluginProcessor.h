@@ -64,6 +64,9 @@ public:
     juce::String overloaded(const std::vector<Thread>& threads) const;
     /// The chain does not fit with the amp on Full.
     bool fullOverBudget() const noexcept { return fullOverBudget_.load(std::memory_order_relaxed); }
+    /// One Lite switch per kind of device, each Full, Auto or Lite.
+    static constexpr const char* liteSwitches[] = {"lite_amps", "lite_eqs", "lite_dynamics"};
+    bool liteRequested(const char* liteSwitch) const;
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
     void clearCircuit();
@@ -136,7 +139,7 @@ public:
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
-    /// The phone plays one way whatever a rig saved: instrument input, mono, 1x, Preview, the Light power amp.
+    /// The phone plays one way whatever a rig saved: instrument input, mono, 1x, Preview.
 #if JUCE_ANDROID
     static constexpr bool phoneSettings = true;
 #else
@@ -353,7 +356,6 @@ private:
     // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
     bool calibrating_ = false;
-    bool lightRequested() const noexcept;
     static int helperThreads() noexcept;
     bool firstInChain_ = true, lastInChain_ = true;
     juce::MidiBuffer slotMidi_;
@@ -423,6 +425,7 @@ private:
     int attemptedOversamplingChoice_ = 0;
     bool attemptedGridCurrent_ = true;
     bool attemptedPowerAmpProfile_ = true;
+    const char* liteSwitch_ = liteSwitches[0];
     std::optional<AmpSection> ampSection_;
     std::optional<bool> previewPentodePairs_;
     std::optional<MainsSupply> mainsSupply_;

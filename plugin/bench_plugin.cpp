@@ -281,7 +281,8 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     if (!selectGridCurrent(processor, gridCurrent))
         return 1;
     std::printf("quality=%s\n", selectMode(processor, mode));
-    processor.getAPVTS().getParameter("power_amp_profile")->setValueNotifyingHost(powerProfile ? 1.f : 0.f);
+    for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(powerProfile ? 1.f : 0.f);
     processor.prepareToPlay(fs, blockSize);
     if (!processor.loadCircuitFromFile(file)) {
         std::printf("load failed: %s\n", processor.lastError().c_str());
@@ -387,7 +388,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     processor.setNonRealtime(!fastLive);
     processor.timedFallback_ = false;
     set("power_amp", preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f);
-    set("power_amp_profile", powerAmpProfile ? 1.f : 0.f);
+    for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
+        set(id, powerAmpProfile ? 2.f : 0.f);
     set("export_4x", 0);
     set("accurate_export", 1);
     set("oversampling", 0);
@@ -664,8 +666,7 @@ AuditStats runOne(const juce::File& file, int blockSize, const AuditCase& testCa
     quality->setValueNotifyingHost(quality->convertTo0to1(0.0f));
     auto* outputGain = processor.getAPVTS().getParameter("output_master");
     outputGain->setValueNotifyingHost(outputGain->convertTo0to1(0.0f));
-    auto* powerAmpProfile = processor.getAPVTS().getParameter("power_amp_profile");
-    powerAmpProfile->setValueNotifyingHost(powerAmpProfile->convertTo0to1(0.0f));
+    processor.getAPVTS().getParameter("lite_amps")->setValueNotifyingHost(0.0f);
     processor.prepareToPlay(kSampleRate, blockSize);
     if (!processor.loadCircuitFromFile(file)) {
         st.error = "load failed: " + processor.lastError();
@@ -2340,7 +2341,7 @@ bool checkPowerAmp(const juce::File& file) {
     if (processor.getCurrentDocument().name != "Marshall JCM800 2203 - High Input")
         return false;
     processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
-    processor.getAPVTS().getParameter("power_amp_profile")->setValueNotifyingHost(1.f);
+    processor.getAPVTS().getParameter("lite_amps")->setValueNotifyingHost(1.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
     processor.prepareToPlay(kSampleRate, 128);
     if (!processor.loadCircuitFromFile(file)) {
@@ -2397,7 +2398,7 @@ bool checkPowerAmp(const juce::File& file) {
 
     auto& parameters = processor.getAPVTS();
     auto* powerAmp = parameters.getParameter("power_amp");
-    auto* powerAmpProfile = parameters.getParameter("power_amp_profile");
+    auto* powerAmpProfile = parameters.getParameter("lite_amps");
     powerAmpProfile->setValueNotifyingHost(0.f);
     processor.applyPendingCircuitOptions();
     if (!checkMode(LiveWDFPluginProcessor::AmpSection::both) || processor.powerAmpProfileActive_)
@@ -2435,9 +2436,15 @@ bool checkPowerAmp(const juce::File& file) {
     for (auto* child : legacy->getChildIterator())
         if (child->getStringAttribute("id") == "power_amp")
             child->setAttribute("value", 1.0);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        legacy->removeChildElement(legacy->getChildByAttribute("id", id), true);
+    auto* profile = legacy->createNewChildElement("PARAM");
+    profile->setAttribute("id", "power_amp_profile");
+    profile->setAttribute("value", 0.0);
     processor.copyXmlToBinary(*legacy, state);
     processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
-    return checkMode(LiveWDFPluginProcessor::AmpSection::both) && powerAmp->getValue() == 1.f;
+    return checkMode(LiveWDFPluginProcessor::AmpSection::both) && powerAmp->getValue() == 1.f
+        && parameters.getParameter("lite_eqs")->getValue() == .5f;
 }
 
 bool checkLivePreviewCapture(const juce::File& file) {

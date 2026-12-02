@@ -86,7 +86,6 @@ private:
     juce::ComboBox oversamplingCombo_;
     juce::TextButton hostOptionsBtn_ { "Options" }; // export and latency choices for the host, off the playing surface
     juce::ComboBox solveQualityCombo_;
-    juce::ComboBox powerAmpModeBox_ { "Power amp" };
 
     /// Mono is the default. One engine instead of two is the single largest
     /// saving on the plugin path, and a mono amp chain does not need a second
@@ -144,7 +143,7 @@ private:
     juce::TextButton backBtn_{"Back"};
     juce::TextButton moreBtn_; // the phone's rare actions: load a file, reload
     juce::TextButton settingsBtn_{juce::String::fromUTF8("\u2022\u2022\u2022")};
-    void showPhoneSettings();
+    void showSettings();
     std::unique_ptr<editor::PresetLibraryPanel> browser_;
     std::unique_ptr<RigPresetPanel> rigPresetPage_; // the phone's rig presets, a page of their own
     void closeBrowser();
@@ -184,7 +183,6 @@ private:
     std::unique_ptr<ComboBoxAttachment> oversamplingAttach_;
     std::unique_ptr<juce::ParameterAttachment> solveQualityAttach_;
     std::unique_ptr<juce::ParameterAttachment> compiledPreviewAttach_;
-    std::unique_ptr<ComboBoxAttachment> powerAmpProfileAttach_;
     std::unique_ptr<ButtonAttachment> stereoAttach_;
     std::vector<std::unique_ptr<SliderAttachment>> dynamicPotAttachments_;
     std::vector<std::unique_ptr<ButtonAttachment>> dynamicToggleAttachments_; // a DSP device's two-state pots
