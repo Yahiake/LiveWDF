@@ -723,9 +723,10 @@ bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::strin
         pruned = std::erase_if(candidate.components, [&](const auto& part) {
             const bool passive = part.type == "res" || part.type == "cap" || part.type == "ind" ||
                                  part.type == "pot" || part.type == "varres";
-            return part.id != tap->id && part.id != handoff->id && passive && std::ranges::any_of(part.pins, [&](const auto& pin) {
-                return pin.second != candidate.groundNode && connections[pin.second] == 1;
-            });
+            // A pot with one free leg is a rheostat, so a part dangles once fewer than two pins connect.
+            return part.id != tap->id && part.id != handoff->id && passive && std::ranges::count_if(part.pins, [&](const auto& pin) {
+                return pin.second == candidate.groundNode || connections[pin.second] != 1;
+            }) < 2;
         }) != 0;
         if (pruned && !fromJson(candidate.toJson(), candidate, error))
             return false;
