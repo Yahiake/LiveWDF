@@ -25,9 +25,6 @@ constexpr int sourceRowsHeight = sourceRowHeight + 8;
 namespace Ui = editor::Ui;
 // The phone's device knobs, three across even a narrow phone.
 int phoneKnobColumns(int width) { return juce::jmax(3, width / 120); }
-// A phone page's slot row: the slot's name and a section or Level match on the left; the device row under it:
-// ‹ name ›, then Browse and ••• on the right, gap apart.
-constexpr int phoneBrowseWidth = 88;
 
 const char* outputParameter(bool reverb) { return reverb ? "reverb_mix" : "cab_enabled"; }
 
@@ -382,13 +379,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     presetStepper_.onPresetChosen = [this](const juce::File& file) { loadCircuitFile(file); };
 
     // 2. Circuit and output selectors
-    factoryBtn_.setButtonText("Browse");
-    factoryBtn_.onClick = [this] { showFactoryBrowser(); };
-    factoryBtn_.setTitle("Browse factory circuits");
-    factoryBtn_.setTooltip("Load a circuit shipped with LiveWDF");
-    addAndMakeVisible(factoryBtn_);
-    factoryBtn_.toBack();
-    editor::UiLookAndFeel::setLevel(factoryBtn_, editor::UiLookAndFeel::ButtonLevel::device);
     editor::UiLookAndFeel::setLevel(moreBtn_, editor::UiLookAndFeel::ButtonLevel::device);
     addChildComponent(powerAmpSelector_);
     powerAmpSelector_.addItemList({"Preamp", "Power amp", "Both"}, 1);
@@ -608,7 +598,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     // The status line says what is playing, so the plugin is never a mystery.
     statusLabel_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
     statusLabel_.setFont(editor::Fonts::bold(compactLayout ? Ui::titleFont : 15.0f));
-    statusLabel_.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(statusLabel_);
 
     // 8. Rebuild dynamic circuit potentiometers
@@ -1111,7 +1100,7 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     rebuildDynamicControls(doc);
     if (chain::rig)
         circuitLabel_.setText(ChainView::titles[circuitSlot_], juce::dontSendNotification);
-    presetStepper_.setName(currentCircuitDescription(doc) + suffix);
+    presetStepper_.setName(currentCircuitDescription(doc) + suffix + " " + juce::String::charToString(0x25BE));
     presetStepper_.setCurrentFile(circuit().getCurrentCircuitFile());
     refreshChain();
 }
@@ -1267,9 +1256,11 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
     refreshChain();
 }
 
-// A click outside the open picker closes it; the chain switches the picker to the clicked block itself.
+// The device's name opens the picker and a click outside it closes it; the chain switches the picker to the clicked block itself.
 void LiveWDFPluginEditor::mouseDown(const juce::MouseEvent& event) {
     const auto* target = event.eventComponent;
+    if (target == &statusLabel_ && browser_ == nullptr)
+        return showFactoryBrowser();
     if (browser_ != nullptr && target != browser_.get() && !browser_->isParentOf(target) && target != &chain_ && !chain_.isParentOf(target)
         && target != &backBtn_)
         backBtn_.onClick();
@@ -1606,7 +1597,6 @@ void LiveWDFPluginEditor::layoutSourceSelectors(juce::Rectangle<int> bounds) {
     auto circuit = row(circuitLabel_);
     if (powerAmpSelector_.isVisible())
         powerAmpSelector_.setBounds(circuit.removeFromRight(112).reduced(4, 2));
-    factoryBtn_.setBounds(circuit.removeFromRight(96).reduced(4, 0));
     presetStepper_.setBounds(circuit.reduced(5, 0));
 }
 
@@ -1820,8 +1810,6 @@ void LiveWDFPluginEditor::resizedMobile() {
     bounds.removeFromTop(Ui::gap);
     auto selector = bounds.removeFromTop(Ui::deviceButton);
     moreBtn_.setBounds(selector.removeFromRight(Ui::deviceButton));
-    selector.removeFromRight(Ui::gap);
-    factoryBtn_.setBounds(selector.removeFromRight(phoneBrowseWidth));
     selector.removeFromRight(Ui::gap);
     presetStepper_.setBounds(selector);
     bounds.removeFromTop(Ui::gap);

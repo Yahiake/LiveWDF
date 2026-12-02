@@ -56,7 +56,6 @@ private:
 
     // Top Toolbar
     juce::Label titleLabel_;
-    juce::TextButton factoryBtn_;
     juce::ComboBox powerAmpSelector_;
     juce::TextButton loadFileBtn_ { "Load .livewdf..." };
     juce::TextButton rigPresetsBtn_ { "Presets" };
