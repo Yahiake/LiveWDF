@@ -3,6 +3,7 @@
 #include <chrono>
 #include <ctime>
 #include <numbers>
+#include <numeric>
 
 namespace wdf {
 namespace {
@@ -98,10 +99,11 @@ bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int 
     }
     for (auto& times : elapsed)
         std::sort(times.begin(), times.end());
-    // Require a clear median win without buying it with worse callback tails.
-    return elapsed[1][blocks / 2] < .90 * elapsed[0][blocks / 2] &&
-           elapsed[1][blocks - 2] <= 1.05 * elapsed[0][blocks - 2] &&
-           elapsed[1].back() <= 1.10 * elapsed[0].back() && misses[1] <= misses[0];
+    // Require a clear median win without buying it with worse callback tails. The tail is the slowest
+    // quarter's total, since one block's time swings past 10% with machine load and flipped the choice.
+    const auto tail = [](const auto& times) { return std::accumulate(times.end() - blocks / 4, times.end(), 0.0); };
+    return elapsed[1][blocks / 2] < .90 * elapsed[0][blocks / 2] && tail(elapsed[1]) <= 1.05 * tail(elapsed[0]) &&
+           misses[1] <= misses[0];
 }
 } // namespace
 
