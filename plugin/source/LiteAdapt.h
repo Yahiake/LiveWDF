@@ -12,7 +12,7 @@
 namespace livewdf {
 
 /// The fallback's copy of the Lite, fitted on line to the exact amp it stands in for. While only the exact amp is
-/// heard, every 256 samples one normalised gradient step moves the copy towards it, on the error over the last 1024
+/// heard, every `every` x 256 samples one normalised gradient step moves the copy towards it, on the error over the last 1024
 /// samples of the layers run over 2048 samples before them from the state the copy played there: with last, the last
 /// FIR, last clip and level on third-octave log powers of the window plus 30 times the waveform error; with all, every
 /// layer and the shared controls on the log powers of 512-sample frames plus the same waveform error. The steps run on
