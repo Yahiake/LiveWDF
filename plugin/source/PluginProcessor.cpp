@@ -1293,7 +1293,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             switchTargets_.clear();
             potControlCount_ = 0;
             for (size_t i = 0; i < dspKnobs_.size(); ++i)
-                dspKnobs_[i] = knobParameters().getRawParameterValue(potParameterId(static_cast<int>(i)));
+                dspKnobs_[i] = i < potGroupsInCircuit_.size() ? knobParameters().getRawParameterValue(potParameterId(static_cast<int>(i))) : nullptr;
             currentFile_ = juce::File();
             currentDoc_ = doc;
             setCost(doc.name);

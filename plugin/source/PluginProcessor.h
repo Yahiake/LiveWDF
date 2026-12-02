@@ -343,7 +343,7 @@ private:
     bool echoDevice() const noexcept { return dsp_.load(std::memory_order_relaxed) >= Dsp::digitalEcho; }
     Leslie leslie_;
     NoiseGate noiseGate_;
-    std::array<const std::atomic<float>*, 5> dspKnobs_{};
+    std::array<const std::atomic<float>*, 8> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
     std::atomic<int> costUs_{0}, powerUs_{0};
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
