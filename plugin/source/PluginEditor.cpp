@@ -420,11 +420,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     };
     addAndMakeVisible(reloadBtn_);
 
-    // About Button
-    aboutBtn_.onClick = [this] {
-        editor::AboutDialog::show(this, editor::AboutDialog::Mode::Plugin);
-    };
-    addAndMakeVisible(aboutBtn_);
     cpuMeter_.deviceName = [this](int unit) { return processor_.slot(unit).getCurrentCircuitFile().getFileNameWithoutExtension(); };
     addAndMakeVisible(cpuMeter_);
 
@@ -437,25 +432,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     oversamplingCombo_.addItem("4x Halfband IIR", 6);
     addAndMakeVisible(oversamplingCombo_);
     oversamplingAttach_ = std::make_unique<ComboBoxAttachment>(processor_.getAPVTS(), "oversampling", oversamplingCombo_);
-
-    hostOptionsBtn_.setTooltip("Offline rendering and latency reporting");
-    hostOptionsBtn_.onClick = [this] {
-        juce::PopupMenu menu;
-        for (const auto& [id, text] : {std::pair{"accurate_export", "Accurate when the host renders offline"},
-                                       std::pair{"export_4x", "4x Polyphase when the host renders offline"},
-                                       std::pair{"report_latency", "Report oversampling delay to the host"}}) {
-            auto* parameter = processor_.getAPVTS().getParameter(id);
-            const bool on = parameter->getValue() > 0.5f;
-            menu.addItem(text, true, on, [parameter, on] {
-                parameter->beginChangeGesture();
-                parameter->setValueNotifyingHost(on ? 0.0f : 1.0f);
-                parameter->endChangeGesture();
-            });
-        }
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&hostOptionsBtn_));
-    };
-    if (!compactLayout)
-        addAndMakeVisible(hostOptionsBtn_);
 
     solveQualityCombo_.addItem("Accurate", 1);
     solveQualityCombo_.addItem("Fast", 2);
@@ -562,9 +538,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         };
         chain_.onCable = [replug](const ChainView::Cable& cable) { replug(cable.to, cable.jack, cable.from); };
         chain_.onUnplug = [replug](int slot, int jack) { replug(slot, jack, std::nullopt); };
-        addAndMakeVisible(recalibrateBtn_);
-        recalibrateBtn_.setTooltip("Measure again how fast this computer runs circuits; the budgets follow it");
-        recalibrateBtn_.onClick = [] { Calibration::start(true); };
         Calibration::start();
         // Hidden until some device is flagged unfinished.
         addChildComponent(experimentalBtn_);
@@ -606,7 +579,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         addAndMakeVisible(mobileControlsViewport_);
         for (auto* control : {static_cast<juce::Component*>(&reloadBtn_),
                               static_cast<juce::Component*>(&loadFileBtn_),
-                              static_cast<juce::Component*>(&aboutBtn_),
                               static_cast<juce::Component*>(&titleLabel_),
                               static_cast<juce::Component*>(&schematicCanvas_),
                               static_cast<juce::Component*>(&oscilloscope_)})
@@ -979,21 +951,31 @@ void LiveWDFPluginEditor::showRigPresets(int block) {
 }
 
 void LiveWDFPluginEditor::showSettings() {
-    // Recalibrate CPU, a Lite switch per kind of device, the app's USB audio settings, About.
+    // Recalibrate CPU, a Lite switch per kind of device, the host's export choices, the app's USB audio settings, About.
     struct Sheet final : juce::Component, juce::Timer {
         explicit Sheet(LiveWDFPluginEditor& owner) {
-            static constexpr const char* kinds[] = {"Amps", "EQs", "Dynamics"};
+            static constexpr const char* kinds[] = {"Preamp", "Power amp", "EQs", "Dynamics"};
+            static constexpr std::pair<const char*, const char*> exports[] = {
+                {"accurate_export", "Accurate when the host renders offline"},
+                {"export_4x", "4x Polyphase when the host renders offline"},
+                {"report_latency", "Report oversampling delay to the host"}};
             liteTitle.setText("Lite", juce::dontSendNotification);
             addAndMakeVisible(liteTitle);
             for (size_t i = 0; i < lite.size(); ++i) {
                 lite[i].kind.setText(kinds[i], juce::dontSendNotification);
                 lite[i].choice.addItemList({"Full", "Auto", "Lite"}, 1);
-                lite[i].choice.setTooltip(i == 0 && owner.processor_.fullOverBudget() ? "Full amps are over the CPU budget: may crackle"
+                lite[i].choice.setTooltip(i == 1 && owner.processor_.fullOverBudget() ? "A Full power amp is over the CPU budget: may crackle"
                     : "Lite uses a fitted copy: far less CPU, slightly less detail. Auto is Lite in Preview.");
                 lite[i].attachment = std::make_unique<ComboBoxAttachment>(owner.processor_.getAPVTS(),
                     LiveWDFPluginProcessor::liteSwitches[i], lite[i].choice);
                 addAndMakeVisible(lite[i].kind);
                 addAndMakeVisible(lite[i].choice);
+            }
+            for (size_t i = 0; !compactLayout && i < exportChoices.size(); ++i) {
+                exportChoices[i].button.setButtonText(exports[i].second);
+                exportChoices[i].attachment = std::make_unique<ButtonAttachment>(owner.processor_.getAPVTS(), exports[i].first,
+                                                                                 exportChoices[i].button);
+                addAndMakeVisible(exportChoices[i].button);
             }
             recalibrate.onClick = [] { Calibration::start(true); };
             about.onClick = [this, safe = juce::Component::SafePointer(&owner)] {
@@ -1005,7 +987,8 @@ void LiveWDFPluginEditor::showSettings() {
             for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &about, hostSettings})
                 if (child != nullptr)
                     addAndMakeVisible(child);
-            setSize(juce::jmin(340, owner.getWidth() - 2 * Ui::gutter), 6 * (Ui::gap + Ui::globalButton) + Ui::gap
+            const int rows = 3 + static_cast<int>(lite.size()) + (compactLayout ? 0 : static_cast<int>(exportChoices.size()));
+            setSize(juce::jmin(360, owner.getWidth() - 2 * Ui::gutter), rows * (Ui::gap + Ui::globalButton) + Ui::gap
                     + (hostSettings != nullptr ? hostSettings->getHeight() + Ui::gap : 0));
             timerCallback();
             startTimerHz(4);
@@ -1013,15 +996,17 @@ void LiveWDFPluginEditor::showSettings() {
         void timerCallback() override { recalibrate.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate CPU"); }
         void resized() override {
             auto area = getLocalBounds().reduced(Ui::gap);
+            const auto next = [&area] { area.removeFromTop(Ui::gap); return area.removeFromTop(Ui::globalButton); };
             recalibrate.setBounds(area.removeFromTop(Ui::globalButton));
-            area.removeFromTop(Ui::gap);
-            liteTitle.setBounds(area.removeFromTop(Ui::globalButton));
+            liteTitle.setBounds(next());
             for (auto& row : lite) {
-                area.removeFromTop(Ui::gap);
-                auto line = area.removeFromTop(Ui::globalButton);
+                auto line = next();
                 row.kind.setBounds(line.removeFromLeft(line.getWidth() / 2));
                 row.choice.setBounds(line);
             }
+            for (auto& choice : exportChoices)
+                if (choice.button.isVisible())
+                    choice.button.setBounds(next());
             area.removeFromTop(Ui::gap);
             if (hostSettings != nullptr)
                 hostSettings->setBounds(area.removeFromTop(hostSettings->getHeight()));
@@ -1031,6 +1016,8 @@ void LiveWDFPluginEditor::showSettings() {
         juce::Label liteTitle;
         struct LiteRow { juce::Label kind; juce::ComboBox choice; std::unique_ptr<ComboBoxAttachment> attachment; };
         std::array<LiteRow, std::size(LiveWDFPluginProcessor::liteSwitches)> lite;
+        struct ExportChoice { juce::ToggleButton button; std::unique_ptr<ButtonAttachment> attachment; };
+        std::array<ExportChoice, 3> exportChoices;
     };
     juce::CallOutBox::launchAsynchronously(std::make_unique<Sheet>(*this), settingsBtn_.getBounds(), this);
 }
@@ -1077,8 +1064,11 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
         }
         if (chain::rig && slot == chain::ampSlot && !LiveWDFPluginProcessor::phoneSettings) {
             const auto name = file.getFileNameWithoutExtension();
-            if (safe->processor_.overloaded(safe->processor_.chainThreads(slot, &name, true)).isNotEmpty())
-                safe->processor_.getAPVTS().getParameter(LiveWDFPluginProcessor::liteSwitches[0])->setValueNotifyingHost(1.0f);
+            // Over budget the power amp goes Lite first, then the preamp too if that is not enough.
+            auto& processor = safe->processor_;
+            for (const bool full : {true, false})
+                if (processor.overloaded(processor.chainThreads(slot, &name, full)).isNotEmpty())
+                    processor.getAPVTS().getParameter(full ? "lite_power_amp" : "lite_preamp")->setValueNotifyingHost(1.0f);
         }
         safe->refreshCircuitView();
     });
@@ -1223,7 +1213,7 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
         browser_->chainLoad = [this, slot = circuitSlot_](const juce::File* chosen) {
             editor::PresetLibraryPanel::Load load;
             const auto name = chosen != nullptr ? chosen->getFileNameWithoutExtension() : juce::String();
-            const bool full = !processor_.liteRequested(LiveWDFPluginProcessor::liteSwitches[0]);
+            const bool full = !processor_.liteRequested("lite_power_amp");
             for (const auto& thread : processor_.chainThreads(slot, chosen != nullptr ? &name : nullptr, full))
                 load.emplace_back(thread.title, static_cast<float>(thread.us / processor_.blockMicros()));
             return load;
@@ -1472,7 +1462,6 @@ void LiveWDFPluginEditor::timerCallback() {
     }
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
-    recalibrateBtn_.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate");
 
     // The parameter can move from automation or host state restore, not only
     // from the button, so the label follows the parameter rather than the click.
@@ -1617,11 +1606,8 @@ void LiveWDFPluginEditor::resized() {
 
     // 1. Top Bar (height 52px)
     auto topBar = bounds.removeFromTop(52);
-    settingsBtn_.setBounds(topBar.removeFromRight(settingsBtn_.isVisible() ? 50 : 0).reduced(6, 10));
-    aboutBtn_.setBounds(topBar.removeFromRight(70).reduced(6, 10));
+    settingsBtn_.setBounds(topBar.removeFromRight(50).reduced(6, 10));
     cpuMeter_.setBounds(topBar.removeFromRight(CpuMeterView::width).reduced(0, 10));
-    recalibrateBtn_.setBounds(topBar.removeFromRight(chain::rig ? 100 : 0).reduced(6, 10));
-    hostOptionsBtn_.setBounds(topBar.removeFromRight(90).reduced(6, 10));
     oversamplingCombo_.setBounds(topBar.removeFromRight(132).reduced(6, 10));
     solveQualityCombo_.setBounds(topBar.removeFromRight(120).reduced(6, 10));
     stereoBtn_.setBounds(topBar.removeFromRight(88).reduced(6, 10));

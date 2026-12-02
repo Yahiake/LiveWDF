@@ -65,7 +65,7 @@ public:
     /// The chain does not fit with the amp on Full.
     bool fullOverBudget() const noexcept { return fullOverBudget_.load(std::memory_order_relaxed); }
     /// One Lite switch per kind of device, each Full, Auto or Lite.
-    static constexpr const char* liteSwitches[] = {"lite_amps", "lite_eqs", "lite_dynamics"};
+    static constexpr const char* liteSwitches[] = {"lite_preamp", "lite_power_amp", "lite_eqs", "lite_dynamics"};
     bool liteRequested(const char* liteSwitch) const;
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
@@ -425,7 +425,8 @@ private:
     int attemptedOversamplingChoice_ = 0;
     bool attemptedGridCurrent_ = true;
     bool attemptedPowerAmpProfile_ = true;
-    const char* liteSwitch_ = liteSwitches[0];
+    bool attemptedPreampLite_ = true;
+    const char* liteSwitch_ = liteSwitches[1];
     std::optional<AmpSection> ampSection_;
     std::optional<bool> previewPentodePairs_;
     std::optional<MainsSupply> mainsSupply_;

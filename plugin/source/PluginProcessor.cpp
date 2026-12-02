@@ -488,7 +488,8 @@ void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
 // Every slot plays at the chain's solve quality, oversampling and Full or Light.
 void LiveWDFPluginProcessor::syncSlotSettings() {
     static constexpr const char* shared[] = {"oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x",
-                                             "compiled_preview", "report_latency", "lite_amps", "lite_eqs", "lite_dynamics"};
+                                             "compiled_preview", "report_latency", "lite_preamp", "lite_power_amp", "lite_eqs",
+                                             "lite_dynamics"};
     for (auto& slot : slots_)
         for (const auto* id : shared)
             if (auto* parameter = slot ? slot->apvts_.getParameter(id) : nullptr;
@@ -818,7 +819,8 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const bool powerAmpChanged = ampSection_ && requestedSection != *ampSection_;
-    const bool profileChanged = attemptedPowerAmpProfile_ != liteRequested(liteSwitch_);
+    const bool profileChanged = attemptedPowerAmpProfile_ != liteRequested(liteSwitch_)
+        || attemptedPreampLite_ != (liteSwitch_ == liteSwitches[1] && liteRequested(liteSwitches[0]));
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && powerAmpProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
@@ -1321,9 +1323,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto sections = doc.sections();
     std::erase_if(sections, [](const wdf::ProfileSection& found) { return found.detected; });
     const auto* lightSection = sections.empty() ? nullptr : &sections.front();
-    liteSwitch_ = liteSwitches[lightSection == nullptr ? 0 : lightSection->type == "eq" ? 1
-                               : lightSection->type == "dynamics" ? 2 : 0];
+    liteSwitch_ = liteSwitches[lightSection == nullptr ? 1 : lightSection->type == "eq" ? 2
+                               : lightSection->type == "dynamics" ? 3 : 1];
     attemptedPowerAmpProfile_ = liteRequested(liteSwitch_);
+    attemptedPreampLite_ = liteSwitch_ == liteSwitches[1] && liteRequested(liteSwitches[0]);
     const bool lightLoaded = lightSection != nullptr && lightSection->type != "eq"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection))
@@ -1358,7 +1361,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     SuperSimplePowerAmp newPreamp;
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs;
     const auto preampSection = std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
-    const bool preampLight = attemptedPowerAmpProfile_ && preampSection != sections.end()
+    const bool preampLight = attemptedPreampLite_ && preampSection != sections.end()
         && (section == AmpSection::preamp || (section == AmpSection::both && profileActive)) && doc.sectionSwitchedAsFitted(*preampSection)
         && FactorySchematics::ensureInstalled().wasOk()
         && newPreamp.load(!preampSection->modelInline.empty() ? preampSection->modelInline

@@ -80,11 +80,9 @@ private:
     /// state has none -- and it says so in its tooltip rather than being
     /// silently dead.
     juce::TextButton reloadBtn_ { "Reload" };
-    juce::TextButton aboutBtn_ { "ABOUT" };
     CpuMeterView cpuMeter_{processor_.cpuMeter()};
 
     juce::ComboBox oversamplingCombo_;
-    juce::TextButton hostOptionsBtn_ { "Options" }; // export and latency choices for the host, off the playing surface
     juce::ComboBox solveQualityCombo_;
 
     /// Mono is the default. One engine instead of two is the single largest
@@ -123,7 +121,6 @@ private:
     juce::TextButton routingBtn_; // shows the selected device's jacks, named for what they route
     VintageKnob mixKnob_ { "MIX", " %" };
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
-    juce::TextButton recalibrateBtn_ { "Recalibrate" };
     struct TunerButton : juce::TextButton {
         using juce::TextButton::TextButton;
         void paintButton(juce::Graphics& g, bool over, bool down) override;

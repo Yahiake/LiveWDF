@@ -666,7 +666,6 @@ AuditStats runOne(const juce::File& file, int blockSize, const AuditCase& testCa
     quality->setValueNotifyingHost(quality->convertTo0to1(0.0f));
     auto* outputGain = processor.getAPVTS().getParameter("output_master");
     outputGain->setValueNotifyingHost(outputGain->convertTo0to1(0.0f));
-    processor.getAPVTS().getParameter("lite_amps")->setValueNotifyingHost(0.0f);
     processor.prepareToPlay(kSampleRate, blockSize);
     if (!processor.loadCircuitFromFile(file)) {
         st.error = "load failed: " + processor.lastError();
@@ -2341,7 +2340,8 @@ bool checkPowerAmp(const juce::File& file) {
     if (processor.getCurrentDocument().name != "Marshall JCM800 2203 - High Input")
         return false;
     processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
-    processor.getAPVTS().getParameter("lite_amps")->setValueNotifyingHost(1.f);
+    processor.getAPVTS().getParameter("lite_preamp")->setValueNotifyingHost(1.f);
+    processor.getAPVTS().getParameter("lite_power_amp")->setValueNotifyingHost(1.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
     processor.prepareToPlay(kSampleRate, 128);
     if (!processor.loadCircuitFromFile(file)) {
@@ -2398,7 +2398,7 @@ bool checkPowerAmp(const juce::File& file) {
 
     auto& parameters = processor.getAPVTS();
     auto* powerAmp = parameters.getParameter("power_amp");
-    auto* powerAmpProfile = parameters.getParameter("lite_amps");
+    auto* powerAmpProfile = parameters.getParameter("lite_power_amp");
     powerAmpProfile->setValueNotifyingHost(0.f);
     processor.applyPendingCircuitOptions();
     if (!checkMode(LiveWDFPluginProcessor::AmpSection::both) || processor.powerAmpProfileActive_)
