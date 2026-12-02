@@ -57,7 +57,8 @@ public:
     int costUs() const noexcept { return std::max(costUs_.load(std::memory_order_relaxed), learnedUs_.load(std::memory_order_relaxed)); }
     bool alone() const noexcept { return learnedUs_.load(std::memory_order_relaxed) > 0; }
     /// The pipeline's threads in the chain's order, the audio thread last, each with the table's cost on this computer.
-    struct Thread { juce::String title; double us = 0; bool candidate = false; int worker = 0; };
+    /// A planned thread: its cost on the core it plays on, that core's speed factor and its share of a block.
+    struct Thread { juce::String title; double us = 0; bool candidate = false; int worker = 0; double factor = 1, budgetUs = 0; };
     std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
@@ -77,6 +78,35 @@ public:
         }
     }
     void setNonRealtime(bool nonRealtime) noexcept override;
+
+    /// A device's input jacks as printed on it, its main input first; a detector jack feeds its detector, and only that
+    /// unless it is the main input.
+    struct Jack { juce::String name, switchName; bool detector = false; };
+    std::vector<Jack> inputJacks() const;
+    /// A device's output jack besides its main output, as printed on it; empty when it has none.
+    juce::String sendJack() const;
+    /// A cable into a slot's input jack, from the rig input, the host's sidechain bus, a circuit slot's output or a slot's
+    /// send jack, numbered from `sendSource` on.
+    static constexpr int rigInput = -1, hostSidechain = -2, sendSource = chain::sendSource;
+    struct Cable {
+        int from, to;
+        juce::String jack;
+        bool operator==(const Cable&) const = default;
+    };
+    std::vector<Cable> cables() const {
+        const std::lock_guard lock(cablesMutex_);
+        return cables_;
+    }
+    void setCables(std::vector<Cable> cables) {
+        {
+            const std::lock_guard lock(cablesMutex_);
+            cables_ = std::move(cables);
+        }
+        routeCables();
+    }
+    /// Whether a cable plays in this order: its source has to play before its target does.
+    bool cablePlays(const Cable& cable, const chain::Order& order) const;
+    bool sidechainBusEnabled() const { return getBusCount(true) > 1 && getBus(true, 1)->isEnabled(); }
 
     // -------------------------------------------------------------------------
     // AudioProcessor Overrides
@@ -289,6 +319,23 @@ private:
     const std::atomic<float>* slotMakeup_ = nullptr;
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
+    std::vector<Cable> cables_;
+    mutable std::mutex cablesMutex_; // the host may save or restore its state off the message thread
+    void routeCables();
+    // A tap per cable source, the rig input, the sidechain bus, each circuit slot's output, then each slot's send.
+    std::array<std::vector<float>, 2 + 2 * chain::circuitSlots.size()> taps_;
+    const float* sidechain_ = nullptr;
+    static constexpr size_t kJacks = 3;
+    // Set by the host: the tap each input jack reads plus one, a byte each, and in the top byte the jack the chain feeds.
+    std::atomic<std::uint32_t> feeds_{0};
+    std::array<int, kJacks> jackSources_{-1, -1, -1};
+    // This chunk's cable audio per input jack, from where this slot is in the block.
+    std::array<const float*, kJacks> feed_{};
+    int blockAt_ = 0;
+    // The send jack's node, the tap it writes this chunk to, and its running DC, which the cable leaves behind.
+    int sendNode_ = -1;
+    float* send_ = nullptr;
+    double sendDc_ = 0.;
     std::atomic<bool> hasCircuit_{false};
     // A slot plays DSP instead of an engine while its sheet is a stub: the Leslie, the gate, or an echo from its own output effects.
     enum class Dsp { none, leslie, gate, digitalEcho, tapeEcho };
@@ -408,6 +455,10 @@ private:
     bool powerAmpProfileAvailable_ = false;
     std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
     std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs_;
+    // A whole amp on Lite: the preamp's fitted layers stand in for the engine up to the cut.
+    SuperSimplePowerAmp preampLeft_, preampRight_;
+    bool preampLight_ = false;
+    std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs_;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
     static constexpr int kFallbackFade = 32, kFallbackCheck = 16, kFallbackSettle = 256;

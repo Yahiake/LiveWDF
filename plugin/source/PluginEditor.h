@@ -121,6 +121,7 @@ private:
     juce::Rectangle<int> grMeterBounds_;
     juce::ToggleButton previewPadBtn_{"Pad hack"};
     juce::ToggleButton slotMakeupBtn_{"Level match"};
+    juce::TextButton routingBtn_; // shows the selected device's jacks, named for what they route
     VintageKnob mixKnob_ { "MIX", " %" };
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
     juce::TextButton recalibrateBtn_ { "Recalibrate" };
