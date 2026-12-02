@@ -482,8 +482,9 @@ private:
     std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
     float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;
-    float fallbackPhase_ = 0.f;
+    float fallbackPhase_ = 0.f, standbyMix_ = 0.f;
     int fallbackHold_ = 0;
+    std::atomic<bool> fallbackDelayed_{false};
     // Lite's level in four bands, learned from the exact amp while only it is heard, so a span sounds like the amp it covers.
     struct LiteMatch {
         std::array<float, 3> liteLow{}, exactLow{};
