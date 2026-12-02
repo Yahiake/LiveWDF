@@ -550,14 +550,11 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         const double demand = pole.sourceGain * (vt_[pole.port+1] - vt_[pole.port+2]) + pole.historyGain * previous;
         const double slew = opAmpMaxDv_[pole.device];
         if (demand < a.railLow() || demand > a.railHigh() || (slew > 0.0 && std::abs(demand - previous) > slew)) {
-            if (railedJunction_.laws.empty() || railedJunction_.revision != linearRebuilds()) return false;
+            if (railedJunction_.laws.empty()) return false;
             std::swap(loadedJunction_, railedJunction_);
             loadedJunction_.seed = true;
             loadedJunction_.cooldown = loadedJunction_.misses = 0;
-            if (tryLoadedJunctionRoot()) return true;
-            // The clamped plan has no linear poles to swap back from, so its first decline hands play back.
-            std::swap(loadedJunction_, railedJunction_);
-            return false;
+            return tryLoadedJunctionRoot();
         }
         iv_[pole.port] += pole.currentGain * pole.historyGain * previous;
     }
