@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cmath>
 #include <span>
-#include <cstdlib>
 #include <cstring>
 
 namespace wdf {
@@ -32,35 +31,6 @@ double sense(const Plan::Term& term, const double* v) {
 }
 
 using detail::dot;
-
-struct Excess { double i, dVbe, dVbc; };
-// BjtModel::evaluateEM minus its Ebers-Moll part (NPN frame): base recombination,
-// or the transport current's Early and high-injection factor at the collector.
-Excess gummelPoonExcess(const BjtModel& b, bool base, double vbe, double vbc) {
-    const auto junction = [](double is, double v, double nVt, double& g) {
-        const double arg = v / nVt, e = std::exp(std::min(arg, kBJtMaxExpArg));
-        g = arg >= kBJtMaxExpArg ? 0.0 : is * e / nVt;
-        return is * (e - 1.0);
-    };
-    double gBe, gBc;
-    if (base) {
-        const double i = junction(b.Ise, vbe, b.Ne * b.Vt, gBe);
-        return {i, gBe, 0.0};
-    }
-    const double iBe = junction(b.Is, vbe, b.nfVt, gBe), iBc = junction(b.Is, vbc, b.nrVt, gBc);
-    const double invVaf = b.Vaf > 0.0 ? 1.0 / b.Vaf : 0.0, invVar = b.Var > 0.0 ? 1.0 / b.Var : 0.0;
-    const double transport = iBe - iBc;
-    double injection = 1.0, slope = 0.0;
-    if (b.Ikf > 0.0) {
-        const double root = std::sqrt(1.0 + 4.0 * (iBe / b.Ikf));
-        injection = 0.5 * (1.0 + root);
-        slope = (gBe / b.Ikf) / root;
-    }
-    const double factor = (1.0 - vbc * invVaf - vbe * invVar) / injection - 1.0;
-    return {transport * factor,
-            gBe * factor - transport * (invVar + (factor + 1.0) * slope) / injection,
-            -gBc * factor - transport * invVaf / injection};
-}
 
 } // namespace
 
@@ -192,17 +162,13 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             }
             // Preview plays the plain Ebers-Moll law, its transport and base currents scaled by the
             // card's ratios at the operating point: the bias is the card's, only signal can differ.
-            static const bool fullCards = std::getenv("LIVEWDF_PREVIEW_FULL_BJT");
-            double transport = 1.0, leak = 0.0;
-            if (!fullCards) {
-                const double vbe = sign * vv_[r + 1], vbc = sign * (vv_[r + 1] - vv_[r]), neVt = b.Ne * b.Vt;
-                const double iBe = b.Is * std::expm1(std::min(kBJtMaxExpArg, vbe / b.nfVt));
-                transport = 1.0 - (b.Vaf > 0.0 ? vbc / b.Vaf : 0.0) - (b.Var > 0.0 ? vbe / b.Var : 0.0);
-                if (b.Ikf > 0.0) transport /= .5 * (1.0 + std::sqrt(1.0 + 4.0 * iBe / b.Ikf));
-                if (b.Ise > 0.0)
-                    leak = iBe != 0.0 ? b.Ise * std::expm1(std::min(kBJtMaxExpArg, vbe / neVt)) / iBe
-                                      : b.Ise * b.nfVt / (b.Is * neVt);
-            }
+            const double vbe = sign * vv_[r + 1], vbc = sign * (vv_[r + 1] - vv_[r]), neVt = b.Ne * b.Vt;
+            const double iBe = b.Is * std::expm1(std::min(kBJtMaxExpArg, vbe / b.nfVt));
+            double transport = 1.0 - (b.Vaf > 0.0 ? vbc / b.Vaf : 0.0) - (b.Var > 0.0 ? vbe / b.Var : 0.0);
+            if (b.Ikf > 0.0) transport /= .5 * (1.0 + std::sqrt(1.0 + 4.0 * iBe / b.Ikf));
+            const double leak = b.Ise == 0.0 ? 0.0
+                              : iBe != 0.0 ? b.Ise * std::expm1(std::min(kBJtMaxExpArg, vbe / neVt)) / iBe
+                                           : b.Ise * b.nfVt / (b.Is * neVt);
             for (int junction = 0; junction < 2; ++junction) {
                 const bool forward = junction == 0;
                 if (!forward && omitReverse && (retained.empty() || !retained[ci])) {
@@ -229,16 +195,6 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 // Emitter current is diagnostic. The CE and BE ports already
                 // return it to the emitter in the network's active columns.
                 p.injection.push_back({r + 2, j + junction, -ic - ib});
-            }
-            for (const bool base : {false, true}) {
-                if (!fullCards || (base ? b.Ise == 0.0 : b.Ikf == 0.0 && b.Vaf == 0.0 && b.Var == 0.0)) continue;
-                const int e = static_cast<int>(p.laws.size());
-                p.laws.emplace_back();
-                p.laws.back().sense = {r + 1, r, sign};
-                p.laws.back().excess = ci;
-                p.laws.back().forward = base;
-                p.injection.push_back({base ? r + 1 : r, e, sign * .001});
-                p.injection.push_back({r + 2, e, -sign * .001});
             }
         } else if (d.kind == RootKind::OpAmp) {
             const auto& amp = opAmps_[ci];
@@ -341,13 +297,13 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     for (int j = 0; j < m; ++j) {
         auto& law = p.laws[j];
         law.resistance = -p.mutual[j * m + j];
-        if (!(law.resistance >= 0.0) && law.excess < 0) {
+        if (!(law.resistance >= 0.0)) {
             negativeReverse = !omitReverse && law.bjt >= 0 && !law.forward &&
                               std::isfinite(law.resistance);
             return false;
         }
         p.mutual[j * m + j] = 0.0;
-        if (law.pole >= 0 || law.photo >= 0 || law.fet >= 0 || law.excess >= 0) continue;
+        if (law.pole >= 0 || law.photo >= 0 || law.fet >= 0) continue;
         // Tabulate in terminal voltage to resolve the knee at every impedance.
         // Samples outside the proven monotonically invertible interval use
         // the full root, never a guessed extrapolation of the exponential.
@@ -379,7 +335,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         }
     }
     for (auto& law : p.laws) {
-        if (law.pole >= 0 || law.photo >= 0 || law.fet >= 0 || law.excess >= 0) continue;
+        if (law.pole >= 0 || law.photo >= 0 || law.fet >= 0) continue;
         size_t n = 1;
         constexpr int count = 32769;
         law.lookup.reserve(count);
@@ -449,9 +405,6 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 const auto& b = bjts_[law.bjt];
                 const double vt = law.forward ? b.nfVt : b.nrVt;
                 p.q[i] = 1000.0 * b.Is * std::expm1(std::min(kBJtMaxExpArg, sense(law.sense, vv_.data()) / vt));
-            } else if (law.excess >= 0) {
-                const double vbe = law.sense.gain * vv_[law.sense.port];
-                p.q[i] = 1000.0 * gummelPoonExcess(bjts_[law.excess], law.forward, vbe, sense(law.sense, vv_.data())).i;
             } else {
                 double reverse = law.oppositePort >= 0 ? ii_[law.oppositePort] : 0.0;
                 if (law.string >= 0) {
@@ -504,20 +457,6 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 error = std::max(error, std::abs(p.correction[i]));
                 continue;
             }
-            if (law.excess >= 0) {
-                const int base = law.sense.port, collector = law.sense.negativePort;
-                const double *vb = &p.voltageMap[base * m], *vc = &p.voltageMap[collector * m];
-                const double s = law.sense.gain;
-                const double vbe = s * (p.open[base] + dot(vb, p.q.data(), m));
-                const double vbc = vbe - s * (p.open[collector] + dot(vc, p.q.data(), m));
-                const auto e = gummelPoonExcess(bjts_[law.excess], law.forward, vbe, vbc);
-                const double dBase = 1000.0 * s * (e.dVbe + e.dVbc), dCollector = 1000.0 * s * e.dVbc;
-                for (int j = 0; j < m; ++j)
-                    p.matrix[i * m + j] = (i == j ? 1.0 : 0.0) - dBase * vb[j] + dCollector * vc[j];
-                p.correction[i] = 1000.0 * e.i - p.q[i];
-                error = std::max(error, std::abs(p.correction[i]));
-                continue;
-            }
             if (law.photo >= 0) {
                 // The lamp's conductance comes from the preceding accepted electrical frame.
                 // Solve its loaded branch exactly within the simultaneous junction system.
@@ -553,8 +492,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 // A contracting BJT junction can finish here more cheaply than restarting the full solve.
                 const auto worst = std::max_element(p.correction.begin(), p.correction.end(),
                     [](double a, double b) { return std::abs(a) < std::abs(b); });
-                const auto& law = p.laws[worst - p.correction.begin()];
-                if (law.bjt < 0 && law.excess < 0) return false;
+                if (p.laws[worst - p.correction.begin()].bjt < 0) return false;
             }
         }
         // A junction deep in cutoff has an exact identity row: its correction is its residual,
