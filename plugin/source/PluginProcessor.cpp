@@ -771,6 +771,7 @@ void LiveWDFPluginProcessor::timerCallback() {
         rightWorker_.start();
     if (standbyEngine_)
         standbyWorker_.start();
+    liteAdapt_->start();
     for (int i = 0; i < static_cast<int>(chainWorkers_.size()); ++i)
         if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
             chainWorkers_[static_cast<size_t>(i)].start(i);

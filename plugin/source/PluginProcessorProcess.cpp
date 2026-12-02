@@ -933,7 +933,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             standbyDc_ += dcAlpha * (volts - standbyDc_);
             standbyTap[i] = static_cast<float>((volts - standbyDc_) * standbyScale);
         }
-        liteAdapt_->adapt();
     };
     const bool standbyPosted = standbyTap && standbyWorker_.post(solveStandby);
     const int oversampling = !useHalfBand_ && activeOversampler ? currentOversamplingFactor_ : 1;
@@ -1275,8 +1274,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (fallback) {
         const bool alone = fallbackPhase_ <= 0.f && fallbackHold_ == 0
             && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
-        liteAdapt_->adapt();
-        liteAdapt_->settle(alone);
+        liteAdapt_->adapt(alone, !timedFallback_);
         if (moved)
             liteAdapt_->restore();
         for (const auto& [knob, position] : lightKnobs_)
