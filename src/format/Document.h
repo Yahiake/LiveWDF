@@ -666,6 +666,11 @@ struct LiveWDFDocument {
     /// The drawn sections, or for a sheet with none the one `powerAmpProfile` and `preampTap` describe.
     std::vector<ProfileSection> sections() const;
     bool inSection(const SchematicComponent& part, const ProfileSection& section) const;
+    /// Whether the switch a part is gated by (`enabledBy`, `!` for while off) lets it into the circuit.
+    bool partEnabled(const SchematicComponent& part) const;
+    /// A fitted section stands for its parts as they were switched: every switch-gated part outside the power amp
+    /// must be in the section exactly while it is switched in (a vibrato switched on plays Full).
+    bool sectionSwitchedAsFitted(const ProfileSection& section) const;
     /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
     std::string sectionFingerprint(const ProfileSection& section) const;
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;

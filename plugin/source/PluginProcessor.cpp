@@ -306,6 +306,8 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     halfBandOversamplerR_.reset();
     lightLeft_.reset();
     lightRight_.reset();
+    preampLeft_.reset();
+    preampRight_.reset();
     const juce::dsp::ProcessSpec spec{sampleRate, static_cast<juce::uint32>(samplesPerBlock), 2};
     halfBandPadding_.prepare(spec);
     dryDelay_.prepare(spec);
@@ -354,6 +356,8 @@ void LiveWDFPluginProcessor::releaseResources() {
     halfBandOversamplerR_.reset();
     lightLeft_.reset();
     lightRight_.reset();
+    preampLeft_.reset();
+    preampRight_.reset();
     halfBandPadding_.reset();
     dryDelay_.reset();
 }
@@ -1289,6 +1293,18 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             return value != nullptr && std::abs(value->load(std::memory_order_relaxed) - control.second)
                 <= wdf::kLivePotStep * .5f;
         }));
+    SuperSimplePowerAmp newPreamp;
+    std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs;
+    const auto preampSection = std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
+    const bool preampLight = attemptedPowerAmpProfile_ && preampSection != sections.end()
+        && (section == AmpSection::preamp || (section == AmpSection::both && profileActive)) && doc.sectionSwitchedAsFitted(*preampSection)
+        && FactorySchematics::ensureInstalled().wasOk()
+        && newPreamp.load(!preampSection->modelInline.empty() ? preampSection->modelInline
+            : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(preampSection->modelFile)
+                  .loadFileAsString().toStdString());
+    for (int group = 0; preampLight && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
+        if (const int knob = newPreamp.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
+            preampKnobs.emplace_back(knob, apvts_.getRawParameterValue("pot_" + juce::String(group)));
     // A block in the effects loop splits a coupled amp at the cut; the profile is fed from the cut anyway.
     const bool loopSplit = attemptedLoopSplit_ && hasPowerAmp && section == AmpSection::both && !profileActive
         && slots_[chain::ampSlot]->loadCircuitDocument(doc, false);
@@ -1430,6 +1446,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         profileLoaded_ = profileLoaded;
         powerAmpProfileControlDefaults_ = std::move(profileControlDefaults);
         lightKnobs_ = std::move(lightKnobs);
+        preampLeft_ = newPreamp;
+        preampRight_ = std::move(newPreamp);
+        preampLight_ = preampLight;
+        preampKnobs_ = std::move(preampKnobs);
         dynamicsControl_ = dynamicsControl;
         eqJob_ = {};
         eqLeft_.clear();

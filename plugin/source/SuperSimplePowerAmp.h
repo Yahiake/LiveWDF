@@ -19,7 +19,7 @@ private:
     static constexpr int maxKernel = 128;
     static constexpr int maxLayers = 8;
     static constexpr int maxBiquads = 16;
-    static constexpr int maxKnobs = 4;
+    static constexpr int maxKnobs = 8;
     static constexpr int curvePoints = 5;
     static constexpr int sharedControls = 3 + maxKnobs;
     static constexpr int layerControls = 4;
@@ -32,6 +32,13 @@ private:
         void reset() noexcept { z1 = z2 = 0.; }
     };
 
+    // A preamp's biquad section that its knobs move: dB added and frequency scaled by octaves, per knob control.
+    struct Band {
+        std::string type;
+        double hz = 1000., db = 0., q = .707, lowest = 20., highest = 20000.;
+        std::array<float, maxKnobs> knobDb{}, knobOctaves{};
+    };
+
     struct Layer {
         int branches = 0, kernelSize = 0, biquadCount = 0;
         bool fir = true, clip = true, biquad = false, rail = false;
@@ -42,7 +49,12 @@ private:
         float postClipLowLeak = 0.f, inputGain = 1.f, overshootBeta = 0.f;
         float outputGain = 1.f, clipShape = 1.f, clipGateThreshold = .55f;
         float clipGateSharpness = 6.f, textureAmount = 0.f, railLow = 0.f, railHigh = 0.f;
-        float previous = 0.f, lowState = 0.f;
+        float previous = 0.f, lowState = 0.f, clipBias = 0.f;
+        bool knobbed = false;
+        std::array<Band, maxBiquads> bands{};
+        std::array<float, maxKnobs> knobLevelDb{};
+        float knobLevel = 1.f;
+        void follow(const std::array<float, maxKnobs>& knobs) noexcept;
         float process(float input, const std::array<float, sharedControls>& control,
                       float lowInputGain, float lowAlpha) noexcept;
         void reset() noexcept;
@@ -65,7 +77,7 @@ private:
     float knobCurve(int index, float position) const noexcept;
     int layerCount_ = 0, knobCount_ = 0;
     float gainScale_ = 1.f;
-    bool loaded_ = false;
+    bool loaded_ = false, knobsMoved_ = false;
 };
 
 } // namespace livewdf

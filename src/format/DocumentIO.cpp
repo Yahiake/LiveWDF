@@ -350,8 +350,8 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             section.modelFile = entry["model"]["file"].asString();
             section.modelInline = entry["model"]["inline"].asString();
             section.fingerprint = entry["fingerprint"].asString();
-            if (section.id.empty() || (section.type != "power-amp" && section.type != "eq" && section.type != "dynamics")) {
-                error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, eq or dynamics";
+            if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics")) {
+                error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq or dynamics";
                 return false;
             }
             if (section.modelInline.size() > 16384) {
@@ -477,7 +477,23 @@ std::vector<ProfileSection> LiveWDFDocument::sections() const {
 bool LiveWDFDocument::inSection(const SchematicComponent& part, const ProfileSection& section) const {
     const auto member = part.properties.find("section");
     return member != part.properties.end() ? member->second == section.id
-                                           : section.type == "power-amp" && isPowerAmpPart(part);
+                                           : section.type == "power-amp" ? isPowerAmpPart(part)
+                                           : section.type == "preamp" && !isPowerAmpPart(part) && !part.properties.contains("enabledBy");
+}
+
+bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
+    const auto gate = part.properties.find("enabledBy");
+    if (gate == part.properties.end())
+        return true;
+    const bool whileOff = gate->second.starts_with('!');
+    const auto sw = std::ranges::find(components, whileOff ? gate->second.substr(1) : gate->second, &SchematicComponent::id);
+    return sw != components.end() && switchResSelectsB(*sw) != whileOff;
+}
+
+bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) const {
+    return std::ranges::all_of(components, [&](const SchematicComponent& part) {
+        return !part.properties.contains("enabledBy") || isPowerAmpPart(part) || partEnabled(part) == inSection(part, section);
+    });
 }
 
 std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) const {

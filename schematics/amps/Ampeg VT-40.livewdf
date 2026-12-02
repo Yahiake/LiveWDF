@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amps",
   "powerAmpProfile": "ampeg-vt-40.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "ampeg-vt-40.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "ampeg-vt-40-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
