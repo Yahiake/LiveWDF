@@ -456,6 +456,9 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     // Install the worker's plan before the take instead of pacing it at real time, so its wall-clock arrival never decides what plays.
     if (fastLive && !waitForBenchmarkPlan(processor, wet, midi, livePreview))
         return 1;
+    for (const auto& [index, slotFile] : slots)
+        if (fastLive && !waitForBenchmarkPlan(processor.slot(index), wet, midi, livePreview))
+            return 1;
     long long position = 0;
     if (forcedFallback)
         processor.forcedFallback_ = [&](int s) { return forcedFallback(position - wet.getNumSamples() + s); };
