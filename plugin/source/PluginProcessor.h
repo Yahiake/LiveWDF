@@ -65,7 +65,7 @@ public:
     /// The chain only fits with this switch's sections on Lite: the power amp first, then the preamp too.
     bool overBudgetFor(std::string_view liteSwitch) const noexcept;
     /// One Lite switch per kind of device, each Full, Auto or Lite.
-    static constexpr const char* liteSwitches[] = {"lite_preamp", "lite_power_amp", "lite_eqs", "lite_dynamics"};
+    static constexpr const char* liteSwitches[] = {"lite_preamp", "lite_power_amp", "lite_eqs", "lite_dynamics", "lite_drives"};
     bool liteRequested(const char* liteSwitch) const;
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }

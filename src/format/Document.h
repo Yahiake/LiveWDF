@@ -231,7 +231,7 @@ struct ProfileSection {
     struct Port {
         std::string role, part, pin;  // in, out, sense or control
     };
-    std::string id, type;  // power-amp, preamp, eq or dynamics
+    std::string id, type;  // power-amp, preamp, eq, dynamics or drive
     std::vector<Port> ports;
     std::vector<std::string> held;  // rails frozen across the cut
     std::string modelFile, modelInline, fingerprint;

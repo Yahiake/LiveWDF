@@ -491,7 +491,7 @@ void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
 void LiveWDFPluginProcessor::syncSlotSettings() {
     static constexpr const char* shared[] = {"oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x",
                                              "compiled_preview", "report_latency", "lite_preamp", "lite_power_amp", "lite_eqs",
-                                             "lite_dynamics"};
+                                             "lite_dynamics", "lite_drives"};
     for (auto& slot : slots_)
         for (const auto* id : shared)
             if (auto* parameter = slot ? slot->apvts_.getParameter(id) : nullptr;
@@ -1333,7 +1333,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto sections = doc.sections();
     std::erase_if(sections, [](const wdf::ProfileSection& found) { return found.detected; });
     const auto* lightSection = sections.empty() ? nullptr : &sections.front();
-    const auto preampSection = std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
+    // A pedal's eq or drive section is the whole device, so its fitted profile plays where a preamp Lite does.
+    const bool device = !hasPowerAmp && lightSection != nullptr && (lightSection->type == "eq" || lightSection->type == "drive");
+    const auto preampSection = device ? sections.begin() : std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
     const auto modelJson = [](const wdf::ProfileSection* found) {
         return found == nullptr || !FactorySchematics::ensureInstalled().wasOk() ? std::string()
             : !found->modelInline.empty() ? found->modelInline
@@ -1344,10 +1346,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     liteImprecise_ = SectionModel::imprecise(lightJson);
     preampImprecise_ = SectionModel::imprecise(preampJson);
     liteSwitch_ = liteSwitches[lightSection == nullptr ? 1 : lightSection->type == "eq" ? 2
-                               : lightSection->type == "dynamics" ? 3 : 1];
+                               : lightSection->type == "dynamics" ? 3 : lightSection->type == "drive" ? 4 : 1];
     attemptedPowerAmpProfile_ = liteRequested(liteSwitch_);
     attemptedPreampLite_ = liteSwitch_ == liteSwitches[1] && liteRequested(liteSwitches[0]);
-    const bool lightLoaded = lightSection != nullptr && lightSection->type != "eq"
+    const bool lightLoaded = lightSection != nullptr && !device && lightSection->type != "eq"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection))
         && newLight.load(lightSection->type, lightJson);
@@ -1377,12 +1379,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }));
     SuperSimplePowerAmp newPreamp;
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs;
-    const bool preampLight = attemptedPreampLite_ && preampSection != sections.end()
-        && (section == AmpSection::preamp || (section == AmpSection::both && profileActive)) && doc.sectionSwitchedAsFitted(*preampSection)
-        && newPreamp.load(preampJson);
+    const bool preampLight = (device ? attemptedPowerAmpProfile_
+                              : attemptedPreampLite_ && (section == AmpSection::preamp || (section == AmpSection::both && profileActive)))
+        && preampSection != sections.end() && doc.sectionSwitchedAsFitted(*preampSection) && newPreamp.load(preampJson);
     for (int group = 0; preampLight && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
         if (const int knob = newPreamp.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
-            preampKnobs.emplace_back(knob, apvts_.getRawParameterValue("pot_" + juce::String(group)));
+            preampKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
     // A block in the effects loop splits a coupled amp at the cut; the profile is fed from the cut anyway.
     const bool loopSplit = attemptedLoopSplit_ && hasPowerAmp && section == AmpSection::both && !profileActive
         && slots_[chain::ampSlot]->loadCircuitDocument(doc, false);
@@ -1395,7 +1397,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         && doc.makePreampDocument(sectionDoc, lastError_);
     if ((profileActive || loopSplit) && section == AmpSection::both && !cutReady)
         return false;
-    const bool eqLight = !hasPowerAmp && attemptedPowerAmpProfile_ && lightSection != nullptr && lightSection->type == "eq";
+    const bool eqLight = !hasPowerAmp && attemptedPowerAmpProfile_ && lightSection != nullptr && lightSection->type == "eq" && !preampLight;
     auto eqSeries = eqLight ? EqLight::seriesOpAmps(doc) : std::vector<std::string>{};
     // A dynamics device on Light drops its heavy sidechain circuit, and DynamicsLight drives the rail it leaves.
     constexpr auto dynamicsRail = "LIGHT_CONTROL";
