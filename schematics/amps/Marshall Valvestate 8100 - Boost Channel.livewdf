@@ -2,6 +2,22 @@
   "author": "LiveWDF User",
   "category": "Custom",
   "powerAmpProfile": "marshall-valvestate-8100-boost-channel.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "marshall-valvestate-8100-boost-channel.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "marshall-valvestate-8100-boost-channel-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
