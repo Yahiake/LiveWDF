@@ -4,6 +4,8 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <tuple>
+#include <utility>
 
 namespace livewdf {
 
@@ -116,10 +118,21 @@ void LiteAdapt::learn(const float* exact, int frames, bool alone) noexcept {
 }
 
 void LiteAdapt::adapt() noexcept {
+    if (pendingFrom_ > pendingTo_)
+        return;
+    for (size_t k = 0; k < static_cast<size_t>(count_); ++k)
+        kept_[k] = {raw_[k], *params_[k].value};
     for (long long end = pendingFrom_; end <= pendingTo_; end += block)
         step(end);
     pendingFrom_ = std::numeric_limits<long long>::max();
     pendingTo_ = 0;
+    stepped_ = true;
+}
+
+void LiteAdapt::settle(bool alone) noexcept {
+    if (std::exchange(stepped_, false) && !alone)
+        for (size_t k = 0; k < static_cast<size_t>(count_); ++k)
+            std::tie(raw_[k], *params_[k].value) = kept_[k];
 }
 
 void LiteAdapt::step(long long end) noexcept {

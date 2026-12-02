@@ -23,12 +23,16 @@ public:
     void learn(const float* exact, int frames, bool alone) noexcept;
     /// The steps learn left, off the audio thread when a worker runs it before the next process.
     void adapt() noexcept;
+    /// Before process: the steps stay only when this block teaches too, so a stretch and its fade in, which
+    /// starts in the block before, play one parameter set.
+    void settle(bool alone) noexcept;
     /// Back to the loaded profile, as a knob move or a different take needs it.
     void restore() noexcept;
     void interrupt() noexcept {
         recorded_ = exactRun_ = 0;
         pendingFrom_ = std::numeric_limits<long long>::max();
         pendingTo_ = 0;
+        stepped_ = false;
     }
 
 private:
@@ -45,11 +49,13 @@ private:
     void step(long long end) noexcept;
 
     SuperSimplePowerAmp lite_;
+    bool stepped_ = false;
     int fir_ = -1, clip_ = -1, count_ = 0, recorded_ = 0, exactRun_ = 0;
     long long written_ = 0, pendingFrom_ = std::numeric_limits<long long>::max(), pendingTo_ = 0;
     std::array<Param, maxParams> params_{};
     std::array<double, maxParams> raw_{}, grad_{};
     std::array<float, maxParams> base_{};
+    std::array<std::pair<double, float>, maxParams> kept_{};
     std::array<std::array<float, 4>, ring> history_{};
     std::array<float, ring> exact_{};
     std::array<float, SuperSimplePowerAmp::maxKernel + span> input_{};

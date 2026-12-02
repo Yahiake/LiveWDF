@@ -1259,7 +1259,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (profileOnly)
         buffer.applyGain(powerOnlyProfileGain_);
     if (fallback) {
+        const bool alone = adaptFallback_ && fallbackPhase_ <= 0.f && fallbackHold_ == 0
+            && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
         liteAdapt_.adapt();
+        liteAdapt_.settle(alone);
         if (moved)
             liteAdapt_.restore();
         for (const auto& [knob, position] : lightKnobs_)
@@ -1269,8 +1272,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             std::copy_n(standbyTap, numSamples, fallbackTap);
         liteAdapt_.process(fallbackTap, numSamples);
         float* out = buffer.getWritePointer(0);
-        liteAdapt_.learn(out, numSamples, adaptFallback_ && fallbackPhase_ <= 0.f && fallbackHold_ == 0
-            && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; }));
+        liteAdapt_.learn(out, numSamples, alone);
         float* exact = profileFallback_.getWritePointer(2);
         if (!fallbackDelayed_.exchange(true, std::memory_order_relaxed)) {
             std::fill_n(exact, kFallbackCheck, out[0]);
