@@ -2623,6 +2623,7 @@ bool LiveWDFPluginProcessor::settling() const {
 }
 
 void LiveWDFPluginProcessor::serviceQuickRigs() {
+    startQuickRig();
     const auto swap = swap_.load(std::memory_order_acquire);
     if (&shown() != this) {
         copyParameters(*this, *standIn_, false, true);
@@ -2645,6 +2646,8 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
         else if ((commitTicks_ > 5 && !settling()) || commitTicks_ > 100) {
             commitTicks_ = 0;
             swapSamples_ = 0;
+            tailGain_ = 1.f;
+            hurry_.store(false, std::memory_order_relaxed);
             swap_.store(Swap::toHost, std::memory_order_release);
         }
     }
@@ -2683,7 +2686,6 @@ void LiveWDFPluginProcessor::serviceQuickRigs() {
             building = true;
         }
     }
-    startQuickRig();
 }
 
 bool LiveWDFPluginProcessor::quickRigReady(const QuickRig& rig) const {
@@ -2695,16 +2697,23 @@ bool LiveWDFPluginProcessor::quickRigReady(const QuickRig& rig) const {
 void LiveWDFPluginProcessor::selectQuickRig(int index) {
     requestedRig_ = index;
     // Straight from the click, so the stand-in is heard from the next block instead of the next timer tick.
-    if (!host_ && !quickRig_ && swap_.load(std::memory_order_acquire) == Swap::idle && oversamplersPrepared_)
+    if (!host_ && !quickRig_)
         startQuickRig();
 }
 
+// A switch during a switch: the tail still ringing fades out, then the rig playing alone hands over to the latest one.
+// The commit's load holds this chain, so the hand-over waits for it.
 void LiveWDFPluginProcessor::startQuickRig() {
-    if (requestedRig_ < 0 || requestedRig_ == activeRig_ || !quickRigReady(quickRigs_[static_cast<size_t>(requestedRig_)]))
+    const auto swap = swap_.load(std::memory_order_acquire);
+    if (requestedRig_ < 0 || requestedRig_ == activeRig_ || !oversamplersPrepared_ || !quickRigReady(quickRigs_[static_cast<size_t>(requestedRig_)]))
+        return;
+    if (swap == Swap::toStandIn || swap == Swap::toHost)
+        return hurry_.store(true, std::memory_order_relaxed);
+    if (swap == Swap::committing && loading())
         return;
     const auto sinceBlock = std::chrono::steady_clock::now().time_since_epoch()
         - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
-    if (sinceBlock > std::chrono::milliseconds(500)) {
+    if (swap == Swap::idle && sinceBlock > std::chrono::milliseconds(500)) {
         if (!loading())
             loadAsync(rigPresetLoad(quickRigFile(requestedRig_)), [this, rig = requestedRig_](bool loaded) {
                 if (loaded)
@@ -2715,9 +2724,14 @@ void LiveWDFPluginProcessor::startQuickRig() {
         return;
     }
     activeRig_ = requestedRig_;
+    if (swap == Swap::idle)
+        from_ = this;
     standIn_ = quickRigs_[static_cast<size_t>(activeRig_)].processor.get();
     copyRigSettings(*standIn_, *this);
     swapSamples_ = 0;
+    commitTicks_ = 0;
+    tailGain_ = 1.f;
+    hurry_.store(false, std::memory_order_relaxed);
     swap_.store(Swap::toStandIn, std::memory_order_release);
 }
 

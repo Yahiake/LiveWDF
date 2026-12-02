@@ -216,12 +216,13 @@ int LiveWDFPluginProcessor::publishRightWorker(int ring) noexcept {
 // echo and reverb keep ringing, and once its circuits are quiet only its effects run, on silence, for their tail.
 void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept {
     const auto swap = swap_.load(std::memory_order_acquire);
-    standIn_->sidechain_ = sidechain_;
+    from_->sidechain_ = sidechain_;
     if (swap == Swap::committing)
-        return standIn_->processBlock(buffer, midi);
+        return from_->processBlock(buffer, midi);
+    standIn_->sidechain_ = sidechain_;
     const bool toStandIn = swap == Swap::toStandIn;
     auto& incoming = toStandIn ? *standIn_ : *this;
-    auto& outgoing = toStandIn ? *this : *standIn_;
+    auto& outgoing = toStandIn ? *from_ : *standIn_;
     const int channels = buffer.getNumChannels(), samples = buffer.getNumSamples();
     swapBuffer_.setSize(channels, samples, false, false, true);
     for (int ch = 0; ch < channels; ++ch)
@@ -238,14 +239,23 @@ void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::Mi
     } else {
         buffer.clear();
         outgoing.ringOut(buffer);
+        // A newer switch is waiting, so the tail fades out instead of ringing to its end.
+        if (hurry_.load(std::memory_order_relaxed)) {
+            const float from = tailGain_;
+            tailGain_ = std::max(0.f, from - static_cast<float>(samples) / static_cast<float>(fade));
+            buffer.applyGainRamp(0, samples, from, tailGain_);
+        }
     }
     incoming.processBlock(swapBuffer_, midi);
     for (int ch = 0; ch < channels; ++ch)
         for (int i = 0; i < samples; ++i)
             buffer.getWritePointer(ch)[i] += swapBuffer_.getSample(ch, i) * gain(progress(i));
     swapSamples_ += samples;
-    if (swapSamples_ >= warm + 2 * fade + static_cast<int>(sampleRate_ * std::min(8., outgoing.getTailLengthSeconds())))
+    if (tailGain_ <= 0.f || swapSamples_ >= warm + 2 * fade + static_cast<int>(sampleRate_ * std::min(8., outgoing.getTailLengthSeconds()))) {
+        if (toStandIn)
+            from_ = standIn_;
         swap_.store(toStandIn ? Swap::committing : Swap::idle, std::memory_order_release);
+    }
 }
 
 void LiveWDFPluginProcessor::ringOut(juce::AudioBuffer<float>& buffer) noexcept {
@@ -262,7 +272,8 @@ void LiveWDFPluginProcessor::ringOut(juce::AudioBuffer<float>& buffer) noexcept 
 
 void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, int from) noexcept {
     playUnits(buffer, from, chain::unitCount);
-    outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
+    if (!inSwap_)
+        outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
 }
 
 // Every playing circuit runs on its own worker one chunk behind the circuit before it; this thread plays the last
@@ -496,10 +507,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         calibrationFade_ = 0.f;
         return;
     }
+    // The scope shows what is heard during a switch, whichever rig plays it.
     if (top && !inSwap_ && swap_.load(std::memory_order_acquire) != Swap::idle) {
+        inputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
         inSwap_ = true;
         playSwap(buffer, midiMessages);
         inSwap_ = false;
+        outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
         return;
     }
     struct FadeIn {
@@ -659,7 +673,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool meterGainReduction = canProcess && dynamicsCircuit_.load(std::memory_order_relaxed);
     const double inputPower = meterGainReduction ? meanSquare(grInputFilter_) : 0.;
 
-    inputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(numSamples));
+    if (!inSwap_)
+        inputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(numSamples));
     if (previewLoading) {
         readLivePotTargets(hostSamples);
         for (int s = 0; s < numSamples; ++s)
