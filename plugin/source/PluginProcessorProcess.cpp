@@ -140,8 +140,8 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
         if (covered) {
             std::copy_n(buffer.getReadPointer(0), numSamples, light);
             for (const auto& [knob, position] : lightKnobs_)
-                lightLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
-            lightLeft_.process(light, numSamples);
+                liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
+            liteAdapt_->process(light, numSamples);
             const bool live = !isNonRealtime() && !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
             const auto elapsed = std::chrono::steady_clock::now().time_since_epoch()
                 - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
@@ -904,6 +904,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     float* leftData = processed.getChannelPointer(0);
     float* rightData = (numChannels > 1) ? processed.getChannelPointer(1) : nullptr;
     bool moved = false;
+    const bool targetMoved = potsMoving_;
     const auto follow = [&](const auto& targets, auto& values) {
         for (size_t k = 0; k < targets.size(); ++k) {
             const double position = potControls_[static_cast<size_t>(targets[k].first)].position.getCurrentValue();
@@ -1272,10 +1273,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (profileOnly)
         buffer.applyGain(powerOnlyProfileGain_);
     if (fallback) {
-        const bool alone = fallbackPhase_ <= 0.f && fallbackHold_ == 0
+        // Only the standby tap lines up with the exact output; the recorded one has not been through the down-sampler.
+        const bool alone = standbyTap && fallbackPhase_ <= 0.f && fallbackHold_ == 0
             && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
         liteAdapt_->adapt(alone, !timedFallback_);
-        if (moved)
+        if (moved || targetMoved)
             liteAdapt_->restore();
         for (const auto& [knob, position] : lightKnobs_)
             liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
