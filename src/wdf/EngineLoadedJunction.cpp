@@ -42,6 +42,8 @@ bool EngineStep::hasLoadedJunctionPreview() const noexcept {
 void EngineStep::swapLoadedJunctionPreview(EngineStep& prepared) noexcept {
     std::swap(loadedJunction_, prepared.loadedJunction_);
     std::swap(railedJunction_, prepared.railedJunction_);
+    std::swap(previewBjts_, prepared.previewBjts_);
+    previewBjtsRevision_ = prepared.previewBjtsRevision_ == prepared.linearRebuilds() ? linearRebuilds() : -1;
     // The caller installs the worker's matching linear transfer first. Check
     // the complete port impedance (also catches the wrong knob position).
     const bool same = K_ == prepared.K_ && fs_ == prepared.fs_ && Z_ == loadedJunction_.impedance;
@@ -162,13 +164,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             }
             // Preview plays the plain Ebers-Moll law, its transport and base currents scaled by the
             // card's ratios at the operating point: the bias is the card's, only signal can differ.
-            const double vbe = sign * vv_[r + 1], vbc = sign * (vv_[r + 1] - vv_[r]), neVt = b.Ne * b.Vt;
-            const double iBe = b.Is * std::expm1(std::min(kBJtMaxExpArg, vbe / b.nfVt));
-            double transport = 1.0 - (b.Vaf > 0.0 ? vbc / b.Vaf : 0.0) - (b.Var > 0.0 ? vbe / b.Var : 0.0);
-            if (b.Ikf > 0.0) transport /= .5 * (1.0 + std::sqrt(1.0 + 4.0 * iBe / b.Ikf));
-            const double leak = b.Ise == 0.0 ? 0.0
-                              : iBe != 0.0 ? b.Ise * std::expm1(std::min(kBJtMaxExpArg, vbe / neVt)) / iBe
-                                           : b.Ise * b.nfVt / (b.Is * neVt);
+            const auto [transport, leak] = b.plainRatios(sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r]));
             for (int junction = 0; junction < 2; ++junction) {
                 const bool forward = junction == 0;
                 if (!forward && omitReverse && (retained.empty() || !retained[ci])) {

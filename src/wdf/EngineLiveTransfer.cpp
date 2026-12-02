@@ -121,6 +121,13 @@ void Engine::prepareCompiledPreview(size_t inputSource, int outputNode, bool all
                                     double requestedPeak, bool allowPad, bool quickLamp,
                                     const Engine* lampSource) {
     preparePackedDrive();
+    previewBjts_ = bjts_;
+    for (const auto& d : rootLayout_.devices)
+        if (d.kind == RootKind::Bjt) {
+            const double sign = bjts_[d.compIndex].pnp ? -1.0 : 1.0, vbe = sign * vv_[d.portBase + 1];
+            previewBjts_[d.compIndex] = bjts_[d.compIndex].plainAt(vbe, vbe - sign * vv_[d.portBase]);
+        }
+    previewBjtsRevision_ = linearRebuilds();
     if (prepareAffineNodePreview(inputSource, outputNode))
         return;
     if (allowOutputOnly && prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
