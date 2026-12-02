@@ -198,6 +198,8 @@ inline constexpr std::array<CircuitSlot, 9> circuitSlots{{
     {"delay", "DELAY", 2000, delays},
 }};
 inline constexpr int ampSlot = 4, modulationSlot = 5, delaySlot = 8;
+/// A cable from a slot's send jack names its source as this plus the slot.
+inline constexpr int sendSource = 16;
 
 /// The rig's blocks: the circuit slots, then the cab and reverb, played in the player's order. The cab plays
 /// right after the amp's power section; blocks between the amp and the cab sit in the amp's effects loop.

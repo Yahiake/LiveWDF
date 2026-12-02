@@ -902,6 +902,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool standbyPosted = standbyTap && standbyWorker_.post(solveStandby);
     const int oversampling = !useHalfBand_ && activeOversampler ? currentOversamplingFactor_ : 1;
 
+    // The send jack's voltage in the input's units, as the next device takes a signal.
+    const auto sendOut = [&](const OutputSample& result, size_t host, double scale) {
+        if (!send_ || sendNode_ < 0 || !result.nodes)
+            return;
+        const double volts = (*result.nodes)[static_cast<size_t>(sendNode_)];
+        sendDc_ = std::isnan(sendDc_) ? volts : sendDc_ + (volts - sendDc_) * tapDcAlpha;
+        send_[host] = static_cast<float>((volts - sendDc_) / scale);
+    };
     // One channel over host samples [from, to). `controls` runs before each host sample.
     const auto runChannel = [&](wdf::Engine& engine, std::vector<double>& sources, wdf::HalfBandOversampler& halfBand,
                                 float* data, int from, int to, long long& acSample, OutputSample* last, auto&& controls,
@@ -928,6 +936,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                         sources[cabled[j].first] = cabled[j].second[s] * scale;
                     const auto result = solveStep(engine, sources, osIn, scale);
                     if (last) *last = result;
+                    if (last) sendOut(result, static_cast<size_t>(s), scale);
                     if (last && fallbackTap) watchTap(engine, result);
                     return compensate(result.volts, gainMakeup) * outputScale;
                 });
@@ -946,6 +955,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 sources[cabled[j].first] = cabled[j].second[s / static_cast<size_t>(oversampling)] * scale;
             const auto result = solveStep(engine, sources, data[s], scale);
             if (last) *last = result;
+            if (last) sendOut(result, s / static_cast<size_t>(oversampling), scale);
             if (last && fallbackTap) {
                 watchTap(engine, result);
                 if ((s + 1) % static_cast<size_t>(oversampling) == 0)

@@ -1113,9 +1113,12 @@ void LiveWDFPluginEditor::refreshChain() {
     chain_.setFull(full);
     chain_.setOrder(processor_.chainOrder());
     ChainView::Jacks jacks;
-    for (int slot = 0; chain::rig && slot < ChainView::cab; ++slot)
+    ChainView::Sends sends;
+    for (int slot = 0; chain::rig && slot < ChainView::cab; ++slot) {
         for (const auto& jack : processor_.shown().slot(slot).inputJacks())
             jacks[static_cast<size_t>(slot)].push_back({jack.name, jack.detector});
+        sends[static_cast<size_t>(slot)] = processor_.shown().slot(slot).sendJack();
+    }
     std::vector<ChainView::Cable> cables;
     for (const auto& cable : processor_.shown().cables()) {
         const auto& to = jacks[static_cast<size_t>(cable.to)];
@@ -1123,7 +1126,7 @@ void LiveWDFPluginEditor::refreshChain() {
             cables.push_back({cable.from, cable.to, static_cast<int>(jack - to.begin()),
                               processor_.shown().cablePlays(cable, processor_.chainOrder())});
     }
-    chain_.setCables(jacks, processor_.shown().sidechainBusEnabled(), cables);
+    chain_.setCables(jacks, sends, processor_.shown().sidechainBusEnabled(), cables);
     // The selected device's jacks: a detector's are its sidechain, any other its loop.
     const auto& selected = jacks[static_cast<size_t>(std::min<int>(circuitSlot_, ChainView::cab))];
     const bool routable = chain::rig && selectedSlot_ < ChainView::cab && selected.size() > 1;

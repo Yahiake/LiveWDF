@@ -47,14 +47,15 @@ public:
         bool detector = false;
         bool operator==(const Jack&) const = default;
     };
-    static constexpr int rigInput = -1, hostSidechain = -2;
+    static constexpr int rigInput = -1, hostSidechain = -2, sendSource = chain::sendSource;
     struct Cable {
         int from, to, jack;
         bool plays = true;
         bool operator==(const Cable&) const = default;
     };
     using Jacks = std::array<std::vector<Jack>, slotCount>;
-    void setCables(const Jacks& jacks, bool sidechain, const std::vector<Cable>& cables);
+    using Sends = std::array<juce::String, slotCount>; // a device's second output, empty when it has none
+    void setCables(const Jacks& jacks, const Sends& sends, bool sidechain, const std::vector<Cable>& cables);
     /// Routing shows every jack; a drag from a source to an input jack is a cable, a click on a plugged jack pulls it.
     void setRouting(bool routing);
     bool routing() const { return routing_; }
@@ -112,6 +113,7 @@ private:
     float restoreLevel_ = 20.0f;
 
     Jacks jacks_;
+    Sends sends_;
     std::vector<Cable> cables_;
     bool sidechain_ = false, routing_ = false;
     std::optional<int> cableFrom_;

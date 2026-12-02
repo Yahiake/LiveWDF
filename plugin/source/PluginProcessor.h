@@ -82,8 +82,11 @@ public:
     /// unless it is the main input.
     struct Jack { juce::String name, switchName; bool detector = false; };
     std::vector<Jack> inputJacks() const;
-    /// A cable into a slot's input jack, from the rig input, the host's sidechain bus or a circuit slot's output.
-    static constexpr int rigInput = -1, hostSidechain = -2;
+    /// A device's output jack besides its main output, as printed on it; empty when it has none.
+    juce::String sendJack() const;
+    /// A cable into a slot's input jack, from the rig input, the host's sidechain bus, a circuit slot's output or a slot's
+    /// send jack, numbered from `sendSource` on.
+    static constexpr int rigInput = -1, hostSidechain = -2, sendSource = chain::sendSource;
     struct Cable {
         int from, to;
         juce::String jack;
@@ -318,8 +321,8 @@ private:
     std::vector<Cable> cables_;
     mutable std::mutex cablesMutex_; // the host may save or restore its state off the message thread
     void routeCables();
-    // A tap per cable source, the rig input, the sidechain bus, then each circuit slot's output, as this block plays.
-    std::array<std::vector<float>, 2 + chain::circuitSlots.size()> taps_;
+    // A tap per cable source, the rig input, the sidechain bus, each circuit slot's output, then each slot's send.
+    std::array<std::vector<float>, 2 + 2 * chain::circuitSlots.size()> taps_;
     const float* sidechain_ = nullptr;
     static constexpr size_t kJacks = 3;
     // Set by the host: the tap each input jack reads plus one, a byte each, and in the top byte the jack the chain feeds.
@@ -328,6 +331,10 @@ private:
     // This chunk's cable audio per input jack, from where this slot is in the block.
     std::array<const float*, kJacks> feed_{};
     int blockAt_ = 0;
+    // The send jack's node, the tap it writes this chunk to, and its running DC, which the cable leaves behind.
+    int sendNode_ = -1;
+    float* send_ = nullptr;
+    double sendDc_ = 0.;
     std::atomic<bool> hasCircuit_{false};
     // A slot plays DSP instead of an engine while its sheet is a stub: the Leslie, the gate, or an echo from its own output effects.
     enum class Dsp { none, leslie, gate, digitalEcho, tapeEcho };
