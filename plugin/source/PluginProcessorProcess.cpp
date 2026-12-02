@@ -669,7 +669,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Stereo needs a live right engine. Mono deliberately leaves it untouched,
     // which is where the CPU saving comes from: one engine instead of two.
     // A power amp alone on its Light profile solves nothing: its input is already the signal at the cut.
-    const bool profileOnly = powerAmpProfileActive_ && ampSection_ == AmpSection::powerAmp;
+    const bool profileOnly = (powerAmpProfileActive_ && ampSection_ == AmpSection::powerAmp) || dynamicsWhole_;
     const bool lightOnly = profileOnly || preampLight_;
     const bool processStereo = wantStereo && rightEngine_ != nullptr && !lightOnly;
     // Two cores needs the worker: one engine step per hand-over, at most two in a host sample.
@@ -694,7 +694,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         deriveEqLight(true);
     const bool tryBipolar = compiledPreview && previewPrepared_ && outputOnlyPreviewAllowed_ && !twoCores && dynamicsControl_ < 0;
     for (const auto& [knob, position] : lightKnobs_)
-        if (dynamicsControl_ >= 0) {
+        if (dynamicsControl_ >= 0 || dynamicsWhole_) {
             lightLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
             lightRight_.setKnob(knob, position->load(std::memory_order_relaxed));
         }
@@ -1160,6 +1160,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         buffer.applyGain(static_cast<float>(inputScale / presetInput));
     if (powerAmpProfileActive_)
         playPowerProfile(buffer, wantStereo);
+    if (dynamicsWhole_) {
+        lightLeft_.sidechain()->processWhole(buffer.getWritePointer(0), numSamples);
+        if (wantStereo)
+            lightRight_.sidechain()->processWhole(buffer.getWritePointer(1), numSamples);
+        else if (buffer.getNumChannels() > 1)
+            buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
+    }
     if (profileOnly)
         buffer.applyGain(powerOnlyProfileGain_);
     if (fallback) {

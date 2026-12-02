@@ -1324,7 +1324,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // A dynamics device on Light drops its heavy sidechain circuit, and DynamicsLight drives the rail it leaves.
     constexpr auto dynamicsRail = "LIGHT_CONTROL";
     auto* newDynamics = lightLoaded ? newLight.sidechain() : nullptr;
-    const bool dynamicsLight = newDynamics != nullptr
+    const bool dynamicsWhole = newDynamics != nullptr && newDynamics->whole();
+    const bool dynamicsLight = newDynamics != nullptr && !dynamicsWhole
         && doc.makeDynamicsLightDocument(newDynamics->removed, newDynamics->controlPart, newDynamics->controlPin,
                                          newDynamics->quiescentVolts(), dynamicsRail, sectionDoc, lastError_);
     const auto& playbackDoc = section == AmpSection::both && !profileActive && !loopSplit && !dynamicsLight ? doc : sectionDoc;
@@ -1376,10 +1377,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             return false;
         dynamicsControl = static_cast<int>(rail - sources.begin());
         dynamicsSense = newLeft->nodeIndex(net->second);
-        const auto groups = wdf::potControlGroups(doc);
+    }
+    if (dynamicsLight || dynamicsWhole) {
         for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
             if (const int knob = newDynamics->knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
-                lightKnobs.emplace_back(knob, apvts_.getRawParameterValue("pot_" + juce::String(group)));
+                lightKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
         newDynamics->prepare(effectiveFs);
     }
     std::unique_ptr<wdf::Engine> newStandby;
@@ -1461,6 +1463,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         eqSeries_ = std::move(eqSeries);
         eqDerivedKey_.clear();
         dynamicsSense_ = dynamicsSense;
+        dynamicsWhole_ = dynamicsWhole;
         const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit
             ? leftEngine_->nodeIndex(tap->pins.at(tap->properties.at("preampTap"))) : -1;

@@ -404,6 +404,7 @@ private:
     std::unique_ptr<wdf::Engine> rightEngine_;
     SectionModel lightLeft_, lightRight_;
     int dynamicsControl_ = -1, dynamicsSense_ = -1;
+    bool dynamicsWhole_ = false;
     bool powerAmpProfileActive_ = false;
     bool powerAmpProfileAvailable_ = false;
     std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
