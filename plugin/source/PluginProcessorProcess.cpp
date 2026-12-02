@@ -1267,47 +1267,31 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         float* out = buffer.getWritePointer(0);
         const bool learn = fallbackPhase_ <= 0.f && fallbackHold_ == 0 && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; })
             && buffer.getRMSLevel(0, 0, numSamples) > 1e-3f;
-        // Shelves and a peak per band correct the Lite, so 0 dB passes it unchanged; steep band passes measure it
-        // against the exact amp, so the quiet treble is not swamped by the mids. The mean dB follows sustain, not peaks.
-        using Coefficients = std::array<double, 5>;
-        const auto design = [this](int kind, double hz, double q) {
-            const double w = juce::MathConstants<double>::twoPi * hz / sampleRate_, alpha = std::sin(w) / (2. * q), c = std::cos(w);
-            const std::array<std::array<double, 3>, 3> numerator{{{alpha, 0., -alpha}, {(1. - c) / 2., 1. - c, (1. - c) / 2.}, {(1. + c) / 2., -1. - c, (1. + c) / 2.}}};
-            const double a0 = 1. + alpha;
-            return Coefficients{numerator[kind][0] / a0, numerator[kind][1] / a0, numerator[kind][2] / a0, -2. * c / a0, (1. - alpha) / a0};
-        };
-        const auto filter = [](const Coefficients& c, std::array<double, 2>& z, double x) {
-            const double y = c[0] * x + z[0];
-            z[0] = c[1] * x - c[3] * y + z[1];
-            z[1] = c[2] * x - c[4] * y;
-            return y;
-        };
-        constexpr std::array bandHz{300., 1200., 3000., 5000., 8000.};
-        std::array<Coefficients, bandHz.size()> correction, analysis;
-        std::array<double, bandHz.size()> gain;
-        for (size_t k = 0; k < bandHz.size(); ++k) {
-            correction[k] = k == 0 ? design(1, bandHz[k], .707) : k + 1 == bandHz.size() ? design(2, 6000., .707) : design(0, bandHz[k], 1.);
-            analysis[k] = design(0, bandHz[k], 2.);
-            gain[k] = juce::Decibels::decibelsToGain(liteMatch_.gainDb[k], -100.) - 1.;
-        }
-        const double smooth = 1. - std::exp(-1. / (.005 * sampleRate_));
-        auto& z = liteMatch_.state;
+        std::array<float, 4> gain;
+        for (size_t k = 0; k < gain.size(); ++k)
+            gain[k] = std::sqrt((liteMatch_.exactPower[k] + 1e-12f) / (liteMatch_.litePower[k] + 1e-12f));
+        std::array<float, 3> pole;
+        for (size_t k = 0; k < pole.size(); ++k)
+            pole[k] = static_cast<float>(1. - std::exp(-juce::MathConstants<double>::twoPi * std::array{300., 1200., 4000.}[k] / sampleRate_));
+        const auto follow = static_cast<float>(10. / sampleRate_);
         for (int i = 0; i < numSamples; ++i) {
-            double lite = fallbackTap[i];
-            for (size_t k = 0; k < bandHz.size(); ++k)
-                lite += gain[k] * filter(correction[k], z[5 * k], lite);
-            fallbackTap[i] = static_cast<float>(lite);
-            for (size_t k = 0; k < bandHz.size(); ++k) {
-                const double liteBand = filter(analysis[k], z[5 * k + 2], filter(analysis[k], z[5 * k + 1], lite));
-                const double exactBand = filter(analysis[k], z[5 * k + 4], filter(analysis[k], z[5 * k + 3], out[i]));
-                liteMatch_.litePower[k] += smooth * (liteBand * liteBand - liteMatch_.litePower[k]);
-                liteMatch_.exactPower[k] += smooth * (exactBand * exactBand - liteMatch_.exactPower[k]);
+            float lite = fallbackTap[i], exact = out[i], matched = 0.f;
+            for (size_t k = 0; k < gain.size(); ++k) {
+                float liteBand = lite, exactBand = exact;
+                if (k < pole.size()) {
+                    liteBand = liteMatch_.liteLow[k] += pole[k] * (lite - liteMatch_.liteLow[k]);
+                    exactBand = liteMatch_.exactLow[k] += pole[k] * (exact - liteMatch_.exactLow[k]);
+                    lite -= liteBand;
+                    exact -= exactBand;
+                }
+                if (learn) {
+                    liteMatch_.litePower[k] += follow * (liteBand * liteBand - liteMatch_.litePower[k]);
+                    liteMatch_.exactPower[k] += follow * (exactBand * exactBand - liteMatch_.exactPower[k]);
+                }
+                matched += gain[k] * liteBand;
             }
+            fallbackTap[i] = matched;
         }
-        if (learn)
-            for (size_t k = 0; k < bandHz.size(); ++k)
-                liteMatch_.gainDb[k] = std::clamp(liteMatch_.gainDb[k] + (1. - std::exp(-numSamples / (.1 * sampleRate_)))
-                    * 10. * std::log10((liteMatch_.exactPower[k] + 1e-12) / (liteMatch_.litePower[k] + 1e-12)), -12., 12.);
         float* exact = profileFallback_.getWritePointer(2);
         if (!fallbackDelayed_.exchange(true, std::memory_order_relaxed)) {
             std::fill_n(exact, kFallbackCheck, out[0]);
