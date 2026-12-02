@@ -425,7 +425,7 @@ void ChainView::setRouting(bool routing) {
 // A main input takes a cable only when the device has another path for the chain to play.
 bool ChainView::offered(int slot, int jack) const {
     const auto& jacks = jacks_[static_cast<size_t>(slot)];
-    return jack > 0 || std::ranges::count(jacks, false, &Jack::detector) > 1;
+    return jack > 0 || std::any_of(jacks.begin() + std::min<std::ptrdiff_t>(1, std::ssize(jacks)), jacks.end(), [](const Jack& j) { return !j.detector; });
 }
 
 std::vector<int> ChainView::sources() const {
