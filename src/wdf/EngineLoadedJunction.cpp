@@ -42,8 +42,6 @@ bool EngineStep::hasLoadedJunctionPreview() const noexcept {
 void EngineStep::swapLoadedJunctionPreview(EngineStep& prepared) noexcept {
     std::swap(loadedJunction_, prepared.loadedJunction_);
     std::swap(railedJunction_, prepared.railedJunction_);
-    std::swap(previewBjts_, prepared.previewBjts_);
-    previewBjtsRevision_ = prepared.previewBjtsRevision_ == prepared.linearRebuilds() ? linearRebuilds() : -1;
     // The caller installs the worker's matching linear transfer first. Check
     // the complete port impedance (also catches the wrong knob position).
     const bool same = K_ == prepared.K_ && fs_ == prepared.fs_ && Z_ == loadedJunction_.impedance;
@@ -51,6 +49,16 @@ void EngineStep::swapLoadedJunctionPreview(EngineStep& prepared) noexcept {
         plan->revision = same ? linearRebuilds() : -1;
         if (same) plan->controlRevision = liveControlRevision();
     }
+}
+
+void EngineStep::preparePlainBjts() {
+    plainBjts_ = bjts_;
+    for (const auto& d : rootLayout_.devices)
+        if (d.kind == RootKind::Bjt) {
+            const double sign = bjts_[d.compIndex].pnp ? -1.0 : 1.0, vbe = sign * vv_[d.portBase + 1];
+            plainBjts_[d.compIndex] = bjts_[d.compIndex].plainAt(vbe, vbe - sign * vv_[d.portBase]);
+        }
+    plainBjtsRevision_ = linearRebuilds();
 }
 
 bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBenefit) {

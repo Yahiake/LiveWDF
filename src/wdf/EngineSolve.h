@@ -74,7 +74,7 @@ public:
             staticMode_, triodeDomainPin_.data(), Z_.data(), K_, vData, iData, jData, deviceEvals_);
     }
 
-    const std::vector<BjtModel>& solveBjts() const noexcept { return previewBjtsActive_ ? previewBjts_ : bjts_; }
+    const std::vector<BjtModel>& solveBjts() const noexcept { return plainBjtsActive_ ? plainBjts_ : bjts_; }
 
     /// The joint residual of the last `step()`'s solution, evaluated now if the
     /// closed form left it unevaluated.

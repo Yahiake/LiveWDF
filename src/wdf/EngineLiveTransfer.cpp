@@ -121,13 +121,7 @@ void Engine::prepareCompiledPreview(size_t inputSource, int outputNode, bool all
                                     double requestedPeak, bool allowPad, bool quickLamp,
                                     const Engine* lampSource) {
     preparePackedDrive();
-    previewBjts_ = bjts_;
-    for (const auto& d : rootLayout_.devices)
-        if (d.kind == RootKind::Bjt) {
-            const double sign = bjts_[d.compIndex].pnp ? -1.0 : 1.0, vbe = sign * vv_[d.portBase + 1];
-            previewBjts_[d.compIndex] = bjts_[d.compIndex].plainAt(vbe, vbe - sign * vv_[d.portBase]);
-        }
-    previewBjtsRevision_ = linearRebuilds();
+    preparePlainBjts();
     if (prepareAffineNodePreview(inputSource, outputNode))
         return;
     if (allowOutputOnly && prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
@@ -531,6 +525,8 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
     circuitPlanCooldown_ = 0;
     circuitPlanRetry_ = preparedEngine.circuitPlanRetry_;
     const auto installPreview = [&] {
+        std::swap(plainBjts_, preparedEngine.plainBjts_);
+        plainBjtsRevision_ = plainBjts_.empty() ? -1 : linearRebuilds();
         const bool lagPrepared = preparedEngine.lagRevision_ == preparedEngine.linearRebuilds();
         if (setup.compiledPreview_ || lagPrepared) {
             std::swap(lagBlocks_, preparedEngine.lagBlocks_);

@@ -41,6 +41,7 @@ public:
             throw std::runtime_error("rootTransfer failed (singular linear network)");
         allocateBuffers();
         reset();
+        preparePlainBjts();
     }
 
     void reset() {
