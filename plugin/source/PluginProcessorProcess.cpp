@@ -147,8 +147,8 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
             const auto elapsed = std::chrono::steady_clock::now().time_since_epoch()
                 - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
             if (live && hostBlock_ > 0 && std::chrono::duration<double>(elapsed).count()
-                    > kFallbackBudget * tailChunkEnd / sampleRate_)
-                splitSettle_ = kFallbackSettle;
+                    > tailChunkEnd / sampleRate_)
+                splitSettle_ = static_cast<int>(kFallbackHoldSeconds * sampleRate_);
         }
         const bool lightOnly = covered && splitSettle_ > 0 && splitLightMix_ >= 1.f;
         if (!lightOnly)
@@ -834,7 +834,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const int blockSamples = pipelineChunk_ ? hostBlock_ : numSamples, blockDone = pipelineChunk_ ? tailChunkEnd - numSamples : 0;
     const auto blockStart = pipelineChunk_ ? std::chrono::steady_clock::time_point(
         std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed))) : solveStart;
-    const auto fallbackBudget = std::chrono::duration<double>(kFallbackBudget * blockSamples / sampleRate_);
+    const auto fallbackBudget = std::chrono::duration<double>(blockSamples / sampleRate_);
     double tapVolts = 0., tapSum = 0.;
     int tapSteps = 0;
     bool rejected = false;
@@ -875,7 +875,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (pipelined && (s + 1) % kFallbackCheck == 0)
             missed = finish > fallbackBudget;
         if (missed)
-            fallbackSettle_ = kFallbackSettle;
+            fallbackSettle_ = static_cast<int>(kFallbackHoldSeconds * sampleRate_);
     };
 
     juce::dsp::AudioBlock<float> processed = block;
