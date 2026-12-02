@@ -19,7 +19,7 @@ private:
     static constexpr int maxKernel = 128;
     static constexpr int maxLayers = 8;
     static constexpr int maxBiquads = 16;
-    static constexpr int maxKnobs = 8;
+    static constexpr int maxKnobs = 12;
     static constexpr int curvePoints = 5;
     static constexpr int maxPairs = maxKnobs * (maxKnobs - 1) / 2;
     // A profile with knob_pairs plays every pair's product as one more knob control, after the knobs.
