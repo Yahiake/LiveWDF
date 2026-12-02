@@ -486,11 +486,6 @@ private:
     float fallbackPhase_ = 0.f;
     int fallbackHold_ = 0;
     std::atomic<bool> fallbackDelayed_{false};
-    // Lite's level in four bands, learned from the exact amp while only it is heard, so a span sounds like the amp it covers.
-    struct LiteMatch {
-        std::array<float, 3> liteLow{}, exactLow{};
-        std::array<float, 4> litePower{}, exactPower{};
-    } liteMatch_;
     float calibrationFade_ = 1.f;
     std::atomic<bool> tunerOpen_{false};
     float tunerGain_ = 1.f;

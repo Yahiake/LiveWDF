@@ -1567,7 +1567,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         deferred_.clear();
         fallbackHold_ = 0;
         fallbackDelayed_.store(false, std::memory_order_relaxed);
-        liteMatch_ = {};
         previewPrepared_ = false;
         previewLoadOverruns_ = 0;
         outputOnlyPreviewAllowed_ = acSources.empty() &&
