@@ -166,7 +166,7 @@ inline constexpr Option eqs[] = {
     {"BBE 482i Sonic Maximizer Channel B", 939},
     {"Pultec EQP-1A Program Equalizer", 797},
     {"Sontec MES-432C-9 Circuit Model", 762},
-    {"MXR M108S Ten Band EQ (Rev E Reference)", 1160},
+    {"MXR M108S Ten Band EQ (Rev E Reference)", 1160, 0, 25},
     {"UREI 545 Parametric Equalizer", 1837},
     {"Boss GE-7 Equalizer", 1319, 0, 24},
     {"Boss PQ-4 Parametric EQ", 1536, 0, 35},
