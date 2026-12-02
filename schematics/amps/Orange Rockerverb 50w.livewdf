@@ -1111,7 +1111,7 @@
       "type": "cap",
       "values": {
         "value": 4.7e-08,
-        "preampFullScaleVolts": 23.423638
+        "preampFullScaleVolts": 20.768141
       },
       "visual": {
         "flipped": false,

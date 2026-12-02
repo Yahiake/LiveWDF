@@ -434,7 +434,7 @@
       "type": "res",
       "values": {
         "value": 470000.0,
-        "preampFullScaleVolts": 9.1498096
+        "preampFullScaleVolts": 10.022296
       },
       "visual": {
         "flipped": false,

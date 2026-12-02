@@ -421,7 +421,7 @@
       "values": {
         "pos": 0.5,
         "totalR": 220000.0,
-        "preampFullScaleVolts": 4.08625
+        "preampFullScaleVolts": 6.2940519
       },
       "visual": {
         "flipped": false,
