@@ -147,7 +147,7 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
             const auto elapsed = std::chrono::steady_clock::now().time_since_epoch()
                 - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
             if (live && hostBlock_ > 0 && std::chrono::duration<double>(elapsed).count()
-                    > tailChunkEnd / sampleRate_)
+                    > kFallbackBudget * tailChunkEnd / sampleRate_)
                 splitSettle_ = hostBlock_ - tailChunkEnd + numSamples;
         }
         const bool lightOnly = covered && splitSettle_ > 0 && splitLightMix_ >= 1.f;
@@ -834,7 +834,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const int blockSamples = pipelineChunk_ ? hostBlock_ : numSamples, blockDone = pipelineChunk_ ? tailChunkEnd - numSamples : 0;
     const auto blockStart = pipelineChunk_ ? std::chrono::steady_clock::time_point(
         std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed))) : solveStart;
-    const auto fallbackBudget = std::chrono::duration<double>(blockSamples / sampleRate_);
+    const auto fallbackBudget = std::chrono::duration<double>(kFallbackBudget * blockSamples / sampleRate_);
     double tapVolts = 0., tapSum = 0.;
     int tapSteps = 0;
     bool rejected = false;
@@ -863,18 +863,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         rejected = false;
         if (isNonRealtime())
             return;
-        // On two cores the rest of a block goes to the profile once the exact solve up to the next check, and the profile
-        // after it, would no longer fit the block; the power section holds its last good step meanwhile.
+        // On two cores the rest of a block whose exact solve would no longer fit the budget goes to the profile
+        // while the power section holds its last good step.
         const auto now = std::chrono::steady_clock::now();
-        const double step = std::chrono::duration<double>(now - lastTap).count();
         if (!missed)
-            fallbackSampleCost_ += (step - fallbackSampleCost_) / 4096.;
-        else
-            fallbackLiteCost_ = fallbackLiteCost_ > 0. ? fallbackLiteCost_ + (step - fallbackLiteCost_) / 256. : step;
+            fallbackSampleCost_ += (std::chrono::duration<double>(now - lastTap).count() - fallbackSampleCost_) / 4096.;
         lastTap = now;
-        const int left = blockSamples - blockDone - s - 1, exact = std::min(left, kFallbackCheck);
-        const double lite = fallbackLiteCost_ > 0. ? fallbackLiteCost_ : fallbackSampleCost_;
-        const auto finish = now - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * exact + lite * (left - exact));
+        const auto finish = now - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * (blockSamples - blockDone - s - 1));
         if (pipelined && (s + 1) % kFallbackCheck == 0)
             missed |= finish > fallbackBudget;
     };
