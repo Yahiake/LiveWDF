@@ -1352,6 +1352,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool lightLoaded = lightSection != nullptr && !device && lightSection->type != "eq"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection))
+        && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection))
         && newLight.load(lightSection->type, lightJson);
     const bool profileLoaded = lightLoaded && newLight.layers() != nullptr;
     const bool profileAvailable = attemptedPowerAmpProfile_ && profileLoaded;
@@ -1534,6 +1535,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         powerAmpProfileAvailable_ = profileAvailable;
         profileLoaded_ = profileLoaded;
         powerAmpProfileControlDefaults_ = std::move(profileControlDefaults);
+        liteSectionSwitches_.clear();
+        if (lightSection != nullptr && lightSection->type == "power-amp" && attemptedPowerAmpProfile_)
+            liteSectionSwitches_ = lightSection->switches;
+        if (preampSection != sections.end() && (device ? attemptedPowerAmpProfile_ : attemptedPreampLite_))
+            liteSectionSwitches_.insert(liteSectionSwitches_.end(), preampSection->switches.begin(), preampSection->switches.end());
         lightKnobs_ = std::move(lightKnobs);
         preampLeft_ = newPreamp;
         preampRight_ = std::move(newPreamp);
@@ -2046,8 +2052,10 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     const std::string select = std::to_string(position);
     for (const auto& member : switchGroupsInCircuit_[static_cast<size_t>(index)].members) {
         for (auto& comp : currentDoc_.components) {
-            if (comp.id == member.id)
+            if (comp.id == member.id) {
+                comp.properties.try_emplace("drawnSelect", std::to_string(wdf::switchResPosition(comp)));
                 comp.properties["select"] = select;
+            }
         }
     }
     for (const auto& member : switchGroupsInCircuit_[static_cast<size_t>(index)].members) {
@@ -2058,6 +2066,8 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
             }))
             gatedSwitchChanged_.store(true, std::memory_order_relaxed);
     }
+    if (changed && std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[static_cast<size_t>(index)].name) != liteSectionSwitches_.end())
+        gatedSwitchChanged_.store(true, std::memory_order_relaxed);
 
     applyLiveControlsToEngines(false, true);
 }
