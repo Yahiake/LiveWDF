@@ -1895,7 +1895,7 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 755.48529,
-        "powerAmpFullScaleVolts": 2.4694916,
+        "powerAmpFullScaleVolts": 620.26339,
         "powerAmpPreviewTrim": 1.0000586
       },
       "visual": {

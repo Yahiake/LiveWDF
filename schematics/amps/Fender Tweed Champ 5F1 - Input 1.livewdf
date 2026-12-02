@@ -79,7 +79,7 @@
       "type": "rail",
       "values": {
         "dc": 340,
-        "preampDc": 316.5641
+        "preampDc": 278.52
       },
       "properties": {},
       "visual": {
@@ -245,11 +245,13 @@
       "values": {
         "totalR": 1000000.0,
         "pos": 0.6929450151166314,
-        "taperMid": 0.1
+        "taperMid": 0.1,
+        "preampFullScaleVolts": 7.9812644
       },
       "properties": {
         "taper": "Log",
-        "taperNote": "5F1 drawing: 1 MEG, no code; audio as on every Fender volume, CTS 10% (alt 15%)"
+        "taperNote": "5F1 drawing: 1 MEG, no code; audio as on every Fender volume, CTS 10% (alt 15%)",
+        "preampTap": "wiper"
       },
       "visual": {
         "x": 39,
@@ -277,7 +279,8 @@
         "value": 0
       },
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "powerAmp": "1"
       },
       "visual": {
         "x": 53,
@@ -292,7 +295,9 @@
       "values": {
         "value": 100000.0
       },
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "visual": {
         "x": 53,
         "y": 13,
@@ -306,7 +311,9 @@
       "values": {
         "value": 1500.0
       },
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "visual": {
         "x": 53,
         "y": 35,
@@ -332,7 +339,9 @@
       "values": {
         "value": 2e-08
       },
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "visual": {
         "x": 64,
         "y": 19,
@@ -344,11 +353,10 @@
       "id": "R-Power-Grid",
       "type": "res",
       "values": {
-        "value": 220000.0,
-        "preampFullScaleVolts": 185.25362
+        "value": 220000.0
       },
       "properties": {
-        "preampTap": "a"
+        "powerAmp": "1"
       },
       "visual": {
         "x": 68,
@@ -505,7 +513,7 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 43.004943,
-        "powerAmpFullScaleVolts": 50.563988
+        "powerAmpFullScaleVolts": 43.52797
       },
       "properties": {},
       "visual": {
