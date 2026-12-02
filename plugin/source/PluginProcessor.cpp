@@ -1495,7 +1495,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             if (const auto k = part.values.find("voltsPerPower"); k != part.values.end())
                 if (const auto rail = std::ranges::find(sources, part.id, &wdf::Src::name); rail != sources.end())
                     railFollow.push_back({static_cast<size_t>(rail - sources.begin()), rail->dc, k->second * fullScale * fullScale,
-                                          part.values.at("sagAttack"), part.values.at("sagRelease"), part.values.at("sagSmoothing"), rail->dc});
+                                          part.values.at("sagAttack"), part.values.at("sagRelease"), part.values.at("sagSmoothing"), rail->dc, rail->dc});
     }
     if (section != AmpSection::both && outIdx < 0) {
         lastError_ = section == AmpSection::preamp ? "The preamp output is not connected"

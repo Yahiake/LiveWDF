@@ -489,7 +489,7 @@ private:
     // The preamp cut's supply rails sag with the power section's output, as the whole amp's shared supply does.
     struct RailFollow {
         size_t source;
-        double rest, voltsPerPower, attack, release, smoothing, volts, follower = 0., power = 0.;
+        double rest, voltsPerPower, attack, release, smoothing, volts, from, follower = 0., power = 0.;
     };
     std::vector<RailFollow> railFollow_;
     double railSum_ = 0.;
