@@ -370,7 +370,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
                       bool chainInput, bool chainOutput, bool powerAmpProfile,
                       const juce::String& cabinet, const std::vector<std::pair<int, juce::File>>& slots,
                       const std::string& order, const std::string& taps,
-                      const std::vector<std::pair<std::string, float>>& settings) {
+                      const std::vector<std::pair<std::string, float>>& settings, long long resetEvery) {
     constexpr int blockSize = 128;
     std::ifstream source(inPath, std::ios::binary);
     std::ofstream dest(outPath, std::ios::binary);
@@ -443,9 +443,18 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     // Install the worker's plan before the take instead of pacing it at real time, so its wall-clock arrival never decides what plays.
     if (fastLive && !waitForBenchmarkPlan(processor, wet, midi, livePreview))
         return 1;
-    while (source.read(reinterpret_cast<char*>(in), sizeof in) || source.gcount() > 0) {
+    long long position = 0;
+    const auto nextFrames = [&] { return resetEvery > 0 ? std::min<long long>(blockSize, resetEvery - position % resetEvery) : blockSize; };
+    while (source.read(reinterpret_cast<char*>(in), nextFrames() * static_cast<std::streamsize>(sizeof(float))) || source.gcount() > 0) {
         if (source.gcount() % sizeof(float) != 0) return 1;
         const auto frames = static_cast<int>(source.gcount() / sizeof(float));
+        // Re-preparing reloads the engines from their saved DC start, so each piece plays as if rendered alone.
+        if (resetEvery > 0 && position > 0 && position % resetEvery == 0) {
+            processor.prepareToPlay(kSampleRate, blockSize);
+            if (fastLive && !waitForBenchmarkPlan(processor, wet, midi, livePreview))
+                return 1;
+        }
+        position += frames;
         wet.setSize(2, frames, false, false, true);
         for (int c = 0; c < 2; ++c) wet.copyFrom(c, 0, in, frames);
         bypass.makeCopyOf(wet, true);
@@ -3316,7 +3325,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples>] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -3353,6 +3362,7 @@ int main(int argc, char** argv) {
         std::vector<std::pair<int, juce::File>> slots;
         std::string order, taps;
         std::vector<std::pair<std::string, float>> settings;
+        long long resetEvery = 0;
         for (int i = 5; i < argc; ++i) {
             const std::string flag(argv[i]);
             if (flag == "--fast-live") fastLive = true;
@@ -3370,6 +3380,7 @@ int main(int argc, char** argv) {
             else if (flag == "--cabinet" && i + 1 < argc) cabinet = argv[++i];
             else if (flag == "--order" && i + 1 < argc) order = argv[++i];
             else if (flag == "--taps" && i + 1 < argc) taps = argv[++i];
+            else if (flag == "--reset-every" && i + 1 < argc) resetEvery = std::stoll(argv[++i]);
             else if (flag == "--set" && i + 2 < argc) {
                 const std::string id = argv[++i];
                 settings.emplace_back(id, std::stof(argv[++i]));
@@ -3382,7 +3393,7 @@ int main(int argc, char** argv) {
         }
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
                                  preampOnly, powerAmpOnly, chainInput, chainOutput,
-                                 powerAmpProfile, cabinet, slots, order, taps, settings);
+                                 powerAmpProfile, cabinet, slots, order, taps, settings, resetEvery);
     }
 
     bool validate = false;
