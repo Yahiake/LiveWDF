@@ -537,7 +537,12 @@ bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
 
 bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) const {
     return std::ranges::all_of(components, [&](const SchematicComponent& part) {
-        return !part.properties.contains("enabledBy") || isPowerAmpPart(part) || partEnabled(part) == inSection(part, section);
+        if (part.type == "switch_res" && !part.properties.contains("enabledBy") && inSection(part, section)) {
+            const auto drawn = part.properties.find("drawnSelect");
+            return drawn == part.properties.end() || drawn->second == std::to_string(switchResPosition(part));
+        }
+        return section.type == "power-amp" || !part.properties.contains("enabledBy") || isPowerAmpPart(part)
+            || partEnabled(part) == inSection(part, section);
     });
 }
 

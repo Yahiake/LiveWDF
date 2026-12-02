@@ -2413,6 +2413,22 @@ bool checkPowerAmp(const juce::File& file) {
     if (!checkMode(LiveWDFPluginProcessor::AmpSection::both, hasProfile)
         || processor.powerAmpProfileActive_ != hasProfile)
         return false;
+    const auto sections = doc.sections();
+    if (const auto preampSection = std::ranges::find_if(sections, [](const auto& s) { return s.type == "preamp" && !s.detected; });
+        preampSection != sections.end() && !preampSection->switches.empty()) {
+        const auto switches = processor.getSwitchGroups();
+        const int index = static_cast<int>(std::ranges::find(switches, preampSection->switches.front(), &wdf::LiveControlGroup::name) - switches.begin());
+        const int drawn = processor.getSwitchGroupPosition(index);
+        const auto preampLiteAt = [&](int position) {
+            processor.setSwitchGroupPosition(index, position);
+            processor.applyPendingCircuitOptions();
+            return processor.preampLight_;
+        };
+        if (!processor.preampLight_ || preampLiteAt(1 - drawn) || !preampLiteAt(drawn)) {
+            std::fprintf(stderr, "The preamp Lite plays off the throw it was fitted at\n");
+            return false;
+        }
+    }
 
     auto& parameters = processor.getAPVTS();
     auto* powerAmp = parameters.getParameter("power_amp");
