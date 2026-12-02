@@ -160,6 +160,7 @@ void DynamicsLight::update() noexcept {
 
 void DynamicsLight::reset() noexcept {
     highPass_.z1 = highPass_.z2 = peak_.z1 = peak_.z2 = level_ = sense = 0.;
+    settled_ = false;
     for (auto* section : {&inputHighPass_, &senseHighPass_, &sensePeak_})
         section->z1 = section->z2 = 0.;
     control_ = quiescent_;
@@ -213,7 +214,21 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
         samples[n] = static_cast<float>(samples[n] * outputGain_);
 }
 
+// The state a biquad holds after a constant input forever.
+double DynamicsLight::Biquad::settle(double x) noexcept {
+    const double y = (b0 + b1 + b2) / (1. + a1 + a2) * x;
+    z2 = b2 * x - a2 * y;
+    z1 = b1 * x - a1 * y + z2;
+    return y;
+}
+
 double DynamicsLight::process(double input) noexcept {
+    // The sense pin starts at its operating point, not at zero: settle the filters there so the first samples
+    // do not read a step and open the gain element before anything plays.
+    if (!settled_ && input != 0.) {
+        peak_.settle(highPass_.settle(input));
+        settled_ = true;
+    }
     const double driven = gain_ * peak_.process(highPass_.process(input));
     const double clipped = clip_ * std::tanh(driven / clip_);
     const double over = (std::sqrt(clipped * clipped + 1.e-8) - diode_) * sharpness_;
