@@ -598,6 +598,12 @@ bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     return choice == 2 || (choice == 1 && ((compiledPreviewRequested() && !imprecise) || (!isNonRealtime() && overBudgetFor(liteSwitch))));
 }
 
+// 2 when the player chose the preamp Lite: it then plays before an exact power amp too, where Auto keeps it Full.
+int LiveWDFPluginProcessor::preampLiteChoice() const {
+    const bool chosen = std::lround(apvts_.getRawParameterValue(liteSwitches[0])->load(std::memory_order_relaxed)) == 2;
+    return liteSwitch_ != liteSwitches[1] ? 0 : chosen ? 2 : liteRequested(liteSwitches[0]);
+}
+
 bool LiveWDFPluginProcessor::overBudgetFor(std::string_view liteSwitch) const noexcept {
     return overBudget_.load(std::memory_order_relaxed) >= (liteSwitch == liteSwitches[1] ? 1 : liteSwitch == liteSwitches[0] ? 2 : 3);
 }
@@ -832,7 +838,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const bool powerAmpChanged = ampSection_ && requestedSection != *ampSection_;
     const bool profileChanged = attemptedPowerAmpProfile_ != liteRequested(liteSwitch_)
-        || attemptedPreampLite_ != (liteSwitch_ == liteSwitches[1] && liteRequested(liteSwitches[0]));
+        || attemptedPreampLite_ != preampLiteChoice();
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && powerAmpProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
@@ -1350,7 +1356,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     liteSwitch_ = liteSwitches[lightSection == nullptr ? 1 : lightSection->type == "eq" ? 2
                                : lightSection->type == "dynamics" ? 3 : lightSection->type == "drive" ? 4 : 1];
     attemptedPowerAmpProfile_ = liteRequested(liteSwitch_);
-    attemptedPreampLite_ = liteSwitch_ == liteSwitches[1] && liteRequested(liteSwitches[0]);
+    attemptedPreampLite_ = preampLiteChoice();
     const bool lightLoaded = lightSection != nullptr && !device && lightSection->type != "eq"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection))
@@ -1382,15 +1388,19 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }));
     SuperSimplePowerAmp newPreamp;
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs;
+    // A preamp Lite the player chose plays before the exact power amp, split at the cut as a loop splits it.
+    const bool beforeExactPower = attemptedPreampLite_ == 2 && hasPowerAmp && section == AmpSection::both && !profileActive && slots_[chain::ampSlot];
     const bool preampLight = (device ? attemptedPowerAmpProfile_
-                              : attemptedPreampLite_ && (section == AmpSection::preamp || (section == AmpSection::both && profileActive)))
+                              : attemptedPreampLite_ && (section == AmpSection::preamp || (section == AmpSection::both && profileActive) || beforeExactPower))
         && preampSection != sections.end() && doc.sectionSwitchedAsFitted(*preampSection) && newPreamp.load(preampJson);
     for (int group = 0; preampLight && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
         if (const int knob = newPreamp.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
             preampKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
     // A block in the effects loop splits a coupled amp at the cut; the profile is fed from the cut anyway.
-    const bool loopSplit = attemptedLoopSplit_ && hasPowerAmp && section == AmpSection::both && !profileActive
+    const bool loopSplit = (attemptedLoopSplit_ || preampLight) && hasPowerAmp && section == AmpSection::both && !profileActive
         && slots_[chain::ampSlot]->loadCircuitDocument(doc, false);
+    if (beforeExactPower && preampLight && !loopSplit)
+        return false;
     wdf::LiveWDFDocument sectionDoc;
     if (section == AmpSection::preamp && !doc.makePreampDocument(sectionDoc, lastError_))
         return false;
