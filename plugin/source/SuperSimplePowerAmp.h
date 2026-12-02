@@ -9,12 +9,14 @@ class SuperSimplePowerAmp {
 public:
     bool load(const std::string& json);
     void reset() noexcept;
-    void process(float* samples, int frames) noexcept;
+    /// With history, each frame's input to layer historyLayer and its three signal controls are kept there.
+    void process(float* samples, int frames, std::array<float, 4>* history = nullptr, int historyLayer = 0) noexcept;
     bool loaded() const noexcept { return loaded_; }
     int knobIndex(const std::string& name) const noexcept;
     void setKnob(int index, float position) noexcept;
 
 private:
+    friend class LiteAdapt;
     static constexpr int maxBranches = 4;
     static constexpr int maxKernel = 128;
     static constexpr int maxLayers = 8;

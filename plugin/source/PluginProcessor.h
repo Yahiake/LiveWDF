@@ -10,6 +10,7 @@
 #include "BlockWorker.h"
 #include "CpuMeter.h"
 #include "EqLight.h"
+#include "LiteAdapt.h"
 #include "SectionModel.h"
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
@@ -288,6 +289,7 @@ public:
     std::function<void(int place, const juce::AudioBuffer<float>&)> unitTap_; // the chain levels bench reads each place's output
     bool timedFallback_ = true; // an offline render turns it off so a wall-clock miss never decides what it hears
     std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
+    bool adaptFallback_ = true; // a test plays the fallback's Lite as loaded
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
@@ -483,6 +485,7 @@ private:
     std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
     float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;
+    LiteAdapt liteAdapt_;
     float fallbackPhase_ = 0.f;
     int fallbackHold_ = 0;
     std::atomic<bool> fallbackDelayed_{false};
