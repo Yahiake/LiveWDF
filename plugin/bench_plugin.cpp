@@ -2800,6 +2800,41 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
 
 } // namespace livewdf
 
+// A drive pedal with a fitted profile plays the profile on Lite, following its knob, and its circuit on Full.
+static bool checkDeviceLite(const juce::File& pedalFile) {
+    livewdf::LiveWDFPluginProcessor processor(false);
+    auto& pedal = processor.slot(1);
+    processor.prepareToPlay(kSampleRate, 128);
+    if (!pedal.loadCircuitFromFile(pedalFile))
+        return false;
+    auto doc = pedal.getCurrentDocument();
+    doc.profileSections.push_back({"drive", "drive", {}, {}, "", R"({"branches": 1, "kernel_size": 1, "num_layers": 1, "gain_scale": 0.01,
+        "knobs": [{"name": "Gain", "default": 0.5, "curve": [0, 0.25, 0.5, 0.75, 1]}],
+        "layers": [{"layer_mode": "biquad", "branch_gain": [1], "branch_bias": [0], "fir_taps": [[1]],
+                    "biquad_sections": [{"type": "peak", "freq_hz": 1000, "q": 0.7, "knob_gain_db": [24]}]}]})", ""});
+    const auto play = [&](float choice, float gain) {
+        processor.getAPVTS().getParameter("lite_drives")->setValueNotifyingHost(choice);
+        processor.prepareToPlay(kSampleRate, 128);
+        if (!pedal.loadCircuitDocument(doc))
+            return -200.f;
+        processor.getAPVTS().getParameter(pedal.potParameterId(0))->setValueNotifyingHost(gain);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        float level = 0.f;
+        for (int at = 0; at < 80 * 128; at += 128) {
+            for (int i = 0; i < 128; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, .1f * std::sin(juce::MathConstants<float>::twoPi * 1000.f * static_cast<float>(at + i) / static_cast<float>(kSampleRate)));
+            pedal.processBlock(block, midi);
+            level = block.getRMSLevel(0, 0, 128);
+        }
+        return juce::Decibels::gainToDecibels(level, -200.f);
+    };
+    const float liteHigh = play(1.f, 1.f), liteLow = play(1.f, 0.f), full = play(0.f, 1.f);
+    std::printf("lite gain 1: %.1f dB, lite gain 0: %.1f dB, full gain 1: %.1f dB\n", liteHigh, liteLow, full);
+    return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f;
+}
+
 // A session from before the chain restores as the amp alone, even over a chain that held a pedal.
 static bool checkAmpOnlySession(const juce::File& amp, const juce::File& pedal) {
     const auto render = [](livewdf::LiveWDFPluginProcessor& processor) {
@@ -3405,6 +3440,8 @@ int main(int argc, char** argv) {
         return livewdf::checkChainTakeover(file, juce::File(argv[3]), juce::File(argv[4]), argc == 6 ? juce::File(argv[5]) : juce::File()) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-amp-only-session")
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-device-lite")
+        return checkDeviceLite(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
         return livewdf::checkPowerAmp(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-keyed-gate")
