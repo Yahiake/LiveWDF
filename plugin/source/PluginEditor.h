@@ -39,6 +39,7 @@ public:
 
     void paint(juce::Graphics& g) override;
     void resized() override;
+    void parentHierarchyChanged() override;
     void mouseDown(const juce::MouseEvent& event) override;
     void timerCallback() override;
 
