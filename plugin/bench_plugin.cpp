@@ -2663,7 +2663,7 @@ bool checkKeyedGate(const juce::File& file) {
         for (int b = 0; b < 375; ++b) {
             for (int i = 0; i < 128; ++i, ++sample)
                 for (int ch = 0; ch < block.getNumChannels(); ++ch)
-                    block.setSample(ch, i, static_cast<float>(.1 * std::sin(2. * kPi * 220. * sample / kSampleRate)));
+                    block.setSample(ch, i, static_cast<float>(.05 * std::sin(2. * kPi * 220. * sample / kSampleRate)));
             processor.processBlock(block, midi);
             for (int i = 0; b >= 250 && i < 128; ++i)
                 power += block.getSample(0, i) * block.getSample(0, i);
@@ -2671,7 +2671,7 @@ bool checkKeyedGate(const juce::File& file) {
         return 10. * std::log10(power / (125 * 128) + 1e-20);
     };
     // Where a gate's threshold sits differs per device; the first setting that separates the two levels is the one.
-    for (const float position : {.025f, .1f, .2f, .4f, .6f}) {
+    for (const float position : {.005f, .01f, .025f, .1f, .2f, .4f, .6f}) {
         gate.knobParameters().getParameter(gate.potParameterId(static_cast<int>(threshold - pots.begin())))->setValueNotifyingHost(position);
         // Without its bus the sidechain cable plays unplugged.
         const double unkeyed = play(LiveWDFPluginProcessor::hostSidechain), keyed = play(LiveWDFPluginProcessor::rigInput);
