@@ -902,7 +902,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
         const auto section = weight.removeFromLeft(weight.getWidth() / static_cast<float>(2 - i)).reduced(1.0f, 0.0f);
         g.setColour(glow::getColourBorder());
         g.fillRect(section);
-        g.setColour(glow::getColourCpu(share[i]));
+        g.setColour(glow::getColourBudget(share[i]));
         g.fillRect(section.withWidth(section.getWidth() * std::min(1.0f, share[i])));
         if (current && i == (sections == 2 && liteMode ? 0u : 1u)) {
             g.setColour(glow::getColourAccent());
