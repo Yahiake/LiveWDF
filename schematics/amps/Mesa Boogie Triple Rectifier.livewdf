@@ -1145,7 +1145,7 @@
       "type": "cap",
       "values": {
         "value": 2e-08,
-        "preampFullScaleVolts": 94.939288
+        "preampFullScaleVolts": 108.67972
       },
       "visual": {
         "flipped": false,
@@ -1162,7 +1162,7 @@
       },
       "type": "res",
       "values": {
-        "value": 1000000.0
+        "value": 5000000.0
       },
       "visual": {
         "flipped": false,
@@ -1895,7 +1895,7 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 755.48529,
-        "powerAmpFullScaleVolts": 620.26339,
+        "powerAmpFullScaleVolts": 753.4063,
         "powerAmpPreviewTrim": 1.0000586
       },
       "visual": {
