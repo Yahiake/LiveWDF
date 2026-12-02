@@ -354,7 +354,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.affineSources.resize(affineRows);
     p.affineColumns.resize(k * affineRows);
     p.packAffineColumns(k);
-    p.drive.resize(m); p.q.resize(m); p.raw.resize(m); p.correction.resize(m);
+    p.drive.resize(m); p.q.resize(m); p.accepted.resize(m); p.raw.resize(m); p.correction.resize(m);
     p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m);
     p.revision = linearRebuilds();
     p.controlRevision = liveControlRevision();
@@ -378,7 +378,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         p.seed = true;
         p.cooldown = p.misses = 0;
     }
-    if (p.cooldown > 0 && !p.fullJunctions) { --p.cooldown; return false; }
+    if (p.cooldown > 0 && (!p.fullJunctions || p.parked)) { --p.cooldown; return false; }
     ++loadedJunctionAttempts_;
     p.misses = std::min(6, p.misses + 1);
     p.cooldown = (1 << (p.misses - 1)) - 1;
@@ -397,6 +397,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         for (int i = 0; i < k; ++i) out[i] -= column[i] * current;
         column += k;
     }
+    if (seed) p.parked = false;
     for (int i = 0; i < m; ++i) {
         const auto& law = p.laws[i];
         p.drive[i] = sense(law.sense, p.open.data());
@@ -408,7 +409,10 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             } else if (law.bjt >= 0) {
                 const auto& b = bjts_[law.bjt];
                 const double vt = law.forward ? b.nfVt : b.nrVt;
-                p.q[i] = 1000.0 * b.Is * std::expm1(std::min(kBJtMaxExpArg, sense(law.sense, vv_.data()) / vt));
+                const double arg = sense(law.sense, vv_.data()) / vt;
+                // Past the exponential cap the native law has no slope to pin the junction, so start from the last root and back off.
+                p.parked |= arg >= kBJtMaxExpArg;
+                p.q[i] = arg < kBJtMaxExpArg ? 1000.0 * b.Is * std::expm1(arg) : p.accepted[i];
             } else {
                 double reverse = law.oppositePort >= 0 ? ii_[law.oppositePort] : 0.0;
                 if (law.string >= 0) {
@@ -609,6 +613,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
     }
     commitCompiledRoot(.001);
     p.seed = false;
+    p.accepted = p.q;
     p.misses = p.cooldown = 0;
     ++loadedJunctionHits_;
     return true;
