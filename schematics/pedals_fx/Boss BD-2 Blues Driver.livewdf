@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "boss-bd-2-blues-driver.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Overdrive",
   "components": [
