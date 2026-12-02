@@ -2,6 +2,7 @@
   "version": 3,
   "name": "Teletronix LA-2A",
   "category": "Dynamics",
+  "powerAmpProfile": "teletronix-la-2a.json",
   "author": "LiveWDF",
   "description": "Teletronix C-10953 revision C with UTC A-10/A-24 transformers, 12AX7A/12BH7A signal stages and a valve-driven T4 attenuator. The dual-memory optical approximation models fast and program-dependent release. A 6V6 transport card represents the electrically related 6AQ5A; winding parameters are nominal and supplies regulated. The meter, stereo link and mains circuitry are omitted.",
   "io": {
@@ -156,7 +157,8 @@
       "type": "pot",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "C-10953: R1 100K gain, code not printed; Log kept (generic decade law) \u2014 undecidable"
       },
       "values": {
         "totalR": 100000,
@@ -581,7 +583,8 @@
       "type": "pot",
       "properties": {
         "label": "Peak Reduction",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "C-10953: R2 100K peak reduction, code not printed; Linear kept \u2014 undecidable"
       },
       "values": {
         "totalR": 100000.0,

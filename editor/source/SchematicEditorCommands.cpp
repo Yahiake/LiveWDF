@@ -44,6 +44,18 @@ bool SchematicEditor::commandKeyPressed(const juce::KeyPress& key) {
     if (keyIs(key, 'x')) { cutSelection(); return true; }
     if (keyIs(key, 'v')) { pasteClipboard(); return true; }
 
+    const auto centre = getLocalBounds().getCentre().toFloat();
+    const int code = key.getKeyCode();
+    if (code == '=' || code == '+' || code == juce::KeyPress::numberPadAdd) {
+        zoomAbout(centre, view_.gridSize * kZoomStep);
+        return true;
+    }
+    if (code == '-' || code == juce::KeyPress::numberPadSubtract) {
+        zoomAbout(centre, view_.gridSize / kZoomStep);
+        return true;
+    }
+    if (code == '0' || code == juce::KeyPress::numberPad0) { frameAll(); return true; }
+
     return false;
 }
 

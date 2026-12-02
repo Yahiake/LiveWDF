@@ -45,9 +45,13 @@ enum class PotTaper {
     RevLog,
 };
 
-/// A maker's audio taper: two straight segments meeting at `mid` of the track at half rotation.
-inline double twoSegmentTaper(double p, double mid) noexcept {
-    return p < 0.5 ? 2.0 * mid * p : mid + (1.0 - mid) * (2.0 * p - 1.0);
+/// A maker's audio taper, fitted to the Taiwan Alpha 10A and 15A track curves.
+inline double makerAudioTaper(double p, double mid) noexcept {
+    if (p <= 0.0) return 0.0;
+    if (p >= 1.0) return 1.0;
+    constexpr double shape = 1.78;
+    const double travelOdds = std::pow(p / (1.0 - p), shape);
+    return mid * travelOdds / (1.0 - mid + mid * travelOdds);
 }
 
 /// 3-terminal potentiometer (LiveWDF Phase 1e addition).
@@ -77,10 +81,10 @@ struct Pot {
                 r = p;
                 break;
             case PotTaper::Log:
-                r = mid > 0.0 ? twoSegmentTaper(p, mid) : (std::pow(10.0, p) - 1.0) / 9.0;
+                r = mid > 0.0 ? makerAudioTaper(p, mid) : (std::pow(10.0, p) - 1.0) / 9.0;
                 break;
             case PotTaper::RevLog:
-                r = 1.0 - (mid > 0.0 ? twoSegmentTaper(1.0 - p, mid) : (std::pow(10.0, 1.0 - p) - 1.0) / 9.0);
+                r = 1.0 - (mid > 0.0 ? makerAudioTaper(1.0 - p, mid) : (std::pow(10.0, 1.0 - p) - 1.0) / 9.0);
                 break;
         }
         r = std::clamp(r, kEps, 1.0 - kEps);
@@ -108,10 +112,10 @@ struct VarRes {
                 r = p;
                 break;
             case PotTaper::Log:
-                r = mid > 0.0 ? twoSegmentTaper(p, mid) : (std::pow(10.0, p) - 1.0) / 9.0;
+                r = mid > 0.0 ? makerAudioTaper(p, mid) : (std::pow(10.0, p) - 1.0) / 9.0;
                 break;
             case PotTaper::RevLog:
-                r = 1.0 - (mid > 0.0 ? twoSegmentTaper(1.0 - p, mid) : (std::pow(10.0, 1.0 - p) - 1.0) / 9.0);
+                r = 1.0 - (mid > 0.0 ? makerAudioTaper(1.0 - p, mid) : (std::pow(10.0, 1.0 - p) - 1.0) / 9.0);
                 break;
         }
         r = std::clamp(r, kEps, 1.0);
@@ -520,6 +524,14 @@ struct Circuit {
     // Names of equivalent voltages eliminated by an exact reduction.
     std::vector<std::pair<std::string, std::string>> nodeAliases;
 
+    /// Accurate solves the op-amps' class-AB output stages, Fast and Preview their linear output.
+    bool hasClassABOutputs() const {
+        return std::ranges::any_of(opamp, [](const auto& a) { return a.model.hasClassABOutput(); });
+    }
+    void useLinearOutputs() {
+        for (auto& a : opamp) a.model = a.model.linearOutput();
+    }
+
     void addRes(const std::string& a, const std::string& b, double v,
                 const std::string& name = {}) {
         res.push_back({a, b, v, name});
@@ -846,7 +858,7 @@ struct Circuit {
         addCurrentVca(vref, invIn, cellIn, 20e3, 5e3, {rectCap, gnd, 5.6}, local("cell"));
         addRes(invIn, r3, 20e3, local("R3"));
         addRes(invIn, gnd, 30e3, local("R4"));
-        addOpAmp(out, invIn, vref, vcc, gnd, OpAmpModel::fromType(OpAmpType::Lm741), name);
+        addOpAmp(out, invIn, vref, vcc, gnd, OpAmpModel::fromType(OpAmpType::Lm741).linearOutput(), name);
     }
 
     void addCa3080(const std::string& out, const std::string& neg, const std::string& pos,

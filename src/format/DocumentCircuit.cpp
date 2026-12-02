@@ -76,13 +76,8 @@ Circuit LiveWDFDocument::toCircuit() const {
                 continue;
             // A part switched in by a footswitch is left out while it is off, so an idle
             // effect costs no solver work. A leading `!` keeps the part only while off.
-            if (auto gate = getProp("enabledBy"); !gate.empty()) {
-                const bool whileOff = gate.front() == '!';
-                if (whileOff) gate.erase(0, 1);
-                const auto sw = std::ranges::find(components, gate, &SchematicComponent::id);
-                if (sw == components.end() || switchResSelectsB(*sw) == whileOff)
-                    continue;
-            }
+            if (!partEnabled(comp))
+                continue;
             if (comp.type == "res") {
                 c.addRes(getPin("a"), getPin("b"), getVal("value", 1000.0), comp.id);
             } else if (comp.type == "cap") {

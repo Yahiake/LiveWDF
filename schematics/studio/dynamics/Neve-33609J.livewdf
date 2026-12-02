@@ -501,7 +501,8 @@
       "type": "varres",
       "properties": {
         "label": "Make-up",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "33609: make-up gain is a stepped switch; synthesized rheostat, left"
       },
       "values": {
         "maxR": 21600,
@@ -871,7 +872,8 @@
       "type": "pot",
       "properties": {
         "label": "Compress Threshold",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "33609: compressor threshold is a stepped switch; synthesized, CW higher threshold, left"
       },
       "values": {
         "totalR": 50000,
@@ -904,7 +906,8 @@
       "type": "pot",
       "properties": {
         "label": "Ratio",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "33609: ratio is a stepped switch; continuous synthesized equivalent, left"
       },
       "values": {
         "totalR": 50000,
@@ -979,7 +982,8 @@
       "type": "varres",
       "properties": {
         "label": "Compress Recovery",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "33609: recovery is a stepped switch; continuous synthesized equivalent, left"
       },
       "values": {
         "maxR": 220000,
@@ -1337,7 +1341,8 @@
       "type": "pot",
       "properties": {
         "label": "Limit Threshold",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "33609: limit threshold is a stepped switch; synthesized, left"
       },
       "values": {
         "totalR": 50000,
@@ -1456,7 +1461,8 @@
       "type": "varres",
       "properties": {
         "label": "Limit Recovery",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "33609: limit recovery is a stepped switch; synthesized, left"
       },
       "values": {
         "maxR": 140000,

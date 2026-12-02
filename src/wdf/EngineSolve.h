@@ -69,10 +69,12 @@ public:
     void currentsForDevice(const RootDevice& dev, const double* vData,
                            double* iData, double* jData) const {
         solver::RootResidual::currentsForDevice(
-            dev, comp_, ctrlResValues_.data(), pentodes_.data(), bjts_.data(),
+            dev, comp_, ctrlResValues_.data(), pentodes_.data(), solveBjts().data(),
             opAmps_.data(), opAmpVp_.data(), opAmpAlpha_.data(), opAmpMaxDv_.data(),
             staticMode_, triodeDomainPin_.data(), Z_.data(), K_, vData, iData, jData, deviceEvals_);
     }
+
+    const std::vector<BjtModel>& solveBjts() const noexcept { return plainBjtsActive_ ? plainBjts_ : bjts_; }
 
     /// The joint residual of the last `step()`'s solution, evaluated now if the
     /// closed form left it unevaluated.
@@ -192,7 +194,7 @@ protected:
     /// `EngineCore` (topology) and `Engine` (transfer, buffers, seeding).
     using EngineCore::EngineCore;
     bool triodePreviewEnabled_ = false, slowLagEnabled_ = false;
-    bool keepBlockAnswer_ = false;
+    bool dearJointFallback_ = false;
     std::vector<NewtonBlock> lagBlocks_;  ///< Preview partition with slow couplings read one sample late
     std::vector<int> lagOrder_;
     std::vector<double> lagHeld_;
@@ -212,6 +214,7 @@ protected:
         long long n = 0, crossing = -1, rebuilds = -1, controls = -1, foldedControls = -1;
         int watch = -1, port = -1, nRed = 0, length = 0, period = 0, previous = 0, base = 0, phase = 0;
         double last = 0.0, lo = HUGE_VAL, hi = -HUGE_VAL, mid = NAN, deviation = 0.0, span = 0.0, held = 0.0, drive = 0.0;
+        bool quick = false;
     } lamp_;
     /// Two-core Preview: this clone solves one side of the first power-tube block; the
     /// other side's port currents come in from the other clone. Stage 1 reads them as
@@ -221,9 +224,9 @@ protected:
         bool lagView = false, paused = true;
         long long revision = -1;
         std::vector<NewtonBlock> blocks;
-        std::vector<int> order, ownPorts, inPorts;
+        std::vector<int> order, ownPorts, inPorts, gridInputs;
         std::vector<unsigned char> frozen;
-        std::vector<double> held, input;
+        std::vector<double> held, input, lastGrid;
     } pipe_;
 
     bool lampFolded() const noexcept { return lamp_.held > 0.0 && !lamp_.Z.empty() && loadedJunctionEnabled_; }
@@ -236,7 +239,7 @@ protected:
             vvPrev_, vvPrev2_, predUp_, predDown_, stepUp_, stepDown_, lampFolded() ? lamp_.redCol : redCol_,
             redToActive_, activeRedCol_, Mr_, rN_, dv_, vt_, ft_, Jt_, iv_,
             bestV_, bestI_, gridJunctionLimiters_, junctionLimiters_, rootLayout_,
-            bjts_, lampFolded() ? lamp_.devices : rootDevices_, comp_, ctrlResValues_, pentodes_,
+            solveBjts(), lampFolded() ? lamp_.devices : rootDevices_, comp_, ctrlResValues_, pentodes_,
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
             staticMode_, K_, lampFolded() ? lamp_.nRed : nRed_, keepBestOn_, &prof_, profileOn_,
             newtonIters_, lineTrials_, limitHits_, gridLimitHits_, deviceEvals_,
@@ -254,17 +257,18 @@ protected:
             vv_, ii_, iv_, J_, F_, vOc_, Z_, Zred_, vvPrev_, vvPrev2_,
             stepUp_, stepDown_, redCol_,
             K_, nRed_,
-            rootDevices_, comp_, bjts_, ctrlResValues_, pentodes_,
+            rootDevices_, comp_, solveBjts(), ctrlResValues_, pentodes_,
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
             grpDiode_, junctionLimiters_, gridJunctionLimiters_,
             staticMode_, &prof_, profileOn_,
             newtonIters_, deviceEvals_, limitHits_, gridLimitHits_,
-            lastBlockFallback_, lastBlockResidual_, blockFallbacks_,
+            lastBlockFallback_, lastBlockSolveFailed_, lastBlockResidual_, blockFallbacks_,
             runtimeBlockFallbacks_, runtimeBlockUsed_, lastConverged_,
             lastResidual_, keptBest_, jfetSolveFailed_, mosfetSolveFailed_,
             jfetFallbacks_, mosfetFallbacks_, gridLag_,
             mixedAffineEnabled_ && (blockCount_ == 1 || loadedJunctionEnabled_ || mixedAffineHolds_),
-            mixedAffineAttempts_, mixedAffineAccepted_, modeTol_, keepBlockAnswer_
+            mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
+            triodePreviewEnabled_ && nPent_ > 0, true, dearJointFallback_, loadedJunctionEnabled_
         };
     }
 
@@ -307,7 +311,7 @@ protected:
     }
 
     int limitBjtJunctions(double* v, const double* vOld) const {
-        return solver::RootResidual::limitBjtJunctions(v, vOld, rootLayout_, bjts_.data());
+        return solver::RootResidual::limitBjtJunctions(v, vOld, rootLayout_, solveBjts().data());
     }
 
     /// F = v - vOc + Z*i, written into `F`.
@@ -534,6 +538,13 @@ protected:
             ii_[static_cast<size_t>(pipe_.inPorts[k])] = pipe_.input[k];
             vv_[static_cast<size_t>(pipe_.inPorts[k])] = pipe_.input[n + k];
         }
+        // Stage 1 reads the power side's grid currents two steps late; carry them forward along their slope.
+        static const bool extrapolateGrids = std::getenv("LIVEWDF_CUT_GRID_EXTRAPOLATE");
+        for (size_t g = 0; extrapolateGrids && g < pipe_.gridInputs.size(); ++g) {
+            const auto k = static_cast<size_t>(pipe_.gridInputs[g]);
+            ii_[static_cast<size_t>(pipe_.inPorts[k])] = std::max(0.0, 3.0 * pipe_.input[k] - 2.0 * pipe_.lastGrid[g]);
+            pipe_.lastGrid[g] = pipe_.input[k];
+        }
         auto ctx = makeBlockSolveContext();
         ctx.mixedEnabled &= !adjusted;
         ctx.reductions = !adjusted;
@@ -655,6 +666,13 @@ protected:
     void refreshRootGroups() {
         auto ctx = makeRootGroupsContext();
         solver::RootGroups::refreshRootGroups(ctx);
+        double blockWork = 0.0;
+        for (int block = 0; block < blockCount_; ++block) {
+            const double ports = static_cast<double>(newtonBlocks_[static_cast<size_t>(block)].ports.size());
+            blockWork += ports * ports * ports;
+        }
+        const double ports = static_cast<double>(K_);
+        dearJointFallback_ = blockCount_ > 1 && ports * ports * ports > 8.0 * blockWork;
         prepareLinearReductions();
         compileZred();
     }

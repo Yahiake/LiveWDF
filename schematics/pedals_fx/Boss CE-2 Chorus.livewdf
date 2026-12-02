@@ -13,7 +13,9 @@
         "pos": 0.5
       },
       "properties": {
-        "taper": "Linear"
+        "internal": "true",
+        "taper": "Linear",
+        "taperNote": "CE-2 service notes ET-50B: VR3 10KB between R27/R28 4k7, BBD bias, internal trim"
       },
       "visual": {
         "x": 20,
@@ -569,7 +571,7 @@
         "inputSwing": 1.15,
         "outputOhms": 5200,
         "gain": 1.0,
-        "transferLoss": 3.4e-5,
+        "transferLoss": 3.4e-05,
         "kneeWidth": 0.077,
         "evenOrder": 0.017,
         "slowClockLossDb": 1.0
@@ -1239,7 +1241,8 @@
         "pos": 0.45
       },
       "properties": {
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "CE-2 service notes: EVH8MA218B15 100KB linear divider, comparator out (lug 8) to R31 10k (lug 6), wiper via R32 1M to integrator; 0.32/1.13/1.94/2.75/3.56 Hz at 0/.25/.5/.75/1, CW = faster"
       },
       "visual": {
         "x": 83,
@@ -1299,7 +1302,8 @@
         "pos": 0.55
       },
       "properties": {
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "CE-2 service notes: EVH8MA218B15 100KB linear divider, triangle (lug 11) to bias (lug 7), wiper via R35 to Q4, CW = more depth"
       },
       "visual": {
         "x": 132,

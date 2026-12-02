@@ -10,6 +10,7 @@
 // and base-emitter recombination (ISE, NE). The model has no junction
 // charge, high-current base charge or series parasitics.
 
+#include <algorithm>
 #include <cmath>
 #include <string_view>
 
@@ -93,6 +94,32 @@ struct BjtModel {
         diodeBc = DiodeModel(Is, Nr, 0.0);
     }
 
+    /// The card's Early, roll-off and recombination terms as ratios at (vbe, vbc), NPN frame:
+    /// the transport current's scale and the extra base current per unit of Is*(e^(vbe/nfVt)-1).
+    struct PlainRatios { double transport, leak; };
+    PlainRatios plainRatios(double vbe, double vbc) const noexcept {
+        const double neVt = Ne * Vt;
+        const double iBe = Is * std::expm1(std::min(kBJtMaxExpArg, vbe / nfVt));
+        double transport = 1.0 - (Vaf > 0.0 ? vbc / Vaf : 0.0) - (Var > 0.0 ? vbe / Var : 0.0);
+        if (Ikf > 0.0) transport /= .5 * (1.0 + std::sqrt(1.0 + 4.0 * iBe / Ikf));
+        const double leak = Ise == 0.0 ? 0.0
+                          : iBe != 0.0 ? Ise * std::expm1(std::min(kBJtMaxExpArg, vbe / neVt)) / iBe
+                                       : Ise * nfVt / (Is * neVt);
+        return {transport, leak};
+    }
+    /// The plain Ebers-Moll card carrying those ratios: the card's currents at (vbe, vbc).
+    BjtModel plainAt(double vbe, double vbc) const noexcept {
+        const auto [transport, leak] = plainRatios(vbe, vbc);
+        if (!(transport > 0.0)) return *this;
+        BjtModel plain = *this;
+        plain.Vaf = plain.Var = plain.Ise = plain.Ikf = 0.0;
+        plain.Is = transport * Is;
+        plain.Bf = transport / (1.0 / Bf + leak);
+        plain.Br = transport * Br;
+        plain.prepare();
+        return plain;
+    }
+
     bool valid() const noexcept {
         return std::isfinite(Is) && Is > 0.0 &&
                std::isfinite(Bf) && Bf > 0.0 &&
@@ -107,10 +134,6 @@ struct BjtModel {
                std::isfinite(cbe) && cbe >= 0.0 &&
                std::isfinite(cbc) && cbc >= 0.0 &&
                std::isfinite(Vt) && Vt > 0.0;
-    }
-
-    bool hasLowCurrentCorrections() const noexcept {
-        return Vaf > 0.0 || Var > 0.0 || Ise > 0.0;
     }
 
     // -------------------------------------------------------------------------
@@ -349,30 +372,20 @@ inline BjtModel withForwardRolloff(BjtModel model, double ikf) {
     return model;
 }
 
-// Fairchild/National cards from MiSTer-Discrete circuit-compiler@692e777,
-// circuits/parts/discretes.lib. Keep transport and recombination shared with
-// the earlier cards; the extra IKF variants opt in to forward roll-off.
-inline const BjtModel kMiSTer2N3904 = withLowCurrentCorrections(
-    makeEM(6.734e-15, 416.4, 0.7371, 1.0, 1.0), 74.03, 6.734e-15, 1.259);
-inline const BjtModel kMiSTer2N3906 = withLowCurrentCorrections(
-    makeEM(1.41e-15, 180.7, 4.977, 1.0, 1.0, true), 18.7, 0.0, 1.5);
-
 inline BjtModel withJunctionCaps(BjtModel model, double cbe, double cbc) noexcept {
     model.cbe = cbe;
     model.cbc = cbc;
     return model;
 }
 
-inline const BjtModel kAC128 = withLowCurrentCorrections(
-    makeEM(22.61e-6, 1000.0, 3.76, 1.04, 1.07, true), 38.46, 0.7111e-6, 1.203, 30.02);
-inline const BjtModel kOC44 = withLowCurrentCorrections(
-    makeEM(2.167e-6, 1000.0, 7.98, 1.05, 1.109, true), 13.17, 31.88e-9, 1.191, 8.362);
-
 // One registry for the engine and the picker.
 inline const BjtEntry kBjtTable[] = {
     // Silicon NPN (LTspice standard.bjt)
-    // onsemi 2N3904 Figs. 15-17 typical gain and VBE(on), 0.1-10 mA.
-    {"2N3904",  makeEM(1.428e-14,126.9,  4.0,   1.0,   1.0,   false)},
+    // Fairchild 2N3904 from MiSTer-Discrete circuit-compiler@692e777,
+    // circuits/parts/discretes.lib, with its forward roll-off.
+    {"2N3904", withForwardRolloff(withLowCurrentCorrections(
+                   makeEM(6.734e-15, 416.4, 0.7371, 1.0, 1.0), 74.03, 6.734e-15, 1.259),
+               66.78e-3)},
     {"2N2222A", makeEM(1.43e-14, 255.9,  6.092, 1.0,   1.0,   false)},
     {"2N2222",  makeEM(1e-14,    200.0,  3.0,   1.0,   1.0,   false)},
     {"BC547B",  makeEM(2.39e-14, 294.3,  7.946, 1.008, 1.004, false)},
@@ -385,7 +398,11 @@ inline const BjtEntry kBjtTable[] = {
     {"2N5089",  makeEM(1.543e-13,743.8,  1.262, 1.09,  1.09,  false)},
 
     // Silicon PNP (LTspice standard.bjt)
-    {"2N3906",  makeEM(1e-14,    200.0,  4.0,   1.0,   1.0,   true)},
+    // onsemi 2N3906 Fig. 13 typical forward gain, normalized, so about 200 at
+    // 10 mA within its 100–300 limit; Early voltage from the MiSTer card.
+    {"2N3906", withForwardRolloff(withLowCurrentCorrections(
+                   makeEM(1.41e-15, 350.0, 4.977, 1.0, 1.0, true), 18.7, 2.513e-15, 1.318),
+               0.04462)},
     {"2N2907",  makeEM(1e-14,    250.0,  3.0,   1.0,   1.0,   true)},
     // onsemi 2N4403 Figs. 14-16 typical gain and VBE(on); Early voltage from LTspice.
     {"2N4403", withForwardRolloff(withLowCurrentCorrections(
@@ -403,12 +420,14 @@ inline const BjtEntry kBjtTable[] = {
     // Germanium PNP fitted to the measured Gummel plots and output families of
     // Holmes, Holters, van Walstijn, DAFx-17, Figs. 6 and 7:
     // https://www.dafx17.eca.ed.ac.uk/papers/DAFx17_paper_28.pdf
-    {"AC128",   kAC128},
-    {"OC44",    kOC44},
+    // With the constant junction capacitances in DAFx-17 Table 1.
+    {"AC128", withJunctionCaps(withLowCurrentCorrections(
+                  makeEM(22.61e-6, 1000.0, 3.76, 1.04, 1.07, true), 38.46, 0.7111e-6, 1.203, 30.02),
+              0.0, 100e-12)},
+    {"OC44", withJunctionCaps(withLowCurrentCorrections(
+                 makeEM(2.167e-6, 1000.0, 7.98, 1.05, 1.109, true), 13.17, 31.88e-9, 1.191, 8.362),
+             410e-12, 10e-12)},
     {"NKT275",  makeEM(1.5e-6,    85.0,   8.0,   1.05,  1.05,  true)},
-    // Same static cards with the constant AC terms in DAFx-17 Table 1.
-    {"AC128-DAFx-Cap", withJunctionCaps(kAC128, 0.0, 100e-12)},
-    {"OC44-DAFx-Cap", withJunctionCaps(kOC44, 410e-12, 10e-12)},
 
     // Gert Willmann's 25 °C 2N270 fit, reproduced in Greg Whitehead's FZ-1 study:
     // https://github.com/grwhitehead/us3213181/blob/661e935/ngspice/fuzztone.mod
@@ -416,19 +435,6 @@ inline const BjtEntry kBjtTable[] = {
     // also includes collector-base leakage, roll-off, charge and temperature.
     {"2N270", withLowCurrentCorrections(makeEM(24.3e-6, 172.0, 17.2, 1.055, 1.055, true),
                                          25.0, 2.57e-6, 1.99, 25.0)},
-
-    {"2N3904-MiSTer", kMiSTer2N3904},
-    {"2N3906-MiSTer", kMiSTer2N3906},
-    {"2N3904-MiSTer-IKF", withForwardRolloff(kMiSTer2N3904, 66.78e-3)},
-    {"2N3906-MiSTer-IKF", withForwardRolloff(kMiSTer2N3906, 80e-3)},
-    // onsemi typical forward gain: 2N3904 Fig. 1 and 2N3906 Fig. 13.
-    // The PNP figure is normalized. Use about 200 at 10 mA within its 100–300 limit.
-    {"2N3904-onsemi", withForwardRolloff(withLowCurrentCorrections(
-                        makeEM(6.734e-15, 218.45, 0.7371, 1.0, 1.0),
-                        74.03, 0.0, 1.5), 0.2368)},
-    {"2N3906-onsemi", withForwardRolloff(withLowCurrentCorrections(
-                        makeEM(1.41e-15, 350.0, 4.977, 1.0, 1.0, true),
-                        18.7, 2.513e-15, 1.318), 0.04462)},
 };
 
 inline constexpr int kNumBjts =

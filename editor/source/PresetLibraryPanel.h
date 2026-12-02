@@ -16,6 +16,8 @@
 
 #include <array>
 #include <functional>
+#include <memory>
+#include <utility>
 #include <vector>
 
 namespace livewdf::editor {
@@ -33,6 +35,7 @@ public:
     void setBrowseOrder(Order order);
     void setName(const juce::String& name);
     void setBounds(juce::Rectangle<int> bounds);
+    int buttonWidth = 24;
 
     std::function<void(const juce::File&)> onPresetChosen;
 
@@ -53,6 +56,7 @@ private:
 };
 
 class PresetLibraryPanel : public juce::Component,
+                           public juce::TooltipClient,
                            private juce::ListBoxModel {
 public:
     enum class Mode { Editor, Factory };
@@ -65,6 +69,7 @@ public:
     };
 
     explicit PresetLibraryPanel(Mode mode = Mode::Editor);
+    ~PresetLibraryPanel() override;
 
     /// The folder to list. An empty or missing folder still shows the built-in
     /// rows, plus a way to choose a real one.
@@ -108,6 +113,23 @@ public:
     std::function<void()> onChooseFolder;
     std::function<void()> onSaveCurrent;
     std::function<void()> onDismiss;
+    /// Limits the list to the files this accepts; set before the folder.
+    std::function<bool(const juce::File&)> accepts;
+    /// Factory cards' weight bars: a circuit's share of a stage's budget, Light then Full (a second mark if they differ).
+    std::function<std::array<float, 2>(const juce::File&)> cost;
+    /// Whether an amp fits this chain only on Light; its card says so.
+    std::function<bool(const juce::File&)> lightOnly;
+    /// Titled load shares of the chain with this circuit added, or as it is now for none; drawn above the search.
+    using Load = std::vector<std::pair<juce::String, float>>;
+    std::function<Load(const juce::File*)> chainLoad;
+    /// Whether a file is a featured pick; without it the factory's own flag counts.
+    std::function<bool(const juce::File&)> featured;
+    /// Whether a file may crackle on this computer; such files are listed last, still selectable.
+    std::function<bool(const juce::File&)> overBudget;
+    /// Words after a file's name, such as "(experimental)".
+    std::function<juce::String(const juce::File&)> note;
+    /// Cards get a star, and starred ones list first; the user's stars are kept per key (the rig's slot). Set before the folder.
+    juce::String favouritesKey;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -143,7 +165,18 @@ private:
     void paintListBoxItem(int row, juce::Graphics& g, int width, int height,
                           bool selected) override;
     void listBoxItemClicked(int row, const juce::MouseEvent& e) override;
+    juce::String getTooltipForRow(int row) override;
+    juce::String getTooltip() override;
     void returnKeyPressed(int lastRowSelected) override;
+
+    class Grid;
+    void paintCard(juce::Graphics& g, int row, juce::Rectangle<int> area);
+    void paintIcon(juce::Graphics& g, const Entry& entry, juce::Rectangle<float> area);
+    void setHovered(int row);
+    juce::File favouritesFile() const;
+    bool favourite(const Entry& entry) const { return favourites_.contains(entry.file.getFileNameWithoutExtension()); }
+    void toggleFavourite(int row);
+    bool cardsShown() const { return mode_ == Mode::Factory; }
 
     void rebuild();
     void selectScope(Scope scope);
@@ -162,11 +195,17 @@ private:
 
     std::vector<Entry> files_;
     std::vector<Entry> shown_;
+    juce::StringArray favourites_;
 
     juce::TextEditor search_;
     juce::ComboBox effectSelector_;
     std::array<juce::TextButton, kScopes.size()> scopeButtons_;
     juce::ListBox list_{"preset library", nullptr};
+    // Factory mode: a wrapping grid of cards in place of the list, which stays as the phone-width fallback.
+    juce::Viewport viewport_;
+    std::unique_ptr<Grid> grid_;
+    juce::Rectangle<int> budgetBounds_;
+    int hovered_ = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PresetLibraryPanel)
 };

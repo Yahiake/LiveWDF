@@ -298,7 +298,8 @@
       "id": "VR4",
       "properties": {
         "label": "Lo Contour",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Farrand drawing: VR4 50KB Lo Contour rheostat, CW less R = more contour; Linear matches"
       },
       "type": "pot",
       "values": {
@@ -828,7 +829,8 @@
       "id": "VR3",
       "properties": {
         "label": "Process",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Farrand drawing: VR3 50KB Process rheostat, CW less R = more process; Linear matches"
       },
       "type": "pot",
       "values": {

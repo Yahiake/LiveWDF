@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="Black Sabbath (Tony Iommi)" overdrive_file="pedals_fx/Colorsound Power Boost 18V.livewdf" amp_file="amps/Laney GH100L - Drive.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57">
+  <PARAM id="power_amp_profile" value="1"/>
+  <PARAM id="chain_input" value="0"/>
+  <PARAM id="cab_enabled" value="1"/>
+  <KNOB slot="overdrive" name="Drive" value="7"/>
+  <KNOB slot="overdrive" name="Bass" value="2"/>
+  <KNOB slot="overdrive" name="Treble" value="9"/>
+  <KNOB slot="amp" name="Drive" value="7.01"/>
+  <KNOB slot="amp" name="Gain" value="7.65"/>
+  <KNOB slot="amp" name="Treble" value="10"/>
+  <KNOB slot="amp" name="Middle" value="10"/>
+  <KNOB slot="amp" name="Bass" value="0"/>
+  <KNOB slot="amp" name="Presence" value="10"/>
+  <KNOB slot="amp" name="Master" value="7.01"/>
+</Parameters>

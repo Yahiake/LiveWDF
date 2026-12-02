@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "sola-sound-tone-bender-professional-mk-ii.json"
+      }
+    }
+  ],
   "name": "Sola Sound Tone Bender Professional Mk II",
   "version": 3,
   "author": "LiveWDF",
@@ -271,7 +280,8 @@
       "type": "pot",
       "properties": {
         "label": "Attack",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Reissue drawing 1K Attack, Swell Amps linear, Q3 emitter pot with wiper cap, CW = more fuzz; low default from gentler fuzz defaults commit, kept"
       },
       "values": {
         "totalR": 1000,
@@ -341,11 +351,13 @@
       "type": "pot",
       "properties": {
         "label": "Level",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Reissue drawing 100K Level, Swell Amps audio, real A track (taperMid .15), CW = louder, pos remapped to same R"
       },
       "values": {
         "totalR": 100000.0,
-        "pos": 0.483
+        "pos": 0.5708586364079166,
+        "taperMid": 0.15
       },
       "visual": {
         "x": 134,

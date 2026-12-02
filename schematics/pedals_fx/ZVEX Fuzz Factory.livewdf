@@ -127,7 +127,8 @@
       "id": "VR2",
       "properties": {
         "label": "Gate",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGF 2020 trace: 10k Gate as Q2 collector load, linear, bench: CW = less gating, matches the pedal"
       },
       "type": "pot",
       "values": {
@@ -139,34 +140,6 @@
         "rotation": 0,
         "x": 63,
         "y": 46
-      }
-    },
-    {
-      "id": "Ccb2",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 1e-10
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 270,
-        "x": 48,
-        "y": 8
-      }
-    },
-    {
-      "id": "Ccb3",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 1e-10
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 270,
-        "x": 86,
-        "y": 24
       }
     },
     {
@@ -207,7 +180,8 @@
       "id": "VR3",
       "properties": {
         "label": "Comp",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGF 2020 trace: 10k Comp in Q3 emitter, linear, bench: CCW gates small signals, all-CW = open fuzz"
       },
       "type": "pot",
       "values": {
@@ -225,7 +199,8 @@
       "id": "VR4",
       "properties": {
         "label": "Drive",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGF 2020 trace: 10k Drive, wiper cap bypasses Q3 emitter, linear, CW = more gain"
       },
       "type": "pot",
       "values": {
@@ -271,7 +246,8 @@
       "id": "VR1",
       "properties": {
         "label": "Volume",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGF 2020 trace: 5k Volume, linear as described, CW = louder"
       },
       "type": "pot",
       "values": {
@@ -345,7 +321,8 @@
       "id": "VR5",
       "properties": {
         "label": "Stab",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGF 2020 trace: 5k Stab supply feed, linear, CW = full supply = stable"
       },
       "type": "pot",
       "values": {
@@ -420,7 +397,7 @@
       }
     }
   ],
-  "description": "Five-control germanium Fuzz Factory, following the common three-transistor trace reproduced by Guitar Gear Finder (2020). Q1 is a 2N3904. Q2 and Q3 use the AC128 card with selected nominal forward gains of 85 and 125. Gate changes Q2 collector resistance, Comp changes Q3 emitter resistance, Drive bypasses that emitter at audio frequencies, and Stab varies the supply feed. The five pots use linear travel. Each AC128 includes 100 pF collector-base capacitance from the Holmes et al. extraction. Leakage, temperature and oscillation frequency vary between physical units.",
+  "description": "Five-control germanium Fuzz Factory, following the common three-transistor trace reproduced by Guitar Gear Finder (2020). Q1 is a 2N3904. Q2 and Q3 use the AC128 card with selected nominal forward gains of 85 and 125. Gate changes Q2 collector resistance, Comp changes Q3 emitter resistance, Drive bypasses that emitter at audio frequencies, and Stab varies the supply feed. The five pots use linear travel. Leakage, temperature and oscillation frequency vary between physical units.",
   "groundNode": "0",
   "inputNode": "in",
   "layout": {
@@ -684,31 +661,11 @@
       "points": [
         {
           "x": 51,
-          "y": 28
-        },
-        {
-          "x": 46,
-          "y": 28
-        },
-        {
-          "x": 46,
-          "y": 8
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 51,
           "y": 29
         },
         {
-          "x": 88,
+          "x": 72,
           "y": 29
-        },
-        {
-          "x": 88,
-          "y": 24
         }
       ]
     },
@@ -848,10 +805,6 @@
       "points": [
         {
           "x": 84,
-          "y": 24
-        },
-        {
-          "x": 84,
           "y": 28
         },
         {
@@ -972,7 +925,7 @@
         },
         {
           "x": 50,
-          "y": 8
+          "y": 16
         }
       ]
     },

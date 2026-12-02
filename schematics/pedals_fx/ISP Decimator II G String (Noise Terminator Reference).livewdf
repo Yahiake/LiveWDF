@@ -52,7 +52,10 @@
     },
     {
       "id": "IN1",
-      "properties": {},
+      "properties": {
+        "detector": "true",
+        "jack": "Guitar In"
+      },
       "type": "in",
       "values": {
         "referenceMillivoltsRms": 77.5
@@ -219,7 +222,9 @@
     },
     {
       "id": "OUT1",
-      "properties": {},
+      "properties": {
+        "jack": "Device Out"
+      },
       "type": "out",
       "values": {
         "fullScaleVolts": 0.86691954
@@ -234,6 +239,7 @@
     {
       "id": "SEND",
       "properties": {
+        "jack": "Guitar Out",
         "label": "Send Jack"
       },
       "type": "scope",
@@ -260,7 +266,9 @@
     {
       "id": "RETURN",
       "properties": {
-        "label": "Return Jack"
+        "jack": "Device In",
+        "label": "Return Jack",
+        "switch": "External Return"
       },
       "type": "src",
       "values": {},
@@ -848,7 +856,8 @@
       "id": "Threshold",
       "properties": {
         "label": "Threshold",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Noise Terminator 1.1: 10K B, linear, lug 3 to VC so CW = higher threshold ref, matches drawing lugs"
       },
       "type": "pot",
       "values": {
@@ -1297,8 +1306,10 @@
     {
       "id": "Trim",
       "properties": {
+        "internal": "true",
         "label": "Unity Trim",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Noise Terminator 1.1: 1M trimpot, internal trim"
       },
       "type": "pot",
       "values": {

@@ -2,6 +2,7 @@
   "version": 3,
   "name": "UREI LA-3A",
   "category": "Dynamics",
+  "powerAmpProfile": "urei-la-3a.json",
   "author": "LiveWDF",
   "description": "UREI drawing C/1186 Rev E. The T4B optical shunt, direct transistor voltage amp, complementary line driver and separate transformer-coupled EL driver follow the service topology. The optical panel and CdS history use a two-branch approximation. Generic PNP output transport and nominal linear equivalents represent the 2N4037 pair and original transformer windings. Balanced line connections are ground-referenced. Meter, link and mains supply are omitted.",
   "io": {
@@ -184,7 +185,8 @@
       "type": "pot",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "C/1186: R4 100K FP gain, code not printed; Log kept (generic decade law) \u2014 undecidable"
       },
       "values": {
         "totalR": 100000.0,
@@ -245,8 +247,10 @@
       "id": "R7",
       "type": "pot",
       "properties": {
+        "internal": "true",
         "label": "Bias Trim",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "internal: C/1186 R7 500K bias for 12-13 V at TP-1, matches"
       },
       "values": {
         "totalR": 500000.0,
@@ -732,7 +736,8 @@
       "type": "pot",
       "properties": {
         "label": "Peak Reduction",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "C/1186: R21 100K FP peak reduction, code not printed; Log kept \u2014 undecidable"
       },
       "values": {
         "totalR": 100000.0,
@@ -820,7 +825,8 @@
       "type": "pot",
       "properties": {
         "label": "HF Emphasis",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "C/1186: R28 10K R.P. HF emphasis; manual CW = more HF = Q7 emitter end, matches; Linear kept"
       },
       "values": {
         "totalR": 10000,

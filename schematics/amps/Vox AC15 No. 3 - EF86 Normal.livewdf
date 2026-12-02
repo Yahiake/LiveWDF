@@ -1,6 +1,23 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
+  "powerAmpProfile": "vox-ac15-no-3-ef86-normal.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "vox-ac15-no-3-ef86-normal.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "vox-ac15-no-3-ef86-normal-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -51,9 +68,9 @@
       },
       "visual": {
         "flipped": false,
-        "rotation": 270,
-        "x": 12,
-        "y": 23
+        "rotation": 0,
+        "x": 4,
+        "y": 87
       }
     },
     {
@@ -291,12 +308,14 @@
     {
       "id": "Volume",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OA/031: VR1 500K LOG, no maker, 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.72,
-        "totalR": 500000.0
+        "pos": 0.7133124128363817,
+        "totalR": 500000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -796,12 +815,14 @@
       "id": "Cut",
       "properties": {
         "powerAmp": "1",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OA/031: VR3 250K LOG rheostat, lugs unreadable; CW = more cut kept, no maker, 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5888317255942072,
-        "totalR": 250000.0
+        "pos": 0.6343739854761985,
+        "totalR": 250000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -883,8 +904,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 210.73345,
-        "powerAmpFullScaleVolts": 203.67229,
+        "fullScaleVolts": 209.43897,
+        "powerAmpFullScaleVolts": 201.93938,
         "fastTrim": 1.0,
         "previewTrim": 1.0
       },
@@ -894,9 +915,208 @@
         "x": 191,
         "y": 34
       }
+    },
+    {
+      "id": "NET AC15 hi 1",
+      "properties": {
+        "name": "AC15 hi"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET AC15 grid 2",
+      "properties": {
+        "name": "AC15 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 89
+      }
+    },
+    {
+      "id": "NET AC15 grid 3",
+      "properties": {
+        "name": "AC15 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 16,
+        "y": 23
+      }
+    },
+    {
+      "id": "INPUT",
+      "properties": {
+        "label": "Input",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 87
+      }
+    },
+    {
+      "id": "NET AC15 plug 4",
+      "properties": {
+        "name": "AC15 plug"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 89
+      }
+    },
+    {
+      "id": "NET AC15 hi 5",
+      "properties": {
+        "name": "AC15 hi"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 19,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET AC15 lo 6",
+      "properties": {
+        "name": "AC15 lo"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 21,
+        "y": 85
+      }
+    },
+    {
+      "id": "R Low series",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 87
+      }
+    },
+    {
+      "id": "NET AC15 lo 7",
+      "properties": {
+        "name": "AC15 lo"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET AC15 grid 8",
+      "properties": {
+        "name": "AC15 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 89
+      }
+    },
+    {
+      "id": "R Low shunt",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 87
+      }
+    },
+    {
+      "id": "NET AC15 grid 9",
+      "properties": {
+        "name": "AC15 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 85
+      }
+    },
+    {
+      "id": "GND ch10",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 91
+      }
+    },
+    {
+      "id": "NET AC15 plug 1",
+      "properties": {
+        "name": "AC15 plug"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 23
+      }
     }
   ],
-  "description": "Jennings OA/031 EF86 Normal channel, ECC83 long-tail phase splitter, Cut control and cathode-biased EL84 output stage. Fixed rectified supply, estimated transformer parasitics and resistive speaker load. Power Amp off uses the calibrated preamp.",
+  "description": "Jennings OA/031 EF86 Normal channel, ECC83 long-tail phase splitter, Cut control and cathode-biased EL84 output stage. Fixed rectified supply, estimated transformer parasitics and resistive speaker load. Power Amp off uses the calibrated preamp. Input picks Normal jack 1 (High, default) or 2 (Low).",
   "io": {
     "groundNode": "0",
     "inputNode": "in",

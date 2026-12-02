@@ -5,7 +5,13 @@
 // reads, per-block live-control refresh, oversampling, scope buffers, and the
 // WDF engine -- so a plugin CPU regression can be separated from engine cost.
 
+#include "Fonts.h"
+#include "DevicePicture.h"
+#include "FactorySchematics.h"
 #include "source/PluginProcessor.h"
+#include "source/Calibration.h"
+#include "source/ChainView.h"
+#include "source/PluginEditor.h"
 
 #include "format/AcSource.h"
 #include "format/Document.h"
@@ -31,7 +37,9 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -90,7 +98,7 @@ bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<f
             processor.leftEngine_->circuitPlanPrepared() && processor.rightEngine_->circuitPlanPrepared();
         if (installed) {
             std::printf("  %s worker installed\n", mode);
-            return true;
+            return !processor.loopSplit_ || waitForBenchmarkPlan(*processor.slots_[chain::ampSlot], block, midi, preview);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
@@ -247,7 +255,9 @@ bool selectGridCurrent(livewdf::LiveWDFPluginProcessor& processor, bool gridCurr
 
 // Plays a WAV through processBlock() one callback at a time and reports the
 // spread of callback cost against the block's real-time budget (--wav).
-int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gridCurrent, BenchMode mode) {
+int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gridCurrent, BenchMode mode,
+           std::optional<float> peakDb, bool dimed, bool powerProfile, const std::vector<std::pair<int, juce::File>>& slots,
+           const std::vector<std::pair<juce::String, float>>& settings, const juce::String& seriesPath, bool timedFallback, bool timer) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -264,30 +274,67 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     const int frames = static_cast<int>(reader->lengthInSamples);
     juce::AudioBuffer<float> input(1, frames);
     reader->read(&input, 0, frames, 0, true, false);
+    if (peakDb && input.getMagnitude(0, frames) > 0.f)
+        input.applyGain(juce::Decibels::decibelsToGain(*peakDb) / input.getMagnitude(0, frames));
 
     livewdf::LiveWDFPluginProcessor processor;
     if (!selectGridCurrent(processor, gridCurrent))
         return 1;
     std::printf("quality=%s\n", selectMode(processor, mode));
+    for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(powerProfile ? 1.f : 0.f);
+    processor.timedFallback_ = timedFallback;
     processor.prepareToPlay(fs, blockSize);
     if (!processor.loadCircuitFromFile(file)) {
         std::printf("load failed: %s\n", processor.lastError().c_str());
         return 1;
     }
+    for (const auto& [id, value] : settings)
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(processor.getAPVTS().getParameter(id)->convertTo0to1(value));
+    for (const auto& [index, slotFile] : slots)
+        if (!processor.slot(index).loadCircuitFromFile(slotFile)) {
+            std::printf("slot load failed: %s\n", processor.slot(index).lastError().c_str());
+            return 1;
+        }
+    for (int index = 0; dimed && index < static_cast<int>(livewdf::chain::circuitSlots.size()); ++index)
+        for (int i = 0; i < livewdf::LiveWDFPluginProcessor::kMaxPotKnobs; ++i)
+            processor.getAPVTS().getParameter(processor.slot(index).potParameterId(i))->setValueNotifyingHost(1.f);
     juce::AudioBuffer<float> buffer(2, blockSize);
     juce::MidiBuffer midi;
     if (mode != BenchMode::Accurate &&
         !waitForBenchmarkPlan(processor, buffer, midi, mode == BenchMode::CompiledPreview))
         return 1;
+    for (const auto& [index, slotFile] : slots)
+        if (mode != BenchMode::Accurate &&
+            !waitForBenchmarkPlan(processor.slot(index), buffer, midi, mode == BenchMode::CompiledPreview))
+            return 1;
     const double budgetNs = blockSize / fs * 1.0e9;
+    // One line per callback, cpu and wall microseconds and the profile spans so far, so stage costs can be summed
+    // block by block later; the output's first channel goes beside it as raw float32.
+    std::unique_ptr<juce::FileOutputStream> series, output;
+    if (seriesPath.isNotEmpty()) {
+        juce::File(seriesPath).deleteFile();
+        juce::File(seriesPath + ".f32").deleteFile();
+        series = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath));
+        output = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath + ".f32"));
+        *series << "cpu_us,wall_us,spans\n";
+    }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
     long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0;
     for (int start = 0; start <= frames - blockSize; start += blockSize) {
+        // The app's message thread ticks at 10 Hz beside the audio.
+        if (timer && start / (static_cast<int>(fs) / 10) != (start + blockSize) / (static_cast<int>(fs) / 10))
+            ((juce::Timer&) processor).timerCallback(); // a C-style cast reaches the private Timer base
         buffer.copyFrom(0, 0, input, 0, start, blockSize);
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
         const auto cost = measureBlock(processor, buffer, midi);
         missed.count(cost, budgetNs);
+        if (series)
+            *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
+                    << juce::String(processor.profileFallbacks()) << "\n";
+        if (output)
+            output->write(buffer.getReadPointer(0), static_cast<size_t>(blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
         cpu.push_back(100.0 * cost.cpuNs / budgetNs);
         allocs += cost.allocs;
@@ -310,8 +357,20 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
 #endif
     std::printf("\n");
     missed.print(wall.size());
+    std::printf("profile fallbacks: %lld\n", processor.profileFallbacks());
+    for (size_t i = 0; i < processor.cpuMeter().thread.size(); ++i) {
+        const auto& thread = processor.cpuMeter().thread[i];
+        juce::StringArray units;
+        for (size_t unit = 0; unit < livewdf::chain::circuitSlots.size(); ++unit)
+            if (thread.units.load() >> unit & 1)
+                units.add(livewdf::chain::circuitSlots[unit].title);
+        if (i == 0 || !units.isEmpty())
+            std::printf("thread %s: peak %.0f%%\n", i == 0 ? "audio" : units.joinIntoString("+").toRawUTF8(), 100. * thread.peak.load());
+    }
     if (const auto [unclaimed, late] = processor.twoCoreMisses(); unclaimed || late)
         std::printf("two cores: %lld blocks not taken by the worker, %lld blocks it fell behind in\n", unclaimed, late);
+    if (const auto spans = processor.profileFallbacks())
+        std::printf("power amp profile covered %lld spans\n", spans);
     return 0;
 }
 
@@ -319,8 +378,12 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
 // bypass as the digital reference, including the final short callback.
 int renderCalibration(const juce::File& file, const char* inPath, const char* outPath,
                       bool fastLive, bool livePreview, bool preampOnly, bool powerAmpOnly,
-                      bool chainInput, bool chainOutput, const juce::String& cabinet) {
-    constexpr int blockSize = 128;
+                      bool chainInput, bool chainOutput, bool powerAmpProfile,
+                      const juce::String& cabinet, const std::vector<std::pair<int, juce::File>>& slots,
+                      const std::string& order, const std::string& taps,
+                      const std::vector<std::pair<std::string, float>>& settings, long long resetEvery,
+                      const std::vector<std::string>& knobIds, const std::vector<std::vector<double>>& knobRows,
+                      int blockSize, const std::function<bool(long long)>& forcedFallback, std::optional<livewdf::LiteAdapt::Layers> adapt) {
     std::ifstream source(inPath, std::ios::binary);
     std::ofstream dest(outPath, std::ios::binary);
     if (!source || !dest)
@@ -333,7 +396,11 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         p->setValueNotifyingHost(p->convertTo0to1(value));
     };
     processor.setNonRealtime(!fastLive);
+    processor.timedFallback_ = false;
+    processor.adaptLayers_ = adapt.value_or(processor.adaptLayers_);
     set("power_amp", preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f);
+    for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
+        set(id, powerAmpProfile ? 2.f : 0.f);
     set("export_4x", 0);
     set("accurate_export", 1);
     set("oversampling", 0);
@@ -341,10 +408,28 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     set("compiled_preview", livePreview ? 1.f : 0.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, blockSize);
     processor.prepareToPlay(kSampleRate, blockSize);
+    if (!order.empty()) {
+        livewdf::chain::Order places{};
+        std::istringstream list(order);
+        for (auto& unit : places)
+            if (!(list >> unit) || (list.peek() == ',' && !list.ignore()))
+                return 1;
+        processor.setChainOrder(places);
+    }
+    // Every order place's output as its own float32 stream, for tools/chain_levels.py.
+    std::map<int, std::ofstream> tapStreams;
+    if (!taps.empty())
+        processor.unitTap_ = [&](int place, const juce::AudioBuffer<float>& buffer) {
+            auto& stream = tapStreams.try_emplace(place, taps + std::to_string(place) + ".f32", std::ios::binary).first->second;
+            stream.write(reinterpret_cast<const char*>(buffer.getReadPointer(0)), buffer.getNumSamples() * static_cast<std::streamsize>(sizeof(float)));
+        };
     if (!processor.loadCircuitFromFile(file)) {
         std::fprintf(stderr, "%s\n", processor.lastError().c_str());
         return 1;
     }
+    for (const auto& [index, slotFile] : slots)
+        if (!processor.slot(index).loadCircuitFromFile(slotFile))
+            return 1;
     if (preampOnly && processor.getCurrentDocument().preampTap() == nullptr) {
         std::fprintf(stderr, "No preamp output in %s\n", file.getFileName().toRawUTF8());
         return 1;
@@ -361,35 +446,68 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     set("mix", 100);
     set("match_output", chainOutput ? 0.f : 1.f);
     set("chain_input", chainInput ? 1.f : 0.f);
+    for (const auto& [id, value] : settings)
+        set(id.c_str(), value);
     // Keep bypass calls from draining the wet processor's effect history.
     livewdf::LiveWDFPluginProcessor bypassProcessor;
     bypassProcessor.setPlayConfigDetails(2, 2, kSampleRate, blockSize);
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> wet(2, blockSize), bypass(2, blockSize);
-    float in[blockSize];
-    const auto started = std::chrono::steady_clock::now();
-    std::int64_t framesRendered = 0;
-    while (source.read(reinterpret_cast<char*>(in), sizeof in) || source.gcount() > 0) {
+    std::vector<float> in(static_cast<size_t>(blockSize));
+    // Install the worker's plan before the take instead of pacing it at real time, so its wall-clock arrival never decides what plays.
+    if (fastLive && !waitForBenchmarkPlan(processor, wet, midi, livePreview))
+        return 1;
+    for (const auto& [index, slotFile] : slots)
+        if (fastLive && !waitForBenchmarkPlan(processor.slot(index), wet, midi, livePreview))
+            return 1;
+    long long position = 0;
+    if (forcedFallback)
+        processor.forcedFallback_ = [&](int s) { return forcedFallback(position - wet.getNumSamples() + s); };
+    const auto settle = [&](long long piece) {
+        // Only a cabinet or a slot keeps history outside the circuit, and re-preparing the output effects costs most of a reset.
+        if (cabinet.isNotEmpty() || !slots.empty())
+            processor.prepareToPlay(kSampleRate, blockSize);
+        if (!knobIds.empty() && (piece >= std::ssize(knobRows) || knobRows[piece].size() != knobIds.size()))
+            return false;
+        auto doc = processor.getDocumentSnapshot();
+        for (size_t k = 0; k < knobIds.size(); ++k) {
+            const auto part = std::ranges::find(doc.components, knobIds[k], &wdf::SchematicComponent::id);
+            if (part == doc.components.end())
+                return false;
+            part->values["pos"] = knobRows[piece][k];
+        }
+        if (!processor.loadCircuitDocument(doc))
+            return false;
+        for (const auto& [id, value] : settings)
+            set(id.c_str(), value);
+        return !fastLive || waitForBenchmarkPlan(processor, wet, midi, livePreview);
+    };
+    const auto nextFrames = [&] { return resetEvery > 0 ? std::min<long long>(blockSize, resetEvery - position % resetEvery) : blockSize; };
+    while (source.read(reinterpret_cast<char*>(in.data()), nextFrames() * static_cast<std::streamsize>(sizeof(float))) || source.gcount() > 0) {
         if (source.gcount() % sizeof(float) != 0) return 1;
         const auto frames = static_cast<int>(source.gcount() / sizeof(float));
+        // Reloading builds the engines from their saved DC start, so each piece plays as if rendered alone.
+        if (resetEvery > 0 && position % resetEvery == 0 && (position > 0 || !knobIds.empty()) && !settle(position / resetEvery))
+            return 1;
+        position += frames;
         wet.setSize(2, frames, false, false, true);
-        for (int c = 0; c < 2; ++c) wet.copyFrom(c, 0, in, frames);
+        for (int c = 0; c < 2; ++c) wet.copyFrom(c, 0, in.data(), frames);
         bypass.makeCopyOf(wet, true);
         bypassProcessor.processBlockBypassed(bypass, midi);
-        if (!std::equal(in, in + frames, bypass.getReadPointer(0))) {
+        if (!std::equal(in.data(), in.data() + frames, bypass.getReadPointer(0))) {
             std::fprintf(stderr, "1x host bypass differs from source\n");
             return 1;
         }
-        if (fastLive) {
-            // Let the same control-thread timer and worker prepare plans as during playback.
+        if (fastLive)
             juce::Timer::callPendingTimersSynchronously();
-            std::this_thread::sleep_until(started + std::chrono::duration<double>(framesRendered / kSampleRate));
-        }
         processor.processBlock(wet, midi);
-        framesRendered += frames;
         dest.write(reinterpret_cast<const char*>(wet.getReadPointer(0)), frames * sizeof(float));
     }
     dest.close();
+    if (forcedFallback)
+        std::fprintf(stderr, "power amp profile covered %lld spans\n", processor.profileFallbacks());
+    if (!processor.lastError().empty() || processor.eqGyratorRatio() > 0.)
+        std::fprintf(stderr, "%s EQ gyrator ratio %.3f\n", processor.lastError().c_str(), processor.eqGyratorRatio());
     return source.eof() && !source.bad() && dest ? 0 : 1;
 }
 
@@ -738,8 +856,10 @@ bool checkPhysicalRouting() {
             std::fill_n(audio.getWritePointer(ch), frames, sample);
         processor.processBlock(audio, midi);
         const double inputVolts = sample * (receive ? doc.kChainVoltsPerFullScale : inputRef);
-        const double dry = inputVolts / (receive ? inputRef : doc.kChainVoltsPerFullScale);
-        const double wet = .5 * inputVolts / (receive ? matchedRef : doc.kChainVoltsPerFullScale);
+        // The rig's amp always ends level matched.
+        const bool matched = receive || livewdf::chain::rig;
+        const double dry = inputVolts / (matched ? inputRef : doc.kChainVoltsPerFullScale);
+        const double wet = .5 * inputVolts / (matched ? matchedRef : doc.kChainVoltsPerFullScale);
         if (!(std::abs(audio.getSample(0, frames - 1) - .5 * (dry + wet)) < 1e-6))
             return false;
     }
@@ -2235,7 +2355,11 @@ namespace livewdf {
 
 bool checkPowerAmp(const juce::File& file) {
     LiveWDFPluginProcessor processor;
+    if (processor.getCurrentDocument().name != "Marshall JCM800 2203 - High Input")
+        return false;
     processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    processor.getAPVTS().getParameter("lite_preamp")->setValueNotifyingHost(1.f);
+    processor.getAPVTS().getParameter("lite_power_amp")->setValueNotifyingHost(1.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
     processor.prepareToPlay(kSampleRate, 128);
     if (!processor.loadCircuitFromFile(file)) {
@@ -2268,26 +2392,73 @@ bool checkPowerAmp(const juce::File& file) {
                (actual[1] == expected[1] || (expected[1] % 2 == 0 && actual[1] == expected[1] / 2));
     };
 
-    const auto checkMode = [&](LiveWDFPluginProcessor::AmpSection section) {
-        const auto& expected = section == LiveWDFPluginProcessor::AmpSection::both ? doc
+    const auto checkMode = [&](LiveWDFPluginProcessor::AmpSection section, bool profiled = false) {
+        const auto& expected = profiled ? preamp
+            : section == LiveWDFPluginProcessor::AmpSection::both ? doc
             : section == LiveWDFPluginProcessor::AmpSection::preamp ? preamp : powerAmpDoc;
-        const auto expectedDevices = section == LiveWDFPluginProcessor::AmpSection::both ? fullDevices
+        const auto expectedDevices = profiled ? preampDevices
+            : section == LiveWDFPluginProcessor::AmpSection::both ? fullDevices
             : section == LiveWDFPluginProcessor::AmpSection::preamp ? preampDevices : powerAmpDevices;
         const auto& circuit = processor.settledControlCircuit_;
         if (devicesMatch(activeDevices(circuit), expectedDevices) &&
             processor.outNodeIndex_ >= 0 &&
             processor.leftEngine_->nodeIndex(expected.outputNet()) == processor.outNodeIndex_ &&
-            processor.getCircuitOutputFullScaleVolts() == expected.outputFullScaleVolts() &&
+            processor.getCircuitOutputFullScaleVolts() == (profiled ? doc : expected).outputFullScaleVolts() &&
             processor.inputVoltsPerFullScale_.load() == expected.inputVoltsPerFullScale())
             return true;
         std::fprintf(stderr, "Unexpected topology or level in amp section %d\n", static_cast<int>(section));
         return false;
     };
-    if (!checkMode(LiveWDFPluginProcessor::AmpSection::both))
+    const bool hasProfile = !doc.powerAmpProfile.empty();
+    if (!checkMode(LiveWDFPluginProcessor::AmpSection::both, hasProfile)
+        || processor.powerAmpProfileActive_ != hasProfile)
         return false;
+    if (std::ranges::any_of(preamp.components, [](const auto& part) { return part.values.contains("voltsPerPower"); })) {
+        juce::AudioBuffer<float> loud(2, 128);
+        juce::MidiBuffer midi;
+        for (int block = 0; block < 200; ++block) {
+            for (int i = 0; i < 128; ++i)
+                loud.setSample(0, i, .5f * std::sin(.05f * static_cast<float>(block * 128 + i)));
+            loud.copyFrom(1, 0, loud, 0, 0, 128);
+            processor.processBlock(loud, midi);
+        }
+        if (processor.railFollow_.size() != 1 || !(processor.railFollow_[0].volts < processor.railFollow_[0].rest - 1.)) {
+            std::fprintf(stderr, "The preamp cut's rail does not sag with the power profile\n");
+            return false;
+        }
+    }
+    const auto sections = doc.sections();
+    if (const auto preampSection = std::ranges::find_if(sections, [](const auto& s) { return s.type == "preamp" && !s.detected; });
+        preampSection != sections.end() && !preampSection->switches.empty()) {
+        const auto switches = processor.getSwitchGroups();
+        const int index = static_cast<int>(std::ranges::find(switches, preampSection->switches.front(), &wdf::LiveControlGroup::name) - switches.begin());
+        const int drawn = processor.getSwitchGroupPosition(index);
+        const auto preampLiteAt = [&](int position) {
+            processor.setSwitchGroupPosition(index, position);
+            processor.applyPendingCircuitOptions();
+            return processor.preampLight_;
+        };
+        if (!processor.preampLight_ || preampLiteAt(1 - drawn) || !preampLiteAt(drawn)) {
+            std::fprintf(stderr, "The preamp Lite plays off the throw it was fitted at\n");
+            return false;
+        }
+    }
 
     auto& parameters = processor.getAPVTS();
     auto* powerAmp = parameters.getParameter("power_amp");
+    auto* powerAmpProfile = parameters.getParameter("lite_power_amp");
+    const bool preampLite = processor.preampLight_;
+    powerAmpProfile->setValueNotifyingHost(0.f);
+    processor.timerCallback();
+    if (processor.preampLight_ != preampLite || processor.loopSplit_ != preampLite
+        || (preampLite && processor.slots_[chain::ampSlot]->powerAmpProfileActive_)) {
+        std::fprintf(stderr, "The chosen preamp Lite does not play before the exact power amp\n");
+        return false;
+    }
+    parameters.getParameter("lite_preamp")->setValueNotifyingHost(0.f);
+    processor.applyPendingCircuitOptions();
+    if (!checkMode(LiveWDFPluginProcessor::AmpSection::both) || processor.powerAmpProfileActive_)
+        return false;
     auto* volume = parameters.getParameter("pot_0");
     volume->setValueNotifyingHost(.42f);
     const float savedVolume = volume->getValue();
@@ -2321,9 +2492,15 @@ bool checkPowerAmp(const juce::File& file) {
     for (auto* child : legacy->getChildIterator())
         if (child->getStringAttribute("id") == "power_amp")
             child->setAttribute("value", 1.0);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        legacy->removeChildElement(legacy->getChildByAttribute("id", id), true);
+    auto* profile = legacy->createNewChildElement("PARAM");
+    profile->setAttribute("id", "power_amp_profile");
+    profile->setAttribute("value", 0.0);
     processor.copyXmlToBinary(*legacy, state);
     processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
-    return checkMode(LiveWDFPluginProcessor::AmpSection::both) && powerAmp->getValue() == 1.f;
+    return checkMode(LiveWDFPluginProcessor::AmpSection::both) && powerAmp->getValue() == 1.f
+        && parameters.getParameter("lite_eqs")->getValue() == .5f;
 }
 
 bool checkLivePreviewCapture(const juce::File& file) {
@@ -2457,7 +2634,276 @@ bool checkLivePreviewPotMotion(const juce::File& file) {
     return true;
 }
 
+// A steady sine above threshold: the meter settles on the drop in output against the same sine below it.
+bool checkGainReduction(const juce::File& file) {
+    LiveWDFPluginProcessor processor;
+    processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
+    processor.prepareToPlay(kSampleRate, 128);
+    if (!processor.loadCircuitFromFile(file) || !processor.showsGainReduction())
+        return false;
+    const auto switches = processor.getSwitchGroups();
+    const auto release = std::find_if(switches.begin(), switches.end(),
+        [](const auto& control) { return control.name.starts_with("Release "); });
+    if (release != switches.end())
+        processor.setSwitchGroupPosition(static_cast<int>(release - switches.begin()), 0);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    while (!std::isfinite(processor.staticGainDb_.load())) {
+        if (std::chrono::steady_clock::now() > deadline)
+            return false;
+        processor.measureStaticGain();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    long long sample = 0;
+    const auto play = [&](double dbfs) {
+        const int blocks = static_cast<int>(3. * kSampleRate) / 128, measured = static_cast<int>(kSampleRate) / 128;
+        double power = 0.;
+        float low = 0.f, high = -100.f;
+        for (int b = 0; b < blocks; ++b) {
+            for (int i = 0; i < 128; ++i, ++sample)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, static_cast<float>(std::pow(10., dbfs / 20.) *
+                                                              std::sin(2. * kPi * 1000. * sample / kSampleRate)));
+            processor.processBlock(block, midi);
+            if (b < blocks - measured)
+                continue;
+            for (int i = 0; i < 128; ++i)
+                power += block.getSample(0, i) * block.getSample(0, i);
+            low = std::min(low, processor.getGainReductionDb());
+            high = std::max(high, processor.getGainReductionDb());
+        }
+        return std::tuple{10. * std::log10(power / (measured * 128)), low, high};
+    };
+    const auto [quietOut, quietLow, quietHigh] = play(-40.);
+    bool ok = quietLow > -.5f;
+    float compressed = 0.f;
+    double compressedDrop = 0.;
+    for (const double dbfs : {-20., 0.}) {
+        const auto [out, low, high] = play(dbfs);
+        const double drop = out - quietOut - (dbfs + 40.);
+        std::printf("%+.0f dBFS: meter %.2f to %.2f dB, output drop %.2f dB\n", dbfs, low, high, drop);
+        if (dbfs == 0.) {
+            ok = ok && high < -1.f && high - low < .5f && std::abs(high - drop) < 1.;
+            compressed = processor.getGainReductionDb();
+            compressedDrop = drop;
+        }
+    }
+
+    const auto pots = processor.getPotGroups();
+    const auto makeup = std::find_if(pots.begin(), pots.end(),
+        [](const auto& control) { return control.name == "Make-up"; });
+    if (makeup == pots.end())
+        return false;
+    auto* knob = processor.getAPVTS().getParameter("pot_" + juce::String(static_cast<int>(makeup - pots.begin())));
+    knob->setValueNotifyingHost(0.f);
+    const auto [movingOut, movingLow, movingHigh] = play(0.);
+    juce::ignoreUnused(movingOut);
+    ok = ok && std::abs(movingLow - compressed) < .01f && std::abs(movingHigh - compressed) < .01f;
+
+    processor.timerCallback();
+    processor.timerCallback();
+    const auto referenceDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    while (processor.gainReductionHeld_.load(std::memory_order_relaxed)) {
+        if (std::chrono::steady_clock::now() > referenceDeadline)
+            return false;
+        processor.timerCallback();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    const auto [makeupQuietOut, makeupQuietLow, makeupQuietHigh] = play(-40.);
+    const auto [settledOut, settledLow, settledHigh] = play(0.);
+    const double makeupDrop = settledOut - makeupQuietOut - 40.;
+    ok = ok && makeupQuietLow > -.5f && std::abs(makeupDrop - compressedDrop) < .1
+        && std::abs(settledLow - compressed) < .5f && std::abs(settledHigh - compressed) < .5f;
+    std::printf("Make-up down: moving meter %.2f to %.2f dB, settled meter %.2f to %.2f dB, output drop %.2f dB\n",
+        movingLow, movingHigh, settledLow, settledHigh, makeupDrop);
+    juce::ignoreUnused(makeupQuietHigh);
+    std::printf("-40 dBFS: meter %.2f to %.2f dB\nGain reduction meter: %s\n", quietLow, quietHigh, ok ? "PASS" : "FAIL");
+    return ok;
+}
+
+// A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input
+// trim leaves too quiet to open it: the Decimator's Guitar In, while the chain plays its Device In, or the DS201's Key.
+bool checkKeyedGate(const juce::File& file) {
+    LiveWDFPluginProcessor processor(false);
+    auto& apvts = processor.getAPVTS();
+    apvts.getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    apvts.getParameter("input_trim")->setValueNotifyingHost(0.f);
+    processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
+    processor.prepareToPlay(kSampleRate, 128);
+    constexpr int slot = 3;
+    auto& gate = processor.slot(slot);
+    if (!gate.loadCircuitFromFile(file))
+        return false;
+    const auto pots = gate.getPotGroups();
+    const auto threshold = std::ranges::find(pots, std::string("Threshold"), &wdf::LiveControlGroup::name);
+    const auto jacks = gate.inputJacks();
+    const auto key = std::ranges::find_if(jacks, &LiveWDFPluginProcessor::Jack::detector);
+    if (threshold == pots.end() || key == jacks.end())
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    long long sample = 0;
+    const auto play = [&](int from) {
+        processor.setCables({{from, slot, key->name}});
+        double power = 0.;
+        for (int b = 0; b < 375; ++b) {
+            for (int i = 0; i < 128; ++i, ++sample)
+                for (int ch = 0; ch < block.getNumChannels(); ++ch)
+                    block.setSample(ch, i, static_cast<float>(.05 * std::sin(2. * kPi * 220. * sample / kSampleRate)));
+            processor.processBlock(block, midi);
+            for (int i = 0; b >= 250 && i < 128; ++i)
+                power += block.getSample(0, i) * block.getSample(0, i);
+        }
+        return 10. * std::log10(power / (125 * 128) + 1e-20);
+    };
+    // Where a gate's threshold sits differs per device; the first setting that separates the two levels is the one.
+    for (const float position : {.005f, .01f, .025f, .1f, .2f, .4f, .6f}) {
+        gate.knobParameters().getParameter(gate.potParameterId(static_cast<int>(threshold - pots.begin())))->setValueNotifyingHost(position);
+        // Without its bus the sidechain cable plays unplugged.
+        const double unkeyed = play(LiveWDFPluginProcessor::hostSidechain), keyed = play(LiveWDFPluginProcessor::rigInput);
+        std::printf("Threshold %.3f: unkeyed %.1f dB, keyed by the rig input %.1f dB\n", position, unkeyed, keyed);
+        if (keyed - unkeyed < 20.)
+            continue;
+        processor.enableAllBuses();
+        block.setSize(4, 128);
+        const double sidechain = play(LiveWDFPluginProcessor::hostSidechain);
+        std::printf("Keyed by the sidechain bus %.1f dB\n", sidechain);
+        return sidechain - unkeyed > 20.;
+    }
+    return false;
+}
+
 } // namespace livewdf
+
+namespace livewdf {
+
+// The chain on worker threads plays exactly what it plays on one thread, however late its workers are:
+// random stalls, workers that never start, and workers that stop halfway through a block.
+bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop) {
+    static std::atomic<int> scenario{0};
+    const auto render = [&](bool pipelined) {
+        juce::AudioBuffer<float> result(2, 64 * 128);
+        bool ok = true;
+        std::thread([&] {
+            sched_param priority{};
+            priority.sched_priority = 10;
+            if (pipelined && pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority) != 0) {
+                std::fprintf(stderr, "no realtime priority for the pipeline\n");
+                ok = false;
+                return;
+            }
+            LiveWDFPluginProcessor processor(false);
+            processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+            processor.prepareToPlay(48000., 128);
+            ok = processor.loadCircuitFromFile(amp) && processor.slot(1).loadCircuitFromFile(drive)
+                && processor.slot(2).loadCircuitFromFile(distortion)
+                && (loop == juce::File() || processor.slot(5).loadCircuitFromFile(loop));
+            // Dear enough that each circuit gets its own thread.
+            for (int slot : {1, 2, chain::ampSlot, 5})
+                processor.slot(slot).costUs_ = 1000;
+            processor.chainStall_ = [](int stage, int from) {
+                static thread_local std::minstd_rand random(static_cast<unsigned>(stage + 1));
+                const int mode = scenario.load();
+                if ((mode == 1 && from == 0) || (mode == 2 && from == 64) || (mode == 0 && random() % 4 == 0))
+                    std::this_thread::sleep_for(std::chrono::microseconds(mode == 0 ? random() % 400 : 3000));
+            };
+            processor.timerCallback();
+            for (int i = 0; i < result.getNumSamples(); ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    result.setSample(ch, i, 0.3f * std::sin(0.03f * static_cast<float>(i)));
+            juce::MidiBuffer midi;
+            for (int offset = 0; offset < result.getNumSamples(); offset += 128) {
+                juce::AudioBuffer<float> block(result.getArrayOfWritePointers(), 2, offset, 128);
+                processor.processBlock(block, midi);
+            }
+        }).join();
+        return std::pair{ok, std::move(result)};
+    };
+    const auto [serialOk, serial] = render(false);
+    for (int mode = 0; serialOk && mode < 3; ++mode) {
+        scenario = mode;
+        const auto [ok, pipelined] = render(true);
+        float worst = 0.f;
+        for (int ch = 0; ok && ch < 2; ++ch)
+            for (int i = 0; i < serial.getNumSamples(); ++i)
+                worst = std::max(worst, std::abs(serial.getSample(ch, i) - pipelined.getSample(ch, i)));
+        std::printf("stall mode %d: max difference %g\n", mode, worst);
+        if (!ok || worst != 0.f)
+            return false;
+    }
+    return serialOk;
+}
+
+} // namespace livewdf
+
+// A drive pedal with a fitted profile plays the profile on Lite, following its knob, and its circuit on Full.
+static bool checkDeviceLite(const juce::File& pedalFile) {
+    livewdf::LiveWDFPluginProcessor processor(false);
+    auto& pedal = processor.slot(1);
+    processor.prepareToPlay(kSampleRate, 128);
+    if (!pedal.loadCircuitFromFile(pedalFile))
+        return false;
+    auto doc = pedal.getCurrentDocument();
+    doc.profileSections.push_back({"drive", "drive", {}, {}, "", R"({"branches": 1, "kernel_size": 1, "num_layers": 1, "gain_scale": 0.01,
+        "knobs": [{"name": "Gain", "default": 0.5, "curve": [0, 0.25, 0.5, 0.75, 1]}],
+        "layers": [{"layer_mode": "biquad", "branch_gain": [1], "branch_bias": [0], "fir_taps": [[1]],
+                    "biquad_sections": [{"type": "peak", "freq_hz": 1000, "q": 0.7, "knob_gain_db": [24]}]}]})", ""});
+    const auto play = [&](float choice, float gain) {
+        processor.getAPVTS().getParameter("lite_drives")->setValueNotifyingHost(choice);
+        processor.prepareToPlay(kSampleRate, 128);
+        if (!pedal.loadCircuitDocument(doc))
+            return -200.f;
+        processor.getAPVTS().getParameter(pedal.potParameterId(0))->setValueNotifyingHost(gain);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        float level = 0.f;
+        for (int at = 0; at < 80 * 128; at += 128) {
+            for (int i = 0; i < 128; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, .1f * std::sin(juce::MathConstants<float>::twoPi * 1000.f * static_cast<float>(at + i) / static_cast<float>(kSampleRate)));
+            pedal.processBlock(block, midi);
+            level = block.getRMSLevel(0, 0, 128);
+        }
+        return juce::Decibels::gainToDecibels(level, -200.f);
+    };
+    const float liteHigh = play(1.f, 1.f), liteLow = play(1.f, 0.f), full = play(0.f, 1.f);
+    std::printf("lite gain 1: %.1f dB, lite gain 0: %.1f dB, full gain 1: %.1f dB\n", liteHigh, liteLow, full);
+    return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f;
+}
+
+// A session from before the chain restores as the amp alone, even over a chain that held a pedal.
+static bool checkAmpOnlySession(const juce::File& amp, const juce::File& pedal) {
+    const auto render = [](livewdf::LiveWDFPluginProcessor& processor) {
+        processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+        processor.prepareToPlay(48000., 128);
+        juce::AudioBuffer<float> result(2, 9600);
+        for (int i = 0; i < result.getNumSamples(); ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                result.setSample(ch, i, 0.3f * std::sin(0.06f * static_cast<float>(i)));
+        juce::MidiBuffer midi;
+        for (int offset = 0; offset < result.getNumSamples(); offset += 128) {
+            juce::AudioBuffer<float> block(result.getArrayOfWritePointers(), 2, offset, 128);
+            processor.processBlock(block, midi);
+        }
+        return result;
+    };
+    livewdf::LiveWDFPluginProcessor ampOnly(false), restored(false);
+    juce::MemoryBlock saved;
+    if (!ampOnly.loadCircuitFromFile(amp) || !restored.slot(1).loadCircuitFromFile(pedal))
+        return false;
+    ampOnly.getStateInformation(saved);
+    restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    const auto expected = render(ampOnly), actual = render(restored);
+    for (int ch = 0; ch < 2; ++ch)
+        if (!std::equal(expected.getReadPointer(ch), expected.getReadPointer(ch) + expected.getNumSamples(), actual.getReadPointer(ch))) {
+            std::fprintf(stderr, "restored session differs from the amp alone\n");
+            return false;
+        }
+    return true;
+}
 
 static bool checkOutputEffectsState() {
     constexpr double sampleRate = 48000.0;
@@ -2497,41 +2943,37 @@ static bool checkOutputEffectsState() {
             return false;
         writer.reset();
 
-        livewdf::LiveWDFPluginProcessor source;
+        livewdf::LiveWDFPluginProcessor source(false);
         if (!source.loadOutputImpulse(false, file.getFile()) || !source.loadOutputImpulse(true, file.getFile()))
             return false;
         source.getAPVTS().getParameter("cab_enabled")->setValueNotifyingHost(1.0f);
-        source.getAPVTS().getParameter("echo_mix")->setValueNotifyingHost(0.5f);
         source.getAPVTS().getParameter("reverb_mix")->setValueNotifyingHost(1.0f);
         source.getStateInformation(saved);
     }
     auto old = juce::ValueTree::fromXml(*juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize())));
-    for (const auto* id : {"output_master", "echo_delay", "echo_feedback", "reverb_size", "reverb_predelay"})
+    for (const auto* id : {"output_master", "reverb_size", "reverb_predelay", "circuit_bypass"})
         old.removeChild(old.getChildWithProperty("id", id), nullptr);
     juce::AudioProcessor::copyXmlToBinary(*old.createXml(), saved);
-    livewdf::LiveWDFPluginProcessor restored;
-    restored.getAPVTS().getParameter("echo_delay")->setValueNotifyingHost(1.0f);
-    restored.getAPVTS().getParameter("echo_feedback")->setValueNotifyingHost(1.0f);
+    livewdf::LiveWDFPluginProcessor restored(false);
+    restored.getAPVTS().getParameter("circuit_bypass")->setValueNotifyingHost(1.0f);
     restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     restored.setNonRealtime(true);
     restored.prepareToPlay(sampleRate, blockSize);
     const auto audio = render(restored);
     const auto close = [](float value, float expected) { return std::abs(value - expected) < 1e-5f; };
-    const bool customRestored = restored.outputImpulseName(false) == irName && restored.outputImpulseName(true) == irName
-        && restored.getTailLengthSeconds() > 4.0 && restored.getLatencySamples() == 0
+    const bool customRestored = restored.getAPVTS().getRawParameterValue("circuit_bypass")->load() < 0.5f
+        && restored.outputImpulseName(false) == irName && restored.outputImpulseName(true) == irName
+        && restored.getTailLengthSeconds() > 0.0 && restored.getLatencySamples() == 0
         && close(audio.getSample(0, 0), 0.1875f)
         && close(audio.getSample(0, lateSample), 0.125f)
         && close(audio.getSample(1, lateSample), 0.0f)
         && close(audio.getSample(1, lateSample + 1), 0.125f)
-        && close(audio.getSample(0, 2 * lateSample), 0.015625f)
-        && close(audio.getSample(0, echoSample), 0.09375f)
-        && close(audio.getSample(0, 2 * echoSample), 0.039375f);
+        && close(audio.getSample(0, 2 * lateSample), 0.015625f);
     if (!customRestored)
         return false;
 
     restored.resetOutputImpulse(true);
     restored.getAPVTS().getParameter("cab_enabled")->setValueNotifyingHost(0.0f);
-    restored.getAPVTS().getParameter("echo_mix")->setValueNotifyingHost(0.0f);
     const auto hall = render(restored);
     const auto* wet = hall.getReadPointer(0);
     return close(wet[0], 0.25f) && std::any_of(wet + 1, wet + hall.getNumSamples(),
@@ -2568,12 +3010,25 @@ static bool checkOutputEffectControls() {
     };
     const auto close = [](float value, float expected) { return std::abs(value - expected) < 1.e-5f; };
 
-    Processor echo;
+    // A session from before the echo was a Delay slot device plays it there, as it played on its own.
+    Processor echo(false);
     echo.setNonRealtime(true);
     set(echo, "output_master", 0.0f);
-    set(echo, "echo_delay", 80.0f);
-    set(echo, "echo_feedback", 55.0f);
-    set(echo, "echo_mix", 100.0f);
+    {
+        juce::MemoryBlock old;
+        echo.getStateInformation(old);
+        auto xml = juce::AudioProcessor::getXmlFromBinary(old.getData(), static_cast<int>(old.getSize()));
+        xml->removeAttribute("chain_order");
+        for (const auto& [id, value] : {std::pair{"echo_mix", 100.0}, std::pair{"echo_delay", 80.0}, std::pair{"echo_feedback", 55.0}}) {
+            auto* parameter = xml->createNewChildElement("PARAM");
+            parameter->setAttribute("id", id);
+            parameter->setAttribute("value", value);
+        }
+        juce::AudioProcessor::copyXmlToBinary(*xml, old);
+        if (livewdf::FactorySchematics::ensureInstalled().failed())
+            return false;
+        echo.setStateInformation(old.getData(), static_cast<int>(old.getSize()));
+    }
     echo.prepareToPlay(rate, blockSize);
     const auto repeats = render(echo);
     if (!close(repeats.getSample(0, 0), 0.25f) ||
@@ -2606,15 +3061,13 @@ static bool checkOutputEffectControls() {
         echo.getStateInformation(state);
     }
 
-    Processor room;
+    Processor room(false);
     room.setNonRealtime(true);
     room.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
-    if (!close(room.getAPVTS().getRawParameterValue("echo_delay")->load(), 80.0f) ||
-        !close(room.getAPVTS().getRawParameterValue("echo_feedback")->load(), 55.0f) ||
-        !close(room.getAPVTS().getRawParameterValue("reverb_size")->load(), 150.0f) ||
+    if (!close(room.getAPVTS().getRawParameterValue("reverb_size")->load(), 150.0f) ||
         !close(room.getAPVTS().getRawParameterValue("reverb_predelay")->load(), 50.0f))
         return false;
-    set(room, "echo_mix", 0.0f);
+    set(room, "delay_bypass", 1.0f);
     room.prepareToPlay(rate, blockSize);
     const auto stretched = render(room);
     if (room.getLatencySamples() != 0 ||
@@ -2728,22 +3181,286 @@ static bool checkMultiThrowSwitchState(const juce::File& file) {
         && wdf::switchResPosition(restored.getCurrentDocument().components[1]) == 2;
 }
 
+static bool checkSingleLegPot() {
+    wdf::Circuit circuit;
+    circuit.addSrc("in", "0", 1.0);
+    circuit.addPot("in", "out", "out", 100e3, .5, wdf::PotTaper::Linear, "Level");
+    std::erase_if(circuit.res, [](const auto& resistor) { return resistor.name == "Level_2"; });
+    circuit.addRes("out", "0", 10e3);
+    wdf::Engine engine(circuit, 48000.0);
+    engine.prepareLiveControls();
+    const int leg = engine.resIndexByName("Level_1");
+    const auto expected = wdf::Pot::resistances(100e3, .75, wdf::PotTaper::Linear).first;
+    return leg >= 0 && engine.setLiveControls({{0, .75}}, {})
+        && engine.resistors()[static_cast<size_t>(leg)].value == expected;
+}
+
+// AndroidStandalone.cpp's frame as the shipped USB build lays it out with USB audio stopped: the segmented audio
+// buttons and the status over the editor, which scrolls below 440 in portrait.
+struct AndroidFrame final : juce::Component {
+    AndroidFrame(juce::Component& editor, juce::BorderSize<int> insets) : editor_(editor), insets_(insets) {
+        setLookAndFeel(&lookAndFeel_);
+        status_.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
+        status_.setFont(juce::FontOptions(livewdf::editor::Ui::smallFont));
+        viewport_.setViewedComponent(&editor_, false);
+        viewport_.setScrollBarsShown(true, false);
+        for (auto* child : std::initializer_list<juce::Component*>{&audio_, &usb_, &stop_, &status_, &viewport_})
+            addAndMakeVisible(child);
+    }
+    ~AndroidFrame() override { setLookAndFeel(nullptr); }
+    void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff161d27)); }
+    void resized() override {
+        namespace Ui = livewdf::editor::Ui;
+        auto area = insets_.subtractedFrom(getLocalBounds());
+        const bool wide = area.getWidth() > area.getHeight();
+        area.removeFromTop(Ui::gutter);
+        auto controls = area.removeFromTop(Ui::globalButton).reduced(Ui::gutter, 0);
+        const int buttonWidth = wide ? 120 : (controls.getWidth() - 2 * Ui::gap) / 3;
+        for (auto* button : {&audio_, &usb_, &stop_}) {
+            button->setBounds(controls.removeFromLeft(button == &stop_ && !wide ? controls.getWidth() : buttonWidth));
+            controls.removeFromLeft(Ui::gap);
+        }
+        if (!wide)
+            area.removeFromTop(Ui::gap / 2);
+        status_.setBounds(wide ? controls : area.removeFromTop(16).reduced(Ui::gutter, 0));
+        viewport_.setBounds(area);
+        const int minimum = wide ? 0 : 440;
+        const int scrollbar = area.getHeight() < minimum ? viewport_.getScrollBarThickness() : 0;
+        editor_.setSize(juce::jmax(0, area.getWidth() - scrollbar), juce::jmax(minimum, area.getHeight()));
+    }
+    livewdf::editor::UiLookAndFeel lookAndFeel_;
+    juce::Component& editor_;
+    juce::BorderSize<int> insets_;
+    juce::TextButton audio_{"Android audio"}, usb_{"USB direct"}, stop_{"Stop audio"};
+    juce::Label status_{{}, "Audio stopped. Connect headphones first."};
+    juce::Viewport viewport_;
+};
+
+static int uiSnapshot(int argc, char** argv) {
+    const auto out = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
+    const int width = std::atoi(argv[3]), height = std::atoi(argv[4]);
+    float scale = 1.f;
+    juce::String preset = "Gilmour Lead";
+    int slot = -1;
+    bool android = false, tuner = false, browse = false, presets = false, routing = false, settings = false;
+    juce::BorderSize<int> insets;
+    const auto slotNamed = [](const char* name) {
+        const auto* titles = livewdf::ChainView::titles;
+        return static_cast<int>(std::find_if(titles, titles + livewdf::ChainView::slotCount,
+                                             [&](const char* title) { return juce::String(name).toUpperCase() == title; }) - titles);
+    };
+    for (int i = 5; i < argc; ++i) {
+        const std::string flag(argv[i]);
+        if (flag == "--android")
+            android = true;
+        else if (flag == "--tuner")
+            tuner = true;
+        else if (flag == "--routing")
+            routing = true;
+        else if (flag == "--settings")
+            settings = true;
+        else if (flag == "--scale" && i + 1 < argc)
+            scale = std::stof(argv[++i]);
+        else if (flag == "--rig-preset" && i + 1 < argc)
+            preset = argv[++i];
+        else if (flag == "--slot" && i + 1 < argc)
+            slot = slotNamed(argv[++i]);
+        else if (flag == "--browse") {
+            browse = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-')
+                slot = slotNamed(argv[++i]);
+        } else if (flag == "--presets")
+            presets = true;
+        else if (const auto sides = juce::StringArray::fromTokens(i + 1 < argc ? argv[i + 1] : "", ",", "");
+                 flag == "--insets" && sides.size() == 4) {
+            insets = {sides[0].getIntValue(), sides[1].getIntValue(), sides[2].getIntValue(), sides[3].getIntValue()};
+            ++i;
+        } else
+            slot = livewdf::ChainView::slotCount;
+    }
+    if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
+        std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--rig-preset <name|file.rig>] "
+                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot]] [--presets] [--tuner] [--routing] [--settings] [--android [--insets top,left,bottom,right]]\n");
+        return 1;
+    }
+
+    livewdf::LiveWDFPluginProcessor processor;
+    processor.prepareToPlay(48000.0, 256);
+    const auto rig = juce::File::getCurrentWorkingDirectory().getChildFile(
+        preset.endsWith(".rig") ? preset : "schematics/rigs/" + preset + ".rig");
+    if (!processor.rigPresetLoad(rig)()) {
+        std::printf("cannot load rig preset %s\n", rig.getFullPathName().toRawUTF8());
+        return 1;
+    }
+    livewdf::LiveWDFPluginEditor::compactLayout = android && width < 1000;
+    std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
+    std::unique_ptr<AndroidFrame> frame = android ? std::make_unique<AndroidFrame>(*editor, insets) : nullptr;
+    juce::Component& shown = frame ? static_cast<juce::Component&>(*frame) : *editor;
+    shown.setSize(width, height);
+    for (auto* child : editor->getChildren())
+        if (auto* chain = dynamic_cast<livewdf::ChainView*>(child); chain != nullptr && slot >= 0)
+            chain->onSelect(slot);
+    // Pages open the way a player opens them: by clicking their button.
+    const auto click = [&](auto&& matches) {
+        for (auto* child : editor->getChildren())
+            if (auto* button = dynamic_cast<juce::Button*>(child); button != nullptr && matches(*button))
+                return button->triggerClick();
+    };
+    if (tuner)
+        click([](juce::Button& button) { return button.getButtonText() == "Tuner"; });
+    if (presets)
+        click([](juce::Button& button) {
+            return button.isVisible() && (button.getButtonText() == "Presets" || button.getTooltip().startsWith("Click to play this rig"));
+        });
+    // A steady A2 seven cents flat, so the open tuner shows a real reading.
+    juce::AudioBuffer<float> tone(juce::jmax(processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels()), 256);
+    juce::MidiBuffer midi;
+    const double step = 110.0 * std::pow(2.0, -7.0 / 1200.0) / 48000.0;
+    double phase = 0.0;
+
+    // The editor's and processor's timers start their own loads on their first ticks, so `loading()` is only
+    // trusted after those have had time to run.
+    const auto start = juce::Time::getMillisecondCounter();
+    bool settled = false;
+    juce::TimedCallback poll([&] {
+        const auto elapsed = juce::Time::getMillisecondCounter() - start;
+        for (int block = 0; tuner && block < 19; ++block) {
+            for (int i = 0; i < tone.getNumSamples(); ++i, phase += step)
+                for (int channel = 0; channel < tone.getNumChannels(); ++channel)
+                    tone.setSample(channel, i, .3f * static_cast<float>(std::sin(juce::MathConstants<double>::twoPi * phase)));
+            processor.processBlock(tone, midi);
+        }
+        settled = elapsed > 2000 && !processor.loading();
+        if (settled || elapsed > 30000)
+            juce::MessageManager::getInstance()->stopDispatchLoop();
+    });
+    poll.startTimer(100);
+    juce::MessageManager::getInstance()->runDispatchLoop();
+    poll.stopTimer();
+    // The routing button shows once the editor has read the chain's jacks.
+    for (auto* child : editor->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child); routing && button != nullptr && button->isVisible()
+            && button->getButtonText().endsWith(" routing")) {
+            button->setToggleState(true, juce::dontSendNotification);
+            button->onClick();
+        }
+
+    // The sheet closes itself when the app is in the background, so it opens only for the snapshot.
+    for (auto* child : editor->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child); settings && button != nullptr && button->getTooltip() == "Settings")
+            button->onClick();
+    // The choices open by clicking the device's name: a circuit's the editor handles, the cab's and reverb's their panel.
+    const auto now = juce::Time::getCurrentTime();
+    const auto press = [&](juce::Component& on, juce::Point<float> at) {
+        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0, 0, 0, 0, 0, &on, &on, now, at, now, 1, false);
+    };
+    const auto named = [](juce::Component* child) {
+        auto* name = dynamic_cast<juce::Label*>(child);
+        return name != nullptr && name->isVisible() && name->getText().endsWithChar(0x25BE) ? name : nullptr;
+    };
+    for (auto* child : editor->getChildren()) {
+        if (auto* name = named(child); browse && slot < livewdf::ChainView::cab && name != nullptr)
+            editor->mouseDown(press(*name, name->getLocalBounds().getCentre().toFloat()));
+        for (auto* inner : child->getChildren())
+            if (auto* name = named(inner); browse && slot >= livewdf::ChainView::cab && name != nullptr)
+                child->mouseUp(press(*child, name->getBounds().getCentre().toFloat()));
+    }
+    const auto image = shown.createComponentSnapshot(shown.getLocalBounds(), true, scale);
+    out.deleteFile();
+    juce::FileOutputStream stream(out);
+    if (!stream.openedOk() || !juce::PNGImageFormat().writeImageToStream(image, stream)) {
+        std::printf("cannot write %s\n", out.getFullPathName().toRawUTF8());
+        return 1;
+    }
+    std::printf("%s %dx%d%s\n", out.getFullPathName().toRawUTF8(), image.getWidth(), image.getHeight(),
+                settled ? "" : " (loads still running after 30 s)");
+    return settled ? 0 : 1;
+}
+
+static int deviceSheet(int argc, char** argv) {
+    const auto out = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
+    juce::StringArray names;
+    for (int i = 3; i < argc; ++i)
+        names.add(argv[i]);
+    if (names.isEmpty())
+        names = {"Dan Armstrong Orange Squeezer", "MXR Phase 90 Script", "Boss DS-1A Distortion", "EHX Big Muff Pi Ram's Head Violet",
+                 "Dunlop Cry Baby GCB-95", "Boss GE-7 Equalizer", "Fender Deluxe Reverb AB763", "Marshall JCM800 2203 - High Input",
+                 "UREI-1176LN-Rev-D", "Ibanez TS_808", "Pro Co RAT LM308", "Fuzz Face"};
+    if (names[0] == "all") {
+        names.clear();
+        for (const auto& file : juce::File::getCurrentWorkingDirectory().getChildFile("schematics").findChildFiles(juce::File::findFiles, true, "*.livewdf"))
+            names.addIfNotAlreadyThere(file.getFileNameWithoutExtension());
+        names.sort(true);
+    }
+    // A few devices get a row each with a phone-size picture; the whole catalogue gets a grid of card-size pairs.
+    const bool grid = names.size() > 12;
+    const int gap = 20, title = 26, photoW = grid ? 220 : 450, tall = grid ? 160 : 330, columns = grid ? 3 : 1;
+    const int cellW = gap + photoW + gap + 150 + (grid ? 0 : gap + 450), rowH = title + tall + gap, rows = (names.size() + columns - 1) / columns;
+    juce::Image sheet(juce::Image::RGB, cellW * columns + gap, gap + rowH * rows, true);
+    juce::Graphics g(sheet);
+    g.fillAll(juce::Colour(0xFF121A20));
+    const auto refs = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Documents/livewdf-device-refs");
+    for (int i = 0; i < names.size(); ++i) {
+        const float x = static_cast<float>(cellW * (i % columns) + gap), y = static_cast<float>(gap + rowH * (i / columns));
+        g.setColour(juce::Colour(0xFFEDF3F6));
+        g.setFont(livewdf::editor::Fonts::bold(grid ? 13.0f : 16.0f));
+        g.drawText(names[i], juce::Rectangle<float>(x, y, static_cast<float>(cellW - gap), 20.0f), juce::Justification::centredLeft);
+        const juce::Rectangle<float> photo(x, y + title, photoW, tall);
+        juce::Array<juce::File> found;
+        refs.findChildFiles(found, juce::File::findFiles, true, names[i] + ".*");
+        if (const auto image = found.isEmpty() ? juce::Image() : juce::ImageFileFormat::loadFrom(found[0]); image.isValid())
+            g.drawImage(image, photo, juce::RectanglePlacement::centred);
+        else
+            g.drawText("no reference photo", photo, juce::Justification::centred);
+        const juce::Rectangle<float> small(photo.getRight() + gap, y + title, 150.0f, 110.0f), large(small.getRight() + gap, y + title, 450.0f, tall);
+        for (const auto& card : grid ? std::vector{small} : std::vector{small, large}) {
+            g.setColour(juce::Colour(0xFF1D2A34));
+            g.fillRoundedRectangle(card, 9.0f);
+            livewdf::editor::DevicePicture::draw(g, card, names[i]);
+        }
+    }
+    out.deleteFile();
+    juce::FileOutputStream stream(out);
+    if (!stream.openedOk() || !juce::PNGImageFormat().writeImageToStream(sheet, stream)) {
+        std::printf("cannot write %s\n", out.getFullPathName().toRawUTF8());
+        return 1;
+    }
+    std::printf("%s %dx%d\n", out.getFullPathName().toRawUTF8(), sheet.getWidth(), sheet.getHeight());
+    return 0;
+}
+
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI init;
 
+    if (argc >= 5 && std::string(argv[1]) == "--ui-snapshot")
+        return uiSnapshot(argc, argv);
+    if (argc >= 3 && std::string(argv[1]) == "--device-sheet")
+        return deviceSheet(argc, argv);
+
+    if (argc == 2 && std::string(argv[1]) == "--calibrate") {
+        livewdf::Calibration::start(true);
+        while (livewdf::Calibration::running())
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        for (int cpu = 0; cpu < static_cast<int>(std::thread::hardware_concurrency()); ++cpu)
+            std::printf("cpu %d speed factor %.3f\n", cpu, livewdf::Calibration::factor(cpu));
+        std::printf("usable cores %d\n", livewdf::Calibration::threads());
+        return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "--check-output-effect-controls")
         return checkOutputEffectControls() ? 0 : 1;
     if (argc == 2 && std::string(argv[1]) == "--check-output-effects-state")
         return checkOutputEffectsState() ? 0 : 1;
     if (argc == 2 && std::string(argv[1]) == "--check-external-impedance-defaults")
         return checkExternalImpedanceDefaults() ? 0 : 1;
+    if (argc == 2 && std::string(argv[1]) == "--check-single-leg-pot")
+        return checkSingleLegPot() ? 0 : 1;
     const char* circuitPath = argc > 1 ? argv[1] : "";
     const juce::File file(circuitPath);
     if (!file.existsAsFile()) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>]] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--cabinet <id>]] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--block <n>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list>] [--no-adapt] [--adapt-all] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -2758,8 +3475,18 @@ int main(int argc, char** argv) {
     if (argc == 3 && std::string(argv[2]) == "--check-switch-state")
         return checkMultiThrowSwitchState(file) ? 0 : 1;
 
+    if ((argc == 5 || argc == 6) && std::string(argv[2]) == "--check-chain-takeover")
+        return livewdf::checkChainTakeover(file, juce::File(argv[3]), juce::File(argv[4]), argc == 6 ? juce::File(argv[5]) : juce::File()) ? 0 : 1;
+    if (argc == 4 && std::string(argv[2]) == "--check-amp-only-session")
+        return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-device-lite")
+        return checkDeviceLite(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
         return livewdf::checkPowerAmp(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-keyed-gate")
+        return livewdf::checkKeyedGate(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-gain-reduction")
+        return livewdf::checkGainReduction(file) ? 0 : 1;
 
     if (argc >= 5 && std::string(argv[2]) == "--calibration-render") {
         bool fastLive = false, livePreview = false;
@@ -2767,7 +3494,17 @@ int main(int argc, char** argv) {
         bool powerAmpOnly = false;
         bool chainInput = false;
         bool chainOutput = false;
+        bool powerAmpProfile = false;
         juce::String cabinet;
+        std::vector<std::pair<int, juce::File>> slots;
+        std::string order, taps;
+        std::vector<std::pair<std::string, float>> settings;
+        long long resetEvery = 0;
+        std::vector<std::string> knobIds;
+        std::vector<std::vector<double>> knobRows;
+        int blockSize = 128;
+        std::function<bool(long long)> forcedFallback;
+        std::optional<livewdf::LiteAdapt::Layers> adapt;
         for (int i = 5; i < argc; ++i) {
             const std::string flag(argv[i]);
             if (flag == "--fast-live") fastLive = true;
@@ -2776,11 +3513,56 @@ int main(int argc, char** argv) {
             else if (flag == "--power-amp-only") powerAmpOnly = true;
             else if (flag == "--chain-input") chainInput = true;
             else if (flag == "--chain-output") chainOutput = true;
+            else if (flag == "--power-profile" && i + 1 < argc) {
+                const std::string value(argv[++i]);
+                if (value == "on") powerAmpProfile = true;
+                else if (value == "off") powerAmpProfile = false;
+                else return 1;
+            }
             else if (flag == "--cabinet" && i + 1 < argc) cabinet = argv[++i];
+            else if (flag == "--order" && i + 1 < argc) order = argv[++i];
+            else if (flag == "--taps" && i + 1 < argc) taps = argv[++i];
+            else if (flag == "--reset-every" && i + 1 < argc) resetEvery = std::stoll(argv[++i]);
+            else if (flag == "--block" && i + 1 < argc) blockSize = std::stoi(argv[++i]);
+            else if (flag == "--force-fallback" && i + 1 < argc) {
+                long long period = 0, offset = 0;
+                std::sscanf(argv[++i], "%lld,%lld", &period, &offset);
+                forcedFallback = [period, offset](long long at) { return period > 0 && at >= offset && (at - offset) % period == 0; };
+            }
+            else if (flag == "--no-adapt") adapt = livewdf::LiteAdapt::Layers::none;
+            else if (flag == "--adapt-all") adapt = livewdf::LiteAdapt::Layers::all;
+            else if (flag == "--force-fallback-at" && i + 1 < argc) {
+                std::set<long long> at;
+                std::ifstream list(argv[++i]);
+                for (long long n; list >> n;)
+                    at.insert(n);
+                forcedFallback = [at](long long n) { return at.contains(n); };
+            }
+            else if (flag == "--knob-schedule" && i + 1 < argc) {
+                juce::StringArray lines;
+                juce::File::getCurrentWorkingDirectory().getChildFile(argv[++i]).readLines(lines);
+                lines.removeEmptyStrings();
+                if (lines.isEmpty()) return 1;
+                for (const auto& id : juce::StringArray::fromTokens(lines[0], ",", ""))
+                    knobIds.push_back(id.trim().toStdString());
+                for (int row = 1; row < lines.size(); ++row)
+                    for (auto& values = knobRows.emplace_back(); const auto& cell : juce::StringArray::fromTokens(lines[row], ",", ""))
+                        values.push_back(cell.getDoubleValue());
+            }
+            else if (flag == "--set" && i + 2 < argc) {
+                const std::string id = argv[++i];
+                settings.emplace_back(id, std::stof(argv[++i]));
+            }
+            else if (flag == "--slot" && i + 2 < argc) {
+                const int index = std::stoi(argv[++i]);
+                slots.emplace_back(index, juce::File(argv[++i]));
+            }
             else return 1;
         }
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
-                                 preampOnly, powerAmpOnly, chainInput, chainOutput, cabinet);
+                                 preampOnly, powerAmpOnly, chainInput, chainOutput,
+                                 powerAmpProfile, cabinet, slots, order, taps, settings, resetEvery, knobIds, knobRows,
+                                 blockSize, forcedFallback, adapt);
     }
 
     bool validate = false;
@@ -2795,6 +3577,12 @@ int main(int argc, char** argv) {
     std::string pluginProbeCsv;
     std::string wavPath;
     int wavBlock = 128;
+    std::optional<float> wavPeakDb;
+    bool dimed = false;
+    bool wavPowerProfile = true, wavFallback = true, wavTimer = false;
+    std::vector<std::pair<int, juce::File>> slots;
+    std::vector<std::pair<juce::String, float>> settings;
+    juce::String seriesPath;
     bool gridCurrent = true;
     double probeRate = kSampleRate;
     double probeDrive = 0.001;
@@ -2850,6 +3638,26 @@ int main(int argc, char** argv) {
         }
         else if (arg == "--block" && i + 1 < argc)
             wavBlock = std::stoi(argv[++i]);
+        else if (arg == "--peak-db" && i + 1 < argc)
+            wavPeakDb = std::stof(argv[++i]);
+        else if (arg == "--dimed")
+            dimed = true;
+        else if (arg == "--timer")
+            wavTimer = true;
+        else if (arg == "--no-fallback")
+            wavFallback = false;
+        else if (arg == "--series" && i + 1 < argc)
+            seriesPath = argv[++i];
+        else if (arg == "--set" && i + 2 < argc) {
+            const juce::String id = argv[++i];
+            settings.emplace_back(id, std::stof(argv[++i]));
+        }
+        else if (arg == "--no-power-profile")
+            wavPowerProfile = false;
+        else if (arg == "--slot" && i + 2 < argc) {
+            const int index = std::stoi(argv[++i]);
+            slots.emplace_back(index, juce::File::getCurrentWorkingDirectory().getChildFile(argv[++i]));
+        }
     }
 
     if (validate)
@@ -2871,7 +3679,8 @@ int main(int argc, char** argv) {
     if (!pluginProbeCsv.empty())
         return runPluginProbe(file, pluginProbeCsv, probeDrive, probeFreq);
     if (!wavPath.empty())
-        return runWav(file, juce::File(wavPath), wavBlock, gridCurrent, mode.value_or(BenchMode::FastLive));
+        return runWav(file, juce::File(wavPath), wavBlock, gridCurrent, mode.value_or(BenchMode::FastLive),
+                      wavPeakDb, dimed, wavPowerProfile, slots, settings, seriesPath, wavFallback, wavTimer);
 
     livewdf::LiveWDFPluginProcessor processor;
     if (!selectGridCurrent(processor, gridCurrent))

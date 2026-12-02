@@ -1,5 +1,7 @@
 #include "OutputEffects.h"
+#include "Leslie.h"
 #include "SplitReverb.h"
+#include "CabShape.h"
 #include "FactoryImpulseData.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -73,11 +75,15 @@ constexpr FactoryImpulse factoryReverbs[] = {
 // of the original combo speaker or the amp is a head or preamp.
 constexpr std::pair<std::string_view, const char*> cabinetSuggestions[] = {
     {"Ampeg B-15N", "air-ampeg-810-md421"},
+    {"Ampeg VT-40", "air-princeton-p10r-sm57"},
+    {"Diezel VH4", "air-engl-v30-sm57"},
     {"ENGL E530", "air-engl-v30-sm57"},
     {"EVH 5150 III", "air-evh-g12-sm57"},
     {"Fender Bassman", "air-bassman-c12na-sm57"},
     {"Fender Deluxe Reverb", "air-deluxe-p12q-sm57"},
+    {"Fender Dual Showman", "air-twin-oxford-sm57"},
     {"Fender Princeton Reverb", "air-princeton-p10r-sm57"},
+    {"Fender Super Reverb", "air-bassman-c12na-sm57"},
     {"Fender Tweed Champ", "air-champ-g8c-or57"},
     {"Fender Tweed Deluxe", "air-deluxe-p12q-sm57"},
     {"Fender Twin Reverb", "air-twin-oxford-sm57"},
@@ -86,13 +92,17 @@ constexpr std::pair<std::string_view, const char*> cabinetSuggestions[] = {
     {"Marshall 1959", "air-marshall-greenback-sm57"},
     {"Marshall 2555", "air-v30-212-sm57"},
     {"Marshall JCM800", "air-marshall-greenback-sm57"},
+    {"Marshall JTM45", "air-marshall-greenback-sm57"},
+    {"Marshall Major", "air-marshall-greenback-sm57"},
     {"Marshall Valvestate", "air-g12t75-212-sm57"},
     {"Mesa Boogie Dual Rectifier", "air-mesa-recto-v30-sm57"},
     {"Mesa Boogie Mark IIC+", "air-mesa-recto-v30-sm57"},
+    {"Mesa Boogie Triple Rectifier", "air-mesa-recto-v30-sm57"},
+    {"Orange OR100", "air-orange-ppc412-sm57"},
     {"Orange OR120", "air-orange-ppc412-sm57"},
-    {"Orange Rockerverb 50w - Clean", "air-orange-ppc412-sm57"},
-    {"Orange Rockerverb 50w - Dirty", "air-orange-ppc412-sm57"},
+    {"Orange Rockerverb 50w", "air-orange-ppc412-sm57"},
     {"Peavey 5150", "air-v30-212-sm57"},
+    {"Peavey Decade", "air-champ-g8c-or57"},
     {"Roland JC-120", "air-roland-jc77-sm57"},
     {"Soldano SLO-100", "air-v30-212-sm57"},
     {"Vox AC15", "air-vox-blue-sm57"},
@@ -157,11 +167,22 @@ class Delay {
 public:
     Delay(const juce::dsp::ProcessSpec& spec, float maxMs)
         : ring_(static_cast<int>(spec.numChannels), std::max(1, delaySamples(spec.sampleRate, maxMs) + 1)),
-          rampLength_(std::max(1, delaySamples(spec.sampleRate, 15.0f))) {}
+          rampLength_(std::max(1, delaySamples(spec.sampleRate, 15.0f))), tape_(spec.numChannels),
+          rate_(static_cast<float>(spec.sampleRate)),
+          bumpLowpass_(1.0f - std::exp(-juce::MathConstants<float>::twoPi * 100.0f / static_cast<float>(spec.sampleRate))) {}
 
-    void reset() noexcept { position_ = filled_ = 0; }
+    void reset() noexcept {
+        position_ = filled_ = 0;
+        std::fill(tape_.begin(), tape_.end(), std::array<float, 2>{});
+    }
 
-    void process(Block block, int delay, float feedback) noexcept {
+    // With `tape`, every pass over the head loses highs, gains a little low end and saturates, so repeats get darker.
+    // Tone cuts highs on every pass from about 1.5 kHz up: noon is the tape head's own 3.5 kHz, and the digital echo is
+    // clean at 1. Ping-pong feeds the input to the left and crosses the feedback, so the repeats alternate sides.
+    void process(Block block, int delay, float feedback, const float* wobble = nullptr, bool tape = false, float tone = 1.0f,
+                 bool pingPong = false) noexcept {
+        const float cutoff = tape ? 3500.0f * std::pow(3500.0f / 1500.0f, 2.0f * tone - 1.0f) : 1500.0f * std::pow(16.0f, tone);
+        const float lowpass = tape || tone < 1.0f ? 1.0f - std::exp(-juce::MathConstants<float>::twoPi * cutoff / rate_) : 1.0f;
         const int capacity = ring_.getNumSamples();
         delay = std::clamp(delay, 0, capacity - 1);
         if (filled_ == 0) {
@@ -181,14 +202,28 @@ public:
         for (size_t i = 0; i < block.getNumSamples(); ++i) {
             const bool moving = remaining_ != 0;
             const float fraction = 1.0f - static_cast<float>(remaining_) / static_cast<float>(rampLength_);
+            const int late = wobble ? static_cast<int>(wobble[i]) : 0;
+            const float lateFraction = wobble ? wobble[i] - static_cast<float>(late) : 0.0f;
+            std::array<float, 2> inputs{}, repeats{};
             for (size_t ch = 0; ch < block.getNumChannels(); ++ch) {
                 auto* audio = block.getChannelPointer(ch);
                 auto* ring = ring_.getWritePointer(static_cast<int>(ch));
                 const float input = audio[i];
-                const float newSample = read(ring, target_, input);
-                const float delayed = moving ? std::lerp(read(ring, previous_, input), newSample, fraction) : newSample;
+                const auto tap = [&](int offset) {
+                    const float early = read(ring, offset + late, input);
+                    return wobble ? early + lateFraction * (read(ring, offset + late + 1, input) - early) : early;
+                };
+                const float newSample = tap(target_);
+                float delayed = moving ? std::lerp(tap(previous_), newSample, fraction) : newSample;
+                if (tape) delayed = head(tape_[ch], delayed, lowpass);
+                else if (lowpass < 1.0f) delayed = tape_[ch][0] += lowpass * (delayed - tape_[ch][0]);
                 ring[position_] = input + feedback * delayed;
                 audio[i] = delayed;
+                if (ch < 2) inputs[ch] = input, repeats[ch] = delayed;
+            }
+            if (pingPong) {
+                ring_.setSample(0, position_, 0.5f * (inputs[0] + inputs[1]) + feedback * repeats[1]);
+                ring_.setSample(1, position_, feedback * repeats[0]);
             }
             if (++position_ == capacity) position_ = 0;
             if (filled_ < capacity) ++filled_;
@@ -197,9 +232,72 @@ public:
     }
 
 private:
+    float head(std::array<float, 2>& state, float x, float lowpass) const noexcept {
+        state[0] += lowpass * (x - state[0]);
+        state[1] += bumpLowpass_ * (state[0] - state[1]);
+        // A +2 dB bump below about 100 Hz, scaled to unity there so a repeat never comes back louder.
+        return softClip((state[0] + 0.259f * state[1]) / 1.259f);
+    }
+
     Buffer ring_;
     int rampLength_, position_ = 0, filled_ = 0;
     int previous_ = 0, target_ = 0, remaining_ = 0;
+    std::vector<std::array<float, 2>> tape_;
+    float rate_, bumpLowpass_;
+};
+
+// A short delay swept by a triangle and darkened like a bucket-brigade line, mixed with the dry signal.
+class Chorus {
+public:
+    static constexpr float baseMs = 7.0f, sweepMs = 5.0f, echoSweepMs = 1.5f;
+
+    explicit Chorus(const juce::dsp::ProcessSpec& spec)
+        : ring_(static_cast<int>(spec.numChannels), juce::nextPowerOfTwo(delaySamples(spec.sampleRate, baseMs + sweepMs) + 2)),
+          lowpassState_(spec.numChannels), rate_(static_cast<float>(spec.sampleRate)),
+          lowpass_(1.0f - std::exp(-juce::MathConstants<float>::twoPi * 4000.0f / rate_)) {
+        ring_.clear();
+    }
+
+    void reset() noexcept {
+        if (!used_) return;
+        ring_.clear();
+        std::fill(lowpassState_.begin(), lowpassState_.end(), 0.0f);
+        used_ = false;
+    }
+
+    // Leaves the echo's extra delay in samples for each frame in echoWobble.
+    void process(Block block, float rateHz, float depth, float* echoWobble, bool mono = false) noexcept {
+        used_ = true;
+        const int mask = ring_.getNumSamples() - 1;
+        const float base = baseMs * 0.001f * rate_, sweep = depth * sweepMs * 0.001f * rate_;
+        const float echoSweep = depth * echoSweepMs * 0.001f * rate_, step = rateHz / rate_;
+        for (size_t i = 0; i < block.getNumSamples(); ++i) {
+            if ((phase_ += step) >= 1.0f) phase_ -= 1.0f;
+            echoWobble[i] = echoSweep * std::abs(2.0f * phase_ - 1.0f);
+            for (size_t ch = 0; ch < block.getNumChannels(); ++ch) {
+                auto* audio = block.getChannelPointer(ch);
+                auto* ring = ring_.getWritePointer(static_cast<int>(ch));
+                float phase = phase_ + (mono ? 0.0f : 0.25f * static_cast<float>(ch & 3));
+                if (phase >= 1.0f) phase -= 1.0f;
+                const float read = static_cast<float>(position_ + mask + 1) - base - sweep * std::abs(2.0f * phase - 1.0f);
+                const int index = static_cast<int>(read);
+                ring[position_] = audio[i];
+                const float earlier = ring[index & mask];
+                const float wet = earlier + (read - static_cast<float>(index)) * (ring[(index + 1) & mask] - earlier);
+                auto& state = lowpassState_[ch];
+                state += lowpass_ * (wet - state);
+                audio[i] = juce::MathConstants<float>::sqrt2 * 0.5f * (audio[i] + state);
+            }
+            position_ = (position_ + 1) & mask;
+        }
+    }
+
+private:
+    Buffer ring_;
+    std::vector<float> lowpassState_;
+    float rate_, lowpass_, phase_ = 0.0f;
+    int position_ = 0;
+    bool used_ = false;
 };
 
 int retainedEarlySamples(const Buffer& room, double rate) {
@@ -263,18 +361,15 @@ struct OutputEffects::PreparedRoom {
 };
 
 struct OutputEffects::Prepared {
-    Prepared(const juce::dsp::ProcessSpec& spec, const Impulse& cab, const Impulse& room,
+    Prepared(const juce::dsp::ProcessSpec& spec, const Impulse& cab, CabinetShape shape, const Impulse& room,
              float size, std::uint64_t revision)
-        : sampleRate(spec.sampleRate), echo(spec, maxEchoDelayMs), preDelay(spec, maxPreDelayMs),
-          scratch(static_cast<int>(spec.numChannels), static_cast<int>(std::min(spec.maximumBlockSize, 256u))),
-          fadeScratch(scratch.getNumChannels(), scratch.getNumSamples()),
+        : sampleRate(spec.sampleRate), echo(spec, maxEchoDelayMs + Chorus::echoSweepMs + 1.0f), chorus(spec), preDelay(spec, maxPreDelayMs),
+          scratch(3 * static_cast<int>(spec.numChannels), static_cast<int>(std::min(spec.maximumBlockSize, 256u))),
+          fadeScratch(static_cast<int>(spec.numChannels), scratch.getNumSamples()),
           reverb(std::make_unique<PreparedRoom>(spec, room, size, revision)) {
         const auto stereo = Convolution::Stereo::yes;
-        const bool hasCabinet = cab.samples.getNumSamples() > 0;
-        auto cabinetResponse = hasCabinet ? OutputEffects::atRate(cab, spec.sampleRate) : cabinetImpulse();
-        const auto makeupDb = cab.name.isEmpty() ? factoryCabinets[0].makeupDb : cab.makeupDb;
-        cabinetResponse.applyGain(juce::Decibels::decibelsToGain(makeupDb));
-        cabinet.loadImpulseResponse(std::move(cabinetResponse), hasCabinet ? spec.sampleRate : cabinetRate,
+        cabinetResponseRate = cab.samples.getNumSamples() > 0 ? spec.sampleRate : cabinetRate;
+        cabinet.loadImpulseResponse(cabinetResponse(cab, shape, spec.sampleRate), cabinetResponseRate,
                                     stereo, Convolution::Trim::no, Convolution::Normalise::no);
         cabinet.prepare({spec.sampleRate, static_cast<juce::uint32>(scratch.getNumSamples()), spec.numChannels});
         cabinetHistory = static_cast<size_t>(cabinet.getCurrentIRSize()) + spec.maximumBlockSize;
@@ -286,8 +381,8 @@ struct OutputEffects::Prepared {
         fadeRemaining = offline ? 0 : std::max(1, delaySamples(sampleRate, 30.0f));
     }
 
-    void process(Block audio, const Settings& settings, bool offline) noexcept {
-        if (!settings.cabinet && settings.echoLevel == 0.0f && settings.reverbLevel == 0.0f
+    void process(Block audio, const Settings& settings, bool offline, int parts) noexcept {
+        if (parts == allParts && !settings.cabinet && settings.echoLevel == 0.0f && settings.reverbLevel == 0.0f
             && cabDrain == 0 && reverb->drain == 0) {
             echo.reset();
             preDelay.reset();
@@ -296,28 +391,43 @@ struct OutputEffects::Prepared {
         }
         const int echoDelay = std::max(1, delaySamples(sampleRate, std::clamp(settings.echoDelayMs, 0.0f, maxEchoDelayMs)));
         const int reverbDelay = delaySamples(sampleRate, std::clamp(settings.preDelayMs, 0.0f, maxPreDelayMs));
-        auto scratchBlock = Block(scratch).getSubsetChannelBlock(0, audio.getNumChannels());
-        for (size_t start = 0; start < audio.getNumSamples(); start += scratchBlock.getNumSamples()) {
-            const size_t frames = std::min(scratchBlock.getNumSamples(), audio.getNumSamples() - start);
+        // Each part has its own scratch lanes, so parts on different threads never share one.
+        const size_t lanes = static_cast<size_t>(scratch.getNumChannels()) / 3, chunk = static_cast<size_t>(scratch.getNumSamples());
+        for (size_t start = 0; start < audio.getNumSamples(); start += chunk) {
+            const size_t frames = std::min(chunk, audio.getNumSamples() - start);
             auto block = audio.getSubBlock(start, frames);
-            auto wet = scratchBlock.getSubBlock(0, frames);
-            if (settings.cabinet) {
+            const auto lane = [&](size_t part) {
+                return Block(scratch).getSubsetChannelBlock(part * lanes, audio.getNumChannels()).getSubBlock(0, frames);
+            };
+            const bool cab = parts & cabinetPart, echoing = parts & echoPart, room = parts & reverbPart;
+            if (cab && settings.cabinet) {
                 cabinet.process(juce::dsp::ProcessContextReplacing<float>(block));
                 cabDrain = cabinetHistory;
-            } else if (cabDrain > 0) {
+            } else if (cab && cabDrain > 0) {
+                auto wet = lane(0);
                 wet.clear();
                 cabinet.process(juce::dsp::ProcessContextReplacing<float>(wet));
                 cabDrain -= std::min(cabDrain, frames);
             }
-            if (settings.echoLevel > 0.0f) {
+            if (echoing && settings.echoLevel > 0.0f) {
+                auto wet = lane(1);
+                if (settings.chorus)
+                    chorus.process(block, settings.chorusRate, settings.chorusDepth, echoWobble.data(), settings.monoChorus);
+                else
+                    chorus.reset();
+                if (settings.tapeEcho)
+                    tapeWobble(frames);
                 wet.copyFrom(block);
-                echo.process(wet, echoDelay, settings.echoFeedback);
+                echo.process(wet, echoDelay, settings.echoFeedback, settings.chorus || settings.tapeEcho ? echoWobble.data() : nullptr,
+                             settings.tapeEcho, settings.echoTone, settings.pingPong && wet.getNumChannels() == 2);
                 block.add(wet.multiplyBy(settings.echoLevel));
-            } else {
+            } else if (echoing) {
                 echo.reset();
+                chorus.reset();
             }
 
-            if (settings.reverbLevel > 0.0f) {
+            auto wet = lane(2);
+            if (room && settings.reverbLevel > 0.0f) {
                 wet.copyFrom(block);
                 preDelay.process(wet, reverbDelay, 0.0f);
                 if (fadeRemaining > 0) {
@@ -341,7 +451,7 @@ struct OutputEffects::Prepared {
                 }
                 block.add(wet.multiplyBy(settings.reverbLevel));
                 reverb->drain = reverb->history;
-            } else {
+            } else if (room) {
                 preDelay.reset();
                 fadeRemaining = 0;
                 if (reverb->drain > 0) {
@@ -353,9 +463,24 @@ struct OutputEffects::Prepared {
         }
     }
 
-    double sampleRate;
+    // Wow and flutter: slow and fast sines on the echo's delay, in samples, replacing the chorus's sweep.
+    void tapeWobble(size_t frames) noexcept {
+        const float rate = static_cast<float>(sampleRate), wow = 0.0005f * rate, flutter = 0.00005f * rate;
+        for (size_t i = 0; i < frames; ++i) {
+            if ((wowPhase += 0.5f / rate) >= 1.0f) wowPhase -= 1.0f;
+            if ((flutterPhase += 6.0f / rate) >= 1.0f) flutterPhase -= 1.0f;
+            echoWobble[i] = wow * (1.0f + std::sin(juce::MathConstants<float>::twoPi * wowPhase))
+                          + flutter * (1.0f + std::sin(juce::MathConstants<float>::twoPi * flutterPhase));
+        }
+    }
+
+    double sampleRate, cabinetResponseRate;
     Convolution cabinet;
-    Delay echo, preDelay;
+    Delay echo;
+    Chorus chorus;
+    Delay preDelay;
+    std::array<float, 256> echoWobble{};
+    float wowPhase = 0.0f, flutterPhase = 0.0f;
     Buffer scratch, fadeScratch;
     std::unique_ptr<PreparedRoom> reverb, fading;
     size_t cabinetHistory = 0, cabDrain = 0;
@@ -371,7 +496,7 @@ void OutputEffects::prepare(const juce::dsp::ProcessSpec& spec, float reverbSize
     spec_ = spec;
     reverbSize_ = requestedReverbSize_ = validRoomSize(reverbSize);
     reverbSizeFailed_ = false;
-    active_ = std::make_unique<Prepared>(spec_, cabinet_, reverb_, reverbSize_, impulseRevision_);
+    active_ = std::make_unique<Prepared>(spec_, cabinet_, cabinetShape_, reverb_, reverbSize_, impulseRevision_);
     updateTailLengths(active_->reverb->frames);
 }
 
@@ -384,6 +509,7 @@ void OutputEffects::release() {
 void OutputEffects::releasePrepared() {
     delete pending_.exchange(nullptr);
     delete pendingRoom_.exchange(nullptr);
+    delete pendingCabinet_.exchange(nullptr);
     reclaim();
     active_.reset();
 }
@@ -391,10 +517,13 @@ void OutputEffects::releasePrepared() {
 void OutputEffects::reclaim() {
     delete retired_.exchange(nullptr, std::memory_order_acq_rel);
     delete retiredRoom_.exchange(nullptr, std::memory_order_acq_rel);
+    delete retiredCabinet_.exchange(nullptr, std::memory_order_acq_rel);
 }
 
 void OutputEffects::publish(std::unique_ptr<Prepared> next) {
     delete pendingRoom_.exchange(nullptr, std::memory_order_acq_rel);
+    // A queued shape belongs to the impulse this one replaces.
+    delete pendingCabinet_.exchange(nullptr, std::memory_order_acq_rel);
     if (next) {
         impulseRevision_ = next->reverb->impulseRevision;
         reclaim();
@@ -502,11 +631,32 @@ Buffer OutputEffects::atRate(const Impulse& impulse, double rate) {
     return result;
 }
 
+Buffer OutputEffects::cabinetResponse(const Impulse& cab, CabinetShape shape, double rate) {
+    const bool hasCabinet = cab.samples.getNumSamples() > 0;
+    auto response = hasCabinet ? atRate(cab, rate) : cabinetImpulse();
+    if (shape != CabinetShape{})
+        response = shapeCabinet(response, hasCabinet ? rate : cabinetRate, shape.tightness, shape.transparency);
+    const auto makeupDb = cab.name.isEmpty() ? factoryCabinets[0].makeupDb : cab.makeupDb;
+    response.applyGain(juce::Decibels::decibelsToGain(makeupDb));
+    return response;
+}
+
+void OutputEffects::applyCabinetShape(float tightness, float transparency) {
+    const CabinetShape shape{std::clamp(tightness, 0.0f, 1.0f), std::clamp(transparency, 0.0f, 1.0f)};
+    std::lock_guard lock(setupMutex_);
+    if (shape == cabinetShape_)
+        return;
+    cabinetShape_ = shape;
+    if (spec_.sampleRate > 0.0)
+        delete pendingCabinet_.exchange(new Buffer(cabinetResponse(cabinet_, shape, spec_.sampleRate)),
+                                        std::memory_order_acq_rel);
+}
+
 void OutputEffects::setImpulse(bool room, Impulse impulse) {
     std::lock_guard lock(setupMutex_);
     std::unique_ptr<Prepared> next;
     if (spec_.sampleRate > 0.0)
-        next = std::make_unique<Prepared>(spec_, room ? cabinet_ : impulse, room ? impulse : reverb_, reverbSize_, impulseRevision_ + 1);
+        next = std::make_unique<Prepared>(spec_, room ? cabinet_ : impulse, cabinetShape_, room ? impulse : reverb_, reverbSize_, impulseRevision_ + 1);
     (room ? reverb_ : cabinet_) = std::move(impulse);
     if (room) reverbSizeFailed_ = false;
     updateTailLengths(next ? next->reverb->frames : 0);
@@ -576,7 +726,7 @@ void OutputEffects::restore(juce::ValueTree& state) {
     std::lock_guard lock(setupMutex_);
     std::unique_ptr<Prepared> next;
     if (spec_.sampleRate > 0.0)
-        next = std::make_unique<Prepared>(spec_, cabinet, reverb, size, impulseRevision_ + 1);
+        next = std::make_unique<Prepared>(spec_, cabinet, cabinetShape_, reverb, size, impulseRevision_ + 1);
     cabinet_ = std::move(cabinet);
     reverb_ = std::move(reverb);
     reverbSize_ = requestedReverbSize_ = size;
@@ -637,7 +787,7 @@ double OutputEffects::tailSeconds(const Settings& settings) const noexcept {
     return seconds;
 }
 
-void OutputEffects::process(Block block, const Settings& settings, bool offline) noexcept {
+void OutputEffects::takePending() noexcept {
     // Retired objects are reclaimed away from the audio callback.
     if (retired_.load(std::memory_order_acquire) == nullptr) {
         if (auto* next = pending_.exchange(nullptr, std::memory_order_acq_rel)) {
@@ -645,8 +795,23 @@ void OutputEffects::process(Block block, const Settings& settings, bool offline)
             active_.reset(next);
         }
     }
+}
+
+void OutputEffects::process(Block block, const Settings& settings, bool offline, int parts) noexcept {
+    if (parts == allParts)
+        takePending();
     if (!active_) return;
-    if (!active_->fading && retiredRoom_.load(std::memory_order_acquire) == nullptr) {
+    // Wait for a pending impulse swap, whose cabinet is already shaped.
+    if ((parts & cabinetPart) && pending_.load(std::memory_order_acquire) == nullptr
+        && retiredCabinet_.load(std::memory_order_acquire) == nullptr) {
+        if (auto* response = pendingCabinet_.exchange(nullptr, std::memory_order_acq_rel)) {
+            // The convolution crossfades to the new response itself.
+            active_->cabinet.loadImpulseResponse(std::move(*response), active_->cabinetResponseRate, Convolution::Stereo::yes,
+                                                 Convolution::Trim::no, Convolution::Normalise::no);
+            retiredCabinet_.store(response, std::memory_order_release);
+        }
+    }
+    if ((parts & reverbPart) && !active_->fading && retiredRoom_.load(std::memory_order_acquire) == nullptr) {
         if (auto* room = pendingRoom_.exchange(nullptr, std::memory_order_acq_rel)) {
             const auto revision = active_->reverb->impulseRevision;
             if (room->impulseRevision == revision) {
@@ -661,8 +826,8 @@ void OutputEffects::process(Block block, const Settings& settings, bool offline)
             }
         }
     }
-    active_->process(block, settings, offline);
-    if (active_->fading && active_->fadeRemaining == 0)
+    active_->process(block, settings, offline, parts);
+    if ((parts & reverbPart) && active_->fading && active_->fadeRemaining == 0)
         retiredRoom_.store(active_->fading.release(), std::memory_order_release);
 }
 

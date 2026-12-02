@@ -364,7 +364,8 @@
       "id": "VR101",
       "properties": {
         "label": "Drive",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Type B schematic not local (catalogue only); 47K Drive RevLog, no code, kept — undecidable"
       },
       "type": "pot",
       "values": {
@@ -410,7 +411,8 @@
       "id": "VR102A",
       "properties": {
         "label": "Tune",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Type B dual Tune 47K, ganged with VR102B; schematic not local, RevLog no code, kept — undecidable"
       },
       "type": "pot",
       "values": {
@@ -456,7 +458,8 @@
       "id": "VR102B",
       "properties": {
         "label": "Tune",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "ganged with VR102A; schematic not local, RevLog no code, kept — undecidable"
       },
       "type": "pot",
       "values": {
@@ -953,7 +956,8 @@
       "id": "VR103",
       "properties": {
         "label": "Mix",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Type B Mix 10K; schematic not local, Log no code, kept — undecidable"
       },
       "type": "pot",
       "values": {

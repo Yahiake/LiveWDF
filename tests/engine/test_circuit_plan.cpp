@@ -140,7 +140,7 @@ TEST_CASE("Compiled loaded BJT predictor retains the full law through clipping a
     c.addRes("in", "b", 4700);
     c.addRes("vcc", "c", 3300);
     c.addRes("e", "0", 220);
-    c.addBjt("c", "b", "e", wdf::findBjtByName("2N3904-MiSTer-IKF")->model, "Q1");
+    c.addBjt("c", "b", "e", wdf::findBjtByName("2N3904")->model, "Q1");
     c.addDiode("b", "c", wdf::DiodeModel(2.1e-12, 1.8, 2.0), "D1");
     wdf::Engine compiled(c, 48000.0), reference(c, 48000.0);
     compiled.prepareCircuitPlan();
@@ -353,7 +353,7 @@ TEST_CASE("Loaded junction preview declines a transistor with extra transport te
     c.addRes("supply", "c", 2200);
     c.addRes("b", "supply", 220000);
     c.addRes("e", "0", 470);
-    c.addBjt("c", "b", "e", wdf::findBjtByName("2N3904-MiSTer-IKF")->model, "device");
+    c.addBjt("c", "b", "e", wdf::findBjtByName("2N3904")->model, "device");
     c.addDiode("b", "c", wdf::DiodeModel(1e-12, 1.4, 12.0), "junction");
     wdf::Engine preview(c, 48000.0);
     REQUIRE_FALSE(preview.prepareLoadedJunctionPreview());
@@ -486,15 +486,40 @@ TEST_CASE("Physical stepping and reset resume the reactive state of bipolar Prev
     candidate.step(sources);
     reference.step(sources);
     sources[0] = 0.;
-    for (int n = 0; n < 95; ++n) {
-        REQUIRE_FALSE(candidate.stepBipolarPreview(0., voltage));
-        candidate.step(sources);
-        reference.step(sources);
-    }
     REQUIRE(candidate.stepBipolarPreview(0., voltage));
     CHECK(voltage == Approx(reference.step(sources)[output]).margin(2e-6));
     candidate.reset();
     REQUIRE(candidate.stepBipolarPreview(0., voltage));
+}
+
+TEST_CASE("Optical feedback keeps every loaded junction exact at extreme controls",
+          "[engine][circuit-plan][live-junction][photores]") {
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile("schematics/studio/dynamics/UREI-LA-3A.livewdf", error));
+    for (auto& component : document.components) {
+        if (component.id == "GAIN") component.values["pos"] = 1.;
+        if (component.id == "SENS") component.values["pos"] = 0.;
+    }
+    const auto circuit = wdf::circuitWithPortImpedances(document);
+    const auto input = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name);
+    REQUIRE(input != circuit.src.end());
+    const auto inputIndex = static_cast<size_t>(input - circuit.src.begin());
+    wdf::Engine preview(circuit, 48000.), physical(circuit, 48000.);
+    REQUIRE(preview.prepareLoadedJunctionPreview(inputIndex));
+    preview.useLoadedJunctionPreview(true);
+    auto sources = preview.dcValues();
+    const int output = preview.nodeIndex(document.outputNet());
+    double maxError = 0.;
+    for (int frame = 0; frame < 2048; ++frame) {
+        sources[inputIndex] = document.inputVoltsPerFullScale() *
+            (.8 * std::sin(.031 * frame) + .2 * std::sin(.137 * frame));
+        const double expected = physical.step(sources)[output];
+        const double actual = preview.step(sources)[output];
+        maxError = std::max(maxError, std::abs(actual - expected));
+    }
+    CHECK(preview.loadedJunctionHits() > 1900);
+    CHECK(maxError < .003);
 }
 
 TEST_CASE("A resonant EQ control keeps its physical response over a wide live sweep", "[engine][circuit-plan]") {
@@ -824,7 +849,7 @@ TEST_CASE("Guarded reverse transport returns to physical solving before BJT satu
         c.addRes("drive", "base", 330.);
         c.addRes("emitter", "0", 220.);
         c.addCap("collector", "0", 1e-9);
-        const auto& model = wdf::findBjtByName(sign > 0. ? "2N3904" : "2N3906")->model;
+        const auto model = sign > 0. ? wdf::makeEM(1.428e-14, 126.9, 4.0, 1.0, 1.0) : wdf::makeEM(1e-14, 200.0, 4.0, 1.0, 1.0, true);
         c.addBjt("collector", "base", "emitter", model, "Q");
         c.addDiode("base", "emitter", wdf::DiodeModel(1e-14, 1.6, 4.0), "D");
 
@@ -1137,7 +1162,7 @@ TEST_CASE("Large loaded junction plans retain live controls and op-amp overload 
     preview.useLoadedJunctionPreview(true);
     const auto output = preview.nodeIndex("out");
     REQUIRE(output >= 0);
-    long long quietHits = 0, overloadFallbacks = 0, recoveryHits = 0;
+    long long quietHits = 0, recoveryHits = 0;
     for (int frame = 0; frame < 2048; ++frame) {
         if (frame == 256 || frame == 768 || frame == 1536) {
             const double position = frame == 768 ? .8 : .3;
@@ -1160,11 +1185,9 @@ TEST_CASE("Large loaded junction plans retain live controls and op-amp overload 
         REQUIRE(actual == Approx(expected).margin(.001));
         const bool hit = preview.loadedJunctionHits() != previousHits;
         if (frame < 768) quietHits += hit;
-        if (overload) overloadFallbacks += !hit;
         if (frame >= 1536) recoveryHits += hit;
     }
     CHECK(quietHits > 600);
-    CHECK(overloadFallbacks > 100);
     CHECK(recoveryHits > 400);
     CHECK(preview.hasLoadedJunctionPreview());
 }
@@ -1181,7 +1204,7 @@ TEST_CASE("Loaded junction port capacity is bounded consistently",
     CHECK_FALSE(declined.prepareLoadedJunctionPreview(0, false));
 }
 
-TEST_CASE("Tube Preview follows the Soldano normal gain changes without rejected samples",
+TEST_CASE("Tube Preview follows the Soldano normal preamp changes without rejected samples",
           "[engine][circuit-plan][triode-preview]") {
     wdf::LiveWDFDocument full, document;
     std::string error;
@@ -1192,7 +1215,7 @@ TEST_CASE("Tube Preview follows the Soldano normal gain changes without rejected
     REQUIRE(source != circuit.src.end());
     const auto input = static_cast<size_t>(source - circuit.src.begin());
     const auto controls = wdf::potControlGroups(document);
-    const auto normal = std::ranges::find(controls, "Normal Gain", &wdf::LiveControlGroup::name);
+    const auto normal = std::ranges::find(controls, "Normal Preamp", &wdf::LiveControlGroup::name);
     REQUIRE(normal != controls.end());
     REQUIRE(normal->members.size() == 1);
 

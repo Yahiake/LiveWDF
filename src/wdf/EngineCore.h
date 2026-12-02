@@ -81,6 +81,7 @@ public:
     int opAmpCount() const { return nOpAmp_; }
     const OpAmpModel& opAmpModel(size_t i) const { return opAmps_.at(i); }
     double opAmpPole(size_t i) const { return opAmpVp_.at(i); }
+    double& opAmpPole(size_t i) { return opAmpVp_.at(i); }
     /// How many JFET groups have needed the independent bracketed fallback.
     long long jfetFallbackCount() const { return jfetFallbacks_; }
     /// How many MOSFET groups have needed the independent bracketed fallback.
@@ -1184,6 +1185,10 @@ protected:
     // point. The op-amp uses its full open-loop DC gain with no slew clamp.
     mutable bool staticMode_ = false;
     std::vector<BjtModel> bjts_;
+    // Fast and Preview play plain Ebers-Moll cards, scaled to the full card at the bias point of their revision.
+    std::vector<BjtModel> plainBjts_;
+    long long plainBjtsRevision_ = -1;
+    bool plainBjtsEnabled_ = false, plainBjtsActive_ = false;
     FactoredTransfer networkFactors_;
     int nLive_ = 0;
 
@@ -1234,6 +1239,7 @@ protected:
     mutable long long blockFallbacks_ = 0;
     mutable long long runtimeBlockFallbacks_ = 0;
     bool lastBlockFallback_ = false;
+    bool lastBlockSolveFailed_ = false;
     double lastBlockResidual_ = 0.0;
     bool runtimeBlockEnabled_ = false;
     bool runtimeBlockUsed_ = false;

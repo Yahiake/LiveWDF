@@ -160,7 +160,8 @@
       "id": "VR1",
       "properties": {
         "label": "Volume",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGG 2012 drawing: 10k output trimmer R13 exposed as Volume, linear, CW = louder"
       },
       "type": "pot",
       "values": {
@@ -318,8 +319,10 @@
     {
       "id": "VR2",
       "properties": {
+        "internal": "true",
         "label": "Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGG 2012 / DryBell DM1044: 10k bias trimmer R7, internal trim"
       },
       "type": "pot",
       "values": {

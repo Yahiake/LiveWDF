@@ -20,12 +20,18 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
     std::fill(linearAmps.begin(), linearAmps.end(), true);
     std::fill(buffers.begin(), buffers.end(), true);
     auto source = dcValues_;
-    for (int n = 0; n < 512; ++n) {
-        const double t = n/fs_;
-        const double pulse = n < 192 ? std::sin(t*1730.0) : .55*std::sin(t*4100.) + .45*std::sin(t*31700.);
-        source[inputSource] = dcValues_[inputSource] + 1.2*pulse;
+    // The second pass is hot enough to rail an op-amp that hard playing drives into its rails; one that rails keeps its clamped law.
+    // It only demotes op-amps: a probe that fails to converge there ends the pass and keeps the plan the first pass chose.
+    constexpr int quietSamples = 512, hotSamples = 512;
+    constexpr double hotDrive = 4.0;
+    for (int n = 0; n < quietSamples + hotSamples; ++n) {
+        const bool hot = n >= quietSamples;
+        const double t = (n % quietSamples)/fs_;
+        const double pulse = n % quietSamples < 192 ? std::sin(t*1730.0) : .55*std::sin(t*4100.) + .45*std::sin(t*31700.);
+        source[inputSource] = dcValues_[inputSource] + (hot ? hotDrive : 1.0)*1.2*pulse;
         probe.step(source, 60, 1e-7);
         if (!probe.lastConverged() || probe.lastStateRejected()) {
+            if (hot) return;
             std::fill(linearAmps.begin(), linearAmps.end(), false);
             std::fill(buffers.begin(), buffers.end(), false);
             return;
@@ -37,7 +43,7 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
                 const double v = probe.opAmpVp_[ci];
                 if (v < a.railLow() + .05 || v > a.railHigh() - .05)
                     linearAmps[ci] = false;
-            } else if (d.kind == RootKind::Bjt) {
+            } else if (d.kind == RootKind::Bjt && !hot) {
                 const double sign = bjts_[ci].pnp ? -1.0 : 1.0;
                 const double vbe = sign * probe.vv_[r + 1];
                 if (std::abs(vbe - sign * vv_[r + 1]) > .010 || vbe - sign * probe.vv_[r] > .10)
@@ -129,5 +135,31 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     loadedJunction_.controlRevision = liveControlRevision();
     return valid && preview.loadedJunctionHits() > blocks*frames*3/5 &&
            ratios[blocks/2] < .92 && ratios[blocks*3/4] < 1.0;
+}
+
+std::string keepClassABWhereItHolds(Circuit& circuit, size_t input, double fs) {
+    if (!circuit.hasClassABOutputs())
+        return {};
+    std::string why;
+    try {
+        Engine probe(circuit, fs);
+        std::vector<double> node, rootV;
+        if (!probe.solveDc(node, rootV))
+            why = "it has no DC point";
+        auto source = probe.dcValues();
+        for (int n = 0; why.empty() && n < 448 && input < source.size(); ++n) {
+            const double t = n / fs;
+            source[input] = probe.dcValues()[input] + (n < 64 ? 0. : 2.*(.6*std::sin(t*1730.) + .4*std::sin(t*31700.)));
+            probe.step(source);
+            if (probe.lastStateRejected() || !probe.lastConverged())
+                why = "a loud burst does not converge";
+        }
+    } catch (const std::exception& error) {
+        why = error.what();
+    }
+    if (why.empty())
+        return {};
+    circuit.useLinearOutputs();
+    return "Accurate plays the op-amps on their linear output stage: with class-AB " + why;
 }
 } // namespace wdf

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="Santana" overdrive_file="pedals_fx/Ibanez TS_808.livewdf" amp_file="amps/Mesa Boogie Mark IIC+ - Lead.livewdf" delay_file="pedals_fx/Digital Echo (DSP).livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" reverb_ir_factory="spring-tank">
+  <PARAM id="power_amp_profile" value="1"/>
+  <PARAM id="chain_input" value="0"/>
+  <PARAM id="cab_enabled" value="1"/>
+  <PARAM id="reverb_mix" value="30"/>
+  <PARAM id="overdrive_bypass" value="1"/>
+  <KNOB slot="overdrive" name="DRIVE" value="3"/>
+  <KNOB slot="overdrive" name="TONE" value="5"/>
+  <KNOB slot="overdrive" name="LEVEL" value="7"/>
+  <KNOB slot="amp" name="Treble" value="4"/>
+  <KNOB slot="amp" name="Bass" value="5.81"/>
+  <KNOB slot="amp" name="Middle" value="5"/>
+  <KNOB slot="amp" name="Lead Drive" value="6.41"/>
+  <KNOB slot="amp" name="Lead Master" value="6.41"/>
+  <KNOB slot="amp" name="Master" value="5.81"/>
+  <KNOB slot="amp" name="Presence" value="5"/>
+  <KNOB slot="delay" name="Time" value="2.2"/>
+  <KNOB slot="delay" name="Feedback" value="2.105263"/>
+  <KNOB slot="delay" name="Mix" value="2"/>
+</Parameters>

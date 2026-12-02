@@ -4,7 +4,33 @@
 
 **An open-source, real-time Wave Digital Filter circuit simulator for audio.**
 
-The nightly workflow builds the editor, VST3 plugin and standalone app for Windows, macOS and Linux. Find nightly builds under prereleases on [GitHub Releases](https://github.com/Yahiake/LiveWDF/releases).
+LiveWDF simulates real circuits from their schematics, part by part: pedals, amps and studio gear. **LiveWDF Rig** plays them as one chain, as a standalone app and a VST3 plugin on Windows, macOS, Linux and Raspberry Pi, and as an Android app that can play through a USB audio interface.
+
+![LiveWDF Rig on the desktop: the chain from gate to reverb, with the Hiwatt DR103 amp open below it](docs/assets/screens/rig-desktop.webp)
+
+<p>
+  <img src="docs/assets/screens/rig-phone.webp" width="240" alt="The Rig chain on a phone">
+  <img src="docs/assets/screens/amp-phone.webp" width="240" alt="The amp page on a phone">
+  <img src="docs/assets/screens/picker-phone.webp" width="240" alt="The device picker on a phone">
+</p>
+
+<p>
+  <img src="docs/assets/screens/picker-desktop.webp" width="49%" alt="The device picker with drawn pedals and a CPU bar per device">
+  <img src="docs/assets/screens/tuner-desktop.webp" width="49%" alt="The tuner">
+</p>
+
+What's in the Rig:
+
+- A chain of gate, wah, compressor, drive, distortion, amp, modulation, EQ, cab, delay and reverb. Drag blocks to reorder them, or into the amp's effects loop.
+- About 120 modelled devices, each drawn in the picker with its CPU cost. The Delay slot also has a Digital and a Tape Echo.
+- Factory rig presets by player and band, your own, and on the desktop four quick rigs to switch between.
+- A tuner, and Preview, Fast and Accurate modes to trade CPU for detail.
+- Full or Lite power amp, where Lite is a fitted copy that costs far less CPU.
+- Cab and reverb impulse responses.
+
+The [LiveWDF website](https://yahiake.github.io/LiveWDF/) has the details: the [guide](https://yahiake.github.io/LiveWDF/guide.html), [how it works](https://yahiake.github.io/LiveWDF/how-it-works.html), [optimizations and decisions](https://yahiake.github.io/LiveWDF/optimizations.html) and the searchable [factory preset catalogue](https://yahiake.github.io/LiveWDF/#presets).
+
+The nightly workflow builds LiveWDF Rig, the single-circuit plugin and the editor for Windows, macOS and Linux, plus an Android APK. Find nightly builds under prereleases on [GitHub Releases](https://github.com/Yahiake/LiveWDF/releases).
 
 ![The Fuzz Face schematic in the editor, then the factory preset browser and Fuzz Factory in the VST3 plugin](media/livewdf.gif)
 
@@ -19,7 +45,7 @@ Rather than recreating an amplifier's sound with EQ curves or neural models, Liv
 The project has two main applications built around the same simulation core:
 
 - **Circuit Editor:** Design, modify and save circuits. The idea is to work directly with components and their values, rather than being limited to a collection of fixed amplifier models.
-- **Audio Plugin:** Load circuits created in the editor and run them on live audio inside a DAW.
+- **Audio Plugin:** Load circuits created in the editor and run them on live audio inside a DAW. LiveWDF plays one circuit, LiveWDF Rig a whole chain.
 
 At the center of both is the WDF engine, which handles the circuit simulation.
 
@@ -100,7 +126,9 @@ The first build may take several minutes. The [circuit regression suite](tests/r
 
 ### Android Standalone
 
-The Android app is the preset player. It includes the factory circuits and can import `.livewdf` files through the Android file picker. For live guitar, connect headphones to your audio interface before choosing **Android audio** or **USB direct** in the app.
+The Android app is LiveWDF Rig. It includes the factory circuits and can import `.livewdf` files through the Android file picker. For live guitar, connect headphones to your audio interface before choosing **Android audio** or **USB direct** in the app.
+
+Every nightly and release also attaches a release-signed `LiveWDF-<version>-android.apk`, which updates in place from one nightly to the next. If you installed a locally built APK or an older debug-signed nightly, uninstall it first.
 
 On a Linux build host, install JDK 17 or newer and the Linux JUCE development dependencies (ALSA, FreeType, Fontconfig, X11 and its extensions) for the host helper. Use Android Studio's SDK Manager or `sdkmanager` to install `platforms;android-35`, `build-tools;35.0.0`, `cmake;3.31.6`, `ndk;28.2.13676358`, and `platform-tools`. Set `ANDROID_HOME` to the SDK directory and initialize the JUCE submodule.
 
@@ -135,6 +163,8 @@ Whether you're interested in the WDF engine, circuit models, numerical methods, 
 
 Found a bug? Have an idea? Want to work on something? Open an issue or join the discussion.
 
+- **Website:** [yahiake.github.io/LiveWDF](https://yahiake.github.io/LiveWDF/)
+- **Legal:** [privacy policy](https://yahiake.github.io/LiveWDF/privacy.html), [terms of use](https://yahiake.github.io/LiveWDF/terms.html), [disclaimer](https://yahiake.github.io/LiveWDF/disclaimer.html)
 - **GitHub:** [Yahiake/LiveWDF](https://github.com/Yahiake/LiveWDF)
 - **Discord:** [Join the LiveWDF community](https://discord.gg/ZJtGJQaPWh)
 

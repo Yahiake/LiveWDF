@@ -111,11 +111,13 @@
       "id": "In",
       "properties": {
         "label": "In",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "No schematic (manual v2.2 only): 100k Log as audio pot, real A track (taperMid .15), CW = more in; pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.55,
+        "pos": 0.6113,
+        "taperMid": 0.15,
         "totalR": 100000.0
       },
       "visual": {
@@ -289,11 +291,13 @@
       "id": "Out",
       "properties": {
         "label": "Out",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "No schematic: 100k Log as audio pot, taperMid .15, CW = louder; pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.55,
+        "pos": 0.6113,
+        "taperMid": 0.15,
         "totalR": 100000.0
       },
       "visual": {
@@ -307,11 +311,13 @@
       "id": "Dry",
       "properties": {
         "label": "Dry",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "No schematic: 100k Log as audio pot, taperMid .15, CW = more dry; pos remapped to same R; manual unity at 2 o clock not checkable without the dry gain"
       },
       "type": "pot",
       "values": {
-        "pos": 0.02,
+        "pos": 0.122,
+        "taperMid": 0.15,
         "totalR": 100000.0
       },
       "visual": {
@@ -675,7 +681,8 @@
       "id": "Attack",
       "properties": {
         "label": "Attack",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No schematic: 4.6k linear + 200R on 1u gives 4.8 ms to 0.2 ms, CW fastest, matches manual"
       },
       "type": "pot",
       "values": {
@@ -749,7 +756,8 @@
       "id": "Release",
       "properties": {
         "label": "Release",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No schematic: 328.5k linear + 69.5k on 1u gives 398 ms to 69.5 ms, CW fastest, matches manual"
       },
       "type": "pot",
       "values": {
@@ -903,7 +911,8 @@
       "id": "Ratio",
       "properties": {
         "label": "Ratio",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No schematic: 250k linear behavioural ratio control (manual 4:1-20:1), law and direction not checkable against a drawing"
       },
       "type": "varres",
       "values": {

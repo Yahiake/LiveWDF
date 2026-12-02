@@ -225,12 +225,31 @@ inline bool validNetLabelName(const std::string& name, const std::string& ground
     });
 }
 
+/// A part of the sheet that can play a Light model instead of being solved. Parts join it by
+/// `properties.section = id`; a power-amp section's parts keep `powerAmp = "1"` instead.
+struct ProfileSection {
+    struct Port {
+        std::string role, part, pin;  // in, out, sense or control
+    };
+    std::string id, type;  // power-amp, preamp, eq, dynamics or drive
+    std::vector<Port> ports;
+    std::vector<std::string> held;  // rails frozen across the cut
+    std::string modelFile, modelInline, fingerprint;
+    // Found at load, never saved: members when no part names the section, the ungated switches
+    // inside (fitted per position, each a discrete knob), and why a Lite buys little or was refused.
+    std::vector<std::string> parts{}, switches{};
+    std::string note{};
+    bool detected = false, lowPriority = false;
+};
+
 struct LiveWDFDocument {
     int version = kLiveWDFVersion;
     std::string name = "Untitled Circuit";
     std::string category = "Custom";
     std::string author = "LiveWDF User";
     std::string description = "";
+    std::string powerAmpProfile;
+    std::vector<ProfileSection> profileSections;
     // Permit Preview to test a compensated input pad over a verified clean range.
     bool allowPreviewInputPad = false;
     // Optional user-selectable Preview attenuation with reciprocal wet output gain, in dB.
@@ -639,18 +658,36 @@ struct LiveWDFDocument {
         return it != out->values.end() && std::isfinite(it->second) && it->second > 0.0 ? it->second : 1.0;
     }
 
-    /// Preview keeps the block answer on a residual miss instead of solving the whole circuit again.
-    bool previewKeepsBlockAnswer() const {
+    /// The Newton stop a circuit tolerates in Preview; heavy circuits that stay within -84 dB of Accurate carry a looser one.
+    double previewTolerance(double fallback) const {
         const auto* out = terminal("out");
         if (out == nullptr)
-            return false;
-        const auto it = out->values.find("previewBlockAnswer");
-        return it != out->values.end() && it->second > 0.0;
+            return fallback;
+        const auto it = out->values.find("previewTolerance");
+        return it != out->values.end() && std::isfinite(it->second) && it->second > 0.0 ? it->second : fallback;
     }
 
     const SchematicComponent* preampTap() const;
+    /// The drawn sections, or for a sheet with none the one `powerAmpProfile` and `preampTap` describe,
+    /// completed by detection: a type nobody drew is added, a drawn one without parts or ports gets them.
+    std::vector<ProfileSection> sections() const;
+    /// The sections the nets alone imply, including refused candidates (no parts, a note saying why).
+    std::vector<ProfileSection> detectedSections() const;
+    bool inSection(const SchematicComponent& part, const ProfileSection& section) const;
+    /// Whether the switch a part is gated by (`enabledBy`, `!` for while off) lets it into the circuit.
+    bool partEnabled(const SchematicComponent& part) const;
+    /// A fitted section stands for its parts as they were switched: every switch-gated part outside the power amp
+    /// must be in the section exactly while it is switched in (a vibrato switched on plays Full), and every ungated
+    /// switch inside must be at the throw it was drawn with, which is the one the shipped profiles were fitted at.
+    bool sectionSwitchedAsFitted(const ProfileSection& section) const;
+    /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
+    std::string sectionFingerprint(const ProfileSection& section) const;
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
     bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const;
+    /// The drawing without a dynamics device's heavy sidechain, with a rail on its gain element's control pin.
+    bool makeDynamicsLightDocument(const std::vector<std::string>& removed, const std::string& controlPart,
+                                   int controlPin, double volts, const std::string& railId,
+                                   LiveWDFDocument& light, std::string& error) const;
 
     /// One source's AC settings: how big the swing is, and how fast it moves.
     struct SourceAc {

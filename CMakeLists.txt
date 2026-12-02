@@ -82,7 +82,9 @@ endif()
 # transistor symbols live in `elements/transistors/`; a non-recursive glob
 # silently skipped them, which is exactly the "BJT is missing" symptom.
 file(GLOB_RECURSE LIVEWDF_ELEMENT_ASSETS CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/editor/assets/elements/*.svg")
+    "${CMAKE_CURRENT_SOURCE_DIR}/editor/assets/elements/*.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/editor/assets/devices/*.png"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schematics/device-looks.json")
 
 if(LIVEWDF_ELEMENT_ASSETS AND COMMAND juce_add_binary_data)
     juce_add_binary_data(LiveWDF_EditorArtwork
@@ -122,7 +124,9 @@ endif()
 # change). A zip keeps the `amps/` and `pedals_fx/` paths; individual binary
 # resources would flatten them and need a second manifest.
 file(GLOB_RECURSE LIVEWDF_FACTORY_SCHEMATICS CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/schematics/*.livewdf")
+    "${CMAKE_CURRENT_SOURCE_DIR}/schematics/*.livewdf"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schematics/power-profiles/*.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schematics/rigs/*.rig")
 list(SORT LIVEWDF_FACTORY_SCHEMATICS)
 
 if(LIVEWDF_FACTORY_SCHEMATICS AND COMMAND juce_add_binary_data)

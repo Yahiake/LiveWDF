@@ -151,11 +151,13 @@
       "id": "POT1",
       "properties": {
         "label": "VOLUME",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "No local drawing; standard Arbiter 500K-A Volume, real A track (taperMid .15), CW = louder, pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.546,
+        "pos": 0.6088633375816888,
+        "taperMid": 0.15,
         "totalR": 500000
       },
       "visual": {
@@ -198,7 +200,8 @@
       "id": "POT2",
       "properties": {
         "label": "FUZZ",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No local drawing; standard Arbiter 1K-B Fuzz, Q2 emitter pot with wiper cap, CW = more fuzz; low default from gentler fuzz defaults commit, kept"
       },
       "type": "pot",
       "values": {

@@ -183,7 +183,7 @@
       "id": "Q1",
       "type": "bjt",
       "properties": {
-        "model": "2N3904-MiSTer",
+        "model": "2N3904",
         "polarity": "NPN"
       },
       "values": {},
@@ -278,8 +278,10 @@
       "id": "VR1",
       "type": "pot",
       "properties": {
+        "internal": "true",
         "taper": "Linear",
-        "label": "OTA Balance"
+        "label": "OTA Balance",
+        "taperNote": "Orman drawing: 2k OTA balance, internal trim"
       },
       "values": {
         "totalR": 2000,
@@ -428,7 +430,7 @@
       "id": "Q2",
       "type": "bjt",
       "properties": {
-        "model": "2N3904-MiSTer",
+        "model": "2N3904",
         "polarity": "NPN"
       },
       "values": {},
@@ -615,7 +617,7 @@
       "id": "Q3",
       "type": "bjt",
       "properties": {
-        "model": "2N3904-MiSTer",
+        "model": "2N3904",
         "polarity": "NPN"
       },
       "values": {},
@@ -642,7 +644,7 @@
       "id": "Q4",
       "type": "bjt",
       "properties": {
-        "model": "2N3904-MiSTer",
+        "model": "2N3904",
         "polarity": "NPN"
       },
       "values": {},
@@ -709,7 +711,7 @@
       "id": "Q5",
       "type": "bjt",
       "properties": {
-        "model": "2N3904-MiSTer",
+        "model": "2N3904",
         "polarity": "NPN"
       },
       "values": {},
@@ -751,7 +753,8 @@
       "type": "pot",
       "properties": {
         "taper": "Linear",
-        "label": "Sensitivity"
+        "label": "Sensitivity",
+        "taperNote": "Orman drawing 500k Sens (no letter; Ambulator 500kB), linear rheostat, CW = less R = more IABC = more sustain"
       },
       "values": {
         "totalR": 500000.0,
@@ -811,11 +814,13 @@
       "type": "pot",
       "properties": {
         "taper": "Log",
-        "label": "Output"
+        "label": "Output",
+        "taperNote": "Orman drawing 50k Vol (no letter; Ambulator 50kA), real A track (taperMid .15), CW = louder; pos remapped to same R"
       },
       "values": {
         "totalR": 50000.0,
-        "pos": 0.48
+        "pos": 0.569,
+        "taperMid": 0.15
       },
       "visual": {
         "x": 162,

@@ -1,6 +1,23 @@
 {
   "author": "LiveWDF User",
   "category": "Custom",
+  "powerAmpProfile": "marshall-valvestate-8100-boost-channel.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "marshall-valvestate-8100-boost-channel.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "marshall-valvestate-8100-boost-channel-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -396,7 +413,8 @@
       "id": "POT1",
       "properties": {
         "label": "TREBLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No 8100 preamp drawing; model values from a low-res scan; 220K linear kept"
       },
       "type": "pot",
       "values": {
@@ -414,12 +432,14 @@
       "id": "POT2",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "No 8100 preamp drawing; model values from a low-res scan; 1M audio assumed, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000
+        "pos": 0.5811999894823117,
+        "totalR": 1000000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -432,7 +452,8 @@
       "id": "POT3",
       "properties": {
         "label": "MIDDLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No 8100 preamp drawing; model values from a low-res scan; 22K linear kept"
       },
       "type": "pot",
       "values": {
@@ -625,12 +646,14 @@
       "id": "POT5",
       "properties": {
         "label": "GAIN",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "No 8100 preamp drawing; model values from a low-res scan; 1M audio gain assumed, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000
+        "pos": 0.5811999894823117,
+        "totalR": 1000000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -1027,7 +1050,8 @@
       "id": "POT4",
       "properties": {
         "label": "CONTOUR",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No 8100 preamp drawing; model values from a low-res scan; 100K linear kept"
       },
       "type": "pot",
       "values": {
@@ -1083,12 +1107,14 @@
       "id": "POT6",
       "properties": {
         "label": "VOLUME",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "No 8100 preamp drawing; model values from a low-res scan; 100K audio assumed, no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 100000
+        "pos": 0.5811999894823117,
+        "totalR": 100000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1360,11 +1386,13 @@
       "properties": {
         "label": "MASTER VOLUME",
         "preampTap": "wiper",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "No 8100 preamp drawing; model values from a low-res scan; 10K linear master kept"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
+        "fullCircuitTapGain": 0.93,
         "preampFullScaleVolts": 0.60686578,
         "totalR": 10000
       },

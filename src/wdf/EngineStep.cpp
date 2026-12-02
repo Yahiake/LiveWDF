@@ -281,6 +281,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
 
     const long long fallbacksBefore = blockFallbacks_;
     const bool pipeline = pipelineReady();
+    plainBjtsActive_ = (plainBjtsEnabled_ || loadedJunctionEnabled_) && plainBjtsRevision_ == linearRebuilds();
     const bool loadedRoot = !pipeline && !folded && loadedJunctionEnabled_ && hasLoadedJunctionPreview() && tryLoadedJunctionRoot();
     const bool movingAffine = !pipeline && !folded && !loadedRoot && adjustedTransfer && loadedJunctionEnabled_ && affineNodes_.motion &&
                               affineNodes_.revision == linearRebuilds() && tryAffineMotion(tol);
@@ -358,7 +359,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // A block that had to fall back is not paying for itself. Spend a few
     // samples on the joint Newton reference before trying the partition
     // again; this is bounded and cannot disable the block path forever.
-    if (blockFallbacks_ > fallbacksBefore)
+    if (blockFallbacks_ > fallbacksBefore &&
+        (lastBlockSolveFailed_ || !triodePreviewEnabled_ || nTri_ == 0 || !allClosedFormBlocks_))
         blockFallbackCooldown_ = blockFallbackCooldownLimit_;
     else if (blockFallbackCooldown_ > 0)
         --blockFallbackCooldown_;

@@ -2,6 +2,8 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include "Calibration.h"
+
 #include <atomic>
 #include <thread>
 #include <type_traits>
@@ -10,6 +12,15 @@
 #endif
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
 #include <immintrin.h>
+#endif
+#if defined(__APPLE__)
+#include <Availability.h>
+#endif
+// std::atomic wait/notify needs macOS 11; a build that targets an older macOS runs without the worker.
+#if defined(__APPLE__) && __MAC_OS_X_VERSION_MIN_REQUIRED < 110000
+#define LIVEWDF_BLOCK_WORKER 0
+#else
+#define LIVEWDF_BLOCK_WORKER 1
 #endif
 
 namespace livewdf {
@@ -31,15 +42,18 @@ public:
     ~BlockWorker() {
         if (!thread_.joinable()) return;
         state_.store(stopping, std::memory_order_release);
-        state_.notify_one();
+        wake();
         thread_.join();
     }
 
-    // Message thread only.
-    void start() {
+    // Message thread only. A chain helper passes its index and is pinned to its calibrated core.
+    void start(int helper = -1) {
+#if LIVEWDF_BLOCK_WORKER
         if (started_.load(std::memory_order_relaxed)) return;
+        helper_ = helper;
         thread_ = std::thread([this] { loop(); });
         started_.store(true, std::memory_order_release);
+#endif
     }
 
     template <class Mine, class Theirs>
@@ -55,23 +69,31 @@ public:
         join();
     }
 
-    // Audio thread: hand `job` over; false when there is no worker to take it.
+    // Audio thread: hand `job` over; false when there is no worker to take it. A job the caller never joins while
+    // it runs may go to a worker at normal priority.
     template <class Job>
-    bool post(Job& job) noexcept {
+    bool post(Job& job, bool joined = true) noexcept {
+        if (joined ? !canPost() : !started_.load(std::memory_order_acquire))
+            return false;
+        job_ = [](void* context) { (*static_cast<Job*>(context))(); };
+        context_ = &job;
+        state_.store(posted, std::memory_order_release);
+        wake();
+        return true;
+    }
+
+    bool canPost() noexcept {
         if (!started_.load(std::memory_order_acquire))
             return false;
         if (!priorityMatched_) {
             priorityMatched_ = true;
             realtime_ = matchCallerPriority();
         }
-        job_ = [](void* context) { (*static_cast<Job*>(context))(); };
-        context_ = &job;
-        state_.store(posted, std::memory_order_release);
-        state_.notify_one();
-        return true;
+        return realtime_;
     }
 
     bool claimed() const noexcept { return state_.load(std::memory_order_acquire) != posted; }
+    bool finished() const noexcept { return state_.load(std::memory_order_acquire) == done; }
 
     // True when the worker had not started the job: the caller runs it.
     bool takeBack() noexcept {
@@ -82,7 +104,7 @@ public:
     void join() noexcept {
         int state;
         while ((state = state_.load(std::memory_order_acquire)) == running)
-            state_.wait(running, std::memory_order_acquire);
+            sleepWhile(running);
         state_.store(idle, std::memory_order_relaxed);
     }
 
@@ -92,8 +114,7 @@ public:
 private:
     enum : int { idle, posted, running, callerRuns, done, stopping };
 
-    // Just below the audio thread when it is realtime and the system allows
-    // it; otherwise the worker stays at normal priority and the claim covers it.
+    // Just below the audio thread when it is realtime and the system allows it.
     bool matchCallerPriority() noexcept {
 #if !JUCE_WINDOWS
         int policy = 0;
@@ -108,16 +129,32 @@ private:
         return false;
     }
 
+    void wake() noexcept {
+#if LIVEWDF_BLOCK_WORKER
+        state_.notify_one();
+#endif
+    }
+    void sleepWhile([[maybe_unused]] int state) noexcept {
+#if LIVEWDF_BLOCK_WORKER
+        state_.wait(state, std::memory_order_acquire);
+#endif
+    }
+
     void loop() noexcept {
         juce::ScopedNoDenormals noDenormals;
         for (int state = state_.load(std::memory_order_acquire); state != stopping;
              state = state_.load(std::memory_order_acquire)) {
             if (state == posted && state_.compare_exchange_strong(state, running, std::memory_order_acquire)) {
+                // Here rather than in canPost, so the audio thread does not read the cpu topology or make the syscall.
+                if (helper_ >= 0 && Calibration::audioCpu() >= 0) {
+                    Calibration::pin(thread_.native_handle(), Calibration::helperCpu(helper_));
+                    helper_ = -1;
+                }
                 job_(context_);
                 state_.store(done, std::memory_order_release);
-                state_.notify_one();
+                wake();
             } else {
-                state_.wait(state, std::memory_order_acquire);
+                sleepWhile(state);
             }
         }
     }
@@ -125,6 +162,7 @@ private:
     std::atomic<int> state_{idle};
     std::atomic<bool> started_{false};
     bool priorityMatched_ = false, realtime_ = false;
+    int helper_ = -1;
     void (*job_)(void*) = nullptr;
     void* context_ = nullptr;
     std::thread thread_;

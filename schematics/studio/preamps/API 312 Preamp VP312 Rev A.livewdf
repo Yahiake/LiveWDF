@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "api-312-preamp-vp312-rev-a.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Preamp",
   "components": [
@@ -281,12 +290,14 @@
       "id": "VR2",
       "properties": {
         "label": "Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "CAPI VP312 Rev A: RV2 25k CCW Log rheostat, no maker \u2192 RevLog 15%; CW less R = more gain, matches"
       },
       "type": "pot",
       "values": {
         "pos": 0.0,
-        "totalR": 25000.0
+        "totalR": 25000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,

@@ -387,11 +387,13 @@
       "id": "P1",
       "properties": {
         "label": "Drive",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Nobels Rev5 7 Dec 2000: 250KA drive (control PCB pins 7-9), taperMid .15 added, pos remapped to same R; CW = more gain (bench)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.65,
+        "pos": 0.670808644259709,
+        "taperMid": 0.15,
         "totalR": 250000.0
       },
       "visual": {
@@ -615,7 +617,8 @@
       "id": "P2",
       "properties": {
         "label": "Spectrum",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Nobels Rev5: 30KB linear spectrum (Aion clone uses 25kB, drawing wins), CW = brighter (bench); ok"
       },
       "type": "pot",
       "values": {
@@ -933,11 +936,13 @@
       "id": "P3",
       "properties": {
         "label": "Level",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Nobels Rev5: 50KA level, taperMid .15 added, pos remapped to same R; CW = louder (bench)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.235,
+        "pos": 0.40145977119541654,
+        "taperMid": 0.15,
         "totalR": 50000.0
       },
       "visual": {

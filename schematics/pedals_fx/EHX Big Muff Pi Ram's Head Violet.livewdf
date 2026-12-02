@@ -3,7 +3,7 @@
   "version": 3,
   "author": "LiveWDF",
   "category": "Pedals / Fuzz",
-  "description": "1973 V2 first Violet variant, with four silicon stages, two diode-feedback clipping stages, and the original asymmetric tone network. Uses 2N3904-MiSTer models as substitutes for FS36999. The audio path is drawn in its engaged state. Source: https://www.bigmuffpage.com/images/schematics/KR_1973_V2_Violet_Schematic_1st_version.jpg",
+  "description": "1973 V2 first Violet variant, with four silicon stages, two diode-feedback clipping stages, and the original asymmetric tone network. Uses 2N3904 models as substitutes for FS36999. The audio path is drawn in its engaged state. Source: https://www.bigmuffpage.com/images/schematics/KR_1973_V2_Violet_Schematic_1st_version.jpg",
   "io": {
     "inputNode": "in",
     "outputNode": "out",
@@ -80,7 +80,7 @@
       "id": "Q4",
       "type": "bjt",
       "properties": {
-        "model": "2N3904-MiSTer",
+        "model": "2N3904",
         "polarity": "NPN"
       },
       "values": {},
@@ -204,7 +204,8 @@
       "type": "pot",
       "properties": {
         "taper": "Linear",
-        "label": "Sustain"
+        "label": "Sustain",
+        "taperNote": "Kit Rae 1973 V2 Violet: 100k Sustain, drawing says linear taper pots, CW = more sustain; low default from gentler fuzz defaults commit, kept"
       },
       "values": {
         "totalR": 100000.0,
@@ -275,7 +276,7 @@
       "id": "Q3",
       "type": "bjt",
       "properties": {
-        "model": "2N3904-MiSTer",
+        "model": "2N3904",
         "polarity": "NPN"
       },
       "values": {},
@@ -454,7 +455,7 @@
       "id": "Q2",
       "type": "bjt",
       "properties": {
-        "model": "2N3904-MiSTer",
+        "model": "2N3904",
         "polarity": "NPN"
       },
       "values": {},
@@ -686,7 +687,8 @@
       "type": "pot",
       "properties": {
         "taper": "Linear",
-        "label": "Tone"
+        "label": "Tone",
+        "taperNote": "Kit Rae 1973 V2 Violet: 100k linear Tone, CW = wiper to C9/R5 treble side"
       },
       "values": {
         "totalR": 100000.0,
@@ -717,7 +719,7 @@
       "id": "Q1",
       "type": "bjt",
       "properties": {
-        "model": "2N3904-MiSTer",
+        "model": "2N3904",
         "polarity": "NPN"
       },
       "values": {},
@@ -827,7 +829,8 @@
       "type": "pot",
       "properties": {
         "taper": "Linear",
-        "label": "Volume"
+        "label": "Volume",
+        "taperNote": "Kit Rae 1973 V2 Violet: 100k linear Volume, CW = louder"
       },
       "values": {
         "totalR": 100000.0,

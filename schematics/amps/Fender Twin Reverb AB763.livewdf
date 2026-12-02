@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
+  "powerAmpProfile": "fender-twin-reverb-ab763.json",
   "components": [
     {
       "id": "IN1",
@@ -234,12 +235,14 @@
       "id": "TREBLE",
       "properties": {
         "label": "TREBLE",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 250K-A, wiper to Volume top; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 250000.0
+        "pos": 0.642814804918707,
+        "totalR": 250000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -252,12 +255,14 @@
       "id": "BASS",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 250K-A, wiper tied to CCW lug; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.55,
-        "totalR": 250000.0
+        "pos": 0.6709491721150846,
+        "totalR": 250000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": true,
@@ -270,12 +275,14 @@
       "id": "MIDDLE",
       "properties": {
         "label": "MIDDLE",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 10K-A, one lug to ground; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.6,
-        "totalR": 10000.0
+        "pos": 0.698394008738827,
+        "totalR": 10000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": true,
@@ -288,12 +295,14 @@
       "id": "VOLUME",
       "properties": {
         "label": "VOLUME",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 1M-A; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.43,
-        "totalR": 1000000.0
+        "pos": 0.601630302701863,
+        "totalR": 1000000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -565,36 +574,6 @@
       }
     },
     {
-      "id": "INTENSITY",
-      "properties": {
-        "label": "Intensity",
-        "taper": "RevLog"
-      },
-      "type": "pot",
-      "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 162,
-        "y": 58
-      }
-    },
-    {
-      "id": "GND intensity",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 162,
-        "y": 64
-      }
-    },
-    {
       "id": "RL",
       "properties": {
         "label": "Preamp bypass load",
@@ -603,7 +582,8 @@
       },
       "type": "res",
       "values": {
-        "preampFullScaleVolts": 20.762523,
+        "fullCircuitTapGain": 1.2359,
+        "preampFullScaleVolts": 21.406485,
         "value": 470000.0
       },
       "visual": {
@@ -618,10 +598,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 124.22298,
-        "powerAmpFullScaleVolts": 100.23592,
-        "powerAmpPreviewTrim": 1.007586,
-        "previewTrim": 0.99140944
+        "fullScaleVolts": 128.14455,
+        "powerAmpFullScaleVolts": 103.59558
       },
       "visual": {
         "flipped": true,
@@ -1379,7 +1357,7 @@
       }
     }
   ],
-  "description": "Black-panel Twin Reverb Normal high input with the 120 pF Bright switch engaged and its three-band tone stack. The AB763 12AT7 phase inverter drives four fixed-bias 6L6GCs into the 4 Ω speaker output with global feedback.",
+  "description": "Black-panel Twin Reverb Normal high input with the 120 pF Bright switch engaged and its three-band tone stack. The AB763 12AT7 phase inverter drives four fixed-bias 6L6GCs into the 4 Ω speaker output with global feedback. The Vibrato channel, reverb and tremolo oscillator are not modelled.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1396,46 +1374,6 @@
   "name": "Fender Twin Reverb AB763",
   "version": 3,
   "wires": [
-    {
-      "points": [
-        {
-          "x": 106,
-          "y": 24
-        },
-        {
-          "x": 103,
-          "y": 24
-        },
-        {
-          "x": 103,
-          "y": 62
-        },
-        {
-          "x": 160,
-          "y": 62
-        },
-        {
-          "x": 160,
-          "y": 56
-        },
-        {
-          "x": 162,
-          "y": 56
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 162,
-          "y": 60
-        },
-        {
-          "x": 162,
-          "y": 62
-        }
-      ]
-    },
     {
       "points": [
         {

@@ -478,6 +478,10 @@ bool EngineStep::tryCompiledRoot(double tolerance) noexcept {
     // Reuse the loaded-network tangent as long as it contracts the full
     // residual. One refresh and at most four corrections bound the trial.
     auto ctx = makeNewtonContext();
+    if (++circuitPlanSamples_ % kPlanTangentPeriod == 0) {
+        solver::RootNewton::currentsInto(ctx, vv_, iv_, Jt_);
+        factorCircuitTangent(Jt_);
+    }
     for (int r = 0; r < K_; ++r)
         vt_[r] = vv_[r] + std::clamp(vv_[r] - vvPrev2_[r], -predDown_[r], predUp_[r]);
     double error = 0.0;

@@ -8,6 +8,7 @@
 #include "gui/AboutDialog.h"
 #include "gui/PluginLayoutDialog.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace livewdf::editor {
@@ -211,6 +212,17 @@ EditorWindow::Content::Content() {
         inspector_.quickValueEdit(text);
     };
 
+    // The sound already follows the knob, so the sheet takes its position only on release: reloading it is not free.
+    audio_.onKnobReleased = [this](const std::vector<std::string>& ids, double position) {
+        for (auto& part : editor_.getDocument().components)
+            if (std::ranges::find(ids, part.id) != ids.end())
+                part.values["pos"] = position;
+        editor_.reloadFromDocument();
+        recordUndoState();
+        editor_.markDirty();
+        refreshTitle();
+    };
+
     // --- Toolbar ----------------------------------------------------------
     newBtn_.onClick = [this] { newTab(); };
     openBtn_.onClick = [this] {
@@ -281,6 +293,10 @@ EditorWindow::Content::Content() {
     editor_.onPointerMoved = [this](juce::Point<float> p) {
         topRuler_.setCursor(p);
         leftRuler_.setCursor(p);
+    };
+    editor_.onViewChanged = [this] {
+        topRuler_.repaint();
+        leftRuler_.repaint();
     };
     selectBtn_.onClick = [this] { editor_.setTool(SchematicEditor::Tool::Select); };
     wireBtn_.onClick = [this] { editor_.setTool(SchematicEditor::Tool::Wire); };
@@ -369,6 +385,7 @@ EditorWindow::Content::Content() {
     addAndMakeVisible(inspector_);
     addAndMakeVisible(nodeTable_);
     addAndMakeVisible(scope_);
+    addAndMakeVisible(audio_);
     addAndMakeVisible(tabBar_);
 
     addAndMakeVisible(console_);

@@ -2,8 +2,7 @@ schematic_path,profile,input_full_scale_V_peak,measured_output_divisor_V,accurat
 schematics/amps/EVH 5150 III 100S Stealth - Channel 3.livewdf,amp,0.87059607,271.06202,2.995,0.000,-2.987,0.000,0.261,-15.813,3.000,0.010,-2.977,0.010,0.283,-15.905
 schematics/amps/Marshall Valvestate 8100 - Boost Channel.livewdf,amp,0.87059607,6.5291355,1.831,0.000,-1.936,0.000,1.545,-12.841,1.831,0.000,-1.936,0.000,1.545,-12.841
 schematics/amps/Mesa Boogie Dual Rectifier.livewdf,amp,0.87059607,551.37944,2.480,0.000,-2.684,0.000,0.502,-21.157,2.485,-0.002,-2.694,-0.002,0.507,-21.129
-schematics/amps/Orange Rockerverb 50w - Clean Channel.livewdf,amp,0.87059607,107.89611,0.291,-0.000,-0.508,-0.000,0.768,-11.309,0.291,-0.000,-0.508,-0.000,0.768,-11.309
-schematics/amps/Orange Rockerverb 50w - Dirty Channel.livewdf,amp,0.87059607,336.63398,2.363,-0.000,-2.460,-0.000,1.069,-20.534,2.363,-0.000,-2.460,-0.000,1.069,-20.534
+schematics/amps/Orange Rockerverb 50w.livewdf,amp,0.87059607,336.63398,2.363,-0.000,-2.460,-0.000,1.069,-20.534,2.363,-0.000,-2.460,-0.000,1.069,-20.534
 schematics/amps/Ampeg B-15N Portaflex.livewdf,amp,0.87059607,188.36475,0.826,-0.000,-1.258,-0.000,0.009,-13.940,0.826,-0.000,-1.258,-0.000,0.009,-13.940
 schematics/amps/ENGL E530 - Lead Hi Gain.livewdf,amp,1.1233498,1.2882902,0.322,0.000,-0.738,0.000,-1.293,-5.021,0.322,0.000,-0.738,0.000,-1.293,-5.021
 schematics/amps/Fender Bassman 5F6-A.livewdf,amp,0.87059607,110.15979,1.076,-0.000,-1.395,-0.000,2.621,-16.478,1.076,-0.000,-1.395,-0.000,2.621,-16.478
@@ -11,7 +10,7 @@ schematics/amps/Fender Deluxe Reverb AB763.livewdf,amp,0.87059607,208.08708,1.29
 schematics/amps/Fender Princeton Reverb AA1164.livewdf,amp,0.87059607,130.19292,0.504,0.000,-0.985,0.000,1.131,-14.495,0.504,0.000,-0.985,0.000,1.131,-14.495
 schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf,amp,0.87059607,43.004943,1.196,-0.000,-1.556,-0.000,1.383,-16.010,1.196,-0.000,-1.556,-0.000,1.383,-16.010
 schematics/amps/Fender Tweed Deluxe 5E3 - Instrument.livewdf,amp,0.87059607,160.91061,2.166,0.000,-2.148,0.000,2.217,-18.476,2.166,0.000,-2.148,0.000,2.217,-18.476
-schematics/amps/Fender Twin Reverb AB763.livewdf,amp,0.87059607,124.22298,-0.172,0.064,0.000,0.000,0.914,-11.116,-0.172,0.064,0.000,0.000,0.914,-11.116
+schematics/amps/Fender Twin Reverb AB763.livewdf,amp,0.87059607,128.14455,-0.084,0.133,0.000,0.000,0.903,-11.389,-0.084,0.133,0.000,0.000,0.903,-11.389
 schematics/amps/Hiwatt DR103.livewdf,amp,0.87059607,442.89721,0.852,-0.000,-1.187,-0.000,0.572,-14.248,0.852,-0.000,-1.187,-0.000,0.572,-14.248
 schematics/amps/Laney GH100L - Drive.livewdf,amp,0.87059607,366.26929,2.259,-0.000,-2.396,-0.000,2.248,-19.182,2.259,-0.000,-2.396,-0.000,2.248,-19.182
 schematics/amps/Marshall 1959 Super Lead - Jumped.livewdf,amp,0.87059607,949.7575,2.321,0.000,-2.322,0.000,1.950,-19.721,2.321,0.000,-2.322,0.000,1.950,-19.721
@@ -22,8 +21,8 @@ schematics/amps/Orange OR120 Graphic MkII.livewdf,amp,0.87059607,957.41899,2.533
 schematics/amps/Peavey 5150 - Lead.livewdf,amp,0.22466995,321.74819,1.517,0.000,-1.861,0.000,1.252,-14.087,1.517,0.000,-1.861,0.000,1.252,-14.087
 schematics/amps/Roland JC-120.livewdf,amp,0.27530665,65.270291,0.000,0.000,-0.025,0.000,-0.622,-6.364,0.000,0.000,-0.025,0.000,-0.622,-6.364
 schematics/amps/Soldano SLO-100 - Overdrive.livewdf,amp,0.87059607,364.269,2.010,-0.000,-2.185,-0.000,1.707,-19.306,2.010,-0.000,-2.185,-0.000,1.707,-19.306
-schematics/amps/Vox AC15 No. 3 - EF86 Normal.livewdf,amp,0.87059607,210.73345,2.325,0.000,-2.435,0.000,1.194,-21.086,2.325,0.000,-2.435,0.000,1.194,-21.086
-schematics/amps/Vox AC30 - Top Boost.livewdf,amp,0.87059607,443.55131,2.319,0.000,-2.396,0.000,1.263,-20.628,2.319,0.000,-2.396,0.000,1.263,-20.628
+schematics/amps/Vox AC15 No. 3 - EF86 Normal.livewdf,amp,0.87059607,209.43897,2.259,0.000,-2.358,0.000,1.295,-21.110,2.259,0.000,-2.358,0.000,1.295,-21.110
+schematics/amps/Vox AC30 - Top Boost.livewdf,amp,0.87059607,446.31498,2.239,-0.000,-2.347,-0.000,1.314,-19.236,2.239,-0.000,-2.347,-0.000,1.314,-19.236
 schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf,palm,0.87059607,2.3515832,1.827,0.000,-1.921,0.000,-0.672,-19.528,1.827,0.000,-1.921,0.000,-0.672,-19.528
 schematics/pedals_fx/Boss BF-2 Flanger.livewdf,chord,0.87059607,1.0447313,0.014,-0.012,0.000,0.000,-0.218,-5.576,0.014,-0.012,0.000,0.000,-0.218,-5.576
 schematics/pedals_fx/Boss CE-2 Chorus.livewdf,chord,0.87059607,1.0080351,-0.001,0.000,0.056,0.000,0.355,-5.058,-0.001,0.000,0.056,0.000,0.355,-5.058
@@ -82,7 +81,7 @@ schematics/studio/dynamics/Manley-Variable-Mu.livewdf,bus,13.797993,12.504948,0.
 schematics/studio/dynamics/Neve-33609J.livewdf,bus,8.7059607,7.949999,0.557,0.000,-1.207,0.000,-0.514,-6.754,0.557,0.000,-1.207,0.000,-0.514,-6.754
 schematics/studio/dynamics/Pye-4060.livewdf,bus,8.7059607,6.2010636,1.763,0.000,-2.039,0.000,-0.904,-8.578,1.763,0.000,-2.039,0.000,-0.904,-8.578
 schematics/studio/dynamics/SPL Transient Designer 9842 DET Model.livewdf,bus,17.370694,17.154297,0.000,0.000,0.000,0.000,0.010,-5.905,0.000,0.000,0.000,0.000,0.010,-5.905
-schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf,bus,13.797993,6.8405769,1.641,0.000,-1.926,0.000,-1.022,-5.467,1.641,0.000,-1.926,0.000,-1.022,-5.467
+schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf,bus,13.797993,9.7226113,0.770,0.000,-1.109,0.000,-1.302,-6.030,0.770,0.000,-1.109,0.000,-1.302,-6.030
 schematics/studio/dynamics/Teletronix-LA-2A.livewdf,bus,6.9153904,10.350745,2.052,0.000,-2.031,0.000,-1.780,-3.668,2.052,0.000,-2.031,0.000,-1.780,-3.668
 schematics/studio/dynamics/UREI-1176LN-Rev-D.livewdf,bus,2.7530665,8.0365073,1.239,0.000,-1.841,0.000,-1.289,-4.362,1.239,0.000,-1.841,0.000,-1.289,-4.362
 schematics/studio/dynamics/UREI-LA-3A.livewdf,bus,1.0960155,5.2804306,1.566,0.000,-1.706,0.000,-1.422,-4.872,1.566,0.000,-1.706,0.000,-1.422,-4.872

@@ -147,12 +147,14 @@
       "id": "R341B",
       "properties": {
         "label": "High Pass Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "PC1003-A HP 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
         "pos": 0.0,
-        "totalR": 50000.0
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -165,12 +167,14 @@
       "id": "R341A",
       "properties": {
         "label": "High Pass Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "PC1003-A HP 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
         "pos": 0.0,
-        "totalR": 50000.0
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -322,12 +326,14 @@
       "id": "R345B",
       "properties": {
         "label": "Low Pass Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "PC1003-A LP 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
         "pos": 1.0,
-        "totalR": 50000.0
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -340,12 +346,14 @@
       "id": "R345A",
       "properties": {
         "label": "Low Pass Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "PC1003-A LP 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
         "pos": 1.0,
-        "totalR": 50000.0
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -587,7 +595,8 @@
       "id": "R301",
       "properties": {
         "label": "Low Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "PC1003-A boost/cut 10K B (drawing not local); Linear kept"
       },
       "type": "pot",
       "values": {
@@ -704,12 +713,14 @@
       "id": "R308A",
       "properties": {
         "label": "Low Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -722,12 +733,14 @@
       "id": "R308B",
       "properties": {
         "label": "Low Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1015,7 +1028,8 @@
       "id": "R311",
       "properties": {
         "label": "Low Mid Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "PC1003-A boost/cut 10K B (drawing not local); Linear kept"
       },
       "type": "pot",
       "values": {
@@ -1132,12 +1146,14 @@
       "id": "R317A",
       "properties": {
         "label": "Low Mid Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1150,12 +1166,14 @@
       "id": "R317B",
       "properties": {
         "label": "Low Mid Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1335,7 +1353,8 @@
       "id": "R319",
       "properties": {
         "label": "High Mid Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "PC1003-A boost/cut 10K B (drawing not local); Linear kept"
       },
       "type": "pot",
       "values": {
@@ -1452,12 +1471,14 @@
       "id": "R325A",
       "properties": {
         "label": "High Mid Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1470,12 +1491,14 @@
       "id": "R325B",
       "properties": {
         "label": "High Mid Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1655,7 +1678,8 @@
       "id": "R331",
       "properties": {
         "label": "High Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "PC1003-A boost/cut 10K B (drawing not local); Linear kept"
       },
       "type": "pot",
       "values": {
@@ -1772,12 +1796,14 @@
       "id": "R328A",
       "properties": {
         "label": "High Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1790,12 +1816,14 @@
       "id": "R328B",
       "properties": {
         "label": "High Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "PC1003-A freq 50K C dual (drawing not local), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.4188000105176882,
+        "totalR": 50000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,

@@ -30,12 +30,7 @@ double sense(const Plan::Term& term, const double* v) {
     return term.gain * (v[term.port] - minus);
 }
 
-double dot(const double* row, const double* data, int n) {
-    double value = 0.0;
-    for (int i = 0; i < n; ++i)
-        value += row[i] * data[i];
-    return value;
-}
+using detail::dot;
 
 } // namespace
 
@@ -46,41 +41,69 @@ bool EngineStep::hasLoadedJunctionPreview() const noexcept {
 
 void EngineStep::swapLoadedJunctionPreview(EngineStep& prepared) noexcept {
     std::swap(loadedJunction_, prepared.loadedJunction_);
+    std::swap(railedJunction_, prepared.railedJunction_);
     // The caller installs the worker's matching linear transfer first. Check
     // the complete port impedance (also catches the wrong knob position).
-    if (K_ != prepared.K_ || fs_ != prepared.fs_ || Z_ != loadedJunction_.impedance)
-        loadedJunction_.revision = -1;
-    else {
-        loadedJunction_.revision = linearRebuilds();
-        loadedJunction_.controlRevision = liveControlRevision();
+    const bool same = K_ == prepared.K_ && fs_ == prepared.fs_ && Z_ == loadedJunction_.impedance;
+    for (auto* plan : {&loadedJunction_, &railedJunction_}) {
+        plan->revision = same ? linearRebuilds() : -1;
+        if (same) plan->controlRevision = liveControlRevision();
     }
+}
+
+void EngineStep::preparePlainBjts() {
+    plainBjts_ = bjts_;
+    for (const auto& d : rootLayout_.devices)
+        if (d.kind == RootKind::Bjt) {
+            const double sign = bjts_[d.compIndex].pnp ? -1.0 : 1.0, vbe = sign * vv_[d.portBase + 1];
+            plainBjts_[d.compIndex] = bjts_[d.compIndex].plainAt(vbe, vbe - sign * vv_[d.portBase]);
+        }
+    plainBjtsRevision_ = linearRebuilds();
 }
 
 bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBenefit) {
     loadedJunction_ = {};
+    railedJunction_ = {};
     const bool onlyBjtRoots = nBjt_ > 0 && static_cast<size_t>(nBjt_) == rootDevices_.size();
+    const bool fullJunctions = screenBenefit && !photoresistors_.empty();
     if ((!nD_ && !onlyBjtRoots) || K_ > LoadedJunctionPlan::maxPorts || hasAdjustedLiveTransfer() || powerSagEnabled_ ||
         !vcas_.empty() || !otas_.empty() || !dbx200Biases_.empty())
         return false;
 
     std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
-    screenJunctionDevices(inputSource, linearAmps, bufferTransistors);
-    bool negativeReverse = false;
+    if (!fullJunctions)
+        screenJunctionDevices(inputSource, linearAmps, bufferTransistors);
+    bool negativeReverse = false, omitReverse = false;
+    // A linear-pole op-amp that rails during play swaps to a plan that clamps it, built here off the audio thread.
+    const auto finish = [&](std::span<const std::uint8_t> retained) {
+        if (loadedJunction_.linearPoles.empty()) return true;
+        auto primary = std::move(loadedJunction_);
+        bool unused = false;
+        if (buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false), bufferTransistors, omitReverse, unused, retained))
+            railedJunction_ = std::move(loadedJunction_);
+        loadedJunction_ = std::move(primary);
+        return true;
+    };
     if (!buildLoadedJunctionPlan(linearAmps, bufferTransistors, false, negativeReverse)) {
+        omitReverse = true;
         if (!negativeReverse || !buildLoadedJunctionPlan(linearAmps, bufferTransistors, true, negativeReverse))
             return false;
     }
-    if (!screenBenefit)
-        return true;
+    if (!screenBenefit || fullJunctions) {
+        loadedJunction_.fullJunctions = fullJunctions;
+        return finish({});
+    }
     std::vector<std::uint8_t> crossed(loadedJunction_.reverseCutoffs.empty() ? 0 : nBjt_);
     if (screenJunctionBenefit(inputSource, crossed))
-        return true;
+        return finish({});
     // A transistor that comes out of reverse cutoff during the physical
     // sweep needs its full junction law. Retry once, keeping every other guard.
     if (std::ranges::any_of(crossed, [](auto v) { return v != 0; }) &&
         buildLoadedJunctionPlan(linearAmps, bufferTransistors, true, negativeReverse, crossed) &&
-        screenJunctionBenefit(inputSource))
-        return true;
+        screenJunctionBenefit(inputSource)) {
+        omitReverse = true;
+        return finish(crossed);
+    }
     loadedJunction_ = {};
     return false;
 }
@@ -133,8 +156,6 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.injection.push_back({r, j, .001}); // q in mA, i in A
         } else if (d.kind == RootKind::Bjt) {
             const auto& b = bjts_[ci];
-            if (b.hasLowCurrentCorrections() || b.Ikf != 0.0)
-                return false;
             const double sign = b.pnp ? -1.0 : 1.0;
             if (bufferTransistors[ci]) {
                 const auto a = b.evaluateTerminals(vv_[r], vv_[r + 1]);
@@ -149,13 +170,16 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 }
                 continue;
             }
+            // Preview plays the plain Ebers-Moll law, its transport and base currents scaled by the
+            // card's ratios at the operating point: the bias is the card's, only signal can differ.
+            const auto [transport, leak] = b.plainRatios(sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r]));
             for (int junction = 0; junction < 2; ++junction) {
                 const bool forward = junction == 0;
                 if (!forward && omitReverse && (retained.empty() || !retained[ci])) {
                     const double cutoff = reverseCutoffVoltage(b, Z_, K_, r, kFastLiveTolerance / nBjt_);
                     if (sign * (vv_[r + 1] - vv_[r]) <= cutoff) {
                         // The reverse transport current tends to -Is for both polarities.
-                        const double ic = sign * b.Is / b.alphaR;
+                        const double ic = sign * b.Is * (transport + 1.0 / b.Br);
                         const double ib = -sign * b.Is / b.Br;
                         p.constant[r] += ic;
                         p.constant[r + 1] += ib;
@@ -168,8 +192,8 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 p.laws.back().sense = {r + 1, forward ? -1 : r, sign};
                 p.laws.back().bjt = ci;
                 p.laws.back().forward = forward;
-                const double ic = sign * .001 * (forward ? 1.0 : -1.0 / b.alphaR);
-                const double ib = sign * .001 / (forward ? b.Bf : b.Br);
+                const double ic = sign * .001 * (forward ? transport : -transport - 1.0 / b.Br);
+                const double ib = sign * .001 * (forward ? 1.0 / b.Bf + leak : 1.0 / b.Br);
                 p.injection.push_back({r, j + junction, ic});
                 p.injection.push_back({r + 1, j + junction, ib});
                 // Emitter current is diagnostic. The CE and BE ports already
@@ -330,8 +354,9 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.affineSources.resize(affineRows);
     p.affineColumns.resize(k * affineRows);
     p.packAffineColumns(k);
-    p.drive.resize(m); p.q.resize(m); p.raw.resize(m); p.correction.resize(m);
-    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m);
+    p.drive.resize(m); p.q.resize(m); p.accepted.resize(m); p.raw.resize(m); p.correction.resize(m);
+    p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m);
+    p.slope.resize(m); p.reducedCurrent.resize(K_);
     p.revision = linearRebuilds();
     p.controlRevision = liveControlRevision();
     loadedJunction_ = std::move(p);
@@ -354,7 +379,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         p.seed = true;
         p.cooldown = p.misses = 0;
     }
-    if (p.cooldown > 0) { --p.cooldown; return false; }
+    if (p.cooldown > 0 && (!p.fullJunctions || p.parked)) { --p.cooldown; return false; }
     ++loadedJunctionAttempts_;
     p.misses = std::min(6, p.misses + 1);
     p.cooldown = (1 << (p.misses - 1)) - 1;
@@ -373,6 +398,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         for (int i = 0; i < k; ++i) out[i] -= column[i] * current;
         column += k;
     }
+    if (seed) p.parked = false;
     for (int i = 0; i < m; ++i) {
         const auto& law = p.laws[i];
         p.drive[i] = sense(law.sense, p.open.data());
@@ -384,7 +410,10 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             } else if (law.bjt >= 0) {
                 const auto& b = bjts_[law.bjt];
                 const double vt = law.forward ? b.nfVt : b.nrVt;
-                p.q[i] = 1000.0 * b.Is * std::expm1(std::min(kBJtMaxExpArg, sense(law.sense, vv_.data()) / vt));
+                const double arg = sense(law.sense, vv_.data()) / vt;
+                // Past the exponential cap the native law has no slope to pin the junction, so start from the last root and back off.
+                p.parked |= arg >= kBJtMaxExpArg;
+                p.q[i] = arg < kBJtMaxExpArg ? 1000.0 * b.Is * std::expm1(arg) : p.accepted[i];
             } else {
                 double reverse = law.oppositePort >= 0 ? ii_[law.oppositePort] : 0.0;
                 if (law.string >= 0) {
@@ -461,8 +490,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             }
             p.correction[i] = y - p.q[i];
             error = std::max(error, std::abs(p.correction[i]));
-            for (int j = 0; j < m; ++j)
-                p.matrix[i * m + j] = (i == j ? 1.0 : 0.0) - slope * row[j];
+            p.slope[i] = slope;
         }
         if (error <= 1e-7) break;
         if (iteration >= usualCorrections) {
@@ -475,8 +503,30 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 if (p.laws[worst - p.correction.begin()].bjt < 0) return false;
             }
         }
-        if (!detail::factorLUData(p.matrix.data(), p.pivots.data(), m)) return false;
-        detail::solveLUData(p.matrix.data(), p.pivots.data(), p.correction.data(), m);
+        // A junction deep in cutoff has no slope, so its row is the identity: its correction is its residual,
+        // and only the other rows need elimination for what the step adds on top.
+        int n = 0;
+        for (int i = 0; i < m; ++i) {
+            const bool fet = p.laws[i].fet >= 0;
+            if (!fet && p.slope[i] == 0.0) continue;
+            p.step[n] = fet ? p.correction[i] - dot(&p.matrix[i * m], p.correction.data(), m)
+                            : p.slope[i] * dot(&p.mutual[i * m], p.correction.data(), m);
+            p.active[n++] = i;
+        }
+        for (int a = 0; a < n; ++a) {
+            const int i = p.active[a];
+            const bool fet = p.laws[i].fet >= 0;
+            const double slope = p.slope[i];
+            const double* LIVEWDF_RESTRICT row = &p.mutual[i * m];
+            double* LIVEWDF_RESTRICT packed = &p.matrix[a * n];
+            for (int b = 0; b < n; ++b) {
+                const int j = p.active[b];
+                packed[b] = fet ? p.matrix[i * m + j] : (i == j ? 1.0 : 0.0) - slope * row[j];
+            }
+        }
+        if (!detail::factorLUData(p.matrix.data(), p.pivots.data(), n)) return false;
+        detail::solveLUData(p.matrix.data(), p.pivots.data(), p.step.data(), n);
+        for (int a = 0; a < n; ++a) p.correction[p.active[a]] += p.step[a];
         double fraction = 1.0;
         for (int i = 0; i < m; ++i) {
             if (!std::isfinite(p.correction[i])) return false;
@@ -511,8 +561,13 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         const double previous = opAmpVp_[pole.device];
         const double demand = pole.sourceGain * (vt_[pole.port+1] - vt_[pole.port+2]) + pole.historyGain * previous;
         const double slew = opAmpMaxDv_[pole.device];
-        if (demand < a.railLow() || demand > a.railHigh() || (slew > 0.0 && std::abs(demand - previous) > slew))
-            return false;
+        if (demand < a.railLow() || demand > a.railHigh() || (slew > 0.0 && std::abs(demand - previous) > slew)) {
+            if (railedJunction_.laws.empty()) return false;
+            std::swap(loadedJunction_, railedJunction_);
+            loadedJunction_.seed = true;
+            loadedJunction_.cooldown = loadedJunction_.misses = 0;
+            return tryLoadedJunctionRoot();
+        }
         iv_[pole.port] += pole.currentGain * pole.historyGain * previous;
     }
     for (const auto& guard : p.reverseCutoffs) {
@@ -555,17 +610,18 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
     }
     // The diagnostic is in port volts. The table interpolates intervals of
     // 1 mV and the FET guard bounds its loaded tangent error at 1 mV.
-    if (changed || hasAdjustedLiveTransfer()) {
+    if (p.fullJunctions || changed || hasAdjustedLiveTransfer()) {
+        std::fill(p.reducedCurrent.begin(), p.reducedCurrent.end(), 0.0);
+        for (const int col : rootLayout_.redCol) p.reducedCurrent[col] = iv_[col];
         for (int row = 0; row < k; ++row) {
-            double residual = vt_[row] - vOc_[row];
-            for (const int col : rootLayout_.redCol)
-                residual += Z_[row * k + col] * iv_[col];
+            const double residual = vt_[row] - vOc_[row] + dot(&Z_[row * k], p.reducedCurrent.data(), k);
             if (!std::isfinite(residual) || std::abs(residual) > .001)
                 return false;
         }
     }
     commitCompiledRoot(.001);
     p.seed = false;
+    p.accepted = p.q;
     p.misses = p.cooldown = 0;
     ++loadedJunctionHits_;
     return true;

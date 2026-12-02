@@ -802,8 +802,10 @@
     {
       "id": "VRBias",
       "properties": {
+        "internal": "true",
         "label": "BBD Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Reconstruction (Rev C drawing labels unreadable): 5k BBD bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -884,7 +886,7 @@
         "outputOhms": 2600.0,
         "periodMicrosecondsPerVolt": 6.7,
         "stages": 1024,
-        "transferLoss": 1.57e-4,
+        "transferLoss": 0.000157,
         "kneeWidth": 0.19,
         "evenOrder": 0.012,
         "slowClockLossDb": 0
@@ -1285,7 +1287,8 @@
       "id": "VRLowA",
       "properties": {
         "label": "Low",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Rev C pot board unreadable: 50k Log ganged rheostat with 4k7, 4k7..55k spans the manual 70-800 Hz, CW = more low; taper letter unverifiable, kept"
       },
       "type": "pot",
       "values": {
@@ -1388,7 +1391,8 @@
       "id": "VRLowB",
       "properties": {
         "label": "Low",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Rev C pot board unreadable: second Low gang, same as VRLowA, kept"
       },
       "type": "pot",
       "values": {
@@ -1519,7 +1523,8 @@
       "id": "VRHigh",
       "properties": {
         "label": "High",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Rev C pot board unreadable: 250k linear blend between flat node and 7k32/33n shelf (660 Hz), wiper buffered by U1A, CW = more highs; kept"
       },
       "type": "pot",
       "values": {
@@ -1594,7 +1599,8 @@
       "id": "VRLevel",
       "properties": {
         "label": "Level",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Rev C pot board unreadable: 250k RevLog volume divider, CW = louder; letter unverifiable, kept"
       },
       "type": "pot",
       "values": {
@@ -1991,7 +1997,8 @@
       "id": "VRRate",
       "properties": {
         "label": "Rate",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Rev C pot board unreadable: 730k RevLog rheostat with 29k4 (about 26:1 span), CW = faster; reconstructed value, generic law kept since the letter is unknown"
       },
       "type": "pot",
       "values": {
@@ -2022,7 +2029,7 @@
     {
       "id": "C2122",
       "properties": {
-        "label": "10\u00b5 + 10\u00b5"
+        "label": "10µ + 10µ"
       },
       "type": "cap",
       "values": {
@@ -2069,7 +2076,8 @@
       "id": "VRDepth",
       "properties": {
         "label": "Depth",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Rev C pot board unreadable: 100k linear divider LFO to 4.5 V bias, CW = more depth; kept"
       },
       "type": "pot",
       "values": {

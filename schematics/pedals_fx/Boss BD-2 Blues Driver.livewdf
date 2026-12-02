@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "boss-bd-2-blues-driver.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Overdrive",
   "components": [
@@ -314,12 +323,14 @@
       "id": "VR1A",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Boss Feb 1995 notes: 250KA gang (Alps RK097 part, taken as 15A track), taperMid .15 added, pos remapped to same R; rheostat lug1-wiper, CW = more gain"
       },
       "type": "varres",
       "values": {
         "maxR": 250000.0,
-        "pos": 0.55
+        "pos": 0.6112525476623536,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -780,12 +791,14 @@
       "id": "VR1B",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Boss Feb 1995 notes: 250KA gang second section, same as VR1A: taperMid .15, pos remapped, CW = more gain"
       },
       "type": "varres",
       "values": {
         "maxR": 250000.0,
-        "pos": 0.55
+        "pos": 0.6112525476623536,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -868,7 +881,8 @@
       "id": "VR2",
       "properties": {
         "label": "Tone",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss Feb 1995 notes: 10KB linear, lug3 = C100 treble side, CW = brighter; ok"
       },
       "type": "pot",
       "values": {
@@ -900,11 +914,13 @@
       "id": "VR3",
       "properties": {
         "label": "Level",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Boss Feb 1995 notes: 100KA level (Alps RK097), taperMid .15 added, pos remapped to same R; lug3 = tone wiper, CW = louder"
       },
       "type": "pot",
       "values": {
-        "pos": 0.27,
+        "pos": 0.4288111805238074,
+        "taperMid": 0.15,
         "totalR": 100000.0
       },
       "visual": {

@@ -1,6 +1,23 @@
 {
   "author": "LiveWDF",
   "category": "Amps",
+  "powerAmpProfile": "fender-deluxe-reverb-ab763.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "fender-deluxe-reverb-ab763.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "fender-deluxe-reverb-ab763-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -55,7 +72,11 @@
       },
       "type": "rail",
       "values": {
-        "dc": 252
+        "dc": 291.9,
+        "sagAttack": 0.2,
+        "sagRelease": 0.1,
+        "sagSmoothing": 0.2,
+        "voltsPerPower": 0.0513
       },
       "visual": {
         "flipped": false,
@@ -236,12 +257,14 @@
       "id": "TREBLE",
       "properties": {
         "label": "TREBLE",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 250K-A, wiper to Volume top; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 250000.0
+        "pos": 0.642814804918707,
+        "totalR": 250000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -254,12 +277,14 @@
       "id": "BASS",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 250K-A, wiper tied to CCW lug; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.55,
-        "totalR": 250000.0
+        "pos": 0.6709491721150846,
+        "totalR": 250000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": true,
@@ -286,12 +311,14 @@
       "id": "VOLUME",
       "properties": {
         "label": "VOLUME",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 1M-A; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.43,
-        "totalR": 1000000.0
+        "pos": 0.601630302701863,
+        "totalR": 1000000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -592,12 +619,14 @@
       "id": "INTENSITY",
       "properties": {
         "label": "Intensity",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "AB763 drawing: 50K-RA, one lug to ground; CTS reverse track 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 50000.0
+        "pos": 0.35718519508129287,
+        "totalR": 50000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -734,12 +763,14 @@
       "properties": {
         "enabledBy": "VIBRATO",
         "label": "Speed",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "AB763 drawing: 3M-RA; CTS reverse track 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 3000000.0
+        "pos": 0.35718519508129287,
+        "totalR": 3000000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -786,7 +817,7 @@
       },
       "type": "rail",
       "values": {
-        "dc": 420
+        "dc": 411.7
       },
       "visual": {
         "flipped": false,
@@ -1129,7 +1160,8 @@
       },
       "type": "res",
       "values": {
-        "preampFullScaleVolts": 20.056244,
+        "fullCircuitTapGain": 1.2303,
+        "preampFullScaleVolts": 22.816972,
         "value": 470000.0
       },
       "visual": {

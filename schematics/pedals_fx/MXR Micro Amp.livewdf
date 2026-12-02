@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "mxr-micro-amp.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Boost",
   "components": [
@@ -145,11 +154,13 @@
       "id": "R5",
       "properties": {
         "label": "Gain",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "ElectroSmash/GGG: 500K Reverse Log Gain in the ground leg, real C track (taperMid .15), CW = less R = more gain, pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.75,
+        "pos": 0.5865968887914395,
+        "taperMid": 0.15,
         "totalR": 500000.0
       },
       "visual": {

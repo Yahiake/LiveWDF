@@ -411,10 +411,9 @@ void SchematicEditor::frameAll() {
     auto bounds = schematic_.contentBounds();
 
     if (bounds.isEmpty() || getWidth() < 20 || getHeight() < 20) {
-        view_.gridSize = 16.0f;
+        view_.gridSize = kUnitGridSize;
         view_.origin = {24.0f, 24.0f};
-        rebuildGeometry();
-        repaint();
+        viewChanged();
         return;
     }
 
@@ -427,7 +426,8 @@ void SchematicEditor::frameAll() {
     const float scaleY =
         static_cast<float>(getHeight()) / std::max(1.0f, bounds.getHeight());
 
-    view_.gridSize = std::clamp(std::min(scaleX, scaleY), kMinGridSize, kMaxGridSize);
+    // Below the zoom a gesture may reach, so a large sheet in a small panel still fits whole.
+    view_.gridSize = std::min({scaleX, scaleY, kMaxGridSize});
 
     // Centre the bounds' own centre in the viewport. (Celine's `zoomToFit`, so a
     // framed sheet is placed the same way as there.)
@@ -445,8 +445,7 @@ void SchematicEditor::frameAll() {
     // That is why "fit" framed the parts and left the wires in the corner, and
     // why a zoom put them right: the zoom rebuilt them. A fit has to do the
     // same thing, or it is not a fit.
-    rebuildGeometry();
-    repaint();
+    viewChanged();
 }
 
 

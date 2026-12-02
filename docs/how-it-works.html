@@ -18,6 +18,7 @@
         <a href="index.html#demos">Sound demos</a>
         <a href="index.html#architecture">Architecture</a>
         <a href="how-it-works.html" aria-current="page">How it works</a>
+        <a href="optimizations.html">Optimizations</a>
         <a href="guide.html">Guide</a>
         <a href="branding.html">Branding</a>
         <a class="repo-link" href="https://github.com/Yahiake/LiveWDF">GitHub</a>
@@ -44,10 +45,14 @@
       <a href="#solid-state">Transistors and op-amps</a>
       <a href="#transformers">Transformers</a>
       <a href="#supply">Power supply</a>
+      <a href="#poweramp">Power amp: Full and Lite</a>
       <a href="#bbd">Delays and companders</a>
       <a href="#tremolo">Tremolo</a>
       <a href="#matched">Matched power tubes</a>
       <a href="#levels">Levels</a>
+      <a href="#knobs">Knobs</a>
+      <a href="#sources">Where circuits come from</a>
+      <a href="optimizations.html">Optimizations and decisions</a>
     </nav>
 
     <section id="big-picture" class="doc-section">
@@ -65,8 +70,9 @@
       <dl class="doc-list">
         <div><dt>Accurate</dt><dd>Solves every stage in full with tight tolerances and keeps the drawn power supply. It is the reference, it costs the most, and offline renders can be set to use it.</dd></div>
         <div><dt>Fast</dt><dd>Same circuit, but solving plans are worked out ahead of time on a background thread, so each sample does less work. Some tubes get a cheaper law and the power supply gets simpler. It gives up the supply ripple and a little exactness.</dd></div>
-        <div><dt>Preview</dt><dd>The one you play through. On top of Fast, it uses shortcuts made for this circuit, each tested with tones and transients before it is used. Where a shortcut fails its test, that part falls back to the full solve. It also holds the supply rails in a cheaper way and replays tremolo lamps.</dd></div>
+        <div><dt>Preview</dt><dd>The one you play through. On top of Fast, it uses shortcuts made for this circuit, each tested with tones and transients before it is used. Where a shortcut fails its test, that part falls back to the full solve. It also holds the supply rails in a cheaper way and replays tremolo lamps, and it stops each solve at 20 µV instead of chasing the last digit: rendered against a strict stop, the difference is silent once the amp has settled.</dd></div>
       </dl>
+      <p>When a block solve in Preview lands within 0.1 mV of the answer, or a whole-circuit check lands within 30 µV, Preview keeps it instead of falling back to the slow joint solve. The fallback itself caused deviations, so keeping the near-exact result moved Preview closer to Accurate. A noise gate went from 13,000 fallbacks to almost none.</p>
       <p>All three are calibrated to the same level, so switching modes does not make the sound jump.</p>
     </section>
 
@@ -104,6 +110,13 @@
       <p>What is dropped in Fast and Preview: the mains ripple and the hum it makes.</p>
     </section>
 
+    <section id="poweramp" class="doc-section">
+      <h2>Power amp: Full and Lite</h2>
+      <p>The power amp has two options, separate from the three modes. Full solves the power section as drawn. Lite uses a profile fitted to that power section, which costs much less. Every amp has a Lite profile.</p>
+      <p>The choice is made once, when an amp loads, from the CPU budget. After that your choice always wins: it never switches by itself while you play.</p>
+      <p>In Full on two cores, a block that is predicted to finish late (past 75% of its time) plays through the Lite profile with a crossfade, instead of crackling. On a heavy amp in Full this is a few percent of the playing, on hard picks. The limit is kept low on purpose: no crackles matters more than always being exact.</p>
+    </section>
+
     <section id="bbd" class="doc-section">
       <h2>Delays and companders</h2>
       <p>Analog chorus and delay pedals use a bucket-brigade chip: a long row of tiny capacitors that pass a sample of the signal along, one step per clock tick. A faster clock means a shorter delay.</p>
@@ -130,21 +143,33 @@
       <p>A circuit works in volts, your DAW works in samples. Each circuit stores an input reference, how many volts a full-scale sample stands for, so a guitar track hits a pedal at a guitar's level and a line track hits a studio unit at line level.</p>
       <p>On the way out, each circuit has one fixed output divisor. It is fitted by playing guitar or studio passages at three levels and matching the result to the dry signal, so presets sit at a similar loudness. Being fixed, it keeps the circuit's own dynamics.</p>
       <p>Fast and Preview can come out a little louder or quieter than Accurate, because their tube laws and supplies differ. Each circuit carries a trim per mode that corrects this, so all three modes match.</p>
-          </section>
+    </section>
+
+    <section id="knobs" class="doc-section">
+      <h2>Knobs</h2>
+      <p>Every knob's value, taper and wiring follows the circuit's source schematic, and the reason is written into the circuit file for each knob. A pot whose drawing says log or reverse log without naming a maker gets a 15% mid track, and Fender's CTS pots get 10%, not an idealised log law. Presets were re-dialled so they sound the same as before.</p>
+    </section>
+
+    <section id="sources" class="doc-section">
+      <h2>Where circuits come from</h2>
+      <p>New amps are built only from schematics: the factory drawing where one exists, otherwise a trace from a real unit. Doubtful readings are decided and noted in the sources file. Where no schematic of the exact amp exists, the preset uses the closest amp we have and says so.</p>
+    </section>
 
     <section class="doc-section">
       <h2>How it is checked</h2>
       <p>Some circuits are compared against a reference circuit simulator at several frequencies and control settings, and driven into clipping.</p>
       <p>Every factory preset is rendered in all three modes and compared with saved recordings, so a change that moves the sound is caught.</p>
       <p>Each mode's output level is measured against the dry signal, which is where the trims come from.</p>
+      <p>Offline renders never let the wall clock decide anything, so there is no timed fallback and the same input always renders the same output. That is what makes fair comparisons between versions possible.</p>
     </section>
   </main>
 
   <footer class="site-footer">
     <div class="shell footer-inner">
       <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">∿</span> LiveWDF</a>
-      <div><a href="guide.html">Guide</a><a href="branding.html">Branding</a><a href="https://github.com/Yahiake/LiveWDF/blob/main/LICENSE">AGPL-3.0</a></div>
+      <div><a href="guide.html">Guide</a><a href="branding.html">Branding</a><a href="https://github.com/Yahiake/LiveWDF/blob/main/LICENSE">AGPL-3.0</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="disclaimer.html">Disclaimer</a></div>
     </div>
+    <p class="shell footer-note">LiveWDF is not affiliated with, endorsed by or sponsored by any maker named here. Product names are trademarks of their owners and are used only to identify the equipment whose circuits were studied. See the <a href="disclaimer.html">disclaimer</a>.</p>
   </footer>
 </body>
 </html>

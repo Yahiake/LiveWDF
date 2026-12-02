@@ -1662,7 +1662,8 @@
       "id": "A6_RV_GAIN",
       "properties": {
         "label": "Treble Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "1081 manual: HF continuously variable 18 dB cut/boost, no pot code legible; 10K B kept"
       },
       "type": "pot",
       "values": {
@@ -2794,7 +2795,8 @@
       "id": "A4_RV_PRES",
       "properties": {
         "label": "Upper Presence Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "1081 manual: HF presence continuously variable 18 dB cut/boost, no pot code legible; 10K B kept"
       },
       "type": "pot",
       "values": {
@@ -4171,7 +4173,8 @@
       "id": "A5_RV_PRES",
       "properties": {
         "label": "Lower Presence Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "1081 manual: LF presence continuously variable 18 dB cut/boost, no pot code legible; 10K B kept"
       },
       "type": "pot",
       "values": {
@@ -5522,7 +5525,8 @@
       "id": "A7_RV_GAIN",
       "properties": {
         "label": "Bass Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "1081 manual: LF continuously variable 18 dB cut/boost, no pot code legible; 10K B kept"
       },
       "type": "pot",
       "values": {

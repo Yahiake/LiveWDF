@@ -413,7 +413,8 @@
       "id": "Compression",
       "properties": {
         "label": "Compression",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Aion Quartz 1.1.0: 100kB rheostat in IC1A feedback, linear, CW = more gain = more compression (matches RoughCut24)"
       },
       "type": "varres",
       "values": {
@@ -504,7 +505,8 @@
       "id": "EQ",
       "properties": {
         "label": "EQ",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Aion Quartz 1.1.0: 50kB tilt, linear, flat at 0.5, CW = wiper at input side = treble boost as RoughCut24 says (Aion lug numbers read the other way)"
       },
       "type": "pot",
       "values": {
@@ -775,11 +777,13 @@
       "id": "Volume",
       "properties": {
         "label": "Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Aion Quartz 1.1.0: 100kA output, real A track (taperMid .15), CW = louder; pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.36,
+        "pos": 0.4926,
+        "taperMid": 0.15,
         "totalR": 100000.0
       },
       "visual": {

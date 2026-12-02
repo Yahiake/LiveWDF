@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="Metallica (James Hetfield)" gate_file="pedals_fx/Boss NS-2 Noise Suppressor.livewdf" amp_file="amps/Mesa Boogie Mark IIC+ - Lead.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" eq_file="pedals_fx/Boss GE-7 Equalizer.livewdf">
+  <PARAM id="power_amp_profile" value="1"/>
+  <PARAM id="chain_input" value="0"/>
+  <PARAM id="cab_enabled" value="1"/>
+  <KNOB slot="gate" name="Threshold" value="4"/>
+  <KNOB slot="gate" name="Decay" value="3"/>
+  <KNOB slot="amp" name="Treble" value="7"/>
+  <KNOB slot="amp" name="Bass" value="6.41"/>
+  <KNOB slot="amp" name="Middle" value="3"/>
+  <KNOB slot="amp" name="Lead Drive" value="7.01"/>
+  <KNOB slot="amp" name="Lead Master" value="6.41"/>
+  <KNOB slot="amp" name="Master" value="5.81"/>
+  <KNOB slot="amp" name="Presence" value="5"/>
+  <KNOB slot="eq" name="100 Hz" value="6"/>
+  <KNOB slot="eq" name="400 Hz" value="3.7"/>
+  <KNOB slot="eq" name="800 Hz" value="4"/>
+  <KNOB slot="eq" name="3.2 kHz" value="6"/>
+</Parameters>

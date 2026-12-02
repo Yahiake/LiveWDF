@@ -168,6 +168,10 @@ public:
     static constexpr int kDefaultMaxIterations = 60;
     static constexpr double kDefaultTolerance = 1e-9;
     static constexpr double kFastLiveTolerance = 1e-7;
+    // Preview stops Newton at 20 µV: less work on hard picks, and the difference from a strict stop is silent by ear.
+    static constexpr double kPreviewTolerance = 2e-5;
+    // A plan tangent left from another operating point lets every sample stop just inside the tolerance, so a closed gate keeps leaking.
+    static constexpr int kPlanTangentPeriod = 64;
 
     /// Prepare the nonlinear root preview at the current operating point off the audio thread.
     bool prepareLoadedJunctionPreview(size_t inputSource = size_t(-1), bool screenBenefit = true);
@@ -182,17 +186,13 @@ public:
 
     void prepareCircuitPlan();
     void useCircuitPlan(bool enabled) noexcept { circuitPlanEnabled_ = enabled; }
-    void usePreviewPentodes(bool enabled) noexcept {
-        for (size_t i = 0; i < pentodes_.size(); ++i) {
-            const auto& card = comp_.pent[i].model.reefman;
-            pentodes_[i].reefman.quadric = enabled && card.previewQuadric ? card.previewQuadric : card.quadric;
-        }
-    }
+    /// Play the plain Ebers-Moll law scaled at the bias point (Fast, Preview); Accurate keeps the full cards.
+    void usePlainBjts(bool enabled) noexcept { plainBjtsEnabled_ = enabled; }
+    void preparePlainBjts();
     void useTriodePreview(bool enabled) noexcept { triodePreviewEnabled_ = enabled; }
-    void keepBlockAnswer(bool enabled) noexcept { keepBlockAnswer_ = enabled; }
     void useSlowLag(bool enabled) noexcept { slowLagEnabled_ = enabled; }
     void prepareSlowLag();
-    void prepareLampReplay();
+    void prepareLampReplay(bool quick = false);
     void stepLampReplay();
     void foldLamp();
     /// Make this clone stage 1 (the blocks before the first power-tube block) or
@@ -211,6 +211,8 @@ public:
             pipe_.input[k] = ii_[static_cast<size_t>(pipe_.inPorts[k])];
             pipe_.input[n + k] = vv_[static_cast<size_t>(pipe_.inPorts[k])];
         }
+        for (size_t g = 0; g < pipe_.gridInputs.size(); ++g)
+            pipe_.lastGrid[g] = pipe_.input[static_cast<size_t>(pipe_.gridInputs[g])];
         pipe_.paused = false;
     }
     void stopPipeline() noexcept { pipe_.stage = 0; }
@@ -233,6 +235,18 @@ public:
         vvPrev_ = other.vvPrev_;
         vvPrev2_ = other.vvPrev2_;
         triodeDomainPin_ = other.triodeDomainPin_;
+        gridLag_ = other.gridLag_;
+        ctrlResValues_ = other.ctrlResValues_;
+        opAmpVp_ = other.opAmpVp_;
+        for (size_t p = 0; p < photoresistors_.size(); ++p) {
+            photoresistors_[p].illumination = other.photoresistors_[p].illumination;
+            photoresistors_[p].lit = other.photoresistors_[p].lit;
+        }
+        for (size_t h = 0; h < heldRails_.size(); ++h) {
+            heldRails_[h].volts = other.heldRails_[h].volts;
+            heldRails_[h].current = other.heldRails_[h].current;
+            heldRails_[h].total = other.heldRails_[h].total;
+        }
     }
     bool slowLagActive() const noexcept {
         return (loadedJunctionEnabled_ || slowLagEnabled_) && lagCount_ > 1 && lagRevision_ == linearRebuilds() && blockCount_ > 1 &&
@@ -440,7 +454,7 @@ protected:
     const std::vector<double>& finishStep(const double* sourceValues, size_t sourceCount,
                                           std::chrono::steady_clock::time_point phaseTime);
     void swapLoadedJunctionPreview(EngineStep& prepared) noexcept;
-    LoadedJunctionPlan loadedJunction_;
+    LoadedJunctionPlan loadedJunction_, railedJunction_;
     long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0;
     bool tryLoadedJunctionRoot() noexcept;
     bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, const std::vector<bool>& buffers,
@@ -478,7 +492,7 @@ protected:
     void preparePackedDrive();
     std::vector<double> driveCoefficients_, driveInputs_, rootFactors_, circuitResidualColumns_;
     std::vector<int> rootPivots_;
-    long long circuitPlanRevision_ = -1, circuitPlanAttempts_ = 0, circuitPlanHits_ = 0;
+    long long circuitPlanRevision_ = -1, circuitPlanAttempts_ = 0, circuitPlanHits_ = 0, circuitPlanSamples_ = 0;
     int circuitPlanCooldown_ = 0, circuitPlanRetry_ = 8;
     bool circuitPlanEnabled_ = false;
     void resetControlledDevices() {

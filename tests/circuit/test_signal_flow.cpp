@@ -370,12 +370,8 @@ TEST_CASE("User Circuit: Klon Centaur", "[user_circuits][klon]") {
     runUserCircuitTest("schematics/pedals_fx/Klon Centaur.livewdf", "Klon Centaur");
 }
 
-TEST_CASE("User Circuit: Orange Rockerverb 50w Clean", "[user_circuits][rockerverb_clean]") {
-    runUserCircuitTest("schematics/amps/Orange Rockerverb 50w - Clean Channel.livewdf", "Orange Rockerverb Clean", true);
-}
-
-TEST_CASE("User Circuit: Orange Rockerverb 50w Dirty", "[user_circuits][rockerverb_dirty]") {
-    runUserCircuitTest("schematics/amps/Orange Rockerverb 50w - Dirty Channel.livewdf", "Orange Rockerverb Dirty", true);
+TEST_CASE("User Circuit: Orange Rockerverb 50w", "[user_circuits][rockerverb]") {
+    runUserCircuitTest("schematics/amps/Orange Rockerverb 50w.livewdf", "Orange Rockerverb", true);
 }
 
 TEST_CASE("User Circuit: Mesa Boogie Dual Rectifier", "[user_circuits][dual_rectifier]") {

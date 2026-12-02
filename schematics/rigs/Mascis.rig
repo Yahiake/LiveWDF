@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="Dinosaur Jr (J Mascis)" overdrive_file="pedals_fx/Fuzz Face.livewdf" distortion_file="pedals_fx/EHX Big Muff Pi Ram's Head Violet.livewdf" amp_file="amps/Marshall 1959 Super Lead - Jumped.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57">
+  <PARAM id="power_amp_profile" value="1"/>
+  <PARAM id="chain_input" value="0"/>
+  <PARAM id="cab_enabled" value="1"/>
+  <PARAM id="overdrive_bypass" value="1"/>
+  <KNOB slot="overdrive" name="FUZZ" value="6"/>
+  <KNOB slot="distortion" name="Sustain" value="9"/>
+  <KNOB slot="distortion" name="Tone" value="4.5"/>
+  <KNOB slot="distortion" name="Volume" value="8"/>
+  <KNOB slot="amp" name="Loudness I" value="7.65"/>
+  <KNOB slot="amp" name="Loudness II" value="7.65"/>
+  <KNOB slot="amp" name="Treble" value="6"/>
+  <KNOB slot="amp" name="Middle" value="5"/>
+  <KNOB slot="amp" name="Bass" value="7.01"/>
+  <KNOB slot="amp" name="Presence" value="5"/>
+  <KNOB slot="overdrive" name="VOLUME" value="7"/>
+</Parameters>

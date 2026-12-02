@@ -57,6 +57,20 @@ inline bool solveDroppingZeroCorrections(double* matrix, double* rhs, int size) 
     return true;
 }
 
+// Four partial sums let the adds overlap instead of waiting on one chain.
+inline double dot(const double* row, const double* x, int count) noexcept {
+    double a = 0., b = 0., c = 0., d = 0.;
+    int i = 0;
+    for (; i + 3 < count; i += 4) {
+        a += row[i] * x[i];
+        b += row[i + 1] * x[i + 1];
+        c += row[i + 2] * x[i + 2];
+        d += row[i + 3] * x[i + 3];
+    }
+    for (; i < count; ++i) a += row[i] * x[i];
+    return (a + b) + (c + d);
+}
+
 // Factor once, then solve for each right-hand side.
 bool factorLUData(double* matrix, int* pivots, int size);
 void solveLUData(const double* matrix, const int* pivots, double* rhs, int size);

@@ -721,7 +721,8 @@
       "type": "varres",
       "properties": {
         "label": "Distortion",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "BOSS DS-2 drawing: 250KD rheostat (lug1 MIN, wiper tied to lug3 MAX) in feedback, CW = more gain; D curve undocumented, kept audio law without taperMid (alt: .15)"
       },
       "values": {
         "maxR": 250000.0,
@@ -922,7 +923,8 @@
       "type": "pot",
       "properties": {
         "label": "Tone",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "BOSS DS-2 drawing: 100KG tone, LO lug1 R45 / HI lug3 R59, CW = brighter; G is a symmetric S law, kept Linear"
       },
       "values": {
         "totalR": 100000.0,
@@ -1291,11 +1293,13 @@
       "type": "pot",
       "properties": {
         "label": "Level",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "BOSS DS-2 drawing: 50KA level, taperMid .15 added, pos remapped to same R; lug3 MAX = signal, CW = louder"
       },
       "values": {
         "totalR": 50000.0,
-        "pos": 0.6
+        "pos": 0.6410124267031834,
+        "taperMid": 0.15
       },
       "visual": {
         "x": 61,

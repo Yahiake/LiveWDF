@@ -93,7 +93,8 @@
       "id": "VR1",
       "properties": {
         "label": "Drive",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Swell Amps 1970 stock: 10k linear Drive, emitter-bypass rheostat, CW = less R = more gain; early-version drawing prints 10K Rev log but the file follows the later set, kept Linear"
       },
       "type": "pot",
       "values": {
@@ -251,7 +252,8 @@
       "id": "VR2",
       "properties": {
         "label": "Bass",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Swell Amps / early drawing: 100K Lin Bass, Baxandall, CW = wiper to input side = bass boost"
       },
       "type": "pot",
       "values": {
@@ -325,7 +327,8 @@
       "id": "VR3",
       "properties": {
         "label": "Treble",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Swell Amps / early drawing: 100K Lin Treble, Baxandall, CW = wiper to input side = treble boost"
       },
       "type": "pot",
       "values": {

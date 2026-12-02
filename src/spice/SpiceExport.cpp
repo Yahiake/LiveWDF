@@ -61,8 +61,7 @@ SpiceExportResult spiceExport(const Circuit& c,
         usedNodes.insert(spiceKey(node));
     std::map<std::string, std::string> internalNodes;
     for (const auto& node : circuitNodes) {
-        if (node.find('$') != std::string::npos &&
-            std::any_of(node.begin(), node.end(), [](unsigned char c) { return std::isspace(c); }))
+        if (std::any_of(node.begin(), node.end(), [](unsigned char c) { return std::isspace(c); }))
             internalNodes.try_emplace(node, spiceUnique("lwdf_" + spiceSafe(node), usedNodes));
     }
     const auto nodeOrGround = [&](const std::string& name) -> std::string {
@@ -285,9 +284,9 @@ SpiceExportResult spiceExport(const Circuit& c,
         const std::string en = spiceUnique("E_" + spiceSafe(base), used);
         const std::string rn = spiceUnique("R_" + spiceSafe(base) + "_ro", used);
         const std::string mid = spiceUnique("x_" + spiceSafe(base) + "_out", usedNodes);
-        f << en << " " << mid << " " << v.outB << " " << v.inA << " " << v.inB
-          << " " << spiceNum(v.gain) << "\n";
-        f << rn << " " << mid << " " << v.outA << " " << spiceNum(v.ro) << "\n";
+        f << en << " " << mid << " " << nodeOrGround(v.outB) << " " << nodeOrGround(v.inA) << " "
+          << nodeOrGround(v.inB) << " " << spiceNum(v.gain) << "\n";
+        f << rn << " " << mid << " " << nodeOrGround(v.outA) << " " << spiceNum(v.ro) << "\n";
     }
 
     // ---- OpAmps (VCVS with output resistance and rail clamping) ----
@@ -295,12 +294,13 @@ SpiceExportResult spiceExport(const Circuit& c,
         const auto& o = c.opamp[i];
         const std::string base = o.name.empty() ? ("OA" + std::to_string(i)) : o.name;
         const auto& m = o.model;
+        const std::string out = nodeOrGround(o.out);
         const std::string mid = spiceUnique("x_" + spiceSafe(base) + "_out", usedNodes);
         // ngspice cannot leave a hard clamp whose linear region misses its zero
         // initial guess, so a single-supply op-amp gets a sub-millivolt input offset.
         const bool zeroOutsideRails = m.railLow() > 0.0 || m.railHigh() < 0.0;
         const std::string raw = (zeroOutsideRails ? spiceNum(0.5 * (m.railLow() + m.railHigh())) + "+" : "") +
-                                spiceNum(m.openLoopGain) + "*V(" + o.pos + "," + o.neg + ")";
+                                spiceNum(m.openLoopGain) + "*V(" + nodeOrGround(o.pos) + "," + nodeOrGround(o.neg) + ")";
         std::string railLimited = "min(max(" + raw + "," + spiceNum(m.railLow()) +
                                   ")," + spiceNum(m.railHigh()) + ")";
         if (m.softRails) {
@@ -327,14 +327,14 @@ SpiceExportResult spiceExport(const Circuit& c,
                        ")-" + is + ",0)," + limit + ")";
             };
             f << voltageSource << " " << mid << " 0 V = {" << railLimited << "}\n";
-            f << outputStage << " " << o.out << " 0 I = {" << branch("V(" + o.out + "," + mid + ")")
-              << "-" << branch("V(" + mid + "," + o.out + ")") << "}\n";
+            f << outputStage << " " << out << " 0 I = {" << branch("V(" + out + "," + mid + ")")
+              << "-" << branch("V(" + mid + "," + out + ")") << "}\n";
             continue;
         }
         const std::string en = spiceUnique("B_" + spiceSafe(base), used);
         const std::string rn = spiceUnique("R_" + spiceSafe(base) + "_ro", used);
         f << en << " " << mid << " 0 V = {" << railLimited << "}\n";
-        f << rn << " " << mid << " " << o.out << " " << spiceNum(m.outputImpedance) << "\n";
+        f << rn << " " << mid << " " << out << " " << spiceNum(m.outputImpedance) << "\n";
     }
 
     // ---- Triodes (DAFx-23 quadric) ----
@@ -345,9 +345,11 @@ SpiceExportResult spiceExport(const Circuit& c,
         const double cg = p.kPg / (2.0 * p.kP2);
         const double c0 = p.kP / (2.0 * p.kP2);
         const std::string bn = spiceUnique("B_" + spiceSafe(base), used);
-        const std::string q = "V(" + t.p + "," + t.k + ") + " + spiceNum(cg) + "*V(" +
-                              t.g + "," + t.k + ") + " + spiceNum(c0);
-        f << bn << " " << t.p << " " << t.k << " I = {" << spiceNum(p.kP2)
+        const std::string plate = nodeOrGround(t.p);
+        const std::string cathode = nodeOrGround(t.k);
+        const std::string q = "V(" + plate + "," + cathode + ") + " + spiceNum(cg) + "*V(" +
+                              nodeOrGround(t.g) + "," + cathode + ") + " + spiceNum(c0);
+        f << bn << " " << plate << " " << cathode << " I = {" << spiceNum(p.kP2)
           << " * pow(0.5*(" << q << " + abs(" << q << ")), 2)}\n";
     }
 
@@ -621,7 +623,7 @@ SpiceExportResult spiceExport(const Circuit& c,
         // Skip internal/synthetic nodes created by transformer expansion
         // (their names contain '$', which ngspice can't reference in v()).
         if (!n.empty() && n != "0" && n.find('$') == std::string::npos)
-            nodes.insert(n);
+            nodes.insert(nodeOrGround(n));
     };
     for (const auto& e : c.res) { addNode(e.a); addNode(e.b); }
     for (const auto& e : c.cap) { addNode(e.a); addNode(e.b); }
