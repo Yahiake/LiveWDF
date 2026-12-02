@@ -445,22 +445,22 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     if (fastLive && !waitForBenchmarkPlan(processor, wet, midi, livePreview))
         return 1;
     const auto settle = [&](long long piece) {
-        processor.prepareToPlay(kSampleRate, blockSize);
-        if (!knobIds.empty()) {
-            if (piece >= std::ssize(knobRows) || knobRows[piece].size() != knobIds.size())
+        // Only a cabinet or a slot keeps history outside the circuit, and re-preparing the output effects costs most of a reset.
+        if (cabinet.isNotEmpty() || !slots.empty())
+            processor.prepareToPlay(kSampleRate, blockSize);
+        if (!knobIds.empty() && (piece >= std::ssize(knobRows) || knobRows[piece].size() != knobIds.size()))
+            return false;
+        auto doc = processor.getDocumentSnapshot();
+        for (size_t k = 0; k < knobIds.size(); ++k) {
+            const auto part = std::ranges::find(doc.components, knobIds[k], &wdf::SchematicComponent::id);
+            if (part == doc.components.end())
                 return false;
-            auto doc = processor.getDocumentSnapshot();
-            for (size_t k = 0; k < knobIds.size(); ++k) {
-                const auto part = std::ranges::find(doc.components, knobIds[k], &wdf::SchematicComponent::id);
-                if (part == doc.components.end())
-                    return false;
-                part->values["pos"] = knobRows[piece][k];
-            }
-            if (!processor.loadCircuitDocument(doc))
-                return false;
-            for (const auto& [id, value] : settings)
-                set(id.c_str(), value);
+            part->values["pos"] = knobRows[piece][k];
         }
+        if (!processor.loadCircuitDocument(doc))
+            return false;
+        for (const auto& [id, value] : settings)
+            set(id.c_str(), value);
         return !fastLive || waitForBenchmarkPlan(processor, wet, midi, livePreview);
     };
     long long position = 0;
@@ -468,7 +468,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     while (source.read(reinterpret_cast<char*>(in), nextFrames() * static_cast<std::streamsize>(sizeof(float))) || source.gcount() > 0) {
         if (source.gcount() % sizeof(float) != 0) return 1;
         const auto frames = static_cast<int>(source.gcount() / sizeof(float));
-        // Re-preparing reloads the engines from their saved DC start, so each piece plays as if rendered alone.
+        // Reloading builds the engines from their saved DC start, so each piece plays as if rendered alone.
         if (resetEvery > 0 && position % resetEvery == 0 && (position > 0 || !knobIds.empty()) && !settle(position / resetEvery))
             return 1;
         position += frames;
