@@ -2671,7 +2671,7 @@ bool checkKeyedGate(const juce::File& file) {
         return 10. * std::log10(power / (125 * 128) + 1e-20);
     };
     // Where a gate's threshold sits differs per device; the first setting that separates the two levels is the one.
-    for (const float position : {.025f, .1f, .2f, .4f, .6f}) {
+    for (const float position : {.005f, .01f, .025f, .1f, .2f, .4f, .6f}) {
         gate.knobParameters().getParameter(gate.potParameterId(static_cast<int>(threshold - pots.begin())))->setValueNotifyingHost(position);
         // Without its bus the sidechain cable plays unplugged.
         const double unkeyed = play(LiveWDFPluginProcessor::hostSidechain), keyed = play(LiveWDFPluginProcessor::rigInput);
