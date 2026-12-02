@@ -147,7 +147,7 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
                 - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
             if (live && hostBlock_ > 0 && std::chrono::duration<double>(elapsed).count()
                     > kFallbackBudget * tailChunkEnd / sampleRate_)
-                splitSettle_ = kFallbackSettle;
+                splitSettle_ = hostBlock_ - tailChunkEnd + numSamples;
         }
         const bool lightOnly = covered && splitSettle_ > 0 && splitLightMix_ >= 1.f;
         if (!lightOnly)
@@ -871,25 +871,21 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             fallbackTapDc_ = volts;
         fallbackTapDc_ += tapDcAlpha * (volts - fallbackTapDc_);
         fallbackTap[s] = static_cast<float>((volts - fallbackTapDc_) * gainMakeup * tapScale);
-        fallbackFlag[s] = rejected || missed || fallbackSettle_ > 0 ? 1.f : 0.f;
-        if (!missed && fallbackSettle_ > 0)
-            --fallbackSettle_;
+        fallbackFlag[s] = rejected || missed ? 1.f : 0.f;
         tapSum = 0.;
         tapSteps = 0;
         rejected = false;
         if (isNonRealtime())
             return;
-        // On two cores a chunk whose exact solve would no longer fit the rest of the budget goes to the profile
-        // while the power section holds its last good step, and the profile keeps playing until it has settled.
+        // On two cores the rest of a block whose exact solve would no longer fit the budget goes to the profile
+        // while the power section holds its last good step.
         const auto now = std::chrono::steady_clock::now();
         if (!missed)
             fallbackSampleCost_ += (std::chrono::duration<double>(now - lastTap).count() - fallbackSampleCost_) / 4096.;
         lastTap = now;
         const auto finish = now - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * (blockSamples - blockDone - s - 1));
         if (pipelined && (s + 1) % kFallbackCheck == 0)
-            missed = finish > fallbackBudget;
-        if (missed)
-            fallbackSettle_ = kFallbackSettle;
+            missed |= finish > fallbackBudget;
     };
 
     juce::dsp::AudioBlock<float> processed = block;
