@@ -15,8 +15,8 @@ REF = "origin/integration/rig"
 PIECE, LEAD_IN, PIECES = 32768, 8192, 1600
 SHARES = (0.5, 0.2, 0.3)  # corners, around the default, anywhere
 CORNER_SPREAD, DEFAULT_SPREAD = 0.08, 0.12
-LEVEL_WORDS = ("gain", "volume", "drive", "master", "level")
 LEVEL_LOW = (0.02, 0.15)  # at most one level knob below 0.15 per piece, log-uniform in this range
+PROBE, LEVEL_DB, NO_EFFECT_DB = LEAD_IN + 48000, -40, -100  # each knob at 0 and 1 on the signal's loudest second
 KNOB_SEED, LEVEL_SEED, START_SEED = 1, 2, 3
 # Preamp knob order: first level knob, then tone knobs, so KFIR_KNOBS=1,2 of the preamp recipe are the first two tone knobs.
 TONE_GROUPS = (("treble", "high"), ("bass", "low"), ("mid",), ("contour", "tone"))
@@ -27,10 +27,6 @@ REPO = Path(__file__).resolve().parents[2]
 
 def signal():
     return sf.read(SIGNAL, dtype="float32", always_2d=True)[0][:, 0]
-
-
-def is_level(name):
-    return any(w in name.lower() for w in LEVEL_WORDS)
 
 
 def git(*args):
@@ -54,11 +50,32 @@ def controls(doc, section):
     if section == "device":
         return [], ctl
     pre = [c for c in ctl if not c["power"]]
-    lv = [c for c in pre if is_level(c["name"])]
+    return (pre, [c for c in ctl if c["power"]]) if section == "power" else ([], pre)
+
+
+def probe(bench, doc, ctl, flags, sig, work):
+    """Flags the level knobs (output more than 40 dB down at 0) and returns the names of the knobs without effect."""
+    e = np.concatenate([[0], np.cumsum(sig.astype(np.float64) ** 2)])
+    s = int(np.argmax(e[PROBE:] - e[:-PROBE]))
+    default = np.array([c["default"] for c in ctl])
+    knobs = [j for j, c in enumerate(ctl) if not c.get("switch")]
+    rows = [default] + [np.where(np.arange(len(ctl)) == j, v, default) for j in knobs for v in (0.0, 1.0)]
+    y, = render(bench, doc, ctl, np.tile(sig[s:s + PROBE], len(rows)), rows, [flags], work, PROBE)
+    y = y.reshape(len(rows), PROBE)[:, LEAD_IN:].astype(np.float64)
+    db = lambda v: 10 * np.log10((v ** 2).mean() + 1e-30)
+    dead = []
+    for k, j in enumerate(knobs):
+        ctl[j]["level"] = bool(db(y[1 + 2 * k]) < db(y[0]) + LEVEL_DB)
+        if max(db(y[1 + 2 * k + v] - y[0]) for v in (0, 1)) < db(y[0]) + NO_EFFECT_DB:
+            dead.append(ctl[j]["name"])
+    return dead
+
+
+def amp_order(pre):
+    lv = [c for c in pre if c["level"]]
     rank = lambda c: next((i for i, g in enumerate(TONE_GROUPS) if any(w in c["name"].lower() for w in g)), None)
     tone = sorted([c for c in pre if c not in lv and rank(c) is not None], key=rank)
-    pre = lv[:1] + tone + lv[1:] + [c for c in pre if c not in lv and c not in tone]
-    return (pre, [c for c in ctl if c["power"]]) if section == "power" else ([], pre)
+    return lv[:1] + tone + lv[1:] + [c for c in pre if c not in lv and c not in tone]
 
 
 def sample(ctl, n):
@@ -69,7 +86,7 @@ def sample(ctl, n):
     pos = np.where((kind == 0)[:, None], corner, np.where((kind == 1)[:, None], default + rng.normal(0, DEFAULT_SPREAD, (n, len(ctl))),
                                                           rng.uniform(0, 1, (n, len(ctl)))))
     pos = np.clip(pos, 0.0, 1.0)
-    level = [j for j, c in enumerate(ctl) if is_level(c["name"]) and not c.get("switch")]
+    level = [j for j, c in enumerate(ctl) if c.get("level")]
     for i in range(n):
         low = [j for j in level if pos[i, j] < LEVEL_LOW[1]]
         keep = lrng.choice(low) if low else None
@@ -85,7 +102,7 @@ def cores():
     return "16-21" if subprocess.run(["pgrep", "-x", "LiveWDF-[a-z0-9]+"], capture_output=True).returncode == 0 else "0-11"
 
 
-def render(bench, doc, ctl, x, pos, flag_sets, work):
+def render(bench, doc, ctl, x, pos, flag_sets, work, piece=PIECE):
     """x [pieces*PIECE] with row i's knobs on piece i, each piece from its settled state, once per flag set."""
     os.makedirs(work, exist_ok=True)
     x.tofile(f"{work}/in.f32")
@@ -99,9 +116,9 @@ def render(bench, doc, ctl, x, pos, flag_sets, work):
         while os.getloadavg()[0] > 20:
             time.sleep(30)
         dst = f"{work}/out{k}.f32"
-        r = subprocess.run(["taskset", "-c", cores(), "nice", "-n", "19", bench, doc, "--calibration-render", f"{work}/in.f32", dst, "--live-preview",
-                            "--power-profile", "off", "--reset-every", str(PIECE), *sched, *flags],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=dict(os.environ, HOME=work))
+        r = subprocess.run(["livewdf-slot", "render", "env", f"HOME={work}", "taskset", "-c", cores(), "nice", "-n", "19", bench, doc,
+                            "--calibration-render", f"{work}/in.f32", dst, "--live-preview", "--power-profile", "off", "--reset-every", str(piece),
+                            *sched, *flags], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         y = np.fromfile(dst, "<f4") if os.path.exists(dst) else np.zeros(0, "<f4")
         if r.returncode or len(y) != len(x) or not np.isfinite(y).all():
             raise RuntimeError(f"bench {r.returncode} on {dst}: {len(y)} of {len(x)} samples, finite {np.isfinite(y).all()}: {r.stderr.decode()[-300:]}")
@@ -113,7 +130,7 @@ def render(bench, doc, ctl, x, pos, flag_sets, work):
 def write(d, x, y, starts, readme, *tables):
     os.makedirs(d, exist_ok=True)
     x.tofile(f"{d}/input.f32"); y.tofile(f"{d}/target.f32"); np.save(f"{d}/starts.npy", starts)
-    keys = ("name", "members", "default", "switch")
+    keys = ("name", "members", "default", "level", "switch")
     for f, p, c in tables:
         np.save(f"{d}/{f}positions.npy", p.astype(np.float32))
         json.dump([{k: v[k] for k in keys if k in v} for v in c], open(f"{d}/{f}controls.json", "w"), indent=1)
@@ -127,13 +144,16 @@ def main():
     doc = json.loads(git("show", f"{sha}:{path}"))
     doc.pop("powerAmpProfile", None); doc.pop("profileSections", None)
     pre, ctl = controls(doc, section)
-    pos = sample(pre + ctl, n)
     sig = signal()
-    starts = np.random.default_rng(START_SEED).integers(0, len(sig) - PIECE + 1, n)
-    x = np.concatenate([sig[s:s + PIECE] for s in starts])
     os.makedirs(out, exist_ok=True)
     json.dump(doc, open(f"{out}/doc.livewdf", "w"))
     flags = {"preamp": [("--preamp-only",)], "power": [("--preamp-only",), ()], "device": [()]}[section]
+    dead = probe(bench, f"{out}/doc.livewdf", pre + ctl, flags[-1], sig, f"{out}/probe")
+    pre, ctl = [c for c in pre if c["name"] not in dead], [c for c in ctl if c["name"] not in dead]
+    pre, ctl = (amp_order(pre), ctl) if section == "power" else ([], amp_order(ctl)) if section == "preamp" else (pre, ctl)
+    pos = sample(pre + ctl, n)
+    starts = np.random.default_rng(START_SEED).integers(0, len(sig) - PIECE, n)
+    x = np.concatenate([sig[s:s + PIECE] for s in starts])
     parts = np.array_split(np.arange(n), min(n, 2 * JOBS))
     with ThreadPoolExecutor(JOBS) as ex:
         res = list(ex.map(lambda k: render(bench, f"{out}/doc.livewdf", pre + ctl, x.reshape(n, PIECE)[parts[k]].ravel(), pos[parts[k]],
@@ -146,7 +166,8 @@ def main():
         y = y[0]
     tool = git("rev-parse", "HEAD").decode().strip()
     readme = (f"{section} pool of {path}, {n} x {PIECE} samples. Rules: tools/lite_pool/POOL-SPEC.md.\n"
-              f"Document {REF} {sha}; bench {bench}; tool {tool}\nCommand: {shlex.join(sys.argv)}\n")
+              f"Document {REF} {sha}; bench {bench}; tool {tool}\nCommand: {shlex.join(sys.argv)}\n"
+              f"No effect in this section: {', '.join(dead) or 'none'}\n")
     tables = [("", pos[:, len(pre):], ctl)] + ([("pre_", pos[:, :len(pre)], pre)] if section == "power" else [])
     write(out, x, y, starts, readme, *tables)
     dirs = [out]

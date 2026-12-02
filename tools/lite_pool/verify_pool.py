@@ -3,7 +3,7 @@
   verify_pool.py <pool dir>..."""
 import json, os, sys
 import numpy as np
-from gen_pool import PIECE, signal, is_level
+from gen_pool import LEVEL_LOW, PIECE, signal
 
 
 def changed(i, p, s):
@@ -22,19 +22,24 @@ def locate(p, sig):
     return int(np.argmax(np.abs(c) / np.sqrt(e + 1e-6 * e.max())))
 
 
-def knob_problem(d, prefix, n):
-    ctl, p = json.load(open(f"{d}/{prefix}controls.json")), np.load(f"{d}/{prefix}positions.npy")
-    if p.shape != (n, len(ctl)):
-        return f"{prefix}positions.npy is {p.shape}, not one row per piece and one column per control {(n, len(ctl))} (rule 7)"
+def knob_problem(d, n, di):
+    ctl, ps = [], []
+    for f in ("",) if di else ("", "pre_"):
+        c, p = json.load(open(f"{d}/{f}controls.json")), np.load(f"{d}/{f}positions.npy")
+        if p.shape != (n, len(c)):
+            return f"{f}positions.npy is {p.shape}, not one row per piece and one column per control {(n, len(c))} (rule 7)"
+        ctl += c; ps.append(p)
+    p = np.concatenate(ps, 1)
     if not np.isfinite(p).all() or p.min(initial=0) < 0 or p.max(initial=1) > 1:
-        return f"{prefix}positions.npy outside 0..1 (rule 8)"
+        return "positions outside 0..1 (rule 8)"
+    level = [j for j, c in enumerate(ctl) if c.get("level")]
+    if (p[:, level] < 0.001).any() or ((p[:, level] < LEVEL_LOW[1]).sum(1) > 1).any():
+        return "a level knob below 0.001, or more than one level knob low in a piece (rule 9)"
     for j, c in enumerate(ctl):
         lo, hi = p[:, j].min(), p[:, j].max()
         if c.get("switch"):
             if lo != hi:
                 return f"switch {c['name']} moves (rule 10)"
-        elif (c.get("level") or is_level(c["name"])) and lo < 0.001:
-            return f"level knob {c['name']} at {lo:.4f}, below 0.001 (rule 9)"
         elif lo > 0.05 or hi < 0.95:
             return f"knob {c['name']} only spans {lo:.3f}..{hi:.3f}, not both ends (rule 8)"
 
@@ -71,13 +76,14 @@ def problem(d):
         return "input.f32 is all zeros (rule 15)"
     if len(y) != len(x) or not np.isfinite(y).all() or not y.any():
         return "target.f32 is not the input's length, not finite or all zeros (rule 16)"
-    return knob_problem(d, "", n) or (knob_problem(d, "pre_", n) if not di else None)
+    return knob_problem(d, n, di)
 
 
 if __name__ == "__main__":
     failed = False
     for d in sys.argv[1:]:
         p = problem(d)
-        print(f"FAIL {d}: {p}" if p else f"ok {d}")
+        ctl = [c for f in ("controls.json", "pre_controls.json") if os.path.exists(f"{d}/{f}") for c in json.load(open(f"{d}/{f}"))]
+        print(f"FAIL {d}: {p}" if p else f"ok {d}" + ("" if any("level" in c for c in ctl) else " (level knobs not flagged: rule 9 not checked)"))
         failed |= bool(p)
     sys.exit(failed)

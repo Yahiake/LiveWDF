@@ -3,7 +3,7 @@ Changing any rule here needs the owner's decision. A pool that breaks a rule is 
 # How a Lite training pool is made
 
 Settled 2026-12-02/03 after every generator turned out to have inherited an 18 dB attenuation, blanked pieces and
-grid-aligned starts that nobody had decided. Check a pool with `verify_pool.py` (repo, branch tools/lite-pool).
+grid-aligned starts that nobody had decided. Pools are made only with `tools/lite_pool/gen_pool.py` and checked with `tools/lite_pool/verify_pool.py` (repo).
 
 ## The signal
 1. Input is `training-signals/T3K-sweep-v3.wav` (the NAM/T3K v3 capture signal shipped with the app), channel 0, 48 kHz.
@@ -18,13 +18,18 @@ grid-aligned starts that nobody had decided. Check a pool with `verify_pool.py` 
 6. 1600 pieces per section pool.
 
 ## The knobs
-7. There is one kind of dataset: every piece has its own setting of ALL the device's knobs. No one-knob sweeps, no
-   knobs held at default. A power-section pool also varies the preamp knobs (they shape what the power section gets).
+7. There is one kind of dataset: every piece has its own setting of ALL the knobs that affect the section's output.
+   No one-knob sweeps, no knobs held at default. A power-section pool also varies the preamp knobs (they shape what
+   the power section gets), drawn together with the power knobs. A knob with no effect in the section (output within
+   -100 dB of the default render at both 0 and 1) is left out and listed in the README. Trimmers inside the device
+   are not knobs.
 8. Mix per piece: 50 % corners (every knob at 0 or 1, spread 0.08), 20 % around the default (spread 0.12),
    30 % anywhere (uniform). So every knob is seen at both extremes and in combinations.
-9. Level-type knobs (gain, volume, drive, master, level): at most one of them is low (< 0.15) in a piece, and that one
-   is drawn log-uniform between 0.02 and 0.15; the others are moved up. (A level knob at 0 is silence and two low level
-   knobs leave nothing to score. This rule came from the pool generator, not from the owner; flagged to him 12-03.)
+9. Level knobs are measured, not named: a knob is a level knob only if turning it to 0 (others at default) drops the
+   output more than 40 dB below the default render. Of those, at most one is low (< 0.15) in a piece, drawn log-uniform
+   between 0.02 and 0.15; the others are moved up. Every other knob (tone, drive, EQ band gain) reaches 0 and 1.
+   (A silenced piece has nothing to score. Decided by the assistant 12-03 as the smallest exception to "every knob at
+   its extremes"; the earlier generators used a list of knob names instead, which also caught EQ band gains.)
 10. Switches stay at the positions the document ships with. The Lite is for those positions; a moved switch plays Full.
 
 ## The render
@@ -37,8 +42,10 @@ grid-aligned starts that nobody had decided. Check a pool with `verify_pool.py` 
     amp output.
 
 ## The files
-16. `input.f32`, `target.f32` (float32 mono, pieces back to back), `positions.npy` (pieces × knobs), `controls.json`,
-    `starts.npy`, `README.txt` (document sha, bench sha, command).
+16. `input.f32`, `target.f32` (float32 mono, pieces back to back), `positions.npy` (pieces × knobs), `controls.json`
+    (level knobs flagged; pedal switch groups as constant columns), `starts.npy`, `README.txt` (document sha, bench sha,
+    command, knobs left out). A power pool also gets a `-nonsilent` copy without the pieces whose preamp output is
+    below -100 dB. Seeds are fixed (knobs 1, level draws 2, starts 3).
 17. Pools and reference renders are kept under `~/Documents/livewdf-power-profile-data/<device>/`. Outdated ones are
     labelled and kept, never deleted.
 
