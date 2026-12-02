@@ -489,7 +489,7 @@ private:
     long long profileFallbacks_ = 0;
     int fallbackSettle_ = 0;
     bool fallbackMissed_ = false;
-    double fallbackSampleCost_ = 0.;
+    double fallbackSampleCost_ = 0., fallbackLiteCost_ = 0.;
     double engineOutputFullScaleVolts_ = 1.0;
     std::atomic<bool> makeupOffered_{false};
     unsigned long long engineGeneration_ = 0;

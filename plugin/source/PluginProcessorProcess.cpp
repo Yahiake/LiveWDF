@@ -865,13 +865,19 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         rejected = false;
         if (isNonRealtime())
             return;
-        // On two cores a chunk whose exact solve would no longer fit the rest of the budget goes to the profile
-        // while the power section holds its last good step, and the profile keeps playing until it has settled.
+        // On two cores the rest of a block goes to the profile once the exact solve up to the next check, and the profile
+        // after it, would no longer fit the block; the power section holds its last good step meanwhile, and the profile
+        // keeps playing until it has settled.
         const auto now = std::chrono::steady_clock::now();
+        const double step = std::chrono::duration<double>(now - lastTap).count();
         if (!missed)
-            fallbackSampleCost_ += (std::chrono::duration<double>(now - lastTap).count() - fallbackSampleCost_) / 4096.;
+            fallbackSampleCost_ += (step - fallbackSampleCost_) / 4096.;
+        else
+            fallbackLiteCost_ = fallbackLiteCost_ > 0. ? fallbackLiteCost_ + (step - fallbackLiteCost_) / 256. : step;
         lastTap = now;
-        const auto finish = now - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * (blockSamples - blockDone - s - 1));
+        const int left = blockSamples - blockDone - s - 1, exact = std::min(left, kFallbackCheck);
+        const double lite = fallbackLiteCost_ > 0. ? fallbackLiteCost_ : fallbackSampleCost_;
+        const auto finish = now - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * exact + lite * (left - exact));
         if (pipelined && (s + 1) % kFallbackCheck == 0)
             missed = finish > fallbackBudget;
         if (missed)
