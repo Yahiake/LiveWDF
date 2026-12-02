@@ -17,6 +17,10 @@ const juce::Colour gold{0xFFE3B85E}, muted{0xFF91A1AC}, line{0xFF354956}, unitFi
 constexpr float titleSize = 12.5f, nameSize = 14.0f;
 static_assert(ChainView::cab == chain::cabUnit && ChainView::slotCount == chain::unitCount);
 constexpr int longPressMs = 350;
+// Cables take the colour of what they feed, never the main signal's: a detector blue, a return purple. Each runs in a
+// lane of its own under the cards, clear of the row turn's run at 14.
+const juce::Colour sidechainCable{0xFF4EA8DE}, returnCable{0xFFB07CE8};
+constexpr float laneBand = 34.0f, deskLanes[] = {7.0f, 15.0f, 23.0f, 31.0f}, phoneLanes[] = {5.0f, 10.0f, 19.0f, 24.0f};
 
 template <class List>
 int place(const List& list, int slot) {
@@ -160,7 +164,7 @@ juce::Rectangle<float> ChainView::blockBounds(int at, const chain::Order& order)
     } else {
         area.removeFromTop(14.0f);
     }
-    const float height = rows == 1 ? std::min(static_cast<float>(blockHeight), area.getHeight())
+    const float height = rows == 1 ? std::min(static_cast<float>(blockHeight), area.getHeight()) - (cableBand() ? laneBand : 0.0f)
                                    : std::min(160.0f, (area.getHeight() - 22.0f - static_cast<float>(rows - 1) * 28.0f) / static_cast<float>(rows));
     const float count = static_cast<float>(starts[static_cast<size_t>(row) + 1] - starts[static_cast<size_t>(row)]);
     const float column = static_cast<float>(at - starts[static_cast<size_t>(row)]);
@@ -268,7 +272,7 @@ void ChainView::paint(juce::Graphics& g) {
     g.setColour(gold);
     const auto first = blockBounds(0, order), last = blockBounds(slotCount - 1, order);
     if (rows > 1) {
-        g.drawText("IN", first.withY(first.getY() - 18.0f).withHeight(14.0f), juce::Justification::centredLeft);
+        g.drawText("IN", first.withY(first.getY() - 18.0f).withHeight(14.0f).withTrimmedLeft(12.0f), juce::Justification::centredLeft);
         g.drawText("OUT", last.withY(last.getBottom() + 4.0f).withHeight(14.0f), juce::Justification::centredRight);
     } else {
         g.drawText("IN", first.withX(first.getX() - 32.0f).withWidth(28.0f), juce::Justification::centred);
@@ -397,16 +401,224 @@ void ChainView::paint(juce::Graphics& g) {
             g.drawText(juce::String::charToString(0x00D7), clearBounds(block), juce::Justification::centred);
         }
     }
+    paintCables(g);
+}
+
+void ChainView::setCables(const Jacks& jacks, const Sends& sends, bool sidechain, const std::vector<Cable>& cables) {
+    if (jacks == jacks_ && sends == sends_ && sidechain == sidechain_ && cables == cables_)
+        return;
+    sends_ = sends;
+    const bool band = cableBand();
+    jacks_ = jacks;
+    sidechain_ = sidechain;
+    cables_ = cables;
+    if (band != cableBand())
+        resized();
+    repaint();
+}
+
+void ChainView::setRouting(bool routing) {
+    routing_ = routing;
+    cableFrom_.reset();
+    repaint();
+}
+
+// A main input takes a cable only when the device has another path for the chain to play.
+bool ChainView::offered(int slot, int jack) const {
+    const auto& jacks = jacks_[static_cast<size_t>(slot)];
+    return jack > 0 || std::any_of(jacks.begin() + std::min<std::ptrdiff_t>(1, std::ssize(jacks)), jacks.end(), [](const Jack& j) { return !j.detector; });
+}
+
+std::vector<int> ChainView::sources() const {
+    std::vector<int> from{rigInput};
+    if (sidechain_)
+        from.push_back(hostSidechain);
+    for (int slot = 0; slot < cab; ++slot)
+        if (slot != amp && models_[static_cast<size_t>(slot)].isNotEmpty()) {
+            from.push_back(slot);
+            if (sends_[static_cast<size_t>(slot)].isNotEmpty())
+                from.push_back(sendSource + slot);
+        }
+    return from;
+}
+
+// The rig's own sources sit by the IN label, a device's output and input jacks on its card's bottom edge.
+juce::Point<float> ChainView::sourcePort(int from) const {
+    const auto first = blockBounds(0, shown_);
+    if (from < 0) {
+        const float step = from == rigInput ? 0.0f : 14.0f;
+        return rowStarts(shown_).size() == 2 ? juce::Point{first.getX() - 24.0f + step, first.getBottom()}
+                                              : juce::Point{first.getX() + 2.0f + step, first.getY() - 11.0f};
+    }
+    const auto block = blockBounds(place(shown_, from % sendSource), shown_);
+    return {block.getRight() - block.getWidth() * (from >= sendSource ? 0.42f : 0.22f), block.getBottom()};
+}
+
+juce::Point<float> ChainView::jackPort(int slot, int jack) const {
+    const auto block = blockBounds(place(shown_, slot), shown_);
+    return {block.getX() + block.getWidth() * (0.2f + 0.18f * static_cast<float>(jack)), block.getBottom()};
+}
+
+// Down from the source to its lane under its row, along the chain's left edge to the target's row, then up into the jack.
+std::vector<juce::Point<float>> ChainView::cableRoute(const Cable& cable, int lane) const {
+    const auto starts = rowStarts(shown_);
+    const auto rowOf = [&](int slot) {
+        return static_cast<int>(std::upper_bound(starts.begin(), starts.end(), place(shown_, slot)) - starts.begin()) - 1;
+    };
+    const auto laneY = [&](int row) {
+        return blockBounds(starts[static_cast<size_t>(row)], shown_).getBottom() + (starts.size() == 2 ? deskLanes : phoneLanes)[lane % 4];
+    };
+    const float edge = blockBounds(0, shown_).getX() - 2.0f - 3.5f * static_cast<float>(lane % 2);
+    const auto from = sourcePort(cable.from), to = jackPort(cable.to, cable.jack);
+    const int targetRow = rowOf(cable.to), sourceRow = cable.from < 0 ? -1 : rowOf(cable.from % sendSource);
+    std::vector<juce::Point<float>> route{from};
+    // Cables from one jack fan out a step apart before they drop, so each can be followed.
+    const float fan = 7.0f * static_cast<float>(lane % 4);
+    if (cable.from < 0 && starts.size() > 2) {
+        route.push_back({edge, from.y});
+    } else {
+        if (fan > 0.0f)
+            route.insert(route.end(), {{from.x, from.y + 3.0f}, {from.x + fan, from.y + 3.0f}});
+        route.push_back({from.x + fan, laneY(std::max(sourceRow, 0))});
+    }
+    if (sourceRow >= 0 && sourceRow != targetRow)
+        route.push_back({edge, route.back().y});
+    if (juce::approximatelyEqual(route.back().x, edge))
+        route.push_back({edge, laneY(targetRow)});
+    route.push_back({to.x, laneY(targetRow)});
+    route.push_back(to);
+    return route;
+}
+
+void ChainView::paintCables(juce::Graphics& g) {
+    if (!chain::rig || (cables_.empty() && !routing_))
+        return;
+    std::vector<std::vector<juce::Point<float>>> routes;
+    for (size_t i = 0; i < cables_.size(); ++i)
+        routes.push_back(cableRoute(cables_[i], static_cast<int>(i)));
+    // The risers a lane hops over: every other cable's, and the main signal's at a row turn.
+    std::vector<std::pair<size_t, juce::Line<float>>> risers;
+    for (size_t i = 0; i < routes.size(); ++i)
+        for (size_t k = 1; k < routes[i].size(); ++k)
+            if (juce::approximatelyEqual(routes[i][k - 1].x, routes[i][k].x))
+                risers.push_back({i, {routes[i][k - 1], routes[i][k]}});
+    const auto starts = rowStarts(shown_);
+    for (size_t row = 1; row + 1 < starts.size(); ++row) {
+        const auto end = blockBounds(starts[row] - 1, shown_), start = blockBounds(starts[row], shown_);
+        risers.push_back({routes.size(), {end.getCentreX(), end.getBottom(), end.getCentreX(), end.getBottom() + 14.0f}});
+        risers.push_back({routes.size(), {start.getCentreX(), end.getBottom() + 14.0f, start.getCentreX(), start.getY()}});
+    }
+    constexpr float hop = 5.0f;
+    const auto kindOf = [&](int slot, int jack) {
+        const auto& jacks = jacks_[static_cast<size_t>(slot)];
+        return jack < static_cast<int>(jacks.size()) && jacks[static_cast<size_t>(jack)].detector ? sidechainCable : returnCable;
+    };
+    for (size_t i = 0; i < routes.size(); ++i) {
+        const auto& route = routes[i];
+        juce::Path path;
+        path.startNewSubPath(route.front());
+        for (size_t k = 1; k < route.size(); ++k) {
+            const auto a = route[k - 1], b = route[k];
+            if (juce::approximatelyEqual(a.y, b.y)) {
+                const float direction = b.x > a.x ? 1.0f : -1.0f;
+                std::vector<float> crossings;
+                for (const auto& [owner, riser] : risers)
+                    if (owner != i && (riser.getStartX() - a.x) * direction > hop && (b.x - riser.getStartX()) * direction > hop
+                        && std::min(riser.getStartY(), riser.getEndY()) < a.y && std::max(riser.getStartY(), riser.getEndY()) > a.y)
+                        crossings.push_back(riser.getStartX());
+                std::ranges::sort(crossings, [&](float l, float r) { return l * direction < r * direction; });
+                for (const float x : crossings) {
+                    path.lineTo(x - direction * hop, a.y);
+                    path.cubicTo(x - direction * hop, a.y - 1.33f * hop, x + direction * hop, a.y - 1.33f * hop, x + direction * hop, a.y);
+                }
+            }
+            path.lineTo(b);
+        }
+        const auto& cable = cables_[i];
+        const auto colour = kindOf(cable.to, cable.jack).withMultipliedAlpha(cable.plays ? 1.0f : 0.5f);
+        g.setColour(colour);
+        const auto rounded = path.createPathWithRoundedCorners(5.0f);
+        if (cable.plays) {
+            g.strokePath(rounded, juce::PathStrokeType(2.0f));
+        } else {
+            juce::Path dashed;
+            const float dashes[] = {5.0f, 4.0f};
+            juce::PathStrokeType(2.0f).createDashedStroke(dashed, rounded, dashes, 2);
+            g.fillPath(dashed);
+        }
+        // Along the lane towards the jack.
+        const auto lane = route[route.size() - 2], before = route[route.size() - 3];
+        juce::Path arrows;
+        if (const float run = lane.x - before.x; std::abs(run) > 40.0f) {
+            const float x = before.x + run * 0.5f, d = run > 0.0f ? 1.0f : -1.0f;
+            arrows.addTriangle(x - d * 3.5f, lane.y - 3.5f, x - d * 3.5f, lane.y + 3.5f, x + d * 3.5f, lane.y);
+        }
+        g.fillPath(arrows);
+    }
+
+    const bool touch = narrow(getWidth());
+    const float radius = touch ? 5.5f : 4.5f;
+    g.setFont(editor::Fonts::bold(touch ? editor::Ui::smallFont : 9.5f));
+    // A card's jack names stack upwards, so neighbours never cover each other.
+    const auto label = [&](juce::Point<float> port, const juce::String& text, juce::Colour colour, int row) {
+        const float width = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), text) + 6.0f;
+        const juce::Rectangle<float> box{port.x - width / 2.0f, port.y - radius - 15.0f - 14.0f * static_cast<float>(row), width, 13.0f};
+        g.setColour(juce::Colour(0xE60F1216));
+        g.fillRoundedRectangle(box, 3.0f);
+        g.setColour(colour);
+        g.drawText(text, box, juce::Justification::centred);
+    };
+    const auto port = [&](juce::Point<float> at, juce::Colour colour, bool plugged) {
+        g.setColour(juce::Colour(0xFF0F1216));
+        g.fillEllipse(juce::Rectangle<float>(2.0f * radius, 2.0f * radius).withCentre(at));
+        g.setColour(colour);
+        g.drawEllipse(juce::Rectangle<float>(2.0f * radius, 2.0f * radius).withCentre(at), 1.5f);
+        if (plugged)
+            g.fillEllipse(juce::Rectangle<float>(radius, radius).withCentre(at));
+    };
+    for (const auto& cable : cables_)
+        port(sourcePort(cable.from), juce::Colour(0xFFEDF3F6), true);
+    for (int slot = 0; slot < cab; ++slot)
+        for (int jack = 0; jack < static_cast<int>(jacks_[static_cast<size_t>(slot)].size()); ++jack) {
+            const bool plugged = std::ranges::any_of(cables_, [&](const Cable& c) { return c.to == slot && c.jack == jack; });
+            if (!offered(slot, jack) || !(plugged || routing_))
+                continue;
+            port(jackPort(slot, jack), kindOf(slot, jack), plugged);
+            if (routing_)
+                label(jackPort(slot, jack), jacks_[static_cast<size_t>(slot)][static_cast<size_t>(jack)].name, kindOf(slot, jack), jack);
+        }
+    if (!routing_)
+        return;
+    for (const int from : sources()) {
+        port(sourcePort(from), juce::Colour(0xFFEDF3F6), false);
+        if (from == hostSidechain || from >= sendSource)
+            label(sourcePort(from), from >= sendSource ? sends_[static_cast<size_t>(from - sendSource)] : "Sidechain", juce::Colour(0xFFEDF3F6), 2);
+    }
+    if (cableFrom_) {
+        g.setColour(juce::Colour(0xFFEDF3F6));
+        g.drawLine({sourcePort(*cableFrom_), cableEnd_}, 2.0f);
+    }
 }
 
 void ChainView::mouseDown(const juce::MouseEvent& event) {
     pressed_ = dragged_ = -1;
+    const float reach = event.source.isTouch() ? 16.0f : 9.0f;
+    for (const int from : routing_ ? sources() : std::vector<int>{})
+        if (sourcePort(from).getDistanceFrom(event.position) < reach) {
+            cableFrom_ = from;
+            cableEnd_ = event.position;
+            return;
+        }
     for (int at = 0; at < slotCount; ++at)
         if (blockBounds(at, order_).contains(event.position))
             pressed_ = order_[static_cast<size_t>(at)];
 }
 
 void ChainView::mouseDrag(const juce::MouseEvent& event) {
+    if (cableFrom_) {
+        cableEnd_ = event.position;
+        return repaint();
+    }
     if (pressed_ < 0 || !chain::rig)
         return;
     if (dragged_ < 0) {
@@ -427,6 +639,20 @@ void ChainView::mouseDrag(const juce::MouseEvent& event) {
 
 void ChainView::mouseUp(const juce::MouseEvent& event) {
     pressed_ = -1;
+    const float reach = event.source.isTouch() ? 16.0f : 9.0f;
+    for (int slot = 0; routing_ && slot < cab; ++slot)
+        for (int jack = 0; jack < static_cast<int>(jacks_[static_cast<size_t>(slot)].size()); ++jack)
+            if (offered(slot, jack) && jackPort(slot, jack).getDistanceFrom(event.position) < reach) {
+                const bool plugged = std::ranges::any_of(cables_, [&](const Cable& c) { return c.to == slot && c.jack == jack; });
+                if (cableFrom_ && *cableFrom_ % sendSource != slot && onCable)
+                    onCable({*cableFrom_, slot, jack});
+                else if (!cableFrom_ && plugged && onUnplug)
+                    onUnplug(slot, jack);
+                cableFrom_.reset();
+                return repaint();
+            }
+    if (std::exchange(cableFrom_, std::nullopt))
+        return repaint();
     if (dragged_ >= 0) {
         dragged_ = -1;
         if (shown_ != order_) {
