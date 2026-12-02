@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "api-312-preamp-vp312-rev-a.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Preamp",
   "components": [
