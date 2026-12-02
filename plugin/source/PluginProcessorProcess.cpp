@@ -919,7 +919,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             standbyDc_ += dcAlpha * (volts - standbyDc_);
             standbyTap[i] = static_cast<float>((volts - standbyDc_) * standbyScale);
         }
-        liteAdapt_.adapt();
+        liteAdapt_->adapt();
     };
     const bool standbyPosted = standbyTap && standbyWorker_.post(solveStandby);
     const int oversampling = !useHalfBand_ && activeOversampler ? currentOversamplingFactor_ : 1;
@@ -1261,18 +1261,18 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (fallback) {
         const bool alone = adaptFallback_ && fallbackPhase_ <= 0.f && fallbackHold_ == 0
             && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
-        liteAdapt_.adapt();
-        liteAdapt_.settle(alone);
+        liteAdapt_->adapt();
+        liteAdapt_->settle(alone);
         if (moved)
-            liteAdapt_.restore();
+            liteAdapt_->restore();
         for (const auto& [knob, position] : lightKnobs_)
-            liteAdapt_.setKnob(knob, position->load(std::memory_order_relaxed));
+            liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
         // The standby preamp feeds the profile throughout, so a miss that stops the exact preamp never switches its input.
         if (standbyTap)
             std::copy_n(standbyTap, numSamples, fallbackTap);
-        liteAdapt_.process(fallbackTap, numSamples);
+        liteAdapt_->process(fallbackTap, numSamples);
         float* out = buffer.getWritePointer(0);
-        liteAdapt_.learn(out, numSamples, alone);
+        liteAdapt_->learn(out, numSamples, alone);
         float* exact = profileFallback_.getWritePointer(2);
         if (!fallbackDelayed_.exchange(true, std::memory_order_relaxed)) {
             std::fill_n(exact, kFallbackCheck, out[0]);
@@ -1306,7 +1306,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (numChannels > 1)
             buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
     } else {
-        liteAdapt_.interrupt();
+        liteAdapt_->interrupt();
         fallbackDelayed_.store(false, std::memory_order_relaxed);
     }
     if (meterGainReduction)
