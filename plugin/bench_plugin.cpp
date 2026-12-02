@@ -257,7 +257,7 @@ bool selectGridCurrent(livewdf::LiveWDFPluginProcessor& processor, bool gridCurr
 // spread of callback cost against the block's real-time budget (--wav).
 int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gridCurrent, BenchMode mode,
            std::optional<float> peakDb, bool dimed, bool powerProfile, const std::vector<std::pair<int, juce::File>>& slots,
-           const std::vector<std::pair<juce::String, float>>& settings, const juce::String& seriesPath, bool timedFallback) {
+           const std::vector<std::pair<juce::String, float>>& settings, const juce::String& seriesPath, bool timedFallback, bool timer) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -323,6 +323,9 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::vector<double> wall, cpu;
     long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0;
     for (int start = 0; start <= frames - blockSize; start += blockSize) {
+        // The app's message thread ticks at 10 Hz beside the audio.
+        if (timer && start / (static_cast<int>(fs) / 10) != (start + blockSize) / (static_cast<int>(fs) / 10))
+            ((juce::Timer&) processor).timerCallback(); // a C-style cast reaches the private Timer base
         buffer.copyFrom(0, 0, input, 0, start, blockSize);
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
         const auto cost = measureBlock(processor, buffer, midi);
@@ -379,8 +382,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
                       const juce::String& cabinet, const std::vector<std::pair<int, juce::File>>& slots,
                       const std::string& order, const std::string& taps,
                       const std::vector<std::pair<std::string, float>>& settings, long long resetEvery,
-                      const std::vector<std::string>& knobIds, const std::vector<std::vector<double>>& knobRows) {
-    constexpr int blockSize = 128;
+                      const std::vector<std::string>& knobIds, const std::vector<std::vector<double>>& knobRows,
+                      int blockSize, const std::function<bool(long long)>& forcedFallback) {
     std::ifstream source(inPath, std::ios::binary);
     std::ofstream dest(outPath, std::ios::binary);
     if (!source || !dest)
@@ -449,10 +452,16 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     bypassProcessor.setPlayConfigDetails(2, 2, kSampleRate, blockSize);
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> wet(2, blockSize), bypass(2, blockSize);
-    float in[blockSize];
+    std::vector<float> in(static_cast<size_t>(blockSize));
     // Install the worker's plan before the take instead of pacing it at real time, so its wall-clock arrival never decides what plays.
     if (fastLive && !waitForBenchmarkPlan(processor, wet, midi, livePreview))
         return 1;
+    for (const auto& [index, slotFile] : slots)
+        if (fastLive && !waitForBenchmarkPlan(processor.slot(index), wet, midi, livePreview))
+            return 1;
+    long long position = 0;
+    if (forcedFallback)
+        processor.forcedFallback_ = [&](int s) { return forcedFallback(position - wet.getNumSamples() + s); };
     const auto settle = [&](long long piece) {
         // Only a cabinet or a slot keeps history outside the circuit, and re-preparing the output effects costs most of a reset.
         if (cabinet.isNotEmpty() || !slots.empty())
@@ -472,9 +481,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             set(id.c_str(), value);
         return !fastLive || waitForBenchmarkPlan(processor, wet, midi, livePreview);
     };
-    long long position = 0;
     const auto nextFrames = [&] { return resetEvery > 0 ? std::min<long long>(blockSize, resetEvery - position % resetEvery) : blockSize; };
-    while (source.read(reinterpret_cast<char*>(in), nextFrames() * static_cast<std::streamsize>(sizeof(float))) || source.gcount() > 0) {
+    while (source.read(reinterpret_cast<char*>(in.data()), nextFrames() * static_cast<std::streamsize>(sizeof(float))) || source.gcount() > 0) {
         if (source.gcount() % sizeof(float) != 0) return 1;
         const auto frames = static_cast<int>(source.gcount() / sizeof(float));
         // Reloading builds the engines from their saved DC start, so each piece plays as if rendered alone.
@@ -482,10 +490,10 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             return 1;
         position += frames;
         wet.setSize(2, frames, false, false, true);
-        for (int c = 0; c < 2; ++c) wet.copyFrom(c, 0, in, frames);
+        for (int c = 0; c < 2; ++c) wet.copyFrom(c, 0, in.data(), frames);
         bypass.makeCopyOf(wet, true);
         bypassProcessor.processBlockBypassed(bypass, midi);
-        if (!std::equal(in, in + frames, bypass.getReadPointer(0))) {
+        if (!std::equal(in.data(), in.data() + frames, bypass.getReadPointer(0))) {
             std::fprintf(stderr, "1x host bypass differs from source\n");
             return 1;
         }
@@ -495,6 +503,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         dest.write(reinterpret_cast<const char*>(wet.getReadPointer(0)), frames * sizeof(float));
     }
     dest.close();
+    if (forcedFallback)
+        std::fprintf(stderr, "power amp profile covered %lld spans\n", processor.profileFallbacks());
     if (!processor.lastError().empty() || processor.eqGyratorRatio() > 0.)
         std::fprintf(stderr, "%s EQ gyrator ratio %.3f\n", processor.lastError().c_str(), processor.eqGyratorRatio());
     return source.eof() && !source.bad() && dest ? 0 : 1;
@@ -3376,7 +3386,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--block <n>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list>] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -3416,6 +3426,8 @@ int main(int argc, char** argv) {
         long long resetEvery = 0;
         std::vector<std::string> knobIds;
         std::vector<std::vector<double>> knobRows;
+        int blockSize = 128;
+        std::function<bool(long long)> forcedFallback;
         for (int i = 5; i < argc; ++i) {
             const std::string flag(argv[i]);
             if (flag == "--fast-live") fastLive = true;
@@ -3434,6 +3446,19 @@ int main(int argc, char** argv) {
             else if (flag == "--order" && i + 1 < argc) order = argv[++i];
             else if (flag == "--taps" && i + 1 < argc) taps = argv[++i];
             else if (flag == "--reset-every" && i + 1 < argc) resetEvery = std::stoll(argv[++i]);
+            else if (flag == "--block" && i + 1 < argc) blockSize = std::stoi(argv[++i]);
+            else if (flag == "--force-fallback" && i + 1 < argc) {
+                long long period = 0, offset = 0;
+                std::sscanf(argv[++i], "%lld,%lld", &period, &offset);
+                forcedFallback = [period, offset](long long at) { return period > 0 && at >= offset && (at - offset) % period == 0; };
+            }
+            else if (flag == "--force-fallback-at" && i + 1 < argc) {
+                std::set<long long> at;
+                std::ifstream list(argv[++i]);
+                for (long long n; list >> n;)
+                    at.insert(n);
+                forcedFallback = [at](long long n) { return at.contains(n); };
+            }
             else if (flag == "--knob-schedule" && i + 1 < argc) {
                 juce::StringArray lines;
                 juce::File::getCurrentWorkingDirectory().getChildFile(argv[++i]).readLines(lines);
@@ -3457,7 +3482,8 @@ int main(int argc, char** argv) {
         }
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
                                  preampOnly, powerAmpOnly, chainInput, chainOutput,
-                                 powerAmpProfile, cabinet, slots, order, taps, settings, resetEvery, knobIds, knobRows);
+                                 powerAmpProfile, cabinet, slots, order, taps, settings, resetEvery, knobIds, knobRows,
+                                 blockSize, forcedFallback);
     }
 
     bool validate = false;
@@ -3474,7 +3500,7 @@ int main(int argc, char** argv) {
     int wavBlock = 128;
     std::optional<float> wavPeakDb;
     bool dimed = false;
-    bool wavPowerProfile = true, wavFallback = true;
+    bool wavPowerProfile = true, wavFallback = true, wavTimer = false;
     std::vector<std::pair<int, juce::File>> slots;
     std::vector<std::pair<juce::String, float>> settings;
     juce::String seriesPath;
@@ -3537,6 +3563,8 @@ int main(int argc, char** argv) {
             wavPeakDb = std::stof(argv[++i]);
         else if (arg == "--dimed")
             dimed = true;
+        else if (arg == "--timer")
+            wavTimer = true;
         else if (arg == "--no-fallback")
             wavFallback = false;
         else if (arg == "--series" && i + 1 < argc)
@@ -3573,7 +3601,7 @@ int main(int argc, char** argv) {
         return runPluginProbe(file, pluginProbeCsv, probeDrive, probeFreq);
     if (!wavPath.empty())
         return runWav(file, juce::File(wavPath), wavBlock, gridCurrent, mode.value_or(BenchMode::FastLive),
-                      wavPeakDb, dimed, wavPowerProfile, slots, settings, seriesPath, wavFallback);
+                      wavPeakDb, dimed, wavPowerProfile, slots, settings, seriesPath, wavFallback, wavTimer);
 
     livewdf::LiveWDFPluginProcessor processor;
     if (!selectGridCurrent(processor, gridCurrent))

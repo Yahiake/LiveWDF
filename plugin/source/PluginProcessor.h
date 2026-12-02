@@ -287,6 +287,7 @@ public:
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts_; }
     std::function<void(int place, const juce::AudioBuffer<float>&)> unitTap_; // the chain levels bench reads each place's output
     bool timedFallback_ = true; // an offline render turns it off so a wall-clock miss never decides what it hears
+    std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
@@ -469,8 +470,8 @@ private:
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs_;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
-    static constexpr int kFallbackFade = 32, kFallbackCheck = 16, kFallbackSettle = 256;
-    static constexpr double kFallbackBudget = .75;
+    static constexpr int kFallbackCheck = 16;
+    static constexpr double kFallbackBudget = .75, kFallbackFadeIn = .005, kFallbackHold = .05, kFallbackFadeOut = .01;
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
     // The preamp alone with its stand-in load, as the profile learned it: it feeds the profile while the
@@ -485,14 +486,21 @@ private:
     std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
     float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;
-    float profileFallbackMix_ = 0.f;
+    float fallbackPhase_ = 0.f;
+    int fallbackHold_ = 0;
+    std::atomic<bool> fallbackDelayed_{false};
+    // Lite's level in four bands, learned from the exact amp while only it is heard, so a span sounds like the amp it covers.
+    struct LiteMatch {
+        std::array<float, 3> liteLow{}, exactLow{};
+        std::array<float, 4> litePower{}, exactPower{};
+    } liteMatch_;
     float calibrationFade_ = 1.f;
     std::atomic<bool> tunerOpen_{false};
     float tunerGain_ = 1.f;
     ScopeAudioBuffer tunerInput_;
     long long profileFallbacks_ = 0;
-    int fallbackSettle_ = 0;
     bool fallbackMissed_ = false;
+    std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block
     double fallbackSampleCost_ = 0.;
     double engineOutputFullScaleVolts_ = 1.0;
     std::atomic<bool> makeupOffered_{false};

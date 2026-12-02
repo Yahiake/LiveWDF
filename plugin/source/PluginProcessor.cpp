@@ -351,9 +351,11 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     // Scratch for the dry/wet copy. Pre-size larger than the announced host
     // block so an oversized callback never has to allocate on the audio thread.
     dryBuffer_.setSize(2, std::max(samplesPerBlock, 4096), false, false, true);
-    profileFallback_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
+    profileFallback_.setSize(3, dryBuffer_.getNumSamples() + kFallbackCheck, false, false, true);
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     standbyTap_.setSize(1, dryBuffer_.getNumSamples(), false, false, true);
+    deferred_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
+    fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
     outputEffects_.prepare({sampleRate, static_cast<juce::uint32>(std::max(1, samplesPerBlock)),
                             static_cast<juce::uint32>(std::max(1, getMainBusNumOutputChannels()))},
                            reverbSize_->load(std::memory_order_relaxed) * 0.01f);
@@ -468,7 +470,7 @@ juce::dsp::Oversampling<float>* LiveWDFPluginProcessor::activePolyphaseOversampl
 void LiveWDFPluginProcessor::updateReportedLatency() {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     const bool report = *apvts_.getRawParameterValue("report_latency") > 0.5f;
-    int latency = processingLatencySamples_.load(std::memory_order_relaxed);
+    int latency = processingLatencySamples_.load(std::memory_order_relaxed) + (fallbackDelayed_.load(std::memory_order_relaxed) ? kFallbackCheck : 0);
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
         if (slots_[static_cast<size_t>(i)] && slots_[static_cast<size_t>(i)]->hasCircuit() && slotPlaying(i))
             latency += slots_[static_cast<size_t>(i)]->processingLatencySamples_.load(std::memory_order_relaxed);
@@ -1561,8 +1563,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             powerAmpCutVolts_ = {cut, cut * sectionDoc.outputTrim(false), cut * sectionDoc.outputTrim(true)};
         }
         fallbackTapDc_ = std::numeric_limits<double>::quiet_NaN();
-        profileFallbackMix_ = 0.f;
-        fallbackSettle_ = 0;
+        fallbackPhase_ = 0.f;
+        deferred_.clear();
+        fallbackHold_ = 0;
+        fallbackDelayed_.store(false, std::memory_order_relaxed);
+        liteMatch_ = {};
         previewPrepared_ = false;
         previewLoadOverruns_ = 0;
         outputOnlyPreviewAllowed_ = acSources.empty() &&
