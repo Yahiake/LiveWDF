@@ -163,10 +163,11 @@ int main(int argc, char** argv) try {
     wdf::LiveWDFDocument document;
     std::string error;
     if (!document.loadFromFile(configuration["circuit"].asString(), error)) throw std::runtime_error(error);
-    if (configuration["preamp_only"].asBool(false)) {
-        wdf::LiveWDFDocument preamp;
-        if (!document.makePreampDocument(preamp, error)) throw std::runtime_error(error);
-        document = std::move(preamp);
+    if (const auto cut = configuration["cut"].asString(); !cut.empty()) {
+        wdf::LiveWDFDocument section;
+        if (!(cut == "power" ? document.makePowerAmpDocument(section, error) : document.makePreampDocument(section, error)))
+            throw std::runtime_error(error);
+        document = std::move(section);
     }
     setDocumentControls(document, configuration["switches"], true);
     const auto defaults = document;
