@@ -76,7 +76,7 @@
         "sagAttack": 0.2,
         "sagRelease": 0.1,
         "sagSmoothing": 0.2,
-        "voltsPerPower": 0.0446
+        "voltsPerPower": 0.0513
       },
       "visual": {
         "flipped": false,
