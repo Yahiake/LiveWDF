@@ -109,10 +109,6 @@ struct BjtModel {
                std::isfinite(Vt) && Vt > 0.0;
     }
 
-    bool hasLowCurrentCorrections() const noexcept {
-        return Vaf > 0.0 || Var > 0.0 || Ise > 0.0;
-    }
-
     // -------------------------------------------------------------------------
     // Modified Newton-Raphson junction compensation (Bernardini et al.,
     // Section 4.2, eq. 66). This is NOT pnjlim -- it is the MNR compensation

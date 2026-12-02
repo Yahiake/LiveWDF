@@ -2635,6 +2635,58 @@ bool checkGainReduction(const juce::File& file) {
     return ok;
 }
 
+// A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input
+// trim leaves too quiet to open it: the Decimator's Guitar In, while the chain plays its Device In, or the DS201's Key.
+bool checkKeyedGate(const juce::File& file) {
+    LiveWDFPluginProcessor processor(false);
+    auto& apvts = processor.getAPVTS();
+    apvts.getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    apvts.getParameter("input_trim")->setValueNotifyingHost(0.f);
+    processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
+    processor.prepareToPlay(kSampleRate, 128);
+    constexpr int slot = 3;
+    auto& gate = processor.slot(slot);
+    if (!gate.loadCircuitFromFile(file))
+        return false;
+    const auto pots = gate.getPotGroups();
+    const auto threshold = std::ranges::find(pots, std::string("Threshold"), &wdf::LiveControlGroup::name);
+    const auto jacks = gate.inputJacks();
+    const auto key = std::ranges::find_if(jacks, &LiveWDFPluginProcessor::Jack::detector);
+    if (threshold == pots.end() || key == jacks.end())
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    long long sample = 0;
+    const auto play = [&](int from) {
+        processor.setCables({{from, slot, key->name}});
+        double power = 0.;
+        for (int b = 0; b < 375; ++b) {
+            for (int i = 0; i < 128; ++i, ++sample)
+                for (int ch = 0; ch < block.getNumChannels(); ++ch)
+                    block.setSample(ch, i, static_cast<float>(.05 * std::sin(2. * kPi * 220. * sample / kSampleRate)));
+            processor.processBlock(block, midi);
+            for (int i = 0; b >= 250 && i < 128; ++i)
+                power += block.getSample(0, i) * block.getSample(0, i);
+        }
+        return 10. * std::log10(power / (125 * 128) + 1e-20);
+    };
+    // Where a gate's threshold sits differs per device; the first setting that separates the two levels is the one.
+    for (const float position : {.005f, .01f, .025f, .1f, .2f, .4f, .6f}) {
+        gate.knobParameters().getParameter(gate.potParameterId(static_cast<int>(threshold - pots.begin())))->setValueNotifyingHost(position);
+        // Without its bus the sidechain cable plays unplugged.
+        const double unkeyed = play(LiveWDFPluginProcessor::hostSidechain), keyed = play(LiveWDFPluginProcessor::rigInput);
+        std::printf("Threshold %.3f: unkeyed %.1f dB, keyed by the rig input %.1f dB\n", position, unkeyed, keyed);
+        if (keyed - unkeyed < 20.)
+            continue;
+        processor.enableAllBuses();
+        block.setSize(4, 128);
+        const double sidechain = play(LiveWDFPluginProcessor::hostSidechain);
+        std::printf("Keyed by the sidechain bus %.1f dB\n", sidechain);
+        return sidechain - unkeyed > 20.;
+    }
+    return false;
+}
+
 } // namespace livewdf
 
 namespace livewdf {
@@ -3066,7 +3118,7 @@ static int uiSnapshot(int argc, char** argv) {
     float scale = 1.f;
     juce::String preset = "Gilmour Lead";
     int slot = -1;
-    bool android = false, tuner = false, browse = false, presets = false;
+    bool android = false, tuner = false, browse = false, presets = false, routing = false;
     juce::BorderSize<int> insets;
     const auto slotNamed = [](const char* name) {
         const auto* titles = livewdf::ChainView::titles;
@@ -3079,6 +3131,8 @@ static int uiSnapshot(int argc, char** argv) {
             android = true;
         else if (flag == "--tuner")
             tuner = true;
+        else if (flag == "--routing")
+            routing = true;
         else if (flag == "--scale" && i + 1 < argc)
             scale = std::stof(argv[++i]);
         else if (flag == "--rig-preset" && i + 1 < argc)
@@ -3100,7 +3154,7 @@ static int uiSnapshot(int argc, char** argv) {
     }
     if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
         std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--rig-preset <name|file.rig>] "
-                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot]] [--presets] [--tuner] [--android [--insets top,left,bottom,right]]\n");
+                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot]] [--presets] [--tuner] [--routing] [--android [--insets top,left,bottom,right]]\n");
         return 1;
     }
 
@@ -3159,6 +3213,13 @@ static int uiSnapshot(int argc, char** argv) {
     poll.startTimer(100);
     juce::MessageManager::getInstance()->runDispatchLoop();
     poll.stopTimer();
+    // The routing button shows once the editor has read the chain's jacks.
+    for (auto* child : editor->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child); routing && button != nullptr && button->isVisible()
+            && button->getButtonText().endsWith(" routing")) {
+            button->setToggleState(true, juce::dontSendNotification);
+            button->onClick();
+        }
 
     const auto image = shown.createComponentSnapshot(shown.getLocalBounds(), true, scale);
     out.deleteFile();
@@ -3276,6 +3337,8 @@ int main(int argc, char** argv) {
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
         return livewdf::checkPowerAmp(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-keyed-gate")
+        return livewdf::checkKeyedGate(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-gain-reduction")
         return livewdf::checkGainReduction(file) ? 0 : 1;
 
