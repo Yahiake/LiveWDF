@@ -3224,7 +3224,7 @@ static int uiSnapshot(int argc, char** argv) {
     };
     if (tuner)
         click([](juce::Button& button) { return button.getButtonText() == "Tuner"; });
-    if (browse)
+    if (browse && slot < livewdf::ChainView::cab)
         click([](juce::Button& button) { return button.getTitle() == "Browse factory circuits"; });
     if (presets)
         click([](juce::Button& button) {
@@ -3267,6 +3267,15 @@ static int uiSnapshot(int argc, char** argv) {
     for (auto* child : editor->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child); settings && button != nullptr && button->getTooltip() == "Settings")
             button->onClick();
+    // The cab and reverb choices open by clicking the device's name, which its panel handles.
+    for (auto* panel : editor->getChildren())
+        for (auto* child : panel->getChildren())
+            if (auto* name = dynamic_cast<juce::Label*>(child); browse && slot >= livewdf::ChainView::cab && name != nullptr
+                && name->isVisible() && name->getText().endsWithChar(0x25BE)) {
+                const auto at = name->getBounds().getCentre().toFloat();
+                const auto now = juce::Time::getCurrentTime();
+                panel->mouseUp({juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0, 0, 0, 0, 0, panel, panel, now, at, now, 1, false});
+            }
     const auto image = shown.createComponentSnapshot(shown.getLocalBounds(), true, scale);
     out.deleteFile();
     juce::FileOutputStream stream(out);

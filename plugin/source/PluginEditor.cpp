@@ -105,7 +105,7 @@ std::optional<DspUnit> dspUnit(const std::string& device, size_t knob) {
 } // anonymous
 
 // The cab and reverb pages, laid out as a circuit's: the slot bar, the device's picture where a circuit shows
-// its schematic, and the knob row at the same height. Browse swaps the picture and knobs for a grid of the choices.
+// its schematic, and the knob row at the same height. Clicking the name swaps the picture and knobs for a grid of the choices.
 class LiveWDFPluginEditor::OutputEffectsPanel final : public juce::Component {
 public:
     explicit OutputEffectsPanel(LiveWDFPluginEditor& editor)
@@ -139,15 +139,12 @@ public:
         name_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
         previous_.onClick = [this] { step(-1); };
         next_.onClick = [this] { step(1); };
-        browse_.onClick = [this] {
-            picking_ = !picking_;
-            refresh(true);
-        };
+        name_.setInterceptsMouseClicks(false, false);
         more_.setTooltip("Suggested cabinet, your own WAV, credits");
         more_.onClick = [this] { editor_.showOutputImpulseMenu(slot_ == ChainView::reverb, more_); };
-        for (auto* child : std::initializer_list<juce::Component*>{&title_, &name_, &previous_, &next_, &browse_, &more_})
+        for (auto* child : std::initializer_list<juce::Component*>{&title_, &name_, &previous_, &next_, &more_})
             addAndMakeVisible(child);
-        for (auto* button : {&previous_, &next_, &browse_, &more_})
+        for (auto* button : {&previous_, &next_, &more_})
             editor::UiLookAndFeel::setLevel(*button, editor::UiLookAndFeel::ButtonLevel::device);
     }
 
@@ -167,7 +164,6 @@ public:
             child->setVisible(output);
         title_.setText(output ? ChainView::titles[slot_] : "", juce::dontSendNotification);
         name_.setText(currentName(), juce::dontSendNotification);
-        browse_.setButtonText(picking_ ? "Done" : "Browse");
         resized();
         repaint();
     }
@@ -191,20 +187,28 @@ public:
             return editor::DevicePicture::draw(g, picture_, kind + pictureName(current()));
         }
         const auto names = choices();
-        for (size_t i = 0; i < cards_.size(); ++i) {
-            auto card = cards_[i];
-            const bool chosen = static_cast<int>(i) == current();
-            g.setColour(juce::Colour(0xFF1D2A34));
+        const auto drawCard = [&](juce::Rectangle<float> card, const juce::String& label, const juce::String& picture, bool chosen) {
+            g.setColour(juce::Colour(0xFF1D2A34).withMultipliedAlpha(picture.isEmpty() ? 0.5f : 1.0f));
             g.fillRoundedRectangle(card, 8.0f);
             g.setColour(chosen ? juce::Colour(0xFFE3B85E) : juce::Colour(0xFF354956));
             g.drawRoundedRectangle(card.reduced(0.5f), 8.0f, chosen ? 2.0f : 1.0f);
             card.reduce(6.0f, 6.0f);
-            const auto label = card.removeFromBottom(18.0f);
-            editor::DevicePicture::draw(g, card.reduced(2.0f), kind + names[static_cast<int>(i)]);
-            g.setColour(juce::Colour(0xFFEDF3F6));
+            const auto text = card.removeFromBottom(18.0f);
+            if (picture.isNotEmpty())
+                editor::DevicePicture::draw(g, card.reduced(2.0f), kind + picture);
+            g.setColour(juce::Colour(0xFFEDF3F6).withMultipliedAlpha(picture.isEmpty() ? 0.5f : 1.0f));
             g.setFont(editor::Fonts::semiBold(12.0f));
-            g.drawFittedText(names[static_cast<int>(i)], label.toNearestInt(), juce::Justification::centred, 1, 0.8f);
+            g.drawFittedText(label, text.toNearestInt(), juce::Justification::centred, 1, 0.8f);
+        };
+        const bool following = slot_ == ChainView::cab && editor_.processor_.cabinetFollowsSuggestion();
+        if (!suggestedCard_.isEmpty()) {
+            const auto name = names[suggested()];
+            drawCard(suggestedCard_, "Suggested - " + (name.isEmpty() ? "no match for this amp" : name), name, following);
+            g.setColour(juce::Colour(0xFF262E3B));
+            g.drawHorizontalLine(juce::roundToInt(suggestedCard_.getBottom() + 8.0f), 12.0f, static_cast<float>(getWidth() - 12));
         }
+        for (size_t i = 0; i < cards_.size(); ++i)
+            drawCard(cards_[i], names[static_cast<int>(i)], names[static_cast<int>(i)], !following && static_cast<int>(i) == current());
     }
 
     void resized() override {
@@ -220,7 +224,6 @@ public:
             title_.setBounds(bar.removeFromLeft(72));
         more_.setBounds(bar.removeFromRight(compactLayout ? Ui::deviceButton : 52).reduced(compactLayout ? 0 : 4, 0));
         bar.removeFromRight(compactLayout ? Ui::gap : 0);
-        browse_.setBounds(bar.removeFromRight(compactLayout ? phoneBrowseWidth : 96).reduced(compactLayout ? 0 : 4, 0));
         const int arrow = compactLayout ? Ui::deviceButton : 24;
         previous_.setBounds(bar.removeFromLeft(arrow).reduced(1, 0));
         const int text = juce::roundToInt(juce::GlyphArrangement::getStringWidth(name_.getFont(), name_.getText())) + 12;
@@ -232,6 +235,7 @@ public:
             knob.setVisible(!picking_ && std::find(shown.begin(), shown.end(), &knob) != shown.end());
         cabAdjust_.setVisible(!picking_ && slot_ == ChainView::cab);
         cards_.clear();
+        suggestedCard_ = {};
         if (picking_)
             return layoutCards(compactLayout ? area.withTrimmedTop(Ui::gap) : area.reduced(12, 8));
 
@@ -260,6 +264,15 @@ public:
     }
 
     void mouseUp(const juce::MouseEvent& event) override {
+        if (name_.getBounds().contains(event.getPosition())) {
+            picking_ = !picking_;
+            return refresh(true);
+        }
+        if (suggestedCard_.contains(event.position) && editor_.processor_.selectSuggestedCabinet()) {
+            editor_.setOutputEnabled(false, true);
+            picking_ = false;
+            return refresh(true);
+        }
         for (size_t i = 0; i < cards_.size(); ++i)
             if (cards_[i].contains(event.position)) {
                 choose(static_cast<int>(i));
@@ -284,8 +297,10 @@ private:
         return names;
     }
 
-    int current() const {
-        const auto id = editor_.processor_.outputImpulseId(slot_ == ChainView::reverb);
+    int current() const { return indexOf(editor_.processor_.outputImpulseId(slot_ == ChainView::reverb)); }
+    int suggested() const { return indexOf(editor_.processor_.suggestedCabinetId()); }
+
+    int indexOf(const juce::String& id) const {
         const auto entries = editor_.processor_.factoryOutputImpulses(slot_ == ChainView::reverb);
         const auto at = std::find_if(entries.begin(), entries.end(), [&](const auto& entry) { return id == entry.id; });
         return at == entries.end() ? -1 : static_cast<int>(at - entries.begin());
@@ -300,7 +315,7 @@ private:
         if (slot_ < ChainView::cab)
             return {};
         const bool suggested = slot_ == ChainView::cab && editor_.processor_.cabinetFollowsSuggestion();
-        return (suggested ? "Suggested - " : "") + pictureName(current());
+        return (suggested ? "Suggested - " : "") + pictureName(current()) + " " + juce::String::charToString(0x25BE);
     }
 
     void choose(int index) {
@@ -318,11 +333,13 @@ private:
     }
 
     void layoutCards(juce::Rectangle<int> area) {
-        const int count = choices().size();
+        const int count = choices().size(), top = slot_ == ChainView::cab ? 1 : 0;
         const int columns = juce::jmax(2, area.getWidth() / 150);
-        const int rows = (count + columns - 1) / columns;
-        const int height = juce::jlimit(64, 130, (area.getHeight() - (rows - 1) * 8) / juce::jmax(1, rows));
+        const int rows = (count + columns - 1) / columns + top;
+        const int height = juce::jlimit(64, 130, (area.getHeight() - (rows - 1 + top) * 8) / juce::jmax(1, rows));
         const int width = (area.getWidth() - (columns - 1) * 8) / columns;
+        // The amp's suggestion sits alone above the choices, two cards wide so its longer name fits.
+        suggestedCard_ = top == 0 ? juce::Rectangle<float>() : area.removeFromTop(height + 16).withSize(2 * width + 8, height).toFloat();
         for (int i = 0; i < count; ++i)
             cards_.push_back(juce::Rectangle<int>(area.getX() + (i % columns) * (width + 8), area.getY() + (i / columns) * (height + 8),
                                                   width, height).toFloat());
@@ -333,14 +350,14 @@ private:
     int slot_ = ChainView::cab;
     bool picking_ = false;
     juce::Label title_, name_;
-    juce::TextButton previous_{juce::String::charToString(0x2039)}, next_{juce::String::charToString(0x203a)}, browse_{"Browse"};
+    juce::TextButton previous_{juce::String::charToString(0x2039)}, next_{juce::String::charToString(0x203a)};
     juce::TextButton more_{juce::String::fromUTF8("•••")};
     juce::ToggleButton cabAdjust_{"Cab adjustments"};
     ButtonAttachment cabAdjustAttachment_;
     std::array<VintageKnob, 5> knobs_;
     std::array<std::unique_ptr<SliderAttachment>, 5> attachments_;
     juce::Rectangle<int> bar_, knobRow_;
-    juce::Rectangle<float> picture_;
+    juce::Rectangle<float> picture_, suggestedCard_;
     std::vector<juce::Rectangle<float>> cards_;
 };
 
@@ -1300,13 +1317,13 @@ void LiveWDFPluginEditor::showOutputImpulseMenu(bool reverb, juce::Component& ta
 
     juce::PopupMenu menu;
     menu.setLookAndFeel(&getLookAndFeel());
-    menu.addItem(off, "Off", true, !enabled);
-    for (const auto& entry : entries) {
-        if (recommendation == entry.id)
-            menu.addItem(suggested, "Suggested - " + juce::String(entry.name), true, enabled && following);
+    if (!reverb) {
+        const auto at = std::find_if(entries.begin(), entries.end(), [&](const auto& entry) { return recommendation == entry.id; });
+        menu.addItem(suggested, "Suggested - " + (at == entries.end() ? juce::String("no match for this amp") : juce::String(at->name)),
+                     at != entries.end(), enabled && following);
+        menu.addSeparator();
     }
-    if (following && recommendation.isEmpty())
-        menu.addItem(suggested, "Suggested - No match for this circuit", false, enabled);
+    menu.addItem(off, "Off", true, !enabled);
     if (current.isEmpty())
         menu.addItem(imported, processor_.outputImpulseName(reverb), true, enabled);
     menu.addSeparator();
