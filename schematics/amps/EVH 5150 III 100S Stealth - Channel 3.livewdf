@@ -244,7 +244,7 @@
       },
       "type": "rail",
       "values": {
-        "dc": 297
+        "dc": 288.5
       },
       "visual": {
         "flipped": false,
@@ -842,7 +842,7 @@
       },
       "type": "rail",
       "values": {
-        "dc": 341
+        "dc": 335.9
       },
       "visual": {
         "flipped": false,
@@ -1547,7 +1547,7 @@
       "type": "cap",
       "values": {
         "value": 2.2e-08,
-        "preampFullScaleVolts": 25.042251
+        "preampFullScaleVolts": 24.679727
       },
       "visual": {
         "flipped": false,
