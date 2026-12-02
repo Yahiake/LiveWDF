@@ -403,8 +403,11 @@ private:
     // A switch plays the chosen rig beside this chain, loads it here while that one plays alone, then hands back.
     enum class Swap { idle, toStandIn, committing, toHost };
     std::atomic<Swap> swap_{Swap::idle};
-    LiveWDFPluginProcessor* standIn_ = nullptr;
+    // The rig fading out towards the stand-in, and alone while committing; only the audio thread moves it on.
+    LiveWDFPluginProcessor *standIn_ = nullptr, *from_ = nullptr;
     int swapSamples_ = 0;
+    float tailGain_ = 1.f;
+    std::atomic<bool> hurry_{false};
     bool inSwap_ = false;
     juce::AudioBuffer<float> swapBuffer_;
     void playSwap(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;

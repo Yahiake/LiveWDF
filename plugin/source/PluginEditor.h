@@ -39,6 +39,7 @@ public:
 
     void paint(juce::Graphics& g) override;
     void resized() override;
+    void parentHierarchyChanged() override;
     void mouseDown(const juce::MouseEvent& event) override;
     void timerCallback() override;
 
@@ -55,7 +56,6 @@ private:
 
     // Top Toolbar
     juce::Label titleLabel_;
-    juce::TextButton factoryBtn_;
     juce::ComboBox powerAmpSelector_;
     juce::TextButton loadFileBtn_ { "Load .livewdf..." };
     juce::TextButton rigPresetsBtn_ { "Presets" };
@@ -89,7 +89,7 @@ private:
     /// saving on the plugin path, and a mono amp chain does not need a second
     /// copy. The button is an APVTS parameter so the choice survives a session
     /// and can be automated by the host.
-    juce::TextButton stereoBtn_ { "MONO" };
+    juce::ToggleButton stereoBtn_ { "Stereo circuits" };
 
     /// What the plugin is playing, and what happened last: the file's name, or
     /// "Reloaded", or "Reload failed".

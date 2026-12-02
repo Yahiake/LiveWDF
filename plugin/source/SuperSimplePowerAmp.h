@@ -28,6 +28,7 @@ private:
     static constexpr int knobControls = maxKnobs + maxPairs;
     static constexpr int sharedControls = 3 + knobControls;
     static constexpr int layerControls = 6;
+    static constexpr int maxKfirKnobs = 3;
 
     // Double: a float recursion cannot place a low EQ band's poles within -84 dB.
     struct Biquad {
@@ -64,7 +65,11 @@ private:
         std::array<Band, maxBiquads> bands{};
         std::array<float, knobControls> knobLevelDb{};
         float knobLevel = 1.f;
-        void follow(const std::array<float, knobControls>& knobs) noexcept;
+        // A kfir layer's FIR taps mix one set per corner of its knobs, multilinearly by their positions.
+        int kfirKnobCount = 0;
+        std::array<int, maxKfirKnobs> kfirKnobs{};
+        std::array<std::array<float, maxKernel>, 1 << maxKfirKnobs> kfirTaps{};
+        void follow(const std::array<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
         float process(float input, const std::array<float, sharedControls>& control,
                       float lowInputGain, float lowAlpha) noexcept;
         void reset() noexcept;
@@ -82,7 +87,7 @@ private:
     std::array<Layer, maxLayers> layers_{};
     Control control_{};
     std::array<std::string, maxKnobs> knobNames_{};
-    std::array<float, maxKnobs> knobDefaults_{};
+    std::array<float, maxKnobs> knobDefaults_{}, knobPositions_{};
     std::array<std::array<float, curvePoints>, maxKnobs> knobCurves_{};
     float knobCurve(int index, float position) const noexcept;
     int layerCount_ = 0, knobCount_ = 0;

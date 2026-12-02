@@ -7,6 +7,8 @@
 #include "format/ValueFormat.h"
 #include "gui/AboutDialog.h"
 #include "gui/DevicePicture.h"
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
 #include <algorithm>
 #include <array>
@@ -23,9 +25,6 @@ constexpr int sourceRowsHeight = sourceRowHeight + 8;
 namespace Ui = editor::Ui;
 // The phone's device knobs, three across even a narrow phone.
 int phoneKnobColumns(int width) { return juce::jmax(3, width / 120); }
-// A phone page's slot row: the slot's name and a section or Level match on the left; the device row under it:
-// ‹ name ›, then Browse and ••• on the right, gap apart.
-constexpr int phoneBrowseWidth = 88;
 
 const char* outputParameter(bool reverb) { return reverb ? "reverb_mix" : "cab_enabled"; }
 
@@ -103,7 +102,7 @@ std::optional<DspUnit> dspUnit(const std::string& device, size_t knob) {
 } // anonymous
 
 // The cab and reverb pages, laid out as a circuit's: the slot bar, the device's picture where a circuit shows
-// its schematic, and the knob row at the same height. Browse swaps the picture and knobs for a grid of the choices.
+// its schematic, and the knob row at the same height. Clicking the name swaps the picture and knobs for a grid of the choices.
 class LiveWDFPluginEditor::OutputEffectsPanel final : public juce::Component {
 public:
     explicit OutputEffectsPanel(LiveWDFPluginEditor& editor)
@@ -137,15 +136,12 @@ public:
         name_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
         previous_.onClick = [this] { step(-1); };
         next_.onClick = [this] { step(1); };
-        browse_.onClick = [this] {
-            picking_ = !picking_;
-            refresh(true);
-        };
+        name_.setInterceptsMouseClicks(false, false);
         more_.setTooltip("Suggested cabinet, your own WAV, credits");
         more_.onClick = [this] { editor_.showOutputImpulseMenu(slot_ == ChainView::reverb, more_); };
-        for (auto* child : std::initializer_list<juce::Component*>{&title_, &name_, &previous_, &next_, &browse_, &more_})
+        for (auto* child : std::initializer_list<juce::Component*>{&title_, &name_, &previous_, &next_, &more_})
             addAndMakeVisible(child);
-        for (auto* button : {&previous_, &next_, &browse_, &more_})
+        for (auto* button : {&previous_, &next_, &more_})
             editor::UiLookAndFeel::setLevel(*button, editor::UiLookAndFeel::ButtonLevel::device);
     }
 
@@ -165,7 +161,6 @@ public:
             child->setVisible(output);
         title_.setText(output ? ChainView::titles[slot_] : "", juce::dontSendNotification);
         name_.setText(currentName(), juce::dontSendNotification);
-        browse_.setButtonText(picking_ ? "Done" : "Browse");
         resized();
         repaint();
     }
@@ -189,20 +184,28 @@ public:
             return editor::DevicePicture::draw(g, picture_, kind + pictureName(current()));
         }
         const auto names = choices();
-        for (size_t i = 0; i < cards_.size(); ++i) {
-            auto card = cards_[i];
-            const bool chosen = static_cast<int>(i) == current();
-            g.setColour(juce::Colour(0xFF1D2A34));
+        const auto drawCard = [&](juce::Rectangle<float> card, const juce::String& label, const juce::String& picture, bool chosen) {
+            g.setColour(juce::Colour(0xFF1D2A34).withMultipliedAlpha(picture.isEmpty() ? 0.5f : 1.0f));
             g.fillRoundedRectangle(card, 8.0f);
             g.setColour(chosen ? juce::Colour(0xFFE3B85E) : juce::Colour(0xFF354956));
             g.drawRoundedRectangle(card.reduced(0.5f), 8.0f, chosen ? 2.0f : 1.0f);
             card.reduce(6.0f, 6.0f);
-            const auto label = card.removeFromBottom(18.0f);
-            editor::DevicePicture::draw(g, card.reduced(2.0f), kind + names[static_cast<int>(i)]);
-            g.setColour(juce::Colour(0xFFEDF3F6));
+            const auto text = card.removeFromBottom(18.0f);
+            if (picture.isNotEmpty())
+                editor::DevicePicture::draw(g, card.reduced(2.0f), kind + picture);
+            g.setColour(juce::Colour(0xFFEDF3F6).withMultipliedAlpha(picture.isEmpty() ? 0.5f : 1.0f));
             g.setFont(editor::Fonts::semiBold(12.0f));
-            g.drawFittedText(names[static_cast<int>(i)], label.toNearestInt(), juce::Justification::centred, 1, 0.8f);
+            g.drawFittedText(label, text.toNearestInt(), juce::Justification::centred, 1, 0.8f);
+        };
+        const bool following = slot_ == ChainView::cab && editor_.processor_.cabinetFollowsSuggestion();
+        if (!suggestedCard_.isEmpty()) {
+            const auto name = names[suggested()];
+            drawCard(suggestedCard_, "Suggested - " + (name.isEmpty() ? "no match for this amp" : name), name, following);
+            g.setColour(juce::Colour(0xFF262E3B));
+            g.drawHorizontalLine(juce::roundToInt(suggestedCard_.getBottom() + 8.0f), 12.0f, static_cast<float>(getWidth() - 12));
         }
+        for (size_t i = 0; i < cards_.size(); ++i)
+            drawCard(cards_[i], names[static_cast<int>(i)], names[static_cast<int>(i)], !following && static_cast<int>(i) == current());
     }
 
     void resized() override {
@@ -218,7 +221,6 @@ public:
             title_.setBounds(bar.removeFromLeft(72));
         more_.setBounds(bar.removeFromRight(compactLayout ? Ui::deviceButton : 52).reduced(compactLayout ? 0 : 4, 0));
         bar.removeFromRight(compactLayout ? Ui::gap : 0);
-        browse_.setBounds(bar.removeFromRight(compactLayout ? phoneBrowseWidth : 96).reduced(compactLayout ? 0 : 4, 0));
         const int arrow = compactLayout ? Ui::deviceButton : 24;
         previous_.setBounds(bar.removeFromLeft(arrow).reduced(1, 0));
         const int text = juce::roundToInt(juce::GlyphArrangement::getStringWidth(name_.getFont(), name_.getText())) + 12;
@@ -230,6 +232,7 @@ public:
             knob.setVisible(!picking_ && std::find(shown.begin(), shown.end(), &knob) != shown.end());
         cabAdjust_.setVisible(!picking_ && slot_ == ChainView::cab);
         cards_.clear();
+        suggestedCard_ = {};
         if (picking_)
             return layoutCards(compactLayout ? area.withTrimmedTop(Ui::gap) : area.reduced(12, 8));
 
@@ -258,6 +261,15 @@ public:
     }
 
     void mouseUp(const juce::MouseEvent& event) override {
+        if (name_.getBounds().contains(event.getPosition())) {
+            picking_ = !picking_;
+            return refresh(true);
+        }
+        if (suggestedCard_.contains(event.position) && editor_.processor_.selectSuggestedCabinet()) {
+            editor_.setOutputEnabled(false, true);
+            picking_ = false;
+            return refresh(true);
+        }
         for (size_t i = 0; i < cards_.size(); ++i)
             if (cards_[i].contains(event.position)) {
                 choose(static_cast<int>(i));
@@ -282,8 +294,10 @@ private:
         return names;
     }
 
-    int current() const {
-        const auto id = editor_.processor_.outputImpulseId(slot_ == ChainView::reverb);
+    int current() const { return indexOf(editor_.processor_.outputImpulseId(slot_ == ChainView::reverb)); }
+    int suggested() const { return indexOf(editor_.processor_.suggestedCabinetId()); }
+
+    int indexOf(const juce::String& id) const {
         const auto entries = editor_.processor_.factoryOutputImpulses(slot_ == ChainView::reverb);
         const auto at = std::find_if(entries.begin(), entries.end(), [&](const auto& entry) { return id == entry.id; });
         return at == entries.end() ? -1 : static_cast<int>(at - entries.begin());
@@ -298,7 +312,7 @@ private:
         if (slot_ < ChainView::cab)
             return {};
         const bool suggested = slot_ == ChainView::cab && editor_.processor_.cabinetFollowsSuggestion();
-        return (suggested ? "Suggested - " : "") + pictureName(current());
+        return (suggested ? "Suggested - " : "") + pictureName(current()) + " " + juce::String::charToString(0x25BE);
     }
 
     void choose(int index) {
@@ -316,11 +330,13 @@ private:
     }
 
     void layoutCards(juce::Rectangle<int> area) {
-        const int count = choices().size();
+        const int count = choices().size(), top = slot_ == ChainView::cab ? 1 : 0;
         const int columns = juce::jmax(2, area.getWidth() / 150);
-        const int rows = (count + columns - 1) / columns;
-        const int height = juce::jlimit(64, 130, (area.getHeight() - (rows - 1) * 8) / juce::jmax(1, rows));
+        const int rows = (count + columns - 1) / columns + top;
+        const int height = juce::jlimit(64, 130, (area.getHeight() - (rows - 1 + top) * 8) / juce::jmax(1, rows));
         const int width = (area.getWidth() - (columns - 1) * 8) / columns;
+        // The amp's suggestion sits alone above the choices, two cards wide so its longer name fits.
+        suggestedCard_ = top == 0 ? juce::Rectangle<float>() : area.removeFromTop(height + 16).withSize(2 * width + 8, height).toFloat();
         for (int i = 0; i < count; ++i)
             cards_.push_back(juce::Rectangle<int>(area.getX() + (i % columns) * (width + 8), area.getY() + (i / columns) * (height + 8),
                                                   width, height).toFloat());
@@ -331,14 +347,14 @@ private:
     int slot_ = ChainView::cab;
     bool picking_ = false;
     juce::Label title_, name_;
-    juce::TextButton previous_{juce::String::charToString(0x2039)}, next_{juce::String::charToString(0x203a)}, browse_{"Browse"};
+    juce::TextButton previous_{juce::String::charToString(0x2039)}, next_{juce::String::charToString(0x203a)};
     juce::TextButton more_{juce::String::fromUTF8("•••")};
     juce::ToggleButton cabAdjust_{"Cab adjustments"};
     ButtonAttachment cabAdjustAttachment_;
     std::array<VintageKnob, 5> knobs_;
     std::array<std::unique_ptr<SliderAttachment>, 5> attachments_;
     juce::Rectangle<int> bar_, knobRow_;
-    juce::Rectangle<float> picture_;
+    juce::Rectangle<float> picture_, suggestedCard_;
     std::vector<juce::Rectangle<float>> cards_;
 };
 
@@ -363,13 +379,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     presetStepper_.onPresetChosen = [this](const juce::File& file) { loadCircuitFile(file); };
 
     // 2. Circuit and output selectors
-    factoryBtn_.setButtonText("Browse");
-    factoryBtn_.onClick = [this] { showFactoryBrowser(); };
-    factoryBtn_.setTitle("Browse factory circuits");
-    factoryBtn_.setTooltip("Load a circuit shipped with LiveWDF");
-    addAndMakeVisible(factoryBtn_);
-    factoryBtn_.toBack();
-    editor::UiLookAndFeel::setLevel(factoryBtn_, editor::UiLookAndFeel::ButtonLevel::device);
     editor::UiLookAndFeel::setLevel(moreBtn_, editor::UiLookAndFeel::ButtonLevel::device);
     addChildComponent(powerAmpSelector_);
     powerAmpSelector_.addItemList({"Preamp", "Power amp", "Both"}, 1);
@@ -457,10 +466,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     // engine as well, at roughly twice the CPU.
     stereoBtn_.setClickingTogglesState(true);
     tunerBtn_.setClickingTogglesState(true);
-    stereoBtn_.setTooltip("Mono uses one engine; Stereo runs a second engine for the right channel");
-    stereoBtn_.onClick = [this] {
-        stereoBtn_.setButtonText(stereoBtn_.getToggleState() ? "STEREO" : "MONO");
-    };
+    stereoBtn_.setTooltip("Runs every circuit twice, once per side, at double the CPU. Stereo effects like ping pong stay stereo either way.");
     addAndMakeVisible(stereoBtn_);
     stereoAttach_ = std::make_unique<ButtonAttachment>(processor_.getAPVTS(), "stereo", stereoBtn_);
     tunerBtn_.setTooltip("Tune up with the output muted; Esc or the button again closes it");
@@ -592,7 +598,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     // The status line says what is playing, so the plugin is never a mystery.
     statusLabel_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
     statusLabel_.setFont(editor::Fonts::bold(compactLayout ? Ui::titleFont : 15.0f));
-    statusLabel_.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(statusLabel_);
 
     // 8. Rebuild dynamic circuit potentiometers
@@ -951,8 +956,17 @@ void LiveWDFPluginEditor::showRigPresets(int block) {
     resized();
 }
 
+// The settings sheet holds the standalone window's audio settings; the state saves itself, so its Options menu goes.
+void LiveWDFPluginEditor::parentHierarchyChanged() {
+    if (auto* window = findParentComponentOfClass<juce::StandaloneFilterWindow>())
+        for (auto* child : window->getChildren())
+            if (auto* button = dynamic_cast<juce::TextButton*>(child); button != nullptr && button->getButtonText() == "Options")
+                button->setVisible(false);
+}
+
 void LiveWDFPluginEditor::showSettings() {
-    // Recalibrate CPU, a Lite switch per kind of device, the host's export choices, the app's USB audio settings, About.
+    // Recalibrate CPU, the standalone's audio settings, a Lite switch per kind of device, the host's export choices,
+    // the app's USB audio settings, About.
     struct Sheet final : juce::Component, juce::Timer {
         explicit Sheet(LiveWDFPluginEditor& owner) {
             static constexpr const char* kinds[] = {"Preamp", "Power amp", "EQs", "Dynamics"};
@@ -980,16 +994,18 @@ void LiveWDFPluginEditor::showSettings() {
                 addAndMakeVisible(exportChoices[i].button);
             }
             recalibrate.onClick = [] { Calibration::start(true); };
+            audio.onClick = [] { juce::StandalonePluginHolder::getInstance()->showAudioSettingsDialog(); };
             about.onClick = [this, safe = juce::Component::SafePointer(&owner)] {
                 if (auto* box = findParentComponentOfClass<juce::CallOutBox>())
                     box->dismiss();
                 if (safe != nullptr)
                     editor::AboutDialog::show(safe, editor::AboutDialog::Mode::Plugin);
             };
-            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &about, hostSettings})
+            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &about, hostSettings,
+                                                                     juce::StandalonePluginHolder::getInstance() ? &audio : nullptr})
                 if (child != nullptr)
                     addAndMakeVisible(child);
-            const int rows = 3 + static_cast<int>(lite.size()) + (compactLayout ? 0 : static_cast<int>(exportChoices.size()));
+            const int rows = 3 + audio.isVisible() + static_cast<int>(lite.size()) + (compactLayout ? 0 : static_cast<int>(exportChoices.size()));
             setSize(juce::jmin(360, owner.getWidth() - 2 * Ui::gutter), rows * (Ui::gap + Ui::globalButton) + Ui::gap
                     + (hostSettings != nullptr ? hostSettings->getHeight() + Ui::gap : 0));
             timerCallback();
@@ -1000,6 +1016,8 @@ void LiveWDFPluginEditor::showSettings() {
             auto area = getLocalBounds().reduced(Ui::gap);
             const auto next = [&area] { area.removeFromTop(Ui::gap); return area.removeFromTop(Ui::globalButton); };
             recalibrate.setBounds(area.removeFromTop(Ui::globalButton));
+            if (audio.isVisible())
+                audio.setBounds(next());
             liteTitle.setBounds(next());
             for (auto& row : lite) {
                 auto line = next();
@@ -1014,7 +1032,7 @@ void LiveWDFPluginEditor::showSettings() {
                 hostSettings->setBounds(area.removeFromTop(hostSettings->getHeight()));
             about.setBounds(area.removeFromBottom(Ui::globalButton));
         }
-        juce::TextButton recalibrate, about{"About"};
+        juce::TextButton recalibrate, audio{"Audio / MIDI settings..."}, about{"About"};
         juce::Label liteTitle;
         struct LiteRow { juce::Label kind; juce::ComboBox choice; std::unique_ptr<ComboBoxAttachment> attachment; };
         std::array<LiteRow, std::size(LiveWDFPluginProcessor::liteSwitches)> lite;
@@ -1082,7 +1100,7 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     rebuildDynamicControls(doc);
     if (chain::rig)
         circuitLabel_.setText(ChainView::titles[circuitSlot_], juce::dontSendNotification);
-    presetStepper_.setName(currentCircuitDescription(doc) + suffix);
+    presetStepper_.setName(currentCircuitDescription(doc) + suffix + " " + juce::String::charToString(0x25BE));
     presetStepper_.setCurrentFile(circuit().getCurrentCircuitFile());
     refreshChain();
 }
@@ -1238,9 +1256,11 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
     refreshChain();
 }
 
-// A click outside the open picker closes it; the chain switches the picker to the clicked block itself.
+// The device's name opens the picker and a click outside it closes it; the chain switches the picker to the clicked block itself.
 void LiveWDFPluginEditor::mouseDown(const juce::MouseEvent& event) {
     const auto* target = event.eventComponent;
+    if (target == &statusLabel_ && browser_ == nullptr)
+        return showFactoryBrowser();
     if (browser_ != nullptr && target != browser_.get() && !browser_->isParentOf(target) && target != &chain_ && !chain_.isParentOf(target)
         && target != &backBtn_)
         backBtn_.onClick();
@@ -1288,13 +1308,13 @@ void LiveWDFPluginEditor::showOutputImpulseMenu(bool reverb, juce::Component& ta
 
     juce::PopupMenu menu;
     menu.setLookAndFeel(&getLookAndFeel());
-    menu.addItem(off, "Off", true, !enabled);
-    for (const auto& entry : entries) {
-        if (recommendation == entry.id)
-            menu.addItem(suggested, "Suggested - " + juce::String(entry.name), true, enabled && following);
+    if (!reverb) {
+        const auto at = std::find_if(entries.begin(), entries.end(), [&](const auto& entry) { return recommendation == entry.id; });
+        menu.addItem(suggested, "Suggested - " + (at == entries.end() ? juce::String("no match for this amp") : juce::String(at->name)),
+                     at != entries.end(), enabled && following);
+        menu.addSeparator();
     }
-    if (following && recommendation.isEmpty())
-        menu.addItem(suggested, "Suggested - No match for this circuit", false, enabled);
+    menu.addItem(off, "Off", true, !enabled);
     if (current.isEmpty())
         menu.addItem(imported, processor_.outputImpulseName(reverb), true, enabled);
     menu.addSeparator();
@@ -1457,15 +1477,6 @@ void LiveWDFPluginEditor::timerCallback() {
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
 
-    // The parameter can move from automation or host state restore, not only
-    // from the button, so the label follows the parameter rather than the click.
-    if (const auto* stereo = processor_.getAPVTS().getRawParameterValue("stereo")) {
-        const bool on = stereo->load() > 0.5f;
-        if (stereoBtn_.getToggleState() != on)
-            stereoBtn_.setToggleState(on, juce::dontSendNotification);
-        stereoBtn_.setButtonText(on ? "STEREO" : "MONO");
-    }
-
     if (!compactLayout) {
         // 1. Pass live probe voltages to the shared editor canvas
         schematicCanvas_.setNodeVoltages(circuit().getLiveProbeVoltages());
@@ -1586,7 +1597,6 @@ void LiveWDFPluginEditor::layoutSourceSelectors(juce::Rectangle<int> bounds) {
     auto circuit = row(circuitLabel_);
     if (powerAmpSelector_.isVisible())
         powerAmpSelector_.setBounds(circuit.removeFromRight(112).reduced(4, 2));
-    factoryBtn_.setBounds(circuit.removeFromRight(96).reduced(4, 0));
     presetStepper_.setBounds(circuit.reduced(5, 0));
 }
 
@@ -1604,7 +1614,7 @@ void LiveWDFPluginEditor::resized() {
     cpuMeter_.setBounds(topBar.removeFromRight(CpuMeterView::width).reduced(0, 10));
     oversamplingCombo_.setBounds(topBar.removeFromRight(132).reduced(6, 10));
     solveQualityCombo_.setBounds(topBar.removeFromRight(120).reduced(6, 10));
-    stereoBtn_.setBounds(topBar.removeFromRight(88).reduced(6, 10));
+    stereoBtn_.setBounds(topBar.removeFromRight(136).reduced(6, 10));
     titleLabel_.setBounds(16, 16, juce::jmin(240, juce::jmax(0, topBar.getWidth() - 22)), 20);
     chain_.knobsRightInset = chain::rig ? (experimentalBtn_.isVisible() ? 210 : 16) : 0;
     chain_.setBounds(bounds.removeFromTop(ChainView::heightFor(bounds.getWidth())));
@@ -1800,8 +1810,6 @@ void LiveWDFPluginEditor::resizedMobile() {
     bounds.removeFromTop(Ui::gap);
     auto selector = bounds.removeFromTop(Ui::deviceButton);
     moreBtn_.setBounds(selector.removeFromRight(Ui::deviceButton));
-    selector.removeFromRight(Ui::gap);
-    factoryBtn_.setBounds(selector.removeFromRight(phoneBrowseWidth));
     selector.removeFromRight(Ui::gap);
     presetStepper_.setBounds(selector);
     bounds.removeFromTop(Ui::gap);

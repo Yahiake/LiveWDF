@@ -354,8 +354,9 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.affineSources.resize(affineRows);
     p.affineColumns.resize(k * affineRows);
     p.packAffineColumns(k);
-    p.drive.resize(m); p.q.resize(m); p.raw.resize(m); p.correction.resize(m);
+    p.drive.resize(m); p.q.resize(m); p.accepted.resize(m); p.raw.resize(m); p.correction.resize(m);
     p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m);
+    p.slope.resize(m); p.reducedCurrent.resize(K_);
     p.revision = linearRebuilds();
     p.controlRevision = liveControlRevision();
     loadedJunction_ = std::move(p);
@@ -378,7 +379,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         p.seed = true;
         p.cooldown = p.misses = 0;
     }
-    if (p.cooldown > 0 && !p.fullJunctions) { --p.cooldown; return false; }
+    if (p.cooldown > 0 && (!p.fullJunctions || p.parked)) { --p.cooldown; return false; }
     ++loadedJunctionAttempts_;
     p.misses = std::min(6, p.misses + 1);
     p.cooldown = (1 << (p.misses - 1)) - 1;
@@ -397,6 +398,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         for (int i = 0; i < k; ++i) out[i] -= column[i] * current;
         column += k;
     }
+    if (seed) p.parked = false;
     for (int i = 0; i < m; ++i) {
         const auto& law = p.laws[i];
         p.drive[i] = sense(law.sense, p.open.data());
@@ -408,7 +410,10 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             } else if (law.bjt >= 0) {
                 const auto& b = bjts_[law.bjt];
                 const double vt = law.forward ? b.nfVt : b.nrVt;
-                p.q[i] = 1000.0 * b.Is * std::expm1(std::min(kBJtMaxExpArg, sense(law.sense, vv_.data()) / vt));
+                const double arg = sense(law.sense, vv_.data()) / vt;
+                // Past the exponential cap the native law has no slope to pin the junction, so start from the last root and back off.
+                p.parked |= arg >= kBJtMaxExpArg;
+                p.q[i] = arg < kBJtMaxExpArg ? 1000.0 * b.Is * std::expm1(arg) : p.accepted[i];
             } else {
                 double reverse = law.oppositePort >= 0 ? ii_[law.oppositePort] : 0.0;
                 if (law.string >= 0) {
@@ -485,8 +490,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             }
             p.correction[i] = y - p.q[i];
             error = std::max(error, std::abs(p.correction[i]));
-            for (int j = 0; j < m; ++j)
-                p.matrix[i * m + j] = (i == j ? 1.0 : 0.0) - slope * row[j];
+            p.slope[i] = slope;
         }
         if (error <= 1e-7) break;
         if (iteration >= usualCorrections) {
@@ -499,19 +503,27 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 if (p.laws[worst - p.correction.begin()].bjt < 0) return false;
             }
         }
-        // A junction deep in cutoff has an exact identity row: its correction is its residual,
-        // so only the other rows need elimination for what the step adds on top.
+        // A junction deep in cutoff has no slope, so its row is the identity: its correction is its residual,
+        // and only the other rows need elimination for what the step adds on top.
         int n = 0;
         for (int i = 0; i < m; ++i) {
-            const double* row = &p.matrix[i * m];
-            bool identity = true;
-            for (int j = 0; j < m && identity; ++j) identity = row[j] == (i == j ? 1.0 : 0.0);
-            if (identity) continue;
-            p.step[n] = p.correction[i] - dot(row, p.correction.data(), m);
+            const bool fet = p.laws[i].fet >= 0;
+            if (!fet && p.slope[i] == 0.0) continue;
+            p.step[n] = fet ? p.correction[i] - dot(&p.matrix[i * m], p.correction.data(), m)
+                            : p.slope[i] * dot(&p.mutual[i * m], p.correction.data(), m);
             p.active[n++] = i;
         }
-        for (int a = 0; a < n; ++a)
-            for (int b = 0; b < n; ++b) p.matrix[a * n + b] = p.matrix[p.active[a] * m + p.active[b]];
+        for (int a = 0; a < n; ++a) {
+            const int i = p.active[a];
+            const bool fet = p.laws[i].fet >= 0;
+            const double slope = p.slope[i];
+            const double* LIVEWDF_RESTRICT row = &p.mutual[i * m];
+            double* LIVEWDF_RESTRICT packed = &p.matrix[a * n];
+            for (int b = 0; b < n; ++b) {
+                const int j = p.active[b];
+                packed[b] = fet ? p.matrix[i * m + j] : (i == j ? 1.0 : 0.0) - slope * row[j];
+            }
+        }
         if (!detail::factorLUData(p.matrix.data(), p.pivots.data(), n)) return false;
         detail::solveLUData(p.matrix.data(), p.pivots.data(), p.step.data(), n);
         for (int a = 0; a < n; ++a) p.correction[p.active[a]] += p.step[a];
@@ -599,16 +611,17 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
     // The diagnostic is in port volts. The table interpolates intervals of
     // 1 mV and the FET guard bounds its loaded tangent error at 1 mV.
     if (p.fullJunctions || changed || hasAdjustedLiveTransfer()) {
+        std::fill(p.reducedCurrent.begin(), p.reducedCurrent.end(), 0.0);
+        for (const int col : rootLayout_.redCol) p.reducedCurrent[col] = iv_[col];
         for (int row = 0; row < k; ++row) {
-            double residual = vt_[row] - vOc_[row];
-            for (const int col : rootLayout_.redCol)
-                residual += Z_[row * k + col] * iv_[col];
+            const double residual = vt_[row] - vOc_[row] + dot(&Z_[row * k], p.reducedCurrent.data(), k);
             if (!std::isfinite(residual) || std::abs(residual) > .001)
                 return false;
         }
     }
     commitCompiledRoot(.001);
     p.seed = false;
+    p.accepted = p.q;
     p.misses = p.cooldown = 0;
     ++loadedJunctionHits_;
     return true;

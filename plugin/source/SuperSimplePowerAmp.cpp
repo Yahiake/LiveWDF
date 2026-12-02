@@ -42,7 +42,21 @@ float SuperSimplePowerAmp::Biquad::process(float input) noexcept {
 }
 
 // The fit's RBJ sections at its 48 kHz.
-void SuperSimplePowerAmp::Layer::follow(const std::array<float, knobControls>& knobs) noexcept {
+void SuperSimplePowerAmp::Layer::follow(const std::array<float, knobControls>& knobs,
+                                        const std::array<float, maxKnobs>& positions) noexcept {
+    if (kfirKnobCount > 0) {
+        auto& mixed = taps[0];
+        mixed.fill(0.f);
+        for (int corner = 0; corner < 1 << kfirKnobCount; ++corner) {
+            float weight = 1.f;
+            for (int k = 0; k < kfirKnobCount; ++k) {
+                const float position = positions[static_cast<size_t>(kfirKnobs[static_cast<size_t>(k)])];
+                weight *= (corner >> k & 1) != 0 ? position : 1.f - position;
+            }
+            for (int tap = 0; tap < kernelSize; ++tap)
+                mixed[static_cast<size_t>(tap)] += weight * kfirTaps[static_cast<size_t>(corner)][static_cast<size_t>(kernelSize - 1 - tap)];
+        }
+    }
     double levelDb = 0.;
     for (size_t k = 0; k < knobs.size(); ++k)
         levelDb += knobLevelDb[k] * knobs[k];
@@ -168,6 +182,7 @@ float SuperSimplePowerAmp::knobCurve(int index, float position) const noexcept {
 
 void SuperSimplePowerAmp::setKnob(int index, float position) noexcept {
     const float value = knobCurve(index, position) - knobCurve(index, knobDefaults_[static_cast<size_t>(index)]);
+    knobsMoved_ |= position != std::exchange(knobPositions_[static_cast<size_t>(index)], position);
     knobsMoved_ |= value != std::exchange(control_.knobs[static_cast<size_t>(index)], value);
     // Pairs in the fit's order (0,1), (0,2) ... (1,2) ...
     for (size_t i = 0, pair = static_cast<size_t>(knobCount_); knobPairs_ && i < static_cast<size_t>(knobCount_); ++i)
@@ -204,6 +219,7 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
         for (int index = 0; index < next.knobCount_; ++index) {
             next.knobNames_[static_cast<size_t>(index)] = knobs[static_cast<size_t>(index)]["name"].asString("");
             next.knobDefaults_[static_cast<size_t>(index)] = number(knobs[static_cast<size_t>(index)]["default"], 0.f);
+            next.knobPositions_[static_cast<size_t>(index)] = next.knobDefaults_[static_cast<size_t>(index)];
             const auto& curve = knobs[static_cast<size_t>(index)]["curve"];
             if (!curve.isArray() || curve.arrVal.size() != static_cast<size_t>(curvePoints))
                 return false;
@@ -229,7 +245,7 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
         const auto mode = value["layer_mode"].asString("full");
         layer.branches = branches;
         layer.kernelSize = kernel;
-        layer.fir = mode == "fir" || mode == "full";
+        layer.fir = mode == "fir" || mode == "full" || mode == "kfir";
         layer.clip = mode == "clip" || mode == "full";
         layer.rail = mode == "rail";
         layer.biquad = mode == "biquad" || layer.rail;
@@ -253,6 +269,27 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
             for (int tap = 0; tap < kernel; ++tap)
                 layer.taps[static_cast<size_t>(branch)][static_cast<size_t>(tap)] =
                     number(taps[static_cast<size_t>(branch)][static_cast<size_t>(kernel - 1 - tap)], 0.f);
+        }
+        if (mode == "kfir") {
+            const auto& knobs = value["kfir_knobs"];
+            const auto& sets = value["kfir_taps"];
+            layer.kfirKnobCount = static_cast<int>(knobs.arrVal.size());
+            if (branches != 1 || layer.kfirKnobCount < 1 || layer.kfirKnobCount > maxKfirKnobs
+                || sets.arrVal.size() != size_t{1} << layer.kfirKnobCount)
+                return false;
+            for (int k = 0; k < layer.kfirKnobCount; ++k) {
+                layer.kfirKnobs[static_cast<size_t>(k)] = knobs[static_cast<size_t>(k)].asInt(-1);
+                if (layer.kfirKnobs[static_cast<size_t>(k)] < 0 || layer.kfirKnobs[static_cast<size_t>(k)] >= next.knobCount_)
+                    return false;
+            }
+            for (size_t corner = 0; corner < sets.arrVal.size(); ++corner) {
+                if (sets[corner].arrVal.size() != static_cast<size_t>(kernel))
+                    return false;
+                for (int tap = 0; tap < kernel; ++tap)
+                    layer.kfirTaps[corner][static_cast<size_t>(tap)] = number(sets[corner][static_cast<size_t>(tap)], 0.f);
+            }
+            layer.knobbed = true;
+            next.knobsMoved_ = true;
         }
         const auto& mixes = value["control_mix"];
         if (mixes.isArray())
@@ -327,7 +364,7 @@ void SuperSimplePowerAmp::process(float* samples, int frames, std::array<float, 
     if (std::exchange(knobsMoved_, false))
         for (int layer = 0; layer < layerCount_; ++layer)
             if (layers_[static_cast<size_t>(layer)].knobbed)
-                layers_[static_cast<size_t>(layer)].follow(control_.knobs);
+                layers_[static_cast<size_t>(layer)].follow(control_.knobs, knobPositions_);
     for (int frame = 0; frame < frames; ++frame) {
         float sample = samples[frame];
         const auto controls = control_.process(sample);
