@@ -549,8 +549,10 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         routingBtn_.onClick = [this] {
             chain_.setRouting(routingBtn_.getToggleState());
             // A phone shows the chain, where the cables are, in place of the device page.
-            if (compactLayout && routingBtn_.getToggleState())
-                backBtn_.onClick();
+            if (compactLayout && routingBtn_.getToggleState()) {
+                detailOpen_ = false;
+                resized();
+            }
         };
         // One cable per jack: a new one replaces what was plugged there.
         const auto replug = [this](int slot, int jack, std::optional<int> from) {

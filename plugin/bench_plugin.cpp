@@ -3209,9 +3209,6 @@ static int uiSnapshot(int argc, char** argv) {
             && button->getButtonText().endsWith(" routing")) {
             button->setToggleState(true, juce::dontSendNotification);
             button->onClick();
-            poll.startTimer(100);
-            juce::MessageManager::getInstance()->runDispatchLoop();
-            poll.stopTimer();
         }
 
     const auto image = shown.createComponentSnapshot(shown.getLocalBounds(), true, scale);
