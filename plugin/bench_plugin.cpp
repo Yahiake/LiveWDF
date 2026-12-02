@@ -2413,7 +2413,7 @@ bool checkPowerAmp(const juce::File& file) {
         || processor.powerAmpProfileActive_ != hasProfile)
         return false;
     const auto sections = doc.sections();
-    if (const auto preampSection = std::ranges::find(sections, std::string("preamp"), &wdf::ProfileSection::type);
+    if (const auto preampSection = std::ranges::find_if(sections, [](const auto& s) { return s.type == "preamp" && !s.detected; });
         preampSection != sections.end() && !preampSection->switches.empty()) {
         const auto switches = processor.getSwitchGroups();
         const int index = static_cast<int>(std::ranges::find(switches, preampSection->switches.front(), &wdf::LiveControlGroup::name) - switches.begin());
