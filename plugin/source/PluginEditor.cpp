@@ -7,6 +7,8 @@
 #include "format/ValueFormat.h"
 #include "gui/AboutDialog.h"
 #include "gui/DevicePicture.h"
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
 #include <algorithm>
 #include <array>
@@ -951,8 +953,17 @@ void LiveWDFPluginEditor::showRigPresets(int block) {
     resized();
 }
 
+// The settings sheet holds the standalone window's audio settings; the state saves itself, so its Options menu goes.
+void LiveWDFPluginEditor::parentHierarchyChanged() {
+    if (auto* window = findParentComponentOfClass<juce::StandaloneFilterWindow>())
+        for (auto* child : window->getChildren())
+            if (auto* button = dynamic_cast<juce::TextButton*>(child); button != nullptr && button->getButtonText() == "Options")
+                button->setVisible(false);
+}
+
 void LiveWDFPluginEditor::showSettings() {
-    // Recalibrate CPU, a Lite switch per kind of device, the host's export choices, the app's USB audio settings, About.
+    // Recalibrate CPU, the standalone's audio settings, a Lite switch per kind of device, the host's export choices,
+    // the app's USB audio settings, About.
     struct Sheet final : juce::Component, juce::Timer {
         explicit Sheet(LiveWDFPluginEditor& owner) {
             static constexpr const char* kinds[] = {"Preamp", "Power amp", "EQs", "Dynamics"};
@@ -980,16 +991,18 @@ void LiveWDFPluginEditor::showSettings() {
                 addAndMakeVisible(exportChoices[i].button);
             }
             recalibrate.onClick = [] { Calibration::start(true); };
+            audio.onClick = [] { juce::StandalonePluginHolder::getInstance()->showAudioSettingsDialog(); };
             about.onClick = [this, safe = juce::Component::SafePointer(&owner)] {
                 if (auto* box = findParentComponentOfClass<juce::CallOutBox>())
                     box->dismiss();
                 if (safe != nullptr)
                     editor::AboutDialog::show(safe, editor::AboutDialog::Mode::Plugin);
             };
-            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &about, hostSettings})
+            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &about, hostSettings,
+                                                                     juce::StandalonePluginHolder::getInstance() ? &audio : nullptr})
                 if (child != nullptr)
                     addAndMakeVisible(child);
-            const int rows = 3 + static_cast<int>(lite.size()) + (compactLayout ? 0 : static_cast<int>(exportChoices.size()));
+            const int rows = 3 + audio.isVisible() + static_cast<int>(lite.size()) + (compactLayout ? 0 : static_cast<int>(exportChoices.size()));
             setSize(juce::jmin(360, owner.getWidth() - 2 * Ui::gutter), rows * (Ui::gap + Ui::globalButton) + Ui::gap
                     + (hostSettings != nullptr ? hostSettings->getHeight() + Ui::gap : 0));
             timerCallback();
@@ -1000,6 +1013,8 @@ void LiveWDFPluginEditor::showSettings() {
             auto area = getLocalBounds().reduced(Ui::gap);
             const auto next = [&area] { area.removeFromTop(Ui::gap); return area.removeFromTop(Ui::globalButton); };
             recalibrate.setBounds(area.removeFromTop(Ui::globalButton));
+            if (audio.isVisible())
+                audio.setBounds(next());
             liteTitle.setBounds(next());
             for (auto& row : lite) {
                 auto line = next();
@@ -1014,7 +1029,7 @@ void LiveWDFPluginEditor::showSettings() {
                 hostSettings->setBounds(area.removeFromTop(hostSettings->getHeight()));
             about.setBounds(area.removeFromBottom(Ui::globalButton));
         }
-        juce::TextButton recalibrate, about{"About"};
+        juce::TextButton recalibrate, audio{"Audio / MIDI settings..."}, about{"About"};
         juce::Label liteTitle;
         struct LiteRow { juce::Label kind; juce::ComboBox choice; std::unique_ptr<ComboBoxAttachment> attachment; };
         std::array<LiteRow, std::size(LiveWDFPluginProcessor::liteSwitches)> lite;
