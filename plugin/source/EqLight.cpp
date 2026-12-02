@@ -264,7 +264,7 @@ struct Section {
     double b1 = 0., b2 = 0., a1 = 0., a2 = 0.;
 };
 
-constexpr size_t maxSections = 16;
+constexpr size_t maxSections = 20;
 
 // The biquads with these poles and zeros, after the coincident pairs cancel: none when a pole sits on or outside
 // the unit circle or there are too many. A pair cancels only while the error it leaves at its own peak is ~-100 dB.
