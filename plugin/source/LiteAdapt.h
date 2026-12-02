@@ -11,13 +11,17 @@ namespace livewdf {
 
 /// The fallback's copy of the Lite, fitted on line to the exact amp it stands in for. While only the exact amp is
 /// heard, every 256 samples one normalised gradient step moves the copy towards it, on the error over the last 1024
-/// samples of the layers run from rest over 2048 samples before them: by default the last FIR, last clip and level
+/// samples of the layers run from rest over 2048 samples before them: with last, the last FIR, last clip and level
 /// on third-octave log powers of the window plus 30 times the waveform error; with all, every layer and the shared
 /// controls on the log powers of 512-sample frames plus the same waveform error. The loaded profile stays as it is.
 class LiteAdapt {
 public:
+    enum class Layers { none, last, all };
+    /// LIVEWDF_ADAPT=off|last|all, all when unset, so one build compares them by ear.
+    static Layers fromEnvironment() noexcept;
+
     LiteAdapt();
-    void load(const SuperSimplePowerAmp* base, bool all);
+    void load(const SuperSimplePowerAmp* base, Layers layers);
     void setKnob(int index, float position) noexcept { lite_.setKnob(index, position); }
     void process(float* samples, int frames) noexcept;
     /// The exact amp's output for the samples just processed; alone when only it was heard, so they may teach.

@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <numbers>
 #include <span>
+#include <string_view>
 #include <utility>
 
 namespace livewdf {
@@ -30,6 +32,12 @@ double power(std::span<const float> spectrum, int bin) noexcept {
 
 } // namespace
 
+LiteAdapt::Layers LiteAdapt::fromEnvironment() noexcept {
+    const char* value = std::getenv("LIVEWDF_ADAPT");
+    const std::string_view chosen = value != nullptr ? value : "";
+    return chosen == "off" ? Layers::none : chosen == "last" ? Layers::last : Layers::all;
+}
+
 LiteAdapt::LiteAdapt() {
     for (size_t n = 0; n < window; ++n)
         hann_[n] = .5 - .5 * std::cos(2. * std::numbers::pi * static_cast<double>(n) / window);
@@ -41,11 +49,11 @@ LiteAdapt::LiteAdapt() {
         frameBins_[band] = binsOf(315. * std::exp2(static_cast<double>(band) / 3.), frame);
 }
 
-void LiteAdapt::load(const SuperSimplePowerAmp* base, bool all) {
+void LiteAdapt::load(const SuperSimplePowerAmp* base, Layers layers) {
     lite_ = base != nullptr ? *base : Model{};
     lite_.reset();
     interrupt();
-    all_ = all;
+    all_ = layers == Layers::all;
     first_ = last_ = -1;
     count_ = 0;
     const int last = lite_.layerCount_ - 1;
@@ -58,9 +66,9 @@ void LiteAdapt::load(const SuperSimplePowerAmp* base, bool all) {
         // A knob FIR's taps are rebuilt from its corner sets at every knob move, so a profile that would adapt one plays as loaded.
         return layer.fir && !layer.clip && !layer.biquad && layer.kfirKnobCount == 0 ? 'f' : '\0';
     };
-    if (last < 1 || kind(last - 1) != 'f' || kind(last) != 'c')
+    if (layers == Layers::none || last < 1 || kind(last - 1) != 'f' || kind(last) != 'c')
         return;
-    const int first = all ? 0 : last - 1;
+    const int first = all_ ? 0 : last - 1;
     for (int index = first; index <= last; ++index)
         if (kind(index) == '\0')
             return;
@@ -71,7 +79,7 @@ void LiteAdapt::load(const SuperSimplePowerAmp* base, bool all) {
     };
     // The fit's own parameterisation and ranges, so a fixed step means what it meant in the simulation.
     auto& control = lite_.control_;
-    if (all) {
+    if (all_) {
         add(&control.lowInputGain, nullptr, Kind::bounded, .25, 4.);
         add(&control.lowAlpha, nullptr, Kind::bounded, .9, .9999);
         add(&control.fastAlpha, nullptr, Kind::bounded, .2, .99);

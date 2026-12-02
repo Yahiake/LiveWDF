@@ -340,7 +340,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     halfBandOversamplerR_.reset();
     lightLeft_.reset();
     lightRight_.reset();
-    liteAdapt_->load(lightLeft_.layers(), adaptAllLayers_);
+    liteAdapt_->load(lightLeft_.layers(), adaptLayers_);
     preampLeft_.reset();
     preampRight_.reset();
     const juce::dsp::ProcessSpec spec{sampleRate, static_cast<juce::uint32>(samplesPerBlock), 2};
@@ -1527,7 +1527,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         const std::lock_guard tailLock(tailMutex_);
         lightLeft_ = newLight;
         lightRight_ = std::move(newLight);
-        liteAdapt_->load(lightLeft_.layers(), adaptAllLayers_);
+        liteAdapt_->load(lightLeft_.layers(), adaptLayers_);
         powerAmpProfileActive_ = profileActive;
         loopSplit_ = loopSplit;
         loopAtPreamp_ = section != AmpSection::powerAmp && (loopSplit || profileActive || !hasPowerAmp || section == AmpSection::preamp);

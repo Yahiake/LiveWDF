@@ -1273,7 +1273,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (profileOnly)
         buffer.applyGain(powerOnlyProfileGain_);
     if (fallback) {
-        const bool alone = adaptFallback_ && fallbackPhase_ <= 0.f && fallbackHold_ == 0
+        const bool alone = fallbackPhase_ <= 0.f && fallbackHold_ == 0
             && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
         liteAdapt_->adapt();
         liteAdapt_->settle(alone);
