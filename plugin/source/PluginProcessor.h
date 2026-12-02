@@ -466,7 +466,7 @@ private:
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs_;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
-    static constexpr int kFallbackFade = 32, kFallbackCheck = 16, kFallbackSettle = 256;
+    static constexpr int kFallbackFade = 32, kFallbackCheck = 16;
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
     // The preamp alone with its stand-in load, as the profile learned it: it feeds the profile while the
@@ -487,7 +487,6 @@ private:
     float tunerGain_ = 1.f;
     ScopeAudioBuffer tunerInput_;
     long long profileFallbacks_ = 0;
-    int fallbackSettle_ = 0;
     bool fallbackMissed_ = false;
     double fallbackSampleCost_ = 0., fallbackLiteCost_ = 0.;
     double engineOutputFullScaleVolts_ = 1.0;
