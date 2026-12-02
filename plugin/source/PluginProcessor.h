@@ -62,8 +62,11 @@ public:
     std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
-    /// The chain does not fit with the amp on Full.
-    bool fullOverBudget() const noexcept { return fullOverBudget_.load(std::memory_order_relaxed); }
+    /// The chain only fits with this switch's sections on Lite: the power amp first, then the preamp too.
+    bool overBudgetFor(std::string_view liteSwitch) const noexcept;
+    /// One Lite switch per kind of device, each Full, Auto or Lite.
+    static constexpr const char* liteSwitches[] = {"lite_preamp", "lite_power_amp", "lite_eqs", "lite_dynamics"};
+    bool liteRequested(const char* liteSwitch) const;
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
     void clearCircuit();
@@ -136,7 +139,7 @@ public:
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
-    /// The phone plays one way whatever a rig saved: instrument input, mono, 1x, Preview, the Light power amp.
+    /// The phone plays one way whatever a rig saved: instrument input, mono, 1x, Preview.
 #if JUCE_ANDROID
     static constexpr bool phoneSettings = true;
 #else
@@ -343,17 +346,16 @@ private:
     bool echoDevice() const noexcept { return dsp_.load(std::memory_order_relaxed) >= Dsp::digitalEcho; }
     Leslie leslie_;
     NoiseGate noiseGate_;
-    std::array<const std::atomic<float>*, 5> dspKnobs_{};
+    std::array<const std::atomic<float>*, 8> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
     std::atomic<int> costUs_{0}, powerUs_{0};
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
     void setCost(std::string_view name) noexcept;
-    std::atomic<bool> fullOverBudget_{false};
+    std::atomic<int> overBudget_{0}; // amp sections that must play Lite for the chain to fit
     // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
     bool calibrating_ = false;
-    bool lightRequested() const noexcept;
     static int helperThreads() noexcept;
     bool firstInChain_ = true, lastInChain_ = true;
     juce::MidiBuffer slotMidi_;
@@ -423,6 +425,9 @@ private:
     int attemptedOversamplingChoice_ = 0;
     bool attemptedGridCurrent_ = true;
     bool attemptedPowerAmpProfile_ = true;
+    bool attemptedPreampLite_ = true;
+    bool liteImprecise_ = false, preampImprecise_ = false;
+    const char* liteSwitch_ = liteSwitches[1];
     std::optional<AmpSection> ampSection_;
     std::optional<bool> previewPentodePairs_;
     std::optional<MainsSupply> mainsSupply_;

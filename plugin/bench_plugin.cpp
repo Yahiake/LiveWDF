@@ -257,7 +257,7 @@ bool selectGridCurrent(livewdf::LiveWDFPluginProcessor& processor, bool gridCurr
 // spread of callback cost against the block's real-time budget (--wav).
 int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gridCurrent, BenchMode mode,
            std::optional<float> peakDb, bool dimed, bool powerProfile, const std::vector<std::pair<int, juce::File>>& slots,
-           const std::vector<std::pair<juce::String, float>>& settings, const juce::String& seriesPath) {
+           const std::vector<std::pair<juce::String, float>>& settings, const juce::String& seriesPath, bool timedFallback) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -281,7 +281,9 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     if (!selectGridCurrent(processor, gridCurrent))
         return 1;
     std::printf("quality=%s\n", selectMode(processor, mode));
-    processor.getAPVTS().getParameter("power_amp_profile")->setValueNotifyingHost(powerProfile ? 1.f : 0.f);
+    for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(powerProfile ? 1.f : 0.f);
+    processor.timedFallback_ = timedFallback;
     processor.prepareToPlay(fs, blockSize);
     if (!processor.loadCircuitFromFile(file)) {
         std::printf("load failed: %s\n", processor.lastError().c_str());
@@ -307,12 +309,15 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             !waitForBenchmarkPlan(processor.slot(index), buffer, midi, mode == BenchMode::CompiledPreview))
             return 1;
     const double budgetNs = blockSize / fs * 1.0e9;
-    // One line per callback, cpu and wall microseconds, so stage costs can be summed block by block later.
-    std::unique_ptr<juce::FileOutputStream> series;
+    // One line per callback, cpu and wall microseconds and the profile spans so far, so stage costs can be summed
+    // block by block later; the output's first channel goes beside it as raw float32.
+    std::unique_ptr<juce::FileOutputStream> series, output;
     if (seriesPath.isNotEmpty()) {
         juce::File(seriesPath).deleteFile();
+        juce::File(seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath));
-        *series << "cpu_us,wall_us\n";
+        output = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath + ".f32"));
+        *series << "cpu_us,wall_us,spans\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -323,7 +328,10 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         const auto cost = measureBlock(processor, buffer, midi);
         missed.count(cost, budgetNs);
         if (series)
-            *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << "\n";
+            *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
+                    << juce::String(processor.profileFallbacks()) << "\n";
+        if (output)
+            output->write(buffer.getReadPointer(0), static_cast<size_t>(blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
         cpu.push_back(100.0 * cost.cpuNs / budgetNs);
         allocs += cost.allocs;
@@ -387,7 +395,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     processor.setNonRealtime(!fastLive);
     processor.timedFallback_ = false;
     set("power_amp", preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f);
-    set("power_amp_profile", powerAmpProfile ? 1.f : 0.f);
+    for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
+        set(id, powerAmpProfile ? 2.f : 0.f);
     set("export_4x", 0);
     set("accurate_export", 1);
     set("oversampling", 0);
@@ -664,8 +673,6 @@ AuditStats runOne(const juce::File& file, int blockSize, const AuditCase& testCa
     quality->setValueNotifyingHost(quality->convertTo0to1(0.0f));
     auto* outputGain = processor.getAPVTS().getParameter("output_master");
     outputGain->setValueNotifyingHost(outputGain->convertTo0to1(0.0f));
-    auto* powerAmpProfile = processor.getAPVTS().getParameter("power_amp_profile");
-    powerAmpProfile->setValueNotifyingHost(powerAmpProfile->convertTo0to1(0.0f));
     processor.prepareToPlay(kSampleRate, blockSize);
     if (!processor.loadCircuitFromFile(file)) {
         st.error = "load failed: " + processor.lastError();
@@ -2340,7 +2347,8 @@ bool checkPowerAmp(const juce::File& file) {
     if (processor.getCurrentDocument().name != "Marshall JCM800 2203 - High Input")
         return false;
     processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
-    processor.getAPVTS().getParameter("power_amp_profile")->setValueNotifyingHost(1.f);
+    processor.getAPVTS().getParameter("lite_preamp")->setValueNotifyingHost(1.f);
+    processor.getAPVTS().getParameter("lite_power_amp")->setValueNotifyingHost(1.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
     processor.prepareToPlay(kSampleRate, 128);
     if (!processor.loadCircuitFromFile(file)) {
@@ -2397,7 +2405,7 @@ bool checkPowerAmp(const juce::File& file) {
 
     auto& parameters = processor.getAPVTS();
     auto* powerAmp = parameters.getParameter("power_amp");
-    auto* powerAmpProfile = parameters.getParameter("power_amp_profile");
+    auto* powerAmpProfile = parameters.getParameter("lite_power_amp");
     powerAmpProfile->setValueNotifyingHost(0.f);
     processor.applyPendingCircuitOptions();
     if (!checkMode(LiveWDFPluginProcessor::AmpSection::both) || processor.powerAmpProfileActive_)
@@ -2435,9 +2443,15 @@ bool checkPowerAmp(const juce::File& file) {
     for (auto* child : legacy->getChildIterator())
         if (child->getStringAttribute("id") == "power_amp")
             child->setAttribute("value", 1.0);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        legacy->removeChildElement(legacy->getChildByAttribute("id", id), true);
+    auto* profile = legacy->createNewChildElement("PARAM");
+    profile->setAttribute("id", "power_amp_profile");
+    profile->setAttribute("value", 0.0);
     processor.copyXmlToBinary(*legacy, state);
     processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
-    return checkMode(LiveWDFPluginProcessor::AmpSection::both) && powerAmp->getValue() == 1.f;
+    return checkMode(LiveWDFPluginProcessor::AmpSection::both) && powerAmp->getValue() == 1.f
+        && parameters.getParameter("lite_eqs")->getValue() == .5f;
 }
 
 bool checkLivePreviewCapture(const juce::File& file) {
@@ -3144,7 +3158,7 @@ static int uiSnapshot(int argc, char** argv) {
     float scale = 1.f;
     juce::String preset = "Gilmour Lead";
     int slot = -1;
-    bool android = false, tuner = false, browse = false, presets = false, routing = false;
+    bool android = false, tuner = false, browse = false, presets = false, routing = false, settings = false;
     juce::BorderSize<int> insets;
     const auto slotNamed = [](const char* name) {
         const auto* titles = livewdf::ChainView::titles;
@@ -3159,6 +3173,8 @@ static int uiSnapshot(int argc, char** argv) {
             tuner = true;
         else if (flag == "--routing")
             routing = true;
+        else if (flag == "--settings")
+            settings = true;
         else if (flag == "--scale" && i + 1 < argc)
             scale = std::stof(argv[++i]);
         else if (flag == "--rig-preset" && i + 1 < argc)
@@ -3180,7 +3196,7 @@ static int uiSnapshot(int argc, char** argv) {
     }
     if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
         std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--rig-preset <name|file.rig>] "
-                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot]] [--presets] [--tuner] [--routing] [--android [--insets top,left,bottom,right]]\n");
+                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot]] [--presets] [--tuner] [--routing] [--settings] [--android [--insets top,left,bottom,right]]\n");
         return 1;
     }
 
@@ -3247,6 +3263,10 @@ static int uiSnapshot(int argc, char** argv) {
             button->onClick();
         }
 
+    // The sheet closes itself when the app is in the background, so it opens only for the snapshot.
+    for (auto* child : editor->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child); settings && button != nullptr && button->getTooltip() == "Settings")
+            button->onClick();
     const auto image = shown.createComponentSnapshot(shown.getLocalBounds(), true, scale);
     out.deleteFile();
     juce::FileOutputStream stream(out);
@@ -3342,7 +3362,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -3440,7 +3460,7 @@ int main(int argc, char** argv) {
     int wavBlock = 128;
     std::optional<float> wavPeakDb;
     bool dimed = false;
-    bool wavPowerProfile = true;
+    bool wavPowerProfile = true, wavFallback = true;
     std::vector<std::pair<int, juce::File>> slots;
     std::vector<std::pair<juce::String, float>> settings;
     juce::String seriesPath;
@@ -3503,6 +3523,8 @@ int main(int argc, char** argv) {
             wavPeakDb = std::stof(argv[++i]);
         else if (arg == "--dimed")
             dimed = true;
+        else if (arg == "--no-fallback")
+            wavFallback = false;
         else if (arg == "--series" && i + 1 < argc)
             seriesPath = argv[++i];
         else if (arg == "--set" && i + 2 < argc) {
@@ -3537,7 +3559,7 @@ int main(int argc, char** argv) {
         return runPluginProbe(file, pluginProbeCsv, probeDrive, probeFreq);
     if (!wavPath.empty())
         return runWav(file, juce::File(wavPath), wavBlock, gridCurrent, mode.value_or(BenchMode::FastLive),
-                      wavPeakDb, dimed, wavPowerProfile, slots, settings, seriesPath);
+                      wavPeakDb, dimed, wavPowerProfile, slots, settings, seriesPath, wavFallback);
 
     livewdf::LiveWDFPluginProcessor processor;
     if (!selectGridCurrent(processor, gridCurrent))

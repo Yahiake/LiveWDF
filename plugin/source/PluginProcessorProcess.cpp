@@ -76,11 +76,16 @@ OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noe
     // An echo device's level is its slot's Mix; its knobs span the echo's old controls in their steps, so sessions
     // from before the echo moved into the Delay slot play the same: ms, half percents and hundredths of a hertz.
     const bool echo = echoDevice() && slotBypass_ != nullptr && load(slotBypass_) < 0.5f;
-    const auto steps = [&](size_t i, float count) { return echo ? std::round(load(dspKnobs_[i]) * count) : 0.0f; };
+    // Sessions saved before a knob existed have no pot for it and play its default.
+    const auto steps = [&](size_t i, float count, float fallback = 0.0f) {
+        return !echo ? 0.0f : dspKnobs_[i] != nullptr ? std::round(load(dspKnobs_[i]) * count) : fallback;
+    };
+    const bool stereo = (host_ ? host_->apvts_ : apvts_).getRawParameterValue("stereo")->load(std::memory_order_relaxed) > 0.5f;
     return {load(cabinetEnabled_) > 0.5f, echo ? load(mix_) * 0.01f : 0.0f, load(reverbLevel_) * 0.01f,
             steps(0, OutputEffects::maxEchoDelayMs), steps(1, 190.0f) * 0.5f * 0.01f, load(reverbPreDelay_),
             steps(2, 1.0f) > 0.5f, 0.1f + 0.01f * steps(3, 490.0f), steps(4, 200.0f) * 0.5f * 0.01f,
-            dsp_.load(std::memory_order_relaxed) == Dsp::tapeEcho};
+            dsp_.load(std::memory_order_relaxed) == Dsp::tapeEcho, steps(5, 100.0f, 50.0f) * 0.01f,
+            stereo && steps(6, 1.0f) > 0.5f, steps(7, 1.0f) > 0.5f};
 }
 
 void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buffer) noexcept {
@@ -1219,10 +1224,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         for (const auto& [knob, position] : lightKnobs_)
             lightLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
         // Flags become fade targets that reach the profile at each flagged sample, then it fades back out.
-        // A fade toward a flag at the start of the block starts there; the block before is already played.
+        // The block before is already played, so a fade that starts too late for its flag reaches the profile after it.
         for (int i = numSamples - 1, untilFlag = kFallbackFade; i >= 0; --i) {
             untilFlag = fallbackFlag[i] > 0.f ? 0 : std::min(untilFlag + 1, kFallbackFade);
-            fallbackFlag[i] = 1.f - static_cast<float>(untilFlag) / std::min(kFallbackFade, untilFlag + i + 1);
+            fallbackFlag[i] = 1.f - static_cast<float>(untilFlag) / kFallbackFade;
+        }
+        for (int i = 0; i < numSamples; ++i) {
+            profileFallbacks_ += profileFallbackMix_ <= 0.f && fallbackFlag[i] > 0.f;
+            profileFallbackMix_ = fallbackFlag[i] = std::clamp(fallbackFlag[i], profileFallbackMix_ - 1.f / kFallbackFade,
+                                                               profileFallbackMix_ + 1.f / kFallbackFade);
         }
         if (standbyTap) {
             // The profile's input tweens to the standby preamp over the same fade the output takes.
@@ -1233,13 +1243,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         float* out = buffer.getWritePointer(0);
         bool mixed = false;
         for (int i = 0; i < numSamples; ++i) {
-            const bool spanOpen = profileFallbackMix_ > 0.f;
-            profileFallbackMix_ = std::max(fallbackFlag[i], profileFallbackMix_ - 1.f / kFallbackFade);
-            if (profileFallbackMix_ <= 0.f)
+            if (fallbackFlag[i] <= 0.f)
                 continue;
-            profileFallbacks_ += !spanOpen;
             // Profile and exact amp are one signal in time, so a linear fade keeps the level.
-            out[i] += profileFallbackMix_ * (fallbackTap[i] - out[i]);
+            out[i] += fallbackFlag[i] * (fallbackTap[i] - out[i]);
             mixed = true;
         }
         if (mixed && numChannels > 1)
