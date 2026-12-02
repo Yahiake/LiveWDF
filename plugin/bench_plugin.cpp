@@ -2413,6 +2413,20 @@ bool checkPowerAmp(const juce::File& file) {
     if (!checkMode(LiveWDFPluginProcessor::AmpSection::both, hasProfile)
         || processor.powerAmpProfileActive_ != hasProfile)
         return false;
+    if (std::ranges::any_of(preamp.components, [](const auto& part) { return part.values.contains("voltsPerPower"); })) {
+        juce::AudioBuffer<float> loud(2, 128);
+        juce::MidiBuffer midi;
+        for (int block = 0; block < 200; ++block) {
+            for (int i = 0; i < 128; ++i)
+                loud.setSample(0, i, .5f * std::sin(.05f * static_cast<float>(block * 128 + i)));
+            loud.copyFrom(1, 0, loud, 0, 0, 128);
+            processor.processBlock(loud, midi);
+        }
+        if (processor.railFollow_.size() != 1 || !(processor.railFollow_[0].volts < processor.railFollow_[0].rest - 1.)) {
+            std::fprintf(stderr, "The preamp cut's rail does not sag with the power profile\n");
+            return false;
+        }
+    }
     const auto sections = doc.sections();
     if (const auto preampSection = std::ranges::find_if(sections, [](const auto& s) { return s.type == "preamp" && !s.detected; });
         preampSection != sections.end() && !preampSection->switches.empty()) {
