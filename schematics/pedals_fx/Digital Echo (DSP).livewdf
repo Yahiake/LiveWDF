@@ -149,7 +149,7 @@
       "properties": {
         "label": "Ping-pong",
         "taper": "Linear",
-        "taperNote": "DSP switch: repeats alternate left and right when the rig plays stereo"
+        "taperNote": "DSP switch: repeats alternate left and right"
       },
       "type": "pot",
       "values": {

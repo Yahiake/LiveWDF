@@ -141,7 +141,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     // guitar/amp chains are mono until the very end. Stereo is opt-in, and the
     // editor exposes it as a button next to the oversampling choice.
     params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"stereo", 1}, "Stereo", false));
+        juce::ParameterID{"stereo", 1}, "Stereo circuits", false));
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{"two_cores", 1}, "Two cores", true));
 

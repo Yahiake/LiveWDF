@@ -457,10 +457,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     // engine as well, at roughly twice the CPU.
     stereoBtn_.setClickingTogglesState(true);
     tunerBtn_.setClickingTogglesState(true);
-    stereoBtn_.setTooltip("Mono uses one engine; Stereo runs a second engine for the right channel");
-    stereoBtn_.onClick = [this] {
-        stereoBtn_.setButtonText(stereoBtn_.getToggleState() ? "STEREO" : "MONO");
-    };
+    stereoBtn_.setTooltip("Runs every circuit twice, once per side, at double the CPU. Stereo effects like ping pong stay stereo either way.");
     addAndMakeVisible(stereoBtn_);
     stereoAttach_ = std::make_unique<ButtonAttachment>(processor_.getAPVTS(), "stereo", stereoBtn_);
     tunerBtn_.setTooltip("Tune up with the output muted; Esc or the button again closes it");
@@ -1457,15 +1454,6 @@ void LiveWDFPluginEditor::timerCallback() {
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
 
-    // The parameter can move from automation or host state restore, not only
-    // from the button, so the label follows the parameter rather than the click.
-    if (const auto* stereo = processor_.getAPVTS().getRawParameterValue("stereo")) {
-        const bool on = stereo->load() > 0.5f;
-        if (stereoBtn_.getToggleState() != on)
-            stereoBtn_.setToggleState(on, juce::dontSendNotification);
-        stereoBtn_.setButtonText(on ? "STEREO" : "MONO");
-    }
-
     if (!compactLayout) {
         // 1. Pass live probe voltages to the shared editor canvas
         schematicCanvas_.setNodeVoltages(circuit().getLiveProbeVoltages());
@@ -1604,7 +1592,7 @@ void LiveWDFPluginEditor::resized() {
     cpuMeter_.setBounds(topBar.removeFromRight(CpuMeterView::width).reduced(0, 10));
     oversamplingCombo_.setBounds(topBar.removeFromRight(132).reduced(6, 10));
     solveQualityCombo_.setBounds(topBar.removeFromRight(120).reduced(6, 10));
-    stereoBtn_.setBounds(topBar.removeFromRight(88).reduced(6, 10));
+    stereoBtn_.setBounds(topBar.removeFromRight(136).reduced(6, 10));
     titleLabel_.setBounds(16, 16, juce::jmin(240, juce::jmax(0, topBar.getWidth() - 22)), 20);
     chain_.knobsRightInset = chain::rig ? (experimentalBtn_.isVisible() ? 210 : 16) : 0;
     chain_.setBounds(bounds.removeFromTop(ChainView::heightFor(bounds.getWidth())));
