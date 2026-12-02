@@ -56,7 +56,7 @@ struct LoadedJunctionPlan {
     std::vector<double> affineSources, affineMap, affineColumns;
     std::vector<Entry> linear, injection;
     std::vector<double> constant, offset, openMap, voltageMap, mutual;
-    std::vector<double> open, drive, raw, q, accepted, correction, matrix, low, high, step;
+    std::vector<double> open, drive, raw, q, accepted, correction, slope, matrix, low, high, step, reducedCurrent;
     std::vector<int> pivots, active;
     std::vector<double> impedance;
     int misses = 0, cooldown = 0;
