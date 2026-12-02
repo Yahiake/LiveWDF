@@ -2663,7 +2663,7 @@ bool checkKeyedGate(const juce::File& file) {
         for (int b = 0; b < 375; ++b) {
             for (int i = 0; i < 128; ++i, ++sample)
                 for (int ch = 0; ch < block.getNumChannels(); ++ch)
-                    block.setSample(ch, i, static_cast<float>(.1 * std::sin(2. * kPi * 220. * sample / kSampleRate)));
+                    block.setSample(ch, i, static_cast<float>(.05 * std::sin(2. * kPi * 220. * sample / kSampleRate)));
             processor.processBlock(block, midi);
             for (int i = 0; b >= 250 && i < 128; ++i)
                 power += block.getSample(0, i) * block.getSample(0, i);
