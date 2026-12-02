@@ -40,8 +40,8 @@ private:
         double b0 = 1., b1 = 0., b2 = 0., a1 = 0., a2 = 0., z1 = 0., z2 = 0.;
         double process(double x) noexcept;
     };
-    /// Attack and release seconds, sidechain gain, peak gain, and for a whole device the input, sense and output
-    /// gains, sampled at evenly spaced positions of the knob that sets it.
+    /// Attack and release seconds, sidechain gain, peak gain, for a whole device the input, sense and output
+    /// gains, and the control's resting volts, sampled at evenly spaced positions of the knob that sets it.
     struct Law {
         std::string knob;
         std::array<double, tablePoints> values{};
@@ -54,7 +54,7 @@ private:
     double highPassHz_ = 30., highPassQ_ = .707, peakHz_ = 1000., peakQ_ = .7;
     double clip_ = 1., diode_ = .6, sharpness_ = 20., quiescent_ = 0.;
     std::vector<double> knots_, slopes_;
-    std::array<Law, 7> laws_{};
+    std::array<Law, 8> laws_{};
     double rate_ = 48000., attackMix_ = 1., releaseMix_ = 1., gain_ = 1., level_ = 0.;
 
     bool whole_ = false;
