@@ -146,8 +146,6 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.injection.push_back({r, j, .001}); // q in mA, i in A
         } else if (d.kind == RootKind::Bjt) {
             const auto& b = bjts_[ci];
-            if (b.hasLowCurrentCorrections() || b.Ikf != 0.0)
-                return false;
             const double sign = b.pnp ? -1.0 : 1.0;
             if (bufferTransistors[ci]) {
                 const auto a = b.evaluateTerminals(vv_[r], vv_[r + 1]);
@@ -162,13 +160,22 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 }
                 continue;
             }
+            // Preview plays the plain Ebers-Moll law, its transport and base currents scaled by the
+            // card's ratios at the operating point: the bias is the card's, only signal can differ.
+            const double vbe = sign * vv_[r + 1], vbc = sign * (vv_[r + 1] - vv_[r]), neVt = b.Ne * b.Vt;
+            const double iBe = b.Is * std::expm1(std::min(kBJtMaxExpArg, vbe / b.nfVt));
+            double transport = 1.0 - (b.Vaf > 0.0 ? vbc / b.Vaf : 0.0) - (b.Var > 0.0 ? vbe / b.Var : 0.0);
+            if (b.Ikf > 0.0) transport /= .5 * (1.0 + std::sqrt(1.0 + 4.0 * iBe / b.Ikf));
+            const double leak = b.Ise == 0.0 ? 0.0
+                              : iBe != 0.0 ? b.Ise * std::expm1(std::min(kBJtMaxExpArg, vbe / neVt)) / iBe
+                                           : b.Ise * b.nfVt / (b.Is * neVt);
             for (int junction = 0; junction < 2; ++junction) {
                 const bool forward = junction == 0;
                 if (!forward && omitReverse && (retained.empty() || !retained[ci])) {
                     const double cutoff = reverseCutoffVoltage(b, Z_, K_, r, kFastLiveTolerance / nBjt_);
                     if (sign * (vv_[r + 1] - vv_[r]) <= cutoff) {
                         // The reverse transport current tends to -Is for both polarities.
-                        const double ic = sign * b.Is / b.alphaR;
+                        const double ic = sign * b.Is * (transport + 1.0 / b.Br);
                         const double ib = -sign * b.Is / b.Br;
                         p.constant[r] += ic;
                         p.constant[r + 1] += ib;
@@ -181,8 +188,8 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 p.laws.back().sense = {r + 1, forward ? -1 : r, sign};
                 p.laws.back().bjt = ci;
                 p.laws.back().forward = forward;
-                const double ic = sign * .001 * (forward ? 1.0 : -1.0 / b.alphaR);
-                const double ib = sign * .001 / (forward ? b.Bf : b.Br);
+                const double ic = sign * .001 * (forward ? transport : -transport - 1.0 / b.Br);
+                const double ib = sign * .001 * (forward ? 1.0 / b.Bf + leak : 1.0 / b.Br);
                 p.injection.push_back({r, j + junction, ic});
                 p.injection.push_back({r + 1, j + junction, ib});
                 // Emitter current is diagnostic. The CE and BE ports already

@@ -5,6 +5,7 @@
 #include "gui/Fonts.h"
 #include "gui/glow/Glow.h"
 #include "gui/DevicePicture.h"
+#include "gui/UiLookAndFeel.h"
 
 #include <algorithm>
 #include <cmath>
@@ -16,12 +17,12 @@ namespace {
 constexpr int kRowH = 24;
 constexpr int kSearchH = 26;
 constexpr int kFilterH = 24;
-constexpr int kPad = 9;
+constexpr int kPad = Ui::gap;
 constexpr int kMaxFiles = 2000;
 constexpr int kBudgetH = 18;
 constexpr int kCardW = 168;
-constexpr int kCardH = 122;
-constexpr int kGap = 8;
+constexpr int kCardH = 116;
+constexpr int kGap = Ui::gap;
 constexpr const char* kOverBudget = "OVER CPU BUDGET";
 
 /** Natural order: "Bass 9" before "Bass 10". */
@@ -33,6 +34,9 @@ void sortFiles(juce::Array<juce::File>& files, const juce::File& root) {
         return order != 0 ? order < 0 : relativeA < relativeB;
     });
 }
+
+// A card's star, in its top right corner, big enough for a finger.
+juce::Rectangle<int> starArea(juce::Rectangle<int> card) { return card.removeFromTop(30).removeFromRight(30); }
 
 int phraseMatch(const juce::String& name, const juce::String& phrase) {
     if (name.equalsIgnoreCase(phrase))
@@ -52,26 +56,27 @@ public:
         const int width = panel_.viewport_.getWidth() - panel_.viewport_.getScrollBarThickness();
         if (width <= 0)
             return;
-        const int columns = std::max(1, (width + kGap) / (kCardW + kGap));
-        const int cardW = (width - (columns - 1) * kGap) / columns;
+        // Two across even a phone, their pictures taller there.
+        const int columns = std::max(2, (width + kGap) / (kCardW + kGap));
+        const int cardW = (width - (columns - 1) * kGap) / columns, cardH = cardW < kCardW ? kCardH + 24 : kCardH;
         int column = 0, y = 0;
         rects_.clear();
         for (const auto& entry : panel_.shown_) {
             if (entry.kind == Kind::File) {
-                rects_.push_back({column * (cardW + kGap), y, cardW, kCardH});
+                rects_.push_back({column * (cardW + kGap), y, cardW, cardH});
                 if (++column == columns) {
                     column = 0;
-                    y += kCardH + kGap;
+                    y += cardH + kGap;
                 }
                 continue;
             }
             if (column > 0)
-                y += kCardH + kGap;
+                y += cardH + kGap;
             column = 0;
             rects_.push_back({0, y, width, kRowH});
             y += kRowH;
         }
-        setSize(width, y + (column > 0 ? kCardH : 0));
+        setSize(width, y + (column > 0 ? cardH : 0));
         repaint();
     }
 
@@ -101,8 +106,12 @@ public:
         return reason.isNotEmpty() || !onCpuBar ? reason : "CPU: share of one core's time per audio block; red = would not fit";
     }
     void mouseUp(const juce::MouseEvent& e) override {
-        if (e.mouseWasClicked())
-            panel_.chooseRow(rowAt(e.getPosition()));
+        if (!e.mouseWasClicked())
+            return;
+        const int row = rowAt(e.getPosition());
+        if (panel_.favouritesKey.isNotEmpty() && panel_.isRowFile(row) && starArea(rects_[static_cast<size_t>(row)]).contains(e.getPosition()))
+            return panel_.toggleFavourite(row);
+        panel_.chooseRow(row);
     }
 
 private:
@@ -121,6 +130,8 @@ private:
 
 FactoryPresetStepper::FactoryPresetStepper(juce::Component& parent, juce::Label& name)
     : name_(name) {
+    UiLookAndFeel::setLevel(previous_, UiLookAndFeel::ButtonLevel::device);
+    UiLookAndFeel::setLevel(next_, UiLookAndFeel::ButtonLevel::device);
     previous_.setTitle("Previous factory preset");
     next_.setTitle("Next factory preset");
     previous_.setTooltip(previous_.getTitle());
@@ -262,10 +273,7 @@ PresetLibraryPanel::PresetLibraryPanel(Mode mode) : mode_(mode) {
             continue;
         auto& button = scopeButtons_[i];
         button.setButtonText(scopeName(scope));
-        button.setColour(juce::TextButton::buttonColourId, glow::getColourBackground());
-        button.setColour(juce::TextButton::buttonOnColourId, glow::getColourElevated());
-        button.setColour(juce::TextButton::textColourOffId, glow::getColourTextSecondary());
-        button.setColour(juce::TextButton::textColourOnId, glow::getColourAccent());
+        UiLookAndFeel::setLevel(button, UiLookAndFeel::ButtonLevel::section);
         button.onClick = [this, scope] { selectScope(scope); };
         button.setToggleState(scope == scope_, juce::dontSendNotification);
         addAndMakeVisible(button);
@@ -283,6 +291,7 @@ PresetLibraryPanel::PresetLibraryPanel(Mode mode) : mode_(mode) {
         grid_ = std::make_unique<Grid>(*this);
         viewport_.setViewedComponent(grid_.get(), false);
         viewport_.setScrollBarsShown(true, false);
+        viewport_.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::all);
         addChildComponent(viewport_);
     }
 
@@ -297,6 +306,24 @@ void PresetLibraryPanel::setHovered(int row) {
     hovered_ = row;
     grid_->repaint();
     repaint(budgetBounds_);
+}
+
+juce::File PresetLibraryPanel::favouritesFile() const {
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF")
+        .getChildFile("favourites-" + favouritesKey + ".txt");
+}
+
+void PresetLibraryPanel::toggleFavourite(int row) {
+    const auto name = shown_[static_cast<size_t>(row)].file.getFileNameWithoutExtension();
+    if (favourites_.contains(name))
+        favourites_.removeString(name);
+    else
+        favourites_.add(name);
+    favouritesFile().getParentDirectory().createDirectory();
+    favouritesFile().replaceWithText(favourites_.joinIntoString("\n"));
+    const auto position = viewport_.getViewPosition();
+    applyFilter();
+    viewport_.setViewPosition(position);
 }
 
 void PresetLibraryPanel::setFolder(const juce::File& folder) {
@@ -462,6 +489,10 @@ juce::String PresetLibraryPanel::scopeName(Scope scope) {
 
 void PresetLibraryPanel::rebuild() {
     files_.clear();
+    favourites_.clear();
+    if (favouritesKey.isNotEmpty())
+        favourites_.addLines(favouritesFile().loadFileAsString());
+    favourites_.removeEmptyStrings();
     const auto factoryRoot = factoryFolder();
     if (mode_ == Mode::Editor && folder_.isDirectory()) {
         juce::Array<juce::File> presets;
@@ -564,21 +595,22 @@ void PresetLibraryPanel::applyFilter() {
         return aside;
     };
 
-    if (browsingAll) {
-        bool anyFeatured = false;
-        for (const auto& entry : files_) {
-            if (!entry.featured || (accepts && !accepts(entry.file)) || setAside(entry))
-                continue;
-            if (!anyFeatured)
-                addRow(Kind::Section, "FEATURED");
-            anyFeatured = true;
-            shown_.push_back(entry);
+    if (browsingAll)
+        for (const bool favourites : {true, false}) {
+            bool any = false;
+            for (const auto& entry : files_) {
+                if ((favourites ? !favourite(entry) : !entry.featured || favourite(entry)) || (accepts && !accepts(entry.file)) || setAside(entry))
+                    continue;
+                if (!any)
+                    addRow(Kind::Section, favourites ? "FAVOURITES" : "FEATURED");
+                any = true;
+                shown_.push_back(entry);
+            }
         }
-    }
 
     auto lastScope = Scope::All;
     for (const auto& entry : files_) {
-        if (!matchesScope(entry) || (browsingAll && entry.featured)
+        if (!matchesScope(entry) || (browsingAll && (entry.featured || favourite(entry)))
             || (!allEffects && !entry.effect.equalsIgnoreCase(effectSelector_.getText())))
             continue;
 
@@ -653,10 +685,10 @@ void PresetLibraryPanel::paint(juce::Graphics& g) {
     auto bounds = getLocalBounds().toFloat().reduced(0.5f);
 
     g.setColour(glow::getColourPanel());
-    g.fillRoundedRectangle(bounds, 7.0f);
+    g.fillRoundedRectangle(bounds, Ui::corner);
 
     g.setColour(glow::getColourBorder());
-    g.drawRoundedRectangle(bounds, 7.0f, 1.0f);
+    g.drawRoundedRectangle(bounds, Ui::corner, 1.0f);
 
     // A tiny pointer notch toward the toolbar button would be nice, but the
     // panel is anchored under it and a notch that misses by two pixels is worse
@@ -834,22 +866,29 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     const bool current = isRowCurrent(row);
     auto card = area.toFloat();
     g.setColour(row == hovered_ ? glow::getColourElevated() : glow::getColourBackground());
-    g.fillRoundedRectangle(card, 6.0f);
+    g.fillRoundedRectangle(card, Ui::corner);
     g.setColour(current ? glow::getColourAccent() : glow::getColourBorder());
-    g.drawRoundedRectangle(card.reduced(0.5f), 6.0f, 1.0f);
+    g.drawRoundedRectangle(card.reduced(0.5f), Ui::corner, 1.0f);
     card.reduce(6.0f, 6.0f);
 
-    auto bar = card.removeFromBottom(16.0f);
+    auto bar = card.removeFromBottom(12.0f);
     if (lightOnly && lightOnly(entry.file)) {
         g.setColour(glow::getColourTextSecondary());
         g.setFont(Fonts::semiBold(8.0f));
-        g.drawText("Light only", card.removeFromBottom(10.0f), juce::Justification::centred);
+        g.drawText("Lite only", card.removeFromBottom(10.0f), juce::Justification::centred);
     }
     g.setColour(current ? glow::getColourAccent() : glow::getColourTextPrimary());
-    g.setFont(Fonts::mono(10.5f));
-    g.drawFittedText(entry.label + (note ? note(entry.file) : juce::String()), card.removeFromBottom(28.0f).toNearestInt(),
-                     juce::Justification::centred, 2, 0.9f);
+    DevicePicture::drawName(g, entry.label + (note ? note(entry.file) : juce::String()), card.removeFromBottom(28.0f), 11.0f, 2,
+                            juce::Justification::centredBottom);
     paintIcon(g, entry, card);
+    if (favouritesKey.isNotEmpty()) {
+        juce::Path star;
+        star.addStar(starArea(area).toFloat().getCentre(), 5, 4.0f, 9.0f);
+        g.setColour(favourite(entry) ? glow::getColourAccent() : glow::getColourBackground().withAlpha(0.6f));
+        g.fillPath(star);
+        g.setColour(favourite(entry) ? glow::getColourAccent() : glow::getColourTextSecondary());
+        g.strokePath(star, juce::PathStrokeType(1.2f));
+    }
 
     if (!cost)
         return;
@@ -865,7 +904,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     g.fillRect(track.withWidth(track.getWidth() * std::min(1.0f, share[1])));
     if (share[1] > share[0]) {
         g.setFont(Fonts::semiBold(8.0f));
-        for (const auto& [at, label] : {std::pair{share[0], "Light"}, std::pair{share[1], "Full"}}) {
+        for (const auto& [at, label] : {std::pair{share[0], "Lite"}, std::pair{share[1], "Full"}}) {
             const float x = track.getX() + track.getWidth() * std::min(1.0f, at);
             g.setColour(glow::getColourTextPrimary());
             g.fillRect(x - 1.0f, track.getY() - 2.0f, 2.0f, track.getHeight() + 2.0f);

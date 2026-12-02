@@ -2,11 +2,13 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "gui/VintageKnob.h"
+#include "UiLookAndFeel.h"
 #include "ChainSlots.h"
 
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace livewdf {
@@ -38,10 +40,35 @@ public:
     /// Empties a pedal slot from the cross on its block.
     std::function<void(int)> onClear;
 
-    static constexpr int stripHeight = 112, slimStripHeight = 76;
-    /// Landscape phones: a one-row strip with small knobs at its right, the editor's header on its left.
+    /// A device's input jacks, its main input first, and the cables into them: from the rig input, the host's
+    /// sidechain bus or a slot's output to a slot's jack. A cable that cannot play in this order is drawn dashed.
+    struct Jack {
+        juce::String name;
+        bool detector = false;
+        bool operator==(const Jack&) const = default;
+    };
+    static constexpr int rigInput = -1, hostSidechain = -2, sendSource = chain::sendSource;
+    struct Cable {
+        int from, to, jack;
+        bool plays = true;
+        bool operator==(const Cable&) const = default;
+    };
+    using Jacks = std::array<std::vector<Jack>, slotCount>;
+    using Sends = std::array<juce::String, slotCount>; // a device's second output, empty when it has none
+    void setCables(const Jacks& jacks, const Sends& sends, bool sidechain, const std::vector<Cable>& cables);
+    /// Routing shows every jack; a drag from a source to an input jack is a cable, a click on a plugged jack pulls it.
+    void setRouting(bool routing);
+    bool routing() const { return routing_; }
+    std::function<void(const Cable&)> onCable;
+    std::function<void(int slot, int jack)> onUnplug;
+
+    /// The desktop strip, and a phone's: the global knobs with half a gap above and below.
+    static constexpr int stripHeight = 112, phoneStripHeight = editor::Ui::globalKnob + editor::Ui::gap;
+    /// Landscape phones: the knobs at the strip's right, in cells this wide, the editor's header on its left.
     void setSlimStrip(bool slim);
-    int topStrip() const { return slim_ ? slimStripHeight : stripHeight; }
+    static constexpr int slimKnobCell = 60;
+    int slimKnobsWidth() const { return (chain::rig ? 4 : 2) * slimKnobCell; }
+    int topStrip() const { return narrow(getWidth()) ? phoneStripHeight : stripHeight; }
     static int heightFor(int width);
     /// Above zero the knobs end this far from the right edge, so the editor can group its quick rigs left of them.
     int knobsRightInset = 0;
@@ -65,6 +92,7 @@ private:
     chain::Order dropped(int slot, juce::Point<float> point) const;
     juce::Rectangle<float> bypassBounds(juce::Rectangle<float> block) const;
     juce::Rectangle<float> clearBounds(juce::Rectangle<float> block) const;
+    static bool shortCard(juce::Rectangle<float> block) { return block.getHeight() < 120.0f; }
     static juce::Rectangle<float> cpuRingBounds(juce::Rectangle<float> block) { return {block.getX() + 4.0f, block.getBottom() - 22.0f, 18.0f, 18.0f}; }
     bool clearable(int slot) const { return slot < cab && slot != amp && models_[static_cast<size_t>(slot)].isNotEmpty(); }
     bool bypassed(int slot) const;
@@ -83,6 +111,21 @@ private:
     bool slim_ = false;
     std::array<bool, slotCount> bypassed_{};
     float restoreLevel_ = 20.0f;
+
+    Jacks jacks_;
+    Sends sends_;
+    std::vector<Cable> cables_;
+    bool sidechain_ = false, routing_ = false;
+    std::optional<int> cableFrom_;
+    juce::Point<float> cableEnd_;
+    /// Desktop cards make room below them for the cables' lanes.
+    bool cableBand() const { return routing_ || !cables_.empty(); }
+    bool offered(int slot, int jack) const;
+    std::vector<int> sources() const;
+    juce::Point<float> sourcePort(int from) const;
+    juce::Point<float> jackPort(int slot, int jack) const;
+    std::vector<juce::Point<float>> cableRoute(const Cable& cable, int lane) const;
+    void paintCables(juce::Graphics& g);
 };
 
 } // namespace livewdf

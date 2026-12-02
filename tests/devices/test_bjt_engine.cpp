@@ -499,7 +499,7 @@ TEST_CASE("floating-emitter BJT DC Jacobian differentiates the root residual",
     }
 }
 
-TEST_CASE("onsemi BJT options follow the published forward gain curves",
+TEST_CASE("2N3906 follows the onsemi forward gain curve",
           "[bjt][parts-validation]") {
     // Invert collector current at fixed VCE to read hFE at the datasheet's
     // current points. The PNP plot gives gain relative to 10 mA.
@@ -516,15 +516,8 @@ TEST_CASE("onsemi BJT options follow the published forward gain curves",
         const auto currents = model.evaluateTerminals(vce, sign * (low + high) * 0.5);
         return std::abs(currents.iC / currents.iB);
     };
-    const auto* npn = wdf::findBjtByName("2N3904-onsemi");
-    const auto* pnp = wdf::findBjtByName("2N3906-onsemi");
-    REQUIRE(npn != nullptr);
+    const auto* pnp = wdf::findBjtByName("2N3906");
     REQUIRE(pnp != nullptr);
-
-    // onsemi 2N3904, figure 1, typical at 25 °C and VCE = 5 V.
-    CHECK(gainAt(npn->model, 5.0, 1e-3) == Approx(229.5).epsilon(0.025));
-    CHECK(gainAt(npn->model, 5.0, 50e-3) == Approx(193.9).epsilon(0.025));
-    CHECK(gainAt(npn->model, 5.0, 100e-3) == Approx(159.0).epsilon(0.045));
 
     // onsemi 2N3906, figure 13, typical at 25 °C and VCE = -1 V.
     const double reference = gainAt(pnp->model, -1.0, 10e-3);

@@ -440,8 +440,9 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> wet(2, blockSize), bypass(2, blockSize);
     float in[blockSize];
-    const auto started = std::chrono::steady_clock::now();
-    std::int64_t framesRendered = 0;
+    // Install the worker's plan before the take instead of pacing it at real time, so its wall-clock arrival never decides what plays.
+    if (fastLive && !waitForBenchmarkPlan(processor, wet, midi, livePreview))
+        return 1;
     while (source.read(reinterpret_cast<char*>(in), sizeof in) || source.gcount() > 0) {
         if (source.gcount() % sizeof(float) != 0) return 1;
         const auto frames = static_cast<int>(source.gcount() / sizeof(float));
@@ -453,16 +454,14 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             std::fprintf(stderr, "1x host bypass differs from source\n");
             return 1;
         }
-        if (fastLive) {
-            // Let the same control-thread timer and worker prepare plans as during playback.
+        if (fastLive)
             juce::Timer::callPendingTimersSynchronously();
-            std::this_thread::sleep_until(started + std::chrono::duration<double>(framesRendered / kSampleRate));
-        }
         processor.processBlock(wet, midi);
-        framesRendered += frames;
         dest.write(reinterpret_cast<const char*>(wet.getReadPointer(0)), frames * sizeof(float));
     }
     dest.close();
+    if (!processor.lastError().empty() || processor.eqGyratorRatio() > 0.)
+        std::fprintf(stderr, "%s EQ gyrator ratio %.3f\n", processor.lastError().c_str(), processor.eqGyratorRatio());
     return source.eof() && !source.bad() && dest ? 0 : 1;
 }
 
@@ -2636,6 +2635,58 @@ bool checkGainReduction(const juce::File& file) {
     return ok;
 }
 
+// A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input
+// trim leaves too quiet to open it: the Decimator's Guitar In, while the chain plays its Device In, or the DS201's Key.
+bool checkKeyedGate(const juce::File& file) {
+    LiveWDFPluginProcessor processor(false);
+    auto& apvts = processor.getAPVTS();
+    apvts.getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    apvts.getParameter("input_trim")->setValueNotifyingHost(0.f);
+    processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
+    processor.prepareToPlay(kSampleRate, 128);
+    constexpr int slot = 3;
+    auto& gate = processor.slot(slot);
+    if (!gate.loadCircuitFromFile(file))
+        return false;
+    const auto pots = gate.getPotGroups();
+    const auto threshold = std::ranges::find(pots, std::string("Threshold"), &wdf::LiveControlGroup::name);
+    const auto jacks = gate.inputJacks();
+    const auto key = std::ranges::find_if(jacks, &LiveWDFPluginProcessor::Jack::detector);
+    if (threshold == pots.end() || key == jacks.end())
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    long long sample = 0;
+    const auto play = [&](int from) {
+        processor.setCables({{from, slot, key->name}});
+        double power = 0.;
+        for (int b = 0; b < 375; ++b) {
+            for (int i = 0; i < 128; ++i, ++sample)
+                for (int ch = 0; ch < block.getNumChannels(); ++ch)
+                    block.setSample(ch, i, static_cast<float>(.1 * std::sin(2. * kPi * 220. * sample / kSampleRate)));
+            processor.processBlock(block, midi);
+            for (int i = 0; b >= 250 && i < 128; ++i)
+                power += block.getSample(0, i) * block.getSample(0, i);
+        }
+        return 10. * std::log10(power / (125 * 128) + 1e-20);
+    };
+    // Where a gate's threshold sits differs per device; the first setting that separates the two levels is the one.
+    for (const float position : {.025f, .1f, .2f, .4f, .6f}) {
+        gate.knobParameters().getParameter(gate.potParameterId(static_cast<int>(threshold - pots.begin())))->setValueNotifyingHost(position);
+        // Without its bus the sidechain cable plays unplugged.
+        const double unkeyed = play(LiveWDFPluginProcessor::hostSidechain), keyed = play(LiveWDFPluginProcessor::rigInput);
+        std::printf("Threshold %.3f: unkeyed %.1f dB, keyed by the rig input %.1f dB\n", position, unkeyed, keyed);
+        if (keyed - unkeyed < 20.)
+            continue;
+        processor.enableAllBuses();
+        block.setSize(4, 128);
+        const double sidechain = play(LiveWDFPluginProcessor::hostSidechain);
+        std::printf("Keyed by the sidechain bus %.1f dB\n", sidechain);
+        return sidechain - unkeyed > 20.;
+    }
+    return false;
+}
+
 } // namespace livewdf
 
 namespace livewdf {
@@ -3021,34 +3072,33 @@ static bool checkSingleLegPot() {
 }
 
 // AndroidStandalone.cpp's frame as the shipped USB build lays it out with USB audio stopped: the segmented audio
-// buttons, the USB buffer and the status over the editor, which scrolls below 440 in portrait.
+// buttons and the status over the editor, which scrolls below 440 in portrait.
 struct AndroidFrame final : juce::Component {
     AndroidFrame(juce::Component& editor, juce::BorderSize<int> insets) : editor_(editor), insets_(insets) {
         setLookAndFeel(&lookAndFeel_);
         status_.setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
-        status_.setFont(juce::FontOptions(13.0f));
-        usbBlockSize_.addItem("USB 128 samples", 128);
-        usbBlockSize_.setSelectedId(128);
-        audio_.setConnectedEdges(juce::Button::ConnectedOnRight);
-        usb_.setConnectedEdges(juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight);
-        stop_.setConnectedEdges(juce::Button::ConnectedOnLeft);
+        status_.setFont(juce::FontOptions(livewdf::editor::Ui::smallFont));
         viewport_.setViewedComponent(&editor_, false);
         viewport_.setScrollBarsShown(true, false);
-        for (auto* child : std::initializer_list<juce::Component*>{&audio_, &usb_, &stop_, &usbBlockSize_, &status_, &viewport_})
+        for (auto* child : std::initializer_list<juce::Component*>{&audio_, &usb_, &stop_, &status_, &viewport_})
             addAndMakeVisible(child);
     }
     ~AndroidFrame() override { setLookAndFeel(nullptr); }
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff161d27)); }
     void resized() override {
+        namespace Ui = livewdf::editor::Ui;
         auto area = insets_.subtractedFrom(getLocalBounds());
         const bool wide = area.getWidth() > area.getHeight();
-        auto controls = area.removeFromTop(48).reduced(4, 2);
-        const int buttonWidth = wide ? 120 : controls.getWidth() / 3;
-        for (auto* button : {&audio_, &usb_, &stop_})
+        area.removeFromTop(Ui::gutter);
+        auto controls = area.removeFromTop(Ui::globalButton).reduced(Ui::gutter, 0);
+        const int buttonWidth = wide ? 120 : (controls.getWidth() - 2 * Ui::gap) / 3;
+        for (auto* button : {&audio_, &usb_, &stop_}) {
             button->setBounds(controls.removeFromLeft(button == &stop_ && !wide ? controls.getWidth() : buttonWidth));
-        auto statusRow = wide ? controls.withTrimmedLeft(8) : area.removeFromTop(32).reduced(4, 2);
-        usbBlockSize_.setBounds(statusRow.removeFromLeft(150).reduced(0, wide ? 4 : 0));
-        status_.setBounds(statusRow.withTrimmedLeft(8));
+            controls.removeFromLeft(Ui::gap);
+        }
+        if (!wide)
+            area.removeFromTop(Ui::gap / 2);
+        status_.setBounds(wide ? controls : area.removeFromTop(16).reduced(Ui::gutter, 0));
         viewport_.setBounds(area);
         const int minimum = wide ? 0 : 440;
         const int scrollbar = area.getHeight() < minimum ? viewport_.getScrollBarThickness() : 0;
@@ -3058,7 +3108,6 @@ struct AndroidFrame final : juce::Component {
     juce::Component& editor_;
     juce::BorderSize<int> insets_;
     juce::TextButton audio_{"Android audio"}, usb_{"USB direct"}, stop_{"Stop audio"};
-    juce::ComboBox usbBlockSize_;
     juce::Label status_{{}, "Audio stopped. Connect headphones first."};
     juce::Viewport viewport_;
 };
@@ -3069,7 +3118,7 @@ static int uiSnapshot(int argc, char** argv) {
     float scale = 1.f;
     juce::String preset = "Gilmour Lead";
     int slot = -1;
-    bool android = false, tuner = false, browse = false, presets = false;
+    bool android = false, tuner = false, browse = false, presets = false, routing = false;
     juce::BorderSize<int> insets;
     const auto slotNamed = [](const char* name) {
         const auto* titles = livewdf::ChainView::titles;
@@ -3082,6 +3131,8 @@ static int uiSnapshot(int argc, char** argv) {
             android = true;
         else if (flag == "--tuner")
             tuner = true;
+        else if (flag == "--routing")
+            routing = true;
         else if (flag == "--scale" && i + 1 < argc)
             scale = std::stof(argv[++i]);
         else if (flag == "--rig-preset" && i + 1 < argc)
@@ -3103,7 +3154,7 @@ static int uiSnapshot(int argc, char** argv) {
     }
     if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
         std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--rig-preset <name|file.rig>] "
-                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot]] [--presets] [--tuner] [--android [--insets top,left,bottom,right]]\n");
+                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot]] [--presets] [--tuner] [--routing] [--android [--insets top,left,bottom,right]]\n");
         return 1;
     }
 
@@ -3162,6 +3213,13 @@ static int uiSnapshot(int argc, char** argv) {
     poll.startTimer(100);
     juce::MessageManager::getInstance()->runDispatchLoop();
     poll.stopTimer();
+    // The routing button shows once the editor has read the chain's jacks.
+    for (auto* child : editor->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child); routing && button != nullptr && button->isVisible()
+            && button->getButtonText().endsWith(" routing")) {
+            button->setToggleState(true, juce::dontSendNotification);
+            button->onClick();
+        }
 
     const auto image = shown.createComponentSnapshot(shown.getLocalBounds(), true, scale);
     out.deleteFile();
@@ -3279,6 +3337,8 @@ int main(int argc, char** argv) {
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
         return livewdf::checkPowerAmp(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-keyed-gate")
+        return livewdf::checkKeyedGate(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-gain-reduction")
         return livewdf::checkGainReduction(file) ? 0 : 1;
 

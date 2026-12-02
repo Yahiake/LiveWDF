@@ -3,7 +3,9 @@
 #include "format/Json.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <fstream>
+#include <iomanip>
 #include <iterator>
 #include <map>
 #include <queue>
@@ -29,6 +31,36 @@ std::string LiveWDFDocument::toJson() const {
         root["description"] = description;
         if (!powerAmpProfile.empty())
             root["powerAmpProfile"] = powerAmpProfile;
+        if (!profileSections.empty()) {
+            json::Value sectionsJson(json::Type::Array);
+            for (const auto& section : profileSections) {
+                json::Value entry(json::Type::Object);
+                entry["id"] = section.id;
+                entry["type"] = section.type;
+                json::Value ports(json::Type::Array), held(json::Type::Array);
+                for (const auto& port : section.ports) {
+                    json::Value portJson(json::Type::Object);
+                    portJson["role"] = port.role;
+                    portJson["part"] = port.part;
+                    portJson["pin"] = port.pin;
+                    ports.arrVal.push_back(std::move(portJson));
+                }
+                for (const auto& rail : section.held)
+                    held.arrVal.push_back(json::Value(rail));
+                if (!ports.arrVal.empty())
+                    entry["ports"] = std::move(ports);
+                if (!held.arrVal.empty())
+                    entry["held"] = std::move(held);
+                if (!section.modelFile.empty())
+                    entry["model"]["file"] = section.modelFile;
+                if (!section.modelInline.empty())
+                    entry["model"]["inline"] = section.modelInline;
+                if (!section.fingerprint.empty())
+                    entry["fingerprint"] = section.fingerprint;
+                sectionsJson.arrVal.push_back(std::move(entry));
+            }
+            root["profileSections"] = std::move(sectionsJson);
+        }
         if (allowPreviewInputPad)
             root["allowPreviewInputPad"] = true;
         if (previewPadDb > 0. && validPreviewPadDb(previewPadDb))
@@ -133,6 +165,19 @@ std::string LiveWDFDocument::toJson() const {
 
         return root.serialize(2);}
 
+// Released files name variants that are now the one card of their part.
+static std::string renamedModel(const std::string& name) {
+    static const std::map<std::string, std::string> renamed{
+        {"AC128-DAFx-Cap", "AC128"}, {"OC44-DAFx-Cap", "OC44"},
+        {"2N3904-onsemi", "2N3904"}, {"2N3906-onsemi", "2N3906"},
+        {"1N914-Nexperia", "1N914"}, {"1N914-Nexperia-LowLeakage", "1N914"},
+        {"1S2075-LowLeakage", "1S2075"}, {"1N4002-LowLeakage", "1N4002"},
+        {"RC4558-Class-AB", "RC4558"}, {"NJM4558-Class-AB", "JRC4558"},
+        {"TL082-Class-AB", "TL082"}, {"LM741-Class-AB", "LM741"}};
+    const auto it = renamed.find(name);
+    return it == renamed.end() ? name : it->second;
+}
+
 bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc, std::string& error) {
     json::Value root;
         if (!json::Value::parse(jsonStr, root, error))
@@ -236,7 +281,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
                 const auto& props = jc["properties"];
                 if (props.isObject()) {
                     for (const auto& [k, v] : props.objVal)
-                        c.properties[k] = v.asString();
+                        c.properties[k] = k == "model" ? renamedModel(v.asString()) : v.asString();
                 }
 
                 const auto& vis = jc["visual"];
@@ -292,6 +337,29 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         // one non-empty was refused above, so there is nothing to read here --
         // and a document built in memory can still carry probes, where naming a
         // net is not a lie about a drawing.
+
+        doc.profileSections.clear();
+        for (const auto& entry : sheet["profileSections"].arrVal) {
+            ProfileSection section;
+            section.id = entry["id"].asString();
+            section.type = entry["type"].asString();
+            for (const auto& port : entry["ports"].arrVal)
+                section.ports.push_back({port["role"].asString(), port["part"].asString(), port["pin"].asString()});
+            for (const auto& rail : entry["held"].arrVal)
+                section.held.push_back(rail.asString());
+            section.modelFile = entry["model"]["file"].asString();
+            section.modelInline = entry["model"]["inline"].asString();
+            section.fingerprint = entry["fingerprint"].asString();
+            if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics")) {
+                error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq or dynamics";
+                return false;
+            }
+            if (section.modelInline.size() > 16384) {
+                error = "Profile section \"" + section.id + "\" carries an inline model over 16 kB";
+                return false;
+            }
+            doc.profileSections.push_back(std::move(section));
+        }
 
         doc.potOrder.clear();
         doc.switchOrder.clear();
@@ -389,6 +457,118 @@ const SchematicComponent* LiveWDFDocument::preampTap() const {
     return nullptr;
 }
 
+std::vector<ProfileSection> LiveWDFDocument::sections() const {
+    auto result = profileSections;
+    const auto* tap = preampTap();
+    if (result.empty() && !powerAmpProfile.empty()) {
+        // A dynamics device names its fitted sidechain in powerAmpProfile too, and has no tap.
+        ProfileSection legacy;
+        legacy.id = "power";
+        legacy.type = tap != nullptr ? "power-amp" : "dynamics";
+        legacy.modelFile = powerAmpProfile;
+        for (const auto& part : components)
+            if (part.values.contains("preampDc"))
+                legacy.held.push_back(part.id);
+        result.push_back(legacy);
+    }
+    for (auto& found : detectedSections()) {
+        if (found.parts.empty())
+            continue;
+        const auto drawn = std::ranges::find(result, found.type, &ProfileSection::type);
+        if (drawn == result.end()) {
+            // A drawn power amp ends the preamp at its tap, wherever the nets would cut.
+            if (found.type == "preamp" && tap != nullptr)
+                found.parts.clear(), found.ports.clear();
+            result.push_back(std::move(found));
+            continue;
+        }
+        if (drawn->type == "eq" || drawn->type == "dynamics") {
+            if (std::ranges::none_of(components, [&](const SchematicComponent& part) {
+                    const auto member = part.properties.find("section");
+                    return member != part.properties.end() && member->second == drawn->id;
+                }))
+                drawn->parts = found.parts;
+            if (drawn->ports.empty())
+                drawn->ports = found.ports;
+        }
+        drawn->lowPriority = found.lowPriority;
+        drawn->note = found.note;
+    }
+    for (auto& section : result) {
+        if (section.ports.empty() && tap != nullptr && section.type == "power-amp")
+            section.ports = {{"in", tap->id, tap->properties.at("preampTap")}};
+        if (section.ports.empty() && tap != nullptr && section.type == "preamp")
+            section.ports = {{"in", inputId(), "sig"}, {"out", tap->id, tap->properties.at("preampTap")}};
+        section.switches.clear();
+        for (const auto& part : components) {
+            const auto label = part.properties.find("label");
+            const auto& name = label != part.properties.end() && !label->second.empty() ? label->second : part.id;
+            if (part.type == "switch_res" && !part.properties.contains("enabledBy") && inSection(part, section) &&
+                std::ranges::find(section.switches, name) == section.switches.end())
+                section.switches.push_back(name);
+        }
+    }
+    return result;
+}
+
+bool LiveWDFDocument::inSection(const SchematicComponent& part, const ProfileSection& section) const {
+    if (part.type == "in" || part.type == "out")
+        return false;
+    if (const auto member = part.properties.find("section"); member != part.properties.end())
+        return member->second == section.id;
+    if (!section.parts.empty())
+        return std::ranges::find(section.parts, part.id) != section.parts.end();
+    // An eq or dynamics section nothing was found for stands for the whole sheet.
+    return section.type == "power-amp" ? isPowerAmpPart(part)
+         : section.type == "preamp"    ? !isPowerAmpPart(part) && !part.properties.contains("enabledBy")
+                                       : section.type == "eq" || section.type == "dynamics";
+}
+
+bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
+    const auto gate = part.properties.find("enabledBy");
+    if (gate == part.properties.end())
+        return true;
+    const bool whileOff = gate->second.starts_with('!');
+    const auto sw = std::ranges::find(components, whileOff ? gate->second.substr(1) : gate->second, &SchematicComponent::id);
+    return sw != components.end() && switchResSelectsB(*sw) != whileOff;
+}
+
+bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) const {
+    return std::ranges::all_of(components, [&](const SchematicComponent& part) {
+        return !part.properties.contains("enabledBy") || isPowerAmpPart(part) || partEnabled(part) == inSection(part, section);
+    });
+}
+
+std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) const {
+    std::ostringstream text;
+    text << std::setprecision(17);
+    for (const auto& part : components) {
+        if (!inSection(part, section))
+            continue;
+        text << part.id << ' ' << part.type;
+        // A knob's position is how it is played, not what was drawn.
+        for (const auto& [key, value] : part.values)
+            if (key != "pos")
+                text << ' ' << key << '=' << value;
+        if (const auto model = part.properties.find("model"); model != part.properties.end())
+            text << ' ' << model->second;
+        text << '\n';
+    }
+    for (const auto& port : section.ports) {
+        std::string net;
+        if (const auto part = std::ranges::find(components, port.part, &SchematicComponent::id); part != components.end())
+            if (const auto pin = part->pins.find(port.pin); pin != part->pins.end())
+                net = pin->second;
+        text << port.role << ' ' << net << '\n';
+    }
+    std::uint64_t hash = 14695981039346656037ull;  // FNV-1a
+    for (const unsigned char c : text.str())
+        hash = (hash ^ c) * 1099511628211ull;
+    std::ostringstream hex;
+    hex << std::hex << std::setw(16) << std::setfill('0') << hash;
+    return hex.str();
+}
+
 bool LiveWDFDocument::hasAcPowerSupply() const {
     return std::ranges::any_of(components, [](const auto& part) {
         return isPowerAmpPart(part) && (part.type == "src" || part.type == "rail") &&
@@ -434,6 +614,27 @@ bool LiveWDFDocument::makePreampDocument(LiveWDFDocument& preamp, std::string& e
     }
     std::erase_if(drawing.components, isPowerAmpPart);
     return fromJson(drawing.toJson(), preamp, error);
+}
+
+bool LiveWDFDocument::makeDynamicsLightDocument(const std::vector<std::string>& removed, const std::string& controlPart,
+                                                int controlPin, double volts, const std::string& railId,
+                                                LiveWDFDocument& light, std::string& error) const {
+    const auto control = std::ranges::find(components, controlPart, &SchematicComponent::id);
+    if (control == components.end()) {
+        error = "The Lite control pin is unavailable";
+        return false;
+    }
+    auto drawing = *this;
+    std::erase_if(drawing.components, [&](const auto& part) { return std::ranges::find(removed, part.id) != removed.end(); });
+    SchematicComponent rail;
+    rail.id = railId;
+    rail.type = "rail";
+    rail.values["dc"] = volts;
+    const auto position = livewdf::editor::pinAt(*control, controlPin);
+    rail.visual.x = static_cast<float>(position.x);
+    rail.visual.y = static_cast<float>(position.y);
+    drawing.components.push_back(std::move(rail));
+    return fromJson(drawing.toJson(), light, error);
 }
 
 bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const {

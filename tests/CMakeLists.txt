@@ -90,6 +90,7 @@ add_executable(livewdf_tests
     # carries -- so the round trips they existed for have no v3 equivalent to
     # rewrite into, and a v2 fixture is refused rather than reconciled.
     format/test_lowpass_shapes.cpp
+    format/test_sections.cpp
     format/test_terminals.cpp
 
     integration/test_circuits_extra.cpp

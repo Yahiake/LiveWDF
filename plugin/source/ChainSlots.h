@@ -91,7 +91,10 @@ inline constexpr Option distortions[] = {
     {"Sola Sound Tone Bender Professional Mk II", 1502},
     {"Maestro FZ-1 Fuzz-Tone 1962", 1365},
 };
+/// The Gate slot's lightest option is the rig's own DSP, not a circuit, like the Leslie.
+inline constexpr std::string_view noiseGate = "Noise Gate (DSP)";
 inline constexpr Option gates[] = {
+    {noiseGate, 5}, // estimated from its code, not measured
     {"Boss NS-2 Noise Suppressor", 945},
     {"ISP Decimator II G String (Noise Terminator Reference)", 1899},
     {"Drawmer-DS201", 2124},
@@ -195,6 +198,8 @@ inline constexpr std::array<CircuitSlot, 9> circuitSlots{{
     {"delay", "DELAY", 2000, delays},
 }};
 inline constexpr int ampSlot = 4, modulationSlot = 5, delaySlot = 8;
+/// A cable from a slot's send jack names its source as this plus the slot.
+inline constexpr int sendSource = 16;
 
 /// The rig's blocks: the circuit slots, then the cab and reverb, played in the player's order. The cab plays
 /// right after the amp's power section; blocks between the amp and the cab sit in the amp's effects loop.
@@ -315,15 +320,15 @@ inline std::vector<Group> group(std::span<const std::pair<int, double>> units, s
     return groups;
 }
 
-/// A circuit's share of its stage's budget, Light then Full; only an amp has two.
-inline std::array<float, 2> costShares(int slot, std::string_view name) {
-    const auto& stage = circuitSlots[static_cast<size_t>(slot)];
-    const float light = static_cast<float>(worstUs(slot, name)) / static_cast<float>(stage.shareUs);
-    return {light, light + (slot == ampSlot ? static_cast<float>(powerUs(name)) / static_cast<float>(stage.shareUs) : 0.0f)};
+/// A circuit's share of `budgetUs` table microseconds, Light then Full; only an amp has two.
+inline std::array<float, 2> costShares(int slot, std::string_view name, double budgetUs) {
+    const float light = static_cast<float>(worstUs(slot, name) / budgetUs);
+    return {light, light + (slot == ampSlot ? static_cast<float>(powerUs(name) / budgetUs) : 0.0f)};
 }
 
 /// The picker's featured devices per slot: iconic and light.
 inline constexpr std::pair<std::string_view, std::string_view> featuredDevices[] = {
+    {"gate", noiseGate},
     {"gate", "Boss NS-2 Noise Suppressor"},
     {"gate", "ISP Decimator II G String (Noise Terminator Reference)"},
     {"wah", "Dunlop Cry Baby GCB-95"},

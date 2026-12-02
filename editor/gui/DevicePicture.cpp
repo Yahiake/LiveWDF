@@ -1,5 +1,6 @@
 #include "DevicePicture.h"
 #include "FactorySchematics.h"
+#include "Fonts.h"
 
 #include <BinaryData.h>
 
@@ -585,6 +586,66 @@ void draw(Graphics& g, Rect area, const juce::String& deviceName) {
         found = cache.emplace(key, image).first;
     }
     g.drawImage(found->second, area);
+}
+
+bool isDsp(const juce::String& deviceName) { return deviceName.contains(" (DSP)"); }
+
+juce::String shownName(const juce::String& deviceName) { return deviceName.replace(" (DSP)", ""); }
+
+static juce::Font tagFont(const juce::Font& font) { return Fonts::bold(std::max(8.0f, font.getHeight() * 0.6f)); }
+
+float dspTagWidth(const juce::Font& font) { return juce::GlyphArrangement::getStringWidth(tagFont(font), "DSP") + 8.0f; }
+
+void drawDspTag(Graphics& g, float x, float centreY, const juce::Font& font) {
+    const Graphics::ScopedSaveState state(g);
+    const auto small = tagFont(font);
+    const Rect tag{x, centreY - small.getHeight() * 0.6f, dspTagWidth(font), small.getHeight() * 1.2f};
+    g.setColour(Colour(0xFF2A7F92));
+    g.fillRoundedRectangle(tag, 3.0f);
+    g.setColour(Colour(0xFFE6F8FC));
+    g.setFont(small);
+    g.drawText("DSP", tag, juce::Justification::centred);
+}
+
+void drawName(Graphics& g, const juce::String& deviceName, Rect area, float size, int maxLines, juce::Justification justification) {
+    const bool dsp = isDsp(deviceName);
+    auto words = juce::StringArray::fromTokens(shownName(deviceName), " ", "");
+    words.removeEmptyStrings();
+    juce::StringArray lines;
+    auto font = Fonts::semiBold(size);
+    // The tag stays beside the last word.
+    const auto width = [&](const juce::String& line, bool last) {
+        return juce::GlyphArrangement::getStringWidth(font, line) + (dsp && last ? 4.0f + dspTagWidth(font) : 0.0f);
+    };
+    for (;; size -= 0.5f) {
+        font = Fonts::semiBold(size);
+        lines.clear();
+        for (int i = 0; i < words.size(); ++i)
+            if (!lines.isEmpty() && width(lines[lines.size() - 1] + " " + words[i], i == words.size() - 1) <= area.getWidth())
+                lines.set(lines.size() - 1, lines[lines.size() - 1] + " " + words[i]);
+            else
+                lines.add(words[i]);
+        bool fits = lines.size() <= maxLines;
+        for (int i = 0; i < lines.size(); ++i)
+            fits = fits && width(lines[i], i == lines.size() - 1) <= area.getWidth();
+        if (fits || size <= 9.0f)
+            break;
+    }
+    g.setFont(font);
+    const int shown = std::min(maxLines, lines.size());
+    area = justification.appliedToRectangle(Rect(area.getWidth(), static_cast<float>(shown) * font.getHeight()), area);
+    for (int i = 0; i < shown; ++i) {
+        const auto text = i == shown - 1 ? lines.joinIntoString(" ", i) : lines[i];
+        auto line = area.removeFromTop(font.getHeight());
+        if (!dsp || i < shown - 1) {
+            g.drawText(text, line, justification, true);
+            continue;
+        }
+        const float tag = 4.0f + dspTagWidth(font);
+        const auto box = justification.appliedToRectangle(Rect(std::min(line.getWidth(), width(text, true)), line.getHeight()), line);
+        g.drawText(text, box.withTrimmedRight(tag), juce::Justification::centredLeft, true);
+        drawDspTag(g, box.getRight() - tag + 4.0f, box.getCentreY(), font);
+    }
 }
 
 }  // namespace livewdf::editor::DevicePicture

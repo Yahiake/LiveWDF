@@ -411,10 +411,9 @@ void SchematicEditor::frameAll() {
     auto bounds = schematic_.contentBounds();
 
     if (bounds.isEmpty() || getWidth() < 20 || getHeight() < 20) {
-        view_.gridSize = 16.0f;
+        view_.gridSize = kUnitGridSize;
         view_.origin = {24.0f, 24.0f};
-        rebuildGeometry();
-        repaint();
+        viewChanged();
         return;
     }
 
@@ -446,8 +445,7 @@ void SchematicEditor::frameAll() {
     // That is why "fit" framed the parts and left the wires in the corner, and
     // why a zoom put them right: the zoom rebuilt them. A fit has to do the
     // same thing, or it is not a fit.
-    rebuildGeometry();
-    repaint();
+    viewChanged();
 }
 
 

@@ -25,7 +25,7 @@ if(ANDROID)
             include(FetchContent)
             FetchContent_Declare(android_usb_audio_source
                 GIT_REPOSITORY https://github.com/jopdorp/android-usb-audio.git
-                GIT_TAG 61a121ab324751d5e4e97f00bcbc0198e0bc1d9c)
+                GIT_TAG 1eb1fad98bbfcfaa1a0c0c34cf58618fbbc2d833)
             FetchContent_MakeAvailable(android_usb_audio_source)
         endif()
         target_link_libraries(LiveWDF_Plugin PRIVATE android_usb_audio)
@@ -72,8 +72,13 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/ChainView.h
         source/Calibration.cpp
         source/Calibration.h
+        source/DynamicsLight.cpp
+        source/DynamicsLight.h
         source/SuperSimplePowerAmp.cpp
         source/SuperSimplePowerAmp.h
+        source/SectionModel.h
+        source/EqLight.cpp
+        source/EqLight.h
         source/OutputEffects.cpp
         source/OutputEffects.h
         source/CabShape.cpp
@@ -200,6 +205,12 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_gain_reduction COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf"
         --check-gain-reduction)
+    add_test(NAME livewdf_keyed_gate COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/ISP Decimator II G String (Noise Terminator Reference).livewdf"
+        --check-keyed-gate)
+    add_test(NAME livewdf_keyed_ds201 COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Drawmer-DS201.livewdf"
+        --check-keyed-gate)
     add_test(NAME livewdf_preview_pad COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf"
         --check-preview-pad)

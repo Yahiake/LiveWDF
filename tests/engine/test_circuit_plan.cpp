@@ -140,7 +140,7 @@ TEST_CASE("Compiled loaded BJT predictor retains the full law through clipping a
     c.addRes("in", "b", 4700);
     c.addRes("vcc", "c", 3300);
     c.addRes("e", "0", 220);
-    c.addBjt("c", "b", "e", wdf::findBjtByName("2N3904-MiSTer-IKF")->model, "Q1");
+    c.addBjt("c", "b", "e", wdf::findBjtByName("2N3904")->model, "Q1");
     c.addDiode("b", "c", wdf::DiodeModel(2.1e-12, 1.8, 2.0), "D1");
     wdf::Engine compiled(c, 48000.0), reference(c, 48000.0);
     compiled.prepareCircuitPlan();
@@ -353,7 +353,7 @@ TEST_CASE("Loaded junction preview declines a transistor with extra transport te
     c.addRes("supply", "c", 2200);
     c.addRes("b", "supply", 220000);
     c.addRes("e", "0", 470);
-    c.addBjt("c", "b", "e", wdf::findBjtByName("2N3904-MiSTer-IKF")->model, "device");
+    c.addBjt("c", "b", "e", wdf::findBjtByName("2N3904")->model, "device");
     c.addDiode("b", "c", wdf::DiodeModel(1e-12, 1.4, 12.0), "junction");
     wdf::Engine preview(c, 48000.0);
     REQUIRE_FALSE(preview.prepareLoadedJunctionPreview());
@@ -849,7 +849,7 @@ TEST_CASE("Guarded reverse transport returns to physical solving before BJT satu
         c.addRes("drive", "base", 330.);
         c.addRes("emitter", "0", 220.);
         c.addCap("collector", "0", 1e-9);
-        const auto& model = wdf::findBjtByName(sign > 0. ? "2N3904" : "2N3906")->model;
+        const auto model = sign > 0. ? wdf::makeEM(1.428e-14, 126.9, 4.0, 1.0, 1.0) : wdf::makeEM(1e-14, 200.0, 4.0, 1.0, 1.0, true);
         c.addBjt("collector", "base", "emitter", model, "Q");
         c.addDiode("base", "emitter", wdf::DiodeModel(1e-14, 1.6, 4.0), "D");
 

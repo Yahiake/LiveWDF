@@ -379,9 +379,9 @@
       }
     },
     {
-      "id": "R clean feed",
+      "id": "R clean shunt",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "CHANNEL"
       },
       "type": "res",
       "values": {
@@ -390,8 +390,8 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 127,
-        "y": 151
+        "x": 71,
+        "y": 185
       }
     },
     {
@@ -409,45 +409,67 @@
       }
     },
     {
-      "id": "VR Clean Bass",
+      "id": "R clean treble top",
       "properties": {
-        "label": "Clean Bass",
-        "taper": "Log",
-        "taperNote": "E530 drawing: Clean bass 250K A, wiper tied to top lug; no maker printed, 15% (alt 10%)",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "CHANNEL"
       },
-      "type": "varres",
+      "type": "res",
       "values": {
-        "maxR": 250000.0,
-        "pos": 0.5813100339529591,
-        "taperMid": 0.15
+        "value": 125000.0
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 8,
-        "y": 61
+        "x": 1,
+        "y": 185
       }
     },
     {
-      "id": "VR Clean Middle",
+      "id": "R clean treble bottom",
       "properties": {
-        "label": "Clean Middle",
-        "taper": "Log",
-        "taperNote": "E530 drawing: Clean middle 10K A, wiper tied to top lug; no maker printed, 15% (alt 10%)",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "CHANNEL"
       },
-      "type": "varres",
+      "type": "res",
       "values": {
-        "maxR": 10000.0,
-        "pos": 0.5810103168156826,
-        "taperMid": 0.15
+        "value": 125000.0
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 8,
-        "y": 65
+        "x": 15,
+        "y": 185
+      }
+    },
+    {
+      "id": "R clean bass",
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 60100.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 29,
+        "y": 185
+      }
+    },
+    {
+      "id": "R clean middle",
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 2400.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 43,
+        "y": 185
       }
     },
     {
@@ -460,6 +482,22 @@
         "rotation": 0,
         "x": 8,
         "y": 69
+      }
+    },
+    {
+      "id": "R clean volume path",
+      "properties": {
+        "enabledBy": "CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 854000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 57,
+        "y": 185
       }
     },
     {
@@ -1569,6 +1607,64 @@
       }
     },
     {
+      "id": "R clean feed",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 127,
+        "y": 151
+      }
+    },
+    {
+      "id": "VR Clean Bass",
+      "properties": {
+        "label": "Clean Bass",
+        "taper": "Log",
+        "taperNote": "E530 drawing: Clean bass 250K A, wiper tied to top lug; no maker printed, 15% (alt 10%)",
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "varres",
+      "values": {
+        "maxR": 250000.0,
+        "pos": 0.5813100339529591,
+        "taperMid": 0.15
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 8,
+        "y": 61
+      }
+    },
+    {
+      "id": "VR Clean Middle",
+      "properties": {
+        "label": "Clean Middle",
+        "taper": "Log",
+        "taperNote": "E530 drawing: Clean middle 10K A, wiper tied to top lug; no maker printed, 15% (alt 10%)",
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "varres",
+      "values": {
+        "maxR": 10000.0,
+        "pos": 0.5810103168156826,
+        "taperMid": 0.15
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 8,
+        "y": 65
+      }
+    },
+    {
       "id": "NET E530 clean treble high 1",
       "properties": {
         "name": "E530 clean treble high"
@@ -1656,20 +1752,6 @@
         "rotation": 0,
         "x": 34,
         "y": 151
-      }
-    },
-    {
-      "id": "NET E530 clean treble low 6",
-      "properties": {
-        "name": "E530 clean treble low"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 31,
-        "y": 153
       }
     },
     {
@@ -1807,18 +1889,6 @@
         "rotation": 0,
         "x": 90,
         "y": 151
-      }
-    },
-    {
-      "id": "GND ch13",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 85,
-        "y": 155
       }
     },
     {
@@ -2382,22 +2452,6 @@
       }
     },
     {
-      "id": "R clean treble top",
-      "properties": {
-        "enabledBy": "CHANNEL"
-      },
-      "type": "res",
-      "values": {
-        "value": 125000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 1,
-        "y": 185
-      }
-    },
-    {
       "id": "NET E530 clean treble high 2",
       "properties": {
         "name": "E530 clean treble high"
@@ -2423,22 +2477,6 @@
         "rotation": 0,
         "x": 3,
         "y": 187
-      }
-    },
-    {
-      "id": "R clean treble bottom",
-      "properties": {
-        "enabledBy": "CHANNEL"
-      },
-      "type": "res",
-      "values": {
-        "value": 125000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 15,
-        "y": 185
       }
     },
     {
@@ -2470,19 +2508,17 @@
       }
     },
     {
-      "id": "R clean bass",
+      "id": "NET E530 clean treble low 6",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "name": "E530 clean treble low"
       },
-      "type": "res",
-      "values": {
-        "value": 60100.0
-      },
+      "type": "net_label",
+      "values": {},
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 29,
-        "y": 185
+        "x": 31,
+        "y": 153
       }
     },
     {
@@ -2514,22 +2550,6 @@
       }
     },
     {
-      "id": "R clean middle",
-      "properties": {
-        "enabledBy": "CHANNEL"
-      },
-      "type": "res",
-      "values": {
-        "value": 2400.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 43,
-        "y": 185
-      }
-    },
-    {
       "id": "NET E530 clean mid node 8",
       "properties": {
         "name": "E530 clean mid node"
@@ -2553,22 +2573,6 @@
         "rotation": 0,
         "x": 43,
         "y": 189
-      }
-    },
-    {
-      "id": "R clean volume path",
-      "properties": {
-        "enabledBy": "CHANNEL"
-      },
-      "type": "res",
-      "values": {
-        "value": 854000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 57,
-        "y": 185
       }
     },
     {
@@ -2598,22 +2602,6 @@
       }
     },
     {
-      "id": "R clean shunt",
-      "properties": {
-        "enabledBy": "CHANNEL"
-      },
-      "type": "res",
-      "values": {
-        "value": 220000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 71,
-        "y": 185
-      }
-    },
-    {
       "id": "NET E530 V2a grid 12",
       "properties": {
         "name": "E530 V2a grid"
@@ -2625,6 +2613,18 @@
         "rotation": 0,
         "x": 73,
         "y": 183
+      }
+    },
+    {
+      "id": "GND ch13",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 85,
+        "y": 155
       }
     },
     {
