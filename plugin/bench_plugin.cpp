@@ -383,7 +383,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
                       const std::string& order, const std::string& taps,
                       const std::vector<std::pair<std::string, float>>& settings, long long resetEvery,
                       const std::vector<std::string>& knobIds, const std::vector<std::vector<double>>& knobRows,
-                      int blockSize, const std::function<bool(long long)>& forcedFallback, bool adaptFallback) {
+                      int blockSize, const std::function<bool(long long)>& forcedFallback, bool adaptFallback, bool adaptAll) {
     std::ifstream source(inPath, std::ios::binary);
     std::ofstream dest(outPath, std::ios::binary);
     if (!source || !dest)
@@ -397,6 +397,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     };
     processor.setNonRealtime(!fastLive);
     processor.timedFallback_ = false;
+    processor.adaptAllLayers_ = adaptAll;
     set("power_amp", preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f);
     for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
         set(id, powerAmpProfile ? 2.f : 0.f);
@@ -3373,7 +3374,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--block <n>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list>] [--no-adapt] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--block <n>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list>] [--no-adapt] [--adapt-all] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -3415,7 +3416,7 @@ int main(int argc, char** argv) {
         std::vector<std::vector<double>> knobRows;
         int blockSize = 128;
         std::function<bool(long long)> forcedFallback;
-        bool adaptFallback = true;
+        bool adaptFallback = true, adaptAll = false;
         for (int i = 5; i < argc; ++i) {
             const std::string flag(argv[i]);
             if (flag == "--fast-live") fastLive = true;
@@ -3441,6 +3442,7 @@ int main(int argc, char** argv) {
                 forcedFallback = [period, offset](long long at) { return period > 0 && at >= offset && (at - offset) % period == 0; };
             }
             else if (flag == "--no-adapt") adaptFallback = false;
+            else if (flag == "--adapt-all") adaptAll = true;
             else if (flag == "--force-fallback-at" && i + 1 < argc) {
                 std::set<long long> at;
                 std::ifstream list(argv[++i]);
@@ -3472,7 +3474,7 @@ int main(int argc, char** argv) {
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
                                  preampOnly, powerAmpOnly, chainInput, chainOutput,
                                  powerAmpProfile, cabinet, slots, order, taps, settings, resetEvery, knobIds, knobRows,
-                                 blockSize, forcedFallback, adaptFallback);
+                                 blockSize, forcedFallback, adaptFallback, adaptAll);
     }
 
     bool validate = false;

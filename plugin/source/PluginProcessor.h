@@ -290,6 +290,7 @@ public:
     bool timedFallback_ = true; // an offline render turns it off so a wall-clock miss never decides what it hears
     std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
     bool adaptFallback_ = true; // a test plays the fallback's Lite as loaded
+    bool adaptAllLayers_ = false; // a test adapts every layer of the fallback's Lite
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 

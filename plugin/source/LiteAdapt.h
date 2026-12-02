@@ -10,13 +10,14 @@
 namespace livewdf {
 
 /// The fallback's copy of the Lite, fitted on line to the exact amp it stands in for. While only the exact amp is
-/// heard, every 256 samples one normalised gradient step moves the copy's last FIR, last clip and level, on the
-/// error over the last 1024 samples (third-octave log powers plus 30 times the waveform error) of the two layers
-/// run from rest over 2048 samples before them. The loaded profile stays as it is; a load starts the copy from it.
+/// heard, every 256 samples one normalised gradient step moves the copy towards it, on the error over the last 1024
+/// samples of the layers run from rest over 2048 samples before them: by default the last FIR, last clip and level
+/// on third-octave log powers of the window plus 30 times the waveform error; with all, every layer and the shared
+/// controls on the log powers of 512-sample frames plus the same waveform error. The loaded profile stays as it is.
 class LiteAdapt {
 public:
     LiteAdapt();
-    void load(const SuperSimplePowerAmp* base);
+    void load(const SuperSimplePowerAmp* base, bool all);
     void setKnob(int index, float position) noexcept { lite_.setKnob(index, position); }
     void process(float* samples, int frames) noexcept;
     /// The exact amp's output for the samples just processed; alone when only it was heard, so they may teach.
@@ -36,36 +37,59 @@ public:
     }
 
 private:
-    static constexpr int block = 256, window = 1024, warm = 2048, span = warm + window, ring = 4096, bands = 19;
-    static constexpr int maxParams = SuperSimplePowerAmp::maxBranches * (SuperSimplePowerAmp::maxKernel + 1) + 10
-        + SuperSimplePowerAmp::layerControls * SuperSimplePowerAmp::sharedControls;
-    enum class Kind { direct, log, bounded, tanh };
+    using Model = SuperSimplePowerAmp;
+    static constexpr int block = 256, window = 1024, warm = 2048, span = warm + window, ring = 4096, frame = 512;
+    static constexpr int bands = 19, frameBands = 17, pad = Model::maxKernel, sections = 5;
+    static constexpr int maxParams = 4 + Model::maxLayers * (Model::maxBranches * (Model::maxKernel + 1) + 10
+        + 3 * sections + Model::layerControls * Model::sharedControls);
+    using Sections = std::array<std::array<std::array<double, 5>, Model::maxBiquads>, Model::maxLayers>;
+    enum class Kind { direct, log, bounded, logBounded, tanh };
     struct Param {
-        float* value;
+        float* single;
+        double* wide;
         Kind kind;
         double lo, hi;
+        double get() const noexcept { return single != nullptr ? *single : *wide; }
+        void set(double value) const noexcept {
+            if (single != nullptr)
+                *single = static_cast<float>(value);
+            else
+                *wide = value;
+        }
     };
     static std::pair<double, double> valueAndSlope(const Param& param, double raw) noexcept;
+    static double toRaw(const Param& param, double value) noexcept;
     void step(long long end) noexcept;
+    void forward(int layer) noexcept;
+    void backward(int layer, bool input) noexcept;
+    void windowLoss() noexcept;
+    void frameLoss() noexcept;
+    void sectionsTo(Sections& sections) noexcept;
+    void sectionsFrom(const Sections& sections) noexcept;
+    float* wave(int boundary) noexcept { return waves_[static_cast<size_t>(boundary)].data() + pad; }
 
-    SuperSimplePowerAmp lite_;
-    bool stepped_ = false;
-    int fir_ = -1, clip_ = -1, count_ = 0, recorded_ = 0, exactRun_ = 0;
+    Model lite_;
+    bool all_ = false, stepped_ = false;
+    int first_ = -1, last_ = -1, count_ = 0, recorded_ = 0, exactRun_ = 0;
     long long written_ = 0, pendingFrom_ = std::numeric_limits<long long>::max(), pendingTo_ = 0;
+    std::array<int, Model::maxLayers> offsets_{};
     std::array<Param, maxParams> params_{};
-    std::array<double, maxParams> raw_{}, grad_{};
-    std::array<float, maxParams> base_{};
-    std::array<std::pair<double, float>, maxParams> kept_{};
+    std::array<double, maxParams> raw_{}, grad_{}, base_{}, keptRaw_{}, kept_{};
+    Sections baseSections_{}, keptSections_{};
     std::array<std::array<float, 4>, ring> history_{};
     std::array<float, ring> exact_{};
-    std::array<float, SuperSimplePowerAmp::maxKernel + span> input_{};
-    std::array<float, span> firOut_{};
-    std::array<double, span> driven_{}, restore_{}, gate_{};
+    std::array<std::array<float, pad + span>, Model::maxLayers + 1> waves_{};
+    std::array<std::array<float, span>, sections + 1> sectionWaves_{};
+    std::array<std::array<double, span>, 3> signals_{}, signalGrad_{};
     std::array<std::array<double, 5>, span> controls_{};
-    std::array<double, window> pred_{}, hann_{};
+    std::array<double, span> driven_{}, restore_{}, gate_{}, gradOut_{}, gradIn_{}, scratch_{};
+    std::array<double, 2> lowGrad_{};
+    std::array<double, window> hann_{}, pred_{}, target_{};
+    std::array<double, frame> frameHann_{};
     std::array<float, 2 * window> predSpectrum_{}, exactSpectrum_{};
     std::array<std::pair<int, int>, bands> bins_{};
-    juce::dsp::FFT fft_{10};
+    std::array<std::pair<int, int>, frameBands> frameBins_{};
+    juce::dsp::FFT fft_{10}, frameFft_{9};
 };
 
 } // namespace livewdf
