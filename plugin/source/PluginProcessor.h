@@ -10,6 +10,7 @@
 #include "BlockWorker.h"
 #include "CpuMeter.h"
 #include "EqLight.h"
+#include "LiteAdapt.h"
 #include "SectionModel.h"
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
@@ -288,6 +289,7 @@ public:
     std::function<void(int place, const juce::AudioBuffer<float>&)> unitTap_; // the chain levels bench reads each place's output
     bool timedFallback_ = true; // an offline render turns it off so a wall-clock miss never decides what it hears
     std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
+    LiteAdapt::Layers adaptLayers_ = LiteAdapt::fromEnvironment(); // a test sets it before loading
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
@@ -486,14 +488,10 @@ private:
     std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
     float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;
+    std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
     float fallbackPhase_ = 0.f;
     int fallbackHold_ = 0;
     std::atomic<bool> fallbackDelayed_{false};
-    // Lite's level in four bands, learned from the exact amp while only it is heard, so a span sounds like the amp it covers.
-    struct LiteMatch {
-        std::array<float, 3> liteLow{}, exactLow{};
-        std::array<float, 4> litePower{}, exactPower{};
-    } liteMatch_;
     float calibrationFade_ = 1.f;
     std::atomic<bool> tunerOpen_{false};
     float tunerGain_ = 1.f;

@@ -69,10 +69,11 @@ public:
         join();
     }
 
-    // Audio thread: hand `job` over; false when there is no worker to take it.
+    // Audio thread: hand `job` over; false when there is no worker to take it. A job the caller never joins while
+    // it runs may go to a worker at normal priority.
     template <class Job>
-    bool post(Job& job) noexcept {
-        if (!canPost())
+    bool post(Job& job, bool joined = true) noexcept {
+        if (joined ? !canPost() : !started_.load(std::memory_order_acquire))
             return false;
         job_ = [](void* context) { (*static_cast<Job*>(context))(); };
         context_ = &job;
@@ -92,6 +93,7 @@ public:
     }
 
     bool claimed() const noexcept { return state_.load(std::memory_order_acquire) != posted; }
+    bool finished() const noexcept { return state_.load(std::memory_order_acquire) == done; }
 
     // True when the worker had not started the job: the caller runs it.
     bool takeBack() noexcept {

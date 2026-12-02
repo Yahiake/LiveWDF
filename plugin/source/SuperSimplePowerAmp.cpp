@@ -358,7 +358,7 @@ void SuperSimplePowerAmp::reset() noexcept {
         layers_[static_cast<size_t>(index)].reset();
 }
 
-void SuperSimplePowerAmp::process(float* samples, int frames) noexcept {
+void SuperSimplePowerAmp::process(float* samples, int frames, std::array<float, 4>* history, int historyLayer) noexcept {
     if (!loaded_ || samples == nullptr)
         return;
     if (std::exchange(knobsMoved_, false))
@@ -368,9 +368,12 @@ void SuperSimplePowerAmp::process(float* samples, int frames) noexcept {
     for (int frame = 0; frame < frames; ++frame) {
         float sample = samples[frame];
         const auto controls = control_.process(sample);
-        for (int layer = 0; layer < layerCount_; ++layer)
+        for (int layer = 0; layer < layerCount_; ++layer) {
+            if (history != nullptr && layer == historyLayer)
+                history[frame] = {sample, controls[0], controls[1], controls[2]};
             sample = layers_[static_cast<size_t>(layer)].process(
                 sample, controls, control_.lowInputGain, control_.lowAlpha);
+        }
         samples[frame] = sample * gainScale_;
     }
 }

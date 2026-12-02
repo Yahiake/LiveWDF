@@ -140,8 +140,8 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
         if (covered) {
             std::copy_n(buffer.getReadPointer(0), numSamples, light);
             for (const auto& [knob, position] : lightKnobs_)
-                lightLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
-            lightLeft_.process(light, numSamples);
+                liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
+            liteAdapt_->process(light, numSamples);
             const bool live = !isNonRealtime() && !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
             const auto elapsed = std::chrono::steady_clock::now().time_since_epoch()
                 - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
@@ -904,6 +904,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     float* leftData = processed.getChannelPointer(0);
     float* rightData = (numChannels > 1) ? processed.getChannelPointer(1) : nullptr;
     bool moved = false;
+    const bool targetMoved = potsMoving_;
     const auto follow = [&](const auto& targets, auto& values) {
         for (size_t k = 0; k < targets.size(); ++k) {
             const double position = potControls_[static_cast<size_t>(targets[k].first)].position.getCurrentValue();
@@ -1272,40 +1273,20 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (profileOnly)
         buffer.applyGain(powerOnlyProfileGain_);
     if (fallback) {
+        // Only the standby tap lines up with the exact output; the recorded one has not been through the down-sampler.
+        const bool alone = standbyTap && fallbackPhase_ <= 0.f && fallbackHold_ == 0
+            && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
+        liteAdapt_->adapt(alone, !timedFallback_);
+        if (moved || targetMoved)
+            liteAdapt_->restore();
         for (const auto& [knob, position] : lightKnobs_)
-            lightLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
+            liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
         // The standby preamp feeds the profile throughout, so a miss that stops the exact preamp never switches its input.
         if (standbyTap)
             std::copy_n(standbyTap, numSamples, fallbackTap);
-        lightLeft_.process(fallbackTap, numSamples);
+        liteAdapt_->process(fallbackTap, numSamples);
         float* out = buffer.getWritePointer(0);
-        const bool learn = fallbackPhase_ <= 0.f && fallbackHold_ == 0 && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; })
-            && buffer.getRMSLevel(0, 0, numSamples) > 1e-3f;
-        std::array<float, 4> gain;
-        for (size_t k = 0; k < gain.size(); ++k)
-            gain[k] = std::sqrt((liteMatch_.exactPower[k] + 1e-12f) / (liteMatch_.litePower[k] + 1e-12f));
-        std::array<float, 3> pole;
-        for (size_t k = 0; k < pole.size(); ++k)
-            pole[k] = static_cast<float>(1. - std::exp(-juce::MathConstants<double>::twoPi * std::array{300., 1200., 4000.}[k] / sampleRate_));
-        const auto follow = static_cast<float>(10. / sampleRate_);
-        for (int i = 0; i < numSamples; ++i) {
-            float lite = fallbackTap[i], exact = out[i], matched = 0.f;
-            for (size_t k = 0; k < gain.size(); ++k) {
-                float liteBand = lite, exactBand = exact;
-                if (k < pole.size()) {
-                    liteBand = liteMatch_.liteLow[k] += pole[k] * (lite - liteMatch_.liteLow[k]);
-                    exactBand = liteMatch_.exactLow[k] += pole[k] * (exact - liteMatch_.exactLow[k]);
-                    lite -= liteBand;
-                    exact -= exactBand;
-                }
-                if (learn) {
-                    liteMatch_.litePower[k] += follow * (liteBand * liteBand - liteMatch_.litePower[k]);
-                    liteMatch_.exactPower[k] += follow * (exactBand * exactBand - liteMatch_.exactPower[k]);
-                }
-                matched += gain[k] * liteBand;
-            }
-            fallbackTap[i] = matched;
-        }
+        liteAdapt_->learn(out, numSamples, alone);
         float* exact = profileFallback_.getWritePointer(2);
         if (!fallbackDelayed_.exchange(true, std::memory_order_relaxed)) {
             std::fill_n(exact, kFallbackCheck, out[0]);
@@ -1339,8 +1320,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (numChannels > 1)
             buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
     } else {
-        // Lite selected, another mode or no exact amp beside it: the next fallback learns afresh.
-        liteMatch_ = {};
+        liteAdapt_->interrupt();
         fallbackDelayed_.store(false, std::memory_order_relaxed);
     }
     if (meterGainReduction)
