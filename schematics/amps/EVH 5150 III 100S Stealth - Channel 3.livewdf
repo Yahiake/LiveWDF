@@ -1542,11 +1542,12 @@
     {
       "id": "Power PI input",
       "properties": {
-        "powerAmp": "1"
+        "preampTap": "a"
       },
       "type": "cap",
       "values": {
-        "value": 2.2e-08
+        "value": 2.2e-08,
+        "preampFullScaleVolts": 25.042251
       },
       "visual": {
         "flipped": false,
@@ -2985,14 +2986,9 @@
       "id": "K1",
       "properties": {
         "label": "Lead",
-        "preampTap": "in",
         "select": "1"
       },
       "type": "switch_res",
-      "values": {
-        "fullCircuitTapGain": 0.9162,
-        "preampFullScaleVolts": 25.042251
-      },
       "visual": {
         "flipped": false,
         "rotation": 0,
