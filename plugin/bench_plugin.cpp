@@ -3224,8 +3224,6 @@ static int uiSnapshot(int argc, char** argv) {
     };
     if (tuner)
         click([](juce::Button& button) { return button.getButtonText() == "Tuner"; });
-    if (browse && slot < livewdf::ChainView::cab)
-        click([](juce::Button& button) { return button.getTitle() == "Browse factory circuits"; });
     if (presets)
         click([](juce::Button& button) {
             return button.isVisible() && (button.getButtonText() == "Presets" || button.getTooltip().startsWith("Click to play this rig"));
@@ -3267,15 +3265,22 @@ static int uiSnapshot(int argc, char** argv) {
     for (auto* child : editor->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child); settings && button != nullptr && button->getTooltip() == "Settings")
             button->onClick();
-    // The cab and reverb choices open by clicking the device's name, which its panel handles.
-    for (auto* panel : editor->getChildren())
-        for (auto* child : panel->getChildren())
-            if (auto* name = dynamic_cast<juce::Label*>(child); browse && slot >= livewdf::ChainView::cab && name != nullptr
-                && name->isVisible() && name->getText().endsWithChar(0x25BE)) {
-                const auto at = name->getBounds().getCentre().toFloat();
-                const auto now = juce::Time::getCurrentTime();
-                panel->mouseUp({juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0, 0, 0, 0, 0, panel, panel, now, at, now, 1, false});
-            }
+    // The choices open by clicking the device's name: a circuit's the editor handles, the cab's and reverb's their panel.
+    const auto now = juce::Time::getCurrentTime();
+    const auto press = [&](juce::Component& on, juce::Point<float> at) {
+        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at, {}, 0, 0, 0, 0, 0, &on, &on, now, at, now, 1, false);
+    };
+    const auto named = [](juce::Component* child) {
+        auto* name = dynamic_cast<juce::Label*>(child);
+        return name != nullptr && name->isVisible() && name->getText().endsWithChar(0x25BE) ? name : nullptr;
+    };
+    for (auto* child : editor->getChildren()) {
+        if (auto* name = named(child); browse && slot < livewdf::ChainView::cab && name != nullptr)
+            editor->mouseDown(press(*name, name->getLocalBounds().getCentre().toFloat()));
+        for (auto* inner : child->getChildren())
+            if (auto* name = named(inner); browse && slot >= livewdf::ChainView::cab && name != nullptr)
+                child->mouseUp(press(*child, name->getBounds().getCentre().toFloat()));
+    }
     const auto image = shown.createComponentSnapshot(shown.getLocalBounds(), true, scale);
     out.deleteFile();
     juce::FileOutputStream stream(out);
