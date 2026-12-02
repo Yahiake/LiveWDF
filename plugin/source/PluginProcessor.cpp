@@ -354,6 +354,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     profileFallback_.setSize(3, dryBuffer_.getNumSamples() + kFallbackCheck, false, false, true);
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     standbyTap_.setSize(1, dryBuffer_.getNumSamples(), false, false, true);
+    deferred_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
     outputEffects_.prepare({sampleRate, static_cast<juce::uint32>(std::max(1, samplesPerBlock)),
                             static_cast<juce::uint32>(std::max(1, getMainBusNumOutputChannels()))},
                            reverbSize_->load(std::memory_order_relaxed) * 0.01f);
@@ -1561,7 +1562,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             powerAmpCutVolts_ = {cut, cut * sectionDoc.outputTrim(false), cut * sectionDoc.outputTrim(true)};
         }
         fallbackTapDc_ = std::numeric_limits<double>::quiet_NaN();
-        fallbackPhase_ = standbyMix_ = 0.f;
+        fallbackPhase_ = 0.f;
+        deferred_.clear();
         fallbackHold_ = 0;
         fallbackDelayed_.store(false, std::memory_order_relaxed);
         liteMatch_ = {};

@@ -467,7 +467,7 @@ private:
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs_;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
-    static constexpr int kFallbackFade = 32, kFallbackCheck = 16;
+    static constexpr int kFallbackCheck = 16;
     static constexpr double kFallbackBudget = .75, kFallbackFadeIn = .005, kFallbackHold = .05, kFallbackFadeOut = .01;
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
@@ -483,7 +483,7 @@ private:
     std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
     float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;
-    float fallbackPhase_ = 0.f, standbyMix_ = 0.f;
+    float fallbackPhase_ = 0.f;
     int fallbackHold_ = 0;
     std::atomic<bool> fallbackDelayed_{false};
     // Lite's level in four bands, learned from the exact amp while only it is heard, so a span sounds like the amp it covers.
@@ -497,6 +497,7 @@ private:
     ScopeAudioBuffer tunerInput_;
     long long profileFallbacks_ = 0;
     bool fallbackMissed_ = false;
+    std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block
     double fallbackSampleCost_ = 0.;
     double engineOutputFullScaleVolts_ = 1.0;
     std::atomic<bool> makeupOffered_{false};

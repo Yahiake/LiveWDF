@@ -885,6 +885,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     float* leftData = processed.getChannelPointer(0);
     float* rightData = (numChannels > 1) ? processed.getChannelPointer(1) : nullptr;
     float* standbyTap = fallbackTap && standbyEngine_ && !useHalfBand_ && !activeOversampler ? standbyTap_.getWritePointer(0) : nullptr;
+    // With the standby preamp feeding the profile, a miss can stop both stages and solve the rest of the block later,
+    // so the exact amp's state never skips a sample. Cabled and AC sources are not kept for that, so those amps hold instead.
+    const bool deferMisses = standbyTap && cabledCount == 0 && acSources_.empty();
     bool moved = false;
     const auto follow = [&](const auto& targets, auto& values) {
         for (size_t k = 0; k < targets.size(); ++k) {
@@ -1010,6 +1013,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     } else {
         leftEngine_->pausePipeline();
         if (rightEngine_) rightEngine_->pausePipeline();
+        deferred_.clear();
         if (!twoCores) pipeTried_ = -1;
     }
     if (!processStereo && !pipelined && !lightOnly) {
@@ -1086,6 +1090,17 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             return result;
         };
         const auto lateStage = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
+            if (missed && deferMisses) {
+                // Both stages stop where the miss is and solve the rest of this block at the start of the next one.
+                if (!late) {
+                    pipeAbort_.store(true, std::memory_order_relaxed);
+                    rightWorker_.join();
+                    pipeAbort_.store(false, std::memory_order_relaxed);
+                    late = true;
+                }
+                deferred_.emplace_back(sample, scale);
+                return OutputSample{lastLeft.volts, nullptr};
+            }
             const long long n = lateStep++;
             if (!late && !arrived(pipeEarlyDone_, n + 1)) {
                 late = true;
@@ -1147,6 +1162,22 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             rightWorker_.join();
             return false;
         };
+        if (pipelined && from == 0 && !deferred_.empty()) {
+            const bool missedHere = std::exchange(missed, false);
+            const auto solved = static_cast<size_t>(pipeEarlyDone_.load(std::memory_order_relaxed) - lateStep);
+            earlyStep = lateStep + static_cast<long long>(solved);
+            auto replayRight = [&] {
+                for (size_t k = solved; k < deferred_.size(); ++k)
+                    earlyStage(*rightEngine_, svRight_, deferred_[k].first, deferred_[k].second);
+            };
+            late = !pipePosted(replayRight);
+            for (const auto& [sample, scale] : deferred_)
+                lateStage(*leftEngine_, svLeft_, sample, scale);
+            rightWorker_.join();
+            deferred_.clear();
+            missed = missedHere;
+            lastTap = std::chrono::steady_clock::now();
+        }
         if (!pipelined) {
             rightWorker_.runBeside([&] { runLeft(from, to); }, runRightBlock);
         } else {
@@ -1224,13 +1255,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (fallback) {
         for (const auto& [knob, position] : lightKnobs_)
             lightLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
-        if (standbyTap) {
-            // The profile's input tweens to the standby preamp while the power section is skipped.
-            for (int i = 0; i < numSamples; ++i) {
-                standbyMix_ = std::clamp(fallbackFlag[i], standbyMix_ - 1.f / kFallbackFade, standbyMix_ + 1.f / kFallbackFade);
-                fallbackTap[i] += standbyMix_ * (standbyTap[i] - fallbackTap[i]);
-            }
-        }
+        // The standby preamp feeds the profile throughout, so a miss that stops the exact preamp never switches its input.
+        if (standbyTap)
+            std::copy_n(standbyTap, numSamples, fallbackTap);
         lightLeft_.process(fallbackTap, numSamples);
         float* out = buffer.getWritePointer(0);
         const bool learn = fallbackPhase_ <= 0.f && fallbackHold_ == 0 && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; })
@@ -1273,13 +1300,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         // playing for a fixed hold, so the power section's state catches up on the real signal unheard, then fades back.
         const int unplayed = numSamples + kFallbackCheck;
         const int firstFlag = static_cast<int>(std::find_if(flag, flag + unplayed, [](float f) { return f > 0.f; }) - flag);
-        const int fadeIn = std::clamp(firstFlag, kFallbackFade, static_cast<int>(kFallbackFadeIn * sampleRate_));
+        const int fadeIn = static_cast<int>(kFallbackFadeIn * sampleRate_);
         const auto fadeOut = static_cast<float>(1. / (kFallbackFadeOut * sampleRate_));
         for (int i = 0; i < numSamples; ++i) {
             fallbackHold_ = flag[i] > 0.f ? static_cast<int>(kFallbackHold * sampleRate_) : std::max(fallbackHold_ - 1, 0);
-            const bool on = fallbackHold_ > 0 || (firstFlag < unplayed && i >= firstFlag - fadeIn);
-            profileFallbacks_ += fallbackPhase_ <= 0.f && on;
-            fallbackPhase_ = std::clamp(fallbackPhase_ + (on ? 1.f / static_cast<float>(fadeIn) : -fadeOut), 0.f, 1.f);
+            // The fade in ends on the first flagged sample, from wherever an earlier fade left it.
+            const bool before = firstFlag < unplayed && i < firstFlag && i >= firstFlag - fadeIn;
+            profileFallbacks_ += fallbackPhase_ <= 0.f && (before || fallbackHold_ > 0);
+            fallbackPhase_ = before ? fallbackPhase_ + (1.f - fallbackPhase_) / static_cast<float>(firstFlag - i)
+                : fallbackHold_ > 0 ? 1.f : std::max(fallbackPhase_ - fadeOut, 0.f);
             // Lite and the exact amp are close to in phase, so the fade keeps their gains summing to one.
             const float mix = .5f - .5f * std::cos(juce::MathConstants<float>::pi * fallbackPhase_);
             out[i] = exact[i] + mix * (lite[i] - exact[i]);
