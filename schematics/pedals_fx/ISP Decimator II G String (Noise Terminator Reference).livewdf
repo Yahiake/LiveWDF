@@ -52,7 +52,10 @@
     },
     {
       "id": "IN1",
-      "properties": {},
+      "properties": {
+        "detector": "true",
+        "jack": "Guitar In"
+      },
       "type": "in",
       "values": {
         "referenceMillivoltsRms": 77.5
@@ -219,7 +222,9 @@
     },
     {
       "id": "OUT1",
-      "properties": {},
+      "properties": {
+        "jack": "Device Out"
+      },
       "type": "out",
       "values": {
         "fullScaleVolts": 0.86691954
@@ -234,6 +239,7 @@
     {
       "id": "SEND",
       "properties": {
+        "jack": "Guitar Out",
         "label": "Send Jack"
       },
       "type": "scope",
@@ -260,7 +266,9 @@
     {
       "id": "RETURN",
       "properties": {
-        "label": "Return Jack"
+        "jack": "Device In",
+        "label": "Return Jack",
+        "switch": "External Return"
       },
       "type": "src",
       "values": {},

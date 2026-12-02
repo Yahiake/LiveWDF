@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "dallas-rangemaster-treble-booster.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Boost",
   "description": "Dallas Rangemaster from the ElectroSmash drawing of the original: one OC44 germanium PNP in common emitter, 5 nF input cap, 470 kΩ and 68 kΩ base divider, 3.9 kΩ emitter resistor bypassed by 47 µF, and the 10 kΩ audio Volume pot as the collector load with its wiper into 10 nF. It is drawn positive ground, so the 9 V battery sits on a −9 V rail and its 47 µF decoupling cap is not needed. The OC44 card is the library's fit to the measured Gummel plots and output families in Holmes, Holters and van Walstijn, DAFx-17. The output sees a 1 MΩ amplifier input. The slide switch is omitted.",

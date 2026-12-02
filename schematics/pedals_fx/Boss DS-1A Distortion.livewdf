@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "boss-ds-1a-distortion.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Distortion",
   "components": [

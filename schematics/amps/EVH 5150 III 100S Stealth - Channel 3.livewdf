@@ -2,6 +2,22 @@
   "author": "LiveWDF User",
   "category": "Custom",
   "powerAmpProfile": "evh-5150-iii-100s-stealth-channel-3.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "evh-5150-iii-100s-stealth-channel-3.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "evh-5150-iii-100s-stealth-channel-3-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -228,7 +244,11 @@
       },
       "type": "rail",
       "values": {
-        "dc": 297
+        "dc": 288.5,
+        "sagAttack": 0.5,
+        "sagRelease": 0.1,
+        "sagSmoothing": 0.5,
+        "voltsPerPower": 0.0759
       },
       "visual": {
         "flipped": false,
@@ -366,7 +386,8 @@
     {
       "id": "R10",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -394,7 +415,8 @@
     {
       "id": "C7",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -410,7 +432,8 @@
     {
       "id": "R11",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -427,7 +450,8 @@
       "id": "V2",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "triode",
       "values": {
@@ -443,7 +467,8 @@
     {
       "id": "C8",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -459,7 +484,8 @@
     {
       "id": "R12",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -499,7 +525,8 @@
     {
       "id": "R13",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -515,7 +542,8 @@
     {
       "id": "C9",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -531,7 +559,8 @@
     {
       "id": "R14",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -547,7 +576,8 @@
     {
       "id": "R15",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -576,7 +606,8 @@
       "id": "V3",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "triode",
       "values": {
@@ -592,7 +623,8 @@
     {
       "id": "R16",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -620,7 +652,8 @@
     {
       "id": "R17",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -636,7 +669,8 @@
     {
       "id": "C10",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -652,7 +686,8 @@
     {
       "id": "C11",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -668,7 +703,8 @@
     {
       "id": "R18",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -684,7 +720,8 @@
     {
       "id": "R19",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -713,7 +750,8 @@
       "id": "V4",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "triode",
       "values": {
@@ -729,7 +767,8 @@
     {
       "id": "C12",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -745,7 +784,8 @@
     {
       "id": "R20",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -785,7 +825,8 @@
     {
       "id": "R21",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -805,7 +846,11 @@
       },
       "type": "rail",
       "values": {
-        "dc": 341
+        "dc": 335.9,
+        "sagAttack": 0.5,
+        "sagRelease": 0.1,
+        "sagSmoothing": 0.5,
+        "voltsPerPower": 0.0722
       },
       "visual": {
         "flipped": false,
@@ -817,7 +862,8 @@
     {
       "id": "C13",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -833,7 +879,8 @@
     {
       "id": "R22",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -849,7 +896,8 @@
     {
       "id": "R23",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -878,7 +926,8 @@
       "id": "V5",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "triode",
       "values": {
@@ -894,7 +943,8 @@
     {
       "id": "R24",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -922,7 +972,8 @@
     {
       "id": "R25",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -938,7 +989,8 @@
     {
       "id": "C14",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -954,7 +1006,8 @@
     {
       "id": "R26",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -970,7 +1023,8 @@
     {
       "id": "R27",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -986,7 +1040,8 @@
     {
       "id": "R28",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1014,7 +1069,8 @@
     {
       "id": "C15",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -1031,7 +1087,8 @@
       "id": "V6",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "triode",
       "values": {
@@ -1047,7 +1104,8 @@
     {
       "id": "R29",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1075,7 +1133,8 @@
     {
       "id": "R30",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1092,7 +1151,8 @@
       "id": "R31",
       "properties": {
         "label": "R31",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1108,7 +1168,8 @@
     {
       "id": "R32",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1124,7 +1185,8 @@
     {
       "id": "R33",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1152,7 +1214,8 @@
     {
       "id": "C16",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -1181,7 +1244,8 @@
       "id": "V7",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "triode",
       "values": {
@@ -1197,7 +1261,8 @@
     {
       "id": "R34",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1225,7 +1290,8 @@
     {
       "id": "R35",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1241,7 +1307,8 @@
     {
       "id": "R36",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1257,7 +1324,8 @@
     {
       "id": "C17",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -1286,7 +1354,8 @@
       "id": "R37",
       "properties": {
         "label": "R37",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1302,7 +1371,8 @@
     {
       "id": "C18",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -1318,7 +1388,8 @@
     {
       "id": "C19",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -1334,7 +1405,8 @@
     {
       "id": "C20",
       "properties": {
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -1353,7 +1425,8 @@
         "label": "HIGH",
         "taper": "Linear",
         "taperNote": "EVH 7700254000 drawing: High R14 250K B",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "pot",
       "values": {
@@ -1373,7 +1446,8 @@
         "label": "LOW",
         "taper": "Log",
         "taperNote": "EVH 7700254000 drawing: Low R12 1M10A rheostat, so 10% audio",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "pot",
       "values": {
@@ -1394,7 +1468,8 @@
         "label": "MID",
         "taper": "Linear",
         "taperNote": "EVH 7700254000 drawing: Mid R13 25K B",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "pot",
       "values": {
@@ -1426,7 +1501,8 @@
         "label": "VOLUME",
         "taper": "Log",
         "taperNote": "EVH 7700254000 drawing: Volume R15 1M30A, so 30% audio",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "section": "preamp"
       },
       "type": "pot",
       "values": {
@@ -1474,11 +1550,12 @@
     {
       "id": "Power PI input",
       "properties": {
-        "powerAmp": "1"
+        "preampTap": "a"
       },
       "type": "cap",
       "values": {
-        "value": 2.2e-08
+        "value": 2.2e-08,
+        "preampFullScaleVolts": 24.679727
       },
       "visual": {
         "flipped": false,
@@ -2917,14 +2994,9 @@
       "id": "K1",
       "properties": {
         "label": "Lead",
-        "preampTap": "in",
         "select": "1"
       },
       "type": "switch_res",
-      "values": {
-        "fullCircuitTapGain": 0.9162,
-        "preampFullScaleVolts": 25.042251
-      },
       "visual": {
         "flipped": false,
         "rotation": 0,

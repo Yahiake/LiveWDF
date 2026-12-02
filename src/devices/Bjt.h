@@ -10,6 +10,7 @@
 // and base-emitter recombination (ISE, NE). The model has no junction
 // charge, high-current base charge or series parasitics.
 
+#include <algorithm>
 #include <cmath>
 #include <string_view>
 
@@ -93,6 +94,32 @@ struct BjtModel {
         diodeBc = DiodeModel(Is, Nr, 0.0);
     }
 
+    /// The card's Early, roll-off and recombination terms as ratios at (vbe, vbc), NPN frame:
+    /// the transport current's scale and the extra base current per unit of Is*(e^(vbe/nfVt)-1).
+    struct PlainRatios { double transport, leak; };
+    PlainRatios plainRatios(double vbe, double vbc) const noexcept {
+        const double neVt = Ne * Vt;
+        const double iBe = Is * std::expm1(std::min(kBJtMaxExpArg, vbe / nfVt));
+        double transport = 1.0 - (Vaf > 0.0 ? vbc / Vaf : 0.0) - (Var > 0.0 ? vbe / Var : 0.0);
+        if (Ikf > 0.0) transport /= .5 * (1.0 + std::sqrt(1.0 + 4.0 * iBe / Ikf));
+        const double leak = Ise == 0.0 ? 0.0
+                          : iBe != 0.0 ? Ise * std::expm1(std::min(kBJtMaxExpArg, vbe / neVt)) / iBe
+                                       : Ise * nfVt / (Is * neVt);
+        return {transport, leak};
+    }
+    /// The plain Ebers-Moll card carrying those ratios: the card's currents at (vbe, vbc).
+    BjtModel plainAt(double vbe, double vbc) const noexcept {
+        const auto [transport, leak] = plainRatios(vbe, vbc);
+        if (!(transport > 0.0)) return *this;
+        BjtModel plain = *this;
+        plain.Vaf = plain.Var = plain.Ise = plain.Ikf = 0.0;
+        plain.Is = transport * Is;
+        plain.Bf = transport / (1.0 / Bf + leak);
+        plain.Br = transport * Br;
+        plain.prepare();
+        return plain;
+    }
+
     bool valid() const noexcept {
         return std::isfinite(Is) && Is > 0.0 &&
                std::isfinite(Bf) && Bf > 0.0 &&
@@ -107,10 +134,6 @@ struct BjtModel {
                std::isfinite(cbe) && cbe >= 0.0 &&
                std::isfinite(cbc) && cbc >= 0.0 &&
                std::isfinite(Vt) && Vt > 0.0;
-    }
-
-    bool hasLowCurrentCorrections() const noexcept {
-        return Vaf > 0.0 || Var > 0.0 || Ise > 0.0;
     }
 
     // -------------------------------------------------------------------------

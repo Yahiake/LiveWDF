@@ -169,6 +169,8 @@ std::string LiveWDFDocument::toJson() const {
 static std::string renamedModel(const std::string& name) {
     static const std::map<std::string, std::string> renamed{
         {"AC128-DAFx-Cap", "AC128"}, {"OC44-DAFx-Cap", "OC44"},
+        {"2N3904-MiSTer", "2N3904"}, {"2N3906-MiSTer", "2N3906"},
+        {"2N3904-MiSTer-IKF", "2N3904"}, {"2N3906-MiSTer-IKF", "2N3906"}, {"1N34A-MiSTer", "1N34A"},
         {"2N3904-onsemi", "2N3904"}, {"2N3906-onsemi", "2N3906"},
         {"1N914-Nexperia", "1N914"}, {"1N914-Nexperia-LowLeakage", "1N914"},
         {"1S2075-LowLeakage", "1S2075"}, {"1N4002-LowLeakage", "1N4002"},
@@ -350,8 +352,8 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             section.modelFile = entry["model"]["file"].asString();
             section.modelInline = entry["model"]["inline"].asString();
             section.fingerprint = entry["fingerprint"].asString();
-            if (section.id.empty() || (section.type != "power-amp" && section.type != "eq" && section.type != "dynamics")) {
-                error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, eq or dynamics";
+            if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics" && section.type != "drive")) {
+                error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq, dynamics or drive";
                 return false;
             }
             if (section.modelInline.size() > 16384) {
@@ -458,26 +460,90 @@ const SchematicComponent* LiveWDFDocument::preampTap() const {
 }
 
 std::vector<ProfileSection> LiveWDFDocument::sections() const {
-    if (!profileSections.empty() || powerAmpProfile.empty())
-        return profileSections;
-    // A dynamics device names its fitted sidechain in powerAmpProfile too, and has no tap.
+    auto result = profileSections;
     const auto* tap = preampTap();
-    ProfileSection legacy;
-    legacy.id = "power";
-    legacy.type = tap != nullptr ? "power-amp" : "dynamics";
-    legacy.modelFile = powerAmpProfile;
-    if (tap != nullptr)
-        legacy.ports.push_back({"in", tap->id, tap->properties.at("preampTap")});
-    for (const auto& part : components)
-        if (part.values.contains("preampDc"))
-            legacy.held.push_back(part.id);
-    return {legacy};
+    if (result.empty() && !powerAmpProfile.empty()) {
+        // A dynamics device names its fitted sidechain in powerAmpProfile too, and has no tap.
+        ProfileSection legacy;
+        legacy.id = "power";
+        legacy.type = tap != nullptr ? "power-amp" : "dynamics";
+        legacy.modelFile = powerAmpProfile;
+        for (const auto& part : components)
+            if (part.values.contains("preampDc"))
+                legacy.held.push_back(part.id);
+        result.push_back(legacy);
+    }
+    for (auto& found : detectedSections()) {
+        if (found.parts.empty())
+            continue;
+        const auto drawn = std::ranges::find(result, found.type, &ProfileSection::type);
+        if (drawn == result.end()) {
+            // A drawn power amp ends the preamp at its tap, wherever the nets would cut.
+            if (found.type == "preamp" && tap != nullptr)
+                found.parts.clear(), found.ports.clear();
+            result.push_back(std::move(found));
+            continue;
+        }
+        if (drawn->type == "eq" || drawn->type == "dynamics") {
+            if (std::ranges::none_of(components, [&](const SchematicComponent& part) {
+                    const auto member = part.properties.find("section");
+                    return member != part.properties.end() && member->second == drawn->id;
+                }))
+                drawn->parts = found.parts;
+            if (drawn->ports.empty())
+                drawn->ports = found.ports;
+        }
+        drawn->lowPriority = found.lowPriority;
+        drawn->note = found.note;
+    }
+    for (auto& section : result) {
+        if (section.ports.empty() && tap != nullptr && section.type == "power-amp")
+            section.ports = {{"in", tap->id, tap->properties.at("preampTap")}};
+        if (section.ports.empty() && tap != nullptr && section.type == "preamp")
+            section.ports = {{"in", inputId(), "sig"}, {"out", tap->id, tap->properties.at("preampTap")}};
+        section.switches.clear();
+        for (const auto& part : components) {
+            const auto label = part.properties.find("label");
+            const auto& name = label != part.properties.end() && !label->second.empty() ? label->second : part.id;
+            if (part.type == "switch_res" && !part.properties.contains("enabledBy") && inSection(part, section) &&
+                std::ranges::find(section.switches, name) == section.switches.end())
+                section.switches.push_back(name);
+        }
+    }
+    return result;
 }
 
 bool LiveWDFDocument::inSection(const SchematicComponent& part, const ProfileSection& section) const {
-    const auto member = part.properties.find("section");
-    return member != part.properties.end() ? member->second == section.id
-                                           : section.type == "power-amp" && isPowerAmpPart(part);
+    if (part.type == "in" || part.type == "out")
+        return false;
+    if (const auto member = part.properties.find("section"); member != part.properties.end())
+        return member->second == section.id;
+    if (!section.parts.empty())
+        return std::ranges::find(section.parts, part.id) != section.parts.end();
+    // An eq, dynamics or drive section nothing was found for stands for the whole sheet.
+    return section.type == "power-amp" ? isPowerAmpPart(part)
+         : section.type == "preamp"    ? !isPowerAmpPart(part) && !part.properties.contains("enabledBy")
+                                       : section.type == "eq" || section.type == "dynamics" || section.type == "drive";
+}
+
+bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
+    const auto gate = part.properties.find("enabledBy");
+    if (gate == part.properties.end())
+        return true;
+    const bool whileOff = gate->second.starts_with('!');
+    const auto sw = std::ranges::find(components, whileOff ? gate->second.substr(1) : gate->second, &SchematicComponent::id);
+    return sw != components.end() && switchResSelectsB(*sw) != whileOff;
+}
+
+bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) const {
+    return std::ranges::all_of(components, [&](const SchematicComponent& part) {
+        if (part.type == "switch_res" && !part.properties.contains("enabledBy") && inSection(part, section)) {
+            const auto drawn = part.properties.find("drawnSelect");
+            return drawn == part.properties.end() || drawn->second == std::to_string(switchResPosition(part));
+        }
+        return section.type == "power-amp" || !part.properties.contains("enabledBy") || isPowerAmpPart(part)
+            || partEnabled(part) == inSection(part, section);
+    });
 }
 
 std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) const {
@@ -692,7 +758,8 @@ bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::strin
     std::erase_if(drawing.components, [&](const auto& part) {
         return part.id != tap->id && part.id != handoff->id && !supplyParts.contains(part.id) &&
                !controls.contains(part.id) && !isPowerAmpPart(part) &&
-               part.type != "in" && part.type != "out" && part.type != "gnd" && part.type != "rail";
+               part.type != "in" && part.type != "out" && part.type != "gnd" && part.type != "rail" &&
+               part.type != "net_label";
     });
     LiveWDFDocument candidate;
     if (!fromJson(drawing.toJson(), candidate, error))
@@ -702,13 +769,14 @@ bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::strin
         std::map<std::string, size_t> connections;
         for (const auto& part : candidate.components)
             for (const auto& [_, net] : part.pins)
-                if (!net.empty()) ++connections[net];
+                if (!net.empty() && part.type != "net_label") ++connections[net];
         pruned = std::erase_if(candidate.components, [&](const auto& part) {
             const bool passive = part.type == "res" || part.type == "cap" || part.type == "ind" ||
                                  part.type == "pot" || part.type == "varres";
-            return part.id != tap->id && part.id != handoff->id && passive && std::ranges::any_of(part.pins, [&](const auto& pin) {
-                return pin.second != candidate.groundNode && connections[pin.second] == 1;
-            });
+            // A pot with one free leg is a rheostat, so a part dangles once fewer than two pins connect.
+            return part.id != tap->id && part.id != handoff->id && passive && std::ranges::count_if(part.pins, [&](const auto& pin) {
+                return pin.second == candidate.groundNode || connections[pin.second] != 1;
+            }) < 2;
         }) != 0;
         if (pruned && !fromJson(candidate.toJson(), candidate, error))
             return false;

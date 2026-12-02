@@ -168,7 +168,7 @@ public:
     Delay(const juce::dsp::ProcessSpec& spec, float maxMs)
         : ring_(static_cast<int>(spec.numChannels), std::max(1, delaySamples(spec.sampleRate, maxMs) + 1)),
           rampLength_(std::max(1, delaySamples(spec.sampleRate, 15.0f))), tape_(spec.numChannels),
-          headLowpass_(1.0f - std::exp(-juce::MathConstants<float>::twoPi * 3500.0f / static_cast<float>(spec.sampleRate))),
+          rate_(static_cast<float>(spec.sampleRate)),
           bumpLowpass_(1.0f - std::exp(-juce::MathConstants<float>::twoPi * 100.0f / static_cast<float>(spec.sampleRate))) {}
 
     void reset() noexcept {
@@ -177,7 +177,12 @@ public:
     }
 
     // With `tape`, every pass over the head loses highs, gains a little low end and saturates, so repeats get darker.
-    void process(Block block, int delay, float feedback, const float* wobble = nullptr, bool tape = false) noexcept {
+    // Tone cuts highs on every pass from about 1.5 kHz up: noon is the tape head's own 3.5 kHz, and the digital echo is
+    // clean at 1. Ping-pong feeds the input to the left and crosses the feedback, so the repeats alternate sides.
+    void process(Block block, int delay, float feedback, const float* wobble = nullptr, bool tape = false, float tone = 1.0f,
+                 bool pingPong = false) noexcept {
+        const float cutoff = tape ? 3500.0f * std::pow(3500.0f / 1500.0f, 2.0f * tone - 1.0f) : 1500.0f * std::pow(16.0f, tone);
+        const float lowpass = tape || tone < 1.0f ? 1.0f - std::exp(-juce::MathConstants<float>::twoPi * cutoff / rate_) : 1.0f;
         const int capacity = ring_.getNumSamples();
         delay = std::clamp(delay, 0, capacity - 1);
         if (filled_ == 0) {
@@ -199,6 +204,7 @@ public:
             const float fraction = 1.0f - static_cast<float>(remaining_) / static_cast<float>(rampLength_);
             const int late = wobble ? static_cast<int>(wobble[i]) : 0;
             const float lateFraction = wobble ? wobble[i] - static_cast<float>(late) : 0.0f;
+            std::array<float, 2> inputs{}, repeats{};
             for (size_t ch = 0; ch < block.getNumChannels(); ++ch) {
                 auto* audio = block.getChannelPointer(ch);
                 auto* ring = ring_.getWritePointer(static_cast<int>(ch));
@@ -209,9 +215,15 @@ public:
                 };
                 const float newSample = tap(target_);
                 float delayed = moving ? std::lerp(tap(previous_), newSample, fraction) : newSample;
-                if (tape) delayed = head(tape_[ch], delayed);
+                if (tape) delayed = head(tape_[ch], delayed, lowpass);
+                else if (lowpass < 1.0f) delayed = tape_[ch][0] += lowpass * (delayed - tape_[ch][0]);
                 ring[position_] = input + feedback * delayed;
                 audio[i] = delayed;
+                if (ch < 2) inputs[ch] = input, repeats[ch] = delayed;
+            }
+            if (pingPong) {
+                ring_.setSample(0, position_, 0.5f * (inputs[0] + inputs[1]) + feedback * repeats[1]);
+                ring_.setSample(1, position_, feedback * repeats[0]);
             }
             if (++position_ == capacity) position_ = 0;
             if (filled_ < capacity) ++filled_;
@@ -220,8 +232,8 @@ public:
     }
 
 private:
-    float head(std::array<float, 2>& state, float x) const noexcept {
-        state[0] += headLowpass_ * (x - state[0]);
+    float head(std::array<float, 2>& state, float x, float lowpass) const noexcept {
+        state[0] += lowpass * (x - state[0]);
         state[1] += bumpLowpass_ * (state[0] - state[1]);
         // A +2 dB bump below about 100 Hz, scaled to unity there so a repeat never comes back louder.
         return softClip((state[0] + 0.259f * state[1]) / 1.259f);
@@ -231,7 +243,7 @@ private:
     int rampLength_, position_ = 0, filled_ = 0;
     int previous_ = 0, target_ = 0, remaining_ = 0;
     std::vector<std::array<float, 2>> tape_;
-    float headLowpass_, bumpLowpass_;
+    float rate_, bumpLowpass_;
 };
 
 // A short delay swept by a triangle and darkened like a bucket-brigade line, mixed with the dry signal.
@@ -254,7 +266,7 @@ public:
     }
 
     // Leaves the echo's extra delay in samples for each frame in echoWobble.
-    void process(Block block, float rateHz, float depth, float* echoWobble) noexcept {
+    void process(Block block, float rateHz, float depth, float* echoWobble, bool mono = false) noexcept {
         used_ = true;
         const int mask = ring_.getNumSamples() - 1;
         const float base = baseMs * 0.001f * rate_, sweep = depth * sweepMs * 0.001f * rate_;
@@ -265,7 +277,7 @@ public:
             for (size_t ch = 0; ch < block.getNumChannels(); ++ch) {
                 auto* audio = block.getChannelPointer(ch);
                 auto* ring = ring_.getWritePointer(static_cast<int>(ch));
-                float phase = phase_ + 0.25f * static_cast<float>(ch & 3);
+                float phase = phase_ + (mono ? 0.0f : 0.25f * static_cast<float>(ch & 3));
                 if (phase >= 1.0f) phase -= 1.0f;
                 const float read = static_cast<float>(position_ + mask + 1) - base - sweep * std::abs(2.0f * phase - 1.0f);
                 const int index = static_cast<int>(read);
@@ -400,14 +412,14 @@ struct OutputEffects::Prepared {
             if (echoing && settings.echoLevel > 0.0f) {
                 auto wet = lane(1);
                 if (settings.chorus)
-                    chorus.process(block, settings.chorusRate, settings.chorusDepth, echoWobble.data());
+                    chorus.process(block, settings.chorusRate, settings.chorusDepth, echoWobble.data(), settings.monoChorus);
                 else
                     chorus.reset();
                 if (settings.tapeEcho)
                     tapeWobble(frames);
                 wet.copyFrom(block);
                 echo.process(wet, echoDelay, settings.echoFeedback, settings.chorus || settings.tapeEcho ? echoWobble.data() : nullptr,
-                             settings.tapeEcho);
+                             settings.tapeEcho, settings.echoTone, settings.pingPong && wet.getNumChannels() == 2);
                 block.add(wet.multiplyBy(settings.echoLevel));
             } else if (echoing) {
                 echo.reset();

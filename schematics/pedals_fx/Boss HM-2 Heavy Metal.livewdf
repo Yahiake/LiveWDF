@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "boss-hm-2-heavy-metal.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Distortion",
   "components": [

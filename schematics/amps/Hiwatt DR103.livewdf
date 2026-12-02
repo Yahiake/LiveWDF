@@ -418,12 +418,14 @@
       "properties": {
         "label": "Master Volume",
         "taper": "Linear",
-        "taperNote": "DR103 sheet 10: 220K lin"
+        "taperNote": "DR103 sheet 10: 220K lin",
+        "preampTap": "wiper"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 220000.0
+        "totalR": 220000.0,
+        "preampFullScaleVolts": 6.2940519
       },
       "visual": {
         "flipped": false,
@@ -435,7 +437,8 @@
     {
       "id": "V3A",
       "properties": {
-        "model": "ECC83"
+        "model": "ECC83",
+        "powerAmp": "1"
       },
       "type": "triode",
       "values": {},
@@ -448,7 +451,9 @@
     },
     {
       "id": "RPV3A",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "res",
       "values": {
         "value": 100000
@@ -462,7 +467,9 @@
     },
     {
       "id": "RKV3A",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "res",
       "values": {
         "value": 1500
@@ -476,7 +483,9 @@
     },
     {
       "id": "CKV3A",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-08
@@ -490,7 +499,9 @@
     },
     {
       "id": "COUT",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-08
@@ -503,32 +514,11 @@
       }
     },
     {
-      "id": "RL",
-      "properties": {
-        "label": "Preamp bypass load",
-        "preampOnly": "1",
-        "preampTap": "a"
-      },
-      "type": "res",
-      "values": {
-        "fullCircuitTapGain": 0.9727,
-        "preampFullScaleVolts": 117.28186,
-        "value": 100000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 144,
-        "y": 24
-      }
-    },
-    {
       "id": "OUT1",
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 442.89721189,
-        "powerAmpFullScaleVolts": 469.26778
+        "fullScaleVolts": 442.89721189
       },
       "visual": {
         "flipped": true,
@@ -667,18 +657,6 @@
         "rotation": 0,
         "x": 127,
         "y": 35
-      }
-    },
-    {
-      "id": "GND46",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 144,
-        "y": 30
       }
     },
     {
@@ -2214,18 +2192,6 @@
     {
       "points": [
         {
-          "x": 144,
-          "y": 28
-        },
-        {
-          "x": 144,
-          "y": 26
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 15,
           "y": 20
         },
@@ -2655,18 +2621,6 @@
         },
         {
           "x": 133,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 144,
-          "y": 22
-        },
-        {
-          "x": 144,
           "y": 17
         }
       ]

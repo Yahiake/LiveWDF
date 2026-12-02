@@ -67,10 +67,10 @@ EditorAudio::EditorAudio() : processor_(std::make_unique<LiveWDFPluginProcessor>
     };
     showMode(0.0f);
 
-    power_.addItemList({"Full", "Lite"}, 1);
-    power_.setTooltip("Power amp: Lite uses a fitted copy, far less CPU");
+    power_.addItemList({"Full", "Auto", "Lite"}, 1);
+    power_.setTooltip("Power amp: Lite uses a fitted copy, far less CPU; Auto is Lite in Preview");
     powerAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-        parameters, "power_amp_profile", power_);
+        parameters, "lite_power_amp", power_);
     cabAttachment_ = std::make_unique<juce::ParameterAttachment>(*parameters.getParameter("cab_enabled"), [this](float) { refreshCab(); });
     cab_.onChange = [this] {
         const int id = cab_.getSelectedId();
@@ -129,6 +129,15 @@ void EditorAudio::chooseSource() {
             EditorDi::stratneckmiddledi_wav, static_cast<size_t>(EditorDi::stratneckmiddledi_wavSize), false)));
     else if (id == chosenWav)
         playFile(formats_.createReaderFor(wav_));
+}
+
+juce::AudioBuffer<float> EditorAudio::trainingSignal() {
+    const std::unique_ptr<juce::AudioFormatReader> reader(juce::FlacAudioFormat().createReaderFor(
+        new juce::MemoryInputStream(EditorDi::namv3trainingsignal_flac,
+                                    static_cast<size_t>(EditorDi::namv3trainingsignal_flacSize), false), true));
+    juce::AudioBuffer<float> samples(1, static_cast<int>(reader->lengthInSamples));
+    reader->read(&samples, 0, samples.getNumSamples(), 0, true, false);
+    return samples;
 }
 
 void EditorAudio::playFile(juce::AudioFormatReader* reader) {

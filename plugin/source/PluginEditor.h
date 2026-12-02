@@ -39,6 +39,7 @@ public:
 
     void paint(juce::Graphics& g) override;
     void resized() override;
+    void parentHierarchyChanged() override;
     void mouseDown(const juce::MouseEvent& event) override;
     void timerCallback() override;
 
@@ -55,7 +56,6 @@ private:
 
     // Top Toolbar
     juce::Label titleLabel_;
-    juce::TextButton factoryBtn_;
     juce::ComboBox powerAmpSelector_;
     juce::TextButton loadFileBtn_ { "Load .livewdf..." };
     juce::TextButton rigPresetsBtn_ { "Presets" };
@@ -80,19 +80,16 @@ private:
     /// state has none -- and it says so in its tooltip rather than being
     /// silently dead.
     juce::TextButton reloadBtn_ { "Reload" };
-    juce::TextButton aboutBtn_ { "ABOUT" };
     CpuMeterView cpuMeter_{processor_.cpuMeter()};
 
     juce::ComboBox oversamplingCombo_;
-    juce::TextButton hostOptionsBtn_ { "Options" }; // export and latency choices for the host, off the playing surface
     juce::ComboBox solveQualityCombo_;
-    juce::ComboBox powerAmpModeBox_ { "Power amp" };
 
     /// Mono is the default. One engine instead of two is the single largest
     /// saving on the plugin path, and a mono amp chain does not need a second
     /// copy. The button is an APVTS parameter so the choice survives a session
     /// and can be automated by the host.
-    juce::TextButton stereoBtn_ { "MONO" };
+    juce::ToggleButton stereoBtn_ { "Stereo circuits" };
 
     /// What the plugin is playing, and what happened last: the file's name, or
     /// "Reloaded", or "Reload failed".
@@ -121,9 +118,9 @@ private:
     juce::Rectangle<int> grMeterBounds_;
     juce::ToggleButton previewPadBtn_{"Pad hack"};
     juce::ToggleButton slotMakeupBtn_{"Level match"};
+    juce::TextButton routingBtn_; // shows the selected device's jacks, named for what they route
     VintageKnob mixKnob_ { "MIX", " %" };
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
-    juce::TextButton recalibrateBtn_ { "Recalibrate" };
     struct TunerButton : juce::TextButton {
         using juce::TextButton::TextButton;
         void paintButton(juce::Graphics& g, bool over, bool down) override;
@@ -143,7 +140,7 @@ private:
     juce::TextButton backBtn_{"Back"};
     juce::TextButton moreBtn_; // the phone's rare actions: load a file, reload
     juce::TextButton settingsBtn_{juce::String::fromUTF8("\u2022\u2022\u2022")};
-    void showPhoneSettings();
+    void showSettings();
     std::unique_ptr<editor::PresetLibraryPanel> browser_;
     std::unique_ptr<RigPresetPanel> rigPresetPage_; // the phone's rig presets, a page of their own
     void closeBrowser();
@@ -183,7 +180,6 @@ private:
     std::unique_ptr<ComboBoxAttachment> oversamplingAttach_;
     std::unique_ptr<juce::ParameterAttachment> solveQualityAttach_;
     std::unique_ptr<juce::ParameterAttachment> compiledPreviewAttach_;
-    std::unique_ptr<ComboBoxAttachment> powerAmpProfileAttach_;
     std::unique_ptr<ButtonAttachment> stereoAttach_;
     std::vector<std::unique_ptr<SliderAttachment>> dynamicPotAttachments_;
     std::vector<std::unique_ptr<ButtonAttachment>> dynamicToggleAttachments_; // a DSP device's two-state pots

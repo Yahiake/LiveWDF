@@ -170,6 +170,8 @@ public:
     static constexpr double kFastLiveTolerance = 1e-7;
     // Preview stops Newton at 20 µV: less work on hard picks, and the difference from a strict stop is silent by ear.
     static constexpr double kPreviewTolerance = 2e-5;
+    // A plan tangent left from another operating point lets every sample stop just inside the tolerance, so a closed gate keeps leaking.
+    static constexpr int kPlanTangentPeriod = 64;
 
     /// Prepare the nonlinear root preview at the current operating point off the audio thread.
     bool prepareLoadedJunctionPreview(size_t inputSource = size_t(-1), bool screenBenefit = true);
@@ -184,6 +186,9 @@ public:
 
     void prepareCircuitPlan();
     void useCircuitPlan(bool enabled) noexcept { circuitPlanEnabled_ = enabled; }
+    /// Play the plain Ebers-Moll law scaled at the bias point (Fast, Preview); Accurate keeps the full cards.
+    void usePlainBjts(bool enabled) noexcept { plainBjtsEnabled_ = enabled; }
+    void preparePlainBjts();
     void useTriodePreview(bool enabled) noexcept { triodePreviewEnabled_ = enabled; }
     void useSlowLag(bool enabled) noexcept { slowLagEnabled_ = enabled; }
     void prepareSlowLag();
@@ -487,7 +492,7 @@ protected:
     void preparePackedDrive();
     std::vector<double> driveCoefficients_, driveInputs_, rootFactors_, circuitResidualColumns_;
     std::vector<int> rootPivots_;
-    long long circuitPlanRevision_ = -1, circuitPlanAttempts_ = 0, circuitPlanHits_ = 0;
+    long long circuitPlanRevision_ = -1, circuitPlanAttempts_ = 0, circuitPlanHits_ = 0, circuitPlanSamples_ = 0;
     int circuitPlanCooldown_ = 0, circuitPlanRetry_ = 8;
     bool circuitPlanEnabled_ = false;
     void resetControlledDevices() {

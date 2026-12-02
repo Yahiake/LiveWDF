@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "marshall-jcm800-2203.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "marshall-jcm800-2203.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "marshall-jcm800-2203-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -20,7 +36,8 @@
     {
       "id": "R2",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -48,7 +65,8 @@
     {
       "id": "R3",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -68,7 +86,11 @@
       },
       "type": "rail",
       "values": {
-        "dc": 290
+        "dc": 294.8,
+        "sagAttack": 0.01,
+        "sagRelease": 0.2,
+        "sagSmoothing": 4,
+        "voltsPerPower": 0.031096
       },
       "visual": {
         "flipped": false,
@@ -121,7 +143,8 @@
       "id": "V1A",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "triode",
       "values": {
@@ -137,7 +160,8 @@
     {
       "id": "V1A-RP",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -153,7 +177,8 @@
     {
       "id": "V1A-RK",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -169,7 +194,8 @@
     {
       "id": "V1A-CK",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -197,7 +223,8 @@
     {
       "id": "C2",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -213,7 +240,8 @@
     {
       "id": "C3",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -682,8 +710,8 @@
       },
       "type": "cap",
       "values": {
-        "fullCircuitTapGain": 1.1389,
-        "preampFullScaleVolts": 35.37759,
+        "fullCircuitTapGain": 1.1302,
+        "preampFullScaleVolts": 35.64996,
         "value": 2.2e-08
       },
       "visual": {

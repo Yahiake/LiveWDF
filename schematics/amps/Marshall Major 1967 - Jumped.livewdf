@@ -10,7 +10,8 @@
       },
       "type": "rail",
       "values": {
-        "dc": 560
+        "dc": 560,
+        "preampDc": 486.68
       },
       "visual": {
         "flipped": false,
@@ -429,10 +430,13 @@
     },
     {
       "id": "R-Mix-Normal",
-      "properties": {},
+      "properties": {
+        "preampTap": "a"
+      },
       "type": "res",
       "values": {
-        "value": 470000.0
+        "value": 470000.0,
+        "preampFullScaleVolts": 10.022296
       },
       "visual": {
         "flipped": false,
@@ -472,7 +476,8 @@
     {
       "id": "V2A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "powerAmp": "1"
       },
       "type": "triode",
       "values": {},
@@ -485,7 +490,9 @@
     },
     {
       "id": "V2A-RP",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "res",
       "values": {
         "value": 100000.0
@@ -499,7 +506,9 @@
     },
     {
       "id": "V2A-RK",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "res",
       "values": {
         "value": 470.0
@@ -513,7 +522,9 @@
     },
     {
       "id": "V2A-CK",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -527,7 +538,9 @@
     },
     {
       "id": "V2A-RK2",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "res",
       "values": {
         "value": 470.0
@@ -544,7 +557,8 @@
       "properties": {
         "label": "Presence",
         "taper": "Linear",
-        "taperNote": "Unicord 1967 drawing: 5K, no code, .68 µF; linear by JTM45 kit convention"
+        "taperNote": "Unicord 1967 drawing: 5K, no code, .68 µF; linear by JTM45 kit convention",
+        "powerAmp": "1"
       },
       "type": "pot",
       "values": {
@@ -560,7 +574,9 @@
     },
     {
       "id": "C-Presence",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "cap",
       "values": {
         "value": 6.8e-07
@@ -590,7 +606,9 @@
     },
     {
       "id": "C-Treble",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "cap",
       "values": {
         "value": 5e-10
@@ -604,7 +622,9 @@
     },
     {
       "id": "R-Slope",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "res",
       "values": {
         "value": 33000.0
@@ -618,7 +638,9 @@
     },
     {
       "id": "C-Bass",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-08
@@ -632,7 +654,9 @@
     },
     {
       "id": "C-Middle",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-08
@@ -649,7 +673,8 @@
       "properties": {
         "label": "Treble",
         "taper": "Linear",
-        "taperNote": "Unicord 1967 drawing: 250K, no code; linear by JTM45 kit convention"
+        "taperNote": "Unicord 1967 drawing: 250K, no code; linear by JTM45 kit convention",
+        "powerAmp": "1"
       },
       "type": "pot",
       "values": {
@@ -668,7 +693,8 @@
       "properties": {
         "label": "Bass",
         "taper": "Log",
-        "taperNote": "Unicord 1967 drawing: 1M rheostat, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)"
+        "taperNote": "Unicord 1967 drawing: 1M rheostat, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)",
+        "powerAmp": "1"
       },
       "type": "pot",
       "values": {
@@ -688,7 +714,8 @@
       "properties": {
         "label": "Middle",
         "taper": "Linear",
-        "taperNote": "Unicord 1967 drawing: 25K, no code; linear by JTM45 kit convention"
+        "taperNote": "Unicord 1967 drawing: 25K, no code; linear by JTM45 kit convention",
+        "powerAmp": "1"
       },
       "type": "pot",
       "values": {
@@ -705,35 +732,17 @@
     {
       "id": "C-V2B",
       "properties": {
-        "preampTap": "a"
+        "powerAmp": "1"
       },
       "type": "cap",
       "values": {
-        "value": 2.2e-08,
-        "preampFullScaleVolts": 120.52743
+        "value": 2.2e-08
       },
       "visual": {
         "flipped": false,
         "rotation": 90,
         "x": 92,
         "y": 24
-      }
-    },
-    {
-      "id": "RL",
-      "properties": {
-        "label": "Preamp bypass load",
-        "preampOnly": "1"
-      },
-      "type": "res",
-      "values": {
-        "value": 1000000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 96,
-        "y": 30
       }
     },
     {
@@ -1291,7 +1300,7 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 512.93334,
-        "powerAmpFullScaleVolts": 31.160996,
+        "powerAmpFullScaleVolts": 518.4441,
         "previewTrim": 1.0,
         "powerAmpPreviewTrim": 1.0
       },
@@ -1532,18 +1541,6 @@
         "rotation": 0,
         "x": 82,
         "y": 50
-      }
-    },
-    {
-      "id": "GND RL b",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 96,
-        "y": 34
       }
     },
     {
@@ -3546,22 +3543,6 @@
         {
           "x": 85,
           "y": 36
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 94,
-          "y": 24
-        },
-        {
-          "x": 96,
-          "y": 24
-        },
-        {
-          "x": 96,
-          "y": 28
         }
       ]
     },

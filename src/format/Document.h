@@ -231,10 +231,15 @@ struct ProfileSection {
     struct Port {
         std::string role, part, pin;  // in, out, sense or control
     };
-    std::string id, type;  // power-amp, eq or dynamics
+    std::string id, type;  // power-amp, preamp, eq, dynamics or drive
     std::vector<Port> ports;
     std::vector<std::string> held;  // rails frozen across the cut
     std::string modelFile, modelInline, fingerprint;
+    // Found at load, never saved: members when no part names the section, the ungated switches
+    // inside (fitted per position, each a discrete knob), and why a Lite buys little or was refused.
+    std::vector<std::string> parts{}, switches{};
+    std::string note{};
+    bool detected = false, lowPriority = false;
 };
 
 struct LiveWDFDocument {
@@ -663,9 +668,18 @@ struct LiveWDFDocument {
     }
 
     const SchematicComponent* preampTap() const;
-    /// The drawn sections, or for a sheet with none the one `powerAmpProfile` and `preampTap` describe.
+    /// The drawn sections, or for a sheet with none the one `powerAmpProfile` and `preampTap` describe,
+    /// completed by detection: a type nobody drew is added, a drawn one without parts or ports gets them.
     std::vector<ProfileSection> sections() const;
+    /// The sections the nets alone imply, including refused candidates (no parts, a note saying why).
+    std::vector<ProfileSection> detectedSections() const;
     bool inSection(const SchematicComponent& part, const ProfileSection& section) const;
+    /// Whether the switch a part is gated by (`enabledBy`, `!` for while off) lets it into the circuit.
+    bool partEnabled(const SchematicComponent& part) const;
+    /// A fitted section stands for its parts as they were switched: every switch-gated part outside the power amp
+    /// must be in the section exactly while it is switched in (a vibrato switched on plays Full), and every ungated
+    /// switch inside must be at the throw it was drawn with, which is the one the shipped profiles were fitted at.
+    bool sectionSwitchedAsFitted(const ProfileSection& section) const;
     /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
     std::string sectionFingerprint(const ProfileSection& section) const;
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;

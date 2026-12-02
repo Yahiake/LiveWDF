@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "marshall-guvnor.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Distortion",
   "components": [

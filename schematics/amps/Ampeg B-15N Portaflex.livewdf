@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amps",
   "powerAmpProfile": "ampeg-b-15n-portaflex.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "ampeg-b-15n-portaflex.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "ampeg-b-15n-portaflex-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",

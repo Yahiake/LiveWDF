@@ -163,15 +163,25 @@ int main(int argc, char** argv) try {
     wdf::LiveWDFDocument document;
     std::string error;
     if (!document.loadFromFile(configuration["circuit"].asString(), error)) throw std::runtime_error(error);
+    if (const auto cut = configuration["cut"].asString(); !cut.empty()) {
+        wdf::LiveWDFDocument section;
+        if (!(cut == "power" ? document.makePowerAmpDocument(section, error) : document.makePreampDocument(section, error)))
+            throw std::runtime_error(error);
+        document = std::move(section);
+    }
     setDocumentControls(document, configuration["switches"], true);
     const auto defaults = document;
     setDocumentControls(document, configuration["positions"], false);
     auto circuit = wdf::circuitWithPortImpedances(document);
-    if (!accurate)
+    if (!accurate) {
         wdf::replaceMainsSupplies(circuit, defaults, sampleRate, preview);
+        circuit.useLinearOutputs();
+    }
     const auto source = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name);
     if (source == circuit.src.end()) throw std::runtime_error("Circuit has no audio input");
     const auto input = static_cast<size_t>(source - circuit.src.begin());
+    if (const auto why = accurate ? wdf::keepClassABWhereItHolds(circuit, input, sampleRate) : ""; !why.empty())
+        std::cerr << why << '\n';
     if (std::string(argv[4]) == "export") {
         exportDeck(circuit, input, document, configuration, prefix);
         return 0;
@@ -185,12 +195,28 @@ int main(int argc, char** argv) try {
     const int output = engine.nodeIndex(document.outputNet());
     if (output < 0) throw std::runtime_error("Circuit has no audio output");
     engine.prepareLiveControls();
+    // "record": ["part" or "part:pin"] writes those nets per sample to <prefix>.nodes.f64, interleaved;
+    // "drive": {"source part": "volts.f64"} plays a recorded waveform into that source, e.g. a supply rail.
+    std::vector<int> recorded;
+    for (const auto& name : configuration["record"].arrVal) {
+        const auto id = name.asString(), part = id.substr(0, id.rfind(':'));
+        const auto found = std::ranges::find(document.components, part, &wdf::SchematicComponent::id);
+        if (found == document.components.end() || found->pins.empty()) throw std::runtime_error("Cannot record " + id);
+        recorded.push_back(engine.nodeIndex(part == id ? found->pins.begin()->second : found->pins.at(id.substr(part.size() + 1))));
+        if (recorded.back() < 0) throw std::runtime_error("Cannot record " + id);
+    }
+    std::vector<std::pair<size_t, std::vector<double>>> driven;
+    for (const auto& [id, path] : configuration["drive"].objVal) {
+        const auto drivenSource = std::ranges::find(circuit.src, id, &wdf::Src::name);
+        if (drivenSource == circuit.src.end()) throw std::runtime_error("Cannot drive " + id);
+        driven.emplace_back(static_cast<size_t>(drivenSource - circuit.src.begin()), readWave(path.asString()));
+    }
     const auto settings = document.sourceAcSettings(circuit);
     const auto groups = wdf::potControlGroups(document);
     std::vector<size_t> oscillators;
     for (size_t i = 0; i < settings.size(); ++i)
         if (settings[i].ac != 0.0 && settings[i].freq != 0.0) oscillators.push_back(i);
-    const bool outputOnly = oscillators.empty() && std::ranges::all_of(document.allProbes(), [&](const auto& probe) {
+    const bool outputOnly = oscillators.empty() && recorded.empty() && driven.empty() && std::ranges::all_of(document.allProbes(), [&](const auto& probe) {
         const int node = engine.nodeIndex(probe.second);
         return node < 0 || node == output;
     });
@@ -207,24 +233,30 @@ int main(int argc, char** argv) try {
     const double tolerance = accurate ? wdf::Engine::kDefaultTolerance : wdf::Engine::kFastLiveTolerance;
     const bool bipolarAllowed = preview && outputOnly;
     long long iterations = 0, evaluations = 0, trials = 0, bipolar = 0;
+    const int warmup = configuration["warmup"].asInt(1024);
+    std::vector<double> nodes;
     const auto step = [&](double value, long long sample, bool count) {
         for (const size_t i : oscillators)
             values[i] = wdf::sourceValueAt(initial[i], settings[i].ac, settings[i].freq, sampleRate, sample);
+        for (const auto& [i, wave] : driven)
+            values[i] = wave[std::min<size_t>(std::max<long long>(sample - warmup, 0), wave.size() - 1)];
         values[input] = value;
         double result;
         if (bipolarAllowed && engine.stepBipolarPreview(value, result)) {
             if (count) ++bipolar;
             return result;
         }
-        result = engine.step(values, wdf::Engine::kDefaultMaxIterations, tolerance)[output];
+        const auto& solved = engine.step(values, wdf::Engine::kDefaultMaxIterations, tolerance);
+        result = solved[output];
         if (count) {
+            for (const int node : recorded)
+                nodes.push_back(solved[static_cast<size_t>(node)]);
             iterations += engine.newtonIterations();
             evaluations += engine.deviceEvaluations();
             trials += engine.lineSearchTrials();
         }
         return result;
     };
-    const int warmup = configuration["warmup"].asInt(1024);
     for (int n = 0; n < warmup; ++n) step(0.0, n, false);
     const auto rejectedBefore = engine.stateRejectCount();
     const auto loadedBefore = engine.loadedJunctionHits(), affineBefore = engine.affineRootHits(), planBefore = engine.circuitPlanHits();
@@ -272,6 +304,12 @@ int main(int argc, char** argv) try {
     swapWaveBytes(rendered);
     audio.write(reinterpret_cast<const char*>(rendered.data()), rendered.size() * sizeof(double));
     if (!audio) throw std::runtime_error("Cannot write rendered waveform");
+    if (!recorded.empty()) {
+        std::ofstream file(prefix.string() + ".nodes.f64", std::ios::binary);
+        swapWaveBytes(nodes);
+        if (!file.write(reinterpret_cast<const char*>(nodes.data()), nodes.size() * sizeof(double)))
+            throw std::runtime_error("Cannot write recorded nodes");
+    }
     return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';

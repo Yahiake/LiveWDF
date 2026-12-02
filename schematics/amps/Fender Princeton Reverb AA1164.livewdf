@@ -353,10 +353,13 @@
     },
     {
       "id": "RMIX",
-      "properties": {},
+      "properties": {
+        "preampTap": "b"
+      },
       "type": "res",
       "values": {
-        "value": 3300000.0
+        "value": 3300000.0,
+        "preampFullScaleVolts": 5.1410669
       },
       "visual": {
         "flipped": false,
@@ -398,7 +401,8 @@
     {
       "id": "V3B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "powerAmp": "1"
       },
       "type": "triode",
       "values": {},
@@ -411,7 +415,9 @@
     },
     {
       "id": "RPV3B",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "res",
       "values": {
         "value": 100000
@@ -425,7 +431,9 @@
     },
     {
       "id": "RKV3B",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "res",
       "values": {
         "value": 1500
@@ -439,7 +447,9 @@
     },
     {
       "id": "CKV3B",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -453,7 +463,9 @@
     },
     {
       "id": "RFV3B",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "res",
       "values": {
         "value": 47
@@ -467,7 +479,9 @@
     },
     {
       "id": "COUT",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-08
@@ -480,31 +494,11 @@
       }
     },
     {
-      "id": "RL",
-      "properties": {
-        "label": "Preamp bypass load",
-        "preampOnly": "1",
-        "preampTap": "a"
-      },
-      "type": "res",
-      "values": {
-        "preampFullScaleVolts": 262.07426,
-        "value": 1000000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 141,
-        "y": 24
-      }
-    },
-    {
       "id": "OUT1",
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 130.19292,
-        "powerAmpFullScaleVolts": 180.45922
+        "fullScaleVolts": 130.19292
       },
       "visual": {
         "flipped": true,
@@ -631,18 +625,6 @@
         "rotation": 0,
         "x": 118,
         "y": 42
-      }
-    },
-    {
-      "id": "GND44",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 141,
-        "y": 30
       }
     },
     {
@@ -1658,18 +1640,6 @@
     {
       "points": [
         {
-          "x": 141,
-          "y": 28
-        },
-        {
-          "x": 141,
-          "y": 26
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 15,
           "y": 20
         },
@@ -2091,18 +2061,6 @@
         },
         {
           "x": 131,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 141,
-          "y": 22
-        },
-        {
-          "x": 141,
           "y": 17
         }
       ]

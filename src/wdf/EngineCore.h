@@ -1185,6 +1185,10 @@ protected:
     // point. The op-amp uses its full open-loop DC gain with no slew clamp.
     mutable bool staticMode_ = false;
     std::vector<BjtModel> bjts_;
+    // Fast and Preview play plain Ebers-Moll cards, scaled to the full card at the bias point of their revision.
+    std::vector<BjtModel> plainBjts_;
+    long long plainBjtsRevision_ = -1;
+    bool plainBjtsEnabled_ = false, plainBjtsActive_ = false;
     FactoredTransfer networkFactors_;
     int nLive_ = 0;
 
