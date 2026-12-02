@@ -220,7 +220,13 @@ void LiteAdapt::process(float* samples, int frames) noexcept {
     if (played_.knobsMoved_)
         restore();
     for (int done = 0; done < frames;) {
-        const int at = static_cast<int>(written_ & (ring - 1)), n = std::min(frames - done, ring - at);
+        const int at = static_cast<int>(written_ & (ring - 1)), n = std::min(frames - done, block - at % block);
+        if (at % block == 0 && first_ >= 0) {
+            auto& start = starts_[static_cast<size_t>(at / block)];
+            start.signals = {played_.control_.lowState, played_.control_.fastState, played_.control_.slowState};
+            for (size_t index = 0; index < start.clips.size(); ++index)
+                start.clips[index] = {played_.layers_[index].previous, played_.layers_[index].lowState};
+        }
         played_.process(samples + done, n, first_ >= 0 ? &history_[static_cast<size_t>(at)] : nullptr, first_);
         done += n;
         written_ += n;
@@ -274,6 +280,7 @@ void LiteAdapt::adapt(bool alone, bool offline) noexcept {
     sectionsTo(lite_, keptSections_);
     jobHistory_ = history_;
     jobExact_ = exact_;
+    jobStarts_ = starts_;
     if (offline) {
         run();
         finish(true);
@@ -313,8 +320,9 @@ void LiteAdapt::step(long long end) noexcept {
     if (std::sqrt(std::max(squares - sum * sum / window, 0.) / (window - 1)) + 1e-12 < std::pow(10., -55. / 20.))
         return;
 
+    begin_ = jobStarts_[static_cast<size_t>(((end - span) / block) & (ring / block - 1))];
     float* in = wave(first_);
-    for (int t = 0; t < span; ++t)
+    for (int t = -pad; t < span; ++t)
         in[t] = jobHistory_[at(t)][0];
     auto& control = lite_.control_;
     const std::array<double, 3> alpha{std::clamp(control.lowAlpha, 0.f, .99995f), std::clamp(control.fastAlpha, 0.f, .99995f),
@@ -322,7 +330,7 @@ void LiteAdapt::step(long long end) noexcept {
     const auto drive = [&](size_t j, double x) { return j == 0 ? x * control.lowInputGain : std::sqrt(x * x + 1e-6); };
     for (size_t t = 0; t < span; ++t)
         for (size_t j = 0; j < 3; ++j)
-            signals_[j][t] = all_ ? alpha[j] * (t > 0 ? signals_[j][t - 1] : 0.) + (1. - alpha[j]) * drive(j, in[t])
+            signals_[j][t] = all_ ? alpha[j] * (t > 0 ? signals_[j][t - 1] : begin_.signals[j]) + (1. - alpha[j]) * drive(j, in[t])
                                   : jobHistory_[at(static_cast<int>(t))][j + 1];
     for (int index = first_; index <= last_; ++index)
         forward(index);
@@ -354,7 +362,7 @@ void LiteAdapt::step(long long end) noexcept {
             for (size_t j = 0; j < 3; ++j) {
                 const auto i = static_cast<size_t>(t);
                 u[j] = signalGrad_[j][i] + alpha[j] * u[j];
-                alphaGrad[j] += u[j] * ((t > 0 ? signals_[j][i - 1] : 0.) - drive(j, in[t]));
+                alphaGrad[j] += u[j] * ((t > 0 ? signals_[j][i - 1] : begin_.signals[j]) - drive(j, in[t]));
                 if (j == 0)
                     gainGrad += u[j] * (1. - alpha[j]) * in[t];
             }
@@ -496,7 +504,7 @@ void LiteAdapt::forward(int index) noexcept {
                  sharpness = layer.clipGateSharpness, shape = layer.clipShape, texture = layer.textureAmount,
                  leak = layer.postClipLowLeak, bias = layer.clipBias, lowGain = control.lowInputGain,
                  lowAlpha = std::clamp(control.lowAlpha, 0.f, .99995f), restBias = std::sqrt(bias * bias + 1e-6);
-    double previous = 0., low = 0.;
+    double previous = begin_.clips[static_cast<size_t>(index)][0], low = begin_.clips[static_cast<size_t>(index)][1];
     for (size_t t = 0; t < span; ++t) {
         auto& c = controls_[t];
         for (size_t row = 0; row < 5; ++row) {
@@ -629,7 +637,7 @@ void LiteAdapt::backward(int index, bool input) noexcept {
         if (t < warm && std::abs(carryLow) + std::abs(carryDriven) + std::abs(grad) <= 1e-12 * largest)
             break;
         const auto& c = controls_[i];
-        const double driven = driven_[i], before = t > 0 ? driven_[i - 1] : 0., gate = gate_[i];
+        const double driven = driven_[i], before = t > 0 ? driven_[i - 1] : begin_.clips[static_cast<size_t>(index)][0], gate = gate_[i];
         const double overshoot = std::max(1. + c[3], 0.), boost = beta * overshoot;
         const double spiked = driven + boost * (driven - before);
         const double biased = spiked + bias + c[4], magnitude = std::sqrt(biased * biased + 1e-6);
@@ -644,7 +652,7 @@ void LiteAdapt::backward(int index, bool input) noexcept {
         carryLow = lowAlpha * gLow;
         if (all_) {
             lowGrad_[0] += gU * (spiked - c1 + c0);
-            lowGrad_[1] += gLow * ((t > 0 ? restore_[i - 1] : 0.) - (spiked - c1 + c0) * lowGain);
+            lowGrad_[1] += gLow * ((t > 0 ? restore_[i - 1] : begin_.clips[static_cast<size_t>(index)][1]) - (spiked - c1 + c0) * lowGain);
         }
         double gSpiked = gU * lowGain;
         gClipped -= gU * lowGain;
