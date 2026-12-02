@@ -1561,7 +1561,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             powerAmpCutVolts_ = {cut, cut * sectionDoc.outputTrim(false), cut * sectionDoc.outputTrim(true)};
         }
         fallbackTapDc_ = std::numeric_limits<double>::quiet_NaN();
-        profileFallbackMix_ = 0.f;
+        fallbackPhase_ = 0.f;
+        fallbackHold_ = 0;
         liteMatch_ = {};
         previewPrepared_ = false;
         previewLoadOverruns_ = 0;

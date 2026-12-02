@@ -1219,16 +1219,18 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (fallback) {
         for (const auto& [knob, position] : lightKnobs_)
             lightLeft_.setKnob(knob, position->load(std::memory_order_relaxed));
-        // Flags become fade targets that reach the profile at each flagged sample, then it fades back out.
-        // The block before is already played, so a fade that starts too late for its flag reaches the profile after it.
-        for (int i = numSamples - 1, untilFlag = kFallbackFade; i >= 0; --i) {
-            untilFlag = fallbackFlag[i] > 0.f ? 0 : std::min(untilFlag + 1, kFallbackFade);
-            fallbackFlag[i] = 1.f - static_cast<float>(untilFlag) / kFallbackFade;
-        }
+        // A miss fades the profile in over the block's solved samples before it, up to its longest fade in. It keeps
+        // playing for a fixed hold, so the power section's state catches up on the real signal unheard, then fades back.
+        const int firstFlag = static_cast<int>(std::find_if(fallbackFlag, fallbackFlag + numSamples, [](float f) { return f > 0.f; }) - fallbackFlag);
+        const int fadeIn = std::clamp(firstFlag, kFallbackFade, static_cast<int>(kFallbackFadeIn * sampleRate_));
+        const auto fadeOut = static_cast<float>(1. / (kFallbackFadeOut * sampleRate_));
         for (int i = 0; i < numSamples; ++i) {
-            profileFallbacks_ += profileFallbackMix_ <= 0.f && fallbackFlag[i] > 0.f;
-            profileFallbackMix_ = fallbackFlag[i] = std::clamp(fallbackFlag[i], profileFallbackMix_ - 1.f / kFallbackFade,
-                                                               profileFallbackMix_ + 1.f / kFallbackFade);
+            fallbackHold_ = fallbackFlag[i] > 0.f ? static_cast<int>(kFallbackHold * sampleRate_) : std::max(fallbackHold_ - 1, 0);
+            const bool on = fallbackHold_ > 0 || (firstFlag < numSamples && i >= firstFlag - fadeIn);
+            profileFallbacks_ += fallbackPhase_ <= 0.f && on;
+            fallbackPhase_ = std::clamp(fallbackPhase_ + (on ? 1.f / static_cast<float>(fadeIn) : -fadeOut), 0.f, 1.f);
+            // Lite and the exact amp are close to in phase, so the fade keeps their gains summing to one.
+            fallbackFlag[i] = .5f - .5f * std::cos(juce::MathConstants<float>::pi * fallbackPhase_);
         }
         if (standbyTap) {
             // The profile's input tweens to the standby preamp over the same fade the output takes.
