@@ -741,10 +741,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     leftEngine_->useMixedAffineReduction(fastLive);
     leftEngine_->useCircuitPlan(fastLive);
+    leftEngine_->usePlainBjts(fastLive);
     leftEngine_->useSlowLag(fastLive);
     if (secondEngine) {
         rightEngine_->useMixedAffineReduction(fastLive);
         rightEngine_->useCircuitPlan(fastLive);
+        rightEngine_->usePlainBjts(fastLive);
         rightEngine_->useSlowLag(fastLive);
     }
 
