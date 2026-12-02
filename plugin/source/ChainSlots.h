@@ -20,11 +20,13 @@ inline constexpr bool rig = LIVEWDF_RIG;
 
 /// A factory circuit a slot offers, with its p99.9 cost per 128-sample block at 48 kHz in Preview at recorded level past
 /// the first two seconds; an amp's is its preamp, which is what it costs on Light, and powerUs is what Full adds, at its
-/// p80 because the per-chunk profile fallback covers the power section's tail.
+/// p80 because the per-chunk profile fallback covers the power section's tail. liteUs is what another device with a
+/// Lite costs on it, worstUs then being its Full.
 struct Option {
     std::string_view name;
     int worstUs;
     int powerUs = 0;
+    int liteUs = 0;
 };
 
 /// Each slot holds one kind of circuit; with every circuit on its own core, one that fits a stage's share fits the chain.
@@ -262,21 +264,24 @@ inline bool valid(const Order& order) {
     return std::ranges::find(order, ampSlot) < std::ranges::find(order, cabUnit);
 }
 
+inline const Option* option(std::string_view name) {
+    for (const auto& stage : circuitSlots)
+        for (const auto& entry : stage.options)
+            if (entry.name == name)
+                return &entry;
+    return nullptr;
+}
+
 /// A circuit's worst case from the table, whichever slot plays it; one the table does not know counts as a whole amp.
 inline int worstUs(int slot, std::string_view name) {
-    for (const auto& stage : circuitSlots)
-        for (const auto& option : stage.options)
-            if (option.name == name)
-                return option.worstUs;
-    return circuitSlots[static_cast<size_t>(slot)].shareUs;
+    const auto* found = option(name);
+    return found != nullptr ? found->worstUs : circuitSlots[static_cast<size_t>(slot)].shareUs;
 }
 
 /// What a Full power amp costs on top of the amp's Light cost.
 inline int powerUs(std::string_view name) {
-    for (const auto& option : amps)
-        if (option.name == name)
-            return option.powerUs;
-    return 0;
+    const auto* found = option(name);
+    return found != nullptr ? found->powerUs : 0;
 }
 
 /// The share of a block the pipeline plans per thread; the audio thread also plays the output effects.
@@ -320,10 +325,12 @@ inline std::vector<Group> group(std::span<const std::pair<int, double>> units, s
     return groups;
 }
 
-/// A circuit's share of `budgetUs` table microseconds, Light then Full; only an amp has two.
+/// A circuit's share of `budgetUs` table microseconds on Lite, then on Full; the same twice for one without a Lite.
 inline std::array<float, 2> costShares(int slot, std::string_view name, double budgetUs) {
-    const float light = static_cast<float>(worstUs(slot, name) / budgetUs);
-    return {light, light + (slot == ampSlot ? static_cast<float>(powerUs(name) / budgetUs) : 0.0f)};
+    const auto* found = option(name);
+    const int full = worstUs(slot, name) + powerUs(name);
+    const int lite = found == nullptr ? full : found->powerUs > 0 ? found->worstUs : found->liteUs > 0 ? found->liteUs : full;
+    return {static_cast<float>(lite / budgetUs), static_cast<float>(full / budgetUs)};
 }
 
 /// The picker's featured devices per slot: iconic and light.

@@ -68,6 +68,7 @@ public:
     /// One Lite switch per kind of device, each Full, Auto or Lite.
     static constexpr const char* liteSwitches[] = {"lite_preamp", "lite_power_amp", "lite_eqs", "lite_dynamics", "lite_drives"};
     bool liteRequested(const char* liteSwitch) const;
+    bool playsLite() const { return liteRequested(liteSwitch_); }
     int preampLiteChoice() const;
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }

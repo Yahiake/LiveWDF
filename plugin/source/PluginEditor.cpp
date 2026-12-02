@@ -1218,6 +1218,7 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
             const auto& thread = *std::ranges::find_if(threads, &LiveWDFPluginProcessor::Thread::candidate);
             return chain::costShares(slot, name.toStdString(), thread.budgetUs / thread.factor);
         };
+        browser_->liteMode = circuit().playsLite();
         browser_->lightOnly = [this, slot = circuitSlot_](const juce::File& file) {
             const auto name = file.getFileNameWithoutExtension();
             return slot == chain::ampSlot && processor_.overloaded(processor_.chainThreads(slot, &name, true)).isNotEmpty();
