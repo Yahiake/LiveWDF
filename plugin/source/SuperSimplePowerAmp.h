@@ -19,7 +19,7 @@ private:
     static constexpr int maxBranches = 4;
     static constexpr int maxKernel = 128;
     static constexpr int maxLayers = 8;
-    static constexpr int maxBiquads = 16;
+    static constexpr int maxBiquads = 20;
     static constexpr int maxKnobs = 12;
     static constexpr int curvePoints = 5;
     static constexpr int maxPairs = maxKnobs * (maxKnobs - 1) / 2;
