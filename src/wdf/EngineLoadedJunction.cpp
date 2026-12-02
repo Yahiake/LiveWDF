@@ -51,6 +51,16 @@ void EngineStep::swapLoadedJunctionPreview(EngineStep& prepared) noexcept {
     }
 }
 
+void EngineStep::preparePlainBjts() {
+    plainBjts_ = bjts_;
+    for (const auto& d : rootLayout_.devices)
+        if (d.kind == RootKind::Bjt) {
+            const double sign = bjts_[d.compIndex].pnp ? -1.0 : 1.0, vbe = sign * vv_[d.portBase + 1];
+            plainBjts_[d.compIndex] = bjts_[d.compIndex].plainAt(vbe, vbe - sign * vv_[d.portBase]);
+        }
+    plainBjtsRevision_ = linearRebuilds();
+}
+
 bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBenefit) {
     loadedJunction_ = {};
     railedJunction_ = {};
@@ -162,13 +172,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             }
             // Preview plays the plain Ebers-Moll law, its transport and base currents scaled by the
             // card's ratios at the operating point: the bias is the card's, only signal can differ.
-            const double vbe = sign * vv_[r + 1], vbc = sign * (vv_[r + 1] - vv_[r]), neVt = b.Ne * b.Vt;
-            const double iBe = b.Is * std::expm1(std::min(kBJtMaxExpArg, vbe / b.nfVt));
-            double transport = 1.0 - (b.Vaf > 0.0 ? vbc / b.Vaf : 0.0) - (b.Var > 0.0 ? vbe / b.Var : 0.0);
-            if (b.Ikf > 0.0) transport /= .5 * (1.0 + std::sqrt(1.0 + 4.0 * iBe / b.Ikf));
-            const double leak = b.Ise == 0.0 ? 0.0
-                              : iBe != 0.0 ? b.Ise * std::expm1(std::min(kBJtMaxExpArg, vbe / neVt)) / iBe
-                                           : b.Ise * b.nfVt / (b.Is * neVt);
+            const auto [transport, leak] = b.plainRatios(sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r]));
             for (int junction = 0; junction < 2; ++junction) {
                 const bool forward = junction == 0;
                 if (!forward && omitReverse && (retained.empty() || !retained[ci])) {

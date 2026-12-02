@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "fender-tweed-deluxe-5e3-instrument.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "fender-tweed-deluxe-5e3-instrument.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "fender-tweed-deluxe-5e3-instrument-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -20,7 +36,8 @@
     {
       "id": "R-In-Instrument",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -48,7 +65,8 @@
     {
       "id": "R-Grid-Instrument",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -138,7 +156,8 @@
     {
       "id": "R-Grid-Microphone",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1037,7 +1056,8 @@
     {
       "id": "R-In-Microphone",
       "properties": {
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "section": "preamp"
       },
       "type": "res",
       "values": {

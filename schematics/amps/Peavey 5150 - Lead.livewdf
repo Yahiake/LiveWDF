@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "peavey-5150-lead.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "peavey-5150-lead.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "peavey-5150-lead-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",

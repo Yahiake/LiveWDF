@@ -370,7 +370,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
                       bool chainInput, bool chainOutput, bool powerAmpProfile,
                       const juce::String& cabinet, const std::vector<std::pair<int, juce::File>>& slots,
                       const std::string& order, const std::string& taps,
-                      const std::vector<std::pair<std::string, float>>& settings) {
+                      const std::vector<std::pair<std::string, float>>& settings, long long resetEvery,
+                      const std::vector<std::string>& knobIds, const std::vector<std::vector<double>>& knobRows) {
     constexpr int blockSize = 128;
     std::ifstream source(inPath, std::ios::binary);
     std::ofstream dest(outPath, std::ios::binary);
@@ -443,9 +444,34 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     // Install the worker's plan before the take instead of pacing it at real time, so its wall-clock arrival never decides what plays.
     if (fastLive && !waitForBenchmarkPlan(processor, wet, midi, livePreview))
         return 1;
-    while (source.read(reinterpret_cast<char*>(in), sizeof in) || source.gcount() > 0) {
+    const auto settle = [&](long long piece) {
+        // Only a cabinet or a slot keeps history outside the circuit, and re-preparing the output effects costs most of a reset.
+        if (cabinet.isNotEmpty() || !slots.empty())
+            processor.prepareToPlay(kSampleRate, blockSize);
+        if (!knobIds.empty() && (piece >= std::ssize(knobRows) || knobRows[piece].size() != knobIds.size()))
+            return false;
+        auto doc = processor.getDocumentSnapshot();
+        for (size_t k = 0; k < knobIds.size(); ++k) {
+            const auto part = std::ranges::find(doc.components, knobIds[k], &wdf::SchematicComponent::id);
+            if (part == doc.components.end())
+                return false;
+            part->values["pos"] = knobRows[piece][k];
+        }
+        if (!processor.loadCircuitDocument(doc))
+            return false;
+        for (const auto& [id, value] : settings)
+            set(id.c_str(), value);
+        return !fastLive || waitForBenchmarkPlan(processor, wet, midi, livePreview);
+    };
+    long long position = 0;
+    const auto nextFrames = [&] { return resetEvery > 0 ? std::min<long long>(blockSize, resetEvery - position % resetEvery) : blockSize; };
+    while (source.read(reinterpret_cast<char*>(in), nextFrames() * static_cast<std::streamsize>(sizeof(float))) || source.gcount() > 0) {
         if (source.gcount() % sizeof(float) != 0) return 1;
         const auto frames = static_cast<int>(source.gcount() / sizeof(float));
+        // Reloading builds the engines from their saved DC start, so each piece plays as if rendered alone.
+        if (resetEvery > 0 && position % resetEvery == 0 && (position > 0 || !knobIds.empty()) && !settle(position / resetEvery))
+            return 1;
+        position += frames;
         wet.setSize(2, frames, false, false, true);
         for (int c = 0; c < 2; ++c) wet.copyFrom(c, 0, in, frames);
         bypass.makeCopyOf(wet, true);
@@ -2663,7 +2689,7 @@ bool checkKeyedGate(const juce::File& file) {
         for (int b = 0; b < 375; ++b) {
             for (int i = 0; i < 128; ++i, ++sample)
                 for (int ch = 0; ch < block.getNumChannels(); ++ch)
-                    block.setSample(ch, i, static_cast<float>(.1 * std::sin(2. * kPi * 220. * sample / kSampleRate)));
+                    block.setSample(ch, i, static_cast<float>(.05 * std::sin(2. * kPi * 220. * sample / kSampleRate)));
             processor.processBlock(block, midi);
             for (int i = 0; b >= 250 && i < 128; ++i)
                 power += block.getSample(0, i) * block.getSample(0, i);
@@ -2671,7 +2697,7 @@ bool checkKeyedGate(const juce::File& file) {
         return 10. * std::log10(power / (125 * 128) + 1e-20);
     };
     // Where a gate's threshold sits differs per device; the first setting that separates the two levels is the one.
-    for (const float position : {.025f, .1f, .2f, .4f, .6f}) {
+    for (const float position : {.005f, .01f, .025f, .1f, .2f, .4f, .6f}) {
         gate.knobParameters().getParameter(gate.potParameterId(static_cast<int>(threshold - pots.begin())))->setValueNotifyingHost(position);
         // Without its bus the sidechain cable plays unplugged.
         const double unkeyed = play(LiveWDFPluginProcessor::hostSidechain), keyed = play(LiveWDFPluginProcessor::rigInput);
@@ -3316,7 +3342,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -3353,6 +3379,9 @@ int main(int argc, char** argv) {
         std::vector<std::pair<int, juce::File>> slots;
         std::string order, taps;
         std::vector<std::pair<std::string, float>> settings;
+        long long resetEvery = 0;
+        std::vector<std::string> knobIds;
+        std::vector<std::vector<double>> knobRows;
         for (int i = 5; i < argc; ++i) {
             const std::string flag(argv[i]);
             if (flag == "--fast-live") fastLive = true;
@@ -3370,6 +3399,18 @@ int main(int argc, char** argv) {
             else if (flag == "--cabinet" && i + 1 < argc) cabinet = argv[++i];
             else if (flag == "--order" && i + 1 < argc) order = argv[++i];
             else if (flag == "--taps" && i + 1 < argc) taps = argv[++i];
+            else if (flag == "--reset-every" && i + 1 < argc) resetEvery = std::stoll(argv[++i]);
+            else if (flag == "--knob-schedule" && i + 1 < argc) {
+                juce::StringArray lines;
+                juce::File::getCurrentWorkingDirectory().getChildFile(argv[++i]).readLines(lines);
+                lines.removeEmptyStrings();
+                if (lines.isEmpty()) return 1;
+                for (const auto& id : juce::StringArray::fromTokens(lines[0], ",", ""))
+                    knobIds.push_back(id.trim().toStdString());
+                for (int row = 1; row < lines.size(); ++row)
+                    for (auto& values = knobRows.emplace_back(); const auto& cell : juce::StringArray::fromTokens(lines[row], ",", ""))
+                        values.push_back(cell.getDoubleValue());
+            }
             else if (flag == "--set" && i + 2 < argc) {
                 const std::string id = argv[++i];
                 settings.emplace_back(id, std::stof(argv[++i]));
@@ -3382,7 +3423,7 @@ int main(int argc, char** argv) {
         }
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
                                  preampOnly, powerAmpOnly, chainInput, chainOutput,
-                                 powerAmpProfile, cabinet, slots, order, taps, settings);
+                                 powerAmpProfile, cabinet, slots, order, taps, settings, resetEvery, knobIds, knobRows);
     }
 
     bool validate = false;

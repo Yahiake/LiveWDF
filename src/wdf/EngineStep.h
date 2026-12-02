@@ -184,6 +184,9 @@ public:
 
     void prepareCircuitPlan();
     void useCircuitPlan(bool enabled) noexcept { circuitPlanEnabled_ = enabled; }
+    /// Play the plain Ebers-Moll law scaled at the bias point (Fast, Preview); Accurate keeps the full cards.
+    void usePlainBjts(bool enabled) noexcept { plainBjtsEnabled_ = enabled; }
+    void preparePlainBjts();
     void useTriodePreview(bool enabled) noexcept { triodePreviewEnabled_ = enabled; }
     void useSlowLag(bool enabled) noexcept { slowLagEnabled_ = enabled; }
     void prepareSlowLag();

@@ -69,10 +69,12 @@ public:
     void currentsForDevice(const RootDevice& dev, const double* vData,
                            double* iData, double* jData) const {
         solver::RootResidual::currentsForDevice(
-            dev, comp_, ctrlResValues_.data(), pentodes_.data(), bjts_.data(),
+            dev, comp_, ctrlResValues_.data(), pentodes_.data(), solveBjts().data(),
             opAmps_.data(), opAmpVp_.data(), opAmpAlpha_.data(), opAmpMaxDv_.data(),
             staticMode_, triodeDomainPin_.data(), Z_.data(), K_, vData, iData, jData, deviceEvals_);
     }
+
+    const std::vector<BjtModel>& solveBjts() const noexcept { return plainBjtsActive_ ? plainBjts_ : bjts_; }
 
     /// The joint residual of the last `step()`'s solution, evaluated now if the
     /// closed form left it unevaluated.
@@ -237,7 +239,7 @@ protected:
             vvPrev_, vvPrev2_, predUp_, predDown_, stepUp_, stepDown_, lampFolded() ? lamp_.redCol : redCol_,
             redToActive_, activeRedCol_, Mr_, rN_, dv_, vt_, ft_, Jt_, iv_,
             bestV_, bestI_, gridJunctionLimiters_, junctionLimiters_, rootLayout_,
-            bjts_, lampFolded() ? lamp_.devices : rootDevices_, comp_, ctrlResValues_, pentodes_,
+            solveBjts(), lampFolded() ? lamp_.devices : rootDevices_, comp_, ctrlResValues_, pentodes_,
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
             staticMode_, K_, lampFolded() ? lamp_.nRed : nRed_, keepBestOn_, &prof_, profileOn_,
             newtonIters_, lineTrials_, limitHits_, gridLimitHits_, deviceEvals_,
@@ -255,7 +257,7 @@ protected:
             vv_, ii_, iv_, J_, F_, vOc_, Z_, Zred_, vvPrev_, vvPrev2_,
             stepUp_, stepDown_, redCol_,
             K_, nRed_,
-            rootDevices_, comp_, bjts_, ctrlResValues_, pentodes_,
+            rootDevices_, comp_, solveBjts(), ctrlResValues_, pentodes_,
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
             grpDiode_, junctionLimiters_, gridJunctionLimiters_,
             staticMode_, &prof_, profileOn_,
@@ -309,7 +311,7 @@ protected:
     }
 
     int limitBjtJunctions(double* v, const double* vOld) const {
-        return solver::RootResidual::limitBjtJunctions(v, vOld, rootLayout_, bjts_.data());
+        return solver::RootResidual::limitBjtJunctions(v, vOld, rootLayout_, solveBjts().data());
     }
 
     /// F = v - vOc + Z*i, written into `F`.
