@@ -90,7 +90,7 @@ private:
     /// saving on the plugin path, and a mono amp chain does not need a second
     /// copy. The button is an APVTS parameter so the choice survives a session
     /// and can be automated by the host.
-    juce::TextButton stereoBtn_ { "MONO" };
+    juce::ToggleButton stereoBtn_ { "Stereo circuits" };
 
     /// What the plugin is playing, and what happened last: the file's name, or
     /// "Reloaded", or "Reload failed".

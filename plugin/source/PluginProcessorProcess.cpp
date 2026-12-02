@@ -80,12 +80,11 @@ OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noe
     const auto steps = [&](size_t i, float count, float fallback = 0.0f) {
         return !echo ? 0.0f : dspKnobs_[i] != nullptr ? std::round(load(dspKnobs_[i]) * count) : fallback;
     };
-    const bool stereo = (host_ ? host_->apvts_ : apvts_).getRawParameterValue("stereo")->load(std::memory_order_relaxed) > 0.5f;
     return {load(cabinetEnabled_) > 0.5f, echo ? load(mix_) * 0.01f : 0.0f, load(reverbLevel_) * 0.01f,
             steps(0, OutputEffects::maxEchoDelayMs), steps(1, 190.0f) * 0.5f * 0.01f, load(reverbPreDelay_),
             steps(2, 1.0f) > 0.5f, 0.1f + 0.01f * steps(3, 490.0f), steps(4, 200.0f) * 0.5f * 0.01f,
             dsp_.load(std::memory_order_relaxed) == Dsp::tapeEcho, steps(5, 100.0f, 50.0f) * 0.01f,
-            stereo && steps(6, 1.0f) > 0.5f, steps(7, 1.0f) > 0.5f};
+            steps(6, 1.0f) > 0.5f, steps(7, 1.0f) > 0.5f};
 }
 
 void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buffer) noexcept {
