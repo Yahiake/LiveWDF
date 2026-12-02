@@ -3257,8 +3257,9 @@ static int uiSnapshot(int argc, char** argv) {
         }
 
     // The sheet closes itself when the app is in the background, so it opens only for the snapshot.
-    if (settings)
-        click([](juce::Button& button) { return button.getTooltip() == "Settings"; });
+    for (auto* child : editor->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child); settings && button != nullptr && button->getTooltip() == "Settings")
+            button->onClick();
     const auto image = shown.createComponentSnapshot(shown.getLocalBounds(), true, scale);
     out.deleteFile();
     juce::FileOutputStream stream(out);
