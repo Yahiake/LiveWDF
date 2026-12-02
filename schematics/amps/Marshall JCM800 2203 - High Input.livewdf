@@ -86,7 +86,7 @@
       },
       "type": "rail",
       "values": {
-        "dc": 290
+        "dc": 294.8
       },
       "visual": {
         "flipped": false,
@@ -706,8 +706,8 @@
       },
       "type": "cap",
       "values": {
-        "fullCircuitTapGain": 1.1389,
-        "preampFullScaleVolts": 35.37759,
+        "fullCircuitTapGain": 1.1302,
+        "preampFullScaleVolts": 35.64996,
         "value": 2.2e-08
       },
       "visual": {
