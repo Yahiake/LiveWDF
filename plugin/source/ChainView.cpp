@@ -423,10 +423,12 @@ void ChainView::setRouting(bool routing) {
     repaint();
 }
 
-// A main input takes a cable only when the device has another path for the chain to play.
+// A main input takes a cable only when the device has another path for the chain to play, or from a send, which puts
+// the device in that send's loop.
 bool ChainView::offered(int slot, int jack) const {
     const auto& jacks = jacks_[static_cast<size_t>(slot)];
-    return jack > 0 || std::any_of(jacks.begin() + std::min<std::ptrdiff_t>(1, std::ssize(jacks)), jacks.end(), [](const Jack& j) { return !j.detector; });
+    return jack > 0 || (cableFrom_ && *cableFrom_ >= sendSource) || std::ranges::any_of(cables_, [&](const Cable& c) { return c.to == slot && c.jack == 0; })
+        || std::any_of(jacks.begin() + std::min<std::ptrdiff_t>(1, std::ssize(jacks)), jacks.end(), [](const Jack& j) { return !j.detector; });
 }
 
 std::vector<int> ChainView::sources() const {
@@ -434,8 +436,9 @@ std::vector<int> ChainView::sources() const {
     if (sidechain_)
         from.push_back(hostSidechain);
     for (int slot = 0; slot < cab; ++slot)
-        if (slot != amp && models_[static_cast<size_t>(slot)].isNotEmpty()) {
-            from.push_back(slot);
+        if (models_[static_cast<size_t>(slot)].isNotEmpty()) {
+            if (slot != amp)
+                from.push_back(slot);
             if (sends_[static_cast<size_t>(slot)].isNotEmpty())
                 from.push_back(sendSource + slot);
         }
@@ -450,8 +453,9 @@ juce::Point<float> ChainView::sourcePort(int from) const {
         return rowStarts(shown_).size() == 2 ? juce::Point{first.getX() - 24.0f + step, first.getBottom()}
                                               : juce::Point{first.getX() + 2.0f + step, first.getY() - 11.0f};
     }
+    // The amp has no output jack, so its Loop Send takes that place.
     const auto block = blockBounds(place(shown_, from % sendSource), shown_);
-    return {block.getRight() - block.getWidth() * (from >= sendSource ? 0.42f : 0.22f), block.getBottom()};
+    return {block.getRight() - block.getWidth() * (from >= sendSource && from != sendSource + amp ? 0.42f : 0.22f), block.getBottom()};
 }
 
 juce::Point<float> ChainView::jackPort(int slot, int jack) const {

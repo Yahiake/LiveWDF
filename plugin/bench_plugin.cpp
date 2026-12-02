@@ -2776,6 +2776,59 @@ bool checkKeyedGate(const juce::File& file) {
     return false;
 }
 
+// The amp's jacks play what the chain plays without them: Power Amp In cabled from the rig input is the amp's power
+// section alone, and Loop Send into a device and the device into Loop Return is that device in the amp's loop.
+bool checkAmpJacks(const juce::File& amp, const juce::File& device) {
+    const auto render = [&](auto&& setUp) {
+        LiveWDFPluginProcessor processor(false);
+        processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+        processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
+        processor.prepareToPlay(kSampleRate, 128);
+        processor.setNonRealtime(true);
+        std::vector<float> out;
+        if (!processor.loadCircuitFromFile(amp) || (device.existsAsFile() && !processor.slot(chain::modulationSlot).loadCircuitFromFile(device)))
+            return out;
+        setUp(processor);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        for (int b = 0, sample = 0; b < 250; ++b) {
+            for (int i = 0; i < 128; ++i, ++sample)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, static_cast<float>(.1 * std::sin(2. * kPi * 110. * sample / kSampleRate)));
+            processor.processBlock(block, midi);
+            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+        }
+        return out;
+    };
+    std::vector<float> expected, played;
+    if (device.existsAsFile()) {
+        expected = render([](LiveWDFPluginProcessor&) {});
+        played = render([](LiveWDFPluginProcessor& processor) {
+            auto order = processor.chainOrder();
+            const auto loop = std::ranges::find(order, chain::modulationSlot);
+            std::rotate(std::ranges::find(order, chain::ampSlot), loop, loop + 1);
+            processor.setChainOrder(order);
+            processor.plug(chain::modulationSlot, "Input", LiveWDFPluginProcessor::sendSource + chain::ampSlot);
+            processor.plug(chain::ampSlot, "Loop Return", chain::modulationSlot);
+        });
+    } else {
+        expected = render([](LiveWDFPluginProcessor& processor) {
+            auto* section = processor.getAPVTS().getParameter("power_amp");
+            section->setValueNotifyingHost(section->convertTo0to1(static_cast<float>(LiveWDFPluginProcessor::AmpSection::powerAmp)));
+        });
+        played = render([](LiveWDFPluginProcessor& processor) { processor.plug(chain::ampSlot, "Power Amp In", LiveWDFPluginProcessor::rigInput); });
+    }
+    double signal = 0., error = 0.;
+    for (size_t i = expected.size() / 2; i < std::min(expected.size(), played.size()); ++i) {
+        signal += expected[i] * expected[i];
+        error += (played[i] - expected[i]) * (played[i] - expected[i]);
+    }
+    const double db = 10. * std::log10((error + 1e-30) / (signal + 1e-30));
+    std::printf("%s: signal %.1f dB, difference %.1f dB below it\n", device.existsAsFile() ? "Loop cables" : "Power Amp In",
+                10. * std::log10(signal / static_cast<double>(expected.size() / 2) + 1e-30), -db);
+    return !expected.empty() && played.size() == expected.size() && signal > 0. && db < -60.;
+}
+
 } // namespace livewdf
 
 namespace livewdf {
@@ -3485,6 +3538,8 @@ int main(int argc, char** argv) {
         return livewdf::checkPowerAmp(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-keyed-gate")
         return livewdf::checkKeyedGate(file) ? 0 : 1;
+    if ((argc == 3 || argc == 4) && std::string(argv[2]) == "--check-amp-jacks")
+        return livewdf::checkAmpJacks(file, argc == 4 ? juce::File(argv[3]) : juce::File()) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-gain-reduction")
         return livewdf::checkGainReduction(file) ? 0 : 1;
 
