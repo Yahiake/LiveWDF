@@ -902,13 +902,10 @@
     {
       "id": "R17",
       "properties": {
-        "preampTap": "a",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
       "values": {
-        "fullCircuitTapGain": 0.7422,
-        "preampFullScaleVolts": 71.306564,
         "value": 470000
       },
       "visual": {
@@ -1094,9 +1091,7 @@
     },
     {
       "id": "Loop dry feed",
-      "properties": {
-        "powerAmp": "1"
-      },
+      "properties": {},
       "type": "res",
       "values": {
         "value": 1000000.0
@@ -1111,11 +1106,12 @@
     {
       "id": "PI input coupling",
       "properties": {
-        "powerAmp": "1"
+        "preampTap": "b"
       },
       "type": "cap",
       "values": {
-        "value": 4.7e-08
+        "value": 4.7e-08,
+        "preampFullScaleVolts": 23.423638
       },
       "visual": {
         "flipped": false,
@@ -1126,9 +1122,7 @@
     },
     {
       "id": "Dry mixer load",
-      "properties": {
-        "powerAmp": "1"
-      },
+      "properties": {},
       "type": "res",
       "values": {
         "value": 820000.0
@@ -1142,9 +1136,7 @@
     },
     {
       "id": "PA-GMX",
-      "properties": {
-        "powerAmp": "1"
-      },
+      "properties": {},
       "type": "gnd",
       "values": {},
       "visual": {
@@ -1497,8 +1489,7 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 336.63398,
-        "powerAmpFullScaleVolts": 420.78415
+        "fullScaleVolts": 336.63398
       },
       "visual": {
         "flipped": false,
@@ -2705,13 +2696,10 @@
     {
       "id": "Clean R11",
       "properties": {
-        "preampTap": "a",
         "enabledBy": "!CHANNEL"
       },
       "type": "res",
       "values": {
-        "fullCircuitTapGain": 0.8128,
-        "preampFullScaleVolts": 19.757381,
         "value": 220000
       },
       "visual": {
@@ -2747,6 +2735,35 @@
         "rotation": 0,
         "x": 17,
         "y": 127
+      }
+    },
+    {
+      "id": "RL",
+      "properties": {
+        "label": "Preamp bypass load",
+        "preampOnly": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 3000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 151,
+        "y": 16
+      }
+    },
+    {
+      "id": "GND RL",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 153,
+        "y": 18
       }
     }
   ],
