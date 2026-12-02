@@ -3217,8 +3217,6 @@ static int uiSnapshot(int argc, char** argv) {
     };
     if (tuner)
         click([](juce::Button& button) { return button.getButtonText() == "Tuner"; });
-    if (settings)
-        click([](juce::Button& button) { return button.getTooltip() == "Settings"; });
     if (browse)
         click([](juce::Button& button) { return button.getTitle() == "Browse factory circuits"; });
     if (presets)
@@ -3258,6 +3256,9 @@ static int uiSnapshot(int argc, char** argv) {
             button->onClick();
         }
 
+    // The sheet closes itself when the app is in the background, so it opens only for the snapshot.
+    if (settings)
+        click([](juce::Button& button) { return button.getTooltip() == "Settings"; });
     const auto image = shown.createComponentSnapshot(shown.getLocalBounds(), true, scale);
     out.deleteFile();
     juce::FileOutputStream stream(out);
