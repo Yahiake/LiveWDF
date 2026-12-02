@@ -465,10 +465,8 @@ private:
     bool preampLight_ = false;
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs_;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
-    // and takes over spans the exact solve rejects or is about to miss the deadline in. Once it took over for a
-    // deadline it holds a second, so a load near the edge plays Lite for a while instead of flipping back and forth.
-    static constexpr int kFallbackFade = 32, kFallbackCheck = 16;
-    static constexpr double kFallbackHoldSeconds = 1.;
+    // and takes over spans the exact solve rejects or is about to miss the deadline in.
+    static constexpr int kFallbackFade = 32, kFallbackCheck = 16, kFallbackSettle = 256;
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
     // The preamp alone with its stand-in load, as the profile learned it: it feeds the profile while the

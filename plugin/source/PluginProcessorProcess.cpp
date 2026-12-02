@@ -148,7 +148,7 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
                 - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
             if (live && hostBlock_ > 0 && std::chrono::duration<double>(elapsed).count()
                     > tailChunkEnd / sampleRate_)
-                splitSettle_ = static_cast<int>(kFallbackHoldSeconds * sampleRate_);
+                splitSettle_ = kFallbackSettle;
         }
         const bool lightOnly = covered && splitSettle_ > 0 && splitLightMix_ >= 1.f;
         if (!lightOnly)
@@ -875,7 +875,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (pipelined && (s + 1) % kFallbackCheck == 0)
             missed = finish > fallbackBudget;
         if (missed)
-            fallbackSettle_ = static_cast<int>(kFallbackHoldSeconds * sampleRate_);
+            fallbackSettle_ = kFallbackSettle;
     };
 
     juce::dsp::AudioBlock<float> processed = block;
