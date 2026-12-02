@@ -55,7 +55,8 @@ void LiteAdapt::load(const SuperSimplePowerAmp* base, bool all) {
             return 'b';
         if (layer.clip && !layer.fir && !layer.biquad && !layer.sag && !layer.memory && !layer.edge)
             return 'c';
-        return layer.fir && !layer.clip && !layer.biquad ? 'f' : '\0';
+        // A knob FIR's taps are rebuilt from its corner sets at every knob move, so a profile that would adapt one plays as loaded.
+        return layer.fir && !layer.clip && !layer.biquad && layer.kfirKnobCount == 0 ? 'f' : '\0';
     };
     if (last < 1 || kind(last - 1) != 'f' || kind(last) != 'c')
         return;
@@ -321,7 +322,7 @@ void LiteAdapt::step(long long end) noexcept {
     }
     for (int index = first_; index <= last_; ++index)
         if (lite_.layers_[static_cast<size_t>(index)].biquad)
-            lite_.layers_[static_cast<size_t>(index)].follow(control.knobs);
+            lite_.layers_[static_cast<size_t>(index)].follow(control.knobs, lite_.knobPositions_);
 }
 
 // Third-octave log powers of the hann-windowed window, mean squared dB error. A band power's gradient is the
@@ -534,7 +535,7 @@ void LiteAdapt::backward(int index, bool input) noexcept {
                 std::array<std::array<double, 5>, 2> moved{};
                 for (size_t side = 0; side < 2; ++side) {
                     value = held + (side == 0 ? h : -h);
-                    layer.follow(lite_.control_.knobs);
+                    layer.follow(lite_.control_.knobs, lite_.knobPositions_);
                     const auto& m = layer.biquads[static_cast<size_t>(s)];
                     moved[side] = {m.b0, m.b1, m.b2, m.a1, m.a2};
                 }
