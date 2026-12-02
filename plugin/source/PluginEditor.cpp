@@ -86,7 +86,8 @@ struct DspUnit {
 
 std::optional<DspUnit> dspUnit(const std::string& device, size_t knob) {
     static constexpr DspUnit echo[] = {{0.0f, 1.0f, OutputEffects::maxEchoDelayMs, " ms"}, {0.0f, 0.5f, 190.0f, " %"},
-                                       {0.0f, 0.0f, 1.0f, "", "Off", "On"}, {0.1f, 0.01f, 490.0f, " Hz"}, {0.0f, 0.5f, 200.0f, " %"}};
+                                       {0.0f, 0.0f, 1.0f, "", "Off", "On"}, {0.1f, 0.01f, 490.0f, " Hz"}, {0.0f, 0.5f, 200.0f, " %"},
+                                       {0.0f, 1.0f, 100.0f, " %"}, {0.0f, 0.0f, 1.0f, "", "Off", "On"}, {0.0f, 0.0f, 1.0f, "", "Stereo", "Mono"}};
     static constexpr DspUnit gate[] = {{0.0f, 1.0f, 0.0f, " dB", nullptr, nullptr, NoiseGate::thresholdDb},
                                        {0.0f, 1.0f, 0.0f, " ms", nullptr, nullptr, NoiseGate::decayMs}, {0.0f, 0.0f, 1.0f, "", "Reduction", "Mute"}};
     static constexpr DspUnit leslie[] = {{0.0f, 0.0f, 1.0f, "", "Slow", "Fast"}, {0.0f, 1.0f, 100.0f, " %"}, {0.0f, 1.0f, 100.0f, " %"}};

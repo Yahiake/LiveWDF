@@ -124,6 +124,63 @@
         "x": 50,
         "y": 30
       }
+    },
+    {
+      "id": "VR6",
+      "properties": {
+        "label": "Tone",
+        "taper": "Linear",
+        "taperNote": "DSP: high cut on every repeat, raw knob from about 1.5 kHz up; noon is today's sound"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 30
+      }
+    },
+    {
+      "id": "VR7",
+      "properties": {
+        "label": "Ping-pong",
+        "taper": "Linear",
+        "taperNote": "DSP switch: repeats alternate left and right when the rig plays stereo"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.0,
+        "totalR": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 70,
+        "y": 30
+      }
+    },
+    {
+      "id": "VR8",
+      "properties": {
+        "label": "Chorus Width",
+        "taper": "Linear",
+        "taperNote": "DSP switch: Stereo sweeps the sides apart as before, Mono sweeps both alike"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.0,
+        "totalR": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 80,
+        "y": 30
+      }
     }
   ],
   "description": "Tape echo as DSP, not a circuit: each pass over the head loses highs, gains a little low end and saturates, with wow and flutter, and an optional chorus. Its level is the slot's Mix.",
@@ -138,7 +195,10 @@
       "Feedback",
       "Chorus",
       "Rate",
-      "Depth"
+      "Depth",
+      "Tone",
+      "Ping-pong",
+      "Chorus Width"
     ]
   },
   "name": "Tape Echo (DSP)",
