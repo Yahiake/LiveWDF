@@ -1260,7 +1260,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     attemptedLoopSplit_ = loopHas(chainOrder(), false);
     // A model prepared for other parts or values is stale, and the device plays Full.
     SectionModel newLight;
-    const auto sections = doc.sections();
+    // Detected sections have no prepared model yet.
+    auto sections = doc.sections();
+    std::erase_if(sections, [](const wdf::ProfileSection& found) { return found.detected; });
     const auto* lightSection = sections.empty() ? nullptr : &sections.front();
     const bool lightLoaded = lightSection != nullptr && lightSection->type != "eq"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)

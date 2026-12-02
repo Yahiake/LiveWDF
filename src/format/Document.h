@@ -231,10 +231,15 @@ struct ProfileSection {
     struct Port {
         std::string role, part, pin;  // in, out, sense or control
     };
-    std::string id, type;  // power-amp, eq or dynamics
+    std::string id, type;  // power-amp, preamp, eq or dynamics
     std::vector<Port> ports;
     std::vector<std::string> held;  // rails frozen across the cut
     std::string modelFile, modelInline, fingerprint;
+    // Found at load, never saved: members when no part names the section, the ungated switches
+    // inside (fitted per position, each a discrete knob), and why a Lite buys little or was refused.
+    std::vector<std::string> parts{}, switches{};
+    std::string note{};
+    bool detected = false, lowPriority = false;
 };
 
 struct LiveWDFDocument {
@@ -663,8 +668,11 @@ struct LiveWDFDocument {
     }
 
     const SchematicComponent* preampTap() const;
-    /// The drawn sections, or for a sheet with none the one `powerAmpProfile` and `preampTap` describe.
+    /// The drawn sections, or for a sheet with none the one `powerAmpProfile` and `preampTap` describe,
+    /// completed by detection: a type nobody drew is added, a drawn one without parts or ports gets them.
     std::vector<ProfileSection> sections() const;
+    /// The sections the nets alone imply, including refused candidates (no parts, a note saying why).
+    std::vector<ProfileSection> detectedSections() const;
     bool inSection(const SchematicComponent& part, const ProfileSection& section) const;
     /// Whether the switch a part is gated by (`enabledBy`, `!` for while off) lets it into the circuit.
     bool partEnabled(const SchematicComponent& part) const;

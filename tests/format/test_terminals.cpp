@@ -235,10 +235,11 @@ TEST_CASE("External impedance ranges are optional per terminal and round-trip in
 TEST_CASE("A legacy amp reads as its power section and drawn sections survive a save") {
     wdf::LiveWDFDocument doc;
     std::string error;
-    REQUIRE(wdf::LiveWDFDocument::loadFromFile("schematics/amps/Fender Deluxe Reverb AB763.livewdf", doc, error));
+    REQUIRE(wdf::LiveWDFDocument::loadFromFile("schematics/amps/Fender Twin Reverb AB763.livewdf", doc, error));
     const auto legacy = doc.sections();
-    REQUIRE(legacy.size() == 1);
+    REQUIRE(legacy.size() == 2);
     CHECK(legacy[0].type == "power-amp");
+    CHECK((legacy[1].type == "preamp" && legacy[1].detected));
     CHECK(legacy[0].modelFile == doc.powerAmpProfile);
     CHECK(legacy[0].ports[0].part == doc.preampTap()->id);
     CHECK(doc.toJson().find("profileSections") == std::string::npos);
