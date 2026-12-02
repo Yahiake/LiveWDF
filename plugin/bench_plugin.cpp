@@ -98,7 +98,7 @@ bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<f
             processor.leftEngine_->circuitPlanPrepared() && processor.rightEngine_->circuitPlanPrepared();
         if (installed) {
             std::printf("  %s worker installed\n", mode);
-            return true;
+            return !processor.loopSplit_ || waitForBenchmarkPlan(*processor.slots_[chain::ampSlot], block, midi, preview);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
@@ -2433,7 +2433,15 @@ bool checkPowerAmp(const juce::File& file) {
     auto& parameters = processor.getAPVTS();
     auto* powerAmp = parameters.getParameter("power_amp");
     auto* powerAmpProfile = parameters.getParameter("lite_power_amp");
+    const bool preampLite = processor.preampLight_;
     powerAmpProfile->setValueNotifyingHost(0.f);
+    processor.timerCallback();
+    if (processor.preampLight_ != preampLite || processor.loopSplit_ != preampLite
+        || (preampLite && processor.slots_[chain::ampSlot]->powerAmpProfileActive_)) {
+        std::fprintf(stderr, "The chosen preamp Lite does not play before the exact power amp\n");
+        return false;
+    }
+    parameters.getParameter("lite_preamp")->setValueNotifyingHost(0.f);
     processor.applyPendingCircuitOptions();
     if (!checkMode(LiveWDFPluginProcessor::AmpSection::both) || processor.powerAmpProfileActive_)
         return false;

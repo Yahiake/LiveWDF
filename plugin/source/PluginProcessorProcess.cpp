@@ -283,7 +283,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         return false;
     // Stages are the order places of the playing circuits; the amp's stage also plays its loop.
     // A loop that sits at the cut gets stages of its own between the amp's head and its tail.
-    const bool split = (loopSplit_ || (powerAmpProfileActive_ && ampSection_ != AmpSection::powerAmp)) && loopHas(order_, true) && !dynamicsCircuit_.load()
+    const bool split = (loopSplit_ || (powerAmpProfileActive_ && ampSection_ != AmpSection::powerAmp))
+        && (loopHas(order_, true) || (loopSplit_ && preampLight_)) && !dynamicsCircuit_.load()
         && *apvts_.getRawParameterValue("mix") >= 99.9f;
     constexpr int tailPlace = chain::unitCount;
     std::array<int, chain::circuitSlots.size() + 1> stages{};

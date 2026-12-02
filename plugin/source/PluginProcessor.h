@@ -68,6 +68,7 @@ public:
     /// One Lite switch per kind of device, each Full, Auto or Lite.
     static constexpr const char* liteSwitches[] = {"lite_preamp", "lite_power_amp", "lite_eqs", "lite_dynamics", "lite_drives"};
     bool liteRequested(const char* liteSwitch) const;
+    int preampLiteChoice() const;
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
     void clearCircuit();
@@ -431,7 +432,7 @@ private:
     int attemptedOversamplingChoice_ = 0;
     bool attemptedGridCurrent_ = true;
     bool attemptedPowerAmpProfile_ = true;
-    bool attemptedPreampLite_ = true;
+    int attemptedPreampLite_ = 1;
     bool liteImprecise_ = false, preampImprecise_ = false;
     const char* liteSwitch_ = liteSwitches[1];
     std::optional<AmpSection> ampSection_;
