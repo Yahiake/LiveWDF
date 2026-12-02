@@ -850,6 +850,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         tapSum += tapVolts;
         ++tapSteps;
     };
+    float* standbyTap = fallbackTap && standbyEngine_ && !useHalfBand_ && !activeOversampler ? standbyTap_.getWritePointer(0) : nullptr;
+    // With the standby preamp feeding the profile, a miss can stop both stages and solve the rest of the block later,
+    // so the exact amp's state never skips a sample. Cabled and AC sources are not kept for that, so those amps hold instead.
+    const bool deferMisses = standbyTap && cabledCount == 0 && acSources_.empty();
     // The real power stage loads the cut to its own DC, so only the swing goes to the profile.
     auto lastTap = solveStart;
     const auto recordTap = [&](int s, double gainMakeup) {
@@ -869,12 +873,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (isNonRealtime())
             return;
         // On two cores the rest of a block whose exact solve would no longer fit the budget goes to the profile
-        // while the power section holds its last good step.
+        // while the power section holds its last good step. A deferred rest is solved next block, so a miss waits
+        // until the next few samples would not fit.
         const auto now = std::chrono::steady_clock::now();
         if (!missed)
             fallbackSampleCost_ += (std::chrono::duration<double>(now - lastTap).count() - fallbackSampleCost_) / 4096.;
         lastTap = now;
-        const auto finish = now - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * (blockSamples - blockDone - s - 1));
+        const auto finish = now - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * (deferMisses ? kFallbackCheck : blockSamples - blockDone - s - 1));
         if (pipelined && (s + 1) % kFallbackCheck == 0)
             missed |= finish > fallbackBudget;
     };
@@ -884,10 +889,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         processed = activeOversampler->processSamplesUp(block);
     float* leftData = processed.getChannelPointer(0);
     float* rightData = (numChannels > 1) ? processed.getChannelPointer(1) : nullptr;
-    float* standbyTap = fallbackTap && standbyEngine_ && !useHalfBand_ && !activeOversampler ? standbyTap_.getWritePointer(0) : nullptr;
-    // With the standby preamp feeding the profile, a miss can stop both stages and solve the rest of the block later,
-    // so the exact amp's state never skips a sample. Cabled and AC sources are not kept for that, so those amps hold instead.
-    const bool deferMisses = standbyTap && cabledCount == 0 && acSources_.empty();
     bool moved = false;
     const auto follow = [&](const auto& targets, auto& values) {
         for (size_t k = 0; k < targets.size(); ++k) {
@@ -996,6 +997,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (!(leftEngine_->preparePipelineStage(2) && rightEngine_->preparePipelineStage(1) &&
               leftEngine_->pipelineOutputSize() <= kPipePorts && rightEngine_->pipelineOutputSize() <= kPipePorts))
             leftEngine_->stopPipeline();
+    }
+    // A deferred rest that no longer fits the budget is dropped, and stage 1 restarts from stage 2 as after a late block.
+    if (!deferred_.empty() && fallbackSampleCost_ * static_cast<double>(deferred_.size()) > kFallbackBudget * blockSamples / sampleRate_) {
+        deferred_.clear();
+        leftEngine_->pausePipeline();
     }
     if (split && leftEngine_->pipelinePrepared() && rightEngine_->pipelinePrepared()) {
         // First block, or the first after a late one: stage 1 restarts from stage 2's state.
