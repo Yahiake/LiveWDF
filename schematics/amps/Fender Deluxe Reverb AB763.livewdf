@@ -72,7 +72,11 @@
       },
       "type": "rail",
       "values": {
-        "dc": 291.9
+        "dc": 291.9,
+        "sagAttack": 0.2,
+        "sagRelease": 0.1,
+        "sagSmoothing": 0.2,
+        "voltsPerPower": 0.0446
       },
       "visual": {
         "flipped": false,

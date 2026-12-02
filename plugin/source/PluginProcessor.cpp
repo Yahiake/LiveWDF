@@ -1497,6 +1497,16 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         if (standbyOut < 0)
             newStandby.reset();
     }
+    std::vector<RailFollow> railFollow;
+    if (cutReady && (profileActive || newStandby)) {
+        const auto sources = sectionDoc.toCircuit().src;
+        const double fullScale = doc.outputFullScaleVolts();
+        for (const auto& part : sectionDoc.components)
+            if (const auto k = part.values.find("voltsPerPower"); k != part.values.end())
+                if (const auto rail = std::ranges::find(sources, part.id, &wdf::Src::name); rail != sources.end())
+                    railFollow.push_back({static_cast<size_t>(rail - sources.begin()), rail->dc, k->second * fullScale * fullScale,
+                                          part.values.at("sagAttack"), part.values.at("sagRelease"), part.values.at("sagSmoothing"), rail->dc, rail->dc});
+    }
     if (section != AmpSection::both && outIdx < 0) {
         lastError_ = section == AmpSection::preamp ? "The preamp output is not connected"
                                                    : "The power amp output is not connected";
@@ -1576,6 +1586,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         standbyIn_ = standbyIn;
         standbyOut_ = standbyOut;
         standbyDc_ = std::numeric_limits<double>::quiet_NaN();
+        railFollow_ = std::move(railFollow);
+        railSum_ = 0.;
+        railCount_ = 0;
         if (cutReady) {
             // The power stage loads the full circuit's tap unlike the preamp-only circuit the profile learned from.
             const auto loaded = tap->values.find("fullCircuitTapGain");

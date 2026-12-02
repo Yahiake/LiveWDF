@@ -487,6 +487,15 @@ private:
     juce::AudioBuffer<float> standbyTap_;
     std::vector<std::pair<int, int>> standbyPots_, standbyVarRes_;
     std::vector<std::pair<int, double>> standbyPotValues_, standbyVarResValues_;
+    // The preamp cut's supply rails sag with the power section's output, as the whole amp's shared supply does.
+    struct RailFollow {
+        size_t source;
+        double rest, voltsPerPower, attack, release, smoothing, volts, from, follower = 0., power = 0.;
+    };
+    std::vector<RailFollow> railFollow_;
+    double railSum_ = 0.;
+    int railCount_ = 0;
+    void followRail(const float* out, int numSamples) noexcept;
     std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
     float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;

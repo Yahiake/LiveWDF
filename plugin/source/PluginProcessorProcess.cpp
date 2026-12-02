@@ -125,6 +125,30 @@ void playLayers(Model& left, Model& right, const std::vector<std::pair<int, cons
 
 void LiveWDFPluginProcessor::playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept {
     playLayers(lightLeft_, lightRight_, lightKnobs_, buffer, wantStereo);
+    followRail(buffer.getReadPointer(0), buffer.getNumSamples());
+}
+
+// The whole amp's sag as fitted on its output: 1 ms mean square, an attack/release follower, then a smoothing pole.
+void LiveWDFPluginProcessor::followRail(const float* out, int numSamples) noexcept {
+    if (railFollow_.empty())
+        return;
+    for (auto& rail : railFollow_)
+        rail.from = rail.volts;
+    const int window = std::max(1, static_cast<int>(std::lround(sampleRate_ * 1e-3)));
+    const double step = window / sampleRate_;
+    for (int i = 0; i < numSamples; ++i) {
+        railSum_ += static_cast<double>(out[i]) * out[i];
+        if (++railCount_ < window)
+            continue;
+        const double power = railSum_ / window;
+        for (auto& rail : railFollow_) {
+            rail.follower = power + std::exp(-step / (power > rail.follower ? rail.attack : rail.release)) * (rail.follower - power);
+            rail.power += (1. - std::exp(-step / rail.smoothing)) * (rail.follower - rail.power);
+            rail.volts = rail.rest - rail.voltsPerPower * rail.power;
+        }
+        railSum_ = 0.;
+        railCount_ = 0;
+    }
 }
 
 // The amp after its loop: the power section, then the master when nothing after the amp carries it.
@@ -919,6 +943,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         follow(standbyPots_, standbyPotValues_);
         follow(standbyVarRes_, standbyVarResValues_);
     }
+    // A rail stepping once a block would click through the plate loads, so it ramps to the newest estimate over the block.
+    const auto railsAt = [this](std::vector<double>& sources, double at) {
+        for (const auto& rail : railFollow_)
+            sources[rail.source] = rail.from + (rail.volts - rail.from) * at;
+    };
     const double standbyScale = makeup * (1. / (matchOutput ? powerAmpCutVolts_[compiledPreview ? 2 : fastLive ? 1 : 0] : chainVolts))
         * standbyTapGain_;
     const double standbyInScale = paddedInputScale;
@@ -929,6 +958,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         for (int i = 0; i < numSamples; ++i) {
             if (standbyIn_ >= 0)
                 svStandby_[static_cast<size_t>(standbyIn_)] = standbyTap[i] * standbyInScale;
+            railsAt(svStandby_, (i + 1.) / numSamples);
             const double volts = standbyEngine_->step(svStandby_, wdf::Engine::kDefaultMaxIterations, solveTolerance)[static_cast<size_t>(standbyOut_)];
             if (std::isnan(standbyDc_))
                 standbyDc_ = volts;
@@ -971,6 +1001,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                         setAcSources();
                     for (size_t j = 0; j < cabledCount; ++j)
                         sources[cabled[j].first] = cabled[j].second[s] * scale;
+                    if (powerAmpProfileActive_)
+                        railsAt(sources, (s + 1.) / numSamples);
                     const auto result = solveStep(engine, sources, osIn, scale);
                     if (last) *last = result;
                     if (last) sendOut(result, static_cast<size_t>(s), scale);
@@ -990,6 +1022,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 setAcSources();
             for (size_t j = 0; j < cabledCount; ++j)
                 sources[cabled[j].first] = cabled[j].second[s / static_cast<size_t>(oversampling)] * scale;
+            if (powerAmpProfileActive_)
+                railsAt(sources, (s + 1.) / (numSamples * oversampling));
             const auto result = solveStep(engine, sources, data[s], scale);
             if (last) *last = result;
             if (last) sendOut(result, s / static_cast<size_t>(oversampling), scale);
@@ -1314,6 +1348,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             const float mix = .5f - .5f * std::cos(juce::MathConstants<float>::pi * fallbackPhase_);
             out[i] = exact[i] + mix * (lite[i] - exact[i]);
         }
+        followRail(out, numSamples);
         for (int ch = 0; ch < 3; ++ch) {
             float* line = profileFallback_.getWritePointer(ch);
             std::copy_n(line + numSamples, kFallbackCheck, line);
