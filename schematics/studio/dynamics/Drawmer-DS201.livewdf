@@ -3,7 +3,7 @@
   "name": "Drawmer DS201",
   "category": "Dynamics",
   "author": "LiveWDF",
-  "description": "One Drawmer DS201 gate lane with the service schematic\u2019s discrete differential JFET gain control, analog key filters, precision rectifier and independent Attack, Hold and Decay networks with diode timing switches. Internal key, Key Listen, Duck, Range and Bypass are available. The Key jack takes an external key through the External Key switch. The linked second channel, LED display and mains supply are excluded.",
+  "description": "One Drawmer DS201 gate lane with the service schematic\u2019s discrete differential JFET gain control, analog key filters, precision rectifier and independent Attack, Hold and Decay networks with diode timing switches. Internal key, Key Listen, Duck, Range and Bypass are available. The Key jack takes an external key through the External Key switch. IC5 runs on the -15 V rail like the other TL072s: on -3 V its hold and timing comparators could not pull the gate control below the JFET pinch-off, so the gate never closed (the alternative was RC3 to +15 V with a smaller Zener offset). The linked second channel, LED display and mains supply are excluded.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -162,10 +162,10 @@
       "id": "VM3",
       "type": "rail",
       "properties": {
-        "label": "-3 V"
+        "label": "-15 V (IC5)"
       },
       "values": {
-        "dc": -3
+        "dc": -15
       },
       "visual": {
         "x": 88,

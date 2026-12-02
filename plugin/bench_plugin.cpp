@@ -2635,8 +2635,8 @@ bool checkGainReduction(const juce::File& file) {
     return ok;
 }
 
-// The Decimator's detector jack, Guitar In, cabled from the rig input or the host's sidechain bus, opens the gate on a
-// tone the input trim leaves too quiet to open it, while the chain plays through its Device In.
+// A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input
+// trim leaves too quiet to open it: the Decimator's Guitar In, while the chain plays its Device In, or the DS201's Key.
 bool checkKeyedGate(const juce::File& file) {
     LiveWDFPluginProcessor processor(false);
     auto& apvts = processor.getAPVTS();
@@ -2644,20 +2644,21 @@ bool checkKeyedGate(const juce::File& file) {
     apvts.getParameter("input_trim")->setValueNotifyingHost(0.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
     processor.prepareToPlay(kSampleRate, 128);
-    constexpr int gate = 3;
-    auto& decimator = processor.slot(gate);
-    if (!decimator.loadCircuitFromFile(file))
+    constexpr int slot = 3;
+    auto& gate = processor.slot(slot);
+    if (!gate.loadCircuitFromFile(file))
         return false;
-    const auto pots = decimator.getPotGroups();
+    const auto pots = gate.getPotGroups();
     const auto threshold = std::ranges::find(pots, std::string("Threshold"), &wdf::LiveControlGroup::name);
-    if (threshold == pots.end())
+    const auto jacks = gate.inputJacks();
+    const auto key = std::ranges::find_if(jacks, &LiveWDFPluginProcessor::Jack::detector);
+    if (threshold == pots.end() || key == jacks.end())
         return false;
-    decimator.knobParameters().getParameter(decimator.potParameterId(static_cast<int>(threshold - pots.begin())))->setValueNotifyingHost(.4f);
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     long long sample = 0;
     const auto play = [&](int from) {
-        processor.setCables({{from, gate, "Guitar In"}});
+        processor.setCables({{from, slot, key->name}});
         double power = 0.;
         for (int b = 0; b < 375; ++b) {
             for (int i = 0; i < 128; ++i, ++sample)
@@ -2669,12 +2670,21 @@ bool checkKeyedGate(const juce::File& file) {
         }
         return 10. * std::log10(power / (125 * 128) + 1e-20);
     };
-    const double unkeyed = play(LiveWDFPluginProcessor::hostSidechain), keyed = play(LiveWDFPluginProcessor::rigInput);
-    processor.enableAllBuses();
-    block.setSize(4, 128);
-    const double sidechain = play(LiveWDFPluginProcessor::hostSidechain);
-    std::printf("Unkeyed %.1f dB, keyed by the rig input %.1f dB, by the sidechain bus %.1f dB\n", unkeyed, keyed, sidechain);
-    return keyed - unkeyed > 20. && sidechain - unkeyed > 20.;
+    // Where a gate's threshold sits differs per device; the first setting that separates the two levels is the one.
+    for (const float position : {.025f, .1f, .2f, .4f, .6f}) {
+        gate.knobParameters().getParameter(gate.potParameterId(static_cast<int>(threshold - pots.begin())))->setValueNotifyingHost(position);
+        // Without its bus the sidechain cable plays unplugged.
+        const double unkeyed = play(LiveWDFPluginProcessor::hostSidechain), keyed = play(LiveWDFPluginProcessor::rigInput);
+        std::printf("Threshold %.3f: unkeyed %.1f dB, keyed by the rig input %.1f dB\n", position, unkeyed, keyed);
+        if (keyed - unkeyed < 20.)
+            continue;
+        processor.enableAllBuses();
+        block.setSize(4, 128);
+        const double sidechain = play(LiveWDFPluginProcessor::hostSidechain);
+        std::printf("Keyed by the sidechain bus %.1f dB\n", sidechain);
+        return sidechain - unkeyed > 20.;
+    }
+    return false;
 }
 
 } // namespace livewdf
