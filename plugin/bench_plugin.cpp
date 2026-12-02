@@ -325,7 +325,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     for (int start = 0; start <= frames - blockSize; start += blockSize) {
         // The app's message thread ticks at 10 Hz beside the audio.
         if (timer && start / (static_cast<int>(fs) / 10) != (start + blockSize) / (static_cast<int>(fs) / 10))
-            processor.timerCallback();
+            static_cast<juce::Timer&>(processor).timerCallback();
         buffer.copyFrom(0, 0, input, 0, start, blockSize);
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
         const auto cost = measureBlock(processor, buffer, midi);
