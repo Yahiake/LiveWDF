@@ -20,7 +20,7 @@ constexpr int longPressMs = 350;
 // Cables take the colour of what they feed, never the main signal's: a detector blue, a return purple. Each runs in a
 // lane of its own under the cards, clear of the row turn's run at 14.
 const juce::Colour sidechainCable{0xFF4EA8DE}, returnCable{0xFFB07CE8};
-constexpr float laneBand = 38.0f, deskLanes[] = {8.0f, 17.0f, 26.0f, 35.0f}, phoneLanes[] = {5.0f, 10.0f, 19.0f, 24.0f};
+constexpr float laneBand = 34.0f, deskLanes[] = {7.0f, 15.0f, 23.0f, 31.0f}, phoneLanes[] = {5.0f, 10.0f, 19.0f, 24.0f};
 
 template <class List>
 int place(const List& list, int slot) {
