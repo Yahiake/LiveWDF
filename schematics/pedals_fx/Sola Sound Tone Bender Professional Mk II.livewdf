@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "sola-sound-tone-bender-professional-mk-ii.json"
+      }
+    }
+  ],
   "name": "Sola Sound Tone Bender Professional Mk II",
   "version": 3,
   "author": "LiveWDF",
