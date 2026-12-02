@@ -708,7 +708,8 @@ bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::strin
     std::erase_if(drawing.components, [&](const auto& part) {
         return part.id != tap->id && part.id != handoff->id && !supplyParts.contains(part.id) &&
                !controls.contains(part.id) && !isPowerAmpPart(part) &&
-               part.type != "in" && part.type != "out" && part.type != "gnd" && part.type != "rail";
+               part.type != "in" && part.type != "out" && part.type != "gnd" && part.type != "rail" &&
+               part.type != "net_label";
     });
     LiveWDFDocument candidate;
     if (!fromJson(drawing.toJson(), candidate, error))
@@ -718,7 +719,7 @@ bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::strin
         std::map<std::string, size_t> connections;
         for (const auto& part : candidate.components)
             for (const auto& [_, net] : part.pins)
-                if (!net.empty()) ++connections[net];
+                if (!net.empty() && part.type != "net_label") ++connections[net];
         pruned = std::erase_if(candidate.components, [&](const auto& part) {
             const bool passive = part.type == "res" || part.type == "cap" || part.type == "ind" ||
                                  part.type == "pot" || part.type == "varres";
