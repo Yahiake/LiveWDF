@@ -169,6 +169,8 @@ std::string LiveWDFDocument::toJson() const {
 static std::string renamedModel(const std::string& name) {
     static const std::map<std::string, std::string> renamed{
         {"AC128-DAFx-Cap", "AC128"}, {"OC44-DAFx-Cap", "OC44"},
+        {"2N3904-MiSTer", "2N3904"}, {"2N3906-MiSTer", "2N3906"},
+        {"2N3904-MiSTer-IKF", "2N3904"}, {"2N3906-MiSTer-IKF", "2N3906"}, {"1N34A-MiSTer", "1N34A"},
         {"2N3904-onsemi", "2N3904"}, {"2N3906-onsemi", "2N3906"},
         {"1N914-Nexperia", "1N914"}, {"1N914-Nexperia-LowLeakage", "1N914"},
         {"1S2075-LowLeakage", "1S2075"}, {"1N4002-LowLeakage", "1N4002"},
