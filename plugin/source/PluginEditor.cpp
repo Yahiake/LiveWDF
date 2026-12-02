@@ -964,7 +964,8 @@ void LiveWDFPluginEditor::showSettings() {
             for (size_t i = 0; i < lite.size(); ++i) {
                 lite[i].kind.setText(kinds[i], juce::dontSendNotification);
                 lite[i].choice.addItemList({"Full", "Auto", "Lite"}, 1);
-                lite[i].choice.setTooltip(i == 1 && owner.processor_.fullOverBudget() ? "A Full power amp is over the CPU budget: may crackle"
+                lite[i].choice.setTooltip(owner.processor_.overBudgetFor(LiveWDFPluginProcessor::liteSwitches[i])
+                    ? "Over the CPU budget on Full, so Auto plays Lite here"
                     : "Lite uses a fitted copy: far less CPU, slightly less detail. Auto is Lite in Preview.");
                 lite[i].attachment = std::make_unique<ComboBoxAttachment>(owner.processor_.getAPVTS(),
                     LiveWDFPluginProcessor::liteSwitches[i], lite[i].choice);
@@ -1046,7 +1047,7 @@ void LiveWDFPluginEditor::saveRigPreset(int block) {
 void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<void(bool)> then) {
     auto& circuit = processor_.slot(circuitSlot_);
     processor_.loadAsync([&circuit, file] { return circuit.loadCircuitFromFile(file); },
-                         [safe = juce::Component::SafePointer(this), &circuit, slot = circuitSlot_, file, then](bool loaded) {
+                         [safe = juce::Component::SafePointer(this), &circuit, then](bool loaded) {
         if (then)
             then(loaded);
         if (safe == nullptr)
@@ -1061,14 +1062,6 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
             safe->presetStepper_.setName(reason.isEmpty() ? juce::String("Could not open circuit")
                                                           : "Could not open circuit -- " + reason);
             return;
-        }
-        if (chain::rig && slot == chain::ampSlot && !LiveWDFPluginProcessor::phoneSettings) {
-            const auto name = file.getFileNameWithoutExtension();
-            // Over budget the power amp goes Lite first, then the preamp too if that is not enough.
-            auto& processor = safe->processor_;
-            for (const bool full : {true, false})
-                if (processor.overloaded(processor.chainThreads(slot, &name, full)).isNotEmpty())
-                    processor.getAPVTS().getParameter(full ? "lite_power_amp" : "lite_preamp")->setValueNotifyingHost(1.0f);
         }
         safe->refreshCircuitView();
     });

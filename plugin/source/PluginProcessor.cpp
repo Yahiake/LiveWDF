@@ -586,10 +586,17 @@ void LiveWDFPluginProcessor::forcePhoneSettings() {
             parameter->setValueNotifyingHost(value);
 }
 
-// Auto plays Lite in Preview, which the phone always plays.
+// Auto plays Lite in Preview, which the phone always plays, unless the profile is imprecise; and while playing over
+// the CPU budget the power amp, then the preamp. A switch set to Full or Lite plays as set.
 bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     const auto choice = std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
-    return choice == 2 || (choice == 1 && compiledPreviewRequested());
+    const bool imprecise = std::string_view(liteSwitch) == liteSwitch_ ? liteImprecise_
+        : std::string_view(liteSwitch) == liteSwitches[0] && preampImprecise_;
+    return choice == 2 || (choice == 1 && ((compiledPreviewRequested() && !imprecise) || (!isNonRealtime() && overBudgetFor(liteSwitch))));
+}
+
+bool LiveWDFPluginProcessor::overBudgetFor(std::string_view liteSwitch) const noexcept {
+    return overBudget_.load(std::memory_order_relaxed) >= (liteSwitch == liteSwitches[1] ? 1 : liteSwitch == liteSwitches[0] ? 2 : 3);
 }
 
 // A thread that stays over its share for half a second with more than one circuit gives its heaviest a thread of its
@@ -772,7 +779,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
     if (chain::rig && !host_ && chainChanged_.exchange(false))
-        fullOverBudget_.store(overloaded(chainThreads(-1, nullptr, true)).isNotEmpty(), std::memory_order_relaxed);
+        overBudget_.store(overloaded(chainThreads(-1, nullptr, true)).isEmpty() ? 0
+                          : overloaded(chainThreads(-1, nullptr, false)).isEmpty() ? 1 : 2, std::memory_order_relaxed);
     if (chain::rig && !host_ && !isNonRealtime())
         splitOverloadedThread();
     if (chain::rig && !host_)
@@ -1323,6 +1331,16 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto sections = doc.sections();
     std::erase_if(sections, [](const wdf::ProfileSection& found) { return found.detected; });
     const auto* lightSection = sections.empty() ? nullptr : &sections.front();
+    const auto preampSection = std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
+    const auto modelJson = [](const wdf::ProfileSection* found) {
+        return found == nullptr || !FactorySchematics::ensureInstalled().wasOk() ? std::string()
+            : !found->modelInline.empty() ? found->modelInline
+            : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(found->modelFile).loadFileAsString().toStdString();
+    };
+    const auto lightJson = modelJson(lightSection);
+    const auto preampJson = modelJson(preampSection == sections.end() ? nullptr : &*preampSection);
+    liteImprecise_ = SectionModel::imprecise(lightJson);
+    preampImprecise_ = SectionModel::imprecise(preampJson);
     liteSwitch_ = liteSwitches[lightSection == nullptr ? 1 : lightSection->type == "eq" ? 2
                                : lightSection->type == "dynamics" ? 3 : 1];
     attemptedPowerAmpProfile_ = liteRequested(liteSwitch_);
@@ -1330,10 +1348,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool lightLoaded = lightSection != nullptr && lightSection->type != "eq"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection))
-        && FactorySchematics::ensureInstalled().wasOk()
-        && newLight.load(lightSection->type, !lightSection->modelInline.empty() ? lightSection->modelInline
-            : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(lightSection->modelFile)
-                  .loadFileAsString().toStdString());
+        && newLight.load(lightSection->type, lightJson);
     const bool profileLoaded = lightLoaded && newLight.layers() != nullptr;
     const bool profileAvailable = attemptedPowerAmpProfile_ && profileLoaded;
     std::vector<std::pair<int, float>> profileControlDefaults;
@@ -1360,13 +1375,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }));
     SuperSimplePowerAmp newPreamp;
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs;
-    const auto preampSection = std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
     const bool preampLight = attemptedPreampLite_ && preampSection != sections.end()
         && (section == AmpSection::preamp || (section == AmpSection::both && profileActive)) && doc.sectionSwitchedAsFitted(*preampSection)
-        && FactorySchematics::ensureInstalled().wasOk()
-        && newPreamp.load(!preampSection->modelInline.empty() ? preampSection->modelInline
-            : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(preampSection->modelFile)
-                  .loadFileAsString().toStdString());
+        && newPreamp.load(preampJson);
     for (int group = 0; preampLight && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
         if (const int knob = newPreamp.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
             preampKnobs.emplace_back(knob, apvts_.getRawParameterValue("pot_" + juce::String(group)));
