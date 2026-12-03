@@ -32,6 +32,7 @@
     {
       "id": "R1",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!INPUT"
       },
       "type": "res",
@@ -48,6 +49,7 @@
     {
       "id": "Rin",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!INPUT"
       },
       "type": "res",
@@ -245,6 +247,7 @@
         "label": "Drive",
         "taper": "Log",
         "taperNote": "Laney 2188 sheet 3: Drive 1M A; no maker printed, 15% (alt 10%)",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "pot",
@@ -263,6 +266,7 @@
     {
       "id": "R stop V1b",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -292,6 +296,7 @@
       "id": "V1b",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "triode",
@@ -308,6 +313,7 @@
     {
       "id": "B+ V1b",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "rail",
@@ -324,6 +330,7 @@
     {
       "id": "R6",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -340,6 +347,7 @@
     {
       "id": "R3",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -356,6 +364,7 @@
     {
       "id": "C3",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -372,6 +381,7 @@
     {
       "id": "C7",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",

@@ -118,6 +118,7 @@
     {
       "id": "C13",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "cap",
@@ -134,6 +135,7 @@
     {
       "id": "R14",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "res",
@@ -152,6 +154,7 @@
       "properties": {
         "label": "Gain",
         "taper": "Log",
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "pot",
@@ -169,6 +172,7 @@
     {
       "id": "R21",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "res",
@@ -185,6 +189,7 @@
     {
       "id": "R22",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "res",
@@ -201,6 +206,7 @@
     {
       "id": "B+4b",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "rail",
@@ -218,6 +224,7 @@
       "id": "V2a",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "triode",
@@ -232,6 +239,7 @@
     {
       "id": "R24",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "res",
@@ -248,6 +256,7 @@
     {
       "id": "R23",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "res",
@@ -264,6 +273,7 @@
     {
       "id": "C17",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "cap",
@@ -280,6 +290,7 @@
     {
       "id": "C18",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "cap",
@@ -296,6 +307,7 @@
     {
       "id": "R24b",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "res",
@@ -480,6 +492,7 @@
     {
       "id": "R40",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "res",
@@ -496,6 +509,7 @@
     {
       "id": "C27",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "cap",
@@ -512,6 +526,7 @@
     {
       "id": "R41",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "res",
@@ -528,6 +543,7 @@
     {
       "id": "C28",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "cap",
@@ -544,6 +560,7 @@
     {
       "id": "C29",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "cap",
@@ -562,6 +579,7 @@
       "properties": {
         "label": "Treble",
         "taper": "Linear",
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "pot",
@@ -581,6 +599,7 @@
       "properties": {
         "label": "Bass",
         "taper": "Log",
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "pot",
@@ -600,6 +619,7 @@
       "properties": {
         "label": "Middle",
         "taper": "Linear",
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "pot",
@@ -617,6 +637,7 @@
     {
       "id": "R42",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "res",
@@ -635,6 +656,7 @@
       "properties": {
         "label": "Volume",
         "taper": "Log",
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "pot",
@@ -652,6 +674,7 @@
     {
       "id": "R43",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "res",
@@ -668,6 +691,7 @@
     {
       "id": "R35",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "res",
@@ -684,6 +708,7 @@
     {
       "id": "R39",
       "properties": {
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "res",
@@ -700,6 +725,7 @@
     {
       "id": "R47",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!CHAN"
       },
       "type": "res",
@@ -2122,6 +2148,7 @@
       "properties": {
         "label": "Channel",
         "select": "0",
+        "section": "preamp",
         "enabledBy": "BANK"
       },
       "type": "switch_res",

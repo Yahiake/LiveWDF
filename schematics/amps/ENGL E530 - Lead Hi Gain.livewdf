@@ -215,6 +215,7 @@
       "id": "V1b",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "triode",
@@ -231,6 +232,7 @@
     {
       "id": "B+ V1b",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "rail",
@@ -247,6 +249,7 @@
     {
       "id": "R plate 2",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -263,6 +266,7 @@
     {
       "id": "R cath 2",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -279,6 +283,7 @@
     {
       "id": "C cath 2",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -295,6 +300,7 @@
     {
       "id": "C stage 2",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -323,6 +329,7 @@
     {
       "id": "R load 2",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -339,6 +346,7 @@
     {
       "id": "R series 2",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -381,6 +389,7 @@
     {
       "id": "R clean shunt",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -411,6 +420,7 @@
     {
       "id": "R clean treble top",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -427,6 +437,7 @@
     {
       "id": "R clean treble bottom",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -443,6 +454,7 @@
     {
       "id": "R clean bass",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -459,6 +471,7 @@
     {
       "id": "R clean middle",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -487,6 +500,7 @@
     {
       "id": "R clean volume path",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -570,6 +584,7 @@
       "id": "V2a",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "GAIN"
       },
       "type": "triode",
@@ -586,6 +601,7 @@
     {
       "id": "B+ V2a",
       "properties": {
+        "section": "preamp",
         "enabledBy": "GAIN"
       },
       "type": "rail",
@@ -602,6 +618,7 @@
     {
       "id": "R plate 3",
       "properties": {
+        "section": "preamp",
         "enabledBy": "GAIN"
       },
       "type": "res",
@@ -618,6 +635,7 @@
     {
       "id": "R cath 3",
       "properties": {
+        "section": "preamp",
         "enabledBy": "GAIN"
       },
       "type": "res",
@@ -634,6 +652,7 @@
     {
       "id": "C stage 3",
       "properties": {
+        "section": "preamp",
         "enabledBy": "GAIN"
       },
       "type": "cap",
@@ -650,6 +669,7 @@
     {
       "id": "R grid feed",
       "properties": {
+        "section": "preamp",
         "enabledBy": "GAIN"
       },
       "type": "res",
@@ -816,6 +836,7 @@
     {
       "id": "R slope",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -832,6 +853,7 @@
     {
       "id": "C treble",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -848,6 +870,7 @@
     {
       "id": "C bass",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -864,6 +887,7 @@
     {
       "id": "C mid",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -883,6 +907,7 @@
         "label": "Treble",
         "taper": "Linear",
         "taperNote": "E530 drawing: Lead treble 250K B",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "pot",
@@ -903,6 +928,7 @@
         "label": "Bass",
         "taper": "Log",
         "taperNote": "E530 drawing: Lead bass 1M A, wiper tied to top lug; no maker printed, 15% (alt 10%)",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "pot",
@@ -936,6 +962,7 @@
         "label": "Lo Mid",
         "taper": "Linear",
         "taperNote": "E530 drawing: Lead middle 20K B",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "pot",
@@ -956,6 +983,7 @@
         "label": "Hi Mid",
         "taper": "Log",
         "taperNote": "E530 drawing: Post treble 1M A rheostat with 10 nF to ground; no maker printed, 15% (alt 10%)",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "varres",
@@ -986,6 +1014,7 @@
     {
       "id": "C hi mid",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -1002,6 +1031,7 @@
     {
       "id": "R lead feed",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -1033,6 +1063,7 @@
         "label": "Lead Volume",
         "taper": "Log",
         "taperNote": "E530 drawing: Lead volume 50K A; no maker printed, 15% (alt 10%)",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "pot",

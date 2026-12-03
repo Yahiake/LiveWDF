@@ -306,6 +306,7 @@
     {
       "id": "B+ Top Boost",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!CHANNEL"
       },
       "type": "rail",
@@ -323,6 +324,7 @@
       "id": "V-TBA",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "!CHANNEL"
       },
       "type": "triode",
@@ -339,6 +341,7 @@
     {
       "id": "V-TBA-RP",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!CHANNEL"
       },
       "type": "res",
@@ -355,6 +358,7 @@
     {
       "id": "V-TBA-RK",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!CHANNEL"
       },
       "type": "res",
@@ -371,6 +375,7 @@
     {
       "id": "V-TBA-CK",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!CHANNEL"
       },
       "type": "cap",
@@ -400,6 +405,7 @@
       "id": "V-TBB",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "!CHANNEL"
       },
       "type": "triode",
@@ -416,6 +422,7 @@
     {
       "id": "R-Follower",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!CHANNEL"
       },
       "type": "res",

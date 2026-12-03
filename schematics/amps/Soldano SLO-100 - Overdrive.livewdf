@@ -158,6 +158,7 @@
     {
       "id": "R OD atten",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -174,6 +175,7 @@
     {
       "id": "C OD peaker",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -205,6 +207,7 @@
         "label": "Overdrive Preamp",
         "taper": "Linear",
         "taperNote": "Robinette SLO redraw (factory drawing prints values only): OD gain 500KL, was Log",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "pot",
@@ -222,6 +225,7 @@
     {
       "id": "C OD bright",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -238,6 +242,7 @@
     {
       "id": "R stop V2A",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -267,6 +272,7 @@
       "id": "V2A",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "triode",
@@ -283,6 +289,7 @@
     {
       "id": "B+ V2A",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "rail",
@@ -299,6 +306,7 @@
     {
       "id": "R plate V2A",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -315,6 +323,7 @@
     {
       "id": "R cath V2A",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -331,6 +340,7 @@
     {
       "id": "C cath V2A",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -347,6 +357,7 @@
     {
       "id": "C2",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -363,6 +374,7 @@
     {
       "id": "R V2 atten",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -391,6 +403,7 @@
     {
       "id": "R grid V2B",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -420,6 +433,7 @@
       "id": "V2B",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "triode",
@@ -436,6 +450,7 @@
     {
       "id": "B+ V2B",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "rail",
@@ -452,6 +467,7 @@
     {
       "id": "R plate V2B",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -468,6 +484,7 @@
     {
       "id": "R cold V2B",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -484,6 +501,7 @@
     {
       "id": "C cold lowpass",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -500,6 +518,7 @@
     {
       "id": "C3",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -528,6 +547,7 @@
     {
       "id": "R pop",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -584,6 +604,7 @@
     {
       "id": "R Clean 3",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!CRUNCH"
       },
       "type": "res",
