@@ -2,6 +2,22 @@
   "author": "LiveWDF User",
   "category": "Custom",
   "powerAmpProfile": "orange-rockerverb-50w-dirty-channel.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "orange-rockerverb-50w-dirty-channel.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "orange-rockerverb-50w-dirty-channel-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",

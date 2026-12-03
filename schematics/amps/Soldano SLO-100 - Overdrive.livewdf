@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "soldano-slo-100.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "soldano-slo-100.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "soldano-slo-100-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",

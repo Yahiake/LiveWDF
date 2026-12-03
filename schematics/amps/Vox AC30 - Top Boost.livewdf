@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "vox-ac30-top-boost.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "vox-ac30-top-boost.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "vox-ac30-top-boost-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",

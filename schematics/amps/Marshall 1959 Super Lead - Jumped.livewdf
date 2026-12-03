@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "marshall-1959-super-lead-jumped.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "marshall-1959-super-lead-jumped.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "marshall-1959-super-lead-jumped-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",

@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amps",
   "powerAmpProfile": "diezel-vh4-channel-3.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "diezel-vh4-channel-3.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "diezel-vh4-channel-3-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",

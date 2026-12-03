@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "engl-e530-lead-hi-gain.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "engl-e530-lead-hi-gain.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "engl-e530-lead-hi-gain-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",

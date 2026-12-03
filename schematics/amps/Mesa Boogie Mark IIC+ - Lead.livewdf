@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "mesa-boogie-mark-iic-lead.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "mesa-boogie-mark-iic-lead.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "mesa-boogie-mark-iic-lead-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",

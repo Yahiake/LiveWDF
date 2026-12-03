@@ -2,6 +2,25 @@
   "author": "LiveWDF",
   "category": "Amps",
   "powerAmpProfile": "marshall-major-1967-jumped.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "held": [
+        "HT"
+      ],
+      "model": {
+        "file": "marshall-major-1967-jumped.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "marshall-major-1967-jumped-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "HT",

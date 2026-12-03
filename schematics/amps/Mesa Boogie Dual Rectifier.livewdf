@@ -2,6 +2,22 @@
   "author": "LiveWDF User",
   "category": "Custom",
   "powerAmpProfile": "mesa-boogie-dual-rectifier.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "mesa-boogie-dual-rectifier.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "mesa-boogie-dual-rectifier-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
