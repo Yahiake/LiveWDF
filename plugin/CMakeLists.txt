@@ -221,11 +221,13 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf"
         --check-keyed-gate)
     add_test(NAME livewdf_power_amp_in COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
-        --check-amp-jacks)
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf" --check-power-amp-in
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/DOD 250 Overdrive Preamp Gray.livewdf")
     add_test(NAME livewdf_loop_cables COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
-        --check-amp-jacks "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss CE-2 Chorus.livewdf")
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf" --check-loop-cables
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss CE-2 Chorus.livewdf")
     add_test(NAME livewdf_preview_pad COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf"
         --check-preview-pad)

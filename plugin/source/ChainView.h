@@ -124,6 +124,7 @@ private:
     std::vector<int> sources() const;
     juce::Point<float> sourcePort(int from) const;
     static int column(int slot, int jack);
+    int labelRows(int slot) const;
     juce::Point<float> jackPort(int slot, int jack) const;
     std::vector<juce::Point<float>> cableRoute(const Cable& cable, int lane) const;
     void paintCables(juce::Graphics& g);

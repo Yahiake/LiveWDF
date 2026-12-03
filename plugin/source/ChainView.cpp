@@ -366,8 +366,9 @@ void ChainView::paint(juce::Graphics& g) {
             title.setRight(bypassBounds(block).getX() + 6.0f);
         g.setColour(muted);
         editor::DevicePicture::drawName(g, titles[index], title, touch ? editor::Ui::smallFont : titleSize, 1, juce::Justification::centredLeft);
-        if (!low)
-            content.removeFromBottom(20.0f);
+        // Routing mode names the jacks in rows above the bottom row, so the name and picture sit above them.
+        if (const int labels = labelRows(slot); !low || labels > 0)
+            content.removeFromBottom(20.0f + 14.0f * static_cast<float>(labels));
         // Two lines of name first, one on a short card; the picture takes what is left.
         const float textSize = touch ? editor::Ui::bodyFont : nameSize;
         const auto name = content.removeFromBottom(juce::jmin(content.getHeight() - 22.0f, (low ? 1.0f : 2.0f) * textSize * 1.25f));
@@ -460,6 +461,17 @@ juce::Point<float> ChainView::sourcePort(int from) const {
 
 // The amp's Input takes no cable, so its jacks start in that place.
 int ChainView::column(int slot, int jack) { return slot == amp ? jack - 1 : jack; }
+
+// Each jack's name takes its column's row, a send's the third.
+int ChainView::labelRows(int slot) const {
+    if (!routing_ || slot >= cab || models_[static_cast<size_t>(slot)].isEmpty())
+        return 0;
+    int rows = sends_[static_cast<size_t>(slot)].isNotEmpty() ? 3 : 0;
+    for (int jack = 0; jack < static_cast<int>(jacks_[static_cast<size_t>(slot)].size()); ++jack)
+        if (offered(slot, jack))
+            rows = std::max(rows, column(slot, jack) + 1);
+    return rows;
+}
 
 juce::Point<float> ChainView::jackPort(int slot, int jack) const {
     const auto block = blockBounds(place(shown_, slot), shown_);
@@ -566,10 +578,12 @@ void ChainView::paintCables(juce::Graphics& g) {
     const bool touch = narrow(getWidth());
     const float radius = touch ? 5.5f : 4.5f;
     g.setFont(editor::Fonts::bold(touch ? editor::Ui::smallFont : 9.5f));
-    // A card's jack names stack upwards, so neighbours never cover each other.
-    const auto label = [&](juce::Point<float> port, const juce::String& text, juce::Colour colour, int row) {
+    // A card's jack names stack upwards in the rows its name left above its bottom row, inside the card.
+    const auto label = [&](juce::Point<float> port, const juce::String& text, juce::Colour colour, int row, juce::Rectangle<float> card) {
         const float width = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), text) + 6.0f;
-        const juce::Rectangle<float> box{port.x - width / 2.0f, port.y - radius - 15.0f - 14.0f * static_cast<float>(row), width, 13.0f};
+        juce::Rectangle<float> box{port.x - width / 2.0f, port.y - radius - 15.0f - 14.0f * static_cast<float>(row), width, 13.0f};
+        if (!card.isEmpty())
+            box.setPosition(std::max(card.getX(), std::min(card.getRight() - width, box.getX())), card.getBottom() - 38.0f - 14.0f * static_cast<float>(row));
         g.setColour(juce::Colour(0xE60F1216));
         g.fillRoundedRectangle(box, 3.0f);
         g.setColour(colour);
@@ -592,14 +606,16 @@ void ChainView::paintCables(juce::Graphics& g) {
                 continue;
             port(jackPort(slot, jack), kindOf(slot, jack), plugged);
             if (routing_)
-                label(jackPort(slot, jack), jacks_[static_cast<size_t>(slot)][static_cast<size_t>(jack)].name, kindOf(slot, jack), column(slot, jack));
+                label(jackPort(slot, jack), jacks_[static_cast<size_t>(slot)][static_cast<size_t>(jack)].name, kindOf(slot, jack), column(slot, jack),
+                      blockBounds(place(shown_, slot), shown_));
         }
     if (!routing_)
         return;
     for (const int from : sources()) {
         port(sourcePort(from), juce::Colour(0xFFEDF3F6), false);
         if (from == hostSidechain || from >= sendSource)
-            label(sourcePort(from), from >= sendSource ? sends_[static_cast<size_t>(from - sendSource)] : "Sidechain", juce::Colour(0xFFEDF3F6), 2);
+            label(sourcePort(from), from >= sendSource ? sends_[static_cast<size_t>(from - sendSource)] : "Sidechain", juce::Colour(0xFFEDF3F6), 2,
+                  from >= sendSource ? blockBounds(place(shown_, from - sendSource), shown_) : juce::Rectangle<float>());
     }
     if (cableFrom_) {
         g.setColour(juce::Colour(0xFFEDF3F6));
