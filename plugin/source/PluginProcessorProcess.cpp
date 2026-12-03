@@ -476,7 +476,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     int lo = jobs[static_cast<size_t>(workers - 1)].hi + 1;
     for (int from = 0, to; from < numSamples; from = to) {
         to = std::min(numSamples, from + PIPELINE_CHUNK);
-        auto deadline = std::chrono::steady_clock::now() + lateLimit * (from == 0 ? lo : 1);
+        const auto waitFrom = std::chrono::steady_clock::now();
+        auto deadline = waitFrom + lateLimit * (from == 0 ? lo : 1);
         while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
             if (std::chrono::steady_clock::now() < deadline) {
                 cpuRelax();
@@ -493,6 +494,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             --lo;
             deadline = std::chrono::steady_clock::now() + lateLimit;
         }
+        waitNs_ += (std::chrono::steady_clock::now() - waitFrom).count();
         for (int k = lo; k < count; ++k)
             if (const int done = chainReady_[static_cast<size_t>(k)].load(std::memory_order_relaxed); done < to) {
                 run(k, done, to);
@@ -1212,13 +1214,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         // The audio thread waits a few sample periods at most, then solves the rest of the block alone.
         const auto spinLimit = std::chrono::nanoseconds(static_cast<long long>(4.0e9 / sampleRate_));
         const auto arrived = [&](const std::atomic<long long>& done, long long step) {
-            const auto deadline = std::chrono::steady_clock::now() + spinLimit;
-            while (done.load(std::memory_order_acquire) < step)
-                if (std::chrono::steady_clock::now() > deadline)
-                    return false;
-                else
-                    cpuRelax();
-            return true;
+            const auto begin = std::chrono::steady_clock::now();
+            bool ok;
+            while (!(ok = done.load(std::memory_order_acquire) >= step) && std::chrono::steady_clock::now() <= begin + spinLimit)
+                cpuRelax();
+            waitNs_ += (std::chrono::steady_clock::now() - begin).count();
+            return ok;
         };
         bool late = false;
         // Stage 1 reads stage 2's currents two steps back, so the two run one step apart.
@@ -1306,9 +1307,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const auto pipePosted = [&](auto& job) {
             if (!rightWorker_.post(job))
                 return false;
-            const auto deadline = std::chrono::steady_clock::now() + spinLimit;
-            while (rightWorker_.realtime() && !rightWorker_.claimed() && std::chrono::steady_clock::now() < deadline)
+            const auto begin = std::chrono::steady_clock::now();
+            while (rightWorker_.realtime() && !rightWorker_.claimed() && std::chrono::steady_clock::now() < begin + spinLimit)
                 cpuRelax();
+            waitNs_ += (std::chrono::steady_clock::now() - begin).count();
             if (!rightWorker_.takeBack())
                 return true;
             ++pipeUnclaimed_;
@@ -1536,6 +1538,19 @@ wdf::WorkCounters LiveWDFPluginProcessor::workCounters() const noexcept {
         if (slot != nullptr && slot.get() != this)
             sum += slot->workCounters();
     return sum;
+}
+
+std::pair<long long, long long> LiveWDFPluginProcessor::takeHandOver() noexcept {
+    long long wake = 0, wait = waitNs_.exchange(0, std::memory_order_relaxed);
+    const auto add = [&](std::pair<long long, long long> times) { wake = std::max(wake, times.first), wait += times.second; };
+    add(rightWorker_.takeTimes());
+    add(standbyWorker_.takeTimes());
+    for (auto& worker : chainWorkers_)
+        add(worker.takeTimes());
+    for (auto& slot : slots_)
+        if (slot != nullptr && slot.get() != this)
+            add(slot->takeHandOver());
+    return {wake, wait};
 }
 
 } // namespace livewdf

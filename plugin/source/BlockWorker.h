@@ -5,6 +5,8 @@
 #include "Calibration.h"
 
 #include <atomic>
+#include <chrono>
+#include <cstdlib>
 #include <thread>
 #include <type_traits>
 #if !JUCE_WINDOWS
@@ -77,6 +79,7 @@ public:
             return false;
         job_ = [](void* context) { (*static_cast<Job*>(context))(); };
         context_ = &job;
+        postedNs_.store(nowNs(), std::memory_order_relaxed);
         state_.store(posted, std::memory_order_release);
         wake();
         return true;
@@ -102,10 +105,17 @@ public:
     }
 
     void join() noexcept {
+        const long long begin = nowNs();
         int state;
         while ((state = state_.load(std::memory_order_acquire)) == running)
             sleepWhile(running);
         state_.store(idle, std::memory_order_relaxed);
+        joinNs_.fetch_add(nowNs() - begin, std::memory_order_relaxed);
+    }
+
+    // The longest post-to-claim delay and the summed join wait since the last call, in nanoseconds.
+    std::pair<long long, long long> takeTimes() noexcept {
+        return {wakeNs_.exchange(0, std::memory_order_relaxed), joinNs_.exchange(0, std::memory_order_relaxed)};
     }
 
     // The worker runs at realtime priority just below the audio thread.
@@ -113,6 +123,14 @@ public:
 
 private:
     enum : int { idle, posted, running, callerRuns, done, stopping };
+
+    static long long nowNs() noexcept {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+    static long long spinNs() noexcept {
+        static const long long ns = std::getenv("LIVEWDF_WORKER_SPIN") ? std::atoll(std::getenv("LIVEWDF_WORKER_SPIN")) * 1000 : 0;
+        return ns;
+    }
 
     // Just below the audio thread when it is realtime and the system allows it.
     bool matchCallerPriority() noexcept {
@@ -145,6 +163,8 @@ private:
         for (int state = state_.load(std::memory_order_acquire); state != stopping;
              state = state_.load(std::memory_order_acquire)) {
             if (state == posted && state_.compare_exchange_strong(state, running, std::memory_order_acquire)) {
+                for (long long d = nowNs() - postedNs_.load(std::memory_order_relaxed), m = wakeNs_.load(std::memory_order_relaxed);
+                     d > m && !wakeNs_.compare_exchange_weak(m, d, std::memory_order_relaxed);) {}
                 // Here rather than in canPost, so the audio thread does not read the cpu topology or make the syscall.
                 if (helper_ >= 0 && Calibration::audioCpu() >= 0) {
                     Calibration::pin(thread_.native_handle(), Calibration::helperCpu(helper_));
@@ -153,6 +173,10 @@ private:
                 job_(context_);
                 state_.store(done, std::memory_order_release);
                 wake();
+                // Polling for the next job keeps this core out of its deeper idle states between blocks.
+                for (const long long until = nowNs() + spinNs(); spinNs() > 0 && nowNs() < until &&
+                     (state = state_.load(std::memory_order_acquire)) != posted && state != stopping;)
+                    cpuRelax();
             } else {
                 sleepWhile(state);
             }
@@ -160,6 +184,7 @@ private:
     }
 
     std::atomic<int> state_{idle};
+    std::atomic<long long> postedNs_{0}, wakeNs_{0}, joinNs_{0};
     std::atomic<bool> started_{false};
     bool priorityMatched_ = false, realtime_ = false;
     int helper_ = -1;

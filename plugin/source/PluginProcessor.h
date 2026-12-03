@@ -39,6 +39,8 @@ public:
     std::pair<long long, long long> twoCoreMisses() const noexcept { return {pipeUnclaimed_, pipeTimeouts_}; }
     long long profileFallbacks() const noexcept { return profileFallbacks_; }
     wdf::WorkCounters workCounters() const noexcept;
+    /// Since the last call, in ns: the slowest worker wake-up, and the time spent waiting on workers in joins and spins.
+    std::pair<long long, long long> takeHandOver() noexcept;
     CpuMeter& cpuMeter() noexcept { return cpu_; }
     /// This circuit's live share of a block, the worst since the last read, and its budget from the table.
     struct Load { float level, peak, budget; };
@@ -529,6 +531,7 @@ private:
     std::array<const wdf::Engine*, 4> workEngines_{};
     std::array<double, 4> workAverage_{};
     std::array<long long, 4> workStart_{};
+    std::atomic<long long> waitNs_{0}; // the amp stage may run on a chain helper
     bool fallbackMissed_ = false;
     std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block
     double fallbackSampleCost_ = 0.;

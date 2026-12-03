@@ -318,11 +318,13 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         juce::File(seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath + ".f32"));
-        *series << "cpu_us,wall_us,spans,evals,iters,rejects,truncated,recoveries,cut\n";
+        *series << "cpu_us,wall_us,spans,evals,iters,rejects,truncated,recoveries,cut,wake_us,join_us\n";
     }
     const auto work0 = processor.workCounters();
     auto work = work0;
     long long cutBlocks = 0;
+    std::vector<double> wakeUs, joinUs;
+    processor.takeHandOver();
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
     long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0;
@@ -341,11 +343,15 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         missed.count(cost, budgetNs);
         const auto last = std::exchange(work, processor.workCounters());
         cutBlocks += work.cutBlocks > last.cutBlocks;
+        const auto [wakeNs, joinNs] = processor.takeHandOver();
+        wakeUs.push_back(wakeNs / 1e3);
+        joinUs.push_back(joinNs / 1e3);
         if (series)
             *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
                     << juce::String(processor.profileFallbacks()) << "," << work.evals - last.evals << "," << work.iters - last.iters
                     << "," << work.rejects - last.rejects << "," << work.truncated - last.truncated << ","
-                    << work.recoveries - last.recoveries << "," << work.cutBlocks - last.cutBlocks << "\n";
+                    << work.recoveries - last.recoveries << "," << work.cutBlocks - last.cutBlocks << ","
+                    << juce::String(wakeNs / 1e3, 1) << "," << juce::String(joinNs / 1e3, 1) << "\n";
         if (output)
             output->write(buffer.getReadPointer(0), static_cast<size_t>(blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
@@ -374,6 +380,10 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::printf("work: evals %lld  newton iterations %lld  rejects %lld  truncated samples %lld  recoveries %lld  cut blocks %lld\n",
                 work.evals - work0.evals, work.iters - work0.iters, work.rejects - work0.rejects,
                 work.truncated - work0.truncated, work.recoveries - work0.recoveries, cutBlocks);
+    for (const auto& [name, v] : {std::pair{"wake", &wakeUs}, std::pair{"join", &joinUs}}) {
+        std::sort(v->begin(), v->end());
+        std::printf("%s us: p50 %.1f  p99.9 %.1f  max %.1f\n", name, (*v)[v->size() / 2], (*v)[static_cast<size_t>(0.999 * (v->size() - 1))], v->back());
+    }
     for (size_t i = 0; i < processor.cpuMeter().thread.size(); ++i) {
         const auto& thread = processor.cpuMeter().thread[i];
         juce::StringArray units;
