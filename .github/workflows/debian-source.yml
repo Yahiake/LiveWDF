@@ -16,6 +16,10 @@ jobs:
     runs-on: ubuntu-24.04
     container: ubuntu:24.04
     steps:
+      - name: Install checkout dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git
       - uses: actions/checkout@v7
         with:
           submodules: true
