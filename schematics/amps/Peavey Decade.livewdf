@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "amp",
+      "type": "drive",
+      "model": {
+        "file": "peavey-decade.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Amps",
   "description": "Peavey Decade from the Peavey factory drawing BD# 99008050 of 6-18-80. U1B 4558 input stage whose 10 kΩ Volume pot sets the gain leg and the output in one, with the CR3/CR4 feedback limiter; the SAT switch is the NOR/SAT jack contact that turns Q1 on, grounding CR17/CR18 and the extra feedback leg through C8 (Q1, a 3919, uses the 2N3904 card). Treble 250 kΩ, Mid 50 kΩ and Bass 250 kΩ audio stack, U1A recovery stage and CR5/CR6 clamp, 10 kΩ Master. The 2004 power IC runs as a split ±12 V equivalent of its 24 V single supply, centred where the IC's own loop puts its output, so R27 (DC bias only), the CR9/CR10 and CR11 protection diodes and the CR1/CR2 input clamps are left out; its 200 kΩ input resistance, ±10.5 V swing and the R25/R26 gain of 40 dB with R33/R32 speaker-current feedback come from the drawing and the TDA2004A datasheet. Drives the 4 Ω speaker through C22 with the C23/R31 Zobel. The PRE OUT tap, the 4 Ω extension jack and the power supply are left out.",
