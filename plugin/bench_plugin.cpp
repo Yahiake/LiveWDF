@@ -2988,6 +2988,37 @@ static bool checkDeviceLite(const juce::File& pedalFile) {
     return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f;
 }
 
+// An EQ's output stage behind a switch's open throw is still in series: on Lite it clips there, as loud as Full at max boost.
+static bool checkEqLiteClip(const juce::File& eqFile) {
+    const auto play = [&](float lite) {
+        livewdf::LiveWDFPluginProcessor eq;
+        auto& parameters = eq.getAPVTS();
+        eq.setNonRealtime(true);
+        for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
+            parameters.getParameter(id)->setValueNotifyingHost(id == std::string("lite_eqs") ? lite : 0.f);
+        eq.prepareToPlay(kSampleRate, 128);
+        if (!eq.loadCircuitFromFile(eqFile))
+            return -200.;
+        for (size_t knob = 0; knob < eq.getPotGroups().size(); ++knob)
+            parameters.getParameter(eq.potParameterId(static_cast<int>(knob)))->setValueNotifyingHost(1.f);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        double power = 0.;
+        for (int at = 0; at < 200 * 128; at += 128) {
+            for (int i = 0; i < 128; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, .5f * std::sin(juce::MathConstants<float>::twoPi * 100.f * static_cast<float>(at + i) / static_cast<float>(kSampleRate)));
+            eq.processBlock(block, midi);
+            for (int i = 0; at >= 160 * 128 && i < 128; ++i)
+                power += block.getSample(0, i) * block.getSample(0, i);
+        }
+        return eq.lastError().empty() ? 10. * std::log10(power / (40. * 128.)) : -200.;
+    };
+    const double full = play(0.f), lite = play(1.f);
+    std::printf("EQ at max boost: Full %.2f dB, Lite %.2f dB\n", full, lite);
+    return full > -100. && std::abs(lite - full) < 1.;
+}
+
 // A modulation pedal switched to Lite mid-play takes over without a reload, follows the Rate turned just before, and comes
 // back to Full. Its Lite plays one channel, so in stereo (the right input lagging the left by 5 ms) it stays Full.
 static bool checkModulationLite(const juce::File& pedalFile) {
@@ -3668,6 +3699,8 @@ int main(int argc, char** argv) {
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-device-lite")
         return checkDeviceLite(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
+        return checkEqLiteClip(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-modulation-lite")
         return checkModulationLite(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")

@@ -1417,7 +1417,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if ((profileActive || loopSplit) && section == AmpSection::both && !cutReady)
         return false;
     const bool eqLight = !hasPowerAmp && attemptedPowerAmpProfile_ && lightSection != nullptr && lightSection->type == "eq" && !preampLight;
-    auto eqSeries = eqLight ? EqLight::seriesStages(doc) : std::vector<std::string>{};
+    auto eqSeries = eqLight ? EqLight::seriesOpAmps(doc) : std::vector<std::string>{};
     // A dynamics device on Light drops its heavy sidechain circuit, and DynamicsLight drives the rail it leaves.
     constexpr auto dynamicsRail = "LIGHT_CONTROL";
     auto* newDynamics = lightLoaded ? newLight.sidechain() : nullptr;
@@ -2277,6 +2277,8 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     }
     if (changed && std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[static_cast<size_t>(index)].name) != liteSectionSwitches_.end())
         gatedSwitchChanged_.store(true, std::memory_order_relaxed);
+    if (changed && eqLight_)
+        eqSeries_ = EqLight::seriesOpAmps(currentDoc_);
 
     applyLiveControlsToEngines(false, true);
 }

@@ -313,22 +313,31 @@ Complex response(const std::vector<Section>& layer, Complex z) {
 
 } // namespace
 
-std::vector<std::string> EqLight::seriesStages(const wdf::LiveWDFDocument& doc) {
+std::vector<std::string> EqLight::seriesOpAmps(const wdf::LiveWDFDocument& doc) {
     const auto supply = [](const wdf::SchematicComponent& part) { return part.type == "rail" || part.type == "gnd"; };
     std::set<std::string> supplies{doc.groundNode};
     for (const auto& part : doc.components)
         if (supply(part))
             for (const auto& pin : part.pins) supplies.insert(pin.second);
+    // The nets each part joins; a switch joins its common to the selected throw only.
+    std::vector<std::vector<std::string>> links;
+    for (const auto& part : doc.components)
+        if (!supply(part)) {
+            auto& nets = links.emplace_back();
+            for (const auto& [pin, net] : part.pins)
+                if (part.type != "switch_res" || pin == "in" || pin == wdf::switchResThrowPin(wdf::switchResPosition(part)))
+                    nets.push_back(net);
+        }
     // The nets the input reaches without crossing `cut`; rails and ground carry no signal.
     const auto reach = [&](const std::string& cut) {
         std::set<std::string> seen{doc.inputNet()};
         for (bool grew = true; grew;) {
             grew = false;
-            for (const auto& part : doc.components)
-                if (!supply(part) && std::ranges::any_of(part.pins, [&](const auto& pin) { return seen.contains(pin.second); }))
-                    for (const auto& pin : part.pins)
-                        if (pin.second != cut && !supplies.contains(pin.second))
-                            grew |= seen.insert(pin.second).second;
+            for (const auto& nets : links)
+                if (std::ranges::any_of(nets, [&](const auto& net) { return seen.contains(net); }))
+                    for (const auto& net : nets)
+                        if (net != cut && !supplies.contains(net))
+                            grew |= seen.insert(net).second;
         }
         return seen;
     };
@@ -337,14 +346,6 @@ std::vector<std::string> EqLight::seriesStages(const wdf::LiveWDFDocument& doc) 
         if (const auto out = part.pins.find("out"); part.type == "opamp" && out != part.pins.end())
             if (const auto reached = reach(out->second); !reached.contains(doc.outputNet()))
                 series.emplace_back(reached.size(), part.id);
-    // A discrete stage's driven nets, named by net: they swing no further than the supply.
-    std::set<std::string> nets;
-    for (const auto& part : doc.components)
-        for (const auto* pin : {"collector", "emitter", "drain", "source", "plate", "cathode"})
-            if (const auto net = part.pins.find(pin); part.type != "diode" && net != part.pins.end()
-                && !supplies.contains(net->second) && nets.insert(net->second).second)
-                if (const auto reached = reach(net->second); !reached.contains(doc.outputNet()))
-                    series.emplace_back(reached.size(), net->second);
     std::ranges::sort(series);
     std::vector<std::string> ids;
     for (auto& entry : series) ids.push_back(std::move(entry.second));
@@ -369,34 +370,25 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     const auto outputIndex = static_cast<size_t>(output);
     Model model;
     model.inputDc = sources[input];
-    const std::vector<double> dc = base.step(sources, iterations, tolerance);
-    model.outputDc = dc[outputIndex];
+    model.outputDc = base.step(sources, iterations, tolerance)[outputIndex];
     model.fadeSamples = std::max(1, static_cast<int>(std::lround(.01 * rate)));
 
     // The step's Jacobian around the operating point: states are capacitor and inductor waves and op-amp poles.
     const size_t caps = base.capState_.size(), inductors = base.indState_.size();
     const size_t n = caps + inductors + static_cast<size_t>(base.opAmpCount()), m = n + 1;
-    // Rows past the states: the series nets, then the output.
-    const auto& opAmps = base.compiled().opamp;
-    std::vector<size_t> nodes;
-    for (const auto& id : series)
-        if (const int node = base.nodeIndex(id); node >= 0 && std::ranges::find(opAmps, id, &wdf::Compiled::CompiledOpAmp::name) == opAmps.end())
-            nodes.push_back(static_cast<size_t>(node));
-    nodes.push_back(outputIndex);
-    const size_t rows = n + nodes.size();
     const auto state = [&](wdf::Engine& engine, size_t k) -> double& {
         return k < caps ? engine.capState_[k] : k < caps + inductors ? engine.indState_[k - caps]
                                                                      : engine.opAmpPole(k - caps - inductors);
     };
-    std::vector<double> jacobian(rows * m), plus(rows);
+    std::vector<double> jacobian(m * m), plus(m);
     for (size_t column = 0; column < m; ++column)
         for (const double side : {1., -1.}) {
             probe.copyStateFrom(base);
             auto values = sources;
             (column < n ? state(probe, column) : values[input]) += side * delta;
-            const auto& out = probe.step(values, iterations, tolerance);
-            for (size_t row = 0; row < rows; ++row) {
-                const double value = row < n ? state(probe, row) : out[nodes[row - n]];
+            const double out = probe.step(values, iterations, tolerance)[outputIndex];
+            for (size_t row = 0; row < m; ++row) {
+                const double value = row < n ? state(probe, row) : out;
                 if (side > 0.) plus[row] = value;
                 else jacobian[row * m + column] = (plus[row] - value) / (2. * delta);
             }
@@ -411,8 +403,8 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
                    jacobian[r * m + n]};
     };
 
-    // One tap per series op-amp pole, clamped where the op-amp rails, and per series net, clamped at the supply;
-    // then the output node.
+    // One tap per series op-amp pole, clamped where the op-amp rails, then the output node.
+    const auto& opAmps = base.compiled().opamp;
     const auto opAmpTap = [&](size_t index) {
         auto tap = row(caps + inductors + index);
         const double bias = base.opAmpPole(index);
@@ -423,24 +415,16 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     std::vector<Tap> taps, others;
     for (size_t index = 0; index < opAmps.size(); ++index)
         if (std::ranges::find(series, opAmps[index].name) == series.end()) others.push_back(opAmpTap(index));
-    const auto [lowest, highest] = std::ranges::minmax(sources);
-    size_t net = 0;
-    for (const auto& id : series) {
-        if (const auto found = std::ranges::find(opAmps, id, &wdf::Compiled::CompiledOpAmp::name); found != opAmps.end())
+    for (const auto& id : series)
+        if (const auto found = std::ranges::find(opAmps, id, &wdf::Compiled::CompiledOpAmp::name); found != opAmps.end()) {
             taps.push_back(opAmpTap(static_cast<size_t>(found - opAmps.begin())));
-        else if (base.nodeIndex(id) >= 0) {
-            const double bias = dc[nodes[net]];
-            taps.push_back(row(n + net++));
-            taps.back().low = static_cast<float>(std::min(0., lowest) - bias);
-            taps.back().high = static_cast<float>(std::max(0., highest) - bias);
-        } else
-            continue;
-        taps.back().clamp = true;
-    }
+            taps.back().clamp = true;
+        }
     // SuperSimple holds eight layers; the op-amps nearest the input keep no clamp.
     if (taps.size() > 7)
         taps.erase(taps.begin(), taps.end() - 7);
-    const Tap out = row(rows - 1);
+    const Tap out{{jacobian.begin() + static_cast<std::ptrdiff_t>(n * m), jacobian.begin() + static_cast<std::ptrdiff_t>(n * m + n)},
+                  jacobian[n * m + n]};
     taps.push_back(out);
 
     // Layer j runs from tap j-1 to tap j, so its poles are tap j-1's zeros (the circuit's poles for the first).
@@ -456,19 +440,26 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     Complex fromAt = 1.;
     wdf::json::Value layers(wdf::json::Type::Array);
     std::vector<std::pair<std::vector<Section>, double>> derived;
+    const auto zerosOf = [&](const Tap& tap) -> std::optional<Roots> {
+        if (!(std::abs(tap.d) > 0.))
+            return std::nullopt;
+        auto shifted = a;
+        for (size_t i = 0; i < n; ++i)
+            for (size_t j = 0; j < n; ++j) shifted[i * n + j] -= b[i] * tap.c[j] / tap.d;
+        if (auto roots = eigenvalues(std::move(shifted), static_cast<int>(n)); !roots.empty())
+            return structural(std::move(roots));
+        return std::nullopt;
+    };
+    const auto outZeros = zerosOf(out);
     for (size_t t = 0; t < taps.size(); ++t) {
         const auto& tap = taps[t];
         const bool last = t + 1 == taps.size();
         std::optional<std::vector<Section>> layer;
         Roots zeros;
-        if (std::abs(tap.d) > 0.) {
-            auto shifted = a;
-            for (size_t i = 0; i < n; ++i)
-                for (size_t j = 0; j < n; ++j) shifted[i * n + j] -= b[i] * tap.c[j] / tap.d;
-            if (auto roots = eigenvalues(std::move(shifted), static_cast<int>(n)); !roots.empty()) {
-                zeros = structural(std::move(roots));
-                layer = sections(from, zeros);
-            }
+        // A tap splits the output only where the rest of the way to it splits too.
+        if (auto roots = zerosOf(tap); roots && (last || (outZeros && sections(*roots, *outZeros)))) {
+            zeros = std::move(*roots);
+            layer = sections(from, zeros);
         }
         const Complex tapAt = tap.at(x0);
         const Complex gain = layer ? tapAt / fromAt / response(*layer, z0) : Complex{};
