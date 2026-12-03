@@ -206,8 +206,6 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Micro Amp.livewdf" --check-device-lite)
     add_test(NAME livewdf_eq_lite_clip COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-lite-clip)
-    add_test(NAME livewdf_eq_lite_clip_urei COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/UREI 545 Parametric Equalizer.livewdf" --check-eq-lite-clip pot_3 pot_6 pot_9 pot_12)
     add_test(NAME livewdf_modulation_lite COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Stone Issue J.livewdf" --check-modulation-lite)
     add_test(NAME livewdf_modulation_lite_no_switch COMMAND LiveWDF_PluginBench

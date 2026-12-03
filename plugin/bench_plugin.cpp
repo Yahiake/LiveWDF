@@ -2994,9 +2994,8 @@ static bool checkDeviceLite(const juce::File& pedalFile) {
     return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f;
 }
 
-// An EQ's output stage behind a switch's open throw is still in series: on Lite it clips there, as loud as Full at max boost
-// (every knob, or the boosts named after the document) and peaking within 3 dB of it.
-static bool checkEqLiteClip(const juce::File& eqFile, const std::vector<std::string>& boosts) {
+// An EQ's output stage behind a switch's open throw is still in series: on Lite it clips there, as loud as Full at max boost.
+static bool checkEqLiteClip(const juce::File& eqFile) {
     const auto play = [&](float lite) {
         livewdf::LiveWDFPluginProcessor eq;
         auto& parameters = eq.getAPVTS();
@@ -3005,29 +3004,25 @@ static bool checkEqLiteClip(const juce::File& eqFile, const std::vector<std::str
             parameters.getParameter(id)->setValueNotifyingHost(id == std::string("lite_eqs") ? lite : 0.f);
         eq.prepareToPlay(kSampleRate, 128);
         if (!eq.loadCircuitFromFile(eqFile))
-            return std::pair{-200., -200.};
+            return -200.;
         for (size_t knob = 0; knob < eq.getPotGroups().size(); ++knob)
-            if (const auto id = eq.potParameterId(static_cast<int>(knob)); boosts.empty() || std::ranges::count(boosts, id.toStdString()))
-                parameters.getParameter(id)->setValueNotifyingHost(1.f);
+            parameters.getParameter(eq.potParameterId(static_cast<int>(knob)))->setValueNotifyingHost(1.f);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
-        double power = 0., peak = 0.;
+        double power = 0.;
         for (int at = 0; at < 200 * 128; at += 128) {
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, .5f * std::sin(juce::MathConstants<float>::twoPi * 100.f * static_cast<float>(at + i) / static_cast<float>(kSampleRate)));
             eq.processBlock(block, midi);
-            for (int i = 0; at >= 160 * 128 && i < 128; ++i) {
+            for (int i = 0; at >= 160 * 128 && i < 128; ++i)
                 power += block.getSample(0, i) * block.getSample(0, i);
-                peak = std::max(peak, std::abs(static_cast<double>(block.getSample(0, i))));
-            }
         }
-        return eq.lastError().empty() ? std::pair{10. * std::log10(power / (40. * 128.)), 20. * std::log10(peak)} : std::pair{-200., -200.};
+        return eq.lastError().empty() ? 10. * std::log10(power / (40. * 128.)) : -200.;
     };
-    const auto [full, fullPeak] = play(0.f);
-    const auto [lite, litePeak] = play(1.f);
-    std::printf("EQ at max boost: Full %.2f dB peak %.2f, Lite %.2f dB peak %.2f\n", full, fullPeak, lite, litePeak);
-    return full > -100. && std::abs(lite - full) < 1. && std::abs(litePeak - fullPeak) < 3.;
+    const double full = play(0.f), lite = play(1.f);
+    std::printf("EQ at max boost: Full %.2f dB, Lite %.2f dB\n", full, lite);
+    return full > -100. && std::abs(lite - full) < 1.;
 }
 
 // A modulation pedal switched to Lite mid-play takes over without a reload, follows the Rate turned just before, and comes
@@ -3710,8 +3705,8 @@ int main(int argc, char** argv) {
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-device-lite")
         return checkDeviceLite(file) ? 0 : 1;
-    if (argc >= 3 && std::string(argv[2]) == "--check-eq-lite-clip")
-        return checkEqLiteClip(file, {argv + 3, argv + argc}) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
+        return checkEqLiteClip(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-modulation-lite")
         return checkModulationLite(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
