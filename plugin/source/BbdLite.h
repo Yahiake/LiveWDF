@@ -59,7 +59,8 @@ private:
     std::vector<std::string> knobNames_;
     std::vector<const std::atomic<float>*> knobs_;
     std::vector<double> signals_;
-    double common_ = 0., period_ = 1. / 48000.;
+    // The cut clock runs without the chips' clock inputs; this is the divider they make with its source in Full.
+    double common_ = 0., clockGain_ = 1., period_ = 1. / 48000.;
     int output_ = 0;
 };
 

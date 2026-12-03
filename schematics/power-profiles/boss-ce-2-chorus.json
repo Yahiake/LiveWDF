@@ -34,6 +34,7 @@
   "output": "R37:a"
  },
  "common_volts": 4.8721065,
+ "clock_gain": 1.0,
  "chips": [
   {
    "part": "IC3_MN3007",

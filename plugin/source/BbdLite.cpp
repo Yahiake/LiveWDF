@@ -19,6 +19,7 @@ bool BbdLite::load(const std::string& json, const wdf::Circuit& full, double rat
         next.lfoParts.push_back(part.asString());
     next.lfoOutput = root["lfo"]["output"].asString();
     next.common_ = root["common_volts"].asDouble();
+    next.clockGain_ = root["clock_gain"].asDouble(1.);
     next.period_ = 1. / rate;
     next.output_ = root["output"].asInt();
     const int signals = root["signals"].asInt();
@@ -154,7 +155,7 @@ double BbdLite::process(double x, double clock) noexcept {
     for (const auto& chip : chips_)
         signals_[static_cast<size_t>(chip.out)] = chip.held - chip.rest;
     signals_[0] = x;
-    const double control = clock - common_;
+    const double control = (clock - common_) * clockGain_;
     for (auto& step : steps_) {
         if (step.chip >= 0) {
             auto& chip = chips_[static_cast<size_t>(step.chip)];

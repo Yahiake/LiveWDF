@@ -101,6 +101,7 @@
   "output": "R078:b"
  },
  "common_volts": 0.0,
+ "clock_gain": 0.9960159322867891,
  "chips": [
   {
    "part": "U1",
