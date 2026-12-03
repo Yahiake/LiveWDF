@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "ehx-big-muff-pi-rams-head-violet.json"
+      }
+    }
+  ],
   "name": "Electro-Harmonix Big Muff Pi Ram's Head Violet",
   "version": 3,
   "author": "LiveWDF",

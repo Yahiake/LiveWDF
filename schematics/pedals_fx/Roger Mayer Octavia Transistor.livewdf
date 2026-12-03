@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "roger-mayer-octavia-transistor.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Fuzz",
   "components": [
