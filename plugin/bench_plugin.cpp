@@ -2995,7 +2995,7 @@ static bool checkDeviceLite(const juce::File& pedalFile) {
     return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f;
 }
 
-// A drive pedal's Lite, fitted at 48 kHz, plays the same tones at 44.1 kHz.
+// A drive pedal's Lite, fitted at 48 kHz, plays quiet tones at 44.1 kHz as loud as at 48 kHz.
 static bool checkLiteRate(const juce::File& pedalFile) {
     const auto levels = [&](double rate) {
         livewdf::LiveWDFPluginProcessor processor(false);
@@ -3009,7 +3009,7 @@ static bool checkLiteRate(const juce::File& pedalFile) {
             double sum = 1e-30;
             for (int at = 0; loaded && at < rate; at += 128) {
                 for (int n = 0; n < 256; ++n)
-                    block.setSample(n % 2, n / 2, static_cast<float>(.1 * std::sin(2. * kPi * hz * (at + n / 2) / rate)));
+                    block.setSample(n % 2, n / 2, static_cast<float>(.003 * std::sin(2. * kPi * hz * (at + n / 2) / rate)));
                 processor.slot(1).processBlock(block, midi);
                 sum += at * 2 >= rate ? std::pow(block.getRMSLevel(0, 0, 128), 2.) : 0.;
             }
@@ -3022,7 +3022,7 @@ static bool checkLiteRate(const juce::File& pedalFile) {
     for (size_t i = 0; i < fitted.size() && i < host.size(); ++i)
         worst = std::max(worst, std::abs(fitted[i] - host[i]));
     std::printf("Lite at 44.1 vs 48 kHz, worst tone level difference %.2f dB\n", worst);
-    return worst < 1.;
+    return worst < .5;
 }
 
 // A drive pedal on Full hands a late span to its Lite and back, at Full's level and without a step larger than Full's.
