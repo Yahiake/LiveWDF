@@ -44,7 +44,7 @@ bool ModulationLite::load(const std::string& json) {
     next.nyquist_ = numbers(parsed["stages"]["nyquist_gain"]);
     const auto& loop = parsed["loop"];
     next.tap_ = loop["tap"].asInt();
-    const auto pair = [](const wdf::json::Value& list) { return std::array{list[0].asDouble(), list[1].asDouble()}; };
+    const auto pair = [](const wdf::json::Value& list) { return std::array{list[0].asDouble(), list[list.arrVal.size() - 1].asDouble()}; };
     next.g_ = pair(loop["g"]);
     next.inputGain_ = pair(loop["input_gain"]);
     next.thumpGain_ = pair(parsed["thump"]["gain"]);

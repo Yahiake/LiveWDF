@@ -145,7 +145,7 @@ inline constexpr Option modulations[] = {
     {"EHX Small Clone MN3007", 933},
     {"Boss CE-2 Chorus", 980},
     {"Boss TR-2 Tremolo", 1645},
-    {"MXR Phase 90 Script", 1635},
+    {"MXR Phase 90 Script", 1635, 0, 118},
     {"MXR M234 Analog Chorus", 2253},
     {"Shin-ei Univox Uni-Vibe 915", 3094},
     {"EHX Small Stone Issue J", 6428, 0, 432},

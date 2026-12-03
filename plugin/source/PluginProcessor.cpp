@@ -1486,14 +1486,14 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     std::vector<double> lfoSources;
     int lfoOut = -1;
     std::vector<std::pair<size_t, size_t>> lfoCaps, lfoOpAmps;
-    // The fit holds for its own rate and a Color switch with the fitted throws; anything else plays Full.
+    // The fit holds for its own rate and a Color switch, if it has one, with the fitted throws; anything else plays Full.
     if (fitted && lightSection->type == "modulation" && factor == 1 && sampleRate_ == 48000. && newModulation.load(lightJson)
         && std::ranges::all_of(newModulation.lfoParts, [&](const auto& id) {
                return std::ranges::find(playbackDoc.components, id, &wdf::SchematicComponent::id) != playbackDoc.components.end();
            })
-        && std::ranges::any_of(playbackDoc.components, [&](const auto& part) {
+        && (newModulation.colorSwitch.empty() || std::ranges::any_of(playbackDoc.components, [&](const auto& part) {
                return part.id == newModulation.colorSwitch && wdf::switchResThrowCount(part) == ModulationLite::colors;
-           })) {
+           }))) {
         auto cut = playbackDoc;
         std::erase_if(cut.components, [&](const auto& part) {
             return std::ranges::find(newModulation.lfoParts, part.id) == newModulation.lfoParts.end();
