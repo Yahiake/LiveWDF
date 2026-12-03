@@ -712,7 +712,7 @@ private:
     std::vector<std::pair<size_t, size_t>> lfoCaps_, lfoOpAmps_;
     double modulationMix_ = 0.;
     int fullWarm_ = 0;
-    bool fullPaused_ = false;
+    bool fullPaused_ = false, shadowStarted_ = false;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
     /// same control steps, logged before the block, at the same sample index.

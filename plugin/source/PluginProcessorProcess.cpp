@@ -979,6 +979,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool fallback = compiledPreview && !isNonRealtime() && (timedFallback_ || forcedFallback_) && !powerAmpProfileActive_
         && (!host_ || hostBlock_ > 0)
         && (powerAmpTapIndex_ >= 0 || standIn) && !processStereo && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
+    shadowStarted_ = shadowStarted_ && fallback && modulationStandIn;
     // The amp plays the last few solved samples a block late, so a fade into the profile can start before a miss.
     float* fallbackTap = fallback ? profileFallback_.getWritePointer(0) + kFallbackCheck : nullptr;
     for (int i = 0; fallback && preampStandIn_ && i < numSamples; ++i) {
@@ -1232,13 +1233,16 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         // The Lite stands in for the rest of a late block, so the exact circuit holds its state until the next one.
         const auto solveInTime = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
             if (fallback && modulationStandIn) {
-                // One LFO: the shadow follows Full's, carries it through a miss and hands it back, so the sweep never jumps.
+                // One LFO and one delay line: the shadow takes Full's line when it starts and follows Full's LFO, carries both
+                // through a miss and hands them back, so neither the sweep nor the echoes jump.
+                if (!std::exchange(shadowStarted_, true))
+                    bbd_.exchange(engine, true);
                 if (std::exchange(fullPaused_, missed) && !missed)
                     handBack(engine);
                 else if (!missed)
                     followFull(engine);
                 const double control = lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
-                shadowVolts = modulation_.process(sample * scale / presetInput, control, color) * engineOutputFullScaleVolts_;
+                shadowVolts = playModulationLite(sample * scale / presetInput, control);
             }
             return missed && (standIn || standbyTap) ? OutputSample{lastLeft.volts, nullptr} : solve(engine, sources, sample, scale);
         };
