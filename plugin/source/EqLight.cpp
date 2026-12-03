@@ -451,6 +451,8 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
         return std::nullopt;
     };
     const auto outZeros = zerosOf(out);
+    // The rails of a last op-amp whose tail does not split, carried to the output by the tail's gain.
+    std::optional<std::pair<double, double>> folded;
     for (size_t t = 0; t < taps.size(); ++t) {
         const auto& tap = taps[t];
         const bool last = t + 1 == taps.size();
@@ -468,6 +470,10 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
                 error = "the output does not split into stable layers";
                 return std::nullopt;
             }
+            if (tap.clamp && t + 2 == taps.size()) {
+                const double tail = (out.at(x0) / tapAt).real(), low = tail * tap.low, high = tail * tap.high;
+                folded = {std::min(low, high), std::max(low, high)};
+            }
             continue;  // this op-amp's clamp goes, its layer joins the next
         }
         wdf::json::Value json(wdf::json::Type::Object), biquads(wdf::json::Type::Array);
@@ -480,14 +486,15 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
             biquad["a2"] = s.a2;
             biquads.arrVal.push_back(std::move(biquad));
         }
-        json["layer_mode"] = tap.clamp ? "rail" : "biquad";
+        const bool fold = last && folded;
+        json["layer_mode"] = tap.clamp || fold ? "rail" : "biquad";
         json["branch_gain"] = std::vector<wdf::json::Value>{0.};
         json["branch_bias"] = std::vector<wdf::json::Value>{0.};
         json["fir_taps"] = std::vector<wdf::json::Value>{std::vector<wdf::json::Value>{0.}};
         json["biquad_sections"] = std::move(biquads);
         json["output_gain"] = gain.real();
-        json["rail_low"] = static_cast<double>(tap.low);
-        json["rail_high"] = static_cast<double>(tap.high);
+        json["rail_low"] = fold ? folded->first : static_cast<double>(tap.low);
+        json["rail_high"] = fold ? folded->second : static_cast<double>(tap.high);
         layers.arrVal.push_back(std::move(json));
         derived.emplace_back(std::move(*layer), gain.real());
         from = std::move(zeros);
