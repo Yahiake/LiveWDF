@@ -2428,9 +2428,9 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     eqDerivedKey_ = std::move(key);
     auto job = [circuit = settledControlCircuit_, rate = eqRate_, pots = std::move(pots), varRes = std::move(varRes),
                 resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
-                output = outNodeIndex_, series = eqSeries_] {
+                peak = inputVoltsPerFullScale_.load(std::memory_order_relaxed), output = outNodeIndex_, series = eqSeries_] {
         EqDerivation result;
-        result.model = EqLight::derive(circuit, rate, pots, varRes, resistors, sources, input, output, series, result.error);
+        result.model = EqLight::derive(circuit, rate, pots, varRes, resistors, sources, input, peak, output, series, result.error);
         return result;
     };
     if (wait)

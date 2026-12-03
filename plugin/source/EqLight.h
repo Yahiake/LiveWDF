@@ -2,6 +2,7 @@
 
 #include "SuperSimplePowerAmp.h"
 
+#include <array>
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -30,13 +31,28 @@ public:
         int fadeSamples = 1;
         /// Above 1 an op-amp off the series path (a gyrator) rails before the series ones, which Light cannot follow.
         double gyratorRatio = 0.;
+        /// When a stage the layers cannot clamp (off the series path, or a transistor or tube in a feedback loop) rails
+        /// within the input's full scale, the linearised step itself plays, clamped at every such stage inside the loop.
+        struct Loop {
+            struct Net {
+                std::vector<double> c, inject;
+                double d = 0., self = 0., out = 0., low = 0., high = 0.;
+            };
+            size_t n = 0;
+            std::vector<double> a, b, c, x, next;  // a column by column
+            double d = 0.;
+            std::vector<std::array<double, 3>> poles;  // state, low, high: op-amps rail on their pole
+            std::vector<Net> nets;                     // a railed net is held by the current that keeps it there
+            double step(double u) noexcept;
+        };
+        std::optional<Loop> loop;
     };
 
     /// The op-amps every path from the input to the output crosses, in signal order.
     static std::vector<std::string> seriesOpAmps(const wdf::LiveWDFDocument& doc);
     static std::optional<Model> derive(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
                                        const Moves& resistors, const std::vector<double>& sources, size_t input,
-                                       int output, const std::vector<std::string>& series, std::string& error);
+                                       double inputPeak, int output, const std::vector<std::string>& series, std::string& error);
 
     void offer(const Model& model);
     void clear();
