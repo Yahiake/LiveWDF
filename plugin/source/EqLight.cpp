@@ -390,8 +390,9 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     const size_t n = caps + inductors + static_cast<size_t>(base.opAmpCount()), transistors = bjts.size(), m = n + 1 + transistors;
     const size_t firstNet = drives.size() - transistors;
     const auto voltage = [&](const std::vector<double>& nodes, const std::string& net) {
-        const int node = base.nodeIndex(net);
-        return node < 0 ? 0. : nodes[static_cast<size_t>(node)];
+        if (const int node = base.nodeIndex(net); node >= 0) return nodes[static_cast<size_t>(node)];
+        const auto supply = std::ranges::find(circuit.src, net, &wdf::Src::a);  // a supply rail is no solved node
+        return supply == circuit.src.end() ? 0. : sources[static_cast<size_t>(supply - circuit.src.begin())];
     };
     const auto transistor = [&](const std::vector<double>& nodes, size_t q) {
         const auto& device = circuit.bjt[q];
