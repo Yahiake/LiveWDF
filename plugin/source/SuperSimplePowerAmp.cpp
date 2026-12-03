@@ -174,8 +174,9 @@ int SuperSimplePowerAmp::knobIndex(const std::string& name) const noexcept {
 // A knob drives its control through a fitted taper, sampled at evenly spaced positions.
 float SuperSimplePowerAmp::knobCurve(int index, float position) const noexcept {
     const auto& curve = knobCurves_[static_cast<size_t>(index)];
-    const float scaled = std::clamp(position, 0.f, 1.f) * (curvePoints - 1);
-    const int point = std::min(static_cast<int>(scaled), curvePoints - 2);
+    const int points = knobCurveSizes_[static_cast<size_t>(index)];
+    const float scaled = std::clamp(position, 0.f, 1.f) * static_cast<float>(points - 1);
+    const int point = std::min(static_cast<int>(scaled), points - 2);
     const float frac = scaled - static_cast<float>(point);
     return curve[static_cast<size_t>(point)] + (curve[static_cast<size_t>(point + 1)] - curve[static_cast<size_t>(point)]) * frac;
 }
@@ -221,9 +222,11 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
             next.knobDefaults_[static_cast<size_t>(index)] = number(knobs[static_cast<size_t>(index)]["default"], 0.f);
             next.knobPositions_[static_cast<size_t>(index)] = next.knobDefaults_[static_cast<size_t>(index)];
             const auto& curve = knobs[static_cast<size_t>(index)]["curve"];
-            if (!curve.isArray() || curve.arrVal.size() != static_cast<size_t>(curvePoints))
+            const int points = static_cast<int>(curve.arrVal.size());
+            if (points < 2 || points > maxCurvePoints)
                 return false;
-            for (int point = 0; point < curvePoints; ++point)
+            next.knobCurveSizes_[static_cast<size_t>(index)] = points;
+            for (int point = 0; point < points; ++point)
                 next.knobCurves_[static_cast<size_t>(index)][static_cast<size_t>(point)] =
                     number(curve[static_cast<size_t>(point)], 0.f);
         }

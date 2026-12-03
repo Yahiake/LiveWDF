@@ -2978,6 +2978,31 @@ static bool checkDeviceLite(const juce::File& pedalFile) {
     return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f;
 }
 
+// A knob curve given at 17 points plays as the same taper given at 5.
+static bool checkKnobCurveLength() {
+    const auto profile = [](const std::string& curve) {
+        return R"({"branches": 1, "kernel_size": 1, "num_layers": 1, "knobs": [{"name": "Gain", "default": 0.5, "curve": [)" + curve
+            + R"(]}], "layers": [{"layer_mode": "biquad", "branch_gain": [1], "branch_bias": [0], "fir_taps": [[1]],
+                "biquad_sections": [{"type": "peak", "freq_hz": 1000, "q": 0.7, "knob_gain_db": [24]}]}]})";
+    };
+    livewdf::SuperSimplePowerAmp five, seventeen;
+    if (!five.load(profile("0, 0.25, 0.5, 0.75, 1")) || !seventeen.load(profile(
+            "0, 0.0625, 0.125, 0.1875, 0.25, 0.3125, 0.375, 0.4375, 0.5, 0.5625, 0.625, 0.6875, 0.75, 0.8125, 0.875, 0.9375, 1")))
+        return false;
+    std::vector<float> expected(4800), actual(4800);
+    for (size_t i = 0; i < expected.size(); ++i)
+        expected[i] = actual[i] = .1f * std::sin(juce::MathConstants<float>::twoPi * 1000.f * static_cast<float>(i) / static_cast<float>(kSampleRate));
+    five.setKnob(0, .3f);
+    seventeen.setKnob(0, .3f);
+    five.process(expected.data(), 4800);
+    seventeen.process(actual.data(), 4800);
+    float worst = 0.f;
+    for (size_t i = 0; i < expected.size(); ++i)
+        worst = std::max(worst, std::abs(expected[i] - actual[i]));
+    std::printf("knob curve 5 vs 17 points: worst difference %g of the input peak\n", worst / .1f);
+    return worst <= 1e-6f;
+}
+
 // A session from before the chain restores as the amp alone, even over a chain that held a pedal.
 static bool checkAmpOnlySession(const juce::File& amp, const juce::File& pedal) {
     const auto render = [](livewdf::LiveWDFPluginProcessor& processor) {
@@ -3558,6 +3583,8 @@ int main(int argc, char** argv) {
         return checkExternalImpedanceDefaults() ? 0 : 1;
     if (argc == 2 && std::string(argv[1]) == "--check-single-leg-pot")
         return checkSingleLegPot() ? 0 : 1;
+    if (argc == 2 && std::string(argv[1]) == "--check-knob-curve-length")
+        return checkKnobCurveLength() ? 0 : 1;
     const char* circuitPath = argc > 1 ? argv[1] : "";
     const juce::File file(circuitPath);
     if (!file.existsAsFile()) {
