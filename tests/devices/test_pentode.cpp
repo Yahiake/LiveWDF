@@ -471,16 +471,17 @@ TEST_CASE("Reefman Pentode supported domain is strictly enforced", "[pentode][re
     }
 
     SECTION("Negative plate voltage cuts the plate off and keeps the screen current continuous") {
-        const auto edge = p.eval(-10.0, 250.0, 0.0);
-        const auto c = p.eval(-10.0, 250.0, -5.0);
+        const auto q = wdf::ReefmanPentode::el34();
+        const auto edge = q.eval(-10.0, 250.0, 0.0);
+        const auto c = q.eval(-10.0, 250.0, -5.0);
         REQUIRE(edge.is > 0.0);
         REQUIRE(c.ip == 0.0);
         REQUIRE(c.dip_dvpk == 0.0);
         REQUIRE(c.is == edge.is);
         REQUIRE(c.dis_dvpk == 0.0);
         const double h = 1e-4;
-        REQUIRE(c.dis_dvgk == Approx((p.eval(-10.0 + h, 250.0, -5.0).is - p.eval(-10.0 - h, 250.0, -5.0).is) / (2 * h)));
-        REQUIRE(c.dis_dvsk == Approx((p.eval(-10.0, 250.0 + h, -5.0).is - p.eval(-10.0, 250.0 - h, -5.0).is) / (2 * h)));
+        REQUIRE(c.dis_dvgk == Approx((q.eval(-10.0 + h, 250.0, -5.0).is - q.eval(-10.0 - h, 250.0, -5.0).is) / (2 * h)));
+        REQUIRE(c.dis_dvsk == Approx((q.eval(-10.0, 250.0 + h, -5.0).is - q.eval(-10.0, 250.0 - h, -5.0).is) / (2 * h)));
     }
 
     SECTION("Non-positive screen voltage is outside supported domain") {
