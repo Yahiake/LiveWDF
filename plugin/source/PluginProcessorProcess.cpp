@@ -913,15 +913,24 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const int color = lfoColorGroup_ < 0 ? 0 : switchGroupStates_[static_cast<size_t>(lfoColorGroup_)];
     // Lite and Full cross-fade over the fit's lead-in: the out biquad's highpass is slow, so a shorter fade steps.
     const double modulationStep = 1. / 8192.;
+    const auto followFull = [&](const wdf::Engine& full) {
+        for (const auto& [lfo, at] : lfoCaps_)
+            lfoEngine_->setCapacitorState(lfo, full.getCapacitorState(at));
+        for (const auto& [lfo, at] : lfoOpAmps_)
+            lfoEngine_->opAmpPole(lfo) = full.opAmpPole(at);
+    };
+    const auto handBack = [&](wdf::Engine& full) {
+        for (const auto& [lfo, at] : lfoCaps_)
+            full.setCapacitorState(at, lfoEngine_->getCapacitorState(lfo));
+        for (const auto& [lfo, at] : lfoOpAmps_)
+            full.opAmpPole(at) = lfoEngine_->opAmpPole(lfo);
+    };
     const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
         if (!lfoEngine_ || &engine != leftEngine_.get() || (!modulationLite && modulationMix_ == 0.))
             return exact(engine, sources, sample, scale);
         if (modulationLite && modulationMix_ == 0.) {
             modulation_.reset();
-            for (const auto& [lfo, full] : lfoCaps_)
-                lfoEngine_->setCapacitorState(lfo, engine.getCapacitorState(full));
-            for (const auto& [lfo, full] : lfoOpAmps_)
-                lfoEngine_->opAmpPole(lfo) = engine.opAmpPole(full);
+            followFull(engine);
         }
         // Leaving Lite, the paused full engine first runs unheard for two seconds: its stale states take that long to
         // settle at Rate max with Color on.
@@ -934,12 +943,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         wdf::Engine* right = wantStereo && !twoCores ? rightEngine_.get() : nullptr;
         if (runFull && std::exchange(fullPaused_, false))
             for (auto* full : {&engine, right})
-                if (full != nullptr) {
-                    for (const auto& [from, to] : lfoCaps_)
-                        full->setCapacitorState(to, lfoEngine_->getCapacitorState(from));
-                    for (const auto& [from, to] : lfoOpAmps_)
-                        full->opAmpPole(to) = lfoEngine_->opAmpPole(from);
-                }
+                if (full != nullptr)
+                    handBack(*full);
         const double control = lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
         const double lite = modulationMix_ > 0.
             ? modulation_.process(sample * scale / presetInput, control, color) * engineOutputFullScaleVolts_ : 0.;
@@ -961,12 +966,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     // Only a live Preview solve may hand a late span to the profile; Fast, Accurate and exports stay exact.
     // A drive pedal or a preamp alone on Full falls back to its own Lite, played on the block's input.
-    const bool standIn = preampStandIn_;
+    // A modulation device on Full runs its Lite alongside, so a miss hands over mid-sweep.
+    const bool modulationStandIn = lfoEngine_ && !modulationLite && modulationMix_ == 0.;
+    const bool standIn = preampStandIn_ || modulationStandIn;
     const bool fallback = compiledPreview && !isNonRealtime() && (timedFallback_ || forcedFallback_) && !powerAmpProfileActive_
         && (powerAmpTapIndex_ >= 0 || standIn) && !processStereo && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     // The amp plays the last few solved samples a block late, so a fade into the profile can start before a miss.
     float* fallbackTap = fallback ? profileFallback_.getWritePointer(0) + kFallbackCheck : nullptr;
-    for (int i = 0; fallback && standIn && i < numSamples; ++i) {
+    for (int i = 0; fallback && preampStandIn_ && i < numSamples; ++i) {
         standInDelay_.pushSample(0, buffer.getSample(0, i));
         fallbackTap[i] = standInDelay_.popSample(0);
     }
@@ -980,7 +987,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const auto blockStart = chunked ? std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(
         (host_ ? host_ : this)->blockStartNs_.load(std::memory_order_relaxed))) : solveStart;
     const auto fallbackBudget = std::chrono::duration<double>(kFallbackBudget * blockSamples / sampleRate_);
-    double tapVolts = 0., tapSum = 0.;
+    double tapVolts = 0., tapSum = 0., shadowVolts = 0.;
     int tapSteps = 0;
     bool rejected = false;
     bool& missed = fallbackMissed_;
@@ -1008,6 +1015,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         fallbackTapDc_ += tapDcAlpha * (volts - fallbackTapDc_);
         if (!standIn)
             fallbackTap[s] = static_cast<float>((volts - fallbackTapDc_) * gainMakeup * tapScale);
+        else if (modulationStandIn)
+            fallbackTap[s] = static_cast<float>(compensate(shadowVolts, gainMakeup)) * outputScale;
         fallbackFlag[s] = rejected || missed ? 1.f : 0.f;
         tapSum = 0.;
         tapSteps = 0;
@@ -1205,6 +1214,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (!processStereo && !pipelined && !lightOnly) {
         // The Lite stands in for the rest of a late block, so the exact circuit holds its state until the next one.
         const auto solveInTime = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
+            if (fallback && modulationStandIn) {
+                // One LFO: the shadow follows Full's, carries it through a miss and hands it back, so the sweep never jumps.
+                if (std::exchange(fullPaused_, missed) && !missed)
+                    handBack(engine);
+                else if (!missed)
+                    followFull(engine);
+                const double control = lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
+                shadowVolts = modulation_.process(sample * scale / presetInput, control, color) * engineOutputFullScaleVolts_;
+            }
             return missed && (standIn || standbyTap) ? OutputSample{lastLeft.volts, nullptr} : solve(engine, sources, sample, scale);
         };
         maxAbsOut = runChannel(*leftEngine_, svLeft_, halfBandOversamplerL_, leftData, 0, numSamples, acSampleCounter_,
@@ -1462,7 +1480,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     };
     if (preampLight_) {
         playPreampLite(buffer, wantStereo);
-    } else if (fallback && standIn) {
+    } else if (fallback && preampStandIn_) {
         juce::AudioBuffer<float> lite(&fallbackTap, 1, numSamples);
         playPreampLite(lite, false);
     }
