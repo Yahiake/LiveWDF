@@ -1313,6 +1313,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             noiseGate_.prepare(sampleRate_);
             leftEngine_.reset();
             rightEngine_.reset();
+            lfoEngine_.reset();
             potGroupsInCircuit_ = wdf::potControlGroups(doc);
             switchGroupsInCircuit_.clear();
             switchGroupStates_.clear();
@@ -1361,9 +1362,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                                : lightSection->type == "modulation" ? 5 : 1];
     attemptedPowerAmpProfile_ = liteRequested(liteSwitch_);
     attemptedPreampLite_ = preampLiteChoice();
-    const bool lightLoaded = lightSection != nullptr && !device && lightSection->type != "eq" && lightSection->type != "modulation"
+    const bool fitted = lightSection != nullptr
+        && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection));
+    const bool lightLoaded = fitted && !device && lightSection->type != "eq" && lightSection->type != "modulation"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
-        && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection))
         && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection))
         && newLight.load(lightSection->type, lightJson);
     const bool profileLoaded = lightLoaded && newLight.layers() != nullptr;
@@ -1484,37 +1486,47 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     std::vector<double> lfoSources;
     int lfoOut = -1;
     std::vector<std::pair<size_t, size_t>> lfoCaps, lfoOpAmps;
-    if (lightSection != nullptr && lightSection->type == "modulation" && factor == 1 && newModulation.load(lightJson)
+    // The fit holds for its own rate and a Color switch with the fitted throws; anything else plays Full.
+    if (fitted && lightSection->type == "modulation" && factor == 1 && sampleRate_ == 48000. && newModulation.load(lightJson)
+        && doc.sectionSwitchedAsFitted(*lightSection)
         && std::ranges::all_of(newModulation.lfoParts, [&](const auto& id) {
                return std::ranges::find(playbackDoc.components, id, &wdf::SchematicComponent::id) != playbackDoc.components.end();
+           })
+        && std::ranges::any_of(playbackDoc.components, [&](const auto& part) {
+               return part.id == newModulation.colorSwitch && wdf::switchResThrowCount(part) == ModulationLite::colors;
            })) {
         auto cut = playbackDoc;
         std::erase_if(cut.components, [&](const auto& part) {
             return std::ranges::find(newModulation.lfoParts, part.id) == newModulation.lfoParts.end();
         });
         wdf::LiveWDFDocument lfoDoc;
-        if (!wdf::LiveWDFDocument::fromJson(cut.toJson(), lfoDoc, lastError_))
-            return false;
-        const auto lfo = lfoDoc.toCircuit(), full = playbackDoc.toCircuit();
-        newLfo = std::make_unique<wdf::Engine>(lfo, effectiveFs, attemptedGridCurrent_);
-        const auto colon = newModulation.lfoOutput.find(':');
-        const auto output = std::ranges::find(lfoDoc.components, newModulation.lfoOutput.substr(0, colon), &wdf::SchematicComponent::id);
-        lfoOut = output == lfoDoc.components.end() ? -1 : newLfo->nodeIndex(output->pins.at(newModulation.lfoOutput.substr(colon + 1)));
-        for (const auto& source : lfo.src)
-            lfoSources.push_back(source.dc);
-        for (const auto& source : lfo.isrc)
-            lfoSources.push_back(source.dc);
-        // The same warm-up buildEngineFromDoc gives the full engine, so both LFOs start in phase.
-        for (int i = 0; i < 64; ++i)
-            newLfo->step(lfoSources);
-        const auto pairs = [](const auto& from, const auto& to, auto& out) {
-            for (size_t i = 0; i < from.size(); ++i)
-                if (const auto at = std::ranges::find(to, from[i].name, [](const auto& item) { return item.name; }); at != to.end())
-                    out.emplace_back(i, static_cast<size_t>(at - to.begin()));
-        };
-        pairs(lfo.cap, full.cap, lfoCaps);
-        pairs(lfo.opamp, full.opamp, lfoOpAmps);
-        newModulation.prepare(effectiveFs);
+        if (std::string error; wdf::LiveWDFDocument::fromJson(cut.toJson(), lfoDoc, error)) {
+            std::unique_ptr<wdf::Engine> unused;
+            std::array<std::string, numPorts> lfoFixtures;
+            std::vector<AcSource> lfoAc;
+            wdf::Circuit lfo;
+            std::optional<bool> lfoPairs;
+            int lfoIn = -1, lfoNoOut = -1;
+            double lfoBias = 0.;
+            const auto kept = lastError_;
+            buildEngineFromDoc(lfoDoc, effectiveFs, portPositions, lfoFixtures, newLfo, unused, lfoIn, lfoNoOut, lfoBias, lfoSources, lfoAc,
+                               lfo, lfoPairs);
+            lastError_ = kept;
+            const auto colon = newModulation.lfoOutput.find(':');
+            if (const auto output = std::ranges::find(lfoDoc.components, newModulation.lfoOutput.substr(0, colon), &wdf::SchematicComponent::id);
+                newLfo && output != lfoDoc.components.end())
+                if (const auto pin = output->pins.find(newModulation.lfoOutput.substr(colon + 1)); pin != output->pins.end())
+                    lfoOut = newLfo->nodeIndex(pin->second);
+            const auto full = playbackDoc.toCircuit();
+            const auto pairs = [](const auto& from, const auto& to, auto& out) {
+                for (size_t i = 0; i < from.size(); ++i)
+                    if (const auto at = std::ranges::find(to, from[i].name, [](const auto& item) { return item.name; }); at != to.end())
+                        out.emplace_back(i, static_cast<size_t>(at - to.begin()));
+            };
+            pairs(lfo.cap, full.cap, lfoCaps);
+            pairs(lfo.opamp, full.opamp, lfoOpAmps);
+            newModulation.prepare(effectiveFs);
+        }
         if (lfoOut < 0)
             newLfo.reset();
     }
@@ -1816,12 +1828,15 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         for (const auto& [group, index] : standbyVarRes_)
             standbyVarResValues_.emplace_back(index, -1.);
         switchTargets_.clear();
+        lfoColorGroup_ = -1;
         for (size_t i = 0; i < switchGroupsInCircuit_.size(); ++i) {
             for (const auto& member : switchGroupsInCircuit_[i].members) {
                 const auto comp = std::ranges::find(doc.components, member.id,
                                                     &wdf::SchematicComponent::id);
                 if (comp == doc.components.end())
                     continue;
+                if (member.id == modulation_.colorSwitch)
+                    lfoColorGroup_ = static_cast<int>(i);
                 std::vector<int> resistors, lfo;
                 for (int position = 0; position < wdf::switchResThrowCount(*comp); ++position) {
                     const auto name = member.id + "_" + static_cast<char>('A' + position);

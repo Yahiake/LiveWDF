@@ -1,15 +1,9 @@
 {
- "device": "EHX Small Stone Issue J",
  "kind": "modulation-lite",
- "version": 1,
  "lfo": {
   "parts": ["V_Oscillator", "Oscillator", "G_Oscillator", "Oscillator_Reference", "R_Osc_Ref", "R_Osc_Feedback", "C_Osc_Comp", "G_Osc_Comp", "R_Osc_Minimum", "Rate", "C12", "G_C12", "V_Ramp_Buffer", "Ramp_Buffer", "G_Ramp_Buffer", "R_Osc_Ramp", "Bias_Offset", "R_Sweep_Default", "R_Sweep_Color", "SW2B", "Bias_Buffer"],
-  "inputs": {
-   "Rate": "pot",
-   "Color": "switch SW2B"
-  },
-  "output": "Bias_Buffer:in",
-  "warmup": 188
+  "color": "SW2B",
+  "output": "Bias_Buffer:in"
  },
  "control": {
   "lo": 0.6524090766906738,

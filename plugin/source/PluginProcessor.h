@@ -675,7 +675,7 @@ private:
     ModulationLite modulation_;
     std::unique_ptr<wdf::Engine> lfoEngine_;
     std::vector<double> lfoSources_;
-    int lfoOut_ = -1;
+    int lfoOut_ = -1, lfoColorGroup_ = -1;
     std::vector<std::pair<int, int>> lfoPots_;
     std::vector<SwitchTarget> lfoSwitches_;
     std::vector<std::pair<int, double>> lfoPotMoves_, lfoResistorMoves_;

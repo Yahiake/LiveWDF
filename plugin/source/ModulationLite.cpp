@@ -30,34 +30,34 @@ bool ModulationLite::load(const std::string& json) {
     std::string error;
     if (!wdf::json::Value::parse(json, parsed, error))
         return false;
-    const auto& root = parsed;
-    if (root["kind"].asString() != "modulation-lite")
+    if (parsed["kind"].asString() != "modulation-lite")
         return false;
     ModulationLite next;
-    for (const auto& part : root["lfo"]["parts"].arrVal)
+    for (const auto& part : parsed["lfo"]["parts"].arrVal)
         next.lfoParts.push_back(part.asString());
-    next.lfoOutput = root["lfo"]["output"].asString();
-    next.lo_ = root["control"]["lo"].asDouble();
-    next.hi_ = root["control"]["hi"].asDouble();
-    next.knots_ = numbers(root["control"]["knots_log2_hz"]);
-    next.offsets_ = numbers(root["stages"]["offset_log2"]);
-    next.nyquist_ = numbers(root["stages"]["nyquist_gain"]);
-    const auto& loop = root["loop"];
+    next.lfoOutput = parsed["lfo"]["output"].asString();
+    next.colorSwitch = parsed["lfo"]["color"].asString();
+    next.lo_ = parsed["control"]["lo"].asDouble();
+    next.hi_ = parsed["control"]["hi"].asDouble();
+    next.knots_ = numbers(parsed["control"]["knots_log2_hz"]);
+    next.offsets_ = numbers(parsed["stages"]["offset_log2"]);
+    next.nyquist_ = numbers(parsed["stages"]["nyquist_gain"]);
+    const auto& loop = parsed["loop"];
     next.tap_ = loop["tap"].asInt();
     const auto pair = [](const wdf::json::Value& list) { return std::array{list[0].asDouble(), list[1].asDouble()}; };
     next.g_ = pair(loop["g"]);
     next.inputGain_ = pair(loop["input_gain"]);
-    next.thumpGain_ = pair(root["thump"]["gain"]);
+    next.thumpGain_ = pair(parsed["thump"]["gain"]);
     next.highPassHz_ = loop["highpass_hz_gain"][0].asDouble();
     next.highPassGain_ = loop["highpass_hz_gain"][1].asDouble();
-    next.dry_ = root["dry"].asDouble();
+    next.dry_ = parsed["dry"].asDouble();
     const auto biquad = [](const wdf::json::Value& list) {
         return Biquad{list[0].asDouble(), list[1].asDouble(), list[2].asDouble(), list[3].asDouble(), list[4].asDouble()};
     };
-    next.in_ = biquad(root["in_biquad"]);
-    next.out_ = biquad(root["out_biquad"]);
+    next.in_ = biquad(parsed["in_biquad"]);
+    next.out_ = biquad(parsed["out_biquad"]);
     for (size_t i = 0; i < next.thump_.size(); ++i)
-        next.thump_[i] = biquad(root["thump"]["biquads"][i]);
+        next.thump_[i] = biquad(parsed["thump"]["biquads"][i]);
     if (next.lfoParts.empty() || next.hi_ <= next.lo_ || next.knots_.size() < 2 || next.offsets_.empty()
         || next.nyquist_.size() != next.offsets_.size() || next.tap_ < 1 || next.tap_ > static_cast<int>(next.offsets_.size()))
         return false;

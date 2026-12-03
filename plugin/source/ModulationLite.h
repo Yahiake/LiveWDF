@@ -18,8 +18,9 @@ public:
     /// x in full-scale input units, control in volts, color 0 or 1; returns full-scale output units.
     double process(double x, double control, int color) noexcept;
 
+    static constexpr int colors = 2;
     std::vector<std::string> lfoParts;
-    std::string lfoOutput;
+    std::string lfoOutput, colorSwitch;
 
 private:
     static constexpr int tableSize = 256;
@@ -30,7 +31,7 @@ private:
 
     double lo_ = 0., hi_ = 1., highPassHz_ = 0., highPassGain_ = 1., dry_ = 0.;
     int tap_ = 0;
-    std::array<double, 2> g_{}, inputGain_{}, thumpGain_{};
+    std::array<double, colors> g_{}, inputGain_{}, thumpGain_{};
     std::vector<double> knots_, offsets_, nyquist_, table_, d_, f_, h_, s_;
     Biquad in_, out_;
     std::array<Biquad, 3> thump_;

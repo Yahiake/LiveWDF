@@ -885,14 +885,19 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             light->sense = nodes[static_cast<size_t>(dynamicsSense_)];
         return {nodes[static_cast<size_t>(outIdx)], &nodes};
     };
-    const int color = lfoSwitches_.empty() ? 0 : switchGroupStates_[lfoSwitches_.front().group];
+    const int color = lfoColorGroup_ < 0 ? 0 : switchGroupStates_[static_cast<size_t>(lfoColorGroup_)];
     // Lite and Full cross-fade over the fit's lead-in: the out biquad's highpass is slow, so a shorter fade steps.
     const double modulationStep = 1. / 8192.;
     const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
-        if (!lfoEngine_ || &engine != leftEngine_.get())
+        if (!lfoEngine_ || &engine != leftEngine_.get() || (!modulationLite && modulationMix_ == 0.))
             return exact(engine, sources, sample, scale);
-        if (modulationLite && modulationMix_ == 0.)
+        if (modulationLite && modulationMix_ == 0.) {
             modulation_.reset();
+            for (const auto& [lfo, full] : lfoCaps_)
+                lfoEngine_->setCapacitorState(lfo, engine.getCapacitorState(full));
+            for (const auto& [lfo, full] : lfoOpAmps_)
+                lfoEngine_->opAmpPole(lfo) = engine.opAmpPole(full);
+        }
         // Leaving Lite, the paused full engine first runs unheard for two seconds: its stale states take that long to
         // settle at Rate max with Color on.
         const bool warming = !modulationLite && modulationMix_ >= 1. && fullWarm_ < static_cast<int>(2. * sampleRate_);
@@ -900,12 +905,16 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (!warming)
             modulationMix_ = std::clamp(modulationMix_ + (modulationLite ? modulationStep : -modulationStep), 0., 1.);
         const bool runFull = modulationMix_ < 1. || warming;
-        if (runFull && std::exchange(fullPaused_, false)) {
-            for (const auto& [from, to] : lfoCaps_)
-                engine.setCapacitorState(to, lfoEngine_->getCapacitorState(from));
-            for (const auto& [from, to] : lfoOpAmps_)
-                engine.opAmpPole(to) = lfoEngine_->opAmpPole(from);
-        }
+        // The right engine follows the left through the warm-up and the fade, so stereo comes back in step.
+        wdf::Engine* right = wantStereo && !twoCores ? rightEngine_.get() : nullptr;
+        if (runFull && std::exchange(fullPaused_, false))
+            for (auto* full : {&engine, right})
+                if (full != nullptr) {
+                    for (const auto& [from, to] : lfoCaps_)
+                        full->setCapacitorState(to, lfoEngine_->getCapacitorState(from));
+                    for (const auto& [from, to] : lfoOpAmps_)
+                        full->opAmpPole(to) = lfoEngine_->opAmpPole(from);
+                }
         const double control = lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
         const double lite = modulationMix_ > 0.
             ? modulation_.process(sample * scale / presetInput, control, color) * engineOutputFullScaleVolts_ : 0.;
@@ -914,6 +923,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             return {lite, nullptr};
         }
         auto result = exact(engine, sources, sample, scale);
+        if (right != nullptr) {
+            std::ranges::copy(sources, svRight_.begin());
+            exact(*right, svRight_, sample, scale);
+        }
         result.volts += modulationMix_ * (lite - result.volts);
         return result;
     };
@@ -1160,6 +1173,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                     (t.varRes ? varRes : pots).emplace_back(t.index, potLog_[static_cast<size_t>(step.potRow)][static_cast<size_t>(t.group)]);
                 if (!engine.setLiveControls(pots, varRes))
                     liveControlUpdateFailed_.store(true, std::memory_order_relaxed);
+                if (lfoEngine_ && &engine == leftEngine_.get()) {
+                    lfoPotMoves_.clear();
+                    for (const auto& [group, index] : lfoPots_)
+                        lfoPotMoves_.emplace_back(index, potLog_[static_cast<size_t>(step.potRow)][static_cast<size_t>(group)]);
+                    lfoEngine_->setLiveControls(lfoPotMoves_, {});
+                }
             }
             if (step.retry)
                 engine.retryBipolarPreviewAfterAttenuation();
