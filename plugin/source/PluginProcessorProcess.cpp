@@ -1072,7 +1072,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             standbyTap[i] = static_cast<float>((volts - standbyDc_) * standbyScale);
         }
     };
-    if (standbyTap)
+    if (standbyTap && preampLeft_.loaded())
         standbyEngine_->setDeadline(forcedAbort_ && forcedAbort_(blockDone) ? std::chrono::steady_clock::time_point::min() : cutoff);
     const bool standbyPosted = standbyTap && standbyWorker_.post(solveStandby);
     const int oversampling = !useHalfBand_ && activeOversampler ? currentOversamplingFactor_ : 1;
