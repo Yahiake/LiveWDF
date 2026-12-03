@@ -398,7 +398,7 @@ void LiteAdapt::step(long long end) noexcept {
     // Back towards the loaded profile too, so a move no window keeps up halves in about 30 s and a long session cannot wander off.
     constexpr double pull = 1.2e-4;
     for (size_t k = 0; k < static_cast<size_t>(count_); ++k) {
-        grad_[k] = raw_[k] - every_ * (1e-2 * grad_[k] / norm + pull * (raw_[k] - baseRaw_[k]));
+        grad_[k] = raw_[k] - 1e-2 * grad_[k] / norm - every_ * pull * (raw_[k] - baseRaw_[k]);
         if (!std::isfinite(valueAndSlope(params_[k], grad_[k]).first))
             return;
     }
