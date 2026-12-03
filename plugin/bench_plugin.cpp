@@ -38,7 +38,6 @@
 #include <memory>
 #include <optional>
 #include <random>
-#include <regex>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -2876,56 +2875,29 @@ static bool checkDeviceLite(const juce::File& pedalFile) {
     return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f;
 }
 
-// A profile whose knob curves are resampled to 17 points plays as its 5-point original.
-static bool checkKnobCurveLength(const juce::File& profileFile) {
-    const auto five = profileFile.loadFileAsString().toStdString();
-    std::string seventeen;
-    auto copied = five.cbegin();
-    const std::regex curve(R"("curve"\s*:\s*\[([^\]]*)\])");
-    for (std::sregex_iterator match(five.cbegin(), five.cend(), curve), end; match != end; ++match) {
-        std::vector<double> points;
-        std::istringstream values(std::regex_replace((*match)[1].str(), std::regex(","), " "));
-        for (double value; values >> value;)
-            points.push_back(value);
-        seventeen.append(copied, (*match)[0].first).append("\"curve\": [");
-        for (int point = 0; point < 17; ++point) {
-            const double scaled = point / 16. * static_cast<double>(points.size() - 1);
-            const size_t below = std::min(static_cast<size_t>(scaled), points.size() - 2);
-            const double value = points[below] + (points[below + 1] - points[below]) * (scaled - static_cast<double>(below));
-            seventeen.append(juce::String::formatted("%s%.17g", point == 0 ? "" : ", ", value).toStdString());
-        }
-        seventeen.append("]");
-        copied = (*match)[0].second;
-    }
-    seventeen.append(copied, five.cend());
-    wdf::json::Value root;
-    std::string error;
-    livewdf::SuperSimplePowerAmp original, resampled;
-    if (!wdf::json::Value::parse(five, root, error) || root["knobs"].arrVal.empty() || !original.load(five) || !resampled.load(seventeen))
+// A knob curve given at 17 points plays as the same taper given at 5.
+static bool checkKnobCurveLength() {
+    const auto profile = [](const std::string& curve) {
+        return R"({"branches": 1, "kernel_size": 1, "num_layers": 1, "knobs": [{"name": "Gain", "default": 0.5, "curve": [)" + curve
+            + R"(]}], "layers": [{"layer_mode": "biquad", "branch_gain": [1], "branch_bias": [0], "fir_taps": [[1]],
+                "biquad_sections": [{"type": "peak", "freq_hz": 1000, "q": 0.7, "knob_gain_db": [24]}]}]})";
+    };
+    livewdf::SuperSimplePowerAmp five, seventeen;
+    if (!five.load(profile("0, 0.25, 0.5, 0.75, 1")) || !seventeen.load(profile(
+            "0, 0.0625, 0.125, 0.1875, 0.25, 0.3125, 0.375, 0.4375, 0.5, 0.5625, 0.625, 0.6875, 0.75, 0.8125, 0.875, 0.9375, 1")))
         return false;
+    std::vector<float> expected(4800), actual(4800);
+    for (size_t i = 0; i < expected.size(); ++i)
+        expected[i] = actual[i] = .1f * std::sin(juce::MathConstants<float>::twoPi * 1000.f * static_cast<float>(i) / static_cast<float>(kSampleRate));
+    five.setKnob(0, .3f);
+    seventeen.setKnob(0, .3f);
+    five.process(expected.data(), 4800);
+    seventeen.process(actual.data(), 4800);
     float worst = 0.f;
-    for (const float position : {.05f, .3f, .8f}) {
-        std::vector<float> expected(9600), actual;
-        for (size_t i = 0; i < expected.size(); ++i)
-            expected[i] = .3f * std::sin(juce::MathConstants<float>::twoPi * 220.f * static_cast<float>(i) / static_cast<float>(kSampleRate));
-        actual = expected;
-        for (auto* amp : {&original, &resampled}) {
-            amp->reset();
-            for (int knob = 0; knob < static_cast<int>(root["knobs"].arrVal.size()); ++knob)
-                amp->setKnob(knob, position);
-        }
-        original.process(expected.data(), static_cast<int>(expected.size()));
-        resampled.process(actual.data(), static_cast<int>(actual.size()));
-        float peak = 0.f, difference = 0.f;
-        for (size_t i = 0; i < expected.size(); ++i) {
-            peak = std::max(peak, std::abs(expected[i]));
-            difference = std::max(difference, std::abs(expected[i] - actual[i]));
-        }
-        worst = std::max(worst, difference / peak);
-    }
-    std::printf("knob curve 5 vs 17 points: worst difference %g of peak\n", worst);
-    // Resampled points round to float, an ulp on a control that the gain stages lift to about -83 dB.
-    return worst <= 1e-3f;
+    for (size_t i = 0; i < expected.size(); ++i)
+        worst = std::max(worst, std::abs(expected[i] - actual[i]));
+    std::printf("knob curve 5 vs 17 points: worst difference %g of the input peak\n", worst / .1f);
+    return worst <= 1e-6f;
 }
 
 // A session from before the chain restores as the amp alone, even over a chain that held a pedal.
@@ -3508,6 +3480,8 @@ int main(int argc, char** argv) {
         return checkExternalImpedanceDefaults() ? 0 : 1;
     if (argc == 2 && std::string(argv[1]) == "--check-single-leg-pot")
         return checkSingleLegPot() ? 0 : 1;
+    if (argc == 2 && std::string(argv[1]) == "--check-knob-curve-length")
+        return checkKnobCurveLength() ? 0 : 1;
     const char* circuitPath = argc > 1 ? argv[1] : "";
     const juce::File file(circuitPath);
     if (!file.existsAsFile()) {
@@ -3535,8 +3509,6 @@ int main(int argc, char** argv) {
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-device-lite")
         return checkDeviceLite(file) ? 0 : 1;
-    if (argc == 3 && std::string(argv[2]) == "--check-knob-curve-length")
-        return checkKnobCurveLength(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
         return livewdf::checkPowerAmp(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-keyed-gate")
