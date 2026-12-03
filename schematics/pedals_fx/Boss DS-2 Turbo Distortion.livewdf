@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "boss-ds-2-turbo-distortion.json"
+      }
+    }
+  ],
   "version": 3,
   "name": "Boss DS-2 Turbo Distortion",
   "category": "Distortion",

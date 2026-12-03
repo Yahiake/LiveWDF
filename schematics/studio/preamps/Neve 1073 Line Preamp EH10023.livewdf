@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "neve-1073-line-preamp-eh10023.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Preamp",
   "components": [

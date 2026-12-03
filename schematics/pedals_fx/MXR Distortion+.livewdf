@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "mxr-distortion-plus.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Distortion",
   "description": "MXR Distortion+ from the ElectroSmash drawing of the original board: LM741 non-inverting stage with the 1 MΩ Distortion rheostat, 4.7 kΩ and 47 nF in the gain leg, then 10 kΩ into antiparallel germanium diodes with 1 nF, and the 10 kΩ Output pot. The original 1N270 diodes use the 1N34A card, the nearest germanium point-contact part in the library. The Distortion pot is reverse-log; some sources give 500 kΩ. The bias divider is two 1 MΩ with 1 µF. The output sees a 1 MΩ amplifier input. Bypass switching and the LED are omitted.",

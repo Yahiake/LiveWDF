@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "marshall-bluesbreaker-mk-i.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Overdrive",
   "components": [

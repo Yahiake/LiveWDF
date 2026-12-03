@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "dunlop-cry-baby-gcb-95.json"
+      }
+    }
+  ],
   "author": "LiveWDF User",
   "category": "Custom",
   "components": [
