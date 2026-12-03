@@ -1018,11 +1018,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const char* share = std::getenv("LIVEWDF_BLOCK_DEADLINE");
         return share == nullptr ? kFallbackBudget : std::string_view(share) == "off" ? 0. : std::atof(share);
     }();
-    const auto armDeadline = [&] {
-        if (fallback && timedFallback_ && deadlineShare > 0. && (pipelined || standIn || standbyTap))
-            leftEngine_->setDeadline(blockStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                std::chrono::duration<double>(deadlineShare * blockSamples / sampleRate_)));
-    };
+    const auto cutoff = fallback && timedFallback_ && deadlineShare > 0. ? blockStart
+        + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(deadlineShare * blockSamples / sampleRate_))
+        : std::chrono::steady_clock::time_point::max();
+    lastCutoff_ = cutoff;
+    std::atomic<bool> earlyCut{false};
 
     juce::dsp::AudioBlock<float> processed = block;
     if (!useHalfBand_ && activeOversampler)
@@ -1052,6 +1052,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const double standbyScale = makeup * (1. / (matchOutput ? powerAmpCutVolts_[compiledPreview ? 2 : fastLive ? 1 : 0] : chainVolts))
         * standbyTapGain_;
     const double standbyInScale = paddedInputScale;
+    int standbyDone = numSamples;
     auto solveStandby = [&, standbyScale, standbyInScale] {
         if (moved)
             standbyEngine_->setLiveControls(standbyPotValues_, standbyVarResValues_);
@@ -1061,12 +1062,18 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 svStandby_[static_cast<size_t>(standbyIn_)] = standbyTap[i] * standbyInScale;
             railsAt(svStandby_, (i + 1.) / numSamples);
             const double volts = standbyEngine_->step(svStandby_, wdf::Engine::kDefaultMaxIterations, solveTolerance)[static_cast<size_t>(standbyOut_)];
+            if (standbyEngine_->lastAborted()) {
+                standbyDone = i;
+                break;
+            }
             if (std::isnan(standbyDc_))
                 standbyDc_ = volts;
             standbyDc_ += dcAlpha * (volts - standbyDc_);
             standbyTap[i] = static_cast<float>((volts - standbyDc_) * standbyScale);
         }
     };
+    if (standbyTap)
+        standbyEngine_->setDeadline(forcedAbort_ && forcedAbort_(blockDone) ? std::chrono::steady_clock::time_point::min() : cutoff);
     const bool standbyPosted = standbyTap && standbyWorker_.post(solveStandby);
     const int oversampling = !useHalfBand_ && activeOversampler ? currentOversamplingFactor_ : 1;
 
@@ -1172,12 +1179,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         deferred_.clear();
         if (!twoCores) pipeTried_ = -1;
     }
+    if (pipelined || standIn || standbyTap)
+        leftEngine_->setDeadline(cutoff);
+    if (pipelined)
+        rightEngine_->setDeadline(cutoff);
     if (!processStereo && !pipelined && !lightOnly) {
         // The Lite stands in for the rest of a late block, so the exact circuit holds its state until the next one.
         const auto solveInTime = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
             return missed && (standIn || standbyTap) ? OutputSample{lastLeft.volts, nullptr} : solve(engine, sources, sample, scale);
         };
-        armDeadline();
         maxAbsOut = runChannel(*leftEngine_, svLeft_, halfBandOversamplerL_, leftData, 0, numSamples, acSampleCounter_,
                                &lastLeft, [&](int, double& scale, double& gainMakeup) {
             advanceControls(true);
@@ -1228,7 +1238,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const auto arrived = [&](const std::atomic<long long>& done, long long step) {
             const auto deadline = std::chrono::steady_clock::now() + spinLimit;
             while (done.load(std::memory_order_acquire) < step)
-                if (std::chrono::steady_clock::now() > deadline)
+                if (earlyCut.load(std::memory_order_relaxed) || std::chrono::steady_clock::now() > deadline)
                     return false;
                 else
                     cpuRelax();
@@ -1238,7 +1248,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         // Stage 1 reads stage 2's currents two steps back, so the two run one step apart.
         const auto earlyStage = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
             const long long n = earlyStep++;
-            if (pipeAbort_.load(std::memory_order_relaxed))
+            if (pipeAbort_.load(std::memory_order_relaxed) || earlyCut.load(std::memory_order_relaxed))
                 return OutputSample{0.0, nullptr};
             if (n - 2 >= pipeStart_) {
                 while (pipeLateDone_.load(std::memory_order_acquire) < n - 1)
@@ -1250,6 +1260,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 std::copy_n(late.begin(), engine.pipelineInputSize(), engine.pipelineInput());
             }
             const auto result = solve(engine, sources, sample, scale);
+            // A cut sample is not published, so pipeEarlyDone_ only counts samples stage 1 really solved.
+            if (result.nodes && engine.lastAborted()) {
+                earlyCut.store(true, std::memory_order_relaxed);
+                return OutputSample{0.0, nullptr};
+            }
             engine.pipelineOutput(pipeEarly_[static_cast<size_t>(n) & 3].data());
             if (powerAmpTapIndex_ >= 0 && result.nodes)
                 pipeEarly_[static_cast<size_t>(n) & 3][kPipePorts] = (*result.nodes)[static_cast<size_t>(powerAmpTapIndex_)];
@@ -1283,6 +1298,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 earlyStep = n;
                 std::copy(sources.begin(), sources.end(), svRight_.begin());
                 earlyStage(*rightEngine_, svRight_, sample, scale);
+                if (pipeEarlyDone_.load(std::memory_order_relaxed) <= n) {
+                    missed = true;
+                    if (deferMisses) {
+                        --lateStep;
+                        return deferRest(sample, scale);
+                    }
+                }
             }
             const auto& early = pipeEarly_[static_cast<size_t>(n) & 3];
             tapVolts = early[kPipePorts];
@@ -1339,38 +1361,51 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         };
         if (pipelined && from == 0 && blockDone == 0 && !deferred_.empty()) {
             const bool missedHere = std::exchange(missed, false);
+            // The replay reads a frozen copy: a cut during it defers its unsolved rest, in order, into the emptied list.
+            replay_.swap(deferred_);
             const auto solved = static_cast<size_t>(pipeEarlyDone_.load(std::memory_order_relaxed) - lateStep);
             earlyStep = lateStep + static_cast<long long>(solved);
             auto replayRight = [&] {
-                for (size_t k = solved; k < deferred_.size(); ++k)
-                    earlyStage(*rightEngine_, svRight_, deferred_[k].first, deferred_[k].second);
+                for (size_t k = solved; k < replay_.size(); ++k)
+                    earlyStage(*rightEngine_, svRight_, replay_[k].first, replay_[k].second);
             };
             late = !pipePosted(replayRight);
-            for (const auto& [sample, scale] : deferred_)
+            for (const auto& [sample, scale] : replay_)
                 lateStage(*leftEngine_, svLeft_, sample, scale);
             rightWorker_.join();
-            deferred_.clear();
-            missed = missedHere;
+            replay_.clear();
+            missed |= missedHere;
             lastTap = std::chrono::steady_clock::now();
         }
         if (!pipelined) {
             rightWorker_.runBeside([&] { runLeft(from, to); }, runRightBlock);
         } else {
             late = (missed && deferMisses) || !pipePosted(runRightBlock);
-            armDeadline();
             runLeft(from, to);
             rightWorker_.join();
         }
         pipeStep_ = lateStep;
         maxAbsOut = std::max({maxAbsOut, leftPeak, pipelined ? 0.0f : rightPeak});
     }
-    leftEngine_->setDeadline(std::chrono::steady_clock::time_point::max());
     if (pipelined && rightData)
         std::copy(leftData, leftData + processed.getNumSamples(), rightData);
     if (standbyTap && (!standbyPosted || standbyWorker_.takeBack()))
         solveStandby();
     if (standbyPosted)
         standbyWorker_.join();
+    for (auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyTap ? standbyEngine_.get() : nullptr})
+        if (engine)
+            engine->setDeadline(std::chrono::steady_clock::time_point::max());
+    helperCuts_ += earlyCut.load(std::memory_order_relaxed) || standbyDone < numSamples;
+    if (standbyDone < numSamples && preampLeft_.loaded()) {
+        // The standby ran out of time: the preamp Lite feeds the power Lite for the rest, switch positions or not.
+        float* restData = standbyTap + standbyDone;
+        juce::AudioBuffer<float> rest(&restData, 1, numSamples - standbyDone);
+        rest.applyGain(static_cast<float>(inputScale / presetInput));
+        playLayers(preampLeft_, preampRight_, preampKnobs_, rest, false);
+        rest.applyGain(static_cast<float>(standbyScale * powerAmpCutVolts_[0] / standbyTapGain_));
+        ++liteChainBlocks_;
+    }
 
     // Read live node probe voltages for UI from the last processed sample.
     // **Do not step again here.** An extra step advances the engine's state and

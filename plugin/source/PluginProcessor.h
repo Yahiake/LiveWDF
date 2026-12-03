@@ -38,10 +38,19 @@ public:
     /// Two cores: blocks the worker did not take in time, and blocks it fell behind in.
     std::pair<long long, long long> twoCoreMisses() const noexcept { return {pipeUnclaimed_, pipeTimeouts_}; }
     long long profileFallbacks() const noexcept { return profileFallbacks_; }
-    /// The exact amp's aborted samples, rejects and recoveries, read between callbacks.
-    std::array<long long, 3> engineWork() const noexcept {
-        return {leftEngine_ ? leftEngine_->abortCount() : 0, leftEngine_ ? leftEngine_->stateRejectCount() : 0,
-                leftEngine_ ? leftEngine_->recoveryCount() : 0};
+    /// Aborted samples of the amp's engines, the exact amp's rejects and recoveries, blocks with a helper cut and
+    /// blocks the preamp Lite fed the power Lite, read between callbacks.
+    std::array<long long, 5> engineWork() const noexcept {
+        long long aborts = 0;
+        for (const auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyEngine_.get()})
+            aborts += engine ? engine->abortCount() : 0;
+        return {aborts, leftEngine_ ? leftEngine_->stateRejectCount() : 0, leftEngine_ ? leftEngine_->recoveryCount() : 0,
+                helperCuts_, liteChainBlocks_};
+    }
+    std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
+    std::array<long long, 2> helperJobTimes() const noexcept {
+        const auto right = rightWorker_.jobTimes(), standby = standbyWorker_.jobTimes();
+        return {right[0] + standby[0], right[1] + standby[1]};
     }
     CpuMeter& cpuMeter() noexcept { return cpu_; }
     /// This circuit's live share of a block, the worst since the last read, and its budget from the table.
@@ -531,8 +540,11 @@ private:
     float tunerGain_ = 1.f;
     ScopeAudioBuffer tunerInput_;
     long long profileFallbacks_ = 0;
+    long long helperCuts_ = 0, liteChainBlocks_ = 0;
+    std::chrono::steady_clock::time_point lastCutoff_{};
     bool fallbackMissed_ = false;
     std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block
+    std::vector<std::pair<double, double>> replay_; // deferred_ frozen while it is replayed
     double fallbackSampleCost_ = 0.;
     double engineOutputFullScaleVolts_ = 1.0;
     std::atomic<bool> makeupOffered_{false};

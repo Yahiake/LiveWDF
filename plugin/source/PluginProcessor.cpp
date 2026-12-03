@@ -357,6 +357,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     standbyTap_.setSize(1, dryBuffer_.getNumSamples(), false, false, true);
     deferred_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
+    replay_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
     fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
     outputEffects_.prepare({sampleRate, static_cast<juce::uint32>(std::max(1, samplesPerBlock)),
                             static_cast<juce::uint32>(std::max(1, getMainBusNumOutputChannels()))},
@@ -1402,8 +1403,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         : attemptedPreampLite_ && (section == AmpSection::preamp || (section == AmpSection::both && profileActive) || beforeExactPower);
     // A drive pedal or a preamp alone keeps its Lite loaded on Full too, to stand in while the exact circuit runs late.
     const bool standIn = section == AmpSection::preamp || (device && lightSection->type == "drive");
-    const bool preampLoaded = (preampChosen || standIn)
-        && preampSection != sections.end() && doc.sectionSwitchedAsFitted(*preampSection) && newPreamp.load(preampJson, sampleRate_);
+    // A Full amp keeps it loaded to feed the power Lite when its standby preamp runs out of time, switches as fitted or not.
+    const bool standbyLite = section == AmpSection::both && profileLoaded && !profileActive;
+    const bool preampLoaded = (preampChosen || standIn || standbyLite) && preampSection != sections.end()
+        && (standbyLite || doc.sectionSwitchedAsFitted(*preampSection)) && newPreamp.load(preampJson, sampleRate_);
     const bool preampLight = preampChosen && preampLoaded;
     for (int group = 0; preampLoaded && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
         if (const int knob = newPreamp.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
@@ -1627,7 +1630,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         preampLeft_ = newPreamp;
         preampRight_ = std::move(newPreamp);
         preampLight_ = preampLight;
-        preampStandIn_ = preampLoaded && !preampLight;
+        preampStandIn_ = preampLoaded && standIn && !preampLight;
         preampKnobs_ = std::move(preampKnobs);
         dynamicsControl_ = dynamicsControl;
         eqJob_ = {};
