@@ -345,6 +345,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     preampRight_.reset();
     const juce::dsp::ProcessSpec spec{sampleRate, static_cast<juce::uint32>(samplesPerBlock), 2};
     halfBandPadding_.prepare(spec);
+    standInDelay_.prepare(spec);
     dryDelay_.prepare(spec);
     dryDelaySamples_ = 0;
     engineLock.unlock();
@@ -1751,6 +1752,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             latency = juce::roundToInt(oversampler->getLatencyInSamples());
         }
         processingLatencySamples_.store(latency, std::memory_order_relaxed);
+        // A stand-in Lite plays the host-rate input, so it waits as long as the oversampled exact output does.
+        const auto* polyphase = activePolyphaseOversampler();
+        standInDelay_.reset();
+        standInDelay_.setDelay(polyphase ? polyphase->getLatencyInSamples() : static_cast<float>(latency));
 
         // **One control per label.** The editor writes a grouped value to the
         // whole group; the plugin builds a group from the same document and
