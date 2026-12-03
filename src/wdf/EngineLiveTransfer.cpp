@@ -285,7 +285,7 @@ void EngineStep::stepLampReplay() {
         };
         bool clean = L.alone.empty() && L.previous && std::abs(p - L.previous) <= 1 && L.deviation <= 0.02;
         if (!L.alone.empty() && (L.quick ? L.crossing >= 0 : L.crossing >= 2 * L.length)) {
-            clean = L.quick ? !L.lengths.empty() && std::abs(p - L.lengths.back()) <= 0.02 * p
+            clean = L.quick ? !L.lengths.empty() && std::abs(p - L.lengths.back()) <= 0.05 * p
                             : L.lengths.size() >= 16 && std::abs(p - median(L.lengths)) <= 0.01 * median(L.lengths) &&
                               std::abs(L.hi - L.lo - median(L.spans)) <= 0.05 * median(L.spans);
             L.lengths.push_back(double(p));
