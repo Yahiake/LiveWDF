@@ -14,9 +14,9 @@ namespace {
 
 constexpr std::array<std::pair<double, double>, 5> sectionRange{{{20., 120.}, {40., 1200.}, {150., 6000.}, {150., 20000.}, {150., 20000.}}};
 
-std::pair<int, int> binsOf(double centre, int size) {
+std::pair<int, int> binsOf(double centre, int size, double rate) {
     const double edge = std::exp2(1. / 6.);
-    return {static_cast<int>(std::ceil(centre / edge * size / 48000.)), static_cast<int>(std::ceil(centre * edge * size / 48000.))};
+    return {static_cast<int>(std::ceil(centre / edge * size / rate)), static_cast<int>(std::ceil(centre * edge * size / rate))};
 }
 
 double sigmoid(double z) noexcept {
@@ -46,10 +46,6 @@ LiteAdapt::LiteAdapt() {
         hann_[n] = .5 - .5 * std::cos(2. * std::numbers::pi * static_cast<double>(n) / window);
     for (size_t n = 0; n < frame; ++n)
         frameHann_[n] = .5 - .5 * std::cos(2. * std::numbers::pi * static_cast<double>(n) / frame);
-    for (size_t band = 0; band < bands; ++band)
-        bins_[band] = binsOf(200. * std::exp2(static_cast<double>(band) / 3.), window);
-    for (size_t band = 0; band < frameBands; ++band)
-        frameBins_[band] = binsOf(315. * std::exp2(static_cast<double>(band) / 3.), frame);
 }
 
 LiteAdapt::~LiteAdapt() {
@@ -66,6 +62,11 @@ void LiteAdapt::load(const SuperSimplePowerAmp* base, Layers layers) {
     lite_.reset();
     played_ = lite_;
     interrupt();
+    const double rate = lite_.layers_[0].rate;
+    for (size_t band = 0; band < bands; ++band)
+        bins_[band] = binsOf(200. * std::exp2(static_cast<double>(band) / 3.), window, rate);
+    for (size_t band = 0; band < frameBands; ++band)
+        frameBins_[band] = binsOf(315. * std::exp2(static_cast<double>(band) / 3.), frame, rate);
     all_ = layers == Layers::all;
     first_ = last_ = -1;
     count_ = 0;
@@ -96,9 +97,9 @@ void LiteAdapt::load(const SuperSimplePowerAmp* base, Layers layers) {
         auto& control = model.control_;
         if (all_) {
             add(&control.lowInputGain, nullptr, Kind::bounded, .25, 4.);
-            add(&control.lowAlpha, nullptr, Kind::bounded, .9, .9999);
-            add(&control.fastAlpha, nullptr, Kind::bounded, .2, .99);
-            add(&control.slowAlpha, nullptr, Kind::bounded, .9, .99995);
+            add(&control.lowAlpha, nullptr, Kind::bounded, pole(.9, rate), pole(.9999, rate));
+            add(&control.fastAlpha, nullptr, Kind::bounded, pole(.2, rate), pole(.99, rate));
+            add(&control.slowAlpha, nullptr, Kind::bounded, pole(.9, rate), pole(.99995, rate));
         }
         for (int index = first; index <= last; ++index) {
             auto& layer = model.layers_[static_cast<size_t>(index)];
@@ -120,7 +121,7 @@ void LiteAdapt::load(const SuperSimplePowerAmp* base, Layers layers) {
                 add(&layer.outputGain, nullptr, Kind::log, 1e-3, 1e3);
             } else {
                 add(&layer.inputGain, nullptr, Kind::log, .1, 64.);
-                add(&layer.overshootBeta, nullptr, Kind::bounded, 0., 1.5);
+                add(&layer.overshootBeta, nullptr, Kind::bounded, 0., 1.5 * rate / fittedRate);
                 add(&layer.clipGateThreshold, nullptr, Kind::bounded, .1, 1.5);
                 add(&layer.clipGateSharpness, nullptr, Kind::bounded, 1., 12.);
                 add(&layer.clipShape, nullptr, Kind::bounded, .25, 8.);
@@ -331,8 +332,8 @@ void LiteAdapt::step(long long end) noexcept {
     for (int t = -pad; t < span; ++t)
         in[t] = jobHistory_[at(t)][0];
     auto& control = lite_.control_;
-    const std::array<double, 3> alpha{std::clamp(control.lowAlpha, 0.f, .99995f), std::clamp(control.fastAlpha, 0.f, .99995f),
-                                      std::clamp(control.slowAlpha, 0.f, .99995f)};
+    const std::array<double, 3> alpha{std::clamp(control.lowAlpha, 0.f, control.maxAlpha), std::clamp(control.fastAlpha, 0.f, control.maxAlpha),
+                                      std::clamp(control.slowAlpha, 0.f, control.maxAlpha)};
     const auto drive = [&](size_t j, double x) { return j == 0 ? x * control.lowInputGain : std::sqrt(x * x + 1e-6); };
     for (size_t t = 0; t < span; ++t)
         for (size_t j = 0; j < 3; ++j)
@@ -509,7 +510,7 @@ void LiteAdapt::forward(int index) noexcept {
     const double gain = layer.inputGain, beta = layer.overshootBeta, threshold = layer.clipGateThreshold,
                  sharpness = layer.clipGateSharpness, shape = layer.clipShape, texture = layer.textureAmount,
                  leak = layer.postClipLowLeak, bias = layer.clipBias, lowGain = control.lowInputGain,
-                 lowAlpha = std::clamp(control.lowAlpha, 0.f, .99995f), restBias = std::sqrt(bias * bias + 1e-6);
+                 lowAlpha = std::clamp(control.lowAlpha, 0.f, control.maxAlpha), restBias = std::sqrt(bias * bias + 1e-6);
     double previous = begin_.clips[static_cast<size_t>(index)][0], low = begin_.clips[static_cast<size_t>(index)][1];
     for (size_t t = 0; t < span; ++t) {
         auto& c = controls_[t];
@@ -633,7 +634,7 @@ void LiteAdapt::backward(int index, bool input) noexcept {
     const double gain = layer.inputGain, beta = layer.overshootBeta, threshold = layer.clipGateThreshold,
                  sharpness = layer.clipGateSharpness, shape = layer.clipShape, texture = layer.textureAmount,
                  leak = layer.postClipLowLeak, level = layer.outputGain, bias = layer.clipBias, lowGain = control.lowInputGain,
-                 lowAlpha = std::clamp(control.lowAlpha, 0.f, .99995f), restBias = std::sqrt(bias * bias + 1e-6);
+                 lowAlpha = std::clamp(control.lowAlpha, 0.f, control.maxAlpha), restBias = std::sqrt(bias * bias + 1e-6);
     std::array<std::array<double, 4>, 5> rowGrad{};
     double carryLow = 0., carryDriven = 0., largest = 0.;
     for (int t = span - 1; t >= 0; --t) {

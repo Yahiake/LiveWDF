@@ -1,5 +1,7 @@
 #pragma once
 
+#include "FittedRate.h"
+
 #include <array>
 #include <string>
 #include <vector>
@@ -12,7 +14,7 @@ namespace livewdf {
 /// stage, a dry tap after the in-loop highpass (stage 0), the LFO thump, output biquad.
 class ModulationLite {
 public:
-    bool load(const std::string& json);
+    bool load(const std::string& json, double rate = fittedRate);
     void prepare(double sampleRate);
     void reset() noexcept;
     /// x in full-scale input units, control in volts, color 0 or 1; returns full-scale output units.

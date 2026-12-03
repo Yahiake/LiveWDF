@@ -81,6 +81,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/LiteAdapt.cpp
         source/LiteAdapt.h
         source/SectionModel.h
+        source/FittedRate.h
         source/EqLight.cpp
         source/EqLight.h
         source/OutputEffects.cpp
@@ -204,6 +205,8 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Roland JC-120.livewdf" --check-power-amp)
     add_test(NAME livewdf_device_lite COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Micro Amp.livewdf" --check-device-lite)
+    add_test(NAME livewdf_lite_rate COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf" --check-lite-rate)
     add_test(NAME livewdf_device_fallback COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf" --check-device-fallback
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
