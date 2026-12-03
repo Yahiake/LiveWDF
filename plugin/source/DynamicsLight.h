@@ -18,7 +18,7 @@ namespace livewdf {
 /// sense filter from the cell's output that feeds the sidechain, so no circuit runs at all.
 class DynamicsLight {
 public:
-    bool load(const std::string& json);
+    bool load(const std::string& json, double rate = fittedRate);
     void prepare(double sampleRate) noexcept;
     void reset() noexcept;
     double process(double input) noexcept;

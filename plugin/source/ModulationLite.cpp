@@ -25,7 +25,7 @@ double ModulationLite::Biquad::process(double x) noexcept {
     return y;
 }
 
-bool ModulationLite::load(const std::string& json) {
+bool ModulationLite::load(const std::string& json, double rate) {
     wdf::json::Value parsed;
     std::string error;
     if (!wdf::json::Value::parse(json, parsed, error))
@@ -62,6 +62,9 @@ bool ModulationLite::load(const std::string& json) {
     next.out_ = biquad(parsed["out_biquad"]);
     for (size_t i = 0; i < next.thump_.size(); ++i)
         next.thump_[i] = biquad(parsed["thump"]["biquads"][i]);
+    if (rate != fittedRate)
+        for (auto* section : {&next.in_, &next.out_, &next.thump_[0], &next.thump_[1], &next.thump_[2]})
+            moveBiquad(*section, rate);
     if (next.lfoParts.empty() || next.hi_ <= next.lo_ || next.knots_.size() < 2 || next.offsets_.empty()
         || next.nyquist_.size() != next.offsets_.size() || next.tap_ < 1 || next.tap_ > static_cast<int>(next.offsets_.size()))
         return false;

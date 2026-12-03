@@ -156,6 +156,7 @@ struct DeadlineMisses {
 };
 
 constexpr double kSampleRate = 48000.0;
+double calibrationRate = kSampleRate;
 constexpr double kPi = 3.14159265358979323846;
 
 struct Result {
@@ -412,8 +413,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     set("oversampling", 0);
     set("solve_quality", fastLive ? 1.f : 0.f);
     set("compiled_preview", livePreview ? 1.f : 0.f);
-    processor.setPlayConfigDetails(2, 2, kSampleRate, blockSize);
-    processor.prepareToPlay(kSampleRate, blockSize);
+    processor.setPlayConfigDetails(2, 2, calibrationRate, blockSize);
+    processor.prepareToPlay(calibrationRate, blockSize);
     if (!order.empty()) {
         livewdf::chain::Order places{};
         std::istringstream list(order);
@@ -456,7 +457,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         set(id.c_str(), value);
     // Keep bypass calls from draining the wet processor's effect history.
     livewdf::LiveWDFPluginProcessor bypassProcessor;
-    bypassProcessor.setPlayConfigDetails(2, 2, kSampleRate, blockSize);
+    bypassProcessor.setPlayConfigDetails(2, 2, calibrationRate, blockSize);
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> wet(2, blockSize), bypass(2, blockSize);
     std::vector<float> in(static_cast<size_t>(blockSize));
@@ -472,7 +473,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     const auto settle = [&](long long piece) {
         // Only a cabinet or a slot keeps history outside the circuit, and re-preparing the output effects costs most of a reset.
         if (cabinet.isNotEmpty() || !slots.empty())
-            processor.prepareToPlay(kSampleRate, blockSize);
+            processor.prepareToPlay(calibrationRate, blockSize);
         if (!knobIds.empty() && (piece >= std::ssize(knobRows) || knobRows[piece].size() != knobIds.size()))
             return false;
         auto doc = processor.getDocumentSnapshot();
@@ -2994,6 +2995,36 @@ static bool checkDeviceLite(const juce::File& pedalFile) {
     return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f;
 }
 
+// A drive pedal's Lite, fitted at 48 kHz, plays quiet tones at 44.1 kHz as loud as at 48 kHz.
+static bool checkLiteRate(const juce::File& pedalFile) {
+    const auto levels = [&](double rate) {
+        livewdf::LiveWDFPluginProcessor processor(false);
+        processor.getAPVTS().getParameter("lite_drives")->setValueNotifyingHost(1.f);
+        processor.prepareToPlay(rate, 128);
+        const bool loaded = processor.slot(1).loadCircuitFromFile(pedalFile);
+        std::vector<double> db;
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        for (const double hz : {100., 400., 1600., 3200., 6400.}) {
+            double sum = 1e-30;
+            for (int at = 0; loaded && at < rate; at += 128) {
+                for (int n = 0; n < 256; ++n)
+                    block.setSample(n % 2, n / 2, static_cast<float>(.003 * std::sin(2. * kPi * hz * (at + n / 2) / rate)));
+                processor.slot(1).processBlock(block, midi);
+                sum += at * 2 >= rate ? std::pow(block.getRMSLevel(0, 0, 128), 2.) : 0.;
+            }
+            db.push_back(10. * std::log10(sum));
+        }
+        return loaded ? db : std::vector<double>{};
+    };
+    const auto fitted = levels(48000.), host = levels(44100.);
+    double worst = fitted.empty() || host.empty() ? 99. : 0.;
+    for (size_t i = 0; i < fitted.size() && i < host.size(); ++i)
+        worst = std::max(worst, std::abs(fitted[i] - host[i]));
+    std::printf("Lite at 44.1 vs 48 kHz, worst tone level difference %.2f dB\n", worst);
+    return worst < .5;
+}
+
 // A drive pedal on Full hands a late span to its Lite and back without a step larger than Full's.
 static bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     juce::AudioFormatManager formats;
@@ -3722,7 +3753,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list>] [--no-adapt] [--adapt-all] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list>] [--no-adapt] [--adapt-all] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -3743,6 +3774,8 @@ int main(int argc, char** argv) {
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-device-lite")
         return checkDeviceLite(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-lite-rate")
+        return checkLiteRate(file) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-device-fallback")
         return checkDeviceFallback(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
@@ -3795,6 +3828,7 @@ int main(int argc, char** argv) {
             else if (flag == "--taps" && i + 1 < argc) taps = argv[++i];
             else if (flag == "--reset-every" && i + 1 < argc) resetEvery = std::stoll(argv[++i]);
             else if (flag == "--block" && i + 1 < argc) blockSize = std::stoi(argv[++i]);
+            else if (flag == "--rate" && i + 1 < argc) calibrationRate = std::stod(argv[++i]);
             else if (flag == "--force-fallback" && i + 1 < argc) {
                 long long period = 0, offset = 0;
                 std::sscanf(argv[++i], "%lld,%lld", &period, &offset);
