@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "orange-or120-graphic-mkii.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "orange-or120-graphic-mkii.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "orange-or120-graphic-mkii-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
