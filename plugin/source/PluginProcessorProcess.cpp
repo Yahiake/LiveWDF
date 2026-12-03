@@ -339,7 +339,9 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     bool allLite = true;
     for (int unit = 0; unit < chain::cabUnit; ++unit)
         if (slotPlaying(unit)) {
-            allLite = allLite && slot(unit).costLite_.load(std::memory_order_relaxed);
+            // A DSP device has no Lite to switch to and counts at its table cost.
+            allLite = allLite && (slot(unit).costLite_.load(std::memory_order_relaxed)
+                                  || slot(unit).dsp_.load(std::memory_order_relaxed) != Dsp::none);
             liteUs += slot(unit).liteUs_.load(std::memory_order_relaxed);
         }
     if (allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
