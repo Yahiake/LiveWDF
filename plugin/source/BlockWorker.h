@@ -4,8 +4,11 @@
 
 #include "Calibration.h"
 
+#include <array>
 #include <atomic>
+#include <chrono>
 #include <thread>
+#include <ctime>
 #include <type_traits>
 #if !JUCE_WINDOWS
 #include <pthread.h>
@@ -112,6 +115,10 @@ public:
 
     // The worker runs at realtime priority just below the audio thread.
     bool realtime() const noexcept { return realtime_; }
+    // Wall and thread cpu time spent in jobs so far, so a bench can tell a descheduled worker from a busy one.
+    std::array<long long, 2> jobTimes() const noexcept {
+        return {jobWallNs_.load(std::memory_order_relaxed), jobCpuNs_.load(std::memory_order_relaxed)};
+    }
 
 private:
     enum : int { idle, posted, running, callerRuns, done, stopping };
@@ -129,6 +136,17 @@ private:
         }
 #endif
         return false;
+    }
+
+    static long long nowNs() noexcept { return std::chrono::steady_clock::now().time_since_epoch().count(); }
+    static long long threadCpuNs() noexcept {
+#if !JUCE_WINDOWS
+        timespec t{};
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+        return t.tv_sec * 1'000'000'000LL + t.tv_nsec;
+#else
+        return 0;
+#endif
     }
 
     void wake() noexcept {
@@ -154,7 +172,10 @@ private:
                     placedRank_ = rank;
                     placedAudio_ = audio;
                 }
+                const long long wall = nowNs(), cpu = threadCpuNs();
                 job_(context_);
+                jobWallNs_.fetch_add(nowNs() - wall, std::memory_order_relaxed);
+                jobCpuNs_.fetch_add(threadCpuNs() - cpu, std::memory_order_relaxed);
                 state_.store(done, std::memory_order_release);
                 wake();
             } else {
@@ -164,6 +185,7 @@ private:
     }
 
     std::atomic<int> state_{idle};
+    std::atomic<long long> jobWallNs_{0}, jobCpuNs_{0};
     std::atomic<bool> started_{false};
     bool priorityMatched_ = false, realtime_ = false;
     std::atomic<int> rank_{-1};

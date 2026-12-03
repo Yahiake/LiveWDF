@@ -429,7 +429,9 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
-    long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0, abortBlocks = 0, late = 0, lateAborted = 0;
+    long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0, abortBlocks = 0, late = 0, lateAborted = 0,
+              lateComputing = 0, lateDescheduled = 0;
+    std::vector<double> afterCutoff;
     std::optional<livewdf::SlotCosts> costs;
     if (slotCosts)
         costs.emplace();
@@ -444,15 +446,27 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             ((juce::Timer&) processor).timerCallback(); // a C-style cast reaches the private Timer base
         buffer.copyFrom(0, 0, input, 0, start, blockSize);
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
-        const long long abortsBefore = processor.engineWork()[0];
+        const auto workBefore = processor.engineWork();
+        const auto helperBefore = processor.helperJobTimes();
         const auto cost = measureBlock(processor, buffer, midi);
+        const auto returned = std::chrono::steady_clock::now();
         if (ticking)
             ticking->rendered = start + blockSize;
         missed.count(cost, budgetNs);
-        const bool aborted = processor.engineWork()[0] > abortsBefore;
+        const auto work = processor.engineWork();
+        const auto helper = processor.helperJobTimes();
+        const bool aborted = work[0] > workBefore[0] || work[3] > workBefore[3];
         abortBlocks += aborted;
-        late += cost.wallNs > budgetNs;
-        lateAborted += aborted && cost.wallNs > budgetNs;
+        if (aborted && processor.lastCutoff() != std::chrono::steady_clock::time_point::max())
+            afterCutoff.push_back(std::chrono::duration<double, std::micro>(returned - processor.lastCutoff()).count());
+        // A late block without a cut: the audio thread computed past the period, or it waited on a helper that was off its core.
+        if (cost.wallNs > budgetNs) {
+            ++late;
+            lateAborted += aborted;
+            lateComputing += !aborted && cost.cpuNs > budgetNs;
+            lateDescheduled += !aborted && cost.cpuNs <= budgetNs
+                && (helper[0] - helperBefore[0]) - (helper[1] - helperBefore[1]) > 0.1 * budgetNs;
+        }
         if (costs)
             costs->add(processor, cost.wallNs, budgetNs / 1e3);
         if (series)
@@ -483,9 +497,20 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::printf("\n");
     missed.print(wall.size());
     std::printf("profile fallbacks: %lld\n", processor.profileFallbacks());
-    const auto [aborts, rejects, recoveries] = processor.engineWork();
-    std::printf("deadline: aborted %lld samples in %lld blocks, rejects %lld, recoveries %lld, late blocks %lld (%lld with an abort)\n",
-                aborts, abortBlocks, rejects, recoveries, late, lateAborted);
+    for (const auto& [index, slotFile] : slots)
+        std::printf("slot %d: profile fallbacks %lld, aborted %lld samples\n", index, processor.slot(index).profileFallbacks(),
+                    processor.slot(index).engineWork()[0]);
+    const auto [aborts, rejects, recoveries, helperCuts, liteChain] = processor.engineWork();
+    std::printf("deadline: aborted %lld samples in %lld blocks, rejects %lld, recoveries %lld, helper cuts %lld, preamp Lite blocks %lld\n"
+                "late blocks %lld: after an abort %lld, waiting with no abort %lld (helper off its core %lld), computing %lld\n",
+                aborts, abortBlocks, rejects, recoveries, helperCuts, liteChain, late, lateAborted,
+                late - lateAborted - lateComputing, lateDescheduled, lateComputing);
+    if (!afterCutoff.empty()) {
+        std::ranges::sort(afterCutoff);
+        const auto at = [&](double q) { return afterCutoff[static_cast<size_t>(q * static_cast<double>(afterCutoff.size() - 1))]; };
+        std::printf("cutoff to return on %zu cut blocks: p50 %.0f us  p99.9 %.0f us  max %.0f us (period %.0f us)\n",
+                    afterCutoff.size(), at(0.5), at(0.999), afterCutoff.back(), budgetNs / 1e3);
+    }
     for (size_t i = 0; i < processor.cpuMeter().thread.size(); ++i) {
         const auto& thread = processor.cpuMeter().thread[i];
         juce::StringArray units;
@@ -653,9 +678,9 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     }
     dest.close();
     if (forcedFallback) {
-        const auto [aborts, rejects, recoveries] = processor.engineWork();
-        std::fprintf(stderr, "power amp profile covered %lld spans, aborted %lld samples, rejects %lld, recoveries %lld\n",
-                     processor.profileFallbacks(), aborts, rejects, recoveries);
+        const auto [aborts, rejects, recoveries, helperCuts, liteChain] = processor.engineWork();
+        std::fprintf(stderr, "power amp profile covered %lld spans, aborted %lld samples, rejects %lld, recoveries %lld, helper cuts %lld, preamp Lite blocks %lld\n",
+                     processor.profileFallbacks(), aborts, rejects, recoveries, helperCuts, liteChain);
     }
     if (!processor.lastError().empty() || processor.eqGyratorRatio() > 0.)
         std::fprintf(stderr, "%s EQ gyrator ratio %.3f\n", processor.lastError().c_str(), processor.eqGyratorRatio());
