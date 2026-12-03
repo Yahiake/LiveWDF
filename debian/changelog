@@ -1,0 +1,5 @@
+livewdf (0.1.0-1) UNRELEASED; urgency=medium
+
+  * Build the Ubuntu source package.
+
+ -- Yahia Kemari <64375557+Yahiake@users.noreply.github.com>  Thu, 03 Dec 2026 00:00:00 +0000
