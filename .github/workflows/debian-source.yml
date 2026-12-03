@@ -34,10 +34,10 @@ jobs:
       - name: Build source package
         run: |
           version=$(sed -n 's/^set(LIVEWDF_VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
-          packaging/debian/generate-changelog.sh "$version-1" noble
+          packaging/debian/generate-changelog.sh "$version" noble
           dpkg-buildpackage -S -us -uc
           dsc=$(realpath ../livewdf_*.dsc)
-          tar=$(realpath ../livewdf_*.orig.tar.*)
+          tar=$(realpath ../livewdf_*.tar.*)
           tar -tf "$tar" | grep -E '/modules/JUCE/CMakeLists.txt$'
           rm -rf ../source-build
           dpkg-source -x "$dsc" ../source-build
