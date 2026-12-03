@@ -1076,7 +1076,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         * standbyTapGain_;
     const double standbyInScale = paddedInputScale;
     int standbyDone = numSamples;
+    juce::AudioBuffer<float> standbyLite(standbyTap_.getArrayOfWritePointers() + 1, 1, numSamples);
     auto solveStandby = [&, standbyScale, standbyInScale] {
+        // The preamp Lite plays every block ahead of the standby, so it is in step when the standby runs out of time.
+        if (preampLeft_.loaded()) {
+            standbyLite.applyGain(static_cast<float>(inputScale / presetInput));
+            playLayers(preampLeft_, preampRight_, preampKnobs_, standbyLite, false);
+            standbyLite.applyGain(static_cast<float>(standbyScale * powerAmpCutVolts_[0] / standbyTapGain_));
+        }
         if (moved)
             standbyEngine_->setLiveControls(standbyPotValues_, standbyVarResValues_);
         const double dcAlpha = 10. * juce::MathConstants<double>::pi / sampleRate_;
@@ -1098,13 +1105,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (standbyTap && preampLeft_.loaded())
         standbyEngine_->setDeadline(forcedAbort_ && forcedAbort_(blockDone) ? std::chrono::steady_clock::time_point::min() : cutoff);
     const bool standbyPosted = standbyTap && standbyWorker_.post(solveStandby);
-    // The preamp Lite plays every block, before the cutoff, so it is in step when a standby runs out of time.
-    juce::AudioBuffer<float> standbyLite(standbyTap_.getArrayOfWritePointers() + 1, 1, numSamples);
-    if (standbyTap && preampLeft_.loaded()) {
-        standbyLite.applyGain(static_cast<float>(inputScale / presetInput));
-        playLayers(preampLeft_, preampRight_, preampKnobs_, standbyLite, false);
-        standbyLite.applyGain(static_cast<float>(standbyScale * powerAmpCutVolts_[0] / standbyTapGain_));
-    }
     const int oversampling = !useHalfBand_ && activeOversampler ? currentOversamplingFactor_ : 1;
 
     // The send jack's voltage in the input's units, as the next device takes a signal.
