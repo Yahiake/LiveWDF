@@ -846,7 +846,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const bool profileChanged = (attemptedPowerAmpProfile_ != liteRequested(liteSwitch_) && !lfoEngine_)
         || attemptedPreampLite_ != preampLiteChoice();
     const bool profileControlsChanged = powerAmpProfileAvailable_
-        && powerAmpProfileActive_ != powerAmpProfileControlsAtDefaults();
+        && attemptedProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
     if ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
         effectiveOversamplingChoice() != attemptedOversamplingChoice_ ||
@@ -1345,7 +1345,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const auto section = hasPowerAmp ? requestedSection : AmpSection::both;
+    // Record what this load tries before it can fail, so the timer tries a failing change once and not every tick.
     attemptedLoopSplit_ = loopHas(chainOrder(), false);
+    attemptedOversamplingChoice_ = effectiveOversamplingChoice();
+    attemptedGridCurrent_ = *apvts_.getRawParameterValue("grid_current") > 0.5f;
+    attemptedProfileActive_ = powerAmpProfileControlsAtDefaults();
+    if (mainsSupply_)
+        mainsSupply_ = mainsSupplyRequested();
     // A model prepared for other parts or values is stale, and the device plays Full.
     SectionModel newLight;
     // Detected sections have no prepared model yet.
@@ -1438,8 +1444,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                                          newDynamics->quiescentVolts(), dynamicsRail, sectionDoc, lastError_);
     const auto& playbackDoc = section == AmpSection::both && !profileActive && !loopSplit && !dynamicsLight ? doc : sectionDoc;
 
-    attemptedOversamplingChoice_ = effectiveOversamplingChoice();
-    attemptedGridCurrent_ = *apvts_.getRawParameterValue("grid_current") > 0.5f;
     constexpr int kFactors[] = {1, 2, 4, 8, 2, 4};
     const int factor = kFactors[std::clamp(attemptedOversamplingChoice_, 0, 5)];
     const bool halfBand = attemptedOversamplingChoice_ >= 4;
@@ -1622,7 +1626,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         lightLeft_ = newLight;
         lightRight_ = std::move(newLight);
         liteAdapt_.swap(adapt);
-        powerAmpProfileActive_ = profileActive;
+        powerAmpProfileActive_ = attemptedProfileActive_ = profileActive;
         loopSplit_ = loopSplit;
         loopAtPreamp_ = section != AmpSection::powerAmp && (loopSplit || profileActive || !hasPowerAmp || section == AmpSection::preamp);
         powerAmpProfileAvailable_ = profileAvailable;
