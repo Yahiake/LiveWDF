@@ -52,7 +52,7 @@ jobs:
           dpkg-deb --contents ../livewdf_*.deb | awk '{print $6}' | sort > source.files
           diff -u <(grep -v '/usr/share/doc/livewdf/changelog.gz$' nightly.files) <(grep -v '/usr/share/doc/livewdf/changelog.gz$' source.files)
       - name: Lint package
-        run: lintian --no-tag-display-limit ../livewdf_*.changes livewdf_*.changes ../livewdf_*.deb livewdf_*.deb
+          run: lintian --no-tag-display-limit ../livewdf_*.changes ../livewdf_*.deb
       - name: Collect artifacts
         run: cp ../livewdf_*.dsc ../livewdf_*.tar.* ../livewdf_*.changes livewdf_*.changes livewdf_*.deb .
       - uses: actions/upload-artifact@v7
