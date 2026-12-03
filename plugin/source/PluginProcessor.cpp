@@ -1364,7 +1364,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if (mainsSupply_)
         mainsSupply_ = mainsSupplyRequested();
     // A model prepared for other parts or values is stale, and the device plays Full.
-    SectionModel newLight;
+    const auto light = std::make_unique<SectionModel>();
+    auto& newLight = *light;
     // Detected sections have no prepared model yet.
     auto sections = doc.sections();
     std::erase_if(sections, [](const wdf::ProfileSection& found) { return found.detected; });
@@ -1416,7 +1417,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             return value != nullptr && std::abs(value->load(std::memory_order_relaxed) - control.second)
                 <= wdf::kLivePotStep * .5f;
         }));
-    SuperSimplePowerAmp newPreamp;
+    const auto preamp = std::make_unique<SuperSimplePowerAmp>();
+    auto& newPreamp = *preamp;
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs;
     // A preamp Lite the player chose plays before the exact power amp, split at the cut as a loop splits it.
     const bool beforeExactPower = attemptedPreampLite_ == 2 && hasPowerAmp && section == AmpSection::both && !profileActive && slots_[chain::ampSlot];
