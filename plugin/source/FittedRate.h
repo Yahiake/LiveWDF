@@ -16,11 +16,20 @@ inline double pole(double alpha, double rate) {
     return std::pow(std::max(alpha, 0.), fittedRate / rate);
 }
 
-/// A b/a biquad through its analog prototype: z^-1 at the fitted rate is the allpass (k + z^-1) / (1 + k z^-1) at `rate`.
-/// No prewarp, so the response stays exact toward low frequencies.
+/// A b/a biquad at `rate`: z^-1 at the fitted rate is the allpass (k + z^-1) / (1 + k z^-1) at `rate`, warped to keep the
+/// section's centre in place. As tan(pi f / rate) the centre is the geometric mean of its poles' and zeros' natural
+/// frequencies (the poles' alone when the zeros sit at DC or Nyquist), so an RBJ section lands on the RBJ design at `rate`.
 template <typename Biquad>
 void moveBiquad(Biquad& section, double rate) {
-    const double c = rate / fittedRate, k = (1. - c) / (1. + c);
+    const auto tan2 = [](double p0, double p1, double p2) { return (p0 + p1 + p2) / (p0 - p1 + p2); };
+    const double poles = tan2(1., section.a1, section.a2), zeros = tan2(section.b0, section.b1, section.b2);
+    double c = rate / fittedRate;
+    if (poles > 0.) {
+        const double centre = std::pow(zeros > 0. && std::isfinite(zeros) ? poles * zeros : poles * poles, .25);
+        const double hz = std::clamp(fittedRate / std::numbers::pi * std::atan(centre), 1., .45 * rate);
+        c = std::tan(std::numbers::pi * hz / fittedRate) / std::tan(std::numbers::pi * hz / rate);
+    }
+    const double k = (1. - c) / (1. + c);
     const auto map = [k](double p0, double p1, double p2) {
         return std::array{p0 + k * p1 + k * k * p2, 2. * k * (p0 + p2) + (1. + k * k) * p1, k * k * p0 + k * p1 + p2};
     };
@@ -34,6 +43,7 @@ void moveBiquad(Biquad& section, double rate) {
 
 /// FIR taps, newest sample first, at `rate`: tap n delays n fitted samples, so it becomes a windowed-sinc delay of
 /// n * rate / fittedRate samples. What spills past either end of the new kernel folds onto it, so the DC gain stays.
+/// Going up the sinc keeps the new Nyquist, not 24 kHz: that cutoff would fold tap 0's acausal half onto it and bend the passband.
 /// Returns the new kernel size.
 template <std::size_t Size>
 int resampleTaps(std::array<float, Size>& taps, int size, double rate) {

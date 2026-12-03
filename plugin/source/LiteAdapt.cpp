@@ -332,8 +332,8 @@ void LiteAdapt::step(long long end) noexcept {
     for (int t = -pad; t < span; ++t)
         in[t] = jobHistory_[at(t)][0];
     auto& control = lite_.control_;
-    const std::array<double, 3> alpha{std::clamp(control.lowAlpha, 0.f, .99995f), std::clamp(control.fastAlpha, 0.f, .99995f),
-                                      std::clamp(control.slowAlpha, 0.f, .99995f)};
+    const std::array<double, 3> alpha{std::clamp(control.lowAlpha, 0.f, control.maxAlpha), std::clamp(control.fastAlpha, 0.f, control.maxAlpha),
+                                      std::clamp(control.slowAlpha, 0.f, control.maxAlpha)};
     const auto drive = [&](size_t j, double x) { return j == 0 ? x * control.lowInputGain : std::sqrt(x * x + 1e-6); };
     for (size_t t = 0; t < span; ++t)
         for (size_t j = 0; j < 3; ++j)
@@ -510,7 +510,7 @@ void LiteAdapt::forward(int index) noexcept {
     const double gain = layer.inputGain, beta = layer.overshootBeta, threshold = layer.clipGateThreshold,
                  sharpness = layer.clipGateSharpness, shape = layer.clipShape, texture = layer.textureAmount,
                  leak = layer.postClipLowLeak, bias = layer.clipBias, lowGain = control.lowInputGain,
-                 lowAlpha = std::clamp(control.lowAlpha, 0.f, .99995f), restBias = std::sqrt(bias * bias + 1e-6);
+                 lowAlpha = std::clamp(control.lowAlpha, 0.f, control.maxAlpha), restBias = std::sqrt(bias * bias + 1e-6);
     double previous = begin_.clips[static_cast<size_t>(index)][0], low = begin_.clips[static_cast<size_t>(index)][1];
     for (size_t t = 0; t < span; ++t) {
         auto& c = controls_[t];
@@ -634,7 +634,7 @@ void LiteAdapt::backward(int index, bool input) noexcept {
     const double gain = layer.inputGain, beta = layer.overshootBeta, threshold = layer.clipGateThreshold,
                  sharpness = layer.clipGateSharpness, shape = layer.clipShape, texture = layer.textureAmount,
                  leak = layer.postClipLowLeak, level = layer.outputGain, bias = layer.clipBias, lowGain = control.lowInputGain,
-                 lowAlpha = std::clamp(control.lowAlpha, 0.f, .99995f), restBias = std::sqrt(bias * bias + 1e-6);
+                 lowAlpha = std::clamp(control.lowAlpha, 0.f, control.maxAlpha), restBias = std::sqrt(bias * bias + 1e-6);
     std::array<std::array<double, 4>, 5> rowGrad{};
     double carryLow = 0., carryDriven = 0., largest = 0.;
     for (int t = span - 1; t >= 0; --t) {

@@ -73,12 +73,12 @@ private:
         std::array<std::array<float, maxKernel>, 1 << maxKfirKnobs> kfirTaps{};
         void follow(const std::array<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
         float process(float input, const std::array<float, sharedControls>& control,
-                      float lowInputGain, float lowAlpha) noexcept;
+                      float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
         void reset() noexcept;
     };
 
     struct Control {
-        float lowInputGain = .3f, lowAlpha = .97f;
+        float lowInputGain = .3f, lowAlpha = .97f, maxAlpha = .99995f;
         float fastAlpha = .65f, slowAlpha = .985f;
         float lowState = 0.f, fastState = 0.f, slowState = 0.f;
         std::array<float, knobControls> knobs{};

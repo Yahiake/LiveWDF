@@ -14,8 +14,8 @@ float number(const wdf::json::Value& value, float fallback) {
     return value.isNumber() ? static_cast<float>(value.asDouble()) : fallback;
 }
 
-float onePole(float input, float alpha, float& state) noexcept {
-    alpha = std::clamp(alpha, 0.f, .99995f);
+float onePole(float input, float alpha, float maxAlpha, float& state) noexcept {
+    alpha = std::clamp(alpha, 0.f, maxAlpha);
     state = alpha * state + (1.f - alpha) * input;
     return state;
 }
@@ -69,7 +69,7 @@ void SuperSimplePowerAmp::Layer::follow(const std::array<float, knobControls>& k
             db += band.knobDb[k] * knobs[k];
             octaves += band.knobOctaves[k] * knobs[k];
         }
-        const double hz = std::clamp(band.hz * std::exp2(octaves), band.lowest, band.highest);
+        const double hz = std::min(std::clamp(band.hz * std::exp2(octaves), band.lowest, band.highest), .45 * rate);
         const double w = 2. * 3.141592653589793 * hz / rate, cw = std::cos(w), alpha = std::sin(w) / (2. * std::max(band.q, 1e-3));
         const double a = std::pow(10., std::clamp(db, -30., 30.) / 40.);
         std::array<double, 6> k{1. + alpha * a, -2. * cw, 1. - alpha * a, 1. + alpha / a, -2. * cw, 1. - alpha / a};
@@ -97,7 +97,7 @@ void SuperSimplePowerAmp::Layer::reset() noexcept {
 
 float SuperSimplePowerAmp::Layer::process(
     float input, const std::array<float, sharedControls>& shared,
-    float lowInputGain, float lowAlpha) noexcept {
+    float lowInputGain, float lowAlpha, float maxAlpha) noexcept {
     float fast = input;
     if (fir) {
         fast = 0.f;
@@ -140,7 +140,7 @@ float SuperSimplePowerAmp::Layer::process(
     if (biasEnv)
         bias += controls[4];
     if (sag)
-        bias -= sagAmount * onePole(std::max(0.f, spiked), sagDecay, sagState);
+        bias -= sagAmount * onePole(std::max(0.f, spiked), sagDecay, maxAlpha, sagState);
     float biased = spiked + bias;
     const float sharpness = std::clamp(clipGateSharpness, 1.f, 12.f);
     const float gate = sigmoid((smoothAbs(biased) - threshold) * sharpness);
@@ -151,16 +151,16 @@ float SuperSimplePowerAmp::Layer::process(
     if (edge)
         biased += edgeAmount * gate * std::tanh(edgeGain * slope);
     const float clipped = biased / (1.f + dynamicShape * smoothAbs(biased)) - clipBias / (1.f + dynamicShape * smoothAbs(clipBias));
-    const float restored = onePole((spiked - clipped) * lowInputGain, lowAlpha, lowState);
+    const float restored = onePole((spiked - clipped) * lowInputGain, lowAlpha, maxAlpha, lowState);
     return (clipped + std::clamp(postClipLowLeak, 0.f, 1.f) * restored) * outputGain;
 }
 
 std::array<float, SuperSimplePowerAmp::sharedControls>
 SuperSimplePowerAmp::Control::process(float input) noexcept {
     const float magnitude = smoothAbs(input);
-    std::array<float, sharedControls> shared{onePole(input * lowInputGain, lowAlpha, lowState),
-                                             onePole(magnitude, fastAlpha, fastState),
-                                             onePole(magnitude, slowAlpha, slowState)};
+    std::array<float, sharedControls> shared{onePole(input * lowInputGain, lowAlpha, maxAlpha, lowState),
+                                             onePole(magnitude, fastAlpha, maxAlpha, fastState),
+                                             onePole(magnitude, slowAlpha, maxAlpha, slowState)};
     std::ranges::copy(knobs, shared.begin() + 3);
     return shared;
 }
@@ -363,9 +363,11 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
             resampleTaps(set, kernel, rate);
         for (auto& branch : std::span(layer.taps).first(static_cast<size_t>(branches)))
             layer.kernelSize = resampleTaps(branch, kernel, rate);
+        if (layer.knobbed)
+            layer.follow(next.control_.knobs, next.knobPositions_);
     }
     if (rate != fittedRate)
-        for (auto* alpha : {&next.control_.lowAlpha, &next.control_.fastAlpha, &next.control_.slowAlpha})
+        for (auto* alpha : {&next.control_.lowAlpha, &next.control_.fastAlpha, &next.control_.slowAlpha, &next.control_.maxAlpha})
             *alpha = static_cast<float>(pole(*alpha, rate));
     next.loaded_ = true;
     *this = std::move(next);
@@ -392,7 +394,7 @@ void SuperSimplePowerAmp::process(float* samples, int frames, std::array<float, 
             if (history != nullptr && layer == historyLayer)
                 history[frame] = {sample, controls[0], controls[1], controls[2]};
             sample = layers_[static_cast<size_t>(layer)].process(
-                sample, controls, control_.lowInputGain, control_.lowAlpha);
+                sample, controls, control_.lowInputGain, control_.lowAlpha, control_.maxAlpha);
         }
         samples[frame] = sample * gainScale_;
     }
