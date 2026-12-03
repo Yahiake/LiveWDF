@@ -505,7 +505,7 @@ public:
             }
             // Preview with no root partition: keep a full first step that cut the residual a
             // hundredfold, a second joint step costs a whole LU for polish only.
-            if (ctx.acceptFirstStep && it == 0 && h == 0 && scale == 1.0 && base <= 0.01 * firstBase) {
+            if (ctx.acceptFirstStep && it == 0 && h == 0 && scale == 1.0 && base <= 0.01 * firstBase && base < 100.0 * tol) {
                 reached = true;
                 break;
             }

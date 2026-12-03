@@ -21,8 +21,7 @@ inline constexpr bool rig = LIVEWDF_RIG;
 /// A factory circuit a slot offers, with its p99.9 cost per 128-sample block at 48 kHz in Preview at recorded level past
 /// the first two seconds; an amp's is its preamp, which is what it costs on Light, and powerUs is what Full adds, at its
 /// p80 because the per-chunk profile fallback covers the power section's tail. liteUs is what another device with a
-/// Lite costs on it, worstUs then being its Full; estimated as worstUs times the Lite/Full ratio of thread CPU p99.9 on
-/// one core of a loaded machine, not timed.
+/// Lite costs on it, worstUs then being its Full.
 struct Option {
     std::string_view name;
     int worstUs;
@@ -56,49 +55,49 @@ inline constexpr Option compressors[] = {
     {"Diamond CPR-1 (Quartz Reference)", 802},
     {"MXR Dyna Comp CA3080", 1337},
     {"Fairchild-660", 2050},
-    {"Teletronix-LA-2A", 2272, 0, 941},
+    {"Teletronix-LA-2A", 2272, 0, 483},
     {"ADR-Compex-F760X-RS", 1246},
-    {"UREI-1176LN-Rev-D", 6661, 0, 4579},
+    {"UREI-1176LN-Rev-D", 6661, 0, 195},
     {"Boss CS-3 Compression Sustainer (August 1986)", 2504},
-    {"UREI-LA-3A", 7421, 0, 1478},
+    {"UREI-LA-3A", 7421, 0, 256},
 };
 inline constexpr Option overdrives[] = {
-    {"MXR Micro Amp", 66, 0, 43},
+    {"MXR Micro Amp", 66, 0, 33},
     {"Ibanez TS_808", 144},
     {"DOD 250 Overdrive Preamp Gray", 109},
     {"Klon Centaur", 244},
     {"Boss SD-1 Super OverDrive", 335},
-    {"API 312 Preamp VP312 Rev A", 301, 0, 172},
+    {"API 312 Preamp VP312 Rev A", 301, 0, 32},
     {"Colorsound Power Boost 18V", 291},
-    {"Dallas Rangemaster Treble Booster", 120, 0, 22}, // estimated from its one transistor, not measured
+    {"Dallas Rangemaster Treble Booster", 120, 0, 32}, // estimated from its one transistor, not measured
     {"Marshall Bluesbreaker Mk I", 244},
     {"Nobels ODR-1 Natural Overdrive", 930},
     {"Neve 1073 Line Preamp EH10023", 832},
     {"MCI JH-400B Mic Preamp 43E241", 1220},
-    {"Boss BD-2 Blues Driver", 2267, 0, 74},
+    {"Boss BD-2 Blues Driver", 2267, 0, 33},
 };
 inline constexpr Option distortions[] = {
     {"Mosrite Fuzzrite Silicon", 187},
-    {"Pro Co RAT LM308", 231, 0, 71},
+    {"Pro Co RAT LM308", 231, 0, 36},
     {"MXR Distortion+", 110}, // estimated from the DOD 250, the same LM741 and diode pair, not measured
-    {"Marshall Guv'nor", 252, 0, 63},
-    {"Boss DS-1A Distortion", 474, 0, 77},
+    {"Marshall Guv'nor", 252, 0, 35},
+    {"Boss DS-1A Distortion", 474, 0, 35},
     {"Fuzz Face", 485},
     {"Thermionic-Culture-Vulture", 1038},
     {"Roger Mayer Octavia Transistor", 1013},
     {"ZVEX Fuzz Factory", 931},
-    {"Boss HM-2 Heavy Metal", 1028, 0, 104},
+    {"Boss HM-2 Heavy Metal", 1028, 0, 133},
     {"Boss MT-2 Metal Zone", 1898},
     {"Boss DS-2 Turbo Distortion", 2259},
     {"EHX Big Muff Pi Ram's Head Violet", 2308},
-    {"Sola Sound Tone Bender Professional Mk II", 1502, 0, 248},
-    {"Maestro FZ-1 Fuzz-Tone 1962", 1365, 0, 85},
+    {"Sola Sound Tone Bender Professional Mk II", 1502, 0, 35},
+    {"Maestro FZ-1 Fuzz-Tone 1962", 1365, 0, 34},
 };
 /// The Gate slot's lightest option is the rig's own DSP, not a circuit, like the Leslie.
 inline constexpr std::string_view noiseGate = "Noise Gate (DSP)";
 inline constexpr Option gates[] = {
     {noiseGate, 5}, // estimated from its code, not measured
-    {"Boss NS-2 Noise Suppressor", 945, 0, 260},
+    {"Boss NS-2 Noise Suppressor", 945, 0, 201},
     {"ISP Decimator II G String (Noise Terminator Reference)", 1899},
     {"Drawmer-DS201", 2124},
 };
@@ -149,7 +148,7 @@ inline constexpr Option modulations[] = {
     {"MXR Phase 90 Script", 1635},
     {"MXR M234 Analog Chorus", 2253},
     {"Shin-ei Univox Uni-Vibe 915", 3094},
-    {"EHX Small Stone Issue J", 6428, 0, 432}, // Lite/Full CPU p99.9 ratio measured at load 16
+    {"EHX Small Stone Issue J", 6428, 0, 432},
 };
 inline constexpr Option eqs[] = {
     {"Trident Series 80B Four-Band EQ S800", 169},
@@ -166,10 +165,10 @@ inline constexpr Option eqs[] = {
     {"BBE 482i Sonic Maximizer Channel B", 939},
     {"Pultec EQP-1A Program Equalizer", 797},
     {"Sontec MES-432C-9 Circuit Model", 762},
-    {"MXR M108S Ten Band EQ (Rev E Reference)", 1160, 0, 25},
+    {"MXR M108S Ten Band EQ (Rev E Reference)", 1160, 0, 21},
     {"UREI 545 Parametric Equalizer", 1837},
-    {"Boss GE-7 Equalizer", 1319, 0, 24},
-    {"Boss PQ-4 Parametric EQ", 1536, 0, 35},
+    {"Boss GE-7 Equalizer", 1319, 0, 20},
+    {"Boss PQ-4 Parametric EQ", 1536, 0, 20},
     {"Manley Massive Passive Standard Circuit Model", 2515},
     {"Aphex Aural Exciter Type B", 6507},
     {"Soundcraft Series 600 Mono Input", 21792},
