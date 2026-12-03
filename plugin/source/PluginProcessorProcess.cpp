@@ -38,13 +38,13 @@ bool waitClaimedStages() {
     return wait;
 }
 
-// LIVEWDF_CHAIN_PLAN=table: the chain's threads come from the table's costs, as before the measured plan.
-bool tablePlan() {
-    static const bool table = [] {
+// LIVEWDF_CHAIN_PLAN=measured: the chain's threads come from measured costs instead of the table's.
+bool measuredPlan() {
+    static const bool measured = [] {
         const char* plan = std::getenv("LIVEWDF_CHAIN_PLAN");
-        return plan != nullptr && std::string_view(plan) == "table";
+        return plan != nullptr && std::string_view(plan) == "measured";
     }();
-    return table;
+    return measured;
 }
 
 // LIVEWDF_CHAIN_LOOP=welded: a pipelined amp plays the loop after its output itself, as before that loop was a stage.
@@ -277,7 +277,8 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
     const double blockNs = hostBlock_ * 1.0e9 / sampleRate_;
     const auto decay = static_cast<float>(1.0 - hostBlock_ / (2.0 * sampleRate_));
     const auto perUs = static_cast<float>(Calibration::factor() / blockMicros());
-    outputLoad_.add(static_cast<float>(outputBlockNs_ / blockNs), {0, static_cast<float>(kOutputReserve * 1e6 / blockMicros())});
+    if (measuredPlan())
+        outputLoad_.add(static_cast<float>(outputBlockNs_ / blockNs), {0, static_cast<float>(kOutputReserve * 1e6 / blockMicros())});
     long long circuitsNs = 0;
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
         if (i != chain::ampSlot && slots_[static_cast<size_t>(i)])
@@ -295,7 +296,7 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
         if (level > circuit.livePeak_.load(std::memory_order_relaxed))
             circuit.livePeak_.store(level, std::memory_order_relaxed);
         // On one thread the amp's share also holds the output effects, which keep a figure of their own.
-        if (i == chain::ampSlot || slotPlaying(i))
+        if (measuredPlan() && (i == chain::ampSlot || slotPlaying(i)))
             circuit.measuredLoad_.add(i == chain::ampSlot && !pipelinedBlock_ ? level - static_cast<float>(outputBlockNs_ / blockNs) : level,
                                       circuit.tableLoad(perUs));
         const int powerUs = i == chain::ampSlot && !powerAmpProfileActive_ ? powerUs_.load(std::memory_order_relaxed) : 0;
@@ -446,7 +447,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     };
     std::array<bool, chain::circuitSlots.size() + 1> starts{};
     int groups = 0, lastStart = 0;
-    if (!tablePlan()) {
+    if (measuredPlan()) {
         // Each stage's measured high share of the block, its table figure until it has played in this mode.
         const auto perUs = static_cast<float>(Calibration::factor() / blockMicros());
         bool fresh = false;
