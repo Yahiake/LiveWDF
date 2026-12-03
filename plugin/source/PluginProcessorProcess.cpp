@@ -761,7 +761,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // A power amp alone on its Light profile solves nothing: its input is already the signal at the cut.
     const bool profileOnly = (powerAmpProfileActive_ && ampSection_ == AmpSection::powerAmp) || dynamicsWhole_;
     const bool lightOnly = profileOnly || preampLight_;
-    const bool modulationLite = lfoEngine_ && liteRequested(liteSwitch_);
+    // The modulation Lite plays one channel, so stereo plays Full.
+    const bool modulationLite = lfoEngine_ && liteRequested(liteSwitch_) && !wantStereo;
     const bool processStereo = wantStereo && rightEngine_ != nullptr && !lightOnly && !modulationLite && modulationMix_ == 0.;
     // Two cores needs the worker: one engine step per hand-over, at most two in a host sample.
     const int pipeSteps = activeOversampler ? currentOversamplingFactor_ : 1;
