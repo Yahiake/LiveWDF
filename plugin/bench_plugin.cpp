@@ -2598,6 +2598,7 @@ bool checkLivePreviewPotMotion(const juce::File& file) {
     auto* knob = parameters.getParameter("pot_" + juce::String(static_cast<int>(gain - pots.begin())));
     parameters.getParameter("solve_quality")->setValueNotifyingHost(1.f);
     parameters.getParameter("compiled_preview")->setValueNotifyingHost(1.f);
+    parameters.getParameter("lite_eqs")->setValueNotifyingHost(0.f);
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     const auto render = [&] {
