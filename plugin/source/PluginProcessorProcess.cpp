@@ -76,6 +76,7 @@ OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noe
     // An echo device's level is its slot's Mix; its knobs span the echo's old controls in their steps, so sessions
     // from before the echo moved into the Delay slot play the same: ms, half percents and hundredths of a hertz.
     const bool echo = echoDevice() && slotBypass_ != nullptr && load(slotBypass_) < 0.5f;
+    const bool tape = dsp_.load(std::memory_order_relaxed) == Dsp::tapeEcho;
     // Sessions saved before a knob existed have no pot for it and play its default.
     const auto steps = [&](size_t i, float count, float fallback = 0.0f) {
         return !echo ? 0.0f : dspKnobs_[i] != nullptr ? std::round(load(dspKnobs_[i]) * count) : fallback;
@@ -83,7 +84,7 @@ OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noe
     return {load(cabinetEnabled_) > 0.5f, echo ? load(mix_) * 0.01f : 0.0f, load(reverbLevel_) * 0.01f,
             steps(0, OutputEffects::maxEchoDelayMs), steps(1, 190.0f) * 0.5f * 0.01f, load(reverbPreDelay_),
             steps(2, 1.0f) > 0.5f, 0.1f + 0.01f * steps(3, 490.0f), steps(4, 200.0f) * 0.5f * 0.01f,
-            dsp_.load(std::memory_order_relaxed) == Dsp::tapeEcho, steps(5, 100.0f, 50.0f) * 0.01f,
+            tape, steps(5, 100.0f, tape ? 50.0f : 100.0f) * 0.01f,
             steps(6, 1.0f) > 0.5f, steps(7, 1.0f) > 0.5f};
 }
 
@@ -151,8 +152,28 @@ void LiveWDFPluginProcessor::followRail(const float* out, int numSamples) noexce
     }
 }
 
+// The amp's Loop Send is its preamp at the cut. A cable into Power Amp In, else Loop Return, replaces what reaches the
+// power section; a device before the amp hands it volts that arrive as a loop device's would.
+void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool send) noexcept {
+    auto& at = send ? blockAt_ : slots_[chain::ampSlot]->blockAt_;
+    const int samples = buffer.getNumSamples();
+    const auto tap = slots_[chain::ampSlot]->feeds_.load(std::memory_order_relaxed) & 255u;
+    if (at + samples <= static_cast<int>(taps_.front().size())) {
+        if (send) {
+            std::copy_n(buffer.getReadPointer(0), samples, taps_[2 + chain::circuitSlots.size() + chain::ampSlot].data() + at);
+        } else if (tap > 0) {
+            const bool device = tap >= 3 && !slot(static_cast<int>(tap - 3) % chain::cabUnit).afterAmp_;
+            const auto gain = static_cast<float>(device ? wdf::LiveWDFDocument::kChainVoltsPerFullScale / pedalVoltsPerFullScale : 1.);
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                juce::FloatVectorOperations::copyWithMultiply(buffer.getWritePointer(ch), taps_[tap - 1].data() + at, gain, samples);
+        }
+    }
+    at += samples;
+}
+
 // The amp after its loop: the power section, then the master when nothing after the amp carries it.
 void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept {
+    loopJacks(buffer, false);
     const std::unique_lock tailLock(tailMutex_, std::try_to_lock);
     if (!tailLock.owns_lock())
         return buffer.clear();
@@ -579,6 +600,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
            #endif
         hostBlock_ = numSamples;
         blockStartNs_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
+        blockAt_ = 0;
         for (auto& unit : slots_)
             if (unit) {
                 unit->hostBlock_ = numSamples;
@@ -1287,10 +1309,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // The loop runs at line level, as an amp's effects send does; a split amp's power section takes the
     // preamp's level-matched return at its own input calibration. A coupled amp that has not split yet plays it after its output instead.
     const bool loopAtPreamp = loopSplit_ || (loopAtPreamp_ && loopHas(order_, true));
+    if (chain::rig && !host_ && (loopAtPreamp || ampPart == AmpPart::head))
+        loopJacks(buffer, true);
     if (ampPart == AmpPart::head && !host_)
         return;
     if (loopAtPreamp) {
         playUnits(buffer, ampAt_ + 1, cabAt_);
+        loopJacks(buffer, false);
         if (loopSplit_)
             slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
     }

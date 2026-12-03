@@ -582,6 +582,8 @@ bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
         ref.inIdx = 0;
         ref.inputName = c.src[0].name;
     }
+    if (ref.inIdx >= 0)
+        wdf::keepClassABWhereItHolds(c, static_cast<size_t>(ref.inIdx), fs);
 
     ref.base.resize(c.src.size());
     for (size_t i = 0; i < c.src.size(); ++i)
@@ -2760,7 +2762,7 @@ bool checkKeyedGate(const juce::File& file) {
         return 10. * std::log10(power / (125 * 128) + 1e-20);
     };
     // Where a gate's threshold sits differs per device; the first setting that separates the two levels is the one.
-    for (const float position : {.005f, .01f, .025f, .1f, .2f, .4f, .6f}) {
+    for (const float position : {.005f, .01f, .025f, .1f, .2f, .4f, .6f, .8f, 1.f}) {
         gate.knobParameters().getParameter(gate.potParameterId(static_cast<int>(threshold - pots.begin())))->setValueNotifyingHost(position);
         // Without its bus the sidechain cable plays unplugged.
         const double unkeyed = play(LiveWDFPluginProcessor::hostSidechain), keyed = play(LiveWDFPluginProcessor::rigInput);
@@ -2774,6 +2776,107 @@ bool checkKeyedGate(const juce::File& file) {
         return sidechain - unkeyed > 20.;
     }
     return false;
+}
+
+// The amp's jacks play what the chain plays without them: Power Amp In cabled from the rig input is the amp's power
+// section alone, and Loop Send into a device and the device into Loop Return is that device in the amp's loop. Cabled
+// (the loop's device, or a pedal into Power Amp In), the realtime pipeline plays what one thread plays offline.
+bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    constexpr int blocks = 375;
+    juce::AudioBuffer<float> clip(1, blocks * 128);
+    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
+        return false;
+    const int slot = loop ? chain::modulationSlot : 1;
+    enum class Run { offline, serial, pipelined };
+    long long misses = 0, allocs = 0;
+    bool realtime = true;
+    // Setup 0 plays without cables, 1 with the contract's cables, 2 the cabled device on its own thread.
+    const auto render = [&](Run run, bool preview, int setup) {
+        std::vector<float> out;
+        std::thread([&] {
+            sched_param priority{};
+            priority.sched_priority = 10;
+            if (run == Run::pipelined && pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority) != 0) {
+                realtime = false;
+                return;
+            }
+            LiveWDFPluginProcessor processor(false);
+            auto& parameters = processor.getAPVTS();
+            parameters.getParameter("solve_quality")->setValueNotifyingHost(preview ? 1.f : 0.f);
+            parameters.getParameter("compiled_preview")->setValueNotifyingHost(preview ? 1.f : 0.f);
+            parameters.getParameter("export_4x")->setValueNotifyingHost(0.f);
+            for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+                parameters.getParameter(id)->setValueNotifyingHost(0.f);
+            processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
+            processor.prepareToPlay(kSampleRate, 128);
+            processor.setNonRealtime(run == Run::offline);
+            const bool pedal = loop || setup == 2;
+            if (!processor.loadCircuitFromFile(amp) || (pedal && !processor.slot(slot).loadCircuitFromFile(device)))
+                return;
+            if (setup == 0 && !loop) {
+                auto* section = parameters.getParameter("power_amp");
+                section->setValueNotifyingHost(section->convertTo0to1(static_cast<float>(LiveWDFPluginProcessor::AmpSection::powerAmp)));
+            } else if (setup > 0 && loop) {
+                auto order = processor.chainOrder();
+                const auto moved = std::ranges::find(order, slot);
+                std::rotate(std::ranges::find(order, chain::ampSlot), moved, moved + 1);
+                processor.setChainOrder(order);
+                processor.plug(slot, "Input", LiveWDFPluginProcessor::sendSource + chain::ampSlot);
+                processor.plug(chain::ampSlot, "Loop Return", slot);
+            } else if (setup > 0) {
+                processor.plug(chain::ampSlot, "Power Amp In", setup == 2 ? slot : LiveWDFPluginProcessor::rigInput);
+            }
+            for (const int unit : {chain::ampSlot, slot})
+                processor.slot(unit).costUs_ = 1000;
+            processor.timerCallback();
+            juce::AudioBuffer<float> block(2, 128);
+            juce::MidiBuffer midi;
+            if (preview && !(waitForBenchmarkPlan(processor, block, midi, true) && (!pedal || waitForBenchmarkPlan(processor.slot(slot), block, midi, true))))
+                return;
+            for (int b = 0; b < blocks; ++b) {
+                for (int ch = 0; ch < 2; ++ch)
+                    block.copyFrom(ch, 0, clip, 0, b * 128, 128);
+                const auto before = threadUsage().allocs;
+                processor.processBlock(block, midi);
+                allocs += run == Run::pipelined && b >= 50 ? threadUsage().allocs - before : 0;
+                out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+            }
+            const auto [unclaimed, late] = processor.twoCoreMisses();
+            misses += unclaimed + late;
+        }).join();
+        return out;
+    };
+    // How far below the signal the difference is, at the shift a worker's fixed latency would leave.
+    const auto below = [](const std::vector<float>& expected, const std::vector<float>& played) {
+        std::pair best{0, 1e30};
+        for (int shift = -8; shift <= 8 && played.size() == expected.size() && !expected.empty(); ++shift) {
+            double signal = 0., error = 0.;
+            for (size_t i = expected.size() / 2; i + 8 < expected.size(); ++i) {
+                signal += expected[i] * expected[i];
+                error += std::pow(played[static_cast<size_t>(static_cast<long>(i) + shift)] - expected[i], 2.f);
+            }
+            if (const double db = 10. * std::log10((error + 1e-30) / (signal + 1e-30)); db < best.second)
+                best = {shift, db};
+        }
+        return best;
+    };
+    const auto cabled = render(Run::offline, false, 1);
+    const auto contract = below(render(Run::offline, false, 0), cabled);
+    const auto twoCore = below(loop ? cabled : render(Run::offline, false, 2), render(Run::pipelined, false, 2));
+    // Preview is not exact across threads without cables either, so the uncabled chain is the bar.
+    const auto preview = below(render(Run::serial, true, 2), render(Run::pipelined, true, 2));
+    const auto uncabled = below(render(Run::serial, true, 0), render(Run::pipelined, true, 0));
+    std::printf("%s: difference %.1f dB below the signal\n", loop ? "Loop cables" : "Power Amp In", -contract.second);
+    if (!realtime)
+        std::printf("no realtime priority, so the pipeline is not checked\n");
+    else
+        std::printf("Pipeline, Accurate: shift %d, difference %.1f dB below the offline render\nPipeline, Preview: shift %d, "
+                    "difference %.1f dB below one thread (uncabled: %.1f dB)\nWorker misses %lld, audio thread allocations %lld\n",
+                    twoCore.first, -twoCore.second, preview.first, -preview.second, -uncabled.second, misses, allocs);
+    return contract.second < -60. && (!realtime || (twoCore.second < -60. && misses == 0 && allocs == 0));
 }
 
 } // namespace livewdf
@@ -2847,6 +2950,7 @@ static bool checkDeviceLite(const juce::File& pedalFile) {
     if (!pedal.loadCircuitFromFile(pedalFile))
         return false;
     auto doc = pedal.getCurrentDocument();
+    doc.profileSections.clear();
     doc.profileSections.push_back({"drive", "drive", {}, {}, "", R"({"branches": 1, "kernel_size": 1, "num_layers": 1, "gain_scale": 0.01,
         "knobs": [{"name": "Gain", "default": 0.5, "curve": [0, 0.25, 0.5, 0.75, 1]}],
         "layers": [{"layer_mode": "biquad", "branch_gain": [1], "branch_bias": [0], "fir_taps": [[1]],
@@ -3485,6 +3589,8 @@ int main(int argc, char** argv) {
         return livewdf::checkPowerAmp(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-keyed-gate")
         return livewdf::checkKeyedGate(file) ? 0 : 1;
+    if (argc == 5 && (std::string(argv[2]) == "--check-power-amp-in" || std::string(argv[2]) == "--check-loop-cables"))
+        return livewdf::checkAmpJacks(file, juce::File(argv[3]), juce::File(argv[4]), std::string(argv[2]) == "--check-loop-cables") ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-gain-reduction")
         return livewdf::checkGainReduction(file) ? 0 : 1;
 
