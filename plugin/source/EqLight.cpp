@@ -19,8 +19,7 @@ using Complex = std::complex<double>;
 using Roots = std::vector<Complex>;
 
 // Eigenvalues of the row-major n x n matrix: balance, reduce to Hessenberg form, then shifted QR
-// (EISPACK balanc, elmhes and hqr, as in Numerical Recipes, with LAPACK's budget of 30 max(10, n) iterations and an
-// exceptional shift every ten, which the Manley's 178 states need). Empty when QR does not converge.
+// (EISPACK balanc, elmhes and hqr, as in Numerical Recipes). Empty when QR does not converge.
 Roots eigenvalues(std::vector<double> matrix, int n) {
     const auto a = [&](int i, int j) -> double& { return matrix[static_cast<size_t>(i * n + j)]; };
     for (bool balanced = false; !balanced;) {
@@ -74,7 +73,6 @@ Roots eigenvalues(std::vector<double> matrix, int n) {
     const auto sign = [](double magnitude, double of) { return of >= 0. ? std::abs(magnitude) : -std::abs(magnitude); };
     constexpr double eps = std::numeric_limits<double>::epsilon();
     double norm = 0., t = 0.;
-    int budget = 30 * std::max(10, n);
     for (int i = 0; i < n; ++i)
         for (int j = std::max(i - 1, 0); j < n; ++j)
             norm += std::abs(a(i, j));
@@ -110,9 +108,9 @@ Roots eigenvalues(std::vector<double> matrix, int n) {
                 nn -= 2;
                 continue;
             }
-            if (--budget < 0)
+            if (its == 30)
                 return {};
-            if (its > 0 && its % 10 == 0) {
+            if (its == 10 || its == 20) {
                 t += x;
                 for (int i = 0; i <= nn; ++i) a(i, i) -= x;
                 const double s = std::abs(a(nn, nn - 1)) + std::abs(a(nn - 1, nn - 2));
