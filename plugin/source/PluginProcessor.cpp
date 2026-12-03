@@ -807,7 +807,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     measureStaticGain();
     if (!isNonRealtime())
         deriveEqLight(false);
-    if (!isNonRealtime() && !currentDoc_.components.empty()) {
+    // A DSP device or a failed load has no engine to inspect, and its audio needs the same lock.
+    if (!isNonRealtime() && !currentDoc_.components.empty() && leftEngine_) {
         const auto audioRevision = audioTransferRevision_.exchange(noAudioSinceTick, std::memory_order_relaxed);
         prepareSettledLiveTransfer(audioRevision != noAudioSinceTick);
         if (!settledTransferJob_.valid() && !settledTransferPublished_ &&
@@ -1043,6 +1044,10 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
     const bool stereo = *apvts_.getRawParameterValue("stereo") > 0.5f;
     if (!readyAffine_ && audioRevision >= 0 &&
         requestedAffineKey_ == AffineKey{engineGeneration_, audioRevision, stereo})
+        return;
+    if (!readyAffine_ && (affineWorkerBusy.test(std::memory_order_relaxed) ||
+            (*apvts_.getRawParameterValue("solve_quality") <= 0.5f && requestedAffineKey_ &&
+             requestedAffineKey_->generation == engineGeneration_)))
         return;
 
     std::optional<AffineResult> completed;
