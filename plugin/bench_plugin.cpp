@@ -2995,7 +2995,7 @@ static bool checkModulationLite(const juce::File& pedalFile) {
         if (!pedal.loadCircuitFromFile(pedalFile) || !livewdf::waitForBenchmarkPlan(pedal, block, midi, true))
             return out;
         for (int at = 0; at < 2 * static_cast<int>(kSampleRate); at += 128) {
-            if (switchToLite && at == static_cast<int>(kSampleRate) / 2)
+            if (switchToLite && at == 200 * 128)
                 pedal.getAPVTS().getParameter("lite_modulation")->setValueNotifyingHost(1.f);
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
