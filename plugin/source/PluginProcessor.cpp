@@ -1396,10 +1396,14 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs;
     // A preamp Lite the player chose plays before the exact power amp, split at the cut as a loop splits it.
     const bool beforeExactPower = attemptedPreampLite_ == 2 && hasPowerAmp && section == AmpSection::both && !profileActive && slots_[chain::ampSlot];
-    const bool preampLight = (device ? attemptedPowerAmpProfile_
-                              : attemptedPreampLite_ && (section == AmpSection::preamp || (section == AmpSection::both && profileActive) || beforeExactPower))
+    const bool preampChosen = device ? attemptedPowerAmpProfile_
+        : attemptedPreampLite_ && (section == AmpSection::preamp || (section == AmpSection::both && profileActive) || beforeExactPower);
+    // A drive pedal or a preamp alone keeps its Lite loaded on Full too, to stand in while the exact circuit runs late.
+    const bool standIn = section == AmpSection::preamp || (device && lightSection->type == "drive");
+    const bool preampLoaded = (preampChosen || standIn)
         && preampSection != sections.end() && doc.sectionSwitchedAsFitted(*preampSection) && newPreamp.load(preampJson);
-    for (int group = 0; preampLight && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
+    const bool preampLight = preampChosen && preampLoaded;
+    for (int group = 0; preampLoaded && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
         if (const int knob = newPreamp.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
             preampKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
     // A block in the effects loop splits a coupled amp at the cut; the profile is fed from the cut anyway.
@@ -1615,12 +1619,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         liteSectionSwitches_.clear();
         if (lightSection != nullptr && lightSection->type == "power-amp" && attemptedPowerAmpProfile_)
             liteSectionSwitches_ = lightSection->switches;
-        if (preampSection != sections.end() && (device ? attemptedPowerAmpProfile_ : attemptedPreampLite_))
+        if (preampSection != sections.end() && (standIn || (device ? attemptedPowerAmpProfile_ : attemptedPreampLite_)))
             liteSectionSwitches_.insert(liteSectionSwitches_.end(), preampSection->switches.begin(), preampSection->switches.end());
         lightKnobs_ = std::move(lightKnobs);
         preampLeft_ = newPreamp;
         preampRight_ = std::move(newPreamp);
         preampLight_ = preampLight;
+        preampStandIn_ = preampLoaded && !preampLight;
         preampKnobs_ = std::move(preampKnobs);
         dynamicsControl_ = dynamicsControl;
         eqJob_ = {};
