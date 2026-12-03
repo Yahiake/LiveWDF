@@ -2805,6 +2805,7 @@ bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::Fil
             auto& parameters = processor.getAPVTS();
             parameters.getParameter("solve_quality")->setValueNotifyingHost(preview ? 1.f : 0.f);
             parameters.getParameter("compiled_preview")->setValueNotifyingHost(preview ? 1.f : 0.f);
+            parameters.getParameter("export_4x")->setValueNotifyingHost(0.f);
             for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
                 parameters.getParameter(id)->setValueNotifyingHost(0.f);
             processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
@@ -2863,14 +2864,16 @@ bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::Fil
     const auto cabled = render(Run::offline, false, 1);
     const auto contract = below(render(Run::offline, false, 0), cabled);
     const auto twoCore = below(loop ? cabled : render(Run::offline, false, 2), render(Run::pipelined, false, 2));
-    const auto preview = below(render(Run::serial, true, 2), render(Run::pipelined, true, 2));
+    // Preview waits for its plan over a varying number of blocks, so one thread against itself is the floor.
+    const auto serial = render(Run::serial, true, 2);
+    const auto preview = below(serial, render(Run::pipelined, true, 2)), again = below(serial, render(Run::serial, true, 2));
     std::printf("%s: difference %.1f dB below the signal\n", loop ? "Loop cables" : "Power Amp In", -contract.second);
     if (!realtime)
         std::printf("no realtime priority, so the pipeline is not checked\n");
     else
         std::printf("Pipeline, Accurate: shift %d, difference %.1f dB below the offline render\nPipeline, Preview: shift %d, "
-                    "difference %.1f dB below one thread\nWorker misses %lld, audio thread allocations %lld\n",
-                    twoCore.first, -twoCore.second, preview.first, -preview.second, misses, allocs);
+                    "difference %.1f dB below one thread (one thread twice: %.1f dB)\nWorker misses %lld, audio thread allocations %lld\n",
+                    twoCore.first, -twoCore.second, preview.first, -preview.second, -again.second, misses, allocs);
     return contract.second < -60. && (!realtime || (twoCore.second < -60. && misses == 0 && allocs == 0));
 }
 
