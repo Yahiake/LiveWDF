@@ -520,10 +520,11 @@ bool LiveWDFDocument::inSection(const SchematicComponent& part, const ProfileSec
         return member->second == section.id;
     if (!section.parts.empty())
         return std::ranges::find(section.parts, part.id) != section.parts.end();
-    // An eq, dynamics or drive section nothing was found for stands for the whole sheet.
+    // An eq, dynamics, drive or modulation section nothing was found for stands for the whole sheet.
     return section.type == "power-amp" ? isPowerAmpPart(part)
          : section.type == "preamp"    ? !isPowerAmpPart(part) && !part.properties.contains("enabledBy")
-                                       : section.type == "eq" || section.type == "dynamics" || section.type == "drive";
+                                       : section.type == "eq" || section.type == "dynamics" || section.type == "drive"
+                                         || section.type == "modulation";
 }
 
 bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
