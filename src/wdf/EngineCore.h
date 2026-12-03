@@ -49,6 +49,7 @@
 #include "spice/Net.h"
 #include "wdf/DenseTopology.h"
 #include "wdf/RuntimeKernels.h"
+#include "wdf/compile/DcStarts.h"
 #include "wdf/state/DenseDiagnostics.h"
 #include "wdf/state/DenseState.h"
 
@@ -1259,6 +1260,10 @@ protected:
     bool lastStateRejected_ = false;
     long long stateRejections_ = 0;
     int consecutiveStateRejects_ = 0;
+    // Recovery runs on the audio thread, so its DC solve starts from this
+    // engine's last answer, never the shared start cache (lock and disk).
+    bool ownDcStartOnly_ = false;
+    mutable engine::DcStart ownDcStart_;
     double lastResidual_ = 0.0;
     int lastMaxNodeIndex_ = -1;
     double lastMaxNodeVolts_ = 0.0;

@@ -494,15 +494,20 @@ public:
                                     std::vector<double>& rootV,
                                     const std::vector<double>* currentOverrides) {
         DirectTransfer direct;
+        const bool shared = !eng.ownDcStartOnly_;
         const std::uint64_t key = topologyKey(eng);
-        DcStart start;
-        const bool warm = findDcStart(key, static_cast<size_t>(eng.K_), start) &&
+        DcStart start = shared ? DcStart{} : eng.ownDcStart_;
+        const bool found = shared ? findDcStart(key, static_cast<size_t>(eng.K_), start)
+                                  : start.rootV.size() == static_cast<size_t>(eng.K_);
+        const bool warm = found &&
                           solveDcAt(eng, node, rootV, 1.0, start.gmin, start.tol, &start.rootV,
                                     currentOverrides, 0.0, nullptr, &direct);
         if (!warm && !solveDcCold(eng, node, rootV, currentOverrides, direct, start.gmin, start.tol))
             return false;
         start.rootV = rootV;
-        keepDcStart(key, start);
+        if (shared)
+            keepDcStart(key, start);
+        eng.ownDcStart_ = start;
         return true;
     }
 

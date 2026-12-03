@@ -398,7 +398,9 @@ protected:
 
     void recoverOperatingPoint() {
         if (!loadedJunctionEnabled_ || !hasRecoveryState()) {
+            ownDcStartOnly_ = true;
             reset();
+            ownDcStartOnly_ = false;
             return;
         }
         resetPreviewState();

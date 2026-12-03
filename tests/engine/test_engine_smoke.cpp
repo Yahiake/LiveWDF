@@ -1,9 +1,11 @@
 #include <catch2.hpp>
 
 #include <cmath>
+#include <filesystem>
 #include <string>
 
 #include "wdf/Engine.h"
+#include "wdf/compile/DcStarts.h"
 #include "spice/SpiceNet.h"
 
 // Phase 1 increment 1: prove the provided engine machinery (SpiceNet parser +
@@ -104,6 +106,28 @@ TEST_CASE("Capacitor startup voltage preserves polarity and repeats on reset",
     wdf::Engine dc(circuit, 48000.0);
     CHECK(dc.getCapacitorState(0) == Approx(-1.0));
     CHECK(dc.step(sources).at(out) == Approx(1.0));
+}
+
+TEST_CASE("Rejected-state recovery leaves the stored DC starts alone", "[engine][dc-recovery]") {
+    class Probe : public wdf::Engine {
+    public:
+        using Engine::Engine;
+        void stall() { consecutiveStateRejects_ = 8; recovery_.valid = false; }
+    };
+    const auto folder = std::filesystem::temp_directory_path() / "livewdf-dc-recovery-test";
+    wdf::engine::keepDcStartsIn(folder.string());
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.25);
+    c.addOpAmp("out", "out", "in", "0", "0", wdf::OpAmpModel::fromType(wdf::OpAmpType::Tl072), "U1");
+    c.addRes("out", "0", 1000.);
+    Probe engine(c, 48000.);
+    std::filesystem::remove_all(folder);
+    engine.stall();
+    engine.step({0.1});
+    const bool stored = std::filesystem::exists(folder);
+    wdf::engine::keepDcStartsIn("");
+    std::filesystem::remove_all(folder);
+    CHECK_FALSE(stored);
 }
 
 TEST_CASE("Rejected-state recovery matches a fresh DC solve across live changes", "[engine][dc-recovery]") {
