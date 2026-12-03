@@ -386,7 +386,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
                       bool chainInput, bool chainOutput, bool powerAmpProfile,
                       const juce::String& cabinet, const std::vector<std::pair<int, juce::File>>& slots,
                       const std::string& order, const std::string& taps,
-                      const std::vector<std::pair<std::string, float>>& settings, long long resetEvery,
+                      const std::vector<std::pair<std::string, float>>& settings,
+                      const std::vector<std::tuple<long long, std::string, float>>& moves, long long resetEvery,
                       const std::vector<std::string>& knobIds, const std::vector<std::vector<double>>& knobRows,
                       int blockSize, const std::function<bool(long long)>& forcedFallback, std::optional<livewdf::LiteAdapt::Layers> adapt) {
     std::ifstream source(inPath, std::ios::binary);
@@ -503,6 +504,9 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             std::fprintf(stderr, "1x host bypass differs from source\n");
             return 1;
         }
+        for (const auto& [at, id, value] : moves)
+            if (at >= position - frames && at < position)
+                set(id.c_str(), value);
         if (fastLive)
             juce::Timer::callPendingTimersSynchronously();
         processor.processBlock(wet, midi);
@@ -3643,7 +3647,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--block <n>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list>] [--no-adapt] [--adapt-all] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list>] [--no-adapt] [--adapt-all] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -3686,6 +3690,7 @@ int main(int argc, char** argv) {
         std::vector<std::pair<int, juce::File>> slots;
         std::string order, taps;
         std::vector<std::pair<std::string, float>> settings;
+        std::vector<std::tuple<long long, std::string, float>> moves;
         long long resetEvery = 0;
         std::vector<std::string> knobIds;
         std::vector<std::vector<double>> knobRows;
@@ -3740,6 +3745,11 @@ int main(int argc, char** argv) {
                 const std::string id = argv[++i];
                 settings.emplace_back(id, std::stof(argv[++i]));
             }
+            else if (flag == "--set-at" && i + 3 < argc) {
+                const long long at = std::stoll(argv[++i]);
+                const std::string id = argv[++i];
+                moves.emplace_back(at, id, std::stof(argv[++i]));
+            }
             else if (flag == "--slot" && i + 2 < argc) {
                 const int index = std::stoi(argv[++i]);
                 slots.emplace_back(index, juce::File(argv[++i]));
@@ -3748,7 +3758,7 @@ int main(int argc, char** argv) {
         }
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
                                  preampOnly, powerAmpOnly, chainInput, chainOutput,
-                                 powerAmpProfile, cabinet, slots, order, taps, settings, resetEvery, knobIds, knobRows,
+                                 powerAmpProfile, cabinet, slots, order, taps, settings, moves, resetEvery, knobIds, knobRows,
                                  blockSize, forcedFallback, adapt);
     }
 

@@ -313,7 +313,7 @@ Complex response(const std::vector<Section>& layer, Complex z) {
 
 } // namespace
 
-std::vector<std::string> EqLight::seriesOpAmps(const wdf::LiveWDFDocument& doc) {
+std::vector<std::string> EqLight::seriesStages(const wdf::LiveWDFDocument& doc) {
     const auto supply = [](const wdf::SchematicComponent& part) { return part.type == "rail" || part.type == "gnd"; };
     std::set<std::string> supplies{doc.groundNode};
     for (const auto& part : doc.components)
@@ -337,6 +337,14 @@ std::vector<std::string> EqLight::seriesOpAmps(const wdf::LiveWDFDocument& doc) 
         if (const auto out = part.pins.find("out"); part.type == "opamp" && out != part.pins.end())
             if (const auto reached = reach(out->second); !reached.contains(doc.outputNet()))
                 series.emplace_back(reached.size(), part.id);
+    // A discrete stage's driven nets, named by net: they swing no further than the supply.
+    std::set<std::string> nets;
+    for (const auto& part : doc.components)
+        for (const auto* pin : {"collector", "emitter", "drain", "source", "plate", "cathode"})
+            if (const auto net = part.pins.find(pin); part.type != "diode" && net != part.pins.end()
+                && !supplies.contains(net->second) && nets.insert(net->second).second)
+                if (const auto reached = reach(net->second); !reached.contains(doc.outputNet()))
+                    series.emplace_back(reached.size(), net->second);
     std::ranges::sort(series);
     std::vector<std::string> ids;
     for (auto& entry : series) ids.push_back(std::move(entry.second));
@@ -361,25 +369,34 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     const auto outputIndex = static_cast<size_t>(output);
     Model model;
     model.inputDc = sources[input];
-    model.outputDc = base.step(sources, iterations, tolerance)[outputIndex];
+    const std::vector<double> dc = base.step(sources, iterations, tolerance);
+    model.outputDc = dc[outputIndex];
     model.fadeSamples = std::max(1, static_cast<int>(std::lround(.01 * rate)));
 
     // The step's Jacobian around the operating point: states are capacitor and inductor waves and op-amp poles.
     const size_t caps = base.capState_.size(), inductors = base.indState_.size();
     const size_t n = caps + inductors + static_cast<size_t>(base.opAmpCount()), m = n + 1;
+    // Rows past the states: the series nets, then the output.
+    const auto& opAmps = base.compiled().opamp;
+    std::vector<size_t> nodes;
+    for (const auto& id : series)
+        if (const int node = base.nodeIndex(id); node >= 0 && std::ranges::find(opAmps, id, &wdf::Compiled::CompiledOpAmp::name) == opAmps.end())
+            nodes.push_back(static_cast<size_t>(node));
+    nodes.push_back(outputIndex);
+    const size_t rows = n + nodes.size();
     const auto state = [&](wdf::Engine& engine, size_t k) -> double& {
         return k < caps ? engine.capState_[k] : k < caps + inductors ? engine.indState_[k - caps]
                                                                      : engine.opAmpPole(k - caps - inductors);
     };
-    std::vector<double> jacobian(m * m), plus(m);
+    std::vector<double> jacobian(rows * m), plus(rows);
     for (size_t column = 0; column < m; ++column)
         for (const double side : {1., -1.}) {
             probe.copyStateFrom(base);
             auto values = sources;
             (column < n ? state(probe, column) : values[input]) += side * delta;
-            const double out = probe.step(values, iterations, tolerance)[outputIndex];
-            for (size_t row = 0; row < m; ++row) {
-                const double value = row < n ? state(probe, row) : out;
+            const auto& out = probe.step(values, iterations, tolerance);
+            for (size_t row = 0; row < rows; ++row) {
+                const double value = row < n ? state(probe, row) : out[nodes[row - n]];
                 if (side > 0.) plus[row] = value;
                 else jacobian[row * m + column] = (plus[row] - value) / (2. * delta);
             }
@@ -394,8 +411,8 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
                    jacobian[r * m + n]};
     };
 
-    // One tap per series op-amp pole, clamped where the op-amp rails, then the output node.
-    const auto& opAmps = base.compiled().opamp;
+    // One tap per series op-amp pole, clamped where the op-amp rails, and per series net, clamped at the supply;
+    // then the output node.
     const auto opAmpTap = [&](size_t index) {
         auto tap = row(caps + inductors + index);
         const double bias = base.opAmpPole(index);
@@ -406,16 +423,24 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     std::vector<Tap> taps, others;
     for (size_t index = 0; index < opAmps.size(); ++index)
         if (std::ranges::find(series, opAmps[index].name) == series.end()) others.push_back(opAmpTap(index));
-    for (const auto& id : series)
-        if (const auto found = std::ranges::find(opAmps, id, &wdf::Compiled::CompiledOpAmp::name); found != opAmps.end()) {
+    const auto [lowest, highest] = std::ranges::minmax(sources);
+    size_t net = 0;
+    for (const auto& id : series) {
+        if (const auto found = std::ranges::find(opAmps, id, &wdf::Compiled::CompiledOpAmp::name); found != opAmps.end())
             taps.push_back(opAmpTap(static_cast<size_t>(found - opAmps.begin())));
-            taps.back().clamp = true;
-        }
+        else if (base.nodeIndex(id) >= 0) {
+            const double bias = dc[nodes[net]];
+            taps.push_back(row(n + net++));
+            taps.back().low = static_cast<float>(std::min(0., lowest) - bias);
+            taps.back().high = static_cast<float>(std::max(0., highest) - bias);
+        } else
+            continue;
+        taps.back().clamp = true;
+    }
     // SuperSimple holds eight layers; the op-amps nearest the input keep no clamp.
     if (taps.size() > 7)
         taps.erase(taps.begin(), taps.end() - 7);
-    const Tap out{{jacobian.begin() + static_cast<std::ptrdiff_t>(n * m), jacobian.begin() + static_cast<std::ptrdiff_t>(n * m + n)},
-                  jacobian[n * m + n]};
+    const Tap out = row(rows - 1);
     taps.push_back(out);
 
     // Layer j runs from tap j-1 to tap j, so its poles are tap j-1's zeros (the circuit's poles for the first).
