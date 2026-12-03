@@ -427,8 +427,8 @@ void ChainView::setRouting(bool routing) {
 // the device in that send's loop.
 bool ChainView::offered(int slot, int jack) const {
     const auto& jacks = jacks_[static_cast<size_t>(slot)];
-    return jack > 0 || (slot != amp && (cableFrom_ && *cableFrom_ >= sendSource) || std::ranges::any_of(cables_, [&](const Cable& c) { return c.to == slot && c.jack == 0; })
-        || std::any_of(jacks.begin() + std::min<std::ptrdiff_t>(1, std::ssize(jacks)), jacks.end(), [](const Jack& j) { return !j.detector; }));
+    return jack > 0 || (slot != amp && ((cableFrom_ && *cableFrom_ >= sendSource) || std::ranges::any_of(cables_, [&](const Cable& c) { return c.to == slot && c.jack == 0; })
+        || std::any_of(jacks.begin() + std::min<std::ptrdiff_t>(1, std::ssize(jacks)), jacks.end(), [](const Jack& j) { return !j.detector; })));
 }
 
 std::vector<int> ChainView::sources() const {
@@ -599,8 +599,7 @@ void ChainView::paintCables(juce::Graphics& g) {
     for (const int from : sources()) {
         port(sourcePort(from), juce::Colour(0xFFEDF3F6), false);
         if (from == hostSidechain || from >= sendSource)
-            label(sourcePort(from), from >= sendSource ? sends_[static_cast<size_t>(from - sendSource)] : "Sidechain", juce::Colour(0xFFEDF3F6),
-                  from == sendSource + amp ? 0 : 2);
+            label(sourcePort(from), from >= sendSource ? sends_[static_cast<size_t>(from - sendSource)] : "Sidechain", juce::Colour(0xFFEDF3F6), 2);
     }
     if (cableFrom_) {
         g.setColour(juce::Colour(0xFFEDF3F6));
