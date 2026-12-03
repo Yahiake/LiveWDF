@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "thermionic-culture-vulture.json"
+      }
+    }
+  ],
   "version": 3,
   "name": "Thermionic Culture Vulture Model",
   "category": "Enhancement",
