@@ -133,7 +133,7 @@ inline constexpr Option amps[] = {
     {"Marshall 2555 Silver Jubilee - Lead", 1827, 317},
     {"Soldano SLO-100 - Overdrive", 625, 435},
     {"Marshall Valvestate 8100 - Boost Channel", 1324, 37},
-    {"Peavey Decade", 900}, // estimated from the Valvestate, not measured; no power-amp profile, so it always plays Full
+    {"Peavey Decade", 900, 0, 72}, // Full estimated from the Valvestate; its Lite is the whole amp, measured roughly on a busy machine
     {"Mesa Boogie Mark IIC+ - Lead", 1338, 435},
 };
 /// The Mod slot's one option that is plain DSP, not a circuit; its stub sheet in schematics/ names the knobs.

@@ -6537,6 +6537,8 @@
       "MID",
       "HIGH",
       "VOLUME",
+      "Resonance",
+      "Presence",
       "ONE GAIN",
       "ONE LOW",
       "ONE MID",
@@ -6546,9 +6548,7 @@
       "TWO LOW",
       "TWO MID",
       "TWO HIGH",
-      "TWO VOLUME",
-      "Resonance",
-      "Presence"
+      "TWO VOLUME"
     ]
   },
   "name": "EVH 5150 III 100S Stealth - Channel 3",
