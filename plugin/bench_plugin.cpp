@@ -3086,7 +3086,9 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
         }
         return 10. * std::log10(power);
     };
-    return std::abs(play(1.f, 48000) - play(0.f, 0)) < 1.;
+    const double full = play(0.f, 0), lite = play(1.f, 48000);
+    std::printf("after the move: Full loaded there %.2f dB, Lite moved there %.2f dB\n", full, lite);
+    return std::abs(lite - full) < 1.;
 }
 
 // A modulation pedal switched to Lite mid-play takes over without a reload, follows the Rate turned just before, and comes
