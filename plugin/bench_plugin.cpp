@@ -149,7 +149,7 @@ struct SlotCosts {
         const auto& meter = p.cpuMeter();
         double own = 0;
         for (size_t u = 0; u < n; ++u) {
-            if (u != static_cast<size_t>(chain::ampSlot) && !p.slots_[u])
+            if (u != static_cast<size_t>(chain::ampSlot) && !(p.slots_[u] && p.slotPlaying(static_cast<int>(u))))
                 continue;
             auto& c = p.slot(static_cast<int>(u));
             us[u].push_back(c.liveLoad_.load() * periodUs);
