@@ -96,7 +96,7 @@ void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buff
 void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept {
     const std::unique_lock lock(engineMutex_, std::try_to_lock);
     if (!lock.owns_lock())
-        return;
+        return lockMissed();
     if (echoDevice())
         return outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime(), OutputEffects::echoPart);
     const auto knob = [&](size_t i) { return dspKnobs_[i]->load(std::memory_order_relaxed); };
@@ -175,8 +175,10 @@ void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool se
 void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept {
     loopJacks(buffer, false);
     const std::unique_lock tailLock(tailMutex_, std::try_to_lock);
-    if (!tailLock.owns_lock())
+    if (!tailLock.owns_lock()) {
+        lockMissed();
         return buffer.clear();
+    }
     if (loopSplit_) {
         // The profile plays the loop's return beside the exact power section and takes over while it runs late.
         const int numSamples = buffer.getNumSamples();
@@ -733,6 +735,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         captureSettledTransferIfRequested();
     }
     if (!canProcess) {
+        if (!lock.owns_lock() && !circuitBypassed)
+            lockMissed();
         // A voltage-chain return may have a large dry conversion (e.g. a mic preamp).
         // During a rebuild only pass the dry contribution the player actually requested.
         const bool passThrough = circuitBypassed || (!chainInput && matchOutput) || (lock.owns_lock() && !leftEngine_);
