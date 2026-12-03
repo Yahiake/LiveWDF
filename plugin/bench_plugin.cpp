@@ -350,6 +350,10 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             processor.getAPVTS().getParameter(processor.slot(index).potParameterId(i))->setValueNotifyingHost(1.f);
     juce::AudioBuffer<float> buffer(2, blockSize);
     juce::MidiBuffer midi;
+    // Before the first block: a worker settles once whether it may take jobs, by the priority of the first caller.
+    std::optional<livewdf::LikeApp> ticking;
+    if (likeApp && !ticking.emplace(processor, fs, paced).ok)
+        return 1;
     if (mode != BenchMode::Accurate &&
         !waitForBenchmarkPlan(processor, buffer, midi, mode == BenchMode::CompiledPreview))
         return 1;
@@ -371,9 +375,6 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
     long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0;
-    std::optional<livewdf::LikeApp> ticking;
-    if (likeApp && !ticking.emplace(processor, fs, paced).ok)
-        return 1;
     const auto began = std::chrono::steady_clock::now();
     for (int start = 0; start <= frames - blockSize; start += blockSize) {
         // --paced: callbacks at the audio rate, as a host makes them, so a worker that falls behind shows.
@@ -515,15 +516,15 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> wet(2, blockSize), bypass(2, blockSize);
     std::vector<float> in(static_cast<size_t>(blockSize));
+    std::optional<livewdf::LikeApp> ticking;
+    if (likeApp && !ticking.emplace(processor, calibrationRate, false).ok)
+        return 1;
     // Install the worker's plan before the take instead of pacing it at real time, so its wall-clock arrival never decides what plays.
     if (fastLive && !waitForBenchmarkPlan(processor, wet, midi, livePreview))
         return 1;
     for (const auto& [index, slotFile] : slots)
         if (fastLive && !waitForBenchmarkPlan(processor.slot(index), wet, midi, livePreview))
             return 1;
-    std::optional<livewdf::LikeApp> ticking;
-    if (likeApp && !ticking.emplace(processor, calibrationRate, false).ok)
-        return 1;
     long long position = 0;
     if (forcedFallback)
         processor.forcedFallback_ = [&](int s) { return forcedFallback(position - wet.getNumSamples() + s); };
