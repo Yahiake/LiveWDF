@@ -670,8 +670,8 @@ private:
     std::vector<PotTarget> potTargets_;
     std::vector<SwitchTarget> switchTargets_;
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;
-    // A modulation device's LFO part, solved beside the pedal in both modes and never reset on a switch, so the sweep
-    // is the same one in Lite and Full. Leaving Lite hands its capacitor and op-amp states to the paused full engine.
+    // A modulation device's LFO part, solved beside the pedal while the Lite is heard. Entering Lite takes its states
+    // from the full engine, leaving Lite hands them back, so the sweep is the same one in Lite and Full.
     ModulationLite modulation_;
     std::unique_ptr<wdf::Engine> lfoEngine_;
     std::vector<double> lfoSources_;
