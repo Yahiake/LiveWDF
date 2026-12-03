@@ -496,8 +496,8 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
                                                                  jacobian[n * m + column], current.low, vce.low});
             for (size_t i = 0; i < n; ++i) held.inject[i] = jacobian[i * m + column];
         }
-        // On full-scale sines: where the plain linear step follows the circuit nothing clips and the layers play; where it
-        // does not, the clamped loop plays if it follows, else Full.
+        // The clamped loop plays where on full-scale sines it follows the circuit and the plain linear step does not; elsewhere
+        // the layers play as before, or Full where they do not split (a failed derivation after a knob move keeps the last one).
         const int samples = static_cast<int>(.05 * rate);
         const std::array<double, 3> tones{100., 1000., 5000.};
         const auto tone = [&](size_t k, int t) { return inputPeak * std::sin(2. * std::numbers::pi * tones[k] * t / rate); };
@@ -527,11 +527,8 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
         auto linear = loop;
         linear.poles.clear();
         linear.nets.clear();
-        if (!follows(linear)) {
-            if (follows(loop)) return model;
-            error = "the clamped loop misses the circuit at full scale";
-            return std::nullopt;
-        }
+        if (!follows(linear) && follows(loop))
+            return model;
         model.loop.reset();
     }
 
