@@ -447,7 +447,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     struct Job {
         const decltype(work)* stages = nullptr;
         BlockWorker* worker = nullptr;
-        int lo = 0, hi = 0;
+        int lo = 0, hi = 0, us = 0;
         long long busyNs = 0;
         void operator()() { (*stages)(lo, hi, busyNs); }
     };
@@ -468,9 +468,14 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     }
     if (workers == 0)
         return false;
-    pipelineChunk_ = true;
     for (int w = 0; w < workers; ++w)
+        for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
+            jobs[static_cast<size_t>(w)].us += stageCost(k);
+    pipelineChunk_ = true;
+    for (int w = 0; w < workers; ++w) {
+        jobs[static_cast<size_t>(w)].worker->place(chain::rank(std::span<const Job>(jobs.data(), static_cast<size_t>(workers)), static_cast<size_t>(w)));
         jobs[static_cast<size_t>(w)].worker->post(jobs[static_cast<size_t>(w)]);
+    }
     const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
     int lo = jobs[static_cast<size_t>(workers - 1)].hi + 1;
     for (int from = 0, to; from < numSamples; from = to) {
@@ -505,9 +510,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
             units |= 1u << (stages[static_cast<size_t>(k)] == tailPlace ? chain::cabUnit : unitAt(k));
         cpu_.publish(1 + w, static_cast<double>(jobs[static_cast<size_t>(w)].busyNs), numSamples * 1.0e9 / sampleRate_, units);
-        float budget = 0.f;
-        for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
-            budget += static_cast<float>(stageCost(k) * 1.0e3 * sampleRate_ / 1.0e9 / numSamples);
+        const auto budget = static_cast<float>(jobs[static_cast<size_t>(w)].us * 1.0e3 * sampleRate_ / 1.0e9 / numSamples);
         cpu_.thread[static_cast<size_t>(1 + w)].budget.store(budget, std::memory_order_relaxed);
     }
     cpu_.active.store(1 + workers + publishRightWorker(1 + workers), std::memory_order_relaxed);
