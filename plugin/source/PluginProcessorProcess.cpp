@@ -922,16 +922,21 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             lfoEngine_->opAmpPole(lfo) = full.opAmpPole(at);
     };
     const auto handBack = [&](wdf::Engine& full) {
+        bbd_.exchange(full, false);
         for (const auto& [lfo, at] : lfoCaps_)
             full.setCapacitorState(at, lfoEngine_->getCapacitorState(lfo));
         for (const auto& [lfo, at] : lfoOpAmps_)
             full.opAmpPole(at) = lfoEngine_->opAmpPole(lfo);
+    };
+    const auto playModulationLite = [&](double x, double control) {
+        return bbd_.loaded() ? bbd_.process(x, control) : modulation_.process(x, control, color) * engineOutputFullScaleVolts_;
     };
     const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
         if (!lfoEngine_ || &engine != leftEngine_.get() || (!modulationLite && modulationMix_ == 0.))
             return exact(engine, sources, sample, scale);
         if (modulationLite && modulationMix_ == 0.) {
             modulation_.reset();
+            bbd_.exchange(engine, true);
             followFull(engine);
         }
         // Leaving Lite, the paused full engine first runs unheard for two seconds: its stale states take that long to
@@ -948,8 +953,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 if (full != nullptr)
                     handBack(*full);
         const double control = lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
-        const double lite = modulationMix_ > 0.
-            ? modulation_.process(sample * scale / presetInput, control, color) * engineOutputFullScaleVolts_ : 0.;
+        const double lite = modulationMix_ <= 0. ? 0. : playModulationLite(sample * scale / presetInput, control);
         if (!runFull) {
             fullPaused_ = true;
             return {lite, nullptr};

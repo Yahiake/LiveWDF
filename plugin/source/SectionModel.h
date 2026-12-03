@@ -6,6 +6,7 @@
 
 #include <cmath>
 
+#include <memory>
 #include <string>
 #include <utility>
 #include <variant>
@@ -48,10 +49,10 @@ private:
 
     template <typename Model>
     bool loadAs(const std::string& json, double rate) {
-        Model model;
-        if (!model.load(json, rate))
+        const auto model = std::make_unique<Model>();
+        if (!model->load(json, rate))
             return false;
-        model_ = std::move(model);
+        model_ = std::move(*model);
         return true;
     }
 };

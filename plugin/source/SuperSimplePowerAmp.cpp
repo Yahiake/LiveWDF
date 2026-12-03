@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <numeric>
 #include <span>
 #include <utility>
@@ -230,7 +231,8 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
         || static_cast<int>(layerJson.arrVal.size()) != count)
         return false;
 
-    SuperSimplePowerAmp next;
+    const auto built = std::make_unique<SuperSimplePowerAmp>();
+    auto& next = *built;
     next.layerCount_ = count;
     next.gainScale_ = number(root["gain_scale"], 1.f);
     const auto& control = root["control"];
