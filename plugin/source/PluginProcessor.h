@@ -322,6 +322,7 @@ private:
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,
                                      juce::MidiBuffer&, bool preview);
     friend struct LikeApp;
+    friend struct SlotCosts;
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav);
@@ -384,7 +385,10 @@ private:
     NoiseGate noiseGate_;
     std::array<const std::atomic<float>*, 8> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
-    std::atomic<int> costUs_{0}, powerUs_{0};
+    std::atomic<int> costUs_{0}, powerUs_{0}, liteUs_{0};
+    // Only the all-Lite shortcut sees the Lite cost; Auto and the stage plan keep the table's Full cost.
+    std::atomic<bool> costLite_{false};
+    bool litePlaying() const;
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
     void setCost(std::string_view name) noexcept;
@@ -784,7 +788,7 @@ private:
     struct EqDerivation { std::optional<EqLight::Model> model; std::string error; };
     std::future<EqDerivation> eqJob_;
     EqLight eqLeft_, eqRight_;
-    bool eqLight_ = false;
+    bool eqLight_ = false, eqDerived_ = false;
     double eqRate_ = 0.;
     std::vector<std::string> eqSeries_;
     std::vector<double> eqDerivedKey_;

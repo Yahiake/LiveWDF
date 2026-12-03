@@ -531,9 +531,17 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
 
 void LiveWDFPluginProcessor::setCost(std::string_view name) noexcept {
     costUs_.store(chain::worstUs(slotIndex_, name), std::memory_order_relaxed);
+    liteUs_.store(chain::liteUs(slotIndex_, name), std::memory_order_relaxed);
+    costLite_.store(litePlaying(), std::memory_order_relaxed);
     learnedUs_.store(0, std::memory_order_relaxed);
     powerUs_.store(chain::powerUs(name), std::memory_order_relaxed);
     (host_ != nullptr ? host_ : this)->chainChanged_ = true;
+}
+
+// A Full slot's stand-in during a fallback is not its Lite, and an amp costs its Lite only with both sections on Lite.
+bool LiveWDFPluginProcessor::litePlaying() const {
+    return (preampLight_ && (powerAmpProfileActive_ || ampSection_ != AmpSection::both)) || dynamicsWhole_ || dynamicsControl_ >= 0
+        || (eqLight_ && eqDerived_) || (lfoEngine_ && playsLite());
 }
 
 // Calibration counts the threads that keep full speed side by side; the audio thread is one of them.
@@ -793,6 +801,8 @@ void LiveWDFPluginProcessor::timerCallback() {
         applyCabinetShape();
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    // Modulation switches and an EQ's derivation change what plays without a reload.
+    costLite_.store(litePlaying(), std::memory_order_relaxed);
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
     if (chain::rig && !host_ && chainChanged_.exchange(false))
@@ -1649,6 +1659,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         preampStandIn_ = preampLoaded && standIn && !preampLight;
         preampKnobs_ = std::move(preampKnobs);
         dynamicsControl_ = dynamicsControl;
+        eqDerived_ = false;
         eqLeft_.clear();
         eqRight_.clear();
         eqLight_ = eqLight && acSources.empty();
@@ -2438,6 +2449,7 @@ std::vector<double> LiveWDFPluginProcessor::controlMoves(std::vector<std::pair<i
 // An EQ on Light derives its layers again whenever a control moves; offline renders wait for them.
 void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     const auto take = [&](const EqDerivation& result) {
+        eqDerived_ = result.model.has_value();
         if (!result.model) {
             lastError_ = "The EQ plays Full: " + result.error;
             eqLeft_.drop();

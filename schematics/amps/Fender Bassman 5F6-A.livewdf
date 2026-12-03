@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amps",
   "powerAmpProfile": "fender-bassman-5f6-a.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "fender-bassman-5f6-a.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "fender-bassman-5f6-a-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",

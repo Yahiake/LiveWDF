@@ -236,6 +236,7 @@ TEST_CASE("A legacy amp reads as its power section and drawn sections survive a 
     wdf::LiveWDFDocument doc;
     std::string error;
     REQUIRE(wdf::LiveWDFDocument::loadFromFile("schematics/amps/Fender Twin Reverb AB763.livewdf", doc, error));
+    doc.profileSections.clear();
     const auto legacy = doc.sections();
     REQUIRE(legacy.size() == 2);
     CHECK(legacy[0].type == "power-amp");

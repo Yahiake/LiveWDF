@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amps",
   "powerAmpProfile": "mesa-boogie-triple-rectifier.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "mesa-boogie-triple-rectifier.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "mesa-boogie-triple-rectifier-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",

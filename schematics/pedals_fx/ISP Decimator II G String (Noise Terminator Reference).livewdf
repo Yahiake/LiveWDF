@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Noise Suppressor",
+  "powerAmpProfile": "isp-decimator-ii.json",
   "components": [
     {
       "id": "VC",

@@ -2,6 +2,22 @@
   "author": "LiveWDF User",
   "category": "Custom",
   "powerAmpProfile": "orange-rockerverb-50w-dirty-channel.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "orange-rockerverb-50w-dirty-channel.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "orange-rockerverb-50w-dirty-channel-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -34,6 +50,7 @@
     {
       "id": "R1",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -51,6 +68,7 @@
       "id": "V1",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "triode",
@@ -67,6 +85,7 @@
     {
       "id": "R2",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -83,6 +102,7 @@
     {
       "id": "C3",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -99,6 +119,7 @@
     {
       "id": "R3",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -139,6 +160,7 @@
     {
       "id": "C2",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -155,6 +177,7 @@
     {
       "id": "R4",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -171,6 +194,7 @@
     {
       "id": "R5",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -187,6 +211,7 @@
     {
       "id": "C4",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -230,6 +255,7 @@
         "label": "GAIN",
         "taper": "Log",
         "taperNote": "ORA-CD204: Gain RV4 1M A dual, first gang; no maker printed, 15% (alt 10%)",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "pot",
@@ -260,6 +286,7 @@
     {
       "id": "C5",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -277,6 +304,7 @@
       "id": "V2",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "triode",
@@ -293,6 +321,7 @@
     {
       "id": "C6",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -321,6 +350,7 @@
     {
       "id": "R6",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -349,6 +379,7 @@
     {
       "id": "R7",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -365,6 +396,7 @@
     {
       "id": "VDC1",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "rail",
@@ -381,6 +413,7 @@
     {
       "id": "C7",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -397,6 +430,7 @@
     {
       "id": "C8",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -413,6 +447,7 @@
     {
       "id": "R8",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -429,6 +464,7 @@
     {
       "id": "R9",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -460,6 +496,7 @@
         "label": "GAIN",
         "taper": "Log",
         "taperNote": "ORA-CD204: Gain RV4 1M A dual, second gang; no maker printed, 15% (alt 10%)",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "pot",
@@ -491,6 +528,7 @@
       "id": "V3",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "triode",
@@ -507,6 +545,7 @@
     {
       "id": "C9",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -535,6 +574,7 @@
     {
       "id": "R10",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -563,6 +603,7 @@
     {
       "id": "R11",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -579,6 +620,7 @@
     {
       "id": "C10",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -595,6 +637,7 @@
     {
       "id": "C11",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -611,6 +654,7 @@
     {
       "id": "R12",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -627,6 +671,7 @@
     {
       "id": "R13",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -656,6 +701,7 @@
       "id": "V4",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "triode",
@@ -672,6 +718,7 @@
     {
       "id": "R14",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -688,6 +735,7 @@
     {
       "id": "VDC2",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "rail",
@@ -704,6 +752,7 @@
     {
       "id": "R15",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -732,6 +781,7 @@
     {
       "id": "C12",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -748,6 +798,7 @@
     {
       "id": "R16",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -764,6 +815,7 @@
     {
       "id": "C13",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -780,6 +832,7 @@
     {
       "id": "C14",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -799,6 +852,7 @@
         "label": "TREBLE",
         "taper": "Linear",
         "taperNote": "ORA-CD204: Treble RV7 250K B",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "pot",
@@ -819,6 +873,7 @@
         "label": "BASS",
         "taper": "Log",
         "taperNote": "ORA-CD204: Bass RV5 500K A, wiper tied to lug 3; no maker printed, 15% (alt 10%)",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "pot",
@@ -840,6 +895,7 @@
         "label": "MIDDLE",
         "taper": "Linear",
         "taperNote": "ORA-CD204: Middle RV6 25K B",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "pot",
@@ -872,6 +928,7 @@
         "label": "VOLUME",
         "taper": "Log",
         "taperNote": "ORA-CD204: Volume RV8 500K A; no maker printed, 15% (alt 10%)",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "pot",
@@ -902,6 +959,7 @@
     {
       "id": "R17",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -918,6 +976,7 @@
     {
       "id": "R18",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",

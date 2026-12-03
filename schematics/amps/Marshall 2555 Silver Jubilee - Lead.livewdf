@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "marshall-2555-silver-jubilee-lead.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "marshall-2555-silver-jubilee-lead.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "marshall-2555-silver-jubilee-lead-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -425,6 +441,7 @@
       "id": "LED2",
       "properties": {
         "model": "Red-LED-1V8",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "diode",
@@ -442,6 +459,7 @@
       "id": "LED3",
       "properties": {
         "model": "Red-LED-1V8",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "diode",
@@ -459,6 +477,7 @@
       "id": "D1",
       "properties": {
         "model": "1N4007",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "diode",
@@ -476,6 +495,7 @@
       "id": "D2",
       "properties": {
         "model": "1N4007",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "diode",
@@ -493,6 +513,7 @@
       "id": "D3",
       "properties": {
         "model": "1N4007",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "diode",
@@ -535,6 +556,7 @@
     {
       "id": "R LED leakage",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -563,6 +585,7 @@
     {
       "id": "R D leakage",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -664,6 +687,7 @@
     {
       "id": "R9",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!RHYTHM CLIP"
       },
       "type": "res",
@@ -692,6 +716,7 @@
     {
       "id": "C6",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!RHYTHM CLIP"
       },
       "type": "cap",
