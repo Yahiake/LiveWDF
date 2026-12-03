@@ -3112,6 +3112,10 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
             }
             LiveWDFPluginProcessor processor(false);
             processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+            // Modes 4-7 play everything Full, so an amp's loop plays after its output rather than at its cut.
+            for (const char* id : LiveWDFPluginProcessor::liteSwitches)
+                if (scenario >= 4)
+                    processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
             processor.prepareToPlay(48000., 128);
             ok = processor.loadCircuitFromFile(amp) && processor.slot(1).loadCircuitFromFile(drive)
                 && processor.slot(2).loadCircuitFromFile(distortion)
@@ -3121,7 +3125,7 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
                 processor.slot(slot).costUs_ = processor.slot(slot).liteUs_ = 1000;
             processor.chainStall_ = [](int stage, int from) {
                 static thread_local std::minstd_rand random(static_cast<unsigned>(stage + 1));
-                const int mode = scenario.load();
+                const int mode = scenario.load() % 4;
                 if ((mode == 1 && from == 0) || (mode == 2 && from == 64) || (mode % 3 == 0 && random() % 4 == 0))
                     std::this_thread::sleep_for(std::chrono::microseconds(mode % 3 == 0 ? random() % 400 : 3000));
             };
@@ -3135,16 +3139,21 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
                 processor.processBlock(block, midi);
                 // Mode 3 changes the plan mid-run: one thread, a thread per circuit, then the drives apart from the rest.
                 for (int slot : {1, 2, chain::ampSlot, 5})
-                    if (scenario == 3 && offset % (16 * 128) == 0 && offset > 0)
+                    if (scenario % 4 == 3 && offset % (16 * 128) == 0 && offset > 0)
                         processor.slot(slot).costUs_ = processor.slot(slot).liteUs_ = offset == 16 * 128 || (offset == 48 * 128 && slot > 2) ? 1 : 1000;
             }
             plans = processor.chainPlans();
         }).join();
         return std::pair{ok, std::move(result)};
     };
-    const auto [serialOk, serial] = render(false);
-    for (int mode = 0; serialOk && mode < 4; ++mode) {
+    std::pair<bool, juce::AudioBuffer<float>> reference;
+    for (int mode = 0; mode < 8; ++mode) {
         scenario = mode;
+        if (mode % 4 == 0)
+            reference = render(false);
+        const auto& [serialOk, serial] = reference;
+        if (!serialOk)
+            return false;
         const auto [ok, pipelined] = render(true);
         float worst = 0.f;
         for (int ch = 0; ok && ch < 2; ++ch)
@@ -3155,7 +3164,7 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
         if (!ok || worst != 0.f)
             return false;
     }
-    return serialOk;
+    return true;
 }
 
 } // namespace livewdf
