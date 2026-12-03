@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Dynamics",
+  "powerAmpProfile": "dan-armstrong-orange-squeezer.json",
   "components": [
     {
       "id": "IN1",

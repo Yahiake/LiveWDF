@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Compressor",
+  "powerAmpProfile": "boss-cs-3-compression-sustainer-august-1986.json",
   "components": [
     {
       "id": "V1",

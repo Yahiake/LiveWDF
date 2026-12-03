@@ -2,6 +2,7 @@
   "version": 3,
   "name": "API 2500 Bus Compressor Model",
   "category": "Dynamics",
+  "powerAmpProfile": "api-2500.json",
   "author": "LiveWDF",
   "description": "One API 2500 lane reconstructed from the published signal-flow diagrams and control descriptions. It uses a Blackmer VCA, log RMS detector and RC timing, with switchable ahead-of-cell and feedback detection, three analog knee selections and two Thrust filter curves. The 2520 signal amplifiers and proprietary tone networks use equivalent stages. Stereo linking and the external detector input are outside this model.",
   "io": {
