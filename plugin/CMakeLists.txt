@@ -74,6 +74,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/Calibration.h
         source/DynamicsLight.cpp
         source/DynamicsLight.h
+        source/ModulationLite.cpp
+        source/ModulationLite.h
         source/SuperSimplePowerAmp.cpp
         source/SuperSimplePowerAmp.h
         source/LiteAdapt.cpp
@@ -202,6 +204,8 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Roland JC-120.livewdf" --check-power-amp)
     add_test(NAME livewdf_device_lite COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Micro Amp.livewdf" --check-device-lite)
+    add_test(NAME livewdf_modulation_lite COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Stone Issue J.livewdf" --check-modulation-lite)
     add_test(NAME livewdf_knob_curve_length COMMAND LiveWDF_PluginBench --check-knob-curve-length)
     add_test(NAME livewdf_amp_only_session COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Deluxe Reverb AB763.livewdf"
