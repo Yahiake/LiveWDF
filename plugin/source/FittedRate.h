@@ -43,12 +43,13 @@ void moveBiquad(Biquad& section, double rate) {
 
 /// FIR taps, newest sample first, at `rate`: tap n delays n fitted samples, so it becomes a windowed-sinc delay of
 /// n * rate / fittedRate samples. What spills past either end of the new kernel folds onto it, so the DC gain stays.
-/// Going up the sinc keeps the new Nyquist, not 24 kHz: that cutoff would fold tap 0's acausal half onto it and bend the passband.
+/// Going up the sinc cuts at the fitted Nyquist, or the kernel would mirror its passband above it.
 /// Returns the new kernel size.
 template <std::size_t Size>
 int resampleTaps(std::array<float, Size>& taps, int size, double rate) {
     constexpr int reach = 16;
     const double ratio = rate / fittedRate;
+    const double cut = std::min(1., 1. / ratio);
     const int resized = std::min(static_cast<int>(std::ceil(size * ratio)), static_cast<int>(Size));
     std::array<double, Size> moved{};
     for (int n = 0; n < size; ++n) {
@@ -58,7 +59,7 @@ int resampleTaps(std::array<float, Size>& taps, int size, double rate) {
         double total = 0.;
         for (int k = 0; k < 2 * reach; ++k) {
             const double x = std::numbers::pi * (first + k - at);
-            weights[static_cast<std::size_t>(k)] = (x == 0. ? 1. : std::sin(x) / x) * (.5 + .5 * std::cos(x / reach));
+            weights[static_cast<std::size_t>(k)] = (x == 0. ? 1. : std::sin(x * cut) / (x * cut)) * (.5 + .5 * std::cos(x / reach));
             total += weights[static_cast<std::size_t>(k)];
         }
         for (int k = 0; k < 2 * reach; ++k)
