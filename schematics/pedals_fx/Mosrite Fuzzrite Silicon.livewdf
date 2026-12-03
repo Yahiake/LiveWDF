@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "mosrite-fuzzrite-silicon.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Fuzz",
   "components": [

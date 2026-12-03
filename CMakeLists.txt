@@ -168,8 +168,6 @@ if(LIVEWDF_FACTORY_SCHEMATICS AND COMMAND juce_add_binary_data)
         HEADER_NAME FactoryData.h
     )
     add_dependencies(LiveWDF_FactorySchematics LiveWDF_FactorySchematicsZip)
-    target_compile_definitions(LiveWDF_FactorySchematics INTERFACE
-        LIVEWDF_FACTORY_SCHEMATICS_VERSION="${LIVEWDF_FACTORY_SCHEMATICS_VERSION}")
 endif()
 
 # --- Tests --------------------------------------------------------------------
