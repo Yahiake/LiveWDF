@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "mci-jh-400b-mic-preamp-43e241.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Preamp",
   "components": [

@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "boss-sd-1-super-overdrive.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Overdrive",
   "components": [

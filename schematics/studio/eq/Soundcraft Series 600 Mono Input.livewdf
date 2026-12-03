@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "eq",
+      "type": "eq",
+      "model": {
+        "file": "soundcraft-series-600-mono-input.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Studio EQ",
   "components": [
