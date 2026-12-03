@@ -944,7 +944,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     // Only a live Preview solve may hand a late span to the profile; Fast, Accurate and exports stay exact.
     // A drive pedal or a preamp alone on Full falls back to its own Lite, played on the block's input.
-    const bool standIn = preampStandIn_ && !host_;
+    const bool standIn = preampStandIn_;
     const bool fallback = compiledPreview && !isNonRealtime() && (timedFallback_ || forcedFallback_) && !powerAmpProfileActive_
         && (powerAmpTapIndex_ >= 0 || standIn) && !processStereo && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     // The amp plays the last few solved samples a block late, so a fade into the profile can start before a miss.
@@ -957,9 +957,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const double tapScale = 1. / (matchOutput ? powerAmpCutVolts_[compiledPreview ? 2 : fastLive ? 1 : 0] : chainVolts);
     const double tapDcAlpha = 10. * juce::MathConstants<double>::pi / sampleRate_;
     // A pipelined chain hands the amp its host block in chunks, so the budget and a miss span the whole block.
-    const int blockSamples = pipelineChunk_ ? hostBlock_ : numSamples, blockDone = pipelineChunk_ ? tailChunkEnd - numSamples : 0;
-    const auto blockStart = pipelineChunk_ ? std::chrono::steady_clock::time_point(
-        std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed))) : solveStart;
+    // A device in a rig plays chunks of the host's block too, so it shares the host's budget and cutoff.
+    const bool chunked = pipelineChunk_ || host_;
+    const int blockSamples = chunked ? hostBlock_ : numSamples, blockDone = pipelineChunk_ ? tailChunkEnd - numSamples : host_ ? blockAt_ : 0;
+    const auto blockStart = chunked ? std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(
+        (host_ ? host_ : this)->blockStartNs_.load(std::memory_order_relaxed))) : solveStart;
     const auto fallbackBudget = std::chrono::duration<double>(kFallbackBudget * blockSamples / sampleRate_);
     double tapVolts = 0., tapSum = 0.;
     int tapSteps = 0;

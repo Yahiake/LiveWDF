@@ -476,7 +476,8 @@ void LiveWDFPluginProcessor::updateReportedLatency() {
     int latency = processingLatencySamples_.load(std::memory_order_relaxed) + (fallbackDelayed_.load(std::memory_order_relaxed) ? kFallbackCheck : 0);
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
         if (slots_[static_cast<size_t>(i)] && slots_[static_cast<size_t>(i)]->hasCircuit() && slotPlaying(i))
-            latency += slots_[static_cast<size_t>(i)]->processingLatencySamples_.load(std::memory_order_relaxed);
+            latency += slots_[static_cast<size_t>(i)]->processingLatencySamples_.load(std::memory_order_relaxed)
+                + (slots_[static_cast<size_t>(i)]->fallbackDelayed_.load(std::memory_order_relaxed) ? kFallbackCheck : 0);
     setLatencySamples(report ? latency : 0);
 }
 
