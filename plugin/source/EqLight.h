@@ -35,14 +35,14 @@ public:
         /// within the input's full scale, the linearised step itself plays, clamped at every such stage inside the loop.
         struct Loop {
             struct Net {
-                std::vector<double> c, inject;
-                double d = 0., self = 0., out = 0., low = 0., high = 0.;
+                std::vector<double> current, vce, inject;
+                double currentD = 0., vceD = 0., currentSelf = 0., vceSelf = 0., out = 0., cutoff = 0., saturation = 0.;
             };
             size_t n = 0;
             std::vector<double> a, b, c, x, next;  // a column by column
             double d = 0.;
             std::vector<std::array<double, 3>> poles;  // state, low, high: op-amps rail on their pole
-            std::vector<Net> nets;                     // a railed net is held by the current that keeps it there
+            std::vector<Net> nets;                     // a transistor held out of cutoff and saturation
             double step(double u) noexcept;
         };
         std::optional<Loop> loop;

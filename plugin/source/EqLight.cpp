@@ -356,19 +356,15 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
                                                const Moves& varRes, const Moves& resistors,
                                                const std::vector<double>& sources, size_t input, double inputPeak,
                                                int output, const std::vector<std::string>& series, std::string& error) try {
-    // Each bipolar transistor's collector and emitter get a current source, idle here, which the loop drives to hold
-    // the net within the supply. Tube plates swing past it into their transformers, so tubes are left out.
+    // Each bipolar transistor gets an idle current source across collector and emitter, which the loop drives to keep
+    // the transistor out of cutoff and saturation.
     auto withNets = circuit;
-    std::vector<std::string> nets;
-    for (const auto& q : circuit.bjt)
-        for (const auto& net : {q.c, q.e})
-            if (std::ranges::none_of(circuit.src, [&](const auto& s) { return s.a == net || s.b == net; })
-                && std::ranges::find(nets, net) == nets.end())
-                nets.push_back(net);
-    for (const auto& net : nets) withNets.addIsrc(net, circuit.src[input].b);
+    for (const auto& q : circuit.bjt) withNets.addIsrc(q.c, q.e);
     auto drives = sources;
     for (const auto& current : circuit.isrc) drives.push_back(current.dc);
-    drives.resize(drives.size() + nets.size());
+    drives.resize(drives.size() + circuit.bjt.size());
+    std::vector<wdf::BjtModel> bjts;
+    for (const auto& q : circuit.bjt) bjts.push_back(q.model), bjts.back().prepare();
     wdf::Engine base(withNets, rate), probe(withNets, rate);
     for (auto* engine : {&base, &probe}) {
         if (!engine->setParametersByIndex(pots, varRes, resistors)) {
@@ -389,23 +385,34 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
 
     // The step's Jacobian around the operating point: states are capacitor and inductor waves and op-amp poles.
     const size_t caps = base.capState_.size(), inductors = base.indState_.size();
-    // Past the states the output and each net, by the input and each net's current.
-    const size_t n = caps + inductors + static_cast<size_t>(base.opAmpCount()), m = n + 1 + nets.size();
-    const size_t firstNet = drives.size() - nets.size();
+    // Rows past the states: the output, then each transistor's collector current and Vce; columns: the input, then
+    // each transistor's current source.
+    const size_t n = caps + inductors + static_cast<size_t>(base.opAmpCount()), transistors = bjts.size(), m = n + 1 + transistors;
+    const size_t firstNet = drives.size() - transistors;
+    const auto voltage = [&](const std::vector<double>& nodes, const std::string& net) {
+        const int node = base.nodeIndex(net);
+        return node < 0 ? 0. : nodes[static_cast<size_t>(node)];
+    };
+    const auto transistor = [&](const std::vector<double>& nodes, size_t q) {
+        const auto& device = circuit.bjt[q];
+        const double sign = bjts[q].pnp ? -1. : 1., vb = voltage(nodes, device.b);
+        return std::pair{bjts[q].evaluateEM(sign * (vb - voltage(nodes, device.e)), sign * (vb - voltage(nodes, device.c))).ic,
+                         sign * (voltage(nodes, device.c) - voltage(nodes, device.e))};
+    };
     const auto state = [&](wdf::Engine& engine, size_t k) -> double& {
         return k < caps ? engine.capState_[k] : k < caps + inductors ? engine.indState_[k - caps]
                                                                      : engine.opAmpPole(k - caps - inductors);
     };
-    std::vector<double> jacobian(m * m), plus(m);
+    std::vector<double> jacobian((m + transistors) * m), plus(m + transistors);
     for (size_t column = 0; column < m; ++column)
         for (const double side : {1., -1.}) {
             probe.copyStateFrom(base);
             auto values = drives;
             (column < n ? state(probe, column) : values[column == n ? input : firstNet + column - n - 1]) += side * delta;
             const auto& out = probe.step(values, iterations, tolerance);
-            for (size_t row = 0; row < m; ++row) {
-                const int node = row == n ? output : row > n ? base.nodeIndex(nets[row - n - 1]) : -1;
-                const double value = row < n ? state(probe, row) : node < 0 ? 0. : out[static_cast<size_t>(node)];
+            for (size_t row = 0; row < m + transistors; ++row) {
+                const double value = row < n ? state(probe, row) : row == n ? out[outputIndex]
+                                   : row < m ? transistor(out, row - n - 1).first : transistor(out, row - m).second;
                 if (side > 0.) plus[row] = value;
                 else jacobian[row * m + column] = (plus[row] - value) / (2. * delta);
             }
@@ -444,13 +451,16 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
                   jacobian[n * m + n]};
     taps.push_back(out);
 
-    const auto [lowest, highest] = std::ranges::minmax(sources);
+    // A transistor cuts off at no collector current and saturates near 0.2 V across it.
     std::vector<Tap> stages = others;
-    for (size_t net = 0; net < nets.size(); ++net) {
-        auto& tap = stages.emplace_back(row(n + 1 + net));
-        const int node = base.nodeIndex(nets[net]);
-        tap.low = static_cast<float>(std::min(0., lowest) - (node < 0 ? 0. : dc[static_cast<size_t>(node)]));
-        tap.high = static_cast<float>(std::max(0., highest) - (node < 0 ? 0. : dc[static_cast<size_t>(node)]));
+    for (size_t q = 0; q < transistors; ++q) {
+        const auto [current, vce] = transistor(dc, q);
+        stages.push_back(row(n + 1 + q));
+        stages.back().low = static_cast<float>(-current);
+        stages.back().high = std::numeric_limits<float>::max();
+        stages.push_back(row(m + q));
+        stages.back().low = static_cast<float>(std::min(.2, vce) - vce);
+        stages.back().high = std::numeric_limits<float>::max();
     }
     // Only when it rails before the series op-amps the layers clamp, and within the input's full scale.
     double reach = 0., layered = 0.;
@@ -475,12 +485,35 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
             const auto tap = opAmpTap(index);
             loop.poles.push_back({static_cast<double>(caps + inductors + index), tap.low, tap.high});
         }
-        for (size_t net = 0; net < nets.size(); ++net) {
-            const auto& tap = stages[others.size() + net];
-            const size_t column = n + 1 + net;
-            auto& held = loop.nets.emplace_back(Model::Loop::Net{tap.c, std::vector<double>(n), tap.d, jacobian[column * m + column],
-                                                                 jacobian[n * m + column], tap.low, tap.high});
+        for (size_t q = 0; q < transistors; ++q) {
+            const size_t column = n + 1 + q;
+            const auto &current = stages[others.size() + 2 * q], &vce = stages[others.size() + 2 * q + 1];
+            // The current source runs in parallel with the transistor, whichever way the netlist orients it.
+            const double sense = jacobian[(m + q) * m + column] < 0. ? 1. : -1.;
+            auto& held = loop.nets.emplace_back(Model::Loop::Net{current.c, vce.c, std::vector<double>(n), current.d, vce.d,
+                                                                 jacobian[column * m + column] + sense, jacobian[(m + q) * m + column],
+                                                                 jacobian[n * m + column], current.low, vce.low});
             for (size_t i = 0; i < n; ++i) held.inject[i] = jacobian[i * m + column];
+        }
+        // The clamped loop plays only where it follows the circuit on full-scale sines.
+        for (const double hz : {100., 1000., 5000.}) {
+            const int samples = static_cast<int>(.05 * rate);
+            double full = 0., lite = 0., fullPeak = 0., litePeak = 0.;
+            probe.copyStateFrom(base);
+            for (int t = 0; t < samples; ++t) {
+                auto values = drives;
+                const double u = inputPeak * std::sin(2. * std::numbers::pi * hz * t / rate);
+                values[input] += u;
+                const double y = probe.step(values, 20, 1e-9)[outputIndex] - model.outputDc, l = loop.step(u);
+                if (2 * t < samples) continue;
+                full += y * y, lite += l * l;
+                fullPeak = std::max(fullPeak, std::abs(y)), litePeak = std::max(litePeak, std::abs(l));
+            }
+            std::ranges::fill(loop.x, 0.);
+            if (std::abs(10. * std::log10(lite / full)) > .5 || std::abs(20. * std::log10(litePeak / fullPeak)) > 1.) {
+                error = "the clamped loop misses the circuit at " + std::to_string(static_cast<int>(hz)) + " Hz";
+                return std::nullopt;
+            }
         }
         return model;
     }
@@ -598,13 +631,13 @@ double EqLight::Model::Loop::step(double u) noexcept {
     for (size_t j = 0; j < n; ++j)
         for (size_t i = 0; i < n; ++i) next[i] += a[j * n + i] * x[j];
     for (const auto& net : nets) {
-        double v = net.d * u;
-        for (size_t i = 0; i < n; ++i) v += net.c[i] * x[i];
-        if (v > net.high || v < net.low) {
-            const double current = (std::clamp(v, net.low, net.high) - v) / net.self;
-            y += net.out * current;
-            for (size_t i = 0; i < n; ++i) next[i] += net.inject[i] * current;
-        }
+        double current = net.currentD * u, vce = net.vceD * u;
+        for (size_t i = 0; i < n; ++i) current += net.current[i] * x[i], vce += net.vce[i] * x[i];
+        if (current >= net.cutoff && vce >= net.saturation)
+            continue;
+        const double held = current < net.cutoff ? (net.cutoff - current) / net.currentSelf : (net.saturation - vce) / net.vceSelf;
+        y += net.out * held;
+        for (size_t i = 0; i < n; ++i) next[i] += net.inject[i] * held;
     }
     for (const auto& [state, low, high] : poles)
         next[static_cast<size_t>(state)] = std::clamp(next[static_cast<size_t>(state)], low, high);
