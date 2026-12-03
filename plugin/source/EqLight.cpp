@@ -456,38 +456,11 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
         tap.low = static_cast<float>(std::min(0., lowest) - (node < 0 ? 0. : dc[static_cast<size_t>(node)]));
         tap.high = static_cast<float>(std::max(0., highest) - (node < 0 ? 0. : dc[static_cast<size_t>(node)]));
     }
-    const auto headroom = [](const Tap& tap) { return std::max(1e-9, static_cast<double>(std::min(tap.high, -tap.low))); };
-    double reach = 0., worstHz = 0.;
-    size_t worst = 0;
+    double reach = 0.;
     for (double hz = 20.; hz < std::min(20000., .45 * rate); hz *= 1.35) {
         const auto x = resolvent(a, b, n, std::polar(1., 2. * std::numbers::pi * hz / rate));
         for (const auto& tap : stages)
-            if (const double drive = inputPeak * std::abs(tap.at(x)) / headroom(tap); drive > reach) {
-                reach = drive;
-                worstHz = hz;
-                worst = static_cast<size_t>(&tap - stages.data());
-            }
-    }
-    if (reach > 1. && worst >= others.size()) {
-        // A net rails short of the supply, where its stage stops: when a net rails first, drive it four times past
-        // its supply and take its swing.
-        const double amplitude = 4. * inputPeak / reach;
-        const auto period = static_cast<int>(rate / worstHz);
-        const size_t net = worst - others.size();
-        const int node = base.nodeIndex(nets[net]);
-        double low = HUGE_VAL, high = -HUGE_VAL;
-        probe.copyStateFrom(base);
-        auto values = drives;
-        for (int t = 0; t < 3 * period; ++t) {
-            values[input] = sources[input] + amplitude * std::sin(2. * std::numbers::pi * worstHz * t / rate);
-            const double volts = probe.step(values)[static_cast<size_t>(node)];
-            if (t >= 2 * period) {
-                low = std::min(low, volts);
-                high = std::max(high, volts);
-            }
-        }
-        stages[worst].low = static_cast<float>(low - dc[static_cast<size_t>(node)]);
-        stages[worst].high = static_cast<float>(high - dc[static_cast<size_t>(node)]);
+            reach = std::max(reach, inputPeak * std::abs(tap.at(x)) / std::max(1e-9, static_cast<double>(std::min(tap.high, -tap.low))));
     }
     if (reach > 1.) {
         auto& loop = model.loop.emplace();
