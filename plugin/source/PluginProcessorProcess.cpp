@@ -189,8 +189,12 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
             const bool live = !isNonRealtime() && !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
             const auto elapsed = std::chrono::steady_clock::now().time_since_epoch()
                 - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
-            if (live && hostBlock_ > 0 && std::chrono::duration<double>(elapsed).count()
-                    > kFallbackBudget * tailChunkEnd / sampleRate_)
+            // The tail's first chunk waits for every stage before it, so pacing it against the block would read the
+            // pipeline filling as a miss; what the profile can save is the exact power section's rest of the block.
+            const int done = tailChunkEnd - numSamples;
+            const auto rest = std::chrono::nanoseconds(done > 0 ? tailBusyNs_ * (hostBlock_ - done) / done : 0);
+            if (live && hostBlock_ > 0 && std::chrono::duration<double>(elapsed + rest).count()
+                    > kFallbackBudget * hostBlock_ / sampleRate_)
                 splitSettle_ = hostBlock_ - tailChunkEnd + numSamples;
         }
         const bool lightOnly = covered && splitSettle_ > 0 && splitLightMix_ >= 1.f;
