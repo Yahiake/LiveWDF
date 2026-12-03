@@ -19,6 +19,24 @@ enum class AmpPart { whole, head, tail };
 thread_local AmpPart ampPart = AmpPart::whole;
 thread_local int tailChunkEnd = 0;
 
+// The share of the host block the exact amp may solve before its Lite takes the rest; LIVEWDF_BLOCK_DEADLINE overrides it.
+double deadlineShare(double standard) {
+    static const double share = [standard] {
+        const char* share = std::getenv("LIVEWDF_BLOCK_DEADLINE");
+        return share == nullptr ? standard : std::string_view(share) == "off" ? 0. : std::atof(share);
+    }();
+    return share;
+}
+
+// LIVEWDF_CHAIN_TAKEOVER=chunk: the audio thread takes over any stage a chunk late, as before the take-over rule.
+bool waitClaimedStages() {
+    static const bool wait = [] {
+        const char* rule = std::getenv("LIVEWDF_CHAIN_TAKEOVER");
+        return rule == nullptr || std::string_view(rule) != "chunk";
+    }();
+    return wait;
+}
+
 void conditionInput(juce::dsp::AudioBlock<float> block, float gain, bool foldToMono) noexcept {
     block.multiplyBy(gain);
     if (foldToMono && block.getNumChannels() > 1) {
@@ -329,7 +347,8 @@ void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, int 
 }
 
 // Every playing circuit runs on its own worker one chunk behind the circuit before it; this thread plays the last
-// one and the output effects. A thread that waits too long on the stage before its own takes that stage over.
+// one and the output effects. The audio thread takes over a job no helper has claimed in time, and a claimed one only
+// past the block's cutoff.
 bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi,
                                                 float inputGain) noexcept {
     if (isNonRealtime())
@@ -493,19 +512,38 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         jobs[static_cast<size_t>(w)].worker->post(jobs[static_cast<size_t>(w)]);
     }
     const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
+    const auto cutoff = std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
+        + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(
+            (deadlineShare(kFallbackBudget) > 0. ? deadlineShare(kFallbackBudget) : kFallbackBudget) * numSamples / sampleRate_));
+    bool tookUnclaimed = false, tookLate = false;
     int lo = jobs[static_cast<size_t>(workers - 1)].hi + 1;
     for (int from = 0, to; from < numSamples; from = to) {
         to = std::min(numSamples, from + PIPELINE_CHUNK);
         auto deadline = std::chrono::steady_clock::now() + lateLimit * (from == 0 ? lo : 1);
         while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
-            if (std::chrono::steady_clock::now() < deadline) {
-                cpuRelax();
-                continue;
-            }
             int late = workers - 1;
             while (late > 0 && jobs[static_cast<size_t>(late)].lo > lo - 1)
                 --late;
+            // A stage whose job and every job before it a helper has claimed is playing: it is waited for up to the cutoff.
+            bool claimed = true;
+            for (int w = 0; claimed && w <= late; ++w)
+                claimed = jobs[static_cast<size_t>(w)].worker->claimed();
+            if (std::chrono::steady_clock::now() < (claimed && waitClaimedStages() ? cutoff : deadline)) {
+                cpuRelax();
+                continue;
+            }
+            auto& job = jobs[static_cast<size_t>(late)];
+            if (waitClaimedStages() && !claimed && !job.worker->claimed()) {
+                if (!job.worker->takeBack())
+                    continue;
+                cpu_.miss(1 + late);
+                tookUnclaimed = true;
+                lo = job.lo;
+                deadline = std::chrono::steady_clock::now() + lateLimit;
+                continue;
+            }
             cpu_.miss(1 + late);
+            (claimed ? tookLate : tookUnclaimed) = true;
             const int taken = chainNext_[static_cast<size_t>(lo - 1)].exchange(numSamples, std::memory_order_relaxed);
             // Acquire: the stage's thread finishes the chunk it holds and then never touches it again.
             while (chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < taken)
@@ -529,6 +567,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         const auto budget = static_cast<float>(jobs[static_cast<size_t>(w)].us * 1.0e3 * sampleRate_ / 1.0e9 / numSamples);
         cpu_.thread[static_cast<size_t>(1 + w)].budget.store(budget, std::memory_order_relaxed);
     }
+    chainTakeovers_[0] += tookUnclaimed;
+    chainTakeovers_[1] += tookLate;
     cpu_.active.store(1 + workers + publishRightWorker(1 + workers), std::memory_order_relaxed);
     pipelineChunk_ = false;
     pipelinedBlock_ = true;
@@ -1037,12 +1077,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             missed |= finish > fallbackBudget;
     };
     // The exact amp stops solving at the fallback budget, so a slow sample hands the rest of the block to the Lite.
-    static const double deadlineShare = [] {
-        const char* share = std::getenv("LIVEWDF_BLOCK_DEADLINE");
-        return share == nullptr ? kFallbackBudget : std::string_view(share) == "off" ? 0. : std::atof(share);
-    }();
-    const auto cutoff = fallback && timedFallback_ && deadlineShare > 0. ? blockStart
-        + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(deadlineShare * blockSamples / sampleRate_))
+    const auto cutoff = fallback && timedFallback_ && deadlineShare(kFallbackBudget) > 0. ? blockStart
+        + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(deadlineShare(kFallbackBudget) * blockSamples / sampleRate_))
         : std::chrono::steady_clock::time_point::max();
     lastCutoff_ = cutoff;
     std::atomic<bool> earlyCut{false};

@@ -48,6 +48,8 @@ public:
                 helperCuts_, liteChainBlocks_};
     }
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
+    /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
+    std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }
     std::array<long long, 2> helperJobTimes() const noexcept {
         const auto right = rightWorker_.jobTimes(), standby = standbyWorker_.jobTimes();
         return {right[0] + standby[0], right[1] + standby[1]};
@@ -548,6 +550,7 @@ private:
     ScopeAudioBuffer tunerInput_;
     long long profileFallbacks_ = 0;
     long long helperCuts_ = 0, liteChainBlocks_ = 0;
+    std::array<long long, 2> chainTakeovers_{};
     std::chrono::steady_clock::time_point lastCutoff_{};
     bool fallbackMissed_ = false;
     std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block
