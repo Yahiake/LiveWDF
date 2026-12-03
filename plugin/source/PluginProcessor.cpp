@@ -2277,6 +2277,8 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     }
     if (changed && std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[static_cast<size_t>(index)].name) != liteSectionSwitches_.end())
         gatedSwitchChanged_.store(true, std::memory_order_relaxed);
+    if (changed && eqLight_)
+        eqSeries_ = EqLight::seriesOpAmps(currentDoc_);
 
     applyLiveControlsToEngines(false, true);
 }

@@ -319,16 +319,25 @@ std::vector<std::string> EqLight::seriesOpAmps(const wdf::LiveWDFDocument& doc) 
     for (const auto& part : doc.components)
         if (supply(part))
             for (const auto& pin : part.pins) supplies.insert(pin.second);
+    // The nets each part joins; a switch joins its common to the selected throw only.
+    std::vector<std::vector<std::string>> links;
+    for (const auto& part : doc.components)
+        if (!supply(part)) {
+            auto& nets = links.emplace_back();
+            for (const auto& [pin, net] : part.pins)
+                if (part.type != "switch_res" || pin == "in" || pin == wdf::switchResThrowPin(wdf::switchResPosition(part)))
+                    nets.push_back(net);
+        }
     // The nets the input reaches without crossing `cut`; rails and ground carry no signal.
     const auto reach = [&](const std::string& cut) {
         std::set<std::string> seen{doc.inputNet()};
         for (bool grew = true; grew;) {
             grew = false;
-            for (const auto& part : doc.components)
-                if (!supply(part) && std::ranges::any_of(part.pins, [&](const auto& pin) { return seen.contains(pin.second); }))
-                    for (const auto& pin : part.pins)
-                        if (pin.second != cut && !supplies.contains(pin.second))
-                            grew |= seen.insert(pin.second).second;
+            for (const auto& nets : links)
+                if (std::ranges::any_of(nets, [&](const auto& net) { return seen.contains(net); }))
+                    for (const auto& net : nets)
+                        if (net != cut && !supplies.contains(net))
+                            grew |= seen.insert(net).second;
         }
         return seen;
     };
@@ -431,19 +440,26 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     Complex fromAt = 1.;
     wdf::json::Value layers(wdf::json::Type::Array);
     std::vector<std::pair<std::vector<Section>, double>> derived;
+    const auto zerosOf = [&](const Tap& tap) -> std::optional<Roots> {
+        if (!(std::abs(tap.d) > 0.))
+            return std::nullopt;
+        auto shifted = a;
+        for (size_t i = 0; i < n; ++i)
+            for (size_t j = 0; j < n; ++j) shifted[i * n + j] -= b[i] * tap.c[j] / tap.d;
+        if (auto roots = eigenvalues(std::move(shifted), static_cast<int>(n)); !roots.empty())
+            return structural(std::move(roots));
+        return std::nullopt;
+    };
+    const auto outZeros = zerosOf(out);
     for (size_t t = 0; t < taps.size(); ++t) {
         const auto& tap = taps[t];
         const bool last = t + 1 == taps.size();
         std::optional<std::vector<Section>> layer;
         Roots zeros;
-        if (std::abs(tap.d) > 0.) {
-            auto shifted = a;
-            for (size_t i = 0; i < n; ++i)
-                for (size_t j = 0; j < n; ++j) shifted[i * n + j] -= b[i] * tap.c[j] / tap.d;
-            if (auto roots = eigenvalues(std::move(shifted), static_cast<int>(n)); !roots.empty()) {
-                zeros = structural(std::move(roots));
-                layer = sections(from, zeros);
-            }
+        // A tap splits the output only where the rest of the way to it splits too.
+        if (auto roots = zerosOf(tap); roots && (last || (outZeros && sections(*roots, *outZeros)))) {
+            zeros = std::move(*roots);
+            layer = sections(from, zeros);
         }
         const Complex tapAt = tap.at(x0);
         const Complex gain = layer ? tapAt / fromAt / response(*layer, z0) : Complex{};
