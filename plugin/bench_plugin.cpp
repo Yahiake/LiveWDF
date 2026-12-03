@@ -3063,6 +3063,32 @@ static bool checkEqLiteClip(const juce::File& eqFile) {
     return full > -100. && std::abs(lite - full) < 1.;
 }
 
+// The Trident's Lite does not split with VR3/VR4 up and VR1/VR2 down: moving VR2 there hands over to Full at that setting.
+static bool checkEqLiteFailedMove(const juce::File& eqFile) {
+    const auto play = [&](float lite, int moveAt) {
+        livewdf::LiveWDFPluginProcessor eq;
+        auto& knobs = eq.getAPVTS();
+        eq.setNonRealtime(true);
+        knobs.getParameter("lite_eqs")->setValueNotifyingHost(lite);
+        eq.prepareToPlay(kSampleRate, 128);
+        eq.loadCircuitFromFile(eqFile);
+        for (const auto& [id, value] : {std::pair{"pot_0", 1.f}, {"pot_2", 1.f}, {"pot_1", 0.f}})
+            knobs.getParameter(id)->setValueNotifyingHost(value);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        double power = 0.;
+        for (int at = 0; at < 4 * 48000; at += 128) {
+            if (at == moveAt) knobs.getParameter("pot_3")->setValueNotifyingHost(0.f);
+            for (int i = 0; i < 256; ++i)
+                block.setSample(i / 128, i % 128, .2f * (std::sin(.013f * static_cast<float>(at + i % 128)) + std::sin(.13f * static_cast<float>(at + i % 128))));
+            eq.processBlock(block, midi);
+            for (int i = 0; at >= 3 * 48000 && i < 128; ++i) power += block.getSample(0, i) * block.getSample(0, i);
+        }
+        return 10. * std::log10(power);
+    };
+    return std::abs(play(1.f, 48000) - play(0.f, 0)) < 1.;
+}
+
 // A modulation pedal switched to Lite mid-play takes over without a reload, follows the Rate turned just before, and comes
 // back to Full. Its Lite plays one channel, so in stereo (the right input lagging the left by 5 ms) it stays Full.
 static bool checkModulationLite(const juce::File& pedalFile) {
@@ -3745,6 +3771,8 @@ int main(int argc, char** argv) {
         return checkDeviceLite(file) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-device-fallback")
         return checkDeviceFallback(file, juce::File(argv[3])) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-failed-move")
+        return checkEqLiteFailedMove(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
         return checkEqLiteClip(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-modulation-lite")
