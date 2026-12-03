@@ -422,6 +422,7 @@ private:
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
     bool attemptedLoopSplit_ = false, loopSplit_ = false, loopAtPreamp_ = false;
+    bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;
     std::atomic<float> liveLoad_{0}, livePeak_{0}, liveBudget_{0}, recentPeak_{0};

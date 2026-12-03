@@ -47,6 +47,15 @@ bool tablePlan() {
     return table;
 }
 
+// LIVEWDF_CHAIN_LOOP=welded: a pipelined amp plays the loop after its output itself, as before that loop was a stage.
+bool weldedLoop() {
+    static const bool welded = [] {
+        const char* loop = std::getenv("LIVEWDF_CHAIN_LOOP");
+        return loop != nullptr && std::string_view(loop) == "welded";
+    }();
+    return welded;
+}
+
 // LIVEWDF_CHAIN_OUTPUT=chunked: a pipelined chain plays the output effects per chunk, as before they ran once per block.
 bool chunkedOutput() {
     static const bool chunked = [] {
@@ -394,17 +403,19 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                                                 float inputGain) noexcept {
     if (isNonRealtime())
         return false;
-    // Stages are the order places of the playing circuits; the amp's stage also plays its loop.
-    // A loop that sits at the cut gets stages of its own between the amp's head and its tail.
+    // Stages are the order places of the playing circuits. A loop that sits at the cut gets stages of its own between
+    // the amp's head and its tail; one after the amp's output too, and the amp's stage plays any other loop.
     const bool split = (loopSplit_ || (powerAmpProfileActive_ && ampSection_ != AmpSection::powerAmp))
         && (loopHas(order_, true) || (loopSplit_ && preampLight_)) && !dynamicsCircuit_.load()
         && *apvts_.getRawParameterValue("mix") >= 99.9f;
+    loopStaged_ = !split && !weldedLoop() && !loopSplit_ && !(loopAtPreamp_ && loopHas(order_, true));
+    const bool loopStages = split || loopStaged_;
     constexpr int tailPlace = chain::unitCount;
     std::array<int, chain::circuitSlots.size() + 1> stages{};
     int count = 0, playing = 0;
     for (int i = 0; i < chain::unitCount; ++i) {
         const int unit = order_[static_cast<size_t>(i)];
-        if (unit < chain::cabUnit && (split || !(i > ampAt_ && i < cabAt_)))
+        if (unit < chain::cabUnit && (loopStages || !(i > ampAt_ && i < cabAt_)))
             if (const bool on = slotPlaying(unit); on || unit == chain::ampSlot) {
                 stages[static_cast<size_t>(count++)] = i;
                 playing += on;
@@ -423,7 +434,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         if (stages[static_cast<size_t>(k)] == tailPlace)
             return (loopSplit_ ? slots_[chain::ampSlot]->costUs_.load(std::memory_order_relaxed) : 0) + powerUs;
         int us = slot(unitAt(k)).costUs() + (!split && unitAt(k) == chain::ampSlot ? powerUs : 0);
-        for (int i = ampAt_ + 1; !split && unitAt(k) == chain::ampSlot && i < cabAt_; ++i)
+        for (int i = ampAt_ + 1; !loopStages && unitAt(k) == chain::ampSlot && i < cabAt_; ++i)
             if (const int unit = order_[static_cast<size_t>(i)]; unit < chain::cabUnit && slotPlaying(unit))
                 us += slot(unit).costUs();
         return us;
@@ -431,7 +442,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     // The places after stage k up to the next stage: without a split the amp's loop is already inside it.
     const auto after = [&](int k) {
         const int at = stages[static_cast<size_t>(k)];
-        return at == tailPlace || (at == ampAt_ && !split) ? cabAt_ : at + 1;
+        return at == tailPlace || (at == ampAt_ && !loopStages) ? cabAt_ : at + 1;
     };
     std::array<bool, chain::circuitSlots.size() + 1> starts{};
     int groups = 0, lastStart = 0;
@@ -456,7 +467,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             // A split amp's measured time covers its head and tail, shared out as the table shares it.
             auto& stage = high[static_cast<size_t>(k)];
             stage = unit != chain::ampSlot ? measured(unit) : measured(unit) * static_cast<float>(stageCost(k)) / static_cast<float>(std::max(1, ampUs));
-            for (int i = ampAt_ + 1; !split && stages[static_cast<size_t>(k)] == ampAt_ && i < cabAt_; ++i)
+            for (int i = ampAt_ + 1; !loopStages && stages[static_cast<size_t>(k)] == ampAt_ && i < cabAt_; ++i)
                 if (const int loopUnit = order_[static_cast<size_t>(i)]; loopUnit < chain::cabUnit && slotPlaying(loopUnit))
                     stage += measured(loopUnit);
             total += stage;
@@ -1732,7 +1743,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
     }
 
-    if (!loopAtPreamp)
+    if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
         playUnits(buffer, ampAt_ + 1, cabAt_);
     processOutputEffects(buffer);
 }
