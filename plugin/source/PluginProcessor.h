@@ -522,6 +522,8 @@ private:
     int standbyIn_ = -1, standbyOut_ = -1;
     double standbyTapGain_ = 1., standbyDc_ = 0.;
     juce::AudioBuffer<float> standbyTap_;
+    int standbyLiteHold_ = 0;
+    float standbyLitePhase_ = 0.f;
     std::vector<std::pair<int, int>> standbyPots_, standbyVarRes_;
     std::vector<std::pair<int, double>> standbyPotValues_, standbyVarResValues_;
     // The preamp cut's supply rails sag with the power section's output, as the whole amp's shared supply does.
