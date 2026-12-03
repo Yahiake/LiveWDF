@@ -2421,6 +2421,8 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     const auto take = [&](const EqDerivation& result) {
         if (!result.model) {
             lastError_ = "The EQ plays Full: " + result.error;
+            eqLeft_.drop();
+            eqRight_.drop();
             return;
         }
         eqLeft_.offer(*result.model);

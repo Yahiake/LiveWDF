@@ -3094,6 +3094,25 @@ static bool checkEqLiteClip(const juce::File& eqFile) {
     return full > -100. && std::abs(lite - full) < 1.;
 }
 
+static bool checkEqLiteFailedMove(const juce::File& eqFile) {
+    auto play = [&, midi = juce::MidiBuffer()](float lite, int moveAt) mutable {
+        livewdf::LiveWDFPluginProcessor eq;
+        const auto set = [&](const char* id, float value) { auto* p = eq.getAPVTS().getParameter(id); p->setValueNotifyingHost(p->convertTo0to1(value)); };
+        eq.setNonRealtime(true), set("lite_eqs", lite), set("export_4x", 0.f), set("oversampling", 0.f);
+        eq.prepareToPlay(kSampleRate, 128);
+        eq.loadCircuitFromFile(eqFile);
+        set("pot_0", 1.f), set("pot_2", 1.f), set("pot_1", 0.f);
+        juce::AudioBuffer<float> block(2, 128);
+        for (int at = 0; at < 1500; ++at) {
+            if (at == moveAt) set("pot_3", 0.f);
+            for (int i = 0; i < 256; ++i) block.setSample(i / 128, i % 128, static_cast<float>(.2 * (std::sin(.013 * (128 * at + i % 128)) + std::sin(.13 * (128 * at + i % 128)))));
+            eq.processBlock(block, midi);
+        }
+        return eq.lastError().empty() == (moveAt == 0) ? juce::Decibels::gainToDecibels(block.getRMSLevel(0, 0, 128)) : -200.f;
+    };
+    return std::abs(play(2.f, 375) - play(0.f, 0)) < 1.f;
+}
+
 // A modulation pedal switched to Lite mid-play takes over without a reload, follows the Rate turned just before, and comes
 // back to Full. Its Lite plays one channel, so in stereo (the right input lagging the left by 5 ms) it stays Full.
 static bool checkModulationLite(const juce::File& pedalFile) {
@@ -3778,6 +3797,7 @@ int main(int argc, char** argv) {
         return checkLiteRate(file) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-device-fallback")
         return checkDeviceFallback(file, juce::File(argv[3])) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-failed-move") return checkEqLiteFailedMove(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
         return checkEqLiteClip(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-modulation-lite")
