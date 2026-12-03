@@ -21,7 +21,7 @@ inline constexpr bool rig = LIVEWDF_RIG;
 /// A factory circuit a slot offers, with its p99.9 cost per 128-sample block at 48 kHz in Preview at recorded level past
 /// the first two seconds; an amp's is its preamp, which is what it costs on Light, and powerUs is what Full adds, at its
 /// p80 because the per-chunk profile fallback covers the power section's tail. liteUs is what another device with a
-/// Lite costs on it, worstUs then being its Full.
+/// Lite costs on it, worstUs then being its Full; an amp's liteUs has both sections on Lite.
 struct Option {
     std::string_view name;
     int worstUs;
@@ -118,9 +118,9 @@ inline constexpr Option amps[] = {
     {"Vox AC15 No. 3 - EF86 Normal", 151, 432},
     {"ENGL E530 - Lead Hi Gain", 582, 50},
     {"Diezel VH4 - Channel 3", 813, 435}, // the Dual Rectifier's preamp and the 1959's power, not measured
-    {"Marshall JCM800 2203 - High Input", 486, 435},
+    {"Marshall JCM800 2203 - High Input", 486, 435, 161}, // Lite measured on a P-core, no cab
     {"Roland JC-120", 574, 46},
-    {"Fender Deluxe Reverb AB763", 720, 476},
+    {"Fender Deluxe Reverb AB763", 720, 476, 138}, // Lite measured on a P-core, no cab
     {"Peavey 5150 - Lead", 862, 4083},
     {"EVH 5150 III 100S Stealth - Channel 3", 749, 1801},
     {"Marshall JTM45", 384, 467},
@@ -286,6 +286,8 @@ inline int powerUs(std::string_view name) {
 
 /// The share of a block the pipeline plans per thread; the audio thread also plays the output effects.
 inline constexpr double helperShare = .8, audioShare = .6;
+/// An all-Lite chain within this share of a block plays on the audio thread alone.
+inline constexpr double liteShare = .4;
 
 /// One pipeline thread: the units it plays, in the chain's order, and their table cost.
 struct Group {
@@ -329,7 +331,7 @@ inline std::vector<Group> group(std::span<const std::pair<int, double>> units, s
 inline int liteUs(int slot, std::string_view name) {
     const auto* found = option(name);
     const int full = worstUs(slot, name) + powerUs(name);
-    return found == nullptr ? full : found->powerUs > 0 ? found->worstUs : found->liteUs > 0 ? found->liteUs : full;
+    return found == nullptr ? full : found->liteUs > 0 ? found->liteUs : found->powerUs > 0 ? found->worstUs : full;
 }
 
 /// A circuit's share of `budgetUs` table microseconds on Lite, then on Full; the same twice for one without a Lite.

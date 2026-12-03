@@ -528,23 +528,18 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
 }
 
 void LiveWDFPluginProcessor::setCost(std::string_view name) noexcept {
-    fullUs_ = chain::worstUs(slotIndex_, name);
-    liteUs_ = chain::liteUs(slotIndex_, name);
-    powerUs_.store(chain::powerUs(name), std::memory_order_relaxed);
-    followCost();
-}
-
-// A slot is planned at the cost of what it plays, so a cost learned on the other one is dropped. A Full slot's stand-in
-// during a fallback is not its Lite.
-void LiveWDFPluginProcessor::followCost() noexcept {
-    costLite_ = litePlaying();
-    costUs_.store(costLite_ ? liteUs_ : fullUs_, std::memory_order_relaxed);
+    costUs_.store(chain::worstUs(slotIndex_, name), std::memory_order_relaxed);
+    liteUs_.store(chain::liteUs(slotIndex_, name), std::memory_order_relaxed);
+    costLite_.store(litePlaying(), std::memory_order_relaxed);
     learnedUs_.store(0, std::memory_order_relaxed);
+    powerUs_.store(chain::powerUs(name), std::memory_order_relaxed);
     (host_ != nullptr ? host_ : this)->chainChanged_ = true;
 }
 
+// A Full slot's stand-in during a fallback is not its Lite, and an amp costs its Lite only with both sections on Lite.
 bool LiveWDFPluginProcessor::litePlaying() const {
-    return preampLight_ || dynamicsWhole_ || dynamicsControl_ >= 0 || (eqLight_ && eqDerived_) || (lfoEngine_ && playsLite());
+    return (preampLight_ && (powerAmpProfileActive_ || ampSection_ != AmpSection::both)) || dynamicsWhole_ || dynamicsControl_ >= 0
+        || (eqLight_ && eqDerived_) || (lfoEngine_ && playsLite());
 }
 
 // Calibration counts the threads that keep full speed side by side; the audio thread is one of them.
@@ -804,8 +799,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     // Modulation switches and an EQ's derivation change what plays without a reload.
-    if (costLite_ != litePlaying())
-        followCost();
+    costLite_.store(litePlaying(), std::memory_order_relaxed);
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
     if (chain::rig && !host_ && chainChanged_.exchange(false))

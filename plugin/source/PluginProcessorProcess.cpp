@@ -330,6 +330,16 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                                                 float inputGain) noexcept {
     if (isNonRealtime())
         return false;
+    // A helper's wake-up and hand-overs cost more than an all-Lite chain that fits its share of the block.
+    double liteUs = 0.;
+    bool allLite = true;
+    for (int unit = 0; unit < chain::cabUnit; ++unit)
+        if (slotPlaying(unit)) {
+            allLite = allLite && slot(unit).costLite_.load(std::memory_order_relaxed);
+            liteUs += slot(unit).planUs();
+        }
+    if (allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
+        return false;
     // Stages are the order places of the playing circuits; the amp's stage also plays its loop.
     // A loop that sits at the cut gets stages of its own between the amp's head and its tail.
     const bool split = (loopSplit_ || (powerAmpProfileActive_ && ampSection_ != AmpSection::powerAmp))
@@ -358,10 +368,10 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     const auto stageCost = [&](int k) {
         if (stages[static_cast<size_t>(k)] == tailPlace)
             return (loopSplit_ ? slots_[chain::ampSlot]->costUs_.load(std::memory_order_relaxed) : 0) + powerUs;
-        int us = slot(unitAt(k)).costUs() + (!split && unitAt(k) == chain::ampSlot ? powerUs : 0);
+        int us = slot(unitAt(k)).planUs() + (!split && unitAt(k) == chain::ampSlot ? powerUs : 0);
         for (int i = ampAt_ + 1; !split && unitAt(k) == chain::ampSlot && i < cabAt_; ++i)
             if (const int unit = order_[static_cast<size_t>(i)]; unit < chain::cabUnit && slotPlaying(unit))
-                us += slot(unit).costUs();
+                us += slot(unit).planUs();
         return us;
     };
     // The places after stage k up to the next stage: without a split the amp's loop is already inside it.

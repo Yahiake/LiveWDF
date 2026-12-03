@@ -368,11 +368,11 @@ private:
     NoiseGate noiseGate_;
     std::array<const std::atomic<float>*, 8> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
-    std::atomic<int> costUs_{0}, powerUs_{0};
-    int fullUs_ = 0, liteUs_ = 0;
-    bool costLite_ = false;
+    std::atomic<int> costUs_{0}, powerUs_{0}, liteUs_{0};
+    // Auto and the budget see the table's Full cost; the pipeline plans what plays.
+    std::atomic<bool> costLite_{false};
     bool litePlaying() const;
-    void followCost() noexcept;
+    int planUs() const noexcept { return costLite_.load(std::memory_order_relaxed) ? liteUs_.load(std::memory_order_relaxed) : costUs(); }
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
     void setCost(std::string_view name) noexcept;
