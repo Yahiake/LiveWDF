@@ -3005,7 +3005,7 @@ static bool checkEqLiteClip(const juce::File& eqFile, const std::vector<std::str
             parameters.getParameter(id)->setValueNotifyingHost(id == std::string("lite_eqs") ? lite : 0.f);
         eq.prepareToPlay(kSampleRate, 128);
         if (!eq.loadCircuitFromFile(eqFile))
-            return -200.;
+            return std::pair{-200., -200.};
         for (size_t knob = 0; knob < eq.getPotGroups().size(); ++knob)
             if (const auto id = eq.potParameterId(static_cast<int>(knob)); boosts.empty() || std::ranges::count(boosts, id.toStdString()))
                 parameters.getParameter(id)->setValueNotifyingHost(1.f);
