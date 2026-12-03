@@ -457,14 +457,14 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
         tap.high = static_cast<float>(std::max(0., highest) - (node < 0 ? 0. : dc[static_cast<size_t>(node)]));
     }
     // Only when it rails before the series op-amps the layers clamp, and within the input's full scale.
-    double reach = 0., held = 0.;
+    double reach = 0., layered = 0.;
     for (double hz = 20.; hz < std::min(20000., .45 * rate); hz *= 1.35) {
         const auto x = resolvent(a, b, n, std::polar(1., 2. * std::numbers::pi * hz / rate));
         const auto drive = [&](const Tap& tap) { return inputPeak * std::abs(tap.at(x)) / std::max(1e-9, static_cast<double>(std::min(tap.high, -tap.low))); };
         for (const auto& tap : stages) reach = std::max(reach, drive(tap));
-        for (size_t t = 0; t + 1 < taps.size(); ++t) held = std::max(held, drive(taps[t]));
+        for (size_t t = 0; t + 1 < taps.size(); ++t) layered = std::max(layered, drive(taps[t]));
     }
-    if (reach > 1. && reach > held) {
+    if (reach > 1. && reach > layered) {
         auto& loop = model.loop.emplace();
         loop.n = n;
         loop.a.resize(n * n);
