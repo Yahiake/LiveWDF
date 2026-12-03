@@ -11,6 +11,7 @@
 #include "CpuMeter.h"
 #include "EqLight.h"
 #include "LiteAdapt.h"
+#include "BbdLite.h"
 #include "ModulationLite.h"
 #include "SectionModel.h"
 #include "format/LiveWDFFile.h"
@@ -711,6 +712,7 @@ private:
     // A modulation device's LFO part, solved beside the pedal while the Lite is heard. Entering Lite takes its states
     // from the full engine, leaving Lite hands them back, so the sweep is the same one in Lite and Full.
     ModulationLite modulation_;
+    BbdLite bbd_;
     std::unique_ptr<wdf::Engine> lfoEngine_;
     std::vector<double> lfoSources_;
     int lfoOut_ = -1, lfoColorGroup_ = -1;

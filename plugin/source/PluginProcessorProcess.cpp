@@ -987,6 +987,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             return exact(engine, sources, sample, scale);
         if (modulationLite && modulationMix_ == 0.) {
             modulation_.reset();
+            bbd_.exchange(engine, true);
             for (const auto& [lfo, full] : lfoCaps_)
                 lfoEngine_->setCapacitorState(lfo, engine.getCapacitorState(full));
             for (const auto& [lfo, full] : lfoOpAmps_)
@@ -1004,14 +1005,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (runFull && std::exchange(fullPaused_, false))
             for (auto* full : {&engine, right})
                 if (full != nullptr) {
+                    bbd_.exchange(*full, false);
                     for (const auto& [from, to] : lfoCaps_)
                         full->setCapacitorState(to, lfoEngine_->getCapacitorState(from));
                     for (const auto& [from, to] : lfoOpAmps_)
                         full->opAmpPole(to) = lfoEngine_->opAmpPole(from);
                 }
         const double control = lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
-        const double lite = modulationMix_ > 0.
-            ? modulation_.process(sample * scale / presetInput, control, color) * engineOutputFullScaleVolts_ : 0.;
+        const double lite = modulationMix_ <= 0. ? 0. : bbd_.loaded() ? bbd_.process(sample * scale / presetInput, control)
+            : modulation_.process(sample * scale / presetInput, control, color) * engineOutputFullScaleVolts_;
         if (!runFull) {
             fullPaused_ = true;
             return {lite, nullptr};
