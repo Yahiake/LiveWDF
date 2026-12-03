@@ -962,7 +962,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Only a live Preview solve may hand a late span to the profile; Fast, Accurate and exports stay exact.
     // A drive pedal or a preamp alone on Full falls back to its own Lite, played on the block's input.
     const bool standIn = preampStandIn_;
+    // A device in a rig times against the host's block, so one played outside any host block never falls back.
     const bool fallback = compiledPreview && !isNonRealtime() && (timedFallback_ || forcedFallback_) && !powerAmpProfileActive_
+        && (!host_ || hostBlock_ > 0)
         && (powerAmpTapIndex_ >= 0 || standIn) && !processStereo && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     // The amp plays the last few solved samples a block late, so a fade into the profile can start before a miss.
     float* fallbackTap = fallback ? profileFallback_.getWritePointer(0) + kFallbackCheck : nullptr;
@@ -1059,6 +1061,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     };
     if (standbyTap) {
         std::copy_n(leftData, numSamples, standbyTap);
+        if (preampLeft_.loaded())
+            std::copy_n(leftData, numSamples, standbyTap_.getWritePointer(1));
         // The standby follows the knobs once a block; it only plays while the exact amp is late.
         follow(standbyPots_, standbyPotValues_);
         follow(standbyVarRes_, standbyVarResValues_);
@@ -1416,14 +1420,17 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (engine)
             engine->setDeadline(std::chrono::steady_clock::time_point::max());
     helperCuts_ += earlyCut.load(std::memory_order_relaxed) || standbyDone < numSamples;
-    if (standbyDone < numSamples && preampLeft_.loaded()) {
-        // The standby ran out of time: the preamp Lite feeds the power Lite for the rest, switch positions or not.
-        float* restData = standbyTap + standbyDone;
-        juce::AudioBuffer<float> rest(&restData, 1, numSamples - standbyDone);
-        rest.applyGain(static_cast<float>(inputScale / presetInput));
-        playLayers(preampLeft_, preampRight_, preampKnobs_, rest, false);
-        rest.applyGain(static_cast<float>(standbyScale * powerAmpCutVolts_[0] / standbyTapGain_));
-        ++liteChainBlocks_;
+    if (standbyTap && preampLeft_.loaded()) {
+        // A standby that runs out of time fades into the preamp Lite, switch positions or not. The Lite plays every block,
+        // so it is in step when that happens.
+        juce::AudioBuffer<float> lite(standbyTap_.getArrayOfWritePointers() + 1, 1, numSamples);
+        lite.applyGain(static_cast<float>(inputScale / presetInput));
+        playLayers(preampLeft_, preampRight_, preampKnobs_, lite, false);
+        lite.applyGain(static_cast<float>(standbyScale * powerAmpCutVolts_[0] / standbyTapGain_));
+        const int fade = std::min(standbyDone, static_cast<int>(kFallbackFadeIn * sampleRate_));
+        for (int i = standbyDone - fade; standbyDone < numSamples && i < numSamples; ++i)
+            standbyTap[i] += std::min(1.f, (i - standbyDone + fade + 1.f) / (fade + 1.f)) * (lite.getSample(0, i) - standbyTap[i]);
+        liteChainBlocks_ += standbyDone < numSamples;
     }
 
     // Read live node probe voltages for UI from the last processed sample.
