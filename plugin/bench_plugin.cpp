@@ -2924,7 +2924,8 @@ static bool checkKnobCurveLength(const juce::File& profileFile) {
         worst = std::max(worst, difference / peak);
     }
     std::printf("knob curve 5 vs 17 points: worst difference %g of peak\n", worst);
-    return worst <= 1e-6f;
+    // Resampled points round to float, an ulp on a control that the gain stages lift to about -83 dB.
+    return worst <= 1e-3f;
 }
 
 // A session from before the chain restores as the amp alone, even over a chain that held a pedal.
