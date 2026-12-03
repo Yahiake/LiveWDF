@@ -942,8 +942,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         && (powerAmpTapIndex_ >= 0 || standIn) && !processStereo && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     // The amp plays the last few solved samples a block late, so a fade into the profile can start before a miss.
     float* fallbackTap = fallback ? profileFallback_.getWritePointer(0) + kFallbackCheck : nullptr;
-    if (fallback && standIn)
-        std::copy_n(buffer.getReadPointer(0), numSamples, fallbackTap);
+    for (int i = 0; fallback && standIn && i < numSamples; ++i) {
+        standInDelay_.pushSample(0, buffer.getSample(0, i));
+        fallbackTap[i] = standInDelay_.popSample(0);
+    }
     float* fallbackFlag = fallback ? profileFallback_.getWritePointer(1) + kFallbackCheck : nullptr;
     const double tapScale = 1. / (matchOutput ? powerAmpCutVolts_[compiledPreview ? 2 : fastLive ? 1 : 0] : chainVolts);
     const double tapDcAlpha = 10. * juce::MathConstants<double>::pi / sampleRate_;

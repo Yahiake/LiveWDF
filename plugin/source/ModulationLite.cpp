@@ -42,6 +42,10 @@ bool ModulationLite::load(const std::string& json, double rate) {
     next.knots_ = numbers(parsed["control"]["knots_log2_hz"]);
     next.offsets_ = numbers(parsed["stages"]["offset_log2"]);
     next.nyquist_ = numbers(parsed["stages"]["nyquist_gain"]);
+    next.signalK_ = numbers(parsed["stages"]["signal_k"]);
+    next.signalQ_ = numbers(parsed["stages"]["signal_q"]);
+    next.signalK_.resize(next.offsets_.size());
+    next.signalQ_.resize(next.offsets_.size());
     const auto& loop = parsed["loop"];
     next.tap_ = loop["tap"].asInt();
     const auto pair = [](const wdf::json::Value& list) { return std::array{list[0].asDouble(), list[list.arrVal.size() - 1].asDouble()}; };
@@ -87,20 +91,24 @@ void ModulationLite::prepare(double sampleRate) {
     f_.assign(stages + 1, -highPassGain_ * (1. - pole));
     h_.assign(stages + 1, pole);
     s_.assign(stages + 1, 0.);
+    m_.assign(stages + 1, 0.);
     reset();
 }
 
 void ModulationLite::reset() noexcept {
     std::fill(s_.begin(), s_.end(), 0.);
+    std::fill(m_.begin(), m_.end(), 0.);
     for (auto* biquad : {&in_, &out_, &thump_[0], &thump_[1], &thump_[2]})
         biquad->z1 = biquad->z2 = 0.;
 }
 
 double ModulationLite::process(double x, double control, int color) noexcept {
-    const double q = std::clamp((control - lo_) / (hi_ - lo_), 0., 1.) * (tableSize - 1);
-    const int i = std::min(static_cast<int>(q), tableSize - 2);
-    const double r = q - i;
+    const double c = (control - lo_) / (hi_ - lo_);
     for (size_t j = 1; j < d_.size(); ++j) {
+        // the stage's JFET also follows its own node (in + out) / 2, last sample's so the loop solve below stays explicit
+        const double m = m_[j], q = std::clamp(c + signalK_[j - 1] * m + signalQ_[j - 1] * m * m, 0., 1.) * (tableSize - 1);
+        const int i = std::min(static_cast<int>(q), tableSize - 2);
+        const double r = q - i;
         const double* row = &table_[(j - 1) * tableSize + static_cast<size_t>(i)];
         const double a = row[0] + (row[1] - row[0]) * r, nyquist = nyquist_[j - 1] * (1. - a);
         const double b0 = (1. + a + nyquist) / 2., b1 = (1. + a - nyquist) / 2.;
@@ -118,6 +126,7 @@ double ModulationLite::process(double x, double control, int color) noexcept {
     for (size_t j = 0; j < d_.size(); ++j) {
         const double y = d_[j] * v + s_[j];
         s_[j] = f_[j] * v + h_[j] * s_[j];
+        m_[j] = (v + y) / 2.;
         dry = j == 0 ? y : dry;
         v = y;
     }
