@@ -2501,6 +2501,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 if (const auto& [id, offset, scale] = knobs[i]; legacy(id) != nullptr)
                     delay.knobParameters().getParameter(delay.potParameterId(i))->setValueNotifyingHost(
                         static_cast<float>((legacy(id)->getDoubleAttribute("value") - offset) / scale));
+            if (echo == chain::digitalEcho)
+                delay.knobParameters().getParameter(delay.potParameterId(5))->setValueNotifyingHost(1.0f);
             auto& mix = *delay.apvts_.getParameter("mix");
             mix.setValueNotifyingHost(mix.convertTo0to1(static_cast<float>(level->getDoubleAttribute("value"))));
             apvts_.getParameter("delay_bypass")->setValueNotifyingHost(0.0f);
