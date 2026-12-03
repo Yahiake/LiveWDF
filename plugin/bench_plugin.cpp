@@ -1044,6 +1044,20 @@ bool checkPhysicalRouting() {
     return true;
 }
 
+// A rig loads on a worker thread, whose stack is 1 MB on Android, with its Lites as the phone plays them.
+bool checkRigLoadOnPhoneStack(const juce::File& rig) {
+    livewdf::LiveWDFPluginProcessor processor;
+    processor.getAPVTS().getParameter("compiled_preview")->setValueNotifyingHost(1.f);
+    processor.prepareToPlay(48000.0, 192);
+    struct Loader final : juce::Thread {
+        explicit Loader(std::function<bool()> job) : juce::Thread("Rig load", 1 << 20), load(std::move(job)) {}
+        void run() override { loaded = load(); }
+        std::function<bool()> load;
+        bool loaded = false;
+    } loader(processor.rigPresetLoad(rig));
+    return loader.startThread() && loader.waitForThreadToExit(-1) && loader.loaded;
+}
+
 // A divider biased by a second source exposes the physical drive at its scope while
 // its wet output should stay constant through the entire matched pad transition.
 bool checkPreviewPad(const juce::File& factoryPreset) {
@@ -3975,6 +3989,8 @@ int main(int argc, char** argv) {
     if (argc == 4 && std::string(argv[2]) == "--check-device-fallback")
         return livewdf::checkDeviceFallback(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-failed-move") return checkEqLiteFailedMove(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-rig-load-on-phone-stack")
+        return checkRigLoadOnPhoneStack(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
         return checkEqLiteClip(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-modulation-lite")
