@@ -41,7 +41,7 @@ jobs:
           tar -tf "$tar" | grep -E '/modules/JUCE/CMakeLists.txt$'
           rm -rf ../source-build
           dpkg-source -x "$dsc" ../source-build
-          unshare -n -- sh -c 'cd ../source-build && dpkg-buildpackage -us -uc -b'
+          unshare -Urn --map-root-user sh -c 'cd ../source-build && dpkg-buildpackage -us -uc -b'
       - name: Lint package
         run: lintian --no-tag-display-limit ../livewdf_*.changes livewdf_*.changes ../livewdf_*.deb livewdf_*.deb || true
       - name: Collect artifacts
