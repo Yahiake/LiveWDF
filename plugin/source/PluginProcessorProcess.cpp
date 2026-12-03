@@ -460,7 +460,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         for (int k = 0; k < count; ++k)
             ampUs += unitAt(k) == chain::ampSlot ? stageCost(k) : 0;
         std::array<float, chain::circuitSlots.size() + 1> high{};
-        float total = outputLoad_.high, heaviest = 0.f;
+        float total = outputLoad_.high;
         unsigned places = 0;
         for (int k = 0; k < count; ++k) {
             const int unit = unitAt(k);
@@ -471,32 +471,51 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 if (const int loopUnit = order_[static_cast<size_t>(i)]; loopUnit < chain::cabUnit && slotPlaying(loopUnit))
                     stage += measured(loopUnit);
             total += stage;
-            heaviest = std::max(heaviest, stage);
             places |= 1u << stages[static_cast<size_t>(k)];
         }
-        // The whole chain stays on this thread while its highs and the output effects fit kSingleShare of the block,
-        // and leaves it above kHelperShare. Otherwise as few threads as keep each under kSingleShare, balanced from the
-        // back with the output effects on this thread. The plan changes at a block boundary, at most every kPlanBlocks
-        // blocks, and at once when the stages change or one starts over from the table.
+        // As few threads as keep each under kSingleShare of the block, packed from the back with the output effects on
+        // this thread; with more circuits than free cores, the smallest share that fits them. A plan stays while none
+        // of its threads is above kHelperShare; one with fewer threads replaces it unless it grew during play, so it
+        // cannot flap. It changes at a block boundary, at most every kPlanBlocks blocks, and at once when the stages
+        // change or one starts over from the table.
         constexpr float kSingleShare = .5f, kHelperShare = .65f;
         constexpr int kPlanBlocks = 200;
-        if (places != planPlaces_ || fresh || ++planBlocks_ >= kPlanBlocks) {
-            unsigned plan = 1;
-            if (total >= (std::popcount(planStarts_) < 2 ? kHelperShare : kSingleShare)) {
-                const int threads = std::min({count, helperThreads() + 1, static_cast<int>(std::ceil(total / kSingleShare))});
-                const float target = std::max(heaviest, total / static_cast<float>(threads));
+        const bool restart = places != planPlaces_ || fresh;
+        if (restart || ++planBlocks_ >= kPlanBlocks) {
+            const auto pack = [&](float share) {
+                unsigned plan = 1;
                 float load = outputLoad_.high;
-                for (int k = count - 1, made = 1; k >= 0; --k) {
-                    if (k + 1 < count && made < threads && load + high[static_cast<size_t>(k)] > target) {
+                for (int k = count - 1; k >= 0; --k) {
+                    if (k + 1 < count && load + high[static_cast<size_t>(k)] > share) {
                         plan |= 1u << (k + 1);
-                        ++made;
                         load = 0.f;
                     }
                     load += high[static_cast<size_t>(k)];
                 }
+                return plan;
+            };
+            const int threads = std::min(count, helperThreads() + 1);
+            unsigned plan = pack(kSingleShare);
+            if (std::popcount(plan) > threads) {
+                float fits = kSingleShare, over = total;
+                for (int i = 0; i < 12; ++i)
+                    (std::popcount(pack((fits + over) / 2.f)) > threads ? fits : over) = (fits + over) / 2.f;
+                plan = pack(over);
             }
-            planChanges_ += planPlaces_ == places && plan != planStarts_;
-            planStarts_ = plan;
+            float busiest = 0.f, load = outputLoad_.high;
+            for (int k = count - 1; k >= 0; --k) {
+                load += high[static_cast<size_t>(k)];
+                if (planStarts_ >> k & 1u) {
+                    busiest = std::max(busiest, load);
+                    load = 0.f;
+                }
+            }
+            const bool grew = !restart && busiest > kHelperShare;
+            if (restart || grew || (!planGrown_ && std::popcount(plan) < std::popcount(planStarts_))) {
+                planChanges_ += !restart && plan != planStarts_;
+                planGrown_ = grew || (!restart && planGrown_);
+                planStarts_ = plan;
+            }
             planPlaces_ = places;
             planBlocks_ = 0;
         }

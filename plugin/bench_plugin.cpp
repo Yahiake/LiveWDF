@@ -3118,7 +3118,7 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
                 && (loop == juce::File() || processor.slot(5).loadCircuitFromFile(loop));
             // Dear enough that each circuit gets its own thread.
             for (int slot : {1, 2, chain::ampSlot, 5})
-                processor.slot(slot).costUs_ = 1000;
+                processor.slot(slot).costUs_ = processor.slot(slot).liteUs_ = 1000;
             processor.chainStall_ = [](int stage, int from) {
                 static thread_local std::minstd_rand random(static_cast<unsigned>(stage + 1));
                 const int mode = scenario.load();
@@ -3136,7 +3136,7 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
                 // Mode 3 changes the plan mid-run: one thread, a thread per circuit, then the drives apart from the rest.
                 for (int slot : {1, 2, chain::ampSlot, 5})
                     if (scenario == 3 && offset % (16 * 128) == 0 && offset > 0)
-                        processor.slot(slot).costUs_ = offset == 16 * 128 || (offset == 48 * 128 && slot > 2) ? 1 : 1000;
+                        processor.slot(slot).costUs_ = processor.slot(slot).liteUs_ = offset == 16 * 128 || (offset == 48 * 128 && slot > 2) ? 1 : 1000;
             }
             plans = processor.chainPlans();
         }).join();

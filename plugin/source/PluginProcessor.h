@@ -445,6 +445,7 @@ private:
     std::pair<int, float> tableLoad(float perUs) const noexcept;
     unsigned planPlaces_ = 0, planStarts_ = 1;
     int planBlocks_ = 0;
+    bool planGrown_ = false;
     std::array<long long, 8> planThreadBlocks_{};
     long long planChanges_ = 0;
     bool pipelinedBlock_ = false;
