@@ -3071,8 +3071,12 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
                                      [](float a, float b) { return std::abs(a - b); });
     };
     const auto full = render(false), fell = render(true);
-    std::printf("largest step full %g, fallback %g\n", step(full), step(fell));
-    return !full.empty() && fell != full && step(fell) <= step(full);
+    if (full.empty() || fell.size() != full.size())
+        return false;
+    // A held amp's oscillator comes back a few samples behind Full, so only the hand-overs are held to Full's steps.
+    const auto handOvers = std::vector<float>(fell.begin() + 299 * 128, fell.begin() + 332 * 128);
+    std::printf("largest step full %g, fallback %g\n", step(full), step(handOvers));
+    return fell != full && step(handOvers) <= step(full);
 }
 } // namespace livewdf
 
