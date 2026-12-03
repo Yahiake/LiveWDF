@@ -38,6 +38,11 @@ public:
     /// Two cores: blocks the worker did not take in time, and blocks it fell behind in.
     std::pair<long long, long long> twoCoreMisses() const noexcept { return {pipeUnclaimed_, pipeTimeouts_}; }
     long long profileFallbacks() const noexcept { return profileFallbacks_; }
+    /// The exact amp's aborted samples, rejects and recoveries, read between callbacks.
+    std::array<long long, 3> engineWork() const noexcept {
+        return {leftEngine_ ? leftEngine_->abortCount() : 0, leftEngine_ ? leftEngine_->stateRejectCount() : 0,
+                leftEngine_ ? leftEngine_->recoveryCount() : 0};
+    }
     CpuMeter& cpuMeter() noexcept { return cpu_; }
     /// This circuit's live share of a block, the worst since the last read, and its budget from the table.
     struct Load { float level, peak, budget; };
@@ -61,7 +66,7 @@ public:
     bool alone() const noexcept { return learnedUs_.load(std::memory_order_relaxed) > 0; }
     /// The pipeline's threads in the chain's order, the audio thread last, each with the table's cost on this computer.
     /// A planned thread: its cost on the core it plays on, that core's speed factor and its share of a block.
-    struct Thread { juce::String title; double us = 0; bool candidate = false; int worker = 0; double factor = 1, budgetUs = 0; };
+    struct Thread { juce::String title; double us = 0; bool candidate = false; double factor = 1, budgetUs = 0; };
     std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
@@ -299,6 +304,7 @@ public:
     std::function<void(int place, const juce::AudioBuffer<float>&)> unitTap_; // the chain levels bench reads each place's output
     bool timedFallback_ = true; // an offline render turns it off so a wall-clock miss never decides what it hears
     std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
+    std::function<bool(int sample)> forcedAbort_; // a test aborts the exact amp's solve at the host block's samples it returns true for
     LiteAdapt::Layers adaptLayers_ = LiteAdapt::fromEnvironment(); // a test sets it before loading
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
@@ -306,6 +312,7 @@ public:
 private:
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,
                                      juce::MidiBuffer&, bool preview);
+    friend struct LikeApp;
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav);
@@ -483,7 +490,7 @@ private:
     SectionModel lightLeft_, lightRight_;
     int dynamicsControl_ = -1, dynamicsSense_ = -1;
     bool dynamicsWhole_ = false;
-    bool powerAmpProfileActive_ = false;
+    bool powerAmpProfileActive_ = false, attemptedProfileActive_ = false;
     bool powerAmpProfileAvailable_ = false;
     std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
     std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs_;
@@ -705,6 +712,8 @@ private:
     std::array<std::atomic<int>, chain::circuitSlots.size() + 1> chainNext_{}, chainReady_{};
     bool pipelineChunk_ = false;
     CpuMeter cpu_;
+    // A block skipped for a lock the control side holds is a dropout, so the meter counts it with the late ones.
+    void lockMissed() noexcept { (host_ ? host_->cpu_ : cpu_).miss(0); }
     int hostBlock_ = 0;
     void (*chainStall_)(int stage, int from) = nullptr; // the takeover check delays workers with it
     bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, float inputGain) noexcept;

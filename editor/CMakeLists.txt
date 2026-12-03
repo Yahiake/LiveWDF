@@ -82,6 +82,8 @@ target_link_libraries(LiveWDF_FastLiveCache PRIVATE livewdf livewdf_options juce
 
 add_library(LiveWDF_EditorCore STATIC ${LIVEWDF_EDITOR_CORE_SOURCES})
 set_target_properties(LiveWDF_EditorCore PROPERTIES POSITION_INDEPENDENT_CODE ON)
+set_source_files_properties(source/FactorySchematics.cpp PROPERTIES COMPILE_DEFINITIONS
+    LIVEWDF_FACTORY_SCHEMATICS_VERSION="${LIVEWDF_FACTORY_SCHEMATICS_VERSION}")
 target_compile_definitions(LiveWDF_EditorCore PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0

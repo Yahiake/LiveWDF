@@ -46,11 +46,10 @@ public:
         thread_.join();
     }
 
-    // Message thread only. A chain helper passes its index and is pinned to its calibrated core.
-    void start(int helper = -1) {
+    // Message thread only.
+    void start() {
 #if LIVEWDF_BLOCK_WORKER
         if (started_.load(std::memory_order_relaxed)) return;
-        helper_ = helper;
         thread_ = std::thread([this] { loop(); });
         started_.store(true, std::memory_order_release);
 #endif
@@ -91,6 +90,9 @@ public:
         }
         return realtime_;
     }
+
+    // Audio thread: a chain helper's rank among the playing helpers, heaviest first; its next job moves it to that core.
+    void place(int rank) noexcept { rank_.store(rank, std::memory_order_relaxed); }
 
     bool claimed() const noexcept { return state_.load(std::memory_order_acquire) != posted; }
     bool finished() const noexcept { return state_.load(std::memory_order_acquire) == done; }
@@ -146,9 +148,11 @@ private:
              state = state_.load(std::memory_order_acquire)) {
             if (state == posted && state_.compare_exchange_strong(state, running, std::memory_order_acquire)) {
                 // Here rather than in canPost, so the audio thread does not read the cpu topology or make the syscall.
-                if (helper_ >= 0 && Calibration::audioCpu() >= 0) {
-                    Calibration::pin(thread_.native_handle(), Calibration::helperCpu(helper_));
-                    helper_ = -1;
+                if (const int rank = rank_.load(std::memory_order_relaxed), audio = Calibration::audioCpu();
+                    rank >= 0 && audio >= 0 && (rank != placedRank_ || audio != placedAudio_)) {
+                    Calibration::pin(thread_.native_handle(), Calibration::helperCpu(rank));
+                    placedRank_ = rank;
+                    placedAudio_ = audio;
                 }
                 job_(context_);
                 state_.store(done, std::memory_order_release);
@@ -162,7 +166,8 @@ private:
     std::atomic<int> state_{idle};
     std::atomic<bool> started_{false};
     bool priorityMatched_ = false, realtime_ = false;
-    int helper_ = -1;
+    std::atomic<int> rank_{-1};
+    int placedRank_ = -1, placedAudio_ = -1;
     void (*job_)(void*) = nullptr;
     void* context_ = nullptr;
     std::thread thread_;

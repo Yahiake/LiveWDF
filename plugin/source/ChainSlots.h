@@ -327,6 +327,14 @@ inline std::vector<Group> group(std::span<const std::pair<int, double>> units, s
     return groups;
 }
 
+/// A pipeline helper's rank among the playing helpers, heaviest first: rank 0 plays on the fastest free core.
+template <class Helper>
+int rank(std::span<const Helper> helpers, std::size_t i) {
+    return static_cast<int>(std::ranges::count_if(helpers, [&](const Helper& other) {
+        return other.us > helpers[i].us || (other.us == helpers[i].us && &other < &helpers[i]);
+    }));
+}
+
 /// What a circuit costs on Lite, its power amp included; its Full cost when it has no Lite.
 inline int liteUs(int slot, std::string_view name) {
     const auto* found = option(name);
