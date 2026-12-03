@@ -1044,8 +1044,8 @@ bool checkPhysicalRouting() {
     return true;
 }
 
-// A rig loads on a worker thread, whose stack is 1 MB on Android, with its Lites as the phone plays them.
-bool checkRigLoadOnPhoneStack(const juce::File& rig) {
+// Every factory rig loads, on a worker thread whose stack is 1 MB as on Android, with its Lites as the phone plays them.
+bool checkRigsLoadOnPhoneStack(const juce::File& folder) {
     livewdf::LiveWDFPluginProcessor processor;
     processor.getAPVTS().getParameter("compiled_preview")->setValueNotifyingHost(1.f);
     processor.prepareToPlay(48000.0, 192);
@@ -1054,8 +1054,15 @@ bool checkRigLoadOnPhoneStack(const juce::File& rig) {
         void run() override { loaded = load(); }
         std::function<bool()> load;
         bool loaded = false;
-    } loader(processor.rigPresetLoad(rig));
-    return loader.startThread() && loader.waitForThreadToExit(-1) && loader.loaded;
+    };
+    const auto rigs = folder.findChildFiles(juce::File::findFiles, false, "*.rig");
+    bool all = !rigs.isEmpty();
+    for (const auto& rig : rigs)
+        if (Loader loader(processor.rigPresetLoad(rig)); !loader.startThread() || !loader.waitForThreadToExit(-1) || !loader.loaded) {
+            std::printf("cannot load %s\n", rig.getFileName().toRawUTF8());
+            all = false;
+        }
+    return all;
 }
 
 // A divider biased by a second source exposes the physical drive at its scope while
@@ -3991,6 +3998,8 @@ int main(int argc, char** argv) {
         return checkOutputEffectsState() ? 0 : 1;
     if (argc == 2 && std::string(argv[1]) == "--check-external-impedance-defaults")
         return checkExternalImpedanceDefaults() ? 0 : 1;
+    if (argc == 3 && std::string(argv[1]) == "--check-rigs-load-on-phone-stack")
+        return checkRigsLoadOnPhoneStack(juce::File(argv[2])) ? 0 : 1;
     if (argc == 2 && std::string(argv[1]) == "--check-single-leg-pot")
         return checkSingleLegPot() ? 0 : 1;
     if (argc == 2 && std::string(argv[1]) == "--check-knob-curve-length")
@@ -4027,8 +4036,6 @@ int main(int argc, char** argv) {
     if (argc == 4 && std::string(argv[2]) == "--check-device-fallback")
         return livewdf::checkDeviceFallback(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-failed-move") return checkEqLiteFailedMove(file) ? 0 : 1;
-    if (argc == 3 && std::string(argv[2]) == "--check-rig-load-on-phone-stack")
-        return checkRigLoadOnPhoneStack(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
         return checkEqLiteClip(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-modulation-lite")

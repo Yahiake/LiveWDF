@@ -215,8 +215,8 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_unsplit_amp_fallback COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Deluxe Reverb AB763.livewdf" --check-device-fallback
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
-    add_test(NAME livewdf_rig_load_on_phone_stack COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/rigs/Angus Young.rig" --check-rig-load-on-phone-stack)
+    add_test(NAME livewdf_factory_rigs_load COMMAND LiveWDF_PluginBench
+        --check-rigs-load-on-phone-stack "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/rigs")
     add_test(NAME livewdf_eq_lite_clip COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-lite-clip)
     add_test(NAME livewdf_eq_lite_failed_move COMMAND LiveWDF_PluginBench

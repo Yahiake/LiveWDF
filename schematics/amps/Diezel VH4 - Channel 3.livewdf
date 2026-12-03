@@ -5737,6 +5737,9 @@
       "Middle",
       "Bass",
       "Volume",
+      "Master",
+      "Presence",
+      "Depth",
       "CH1 Gain",
       "CH1 Treble",
       "CH1 Middle",
@@ -5751,10 +5754,7 @@
       "CH4 Treble",
       "CH4 Middle",
       "CH4 Bass",
-      "CH4 Volume",
-      "Master",
-      "Presence",
-      "Depth"
+      "CH4 Volume"
     ]
   },
   "name": "Diezel VH4 - Channel 3",
