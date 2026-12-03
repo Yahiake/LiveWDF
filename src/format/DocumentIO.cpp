@@ -352,8 +352,8 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             section.modelFile = entry["model"]["file"].asString();
             section.modelInline = entry["model"]["inline"].asString();
             section.fingerprint = entry["fingerprint"].asString();
-            if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics" && section.type != "drive")) {
-                error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq, dynamics or drive";
+            if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics" && section.type != "drive" && section.type != "modulation")) {
+                error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq, dynamics, drive or modulation";
                 return false;
             }
             if (section.modelInline.size() > 16384) {

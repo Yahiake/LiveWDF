@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "model": {
+        "file": "ehx-small-stone-issue-j.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Phaser",
   "components": [

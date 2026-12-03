@@ -2984,6 +2984,51 @@ static bool checkDeviceLite(const juce::File& pedalFile) {
     return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f;
 }
 
+// A modulation pedal switched to Lite in stereo mid-play takes over without a reload, follows the Rate turned just before,
+// and comes back to Full with both channels in step.
+static bool checkModulationLite(const juce::File& pedalFile) {
+    constexpr int second = static_cast<int>(kSampleRate);
+    const auto play = [&](bool lite) {
+        livewdf::LiveWDFPluginProcessor pedal(false);
+        auto& parameters = pedal.getAPVTS();
+        parameters.getParameter("lite_modulation")->setValueNotifyingHost(0.f);
+        parameters.getParameter("stereo")->setValueNotifyingHost(1.f);
+        pedal.prepareToPlay(kSampleRate, 128);
+        std::array<std::vector<float>, 2> out;
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        if (!pedal.loadCircuitFromFile(pedalFile) || !livewdf::waitForBenchmarkPlan(pedal, block, midi, true))
+            return out;
+        parameters.getParameter("pot_0")->setValueNotifyingHost(1.f);
+        for (int at = 0; at < 5 * second; at += 128) {
+            if (lite && (at == second || at == 2 * second))
+                parameters.getParameter("lite_modulation")->setValueNotifyingHost(at == second ? 1.f : 0.f);
+            for (int i = 0; i < 128; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, .05f * (std::sin(.0144f * static_cast<float>(at + i)) + std::sin(.0216f * static_cast<float>(at + i))));
+            pedal.processBlock(block, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                out[static_cast<size_t>(ch)].insert(out[static_cast<size_t>(ch)].end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
+        }
+        return out;
+    };
+    const auto full = play(false), lite = play(true);
+    if (full[0].empty() || full[0].size() != lite[0].size())
+        return false;
+    const auto db = [](const std::vector<float>& a, const std::vector<float>& b, int from) {
+        double power = 0., difference = 0.;
+        for (size_t i = static_cast<size_t>(from); i < static_cast<size_t>(from + second / 2); ++i) {
+            power += b[i] * b[i];
+            difference += (a[i] - b[i]) * (a[i] - b[i]);
+        }
+        return 10. * std::log10(difference / power);
+    };
+    const double inLite = db(lite[0], full[0], 3 * second / 2), back = db(lite[0], full[0], 9 * second / 2),
+                 right = db(lite[1], lite[0], 9 * second / 2);
+    std::printf("modulation Lite vs Full: %.1f dB in Lite, %.1f dB back in Full, right vs left %.1f dB\n", inLite, back, right);
+    return inLite < -10. && inLite > -80. && back < -30. && right < -60.;
+}
+
 // A knob curve given at 17 points plays as the same taper given at 5.
 static bool checkKnobCurveLength() {
     const auto profile = [](const std::string& curve) {
@@ -3618,6 +3663,8 @@ int main(int argc, char** argv) {
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-device-lite")
         return checkDeviceLite(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-modulation-lite")
+        return checkModulationLite(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
         return livewdf::checkPowerAmp(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-keyed-gate")

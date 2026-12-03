@@ -11,6 +11,7 @@
 #include "CpuMeter.h"
 #include "EqLight.h"
 #include "LiteAdapt.h"
+#include "ModulationLite.h"
 #include "SectionModel.h"
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
@@ -67,7 +68,8 @@ public:
     /// The chain only fits with this switch's sections on Lite: the power amp first, then the preamp too.
     bool overBudgetFor(std::string_view liteSwitch) const noexcept;
     /// One Lite switch per kind of device, each Full, Auto or Lite.
-    static constexpr const char* liteSwitches[] = {"lite_preamp", "lite_power_amp", "lite_eqs", "lite_dynamics", "lite_drives"};
+    static constexpr const char* liteSwitches[] = {"lite_preamp", "lite_power_amp", "lite_eqs", "lite_dynamics", "lite_drives",
+                                                    "lite_modulation"};
     bool liteRequested(const char* liteSwitch) const;
     bool playsLite() const { return liteRequested(liteSwitch_); }
     int preampLiteChoice() const;
@@ -668,6 +670,19 @@ private:
     std::vector<PotTarget> potTargets_;
     std::vector<SwitchTarget> switchTargets_;
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;
+    // A modulation device's LFO part, solved beside the pedal in both modes and never reset on a switch, so the sweep
+    // is the same one in Lite and Full. Leaving Lite hands its capacitor and op-amp states to the paused full engine.
+    ModulationLite modulation_;
+    std::unique_ptr<wdf::Engine> lfoEngine_;
+    std::vector<double> lfoSources_;
+    int lfoOut_ = -1, lfoColorGroup_ = -1;
+    std::vector<std::pair<int, int>> lfoPots_;
+    std::vector<SwitchTarget> lfoSwitches_;
+    std::vector<std::pair<int, double>> lfoPotMoves_, lfoResistorMoves_;
+    std::vector<std::pair<size_t, size_t>> lfoCaps_, lfoOpAmps_;
+    double modulationMix_ = 0.;
+    int fullWarm_ = 0;
+    bool fullPaused_ = false;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
     /// same control steps, logged before the block, at the same sample index.
@@ -774,7 +789,7 @@ private:
     void readLivePotTargets(int rampSamples);
     bool advanceLivePots();
     void applyLiveControlsToEngines(bool pots, bool switches);
-    void appendSwitchMoves(std::vector<std::pair<int, double>>& moves) const;
+    void appendSwitchMoves(std::vector<std::pair<int, double>>& moves, const std::vector<SwitchTarget>& targets) const;
     void buildEngineFromDoc(const wdf::LiveWDFDocument& doc, double fs,
                             const std::array<double, numPorts>& portPositions,
                             std::array<std::string, numPorts>& fixtureNames,
