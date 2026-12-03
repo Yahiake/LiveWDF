@@ -31,13 +31,18 @@ public:
         int fadeSamples = 1;
         /// Above 1 an op-amp off the series path (a gyrator) rails before the series ones, which Light cannot follow.
         double gyratorRatio = 0.;
-        /// When an op-amp off the series path rails within the input's full scale before the series ones, the layers
-        /// cannot clamp it, so the linearised step itself plays with every op-amp clamped at its rails inside the loop.
+        /// When a stage the layers cannot clamp (off the series path, or a transistor in a feedback loop) rails
+        /// within the input's full scale, the linearised step itself plays, clamped at every such stage inside the loop.
         struct Loop {
+            struct Net {
+                std::vector<double> c, inject;
+                double d = 0., self = 0., out = 0., low = 0., high = 0.;
+            };
             size_t n = 0;
             std::vector<double> a, b, c, x, next;  // a column by column
             double d = 0.;
             std::vector<std::array<double, 3>> poles;  // state, low, high: op-amps rail on their pole
+            std::vector<Net> nets;                     // a railed net is held by the current that keeps it there
             double step(double u) noexcept;
         };
         std::optional<Loop> loop;

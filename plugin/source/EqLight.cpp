@@ -356,7 +356,20 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
                                                const Moves& varRes, const Moves& resistors,
                                                const std::vector<double>& sources, size_t input, double inputPeak,
                                                int output, const std::vector<std::string>& series, std::string& error) try {
-    wdf::Engine base(circuit, rate), probe(circuit, rate);
+    // Each bipolar transistor's collector and emitter get a current source, idle here, which the loop drives to hold
+    // the net within the supply. Tube plates swing past it into their transformers, so tubes are left out.
+    auto withNets = circuit;
+    std::vector<std::string> nets;
+    for (const auto& q : circuit.bjt)
+        for (const auto& net : {q.c, q.e})
+            if (std::ranges::none_of(circuit.src, [&](const auto& s) { return s.a == net || s.b == net; })
+                && std::ranges::find(nets, net) == nets.end())
+                nets.push_back(net);
+    for (const auto& net : nets) withNets.addIsrc(net, circuit.src[input].b);
+    auto drives = sources;
+    for (const auto& current : circuit.isrc) drives.push_back(current.dc);
+    drives.resize(drives.size() + nets.size());
+    wdf::Engine base(withNets, rate), probe(withNets, rate);
     for (auto* engine : {&base, &probe}) {
         if (!engine->setParametersByIndex(pots, varRes, resistors)) {
             error = "the knob settings did not apply";
@@ -370,12 +383,15 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     const auto outputIndex = static_cast<size_t>(output);
     Model model;
     model.inputDc = sources[input];
-    model.outputDc = base.step(sources, iterations, tolerance)[outputIndex];
+    const std::vector<double> dc = base.step(drives, iterations, tolerance);
+    model.outputDc = dc[outputIndex];
     model.fadeSamples = std::max(1, static_cast<int>(std::lround(.01 * rate)));
 
     // The step's Jacobian around the operating point: states are capacitor and inductor waves and op-amp poles.
     const size_t caps = base.capState_.size(), inductors = base.indState_.size();
-    const size_t n = caps + inductors + static_cast<size_t>(base.opAmpCount()), m = n + 1;
+    // Past the states the output and each net, by the input and each net's current.
+    const size_t n = caps + inductors + static_cast<size_t>(base.opAmpCount()), m = n + 1 + nets.size();
+    const size_t firstNet = drives.size() - nets.size();
     const auto state = [&](wdf::Engine& engine, size_t k) -> double& {
         return k < caps ? engine.capState_[k] : k < caps + inductors ? engine.indState_[k - caps]
                                                                      : engine.opAmpPole(k - caps - inductors);
@@ -384,11 +400,12 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     for (size_t column = 0; column < m; ++column)
         for (const double side : {1., -1.}) {
             probe.copyStateFrom(base);
-            auto values = sources;
-            (column < n ? state(probe, column) : values[input]) += side * delta;
-            const double out = probe.step(values, iterations, tolerance)[outputIndex];
+            auto values = drives;
+            (column < n ? state(probe, column) : values[column == n ? input : firstNet + column - n - 1]) += side * delta;
+            const auto& out = probe.step(values, iterations, tolerance);
             for (size_t row = 0; row < m; ++row) {
-                const double value = row < n ? state(probe, row) : out;
+                const int node = row == n ? output : row > n ? base.nodeIndex(nets[row - n - 1]) : -1;
+                const double value = row < n ? state(probe, row) : node < 0 ? 0. : out[static_cast<size_t>(node)];
                 if (side > 0.) plus[row] = value;
                 else jacobian[row * m + column] = (plus[row] - value) / (2. * delta);
             }
@@ -427,12 +444,20 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
                   jacobian[n * m + n]};
     taps.push_back(out);
 
+    const auto [lowest, highest] = std::ranges::minmax(sources);
+    std::vector<Tap> stages = others;
+    for (size_t net = 0; net < nets.size(); ++net) {
+        auto& tap = stages.emplace_back(row(n + 1 + net));
+        const int node = base.nodeIndex(nets[net]);
+        tap.low = static_cast<float>(std::min(0., lowest) - (node < 0 ? 0. : dc[static_cast<size_t>(node)]));
+        tap.high = static_cast<float>(std::max(0., highest) - (node < 0 ? 0. : dc[static_cast<size_t>(node)]));
+    }
     // Only when it rails before the series op-amps the layers clamp, and within the input's full scale.
     double reach = 0., layered = 0.;
     for (double hz = 20.; hz < std::min(20000., .45 * rate); hz *= 1.35) {
         const auto x = resolvent(a, b, n, std::polar(1., 2. * std::numbers::pi * hz / rate));
         const auto drive = [&](const Tap& tap) { return inputPeak * std::abs(tap.at(x)) / std::max(1e-9, static_cast<double>(std::min(tap.high, -tap.low))); };
-        for (const auto& tap : others) reach = std::max(reach, drive(tap));
+        for (const auto& tap : stages) reach = std::max(reach, drive(tap));
         for (size_t t = 0; t + 1 < taps.size(); ++t) layered = std::max(layered, drive(taps[t]));
     }
     if (reach > 1. && reach > layered) {
@@ -449,6 +474,13 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
         for (size_t index = 0; index < opAmps.size(); ++index) {
             const auto tap = opAmpTap(index);
             loop.poles.push_back({static_cast<double>(caps + inductors + index), tap.low, tap.high});
+        }
+        for (size_t net = 0; net < nets.size(); ++net) {
+            const auto& tap = stages[others.size() + net];
+            const size_t column = n + 1 + net;
+            auto& held = loop.nets.emplace_back(Model::Loop::Net{tap.c, std::vector<double>(n), tap.d, jacobian[column * m + column],
+                                                                 jacobian[n * m + column], tap.low, tap.high});
+            for (size_t i = 0; i < n; ++i) held.inject[i] = jacobian[i * m + column];
         }
         return model;
     }
@@ -565,6 +597,15 @@ double EqLight::Model::Loop::step(double u) noexcept {
     }
     for (size_t j = 0; j < n; ++j)
         for (size_t i = 0; i < n; ++i) next[i] += a[j * n + i] * x[j];
+    for (const auto& net : nets) {
+        double v = net.d * u;
+        for (size_t i = 0; i < n; ++i) v += net.c[i] * x[i];
+        if (v > net.high || v < net.low) {
+            const double current = (std::clamp(v, net.low, net.high) - v) / net.self;
+            y += net.out * current;
+            for (size_t i = 0; i < n; ++i) next[i] += net.inject[i] * current;
+        }
+    }
     for (const auto& [state, low, high] : poles)
         next[static_cast<size_t>(state)] = std::clamp(next[static_cast<size_t>(state)], low, high);
     std::swap(x, next);
