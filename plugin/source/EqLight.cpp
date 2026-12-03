@@ -496,27 +496,43 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
                                                                  jacobian[n * m + column], current.low, vce.low});
             for (size_t i = 0; i < n; ++i) held.inject[i] = jacobian[i * m + column];
         }
-        // The clamped loop plays only where it follows the circuit on full-scale sines.
-        for (const double hz : {100., 1000., 5000.}) {
-            const int samples = static_cast<int>(.05 * rate);
-            double full = 0., lite = 0., fullPeak = 0., litePeak = 0.;
+        // On full-scale sines: where the plain linear step follows the circuit nothing clips and the layers play; where it
+        // does not, the clamped loop plays if it follows, else Full.
+        const int samples = static_cast<int>(.05 * rate);
+        const std::array<double, 3> tones{100., 1000., 5000.};
+        const auto tone = [&](size_t k, int t) { return inputPeak * std::sin(2. * std::numbers::pi * tones[k] * t / rate); };
+        std::vector<double> circuitOut;
+        for (size_t k = 0; k < tones.size(); ++k) {
             probe.copyStateFrom(base);
             for (int t = 0; t < samples; ++t) {
                 auto values = drives;
-                const double u = inputPeak * std::sin(2. * std::numbers::pi * hz * t / rate);
-                values[input] += u;
-                const double y = probe.step(values, 20, 1e-9)[outputIndex] - model.outputDc, l = loop.step(u);
-                if (2 * t < samples) continue;
-                full += y * y, lite += l * l;
-                fullPeak = std::max(fullPeak, std::abs(y)), litePeak = std::max(litePeak, std::abs(l));
-            }
-            std::ranges::fill(loop.x, 0.);
-            if (std::abs(10. * std::log10(lite / full)) > .5 || std::abs(20. * std::log10(litePeak / fullPeak)) > 1.) {
-                error = "the clamped loop misses the circuit at " + std::to_string(static_cast<int>(hz)) + " Hz";
-                return std::nullopt;
+                values[input] += tone(k, t);
+                circuitOut.push_back(probe.step(values, 20, 1e-9)[outputIndex] - model.outputDc);
             }
         }
-        return model;
+        const auto follows = [&](Model::Loop played) {
+            for (size_t k = 0; k < tones.size(); ++k) {
+                double full = 0., lite = 0., fullPeak = 0., litePeak = 0.;
+                std::ranges::fill(played.x, 0.);
+                for (int t = 0; t < samples; ++t) {
+                    const double y = circuitOut[k * static_cast<size_t>(samples) + static_cast<size_t>(t)], l = played.step(tone(k, t));
+                    if (2 * t < samples) continue;
+                    full += y * y, lite += l * l;
+                    fullPeak = std::max(fullPeak, std::abs(y)), litePeak = std::max(litePeak, std::abs(l));
+                }
+                if (std::abs(10. * std::log10(lite / full)) > .5 || std::abs(20. * std::log10(litePeak / fullPeak)) > 1.) return false;
+            }
+            return true;
+        };
+        auto linear = loop;
+        linear.poles.clear();
+        linear.nets.clear();
+        if (!follows(linear)) {
+            if (follows(loop)) return model;
+            error = "the clamped loop misses the circuit at full scale";
+            return std::nullopt;
+        }
+        model.loop.reset();
     }
 
     // Layer j runs from tap j-1 to tap j, so its poles are tap j-1's zeros (the circuit's poles for the first).
