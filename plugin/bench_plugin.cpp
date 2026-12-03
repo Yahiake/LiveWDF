@@ -3311,6 +3311,44 @@ static bool checkModulationLite(const juce::File& pedalFile) {
     return inLite < -10. && inLite > -80. && back < -30.;
 }
 
+// A delay's first echo of a burst played on Full still comes when it switches to Lite before the echo is due.
+static bool checkBbdHandover(const juce::File& pedalFile) {
+    constexpr int burst = 188 * 128, switchAt = burst + 1280, from = burst + 13000, to = burst + 17000;
+    const auto play = [&](bool lite) {
+        livewdf::LiveWDFPluginProcessor pedal(false);
+        pedal.getAPVTS().getParameter("lite_modulation")->setValueNotifyingHost(0.f);
+        pedal.getAPVTS().getParameter("stereo")->setValueNotifyingHost(0.f);
+        pedal.prepareToPlay(kSampleRate, 128);
+        std::vector<float> out;
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        if (!pedal.loadCircuitFromFile(pedalFile) || !livewdf::waitForBenchmarkPlan(pedal, block, midi, true))
+            return out;
+        for (int at = 0; at < to; at += 128) {
+            if (lite && at == switchAt)
+                pedal.getAPVTS().getParameter("lite_modulation")->setValueNotifyingHost(1.f);
+            for (int i = 0; i < 128; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, at + i >= burst && at + i < burst + 480 ? .3f * std::sin(.13f * static_cast<float>(at + i)) : 0.f);
+            pedal.processBlock(block, midi);
+            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+        }
+        return out;
+    };
+    const auto full = play(false), lite = play(true);
+    if (full.size() != lite.size() || full.empty())
+        return false;
+    double power = 0., litePower = 0., difference = 0.;
+    for (int i = from; i < to; ++i) {
+        power += full[static_cast<size_t>(i)] * full[static_cast<size_t>(i)];
+        litePower += lite[static_cast<size_t>(i)] * lite[static_cast<size_t>(i)];
+        difference += (lite[static_cast<size_t>(i)] - full[static_cast<size_t>(i)]) * (lite[static_cast<size_t>(i)] - full[static_cast<size_t>(i)]);
+    }
+    const double level = 10. * std::log10(litePower / power), left = 10. * std::log10(difference / power);
+    std::printf("first echo after switching to Lite: level %+.1f dB, difference %.1f dB re Full\n", level, left);
+    return std::abs(level) < 3. && left < -6.;
+}
+
 // A knob curve given at 17 points plays as the same taper given at 5.
 static bool checkKnobCurveLength() {
     const auto profile = [](const std::string& curve) {
@@ -3954,6 +3992,8 @@ int main(int argc, char** argv) {
         return checkEqLiteClip(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-modulation-lite")
         return checkModulationLite(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-bbd-handover")
+        return checkBbdHandover(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
         return livewdf::checkPowerAmp(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-keyed-gate")
