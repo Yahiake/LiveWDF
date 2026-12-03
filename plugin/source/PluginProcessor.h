@@ -369,6 +369,10 @@ private:
     std::array<const std::atomic<float>*, 8> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
     std::atomic<int> costUs_{0}, powerUs_{0};
+    int fullUs_ = 0, liteUs_ = 0;
+    bool costLite_ = false;
+    bool litePlaying() const;
+    void followCost() noexcept;
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
     void setCost(std::string_view name) noexcept;
@@ -763,7 +767,7 @@ private:
     struct EqDerivation { std::optional<EqLight::Model> model; std::string error; };
     std::future<EqDerivation> eqJob_;
     EqLight eqLeft_, eqRight_;
-    bool eqLight_ = false;
+    bool eqLight_ = false, eqDerived_ = false;
     double eqRate_ = 0.;
     std::vector<std::string> eqSeries_;
     std::vector<double> eqDerivedKey_;

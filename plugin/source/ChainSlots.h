@@ -325,12 +325,16 @@ inline std::vector<Group> group(std::span<const std::pair<int, double>> units, s
     return groups;
 }
 
-/// A circuit's share of `budgetUs` table microseconds on Lite, then on Full; the same twice for one without a Lite.
-inline std::array<float, 2> costShares(int slot, std::string_view name, double budgetUs) {
+/// What a circuit costs on Lite, its power amp included; its Full cost when it has no Lite.
+inline int liteUs(int slot, std::string_view name) {
     const auto* found = option(name);
     const int full = worstUs(slot, name) + powerUs(name);
-    const int lite = found == nullptr ? full : found->powerUs > 0 ? found->worstUs : found->liteUs > 0 ? found->liteUs : full;
-    return {static_cast<float>(lite / budgetUs), static_cast<float>(full / budgetUs)};
+    return found == nullptr ? full : found->powerUs > 0 ? found->worstUs : found->liteUs > 0 ? found->liteUs : full;
+}
+
+/// A circuit's share of `budgetUs` table microseconds on Lite, then on Full; the same twice for one without a Lite.
+inline std::array<float, 2> costShares(int slot, std::string_view name, double budgetUs) {
+    return {static_cast<float>(liteUs(slot, name) / budgetUs), static_cast<float>((worstUs(slot, name) + powerUs(name)) / budgetUs)};
 }
 
 /// The picker's featured devices per slot: iconic and light.
