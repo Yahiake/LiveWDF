@@ -991,14 +991,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             return;
         // On two cores the rest of a block whose exact solve would no longer fit the budget goes to the profile
         // while the power section holds its last good step. A deferred rest is solved next block, so a miss waits
-        // until the next few samples would not fit.
+        // until the next few samples would not fit. A stand-in waits too: held from its first check on, its circuit
+        // would only ever time the costlier first samples of a block and never come back.
         const auto now = std::chrono::steady_clock::now();
-        // A stand-in that missed solves only a block's first samples, so the callback's set-up before them would
-        // weigh in many times over and keep it missing.
-        if (!missed && (s > 0 || !standIn))
+        if (!missed)
             fallbackSampleCost_ += (std::chrono::duration<double>(now - lastTap).count() - fallbackSampleCost_) / 4096.;
         lastTap = now;
-        const auto finish = now - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * (deferMisses ? kFallbackCheck : blockSamples - blockDone - s - 1));
+        const auto finish = now - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * (deferMisses || standIn ? kFallbackCheck : blockSamples - blockDone - s - 1));
         if ((pipelined || standIn) && (s + 1) % kFallbackCheck == 0)
             missed |= finish > fallbackBudget;
     };
