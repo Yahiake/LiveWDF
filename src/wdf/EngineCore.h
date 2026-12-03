@@ -83,6 +83,7 @@ public:
     const OpAmpModel& opAmpModel(size_t i) const { return opAmps_.at(i); }
     double opAmpPole(size_t i) const { return opAmpVp_.at(i); }
     double& opAmpPole(size_t i) { return opAmpVp_.at(i); }
+    BucketBrigadeState& bucketBrigade(size_t i) { return bucketBrigades_.at(i).delay; }
     /// How many JFET groups have needed the independent bracketed fallback.
     long long jfetFallbackCount() const { return jfetFallbacks_; }
     /// How many MOSFET groups have needed the independent bracketed fallback.

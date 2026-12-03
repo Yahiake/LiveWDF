@@ -1512,13 +1512,17 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         newDynamics->prepare(dynamicsWhole ? sampleRate_ : effectiveFs);
     }
     ModulationLite newModulation;
+    BbdLite newBbd;
+    const bool bbd = fitted && lightSection->type == "modulation" && factor == 1 && newBbd.load(lightJson, playbackDoc.toCircuit(), sampleRate_);
+    const auto& lfoParts = bbd ? newBbd.lfoParts : newModulation.lfoParts;
+    const auto& lfoOutput = bbd ? newBbd.lfoOutput : newModulation.lfoOutput;
     std::unique_ptr<wdf::Engine> newLfo;
     std::vector<double> lfoSources;
     int lfoOut = -1;
     std::vector<std::pair<size_t, size_t>> lfoCaps, lfoOpAmps;
     // The fit holds without oversampling and a Color switch, if it has one, with the fitted throws; anything else plays Full.
-    if (fitted && lightSection->type == "modulation" && factor == 1 && newModulation.load(lightJson, sampleRate_)
-        && std::ranges::all_of(newModulation.lfoParts, [&](const auto& id) {
+    if (fitted && lightSection->type == "modulation" && factor == 1 && (bbd || newModulation.load(lightJson, sampleRate_))
+        && std::ranges::all_of(lfoParts, [&](const auto& id) {
                return std::ranges::find(playbackDoc.components, id, &wdf::SchematicComponent::id) != playbackDoc.components.end();
            })
         && (newModulation.colorSwitch.empty() || std::ranges::any_of(playbackDoc.components, [&](const auto& part) {
@@ -1526,7 +1530,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
            }))) {
         auto cut = playbackDoc;
         std::erase_if(cut.components, [&](const auto& part) {
-            return std::ranges::find(newModulation.lfoParts, part.id) == newModulation.lfoParts.end();
+            return std::ranges::find(lfoParts, part.id) == lfoParts.end();
         });
         wdf::LiveWDFDocument lfoDoc;
         if (std::string error; wdf::LiveWDFDocument::fromJson(cut.toJson(), lfoDoc, error)) {
@@ -1541,10 +1545,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             buildEngineFromDoc(lfoDoc, effectiveFs, portPositions, lfoFixtures, newLfo, unused, lfoIn, lfoNoOut, lfoBias, lfoSources, lfoAc,
                                lfo, lfoPairs);
             lastError_ = kept;
-            const auto colon = newModulation.lfoOutput.find(':');
-            if (const auto output = std::ranges::find(lfoDoc.components, newModulation.lfoOutput.substr(0, colon), &wdf::SchematicComponent::id);
+            const auto colon = lfoOutput.find(':');
+            if (const auto output = std::ranges::find(lfoDoc.components, lfoOutput.substr(0, colon), &wdf::SchematicComponent::id);
                 newLfo && output != lfoDoc.components.end())
-                if (const auto pin = output->pins.find(newModulation.lfoOutput.substr(colon + 1)); pin != output->pins.end())
+                if (const auto pin = output->pins.find(lfoOutput.substr(colon + 1)); pin != output->pins.end())
                     lfoOut = newLfo->nodeIndex(pin->second);
             const auto full = playbackDoc.toCircuit();
             const auto pairs = [](const auto& from, const auto& to, auto& out) {
@@ -1554,7 +1558,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             };
             pairs(lfo.cap, full.cap, lfoCaps);
             pairs(lfo.opamp, full.opamp, lfoOpAmps);
-            newModulation.prepare(effectiveFs);
+            if (!bbd)
+                newModulation.prepare(effectiveFs);
+            for (int group = 0; bbd && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
+                for (const auto& member : groups[static_cast<size_t>(group)].members)
+                    newBbd.bindKnob(member.id, knobParameters().getRawParameterValue(potParameterId(group)));
         }
         if (lfoOut < 0)
             newLfo.reset();
@@ -1669,6 +1677,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsSense_ = dynamicsSense;
         dynamicsWhole_ = dynamicsWhole;
         std::swap(modulation_, newModulation);
+        std::swap(bbd_, newBbd);
         lfoEngine_.swap(newLfo);
         lfoSources_ = std::move(lfoSources);
         lfoOut_ = lfoOut;
