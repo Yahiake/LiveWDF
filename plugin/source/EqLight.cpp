@@ -493,8 +493,12 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
             const double sense = jacobian[(m + q) * m + column] < 0. ? 1. : -1.;
             auto& held = loop.nets.emplace_back(Model::Loop::Net{current.c, vce.c, std::vector<double>(n), current.d, vce.d,
                                                                  jacobian[column * m + column] + sense, jacobian[(m + q) * m + column],
-                                                                 jacobian[n * m + column], current.low, vce.low});
+                                                                 jacobian[n * m + column], current.low, vce.low, {}, {}});
             for (size_t i = 0; i < n; ++i) held.inject[i] = jacobian[i * m + column];
+            for (size_t other = 0; other < transistors; ++other) {
+                held.currentBy.push_back(jacobian[(n + 1 + q) * m + n + 1 + other]);
+                held.vceBy.push_back(jacobian[(m + q) * m + n + 1 + other]);
+            }
         }
         // The clamped loop plays where on full-scale sines it follows the circuit and the plain linear step does not; elsewhere
         // the layers play as before, or Full where they do not split (a failed derivation after a knob move keeps the last one).
@@ -644,14 +648,22 @@ double EqLight::Model::Loop::step(double u) noexcept {
     }
     for (size_t j = 0; j < n; ++j)
         for (size_t i = 0; i < n; ++i) next[i] += a[j * n + i] * x[j];
+    for (auto& net : nets) {
+        net.freeCurrent = net.currentD * u, net.freeVce = net.vceD * u, net.held = 0.;
+        for (size_t i = 0; i < n; ++i) net.freeCurrent += net.current[i] * x[i], net.freeVce += net.vce[i] * x[i];
+    }
+    // Transistors in one stage hold each other, so their currents settle together.
+    for (int pass = 0; pass < 8; ++pass)
+        for (auto& net : nets) {
+            double current = net.freeCurrent, vce = net.freeVce;
+            for (size_t q = 0; q < nets.size(); ++q)
+                if (&nets[q] != &net) current += net.currentBy[q] * nets[q].held, vce += net.vceBy[q] * nets[q].held;
+            net.held = current < net.cutoff ? (net.cutoff - current) / net.currentSelf
+                     : vce < net.saturation ? (net.saturation - vce) / net.vceSelf : 0.;
+        }
     for (const auto& net : nets) {
-        double current = net.currentD * u, vce = net.vceD * u;
-        for (size_t i = 0; i < n; ++i) current += net.current[i] * x[i], vce += net.vce[i] * x[i];
-        if (current >= net.cutoff && vce >= net.saturation)
-            continue;
-        const double held = current < net.cutoff ? (net.cutoff - current) / net.currentSelf : (net.saturation - vce) / net.vceSelf;
-        y += net.out * held;
-        for (size_t i = 0; i < n; ++i) next[i] += net.inject[i] * held;
+        y += net.out * net.held;
+        for (size_t i = 0; i < n; ++i) next[i] += net.inject[i] * net.held;
     }
     for (const auto& [state, low, high] : poles)
         next[static_cast<size_t>(state)] = std::clamp(next[static_cast<size_t>(state)], low, high);

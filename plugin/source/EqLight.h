@@ -37,6 +37,8 @@ public:
             struct Net {
                 std::vector<double> current, vce, inject;
                 double currentD = 0., vceD = 0., currentSelf = 0., vceSelf = 0., out = 0., cutoff = 0., saturation = 0.;
+                std::vector<double> currentBy, vceBy;  // by each transistor's held current
+                double freeCurrent = 0., freeVce = 0., held = 0.;
             };
             size_t n = 0;
             std::vector<double> a, b, c, x, next;  // a column by column
