@@ -10,7 +10,7 @@ vst3=$LIVEWDF_DESTDIR${LIVEWDF_VST3DIR:-$HOME/.vst3}
 rm -rf "$bin/livewdf" "$bin/livewdf-editor" "$vst3/LiveWDF.vst3" "$apps/livewdf.desktop" "$apps/livewdf-editor.desktop"
 [ "$1" = --uninstall ] && exit 0
 
-cd "$(dirname "$0")"
+cd "${LIVEWDF_SOURCE_DIR:-$(dirname "$0")}"
 mkdir -p "$bin" "$apps" "$vst3"
 cp Standalone/LiveWDF "$bin/livewdf"
 cp "Editor/LiveWDF Editor" "$bin/livewdf-editor"
