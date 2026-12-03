@@ -160,13 +160,17 @@ TEST_CASE("Rejected-state recovery matches a fresh DC solve across live changes"
         REQUIRE(live.prepared() == expectedPrepared);
         live.stall(false);
         reference.stall(true);
+        // Each engine's recovery solve starts from its own last DC point, so the two agree to solver precision.
+        const auto near = [](const std::vector<double>& expected) {
+            return Catch::Matchers::Approx(expected).epsilon(1e-9).margin(1e-12);
+        };
         for (int n = 0; n < 16; ++n) {
             const std::vector<double> input{0.9 * std::cos(0.13 * n)};
-            REQUIRE(live.step(input) == reference.step(input));
-            REQUIRE(live.capacitorStates() == reference.capacitorStates());
-            REQUIRE(live.inductorStates() == reference.inductorStates());
-            REQUIRE(live.rootCurrents() == reference.rootCurrents());
-            REQUIRE(live.opAmpPole(0) == reference.opAmpPole(0));
+            REQUIRE_THAT(live.step(input), near(reference.step(input)));
+            REQUIRE_THAT(live.capacitorStates(), near(reference.capacitorStates()));
+            REQUIRE_THAT(live.inductorStates(), near(reference.inductorStates()));
+            REQUIRE_THAT(live.rootCurrents(), near(reference.rootCurrents()));
+            REQUIRE(live.opAmpPole(0) == Approx(reference.opAmpPole(0)).epsilon(1e-9).margin(1e-12));
         }
     };
     recover(true);
