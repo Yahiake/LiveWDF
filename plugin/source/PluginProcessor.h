@@ -23,6 +23,7 @@
 #include <future>
 #include <limits>
 #include <mutex>
+#include <optional>
 #include <memory>
 #include <map>
 #include <string>
@@ -112,6 +113,11 @@ public:
     }
     /// Whether a cable plays in this order: its source has to play before its target does.
     bool cablePlays(const Cable& cable, const chain::Order& order) const;
+    /// One cable per jack, plugged or pulled. A send into a device's input, or a device into its loop's return, moves the
+    /// device into that loop instead; pulling one of the loop's cables moves it out.
+    void plug(int to, const juce::String& jack, std::optional<int> from);
+    /// The cables a loop is drawn with, which the order holds: its send into its first device, its last into the return.
+    std::vector<Cable> loopCables() const;
     bool sidechainBusEnabled() const { return getBusCount(true) > 1 && getBus(true, 1)->isEnabled(); }
 
     // -------------------------------------------------------------------------
@@ -303,6 +309,7 @@ private:
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
     friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop);
+    friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;
@@ -330,11 +337,16 @@ private:
     std::vector<Cable> cables_;
     mutable std::mutex cablesMutex_; // the host may save or restore its state off the message thread
     void routeCables();
+    // A loop's ends as order places, its send's and its return's, and the jack its return comes in on.
+    struct Loop { int from, to; juce::String returnJack; };
+    std::optional<Loop> loopOf(int owner, const chain::Order& order, const std::vector<Cable>& cables) const;
+    void loopJacks(juce::AudioBuffer<float>& buffer, bool send) noexcept;
     // A tap per cable source, the rig input, the sidechain bus, each circuit slot's output, then each slot's send.
     std::array<std::vector<float>, 2 + 2 * chain::circuitSlots.size()> taps_;
     const float* sidechain_ = nullptr;
     static constexpr size_t kJacks = 3;
     // Set by the host: the tap each input jack reads plus one, a byte each, and in the top byte the jack the chain feeds.
+    // The amp's power section: the tap its input reads plus one, and in the next byte whether its Loop Send is cabled.
     std::atomic<std::uint32_t> feeds_{0};
     std::array<int, kJacks> jackSources_{-1, -1, -1};
     // This chunk's cable audio per input jack, from where this slot is in the block.

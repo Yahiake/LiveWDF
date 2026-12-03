@@ -514,10 +514,13 @@ bool LiveWDFPluginProcessor::unitPlaying(int unit) const noexcept {
     return unit == chain::cabUnit ? settings.cabinet : settings.reverbLevel > 0.0f;
 }
 
-// Without `playing`, a loaded circuit counts even while bypassed, so a bypass toggle never rebuilds the amp.
+// Without `playing`, a loaded circuit counts even while bypassed, so a bypass toggle never rebuilds the amp. A cable at
+// the amp's loop or power jacks needs its cut as much as a device in its loop does.
 bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) const noexcept {
     if (!chain::rig || host_)
         return false;
+    if (slots_[chain::ampSlot]->feeds_.load(std::memory_order_relaxed) != 0)
+        return true;
     return std::any_of(std::ranges::find(order, chain::ampSlot) + 1, std::ranges::find(order, chain::cabUnit), [&](int unit) {
         return playing ? unitPlaying(unit) : unit >= chain::cabUnit || slots_[static_cast<size_t>(unit)]->hasCircuit();
     });
@@ -1926,6 +1929,8 @@ std::vector<LiveWDFPluginProcessor::Jack> LiveWDFPluginProcessor::inputJacks() c
         jacks.push_back({name(part, detector(part) ? "Sidechain" : "Return"),
                          switchName != part->properties.end() ? juce::String(switchName->second) : juce::String(), detector(part)});
     }
+    if (chain::rig && !host_ && currentDoc_.preampTap())
+        jacks.insert(jacks.end(), {{"Loop Return", {}, false}, {"Power Amp In", {}, false}});
     return jacks;
 }
 
@@ -1934,7 +1939,7 @@ juce::String LiveWDFPluginProcessor::sendJack() const {
     for (const auto& part : currentDoc_.components)
         if (part.type == "scope" && part.properties.contains("jack") && hasCircuit())
             return part.properties.at("jack");
-    return {};
+    return chain::rig && !host_ && currentDoc_.preampTap() && hasCircuit() ? "Loop Send" : "";
 }
 
 bool LiveWDFPluginProcessor::cablePlays(const Cable& cable, const chain::Order& order) const {
@@ -1942,7 +1947,9 @@ bool LiveWDFPluginProcessor::cablePlays(const Cable& cable, const chain::Order& 
         return sidechainBusEnabled();
     const auto place = [&](int unit) { return std::ranges::find(order, unit) - order.begin(); };
     const int from = cable.from % sendSource;
-    return cable.from == rigInput || (from >= 0 && from < chain::cabUnit && from != chain::ampSlot && place(from) < place(cable.to));
+    // The amp's Loop Send plays at its cut and its power section at the cab.
+    return cable.from == rigInput || (from >= 0 && from < chain::cabUnit && (from != chain::ampSlot || cable.from >= sendSource)
+        && place(from) < place(cable.to == chain::ampSlot ? chain::cabUnit : cable.to));
 }
 
 // Message thread: each slot's jacks get their cables' taps, the chain its first free audio input, and a jack's socket
@@ -1950,20 +1957,26 @@ bool LiveWDFPluginProcessor::cablePlays(const Cable& cable, const chain::Order& 
 void LiveWDFPluginProcessor::routeCables() {
     const auto order = chainOrder();
     const auto cables = this->cables();
+    const auto plugged = [&](int to, const juce::String& jack) {
+        const auto cable = std::ranges::find_if(cables, [&](const Cable& c) { return c.to == to && c.jack == jack && cablePlays(c, order); });
+        return cable == cables.end() ? 0u : static_cast<std::uint32_t>(cable->from == rigInput ? 1 : cable->from == hostSidechain ? 2
+            : cable->from >= sendSource ? 3 + chain::cabUnit + cable->from - sendSource : 3 + cable->from);
+    };
     for (int to = 0; to < static_cast<int>(slots_.size()); ++to) {
-        if (to == chain::ampSlot)
+        if (to == chain::ampSlot) {
+            const auto power = plugged(to, "Power Amp In");
+            const bool send = std::ranges::any_of(cables, [&](const Cable& c) { return c.from == sendSource + to && cablePlays(c, order); });
+            slots_[chain::ampSlot]->feeds_.store((power > 0 ? power : plugged(to, "Loop Return")) | (send ? 1u << 8 : 0u),
+                                                 std::memory_order_relaxed);
             continue;
+        }
         auto& target = *slots_[static_cast<size_t>(to)];
         const auto jacks = target.inputJacks();
         std::uint32_t word = 0;
         size_t chainJack = jacks.size();
         for (size_t j = 0; j < jacks.size(); ++j) {
-            const auto cable = std::ranges::find_if(cables, [&](const Cable& c) {
-                return c.to == to && c.jack == jacks[j].name && cablePlays(c, order);
-            });
-            if (cable != cables.end())
-                word |= static_cast<std::uint32_t>(cable->from == rigInput ? 1 : cable->from == hostSidechain ? 2
-                    : cable->from >= sendSource ? 3 + chain::cabUnit + cable->from - sendSource : 3 + cable->from) << (8 * j);
+            if (const auto tap = plugged(to, jacks[j].name); tap > 0)
+                word |= tap << (8 * j);
             else if (chainJack == jacks.size() && (j == 0 || !jacks[j].detector))
                 chainJack = j;
         }
@@ -1976,6 +1989,103 @@ void LiveWDFPluginProcessor::routeCables() {
                 target.setSwitchGroupPosition(static_cast<int>(group - groups.begin()), position);
         }
     }
+}
+
+// The amp's loop runs from its cut to the cab. A device with a send plays its return from the chain once its input is
+// cabled, so its loop runs from that cable's source to the device.
+std::optional<LiveWDFPluginProcessor::Loop> LiveWDFPluginProcessor::loopOf(int owner, const chain::Order& order,
+                                                                           const std::vector<Cable>& cables) const {
+    const auto place = [&](int unit) { return static_cast<int>(std::ranges::find(order, unit) - order.begin()); };
+    const auto& device = owner == chain::ampSlot ? *this : *slots_[static_cast<size_t>(owner)];
+    if (device.sendJack().isEmpty())
+        return std::nullopt;
+    if (owner == chain::ampSlot)
+        return Loop{place(owner), place(chain::cabUnit), "Loop Return"};
+    const auto jacks = device.inputJacks();
+    const auto back = std::ranges::find_if(jacks.begin() + 1, jacks.end(), [](const Jack& jack) { return !jack.detector; });
+    const auto input = std::ranges::find_if(cables, [&](const Cable& c) { return c.to == owner && c.jack == jacks.front().name; });
+    if (back == jacks.end() || input == cables.end() || input->from == hostSidechain || !cablePlays(*input, order))
+        return std::nullopt;
+    return Loop{input->from == rigInput ? -1 : place(input->from % sendSource), place(owner), back->name};
+}
+
+std::vector<LiveWDFPluginProcessor::Cable> LiveWDFPluginProcessor::loopCables() const {
+    const auto order = chainOrder();
+    const auto cables = this->cables();
+    const auto loaded = [&](int unit) { return unit < chain::cabUnit && (unit == chain::ampSlot ? hasCircuit() : slots_[static_cast<size_t>(unit)]->hasCircuit()); };
+    std::vector<Cable> drawn;
+    for (int owner = 0; owner < chain::cabUnit; ++owner)
+        if (const auto loop = loopOf(owner, order, cables)) {
+            const auto first = std::find_if(order.begin() + loop->from + 1, order.begin() + loop->to, loaded);
+            if (first == order.begin() + loop->to)
+                continue;
+            const auto& device = *first == chain::ampSlot ? *this : *slots_[static_cast<size_t>(*first)];
+            drawn.push_back({sendSource + owner, *first, device.inputJacks().front().name});
+            // A device in the amp's loop takes the amp's Loop Send.
+            auto last = order.begin() + loop->to - 1;
+            while (*last < chain::cabUnit && !loaded(*last))
+                --last;
+            if (loaded(*last))
+                drawn.push_back({*last == chain::ampSlot ? sendSource + *last : *last, owner, loop->returnJack});
+        }
+    return drawn;
+}
+
+void LiveWDFPluginProcessor::plug(int to, const juce::String& jack, std::optional<int> from) {
+    auto order = chainOrder();
+    auto cables = this->cables();
+    const auto drawn = loopCables();
+    std::erase_if(cables, [&](const Cable& c) { return c.to == to && c.jack == jack; });
+    const auto place = [&](int unit) { return static_cast<int>(std::ranges::find(order, unit) - order.begin()); };
+    const auto loaded = [&](int unit) { return unit >= 0 && unit < chain::cabUnit && slot(unit).hasCircuit(); };
+    const auto input = [&](int unit) { return slot(unit).inputJacks().front().name; };
+    const auto move = [&](int unit, int next, bool after) {
+        std::vector<int> moved(order.begin(), order.end());
+        std::erase(moved, unit);
+        moved.insert(std::ranges::find(moved, next) + static_cast<int>(after), unit);
+        chain::Order changed{};
+        std::ranges::copy(moved, changed.begin());
+        if (chain::valid(changed))
+            order = changed;
+    };
+    // A device with a send plays its return once its input takes what played before it, which opens its loop there.
+    const auto intoLoop = [&](int unit, int owner) {
+        auto loop = loopOf(owner, order, cables);
+        if (!loop && owner != chain::ampSlot && loaded(owner) && unit != owner) {
+            const auto skipped = [&](int at) {
+                const int other = order[static_cast<size_t>(at)];
+                return other == unit || (other < chain::cabUnit && !loaded(other));
+            };
+            int before = place(owner) - 1;
+            while (before >= 0 && skipped(before))
+                --before;
+            if (const int feed = before < 0 ? rigInput : order[static_cast<size_t>(before)]; feed < chain::cabUnit) {
+                cables.push_back({feed == chain::ampSlot ? sendSource + feed : feed, owner, input(owner)});
+                if (loop = loopOf(owner, order, cables); !loop)
+                    cables.pop_back();
+            }
+        }
+        if (!loop || unit == owner)
+            return false;
+        std::erase_if(cables, [&](const Cable& c) { return c.to == owner && c.jack == loop->returnJack; });
+        if (place(unit) <= loop->from || place(unit) >= loop->to)
+            move(unit, order[static_cast<size_t>(loop->to)], false);
+        return true;
+    };
+    if (!from) {
+        if (const auto cable = std::ranges::find_if(drawn, [&](const Cable& c) { return c.to == to && c.jack == jack; }); cable != drawn.end()) {
+            const bool send = cable->jack == input(cable->to);
+            const int owner = send ? cable->from - sendSource : cable->to, unit = send ? cable->to : cable->from % sendSource;
+            move(unit, owner, owner != chain::ampSlot);
+        }
+    } else {
+        const auto loop = loaded(*from) ? loopOf(to, order, cables) : std::nullopt;
+        if (!(*from >= sendSource ? loaded(to) && jack == input(to) && intoLoop(to, *from - sendSource)
+                                  : loop && jack == loop->returnJack && intoLoop(*from, to)))
+            cables.push_back({*from, to, jack});
+    }
+    setChainOrder(order);
+    setCables(std::move(cables));
 }
 
 std::vector<wdf::LiveControlGroup> LiveWDFPluginProcessor::getSwitchGroups() const {
