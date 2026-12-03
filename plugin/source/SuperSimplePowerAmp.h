@@ -7,6 +7,7 @@
 
 namespace livewdf {
 
+/// Hundreds of KB: a load keeps its models on the heap, since loads run on worker threads with 1 MB of stack on Android.
 class SuperSimplePowerAmp {
 public:
     bool load(const std::string& json, double rate = fittedRate);

@@ -21,7 +21,7 @@ inline constexpr bool rig = LIVEWDF_RIG;
 /// A factory circuit a slot offers, with its p99.9 cost per 128-sample block at 48 kHz in Preview at recorded level past
 /// the first two seconds; an amp's is its preamp, which is what it costs on Light, and powerUs is what Full adds, at its
 /// p80 because the per-chunk profile fallback covers the power section's tail. liteUs is what another device with a
-/// Lite costs on it, worstUs then being its Full.
+/// Lite costs on it, worstUs then being its Full; an amp's liteUs has both sections on Lite.
 struct Option {
     std::string_view name;
     int worstUs;
@@ -38,18 +38,18 @@ struct CircuitSlot {
 };
 
 inline constexpr Option compressors[] = {
-    {"Dan Armstrong Orange Squeezer", 158},
+    {"Dan Armstrong Orange Squeezer", 158, 0, 124},
     {"Altec-436C", 863, 0, 211},
     {"SPL Transient Designer 9842 DET Model", 711},
-    {"dbx-160-VU", 657},
-    {"Manley-Variable-Mu", 830},
-    {"API-2500", 811},
+    {"dbx-160-VU", 657, 0, 281},
+    {"Manley-Variable-Mu", 830, 0, 220},
+    {"API-2500", 811, 0, 179},
     {"Origin Effects Cali76 FET Compressor (Circuit Approximation)", 446, 0, 209},
-    {"dbx 902 De-Esser", 1013},
+    {"dbx 902 De-Esser", 1013, 0, 184},
     {"Empirical Labs FATSO EL7", 1093},
     {"Pye-4060", 1087, 0, 110},
-    {"SSL-4000-G-Bus-Compressor", 992},
-    {"Neve-33609J", 1256},
+    {"SSL-4000-G-Bus-Compressor", 992, 0, 96},
+    {"Neve-33609J", 1256, 0, 154},
     {"Gates-Sta-Level-M5167", 1662},
     {"EMI-RS124", 748, 0, 264},
     {"Diamond CPR-1 (Quartz Reference)", 802, 0, 138},
@@ -58,7 +58,7 @@ inline constexpr Option compressors[] = {
     {"Teletronix-LA-2A", 2272, 0, 483},
     {"ADR-Compex-F760X-RS", 1246, 0, 58},
     {"UREI-1176LN-Rev-D", 6661, 0, 195},
-    {"Boss CS-3 Compression Sustainer (August 1986)", 2504},
+    {"Boss CS-3 Compression Sustainer (August 1986)", 2504, 0, 255},
     {"UREI-LA-3A", 7421, 0, 256},
 };
 inline constexpr Option overdrives[] = {
@@ -98,7 +98,7 @@ inline constexpr std::string_view noiseGate = "Noise Gate (DSP)";
 inline constexpr Option gates[] = {
     {noiseGate, 5}, // estimated from its code, not measured
     {"Boss NS-2 Noise Suppressor", 945, 0, 201},
-    {"ISP Decimator II G String (Noise Terminator Reference)", 1899},
+    {"ISP Decimator II G String (Noise Terminator Reference)", 1899, 0, 156},
     {"Drawmer-DS201", 2124, 0, 198},
 };
 inline constexpr Option amps[] = {
@@ -118,9 +118,9 @@ inline constexpr Option amps[] = {
     {"Vox AC15 No. 3 - EF86 Normal", 151, 432},
     {"ENGL E530 - Lead Hi Gain", 582, 50},
     {"Diezel VH4 - Channel 3", 813, 435}, // the Dual Rectifier's preamp and the 1959's power, not measured
-    {"Marshall JCM800 2203 - High Input", 486, 435},
+    {"Marshall JCM800 2203 - High Input", 486, 435, 163}, // Lite measured without the cab
     {"Roland JC-120", 574, 46},
-    {"Fender Deluxe Reverb AB763", 720, 476},
+    {"Fender Deluxe Reverb AB763", 720, 476, 164}, // Lite measured without the cab
     {"Peavey 5150 - Lead", 862, 4083},
     {"EVH 5150 III 100S Stealth - Channel 3", 749, 1801},
     {"Marshall JTM45", 384, 467},
@@ -143,7 +143,7 @@ inline constexpr Option modulations[] = {
     {"Boss BF-2 Flanger", 776},
     {"EHX Electric Mistress 9V", 1370},
     {"EHX Small Clone MN3007", 933},
-    {"Boss CE-2 Chorus", 980},
+    {"Boss CE-2 Chorus", 980, 0, 423},
     {"Boss TR-2 Tremolo", 1645},
     {"MXR Phase 90 Script", 1635, 0, 118},
     {"MXR M234 Analog Chorus", 2253},
@@ -185,7 +185,7 @@ inline constexpr Option delays[] = {
     {tapeEcho, 40},    // estimated from its code, not measured
     {"EHX Deluxe Memory Man", 1251},
     {"Boss DM-2 Analog Delay", 1927},
-    {"MXR Carbon Copy Analog Delay", 2990},
+    {"MXR Carbon Copy Analog Delay", 2990, 0, 630},
 };
 
 inline constexpr std::array<CircuitSlot, 9> circuitSlots{{
@@ -286,6 +286,8 @@ inline int powerUs(std::string_view name) {
 
 /// The share of a block the pipeline plans per thread; the audio thread also plays the output effects.
 inline constexpr double helperShare = .8, audioShare = .6;
+/// An all-Lite chain within this share of a block plays on the audio thread alone.
+inline constexpr double liteShare = .4;
 
 /// One pipeline thread: the units it plays, in the chain's order, and their table cost.
 struct Group {
@@ -325,12 +327,24 @@ inline std::vector<Group> group(std::span<const std::pair<int, double>> units, s
     return groups;
 }
 
-/// A circuit's share of `budgetUs` table microseconds on Lite, then on Full; the same twice for one without a Lite.
-inline std::array<float, 2> costShares(int slot, std::string_view name, double budgetUs) {
+/// A pipeline helper's rank among the playing helpers, heaviest first: rank 0 plays on the fastest free core.
+template <class Helper>
+int rank(std::span<const Helper> helpers, std::size_t i) {
+    return static_cast<int>(std::ranges::count_if(helpers, [&](const Helper& other) {
+        return other.us > helpers[i].us || (other.us == helpers[i].us && &other < &helpers[i]);
+    }));
+}
+
+/// What a circuit costs on Lite, its power amp included; its Full cost when it has no Lite.
+inline int liteUs(int slot, std::string_view name) {
     const auto* found = option(name);
     const int full = worstUs(slot, name) + powerUs(name);
-    const int lite = found == nullptr ? full : found->powerUs > 0 ? found->worstUs : found->liteUs > 0 ? found->liteUs : full;
-    return {static_cast<float>(lite / budgetUs), static_cast<float>(full / budgetUs)};
+    return found == nullptr ? full : found->liteUs > 0 ? found->liteUs : found->powerUs > 0 ? found->worstUs : full;
+}
+
+/// A circuit's share of `budgetUs` table microseconds on Lite, then on Full; the same twice for one without a Lite.
+inline std::array<float, 2> costShares(int slot, std::string_view name, double budgetUs) {
+    return {static_cast<float>(liteUs(slot, name) / budgetUs), static_cast<float>((worstUs(slot, name) + powerUs(name)) / budgetUs)};
 }
 
 /// The picker's featured devices per slot: iconic and light.
