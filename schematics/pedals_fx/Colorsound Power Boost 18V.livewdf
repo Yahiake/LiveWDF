@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "colorsound-power-boost-18v.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Boost",
   "components": [
