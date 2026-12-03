@@ -7,7 +7,7 @@ override_dh_auto_configure:
 	dh_auto_configure -- -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF -DLIVEWDF_VERSION=$(shell dpkg-parsechangelog -S Version | sed 's/-[0-9][0-9]*$$//;s/~.*//')
 
 override_dh_auto_build:
-	dh_auto_build -- --target LiveWDF_Plugin_VST3 --target LiveWDF_Plugin_Standalone --target LiveWDF_Rig_VST3 --target LiveWDF_Rig_Standalone --target LiveWDF_Editor
+	dh_auto_build -- LiveWDF_Plugin_VST3 LiveWDF_Plugin_Standalone LiveWDF_Rig_VST3 LiveWDF_Rig_Standalone LiveWDF_Editor
 
 override_dh_auto_install:
 	builddir=$$(find . -maxdepth 1 -type d -name 'obj-*' -print -quit); \
