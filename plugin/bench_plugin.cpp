@@ -36,7 +36,6 @@
 #include <limits>
 #include <map>
 #include <memory>
-#include <numeric>
 #include <optional>
 #include <random>
 #include <set>
@@ -323,9 +322,6 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
     long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0;
-    livewdf::LiteAdapt::Counts adaptCounts;
-    adaptCounts.micros.reserve(static_cast<size_t>(frames / 256 + 1));
-    livewdf::LiteAdapt::counts = &adaptCounts;
     const auto began = std::chrono::steady_clock::now();
     for (int start = 0; start <= frames - blockSize; start += blockSize) {
         // --paced: callbacks at the audio rate, as a host makes them, so a worker that falls behind shows.
@@ -367,14 +363,6 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::printf("\n");
     missed.print(wall.size());
     std::printf("profile fallbacks: %lld\n", processor.profileFallbacks());
-    std::this_thread::sleep_for(std::chrono::milliseconds(100)); // the adapter's last step finishes
-    livewdf::LiteAdapt::counts = nullptr;
-    if (auto& steps = adaptCounts.micros; !steps.empty()) {
-        const double total = std::accumulate(steps.begin(), steps.end(), 0.);
-        std::sort(steps.begin(), steps.end());
-        std::printf("adapt steps: due %lld, taken %zu, us per step p50 %.0f p99 %.0f max %.0f, %.2f%% of one core\n", adaptCounts.due,
-                    steps.size(), steps[steps.size() / 2], steps[steps.size() * 99 / 100], steps.back(), 100e-6 * total / (frames / fs));
-    }
     for (size_t i = 0; i < processor.cpuMeter().thread.size(); ++i) {
         const auto& thread = processor.cpuMeter().thread[i];
         juce::StringArray units;

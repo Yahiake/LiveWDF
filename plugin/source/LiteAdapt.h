@@ -6,7 +6,6 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include <array>
-#include <vector>
 #include <limits>
 
 namespace livewdf {
@@ -26,12 +25,6 @@ public:
     /// One step every this many 256-sample blocks; LIVEWDF_ADAPT_EVERY=<n> overrides it, so one build compares them.
     static constexpr int every = 2;
     static int everyFromEnvironment() noexcept;
-    /// The bench's: counts the steps due and times each one taken.
-    struct Counts {
-        long long due = 0;
-        std::vector<float> micros;
-    };
-    static inline Counts* counts = nullptr;
 
     LiteAdapt();
     ~LiteAdapt();

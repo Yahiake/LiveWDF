@@ -1,7 +1,6 @@
 #include "LiteAdapt.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
@@ -247,8 +246,6 @@ void LiteAdapt::learn(const float* exact, int frames, bool alone) noexcept {
     exactRun_ = alone ? std::min(exactRun_ + frames, ring) : 0;
     for (long long end = (first / block + 1) * block; first_ >= 0 && alone && end <= written_; end += block)
         if (end / block % every_ == 0 && exactRun_ - (written_ - end) >= window && recorded_ - (written_ - end) >= span) {
-            if (counts != nullptr)
-                ++counts->due;
             pendingFrom_ = std::min(pendingFrom_, end);
             pendingTo_ = end;
         }
@@ -298,14 +295,9 @@ void LiteAdapt::adapt(bool alone, bool offline) noexcept {
 }
 
 void LiteAdapt::run() noexcept {
-    for (long long end = jobFrom_; end <= jobTo_; end += block) {
-        if (end / block % every_ != 0)
-            continue;
-        const auto began = std::chrono::steady_clock::now();
-        step(end);
-        if (counts != nullptr)
-            counts->micros.push_back(std::chrono::duration<float, std::micro>(std::chrono::steady_clock::now() - began).count());
-    }
+    for (long long end = jobFrom_; end <= jobTo_; end += block)
+        if (end / block % every_ == 0)
+            step(end);
 }
 
 void LiteAdapt::finish(bool keep) noexcept {
