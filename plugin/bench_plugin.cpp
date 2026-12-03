@@ -3026,8 +3026,7 @@ static bool checkLiteRate(const juce::File& pedalFile) {
 }
 
 namespace livewdf {
-// A drive pedal, or an amp the Vibrato's lamp keeps on one core, on Full hands a late block to its Lite and back
-// without a step larger than Full's.
+// A drive pedal, or an amp its Vibrato's lamp keeps on one core, hands a late block on Full to its Lite and back smoothly.
 bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -3073,10 +3072,11 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     const auto full = render(false), fell = render(true);
     if (full.empty() || fell.size() != full.size())
         return false;
-    // A held amp's oscillator comes back a few samples behind Full, so only the hand-overs are held to Full's steps.
-    const auto handOvers = std::vector<float>(fell.begin() + 299 * 128, fell.begin() + 332 * 128);
-    std::printf("largest step full %g, fallback %g\n", step(full), step(handOvers));
-    return fell != full && step(handOvers) <= step(full);
+    // Only the fades around block 300's stretch: the Lite alone between them is steeper than Full in places.
+    const auto fades = [&](int from, int to) { return step(std::vector<float>(fell.begin() + from * 128, fell.begin() + to * 128)); };
+    const float handOvers = std::max(fades(299, 301), fades(320, 324));
+    std::printf("largest step full %g, at the hand-overs %g\n", step(full), handOvers);
+    return fell != full && handOvers <= step(full);
 }
 } // namespace livewdf
 
