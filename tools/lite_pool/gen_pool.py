@@ -18,7 +18,7 @@ CORNER_SPREAD, DEFAULT_SPREAD = 0.08, 0.12
 LEVEL_LOW = (0.02, 0.15)  # at most one level knob below 0.15 per piece, log-uniform in this range
 PROBE, LEVEL_DB, NO_EFFECT_DB = LEAD_IN + 48000, -40, -100  # each knob at 0 and 1 on the signal's loudest second
 KNOB_SEED, LEVEL_SEED, START_SEED = 1, 2, 3
-# Preamp knob order: first level knob, then tone knobs, so KFIR_KNOBS=1,2 of the preamp recipe are the first two tone knobs.
+ORDER_WORDS = ("gain", "volume", "drive", "master", "level", "loudness", "preamp")
 TONE_GROUPS = (("treble", "high"), ("bass", "low"), ("mid",), ("contour", "tone"))
 SILENT_DB = -100
 JOBS = 5
@@ -71,8 +71,10 @@ def probe(bench, doc, ctl, flags, sig, work):
     return dead
 
 
+# The fitter addresses knobs by column (column 0 = gain/volume, KFIR_KNOBS=1,2 = first two tone knobs), so amp columns keep
+# amp.py's name-based order whatever the probe measures: level-named knobs first-one-then-tone, the measured flag only drives rule 9.
 def amp_order(pre):
-    lv = [c for c in pre if c["level"]]
+    lv = [c for c in pre if any(w in c["name"].lower() for w in ORDER_WORDS)]
     rank = lambda c: next((i for i, g in enumerate(TONE_GROUPS) if any(w in c["name"].lower() for w in g)), None)
     tone = sorted([c for c in pre if c not in lv and rank(c) is not None], key=rank)
     return lv[:1] + tone + lv[1:] + [c for c in pre if c not in lv and c not in tone]
