@@ -897,21 +897,20 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     glow::drawChip(g, weight.removeFromLeft(10.0f), glow::getColourTextSecondary());
     g.setFont(Fonts::semiBold(8.0f));
     g.drawText("CPU", weight.removeFromLeft(18.0f).withTrimmedLeft(2.0f), juce::Justification::centredLeft);
-    const auto track = weight.reduced(3.0f, 2.0f);
-    g.setColour(glow::getColourBorder());
-    g.fillRect(track);
-    g.setColour(glow::getColourCpu(share[0]));
-    g.fillRect(track.withWidth(track.getWidth() * std::min(1.0f, share[1])));
-    if (share[1] > share[0]) {
-        g.setFont(Fonts::semiBold(8.0f));
-        for (const auto& [at, label] : {std::pair{share[0], "Lite"}, std::pair{share[1], "Full"}}) {
-            const float x = track.getX() + track.getWidth() * std::min(1.0f, at);
-            g.setColour(glow::getColourTextPrimary());
-            g.fillRect(x - 1.0f, track.getY() - 2.0f, 2.0f, track.getHeight() + 2.0f);
-            g.setColour(glow::getColourTextSecondary());
-            g.drawText(label, juce::Rectangle<float>(40.0f, bar.getHeight()).withCentre({x, bar.getCentreY()}),
-                       juce::Justification::centred);
+    const size_t sections = share[0] < share[1] ? 2 : 1;
+    for (size_t i = 2 - sections; i < 2; ++i) {
+        const auto section = weight.removeFromLeft(weight.getWidth() / static_cast<float>(2 - i)).reduced(1.0f, 0.0f);
+        g.setColour(glow::getColourBorder());
+        g.fillRect(section);
+        const auto fill = glow::getColourBudget(share[i]);
+        g.setColour(fill);
+        g.fillRect(section.withWidth(section.getWidth() * std::min(1.0f, share[i])));
+        if (current && i == (sections == 2 && liteMode ? 0u : 1u)) {
+            g.setColour(glow::getColourAccent());
+            g.drawRect(section, 1.0f);
         }
+        g.setColour(fill.getPerceivedBrightness() > .6f ? glow::getColourBackground() : glow::getColourTextPrimary());
+        g.drawText(i == 0 ? "Lite" : "Full", section, juce::Justification::centred);
     }
 }
 

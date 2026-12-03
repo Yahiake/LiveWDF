@@ -582,6 +582,8 @@ bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
         ref.inIdx = 0;
         ref.inputName = c.src[0].name;
     }
+    if (ref.inIdx >= 0)
+        wdf::keepClassABWhereItHolds(c, static_cast<size_t>(ref.inIdx), fs);
 
     ref.base.resize(c.src.size());
     for (size_t i = 0; i < c.src.size(); ++i)
