@@ -3025,8 +3025,9 @@ static bool checkLiteRate(const juce::File& pedalFile) {
     return worst < .5;
 }
 
-// A drive pedal on Full hands a late span to its Lite and back without a step larger than Full's.
-static bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
+namespace livewdf {
+// A drive pedal, or an amp its Vibrato's lamp keeps on one core, hands a late block on Full to its Lite and back smoothly.
+bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -3037,18 +3038,28 @@ static bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& w
         livewdf::LiveWDFPluginProcessor processor;
         for (const auto* id : {"solve_quality", "compiled_preview"})
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
-        processor.getAPVTS().getParameter("lite_drives")->setValueNotifyingHost(0.f);
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
         int at = 0;
-        processor.timedFallback_ = false;
-        processor.forcedFallback_ = [&](int s) { return misses && (at + s) % 24000 == 12000; };
+        double cost = 1.;
+        processor.timedFallback_ = misses;
+        if (!misses)
+            processor.forcedFallback_ = [](int) { return false; };  // the fallback's delay, never a miss
         processor.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         std::vector<float> out;
-        for (bool ready = processor.loadCircuitFromFile(pedalFile) && livewdf::waitForBenchmarkPlan(processor, block, midi, true);
-             ready && at < clip.getNumSamples(); at += 128) {
+        bool ready = processor.loadCircuitFromFile(pedalFile);
+        const auto groups = processor.getSwitchGroups();
+        if (const auto vibrato = std::ranges::find(groups, "Vibrato", &wdf::LiveControlGroup::name); vibrato != groups.end())
+            processor.setSwitchGroupPosition(static_cast<int>(vibrato - groups.begin()), 1);
+        processor.applyPendingCircuitOptions();
+        for (ready = ready && livewdf::waitForBenchmarkPlan(processor, block, midi, true); ready && at < clip.getNumSamples(); at += 128) {
             for (int ch = 0; ch < 2; ++ch)
                 block.copyFrom(ch, 0, clip, 0, at, 128);
+            // The clock reads one block as late.
+            if (misses && (at == 300 * 128 || at == 301 * 128))
+                std::swap(processor.fallbackSampleCost_, cost);
             processor.processBlock(block, midi);
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
@@ -3059,9 +3070,15 @@ static bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& w
                                      [](float a, float b) { return std::abs(a - b); });
     };
     const auto full = render(false), fell = render(true);
-    std::printf("largest step full %g, fallback %g\n", step(full), step(fell));
-    return !full.empty() && fell != full && step(fell) <= step(full);
+    if (full.empty() || fell.size() != full.size())
+        return false;
+    // Only the fades around block 300's stretch: the Lite alone between them is steeper than Full in places.
+    const auto fades = [&](int from, int to) { return step(std::vector<float>(fell.begin() + from * 128, fell.begin() + to * 128)); };
+    const float handOvers = std::max(fades(299, 301), fades(320, 324));
+    std::printf("largest step full %g, at the hand-overs %g\n", step(full), handOvers);
+    return fell != full && handOvers <= step(full);
 }
+} // namespace livewdf
 
 // An EQ's output stage behind a switch's open throw is still in series: on Lite it clips there, as loud as Full at max boost.
 static bool checkEqLiteClip(const juce::File& eqFile) {
@@ -3796,7 +3813,7 @@ int main(int argc, char** argv) {
     if (argc == 3 && std::string(argv[2]) == "--check-lite-rate")
         return checkLiteRate(file) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-device-fallback")
-        return checkDeviceFallback(file, juce::File(argv[3])) ? 0 : 1;
+        return livewdf::checkDeviceFallback(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-failed-move") return checkEqLiteFailedMove(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
         return checkEqLiteClip(file) ? 0 : 1;

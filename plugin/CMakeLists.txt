@@ -210,6 +210,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_device_fallback COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf" --check-device-fallback
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
+    add_test(NAME livewdf_unsplit_amp_fallback COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Deluxe Reverb AB763.livewdf" --check-device-fallback
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     add_test(NAME livewdf_eq_lite_clip COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-lite-clip)
     add_test(NAME livewdf_eq_lite_failed_move COMMAND LiveWDF_PluginBench
