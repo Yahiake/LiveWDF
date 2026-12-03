@@ -1629,6 +1629,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         lfoOpAmps_ = std::move(lfoOpAmps);
         modulationMix_ = lfoEngine_ && attemptedPowerAmpProfile_ ? 1. : 0.;
         fullPaused_ = modulationMix_ > 0.;
+        fullWarm_ = 0;
         const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit
             ? leftEngine_->nodeIndex(tap->pins.at(tap->properties.at("preampTap"))) : -1;

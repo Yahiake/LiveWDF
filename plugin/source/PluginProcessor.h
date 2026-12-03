@@ -681,6 +681,7 @@ private:
     std::vector<std::pair<int, double>> lfoPotMoves_, lfoResistorMoves_;
     std::vector<std::pair<size_t, size_t>> lfoCaps_, lfoOpAmps_;
     double modulationMix_ = 0.;
+    int fullWarm_ = 0;
     bool fullPaused_ = false;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the

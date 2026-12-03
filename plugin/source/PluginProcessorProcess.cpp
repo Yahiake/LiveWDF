@@ -893,8 +893,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             return exact(engine, sources, sample, scale);
         if (modulationLite && modulationMix_ == 0.)
             modulation_.reset();
-        modulationMix_ = std::clamp(modulationMix_ + (modulationLite ? modulationStep : -modulationStep), 0., 1.);
-        if (modulationMix_ < 1. && std::exchange(fullPaused_, false)) {
+        // Leaving Lite, the paused full engine first runs unheard for half a second, so its stale states settle before the fade.
+        const bool warming = !modulationLite && modulationMix_ >= 1. && fullWarm_ < static_cast<int>(sampleRate_ / 2.);
+        fullWarm_ = modulationLite ? 0 : fullWarm_ + warming;
+        if (!warming)
+            modulationMix_ = std::clamp(modulationMix_ + (modulationLite ? modulationStep : -modulationStep), 0., 1.);
+        const bool runFull = modulationMix_ < 1. || warming;
+        if (runFull && std::exchange(fullPaused_, false)) {
             for (const auto& [from, to] : lfoCaps_)
                 engine.setCapacitorState(to, lfoEngine_->getCapacitorState(from));
             for (const auto& [from, to] : lfoOpAmps_)
@@ -903,7 +908,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const double control = lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
         const double lite = modulationMix_ > 0.
             ? modulation_.process(sample * scale / presetInput, control, color) * engineOutputFullScaleVolts_ : 0.;
-        if (modulationMix_ >= 1.) {
+        if (!runFull) {
             fullPaused_ = true;
             return {lite, nullptr};
         }

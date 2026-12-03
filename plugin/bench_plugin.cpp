@@ -2990,10 +2990,10 @@ static bool checkModulationLite(const juce::File& pedalFile) {
         pedal.getAPVTS().getParameter("lite_modulation")->setValueNotifyingHost(0.f);
         pedal.prepareToPlay(kSampleRate, 128);
         std::vector<float> out;
-        if (!pedal.loadCircuitFromFile(pedalFile))
-            return out;
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
+        if (!pedal.loadCircuitFromFile(pedalFile) || !livewdf::waitForBenchmarkPlan(pedal, block, midi, true))
+            return out;
         for (int at = 0; at < 2 * static_cast<int>(kSampleRate); at += 128) {
             if (switchToLite && at == static_cast<int>(kSampleRate) / 2)
                 pedal.getAPVTS().getParameter("lite_modulation")->setValueNotifyingHost(1.f);
