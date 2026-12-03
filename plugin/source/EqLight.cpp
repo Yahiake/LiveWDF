@@ -458,36 +458,38 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     }
     const auto headroom = [](const Tap& tap) { return std::max(1e-9, static_cast<double>(std::min(tap.high, -tap.low))); };
     double reach = 0., worstHz = 0.;
+    size_t worst = 0;
     for (double hz = 20.; hz < std::min(20000., .45 * rate); hz *= 1.35) {
         const auto x = resolvent(a, b, n, std::polar(1., 2. * std::numbers::pi * hz / rate));
         for (const auto& tap : stages)
             if (const double drive = inputPeak * std::abs(tap.at(x)) / headroom(tap); drive > reach) {
                 reach = drive;
                 worstHz = hz;
+                worst = static_cast<size_t>(&tap - stages.data());
             }
     }
-    if (reach > 1.) {
-        // A net rails short of the supply, where its stage stops: drive the first stage to rail four times past it and
-        // take the swing of every net driven past its supply.
-        const auto x = resolvent(a, b, n, std::polar(1., 2. * std::numbers::pi * worstHz / rate));
+    if (reach > 1. && worst >= others.size()) {
+        // A net rails short of the supply, where its stage stops: when a net rails first, drive it four times past
+        // its supply and take its swing.
         const double amplitude = 4. * inputPeak / reach;
         const auto period = static_cast<int>(rate / worstHz);
-        std::vector<std::pair<double, double>> swing(nets.size(), {HUGE_VAL, -HUGE_VAL});
+        const size_t net = worst - others.size();
+        const int node = base.nodeIndex(nets[net]);
+        double low = HUGE_VAL, high = -HUGE_VAL;
         probe.copyStateFrom(base);
         auto values = drives;
         for (int t = 0; t < 3 * period; ++t) {
             values[input] = sources[input] + amplitude * std::sin(2. * std::numbers::pi * worstHz * t / rate);
-            const auto& volts = probe.step(values);
-            for (size_t net = 0; net < nets.size() && t >= 2 * period; ++net)
-                if (const int node = base.nodeIndex(nets[net]); node >= 0)
-                    swing[net] = {std::min(swing[net].first, volts[static_cast<size_t>(node)]), std::max(swing[net].second, volts[static_cast<size_t>(node)])};
-        }
-        for (size_t net = 0; net < nets.size(); ++net)
-            if (auto& tap = stages[others.size() + net]; amplitude * std::abs(tap.at(x)) > headroom(tap)) {
-                const double bias = dc[static_cast<size_t>(base.nodeIndex(nets[net]))];
-                tap.low = static_cast<float>(swing[net].first - bias);
-                tap.high = static_cast<float>(swing[net].second - bias);
+            const double volts = probe.step(values)[static_cast<size_t>(node)];
+            if (t >= 2 * period) {
+                low = std::min(low, volts);
+                high = std::max(high, volts);
             }
+        }
+        stages[worst].low = static_cast<float>(low - dc[static_cast<size_t>(node)]);
+        stages[worst].high = static_cast<float>(high - dc[static_cast<size_t>(node)]);
+    }
+    if (reach > 1.) {
         auto& loop = model.loop.emplace();
         loop.n = n;
         loop.a.resize(n * n);
