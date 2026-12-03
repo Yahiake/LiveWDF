@@ -761,7 +761,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // A power amp alone on its Light profile solves nothing: its input is already the signal at the cut.
     const bool profileOnly = (powerAmpProfileActive_ && ampSection_ == AmpSection::powerAmp) || dynamicsWhole_;
     const bool lightOnly = profileOnly || preampLight_;
-    const bool processStereo = wantStereo && rightEngine_ != nullptr && !lightOnly;
+    const bool modulationLite = lfoEngine_ && liteRequested(liteSwitch_);
+    const bool processStereo = wantStereo && rightEngine_ != nullptr && !lightOnly && !(lfoEngine_ && (modulationLite || modulationMix_ > 0.));
     // Two cores needs the worker: one engine step per hand-over, at most two in a host sample.
     const int pipeSteps = activeOversampler ? currentOversamplingFactor_ : 1;
     // Only a circuit with power tubes has a cut; anything else keeps its one-core Preview routes.
@@ -863,7 +864,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         double volts;
         const std::vector<double>* nodes;
     };
-    const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
+    const auto exact = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
         const double input = sample * scale;
         if (inIdx >= 0)
             sources[static_cast<size_t>(inIdx)] = input;
@@ -883,6 +884,32 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (dynamicsControl_ >= 0)
             light->sense = nodes[static_cast<size_t>(dynamicsSense_)];
         return {nodes[static_cast<size_t>(outIdx)], &nodes};
+    };
+    const int color = lfoSwitches_.empty() ? 0 : switchGroupStates_[lfoSwitches_.front().group];
+    // Lite and Full cross-fade over the fit's lead-in: the out biquad's highpass is slow, so a shorter fade steps.
+    const double modulationStep = 1. / 8192.;
+    const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
+        if (!lfoEngine_ || &engine != leftEngine_.get())
+            return exact(engine, sources, sample, scale);
+        if (modulationLite && modulationMix_ == 0.)
+            modulation_.reset();
+        modulationMix_ = std::clamp(modulationMix_ + (modulationLite ? modulationStep : -modulationStep), 0., 1.);
+        if (modulationMix_ < 1. && std::exchange(fullPaused_, false)) {
+            for (const auto& [from, to] : lfoCaps_)
+                engine.setCapacitorState(to, lfoEngine_->getCapacitorState(from));
+            for (const auto& [from, to] : lfoOpAmps_)
+                engine.opAmpPole(to) = lfoEngine_->opAmpPole(from);
+        }
+        const double control = lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
+        const double lite = modulationMix_ > 0.
+            ? modulation_.process(sample * scale / presetInput, control, color) * engineOutputFullScaleVolts_ : 0.;
+        if (modulationMix_ >= 1.) {
+            fullPaused_ = true;
+            return {lite, nullptr};
+        }
+        auto result = exact(engine, sources, sample, scale);
+        result.volts += modulationMix_ * (lite - result.volts);
+        return result;
     };
     OutputSample lastLeft{};
     float maxAbsOut = 0.0f;

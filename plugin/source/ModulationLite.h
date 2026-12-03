@@ -1,0 +1,39 @@
+#pragma once
+
+#include <array>
+#include <string>
+#include <vector>
+
+namespace livewdf {
+
+/// A modulation device's Lite: the circuit's own LFO part keeps running exactly (the processor solves it as a small
+/// circuit cut from the document) and its control voltage drives a fitted audio path. Input biquad and per-Color gain,
+/// first-order stages whose coefficients follow the control through a table, a delay-free feedback loop from the tap
+/// stage, a dry tap after the in-loop highpass (stage 0), the LFO thump, output biquad.
+class ModulationLite {
+public:
+    bool load(const std::string& json);
+    void prepare(double sampleRate);
+    void reset() noexcept;
+    /// x in full-scale input units, control in volts, color 0 or 1; returns full-scale output units.
+    double process(double x, double control, int color) noexcept;
+
+    std::vector<std::string> lfoParts;
+    std::string lfoOutput;
+
+private:
+    static constexpr int tableSize = 256;
+    struct Biquad {
+        double b0 = 1., b1 = 0., b2 = 0., a1 = 0., a2 = 0., z1 = 0., z2 = 0.;
+        double process(double x) noexcept;
+    };
+
+    double lo_ = 0., hi_ = 1., highPassHz_ = 0., highPassGain_ = 1., dry_ = 0.;
+    int tap_ = 0;
+    std::array<double, 2> g_{}, inputGain_{}, thumpGain_{};
+    std::vector<double> knots_, offsets_, nyquist_, table_, d_, f_, h_, s_;
+    Biquad in_, out_;
+    std::array<Biquad, 3> thump_;
+};
+
+} // namespace livewdf

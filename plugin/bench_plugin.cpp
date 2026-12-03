@@ -38,6 +38,7 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <tuple>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -381,7 +382,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
                       bool chainInput, bool chainOutput, bool powerAmpProfile,
                       const juce::String& cabinet, const std::vector<std::pair<int, juce::File>>& slots,
                       const std::string& order, const std::string& taps,
-                      const std::vector<std::pair<std::string, float>>& settings, long long resetEvery,
+                      const std::vector<std::pair<std::string, float>>& settings,
+                      const std::vector<std::tuple<long long, std::string, float>>& timed, long long resetEvery,
                       const std::vector<std::string>& knobIds, const std::vector<std::vector<double>>& knobRows,
                       int blockSize, const std::function<bool(long long)>& forcedFallback, std::optional<livewdf::LiteAdapt::Layers> adapt) {
     std::ifstream source(inPath, std::ios::binary);
@@ -489,6 +491,9 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         // Reloading builds the engines from their saved DC start, so each piece plays as if rendered alone.
         if (resetEvery > 0 && position % resetEvery == 0 && (position > 0 || !knobIds.empty()) && !settle(position / resetEvery))
             return 1;
+        for (const auto& [at, id, value] : timed)
+            if (at >= position && at < position + frames)
+                set(id.c_str(), value);
         position += frames;
         wet.setSize(2, frames, false, false, true);
         for (int c = 0; c < 2; ++c) wet.copyFrom(c, 0, in.data(), frames);
@@ -2978,6 +2983,41 @@ static bool checkDeviceLite(const juce::File& pedalFile) {
     return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f;
 }
 
+// A modulation pedal switched to Lite mid-play takes over without a reload and stays close to Full on the same sweep.
+static bool checkModulationLite(const juce::File& pedalFile) {
+    const auto play = [&](bool switchToLite) {
+        livewdf::LiveWDFPluginProcessor pedal(false);
+        pedal.getAPVTS().getParameter("lite_modulation")->setValueNotifyingHost(0.f);
+        pedal.prepareToPlay(kSampleRate, 128);
+        std::vector<float> out;
+        if (!pedal.loadCircuitFromFile(pedalFile))
+            return out;
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        for (int at = 0; at < 2 * static_cast<int>(kSampleRate); at += 128) {
+            if (switchToLite && at == static_cast<int>(kSampleRate) / 2)
+                pedal.getAPVTS().getParameter("lite_modulation")->setValueNotifyingHost(1.f);
+            for (int i = 0; i < 128; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, .05f * (std::sin(.0144f * static_cast<float>(at + i)) + std::sin(.0216f * static_cast<float>(at + i))));
+            pedal.processBlock(block, midi);
+            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+        }
+        return out;
+    };
+    const auto full = play(false), lite = play(true);
+    if (full.size() != lite.size() || full.empty())
+        return false;
+    double power = 0., difference = 0.;
+    for (size_t i = full.size() / 2; i < full.size(); ++i) {
+        power += full[i] * full[i];
+        difference += (lite[i] - full[i]) * (lite[i] - full[i]);
+    }
+    const double left = 10. * std::log10(difference / power);
+    std::printf("modulation Lite vs Full, last second: %.1f dB left\n", left);
+    return left < -10. && left > -80.;
+}
+
 // A knob curve given at 17 points plays as the same taper given at 5.
 static bool checkKnobCurveLength() {
     const auto profile = [](const std::string& curve) {
@@ -3591,7 +3631,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--block <n>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list>] [--no-adapt] [--adapt-all] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--block <n>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list>] [--no-adapt] [--adapt-all] [--set <parameter> <value>]... [--set-at <sample> <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -3612,6 +3652,8 @@ int main(int argc, char** argv) {
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-device-lite")
         return checkDeviceLite(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-modulation-lite")
+        return checkModulationLite(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
         return livewdf::checkPowerAmp(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-keyed-gate")
@@ -3632,6 +3674,7 @@ int main(int argc, char** argv) {
         std::vector<std::pair<int, juce::File>> slots;
         std::string order, taps;
         std::vector<std::pair<std::string, float>> settings;
+        std::vector<std::tuple<long long, std::string, float>> timed;
         long long resetEvery = 0;
         std::vector<std::string> knobIds;
         std::vector<std::vector<double>> knobRows;
@@ -3686,6 +3729,11 @@ int main(int argc, char** argv) {
                 const std::string id = argv[++i];
                 settings.emplace_back(id, std::stof(argv[++i]));
             }
+            else if (flag == "--set-at" && i + 3 < argc) {
+                const long long at = std::stoll(argv[++i]);
+                const std::string id = argv[++i];
+                timed.emplace_back(at, id, std::stof(argv[++i]));
+            }
             else if (flag == "--slot" && i + 2 < argc) {
                 const int index = std::stoi(argv[++i]);
                 slots.emplace_back(index, juce::File(argv[++i]));
@@ -3694,7 +3742,7 @@ int main(int argc, char** argv) {
         }
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
                                  preampOnly, powerAmpOnly, chainInput, chainOutput,
-                                 powerAmpProfile, cabinet, slots, order, taps, settings, resetEvery, knobIds, knobRows,
+                                 powerAmpProfile, cabinet, slots, order, taps, settings, timed, resetEvery, knobIds, knobRows,
                                  blockSize, forcedFallback, adapt);
     }
 
