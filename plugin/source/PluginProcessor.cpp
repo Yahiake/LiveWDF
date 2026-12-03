@@ -558,17 +558,18 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
     for (const auto& group : chain::group(units, static_cast<size_t>(helperThreads()), alone)) {
         auto& thread = threads.emplace_back();
         thread.us = group.us;
-        thread.worker = std::min(group.units.front(), static_cast<int>(chain::circuitSlots.size()));
         for (const int unit : group.units) {
             thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(unit == chain::cabUnit ? chain::ampSlot : unit)].title;
             thread.candidate |= name != nullptr && unit == slot;
         }
     }
-    // Each thread at the speed of the core it plays on: a helper's pinned core, the audio thread's own.
-    for (size_t i = 0; i < threads.size(); ++i) {
-        const bool helper = i + 1 < threads.size();
-        threads[i].factor = helper ? Calibration::factor(Calibration::helperCpu(threads[i].worker))
+    // Each thread at the speed of the core it plays on: a helper's core by its rank, the audio thread's own.
+    const std::span<const Thread> helpers(threads.data(), threads.empty() ? 0 : threads.size() - 1);
+    for (size_t i = 0; i < threads.size(); ++i)
+        threads[i].factor = i < helpers.size() ? Calibration::factor(Calibration::helperCpu(chain::rank(helpers, i)))
             : Calibration::audioCpu() >= 0 ? Calibration::factor(Calibration::audioCpu()) : Calibration::factor();
+    for (size_t i = 0; i < threads.size(); ++i) {
+        const bool helper = i < helpers.size();
         threads[i].us *= threads[i].factor;
         threads[i].budgetUs = blockMicros() * (helper ? chain::helperShare : chain::audioShare);
     }
@@ -784,7 +785,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     liteAdapt_->start();
     for (int i = 0; i < static_cast<int>(chainWorkers_.size()); ++i)
         if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
-            chainWorkers_[static_cast<size_t>(i)].start(i);
+            chainWorkers_[static_cast<size_t>(i)].start();
     if (!isNonRealtime()) {
         outputEffects_.applyReverbSize(reverbSize_->load(std::memory_order_relaxed) * 0.01f, false);
         applyCabinetShape();
