@@ -182,7 +182,7 @@ private:
                 doneNs_ = audit::nowNs();
                 state_.store(done, std::memory_order_release);
                 wake();
-            } else if (audit::mode & audit::spin && state != stopping) {
+            } else if (audit::mode & audit::spin && placedRank_ >= 0 && state != stopping) {
                 while (state_.load(std::memory_order_acquire) == state)
                     cpuRelax();
             } else {
