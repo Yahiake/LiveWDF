@@ -20,11 +20,13 @@ inline constexpr bool rig = LIVEWDF_RIG;
 
 /// A factory circuit a slot offers, with its p99.9 cost per 128-sample block at 48 kHz in Preview at recorded level past
 /// the first two seconds; an amp's is its preamp, which is what it costs on Light, and powerUs is what Full adds, at its
-/// p80 because the per-chunk profile fallback covers the power section's tail.
+/// p80 because the per-chunk profile fallback covers the power section's tail. liteUs is what another device with a
+/// Lite costs on it, worstUs then being its Full.
 struct Option {
     std::string_view name;
     int worstUs;
     int powerUs = 0;
+    int liteUs = 0;
 };
 
 /// Each slot holds one kind of circuit; with every circuit on its own core, one that fits a stage's share fits the chain.
@@ -53,49 +55,49 @@ inline constexpr Option compressors[] = {
     {"Diamond CPR-1 (Quartz Reference)", 802},
     {"MXR Dyna Comp CA3080", 1337},
     {"Fairchild-660", 2050},
-    {"Teletronix-LA-2A", 2272},
+    {"Teletronix-LA-2A", 2272, 0, 483},
     {"ADR-Compex-F760X-RS", 1246},
-    {"UREI-1176LN-Rev-D", 6661},
+    {"UREI-1176LN-Rev-D", 6661, 0, 195},
     {"Boss CS-3 Compression Sustainer (August 1986)", 2504},
-    {"UREI-LA-3A", 7421},
+    {"UREI-LA-3A", 7421, 0, 256},
 };
 inline constexpr Option overdrives[] = {
-    {"MXR Micro Amp", 66},
+    {"MXR Micro Amp", 66, 0, 33},
     {"Ibanez TS_808", 144},
     {"DOD 250 Overdrive Preamp Gray", 109},
     {"Klon Centaur", 244},
     {"Boss SD-1 Super OverDrive", 335},
-    {"API 312 Preamp VP312 Rev A", 301},
+    {"API 312 Preamp VP312 Rev A", 301, 0, 32},
     {"Colorsound Power Boost 18V", 291},
-    {"Dallas Rangemaster Treble Booster", 120}, // estimated from its one transistor, not measured
+    {"Dallas Rangemaster Treble Booster", 120, 0, 32}, // estimated from its one transistor, not measured
     {"Marshall Bluesbreaker Mk I", 244},
     {"Nobels ODR-1 Natural Overdrive", 930},
     {"Neve 1073 Line Preamp EH10023", 832},
     {"MCI JH-400B Mic Preamp 43E241", 1220},
-    {"Boss BD-2 Blues Driver", 2267},
+    {"Boss BD-2 Blues Driver", 2267, 0, 33},
 };
 inline constexpr Option distortions[] = {
     {"Mosrite Fuzzrite Silicon", 187},
-    {"Pro Co RAT LM308", 231},
+    {"Pro Co RAT LM308", 231, 0, 36},
     {"MXR Distortion+", 110}, // estimated from the DOD 250, the same LM741 and diode pair, not measured
-    {"Marshall Guv'nor", 252},
-    {"Boss DS-1A Distortion", 474},
+    {"Marshall Guv'nor", 252, 0, 35},
+    {"Boss DS-1A Distortion", 474, 0, 35},
     {"Fuzz Face", 485},
     {"Thermionic-Culture-Vulture", 1038},
     {"Roger Mayer Octavia Transistor", 1013},
     {"ZVEX Fuzz Factory", 931},
-    {"Boss HM-2 Heavy Metal", 1028},
+    {"Boss HM-2 Heavy Metal", 1028, 0, 133},
     {"Boss MT-2 Metal Zone", 1898},
     {"Boss DS-2 Turbo Distortion", 2259},
     {"EHX Big Muff Pi Ram's Head Violet", 2308},
-    {"Sola Sound Tone Bender Professional Mk II", 1502},
-    {"Maestro FZ-1 Fuzz-Tone 1962", 1365},
+    {"Sola Sound Tone Bender Professional Mk II", 1502, 0, 35},
+    {"Maestro FZ-1 Fuzz-Tone 1962", 1365, 0, 34},
 };
 /// The Gate slot's lightest option is the rig's own DSP, not a circuit, like the Leslie.
 inline constexpr std::string_view noiseGate = "Noise Gate (DSP)";
 inline constexpr Option gates[] = {
     {noiseGate, 5}, // estimated from its code, not measured
-    {"Boss NS-2 Noise Suppressor", 945},
+    {"Boss NS-2 Noise Suppressor", 945, 0, 201},
     {"ISP Decimator II G String (Noise Terminator Reference)", 1899},
     {"Drawmer-DS201", 2124},
 };
@@ -163,10 +165,10 @@ inline constexpr Option eqs[] = {
     {"BBE 482i Sonic Maximizer Channel B", 939},
     {"Pultec EQP-1A Program Equalizer", 797},
     {"Sontec MES-432C-9 Circuit Model", 762},
-    {"MXR M108S Ten Band EQ (Rev E Reference)", 1160},
+    {"MXR M108S Ten Band EQ (Rev E Reference)", 1160, 0, 21},
     {"UREI 545 Parametric Equalizer", 1837},
-    {"Boss GE-7 Equalizer", 1319},
-    {"Boss PQ-4 Parametric EQ", 1536},
+    {"Boss GE-7 Equalizer", 1319, 0, 20},
+    {"Boss PQ-4 Parametric EQ", 1536, 0, 20},
     {"Manley Massive Passive Standard Circuit Model", 2515},
     {"Aphex Aural Exciter Type B", 6507},
     {"Soundcraft Series 600 Mono Input", 21792},
@@ -262,21 +264,24 @@ inline bool valid(const Order& order) {
     return std::ranges::find(order, ampSlot) < std::ranges::find(order, cabUnit);
 }
 
+inline const Option* option(std::string_view name) {
+    for (const auto& stage : circuitSlots)
+        for (const auto& entry : stage.options)
+            if (entry.name == name)
+                return &entry;
+    return nullptr;
+}
+
 /// A circuit's worst case from the table, whichever slot plays it; one the table does not know counts as a whole amp.
 inline int worstUs(int slot, std::string_view name) {
-    for (const auto& stage : circuitSlots)
-        for (const auto& option : stage.options)
-            if (option.name == name)
-                return option.worstUs;
-    return circuitSlots[static_cast<size_t>(slot)].shareUs;
+    const auto* found = option(name);
+    return found != nullptr ? found->worstUs : circuitSlots[static_cast<size_t>(slot)].shareUs;
 }
 
 /// What a Full power amp costs on top of the amp's Light cost.
 inline int powerUs(std::string_view name) {
-    for (const auto& option : amps)
-        if (option.name == name)
-            return option.powerUs;
-    return 0;
+    const auto* found = option(name);
+    return found != nullptr ? found->powerUs : 0;
 }
 
 /// The share of a block the pipeline plans per thread; the audio thread also plays the output effects.
@@ -320,10 +325,12 @@ inline std::vector<Group> group(std::span<const std::pair<int, double>> units, s
     return groups;
 }
 
-/// A circuit's share of `budgetUs` table microseconds, Light then Full; only an amp has two.
+/// A circuit's share of `budgetUs` table microseconds on Lite, then on Full; the same twice for one without a Lite.
 inline std::array<float, 2> costShares(int slot, std::string_view name, double budgetUs) {
-    const float light = static_cast<float>(worstUs(slot, name) / budgetUs);
-    return {light, light + (slot == ampSlot ? static_cast<float>(powerUs(name) / budgetUs) : 0.0f)};
+    const auto* found = option(name);
+    const int full = worstUs(slot, name) + powerUs(name);
+    const int lite = found == nullptr ? full : found->powerUs > 0 ? found->worstUs : found->liteUs > 0 ? found->liteUs : full;
+    return {static_cast<float>(lite / budgetUs), static_cast<float>(full / budgetUs)};
 }
 
 /// The picker's featured devices per slot: iconic and light.

@@ -19,9 +19,9 @@ private:
     static constexpr int maxBranches = 4;
     static constexpr int maxKernel = 128;
     static constexpr int maxLayers = 8;
-    static constexpr int maxBiquads = 16;
+    static constexpr int maxBiquads = 32;
     static constexpr int maxKnobs = 12;
-    static constexpr int curvePoints = 5;
+    static constexpr int maxCurvePoints = 33;
     static constexpr int maxPairs = maxKnobs * (maxKnobs - 1) / 2;
     // A profile with knob_pairs plays every pair's product as one more knob control, after the knobs.
     static constexpr int knobControls = maxKnobs + maxPairs;
@@ -87,7 +87,8 @@ private:
     Control control_{};
     std::array<std::string, maxKnobs> knobNames_{};
     std::array<float, maxKnobs> knobDefaults_{}, knobPositions_{};
-    std::array<std::array<float, curvePoints>, maxKnobs> knobCurves_{};
+    std::array<std::array<float, maxCurvePoints>, maxKnobs> knobCurves_{};
+    std::array<int, maxKnobs> knobCurveSizes_{};
     float knobCurve(int index, float position) const noexcept;
     int layerCount_ = 0, knobCount_ = 0;
     bool knobPairs_ = false;

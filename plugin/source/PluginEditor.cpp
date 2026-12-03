@@ -531,16 +531,11 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
                 resized();
             }
         };
-        // One cable per jack: a new one replaces what was plugged there.
         const auto replug = [this](int slot, int jack, std::optional<int> from) {
             const auto jacks = processor_.slot(slot).inputJacks();
             if (jack >= static_cast<int>(jacks.size()))
                 return;
-            auto cables = processor_.cables();
-            std::erase_if(cables, [&](const auto& cable) { return cable.to == slot && cable.jack == jacks[static_cast<size_t>(jack)].name; });
-            if (from)
-                cables.push_back({*from, slot, jacks[static_cast<size_t>(jack)].name});
-            processor_.setCables(std::move(cables));
+            processor_.plug(slot, jacks[static_cast<size_t>(jack)].name, from);
             refreshChain();
         };
         chain_.onCable = [replug](const ChainView::Cable& cable) { replug(cable.to, cable.jack, cable.from); };
@@ -1139,11 +1134,16 @@ void LiveWDFPluginEditor::refreshChain() {
         sends[static_cast<size_t>(slot)] = processor_.shown().slot(slot).sendJack();
     }
     std::vector<ChainView::Cable> cables;
-    for (const auto& cable : processor_.shown().cables()) {
+    // A loop's cables are its order, so they always play.
+    auto shownCables = processor_.shown().cables();
+    const auto stored = shownCables.size();
+    std::ranges::copy(processor_.shown().loopCables(), std::back_inserter(shownCables));
+    for (size_t i = 0; i < shownCables.size(); ++i) {
+        const auto& cable = shownCables[i];
         const auto& to = jacks[static_cast<size_t>(cable.to)];
         if (const auto jack = std::ranges::find(to, cable.jack, &ChainView::Jack::name); jack != to.end())
             cables.push_back({cable.from, cable.to, static_cast<int>(jack - to.begin()),
-                              processor_.shown().cablePlays(cable, processor_.chainOrder())});
+                              i >= stored || processor_.shown().cablePlays(cable, processor_.chainOrder())});
     }
     chain_.setCables(jacks, sends, processor_.shown().sidechainBusEnabled(), cables);
     // The selected device's jacks: a detector's are its sidechain, any other its loop.
@@ -1218,6 +1218,7 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
             const auto& thread = *std::ranges::find_if(threads, &LiveWDFPluginProcessor::Thread::candidate);
             return chain::costShares(slot, name.toStdString(), thread.budgetUs / thread.factor);
         };
+        browser_->liteMode = circuit().playsLite();
         browser_->lightOnly = [this, slot = circuitSlot_](const juce::File& file) {
             const auto name = file.getFileNameWithoutExtension();
             return slot == chain::ampSlot && processor_.overloaded(processor_.chainThreads(slot, &name, true)).isNotEmpty();
