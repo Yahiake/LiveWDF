@@ -1604,6 +1604,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             probeNodes.emplace_back(probe.second, idx);
     }
 
+    // Wait for the workers and copy here, and destroy what the swap retires after the locks, so audio skips no block.
+    eqJob_ = {};
+    auto adapt = std::make_unique<LiteAdapt>();
+    adapt->load(newLight.layers(), adaptLayers_);
+    auto playedDoc = doc;
     {
         std::lock_guard<std::mutex> lock(engineMutex_);
         captureState_.store(CaptureState::idle, std::memory_order_release);
@@ -1616,7 +1621,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         const std::lock_guard tailLock(tailMutex_);
         lightLeft_ = newLight;
         lightRight_ = std::move(newLight);
-        liteAdapt_->load(lightLeft_.layers(), adaptLayers_);
+        liteAdapt_.swap(adapt);
         powerAmpProfileActive_ = profileActive;
         loopSplit_ = loopSplit;
         loopAtPreamp_ = section != AmpSection::powerAmp && (loopSplit || profileActive || !hasPowerAmp || section == AmpSection::preamp);
@@ -1635,7 +1640,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         preampStandIn_ = preampLoaded && !preampLight;
         preampKnobs_ = std::move(preampKnobs);
         dynamicsControl_ = dynamicsControl;
-        eqJob_ = {};
         eqLeft_.clear();
         eqRight_.clear();
         eqLight_ = eqLight && acSources.empty();
@@ -1644,8 +1648,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         eqDerivedKey_.clear();
         dynamicsSense_ = dynamicsSense;
         dynamicsWhole_ = dynamicsWhole;
-        modulation_ = std::move(newModulation);
-        lfoEngine_ = std::move(newLfo);
+        std::swap(modulation_, newModulation);
+        lfoEngine_.swap(newLfo);
         lfoSources_ = std::move(lfoSources);
         lfoOut_ = lfoOut;
         lfoCaps_ = std::move(lfoCaps);
@@ -1656,7 +1660,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit
             ? leftEngine_->nodeIndex(tap->pins.at(tap->properties.at("preampTap"))) : -1;
-        standbyEngine_ = std::move(newStandby);
+        standbyEngine_.swap(newStandby);
         svStandby_ = std::move(standbySources);
         standbyIn_ = standbyIn;
         standbyOut_ = standbyOut;
@@ -1681,7 +1685,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         outputOnlyPreviewAllowed_ = acSources.empty() &&
             std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
         ++engineGeneration_;
-        currentDoc_ = doc;
+        std::swap(currentDoc_, playedDoc);
         dsp_.store(Dsp::none, std::memory_order_relaxed);
         hasCircuit_.store(true, std::memory_order_release);
         setCost(doc.name);
