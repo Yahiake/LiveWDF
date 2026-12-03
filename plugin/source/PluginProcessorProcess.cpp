@@ -784,10 +784,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (secondEngine) rightEngine_->useCompiledOptical(compiledPreview);
     if (eqLight_ && isNonRealtime())
         deriveEqLight(true);
-    // Full paused under the Lite still holds the old setting's operating point.
-    for (auto [eq, engine] : {std::pair{&eqLeft_, leftEngine_.get()}, {&eqRight_, rightEngine_.get()}})
-        if (eq->takeOver() && engine)
-            engine->reset();
     // The jack the chain feeds, and the cable audio the host set for the other jacks.
     const auto feeds = feeds_.load(std::memory_order_relaxed);
     const size_t chainJack = std::min<size_t>(feeds >> 24, kJacks - 1);

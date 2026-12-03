@@ -42,8 +42,6 @@ public:
     void clear();
     /// After a failed derivation Full takes over: it runs unheard while its paused states settle, then fades in.
     void drop();
-    /// True once after `drop`, on the audio thread: the caller then resets the paused Full engine.
-    bool takeOver() noexcept;
     /// How much of Full the caller mixes into `process`'s volts while it takes over.
     double fullShare() const noexcept { return fullShare_; }
     /// The output node's volts, or none before the first model arrives.
