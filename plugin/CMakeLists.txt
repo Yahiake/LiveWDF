@@ -202,6 +202,7 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Roland JC-120.livewdf" --check-power-amp)
     add_test(NAME livewdf_device_lite COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Micro Amp.livewdf" --check-device-lite)
+    add_test(NAME livewdf_knob_curve_length COMMAND LiveWDF_PluginBench --check-knob-curve-length)
     add_test(NAME livewdf_amp_only_session COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Deluxe Reverb AB763.livewdf"
         --check-amp-only-session "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
@@ -217,6 +218,17 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_keyed_ds201 COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Drawmer-DS201.livewdf"
         --check-keyed-gate)
+    add_test(NAME livewdf_keyed_ns2_return COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf"
+        --check-keyed-gate)
+    add_test(NAME livewdf_power_amp_in COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf" --check-power-amp-in
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/DOD 250 Overdrive Preamp Gray.livewdf")
+    add_test(NAME livewdf_loop_cables COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf" --check-loop-cables
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss CE-2 Chorus.livewdf")
     add_test(NAME livewdf_preview_pad COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf"
         --check-preview-pad)
