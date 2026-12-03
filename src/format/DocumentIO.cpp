@@ -169,6 +169,8 @@ std::string LiveWDFDocument::toJson() const {
 static std::string renamedModel(const std::string& name) {
     static const std::map<std::string, std::string> renamed{
         {"AC128-DAFx-Cap", "AC128"}, {"OC44-DAFx-Cap", "OC44"},
+        {"2N3904-MiSTer", "2N3904"}, {"2N3906-MiSTer", "2N3906"},
+        {"2N3904-MiSTer-IKF", "2N3904"}, {"2N3906-MiSTer-IKF", "2N3906"}, {"1N34A-MiSTer", "1N34A"},
         {"2N3904-onsemi", "2N3904"}, {"2N3906-onsemi", "2N3906"},
         {"1N914-Nexperia", "1N914"}, {"1N914-Nexperia-LowLeakage", "1N914"},
         {"1S2075-LowLeakage", "1S2075"}, {"1N4002-LowLeakage", "1N4002"},
@@ -350,8 +352,8 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             section.modelFile = entry["model"]["file"].asString();
             section.modelInline = entry["model"]["inline"].asString();
             section.fingerprint = entry["fingerprint"].asString();
-            if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics")) {
-                error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq or dynamics";
+            if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics" && section.type != "drive")) {
+                error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq, dynamics or drive";
                 return false;
             }
             if (section.modelInline.size() > 16384) {
@@ -518,10 +520,10 @@ bool LiveWDFDocument::inSection(const SchematicComponent& part, const ProfileSec
         return member->second == section.id;
     if (!section.parts.empty())
         return std::ranges::find(section.parts, part.id) != section.parts.end();
-    // An eq or dynamics section nothing was found for stands for the whole sheet.
+    // An eq, dynamics or drive section nothing was found for stands for the whole sheet.
     return section.type == "power-amp" ? isPowerAmpPart(part)
          : section.type == "preamp"    ? !isPowerAmpPart(part) && !part.properties.contains("enabledBy")
-                                       : section.type == "eq" || section.type == "dynamics";
+                                       : section.type == "eq" || section.type == "dynamics" || section.type == "drive";
 }
 
 bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
@@ -535,7 +537,12 @@ bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
 
 bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) const {
     return std::ranges::all_of(components, [&](const SchematicComponent& part) {
-        return !part.properties.contains("enabledBy") || isPowerAmpPart(part) || partEnabled(part) == inSection(part, section);
+        if (part.type == "switch_res" && !part.properties.contains("enabledBy") && inSection(part, section)) {
+            const auto drawn = part.properties.find("drawnSelect");
+            return drawn == part.properties.end() || drawn->second == std::to_string(switchResPosition(part));
+        }
+        return section.type == "power-amp" || !part.properties.contains("enabledBy") || isPowerAmpPart(part)
+            || partEnabled(part) == inSection(part, section);
     });
 }
 

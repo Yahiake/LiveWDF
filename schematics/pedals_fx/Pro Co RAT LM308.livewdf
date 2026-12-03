@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "pro-co-rat-lm308.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Distortion",
   "components": [

@@ -231,7 +231,7 @@ struct ProfileSection {
     struct Port {
         std::string role, part, pin;  // in, out, sense or control
     };
-    std::string id, type;  // power-amp, preamp, eq or dynamics
+    std::string id, type;  // power-amp, preamp, eq, dynamics or drive
     std::vector<Port> ports;
     std::vector<std::string> held;  // rails frozen across the cut
     std::string modelFile, modelInline, fingerprint;
@@ -677,7 +677,8 @@ struct LiveWDFDocument {
     /// Whether the switch a part is gated by (`enabledBy`, `!` for while off) lets it into the circuit.
     bool partEnabled(const SchematicComponent& part) const;
     /// A fitted section stands for its parts as they were switched: every switch-gated part outside the power amp
-    /// must be in the section exactly while it is switched in (a vibrato switched on plays Full).
+    /// must be in the section exactly while it is switched in (a vibrato switched on plays Full), and every ungated
+    /// switch inside must be at the throw it was drawn with, which is the one the shipped profiles were fitted at.
     bool sectionSwitchedAsFitted(const ProfileSection& section) const;
     /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
     std::string sectionFingerprint(const ProfileSection& section) const;

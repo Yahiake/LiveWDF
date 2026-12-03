@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "maestro-fz-1-fuzz-tone-1962.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Fuzz",
   "components": [

@@ -1648,24 +1648,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.010311599136720837,
-        "mean": -8.810189870669598e-05,
-        "peak": 0.02142320043611919,
-        "max_step": 0.0038439336624244355,
-        "band_375": 0.010859547231161552,
-        "band_1500": 0.009497855094075466,
-        "band_6000": 0.002123787588683192
+        "ac_rms": 0.015166267904948313,
+        "mean": -0.0002739280774983013,
+        "peak": 0.03067922572932984,
+        "max_step": 0.005689598231611304,
+        "band_375": 0.015991682787416285,
+        "band_1500": 0.014001442975064256,
+        "band_6000": 0.0028277134146863906
       },
       "wave_bounds": {
-        "ac_rms": 0.02878993219043212,
-        "mean": 1.7526387181726555e-05,
-        "peak": 0.06953063215191782,
-        "max_step": 0.01799318009957808
+        "ac_rms": 0.03224428212753926,
+        "mean": 9.353800052342397e-05,
+        "peak": 0.0727795264151012,
+        "max_step": 0.019892102823970442
       },
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a",
       "case": "Ibanez TS_808/TONE/0.2",
-      "wave": "79061a0065e82dbd521b09a89578b3251e46d82ca3f889c18f4e92fc28ad80cc.f32.gz",
-      "wave_sha256": "79061a0065e82dbd521b09a89578b3251e46d82ca3f889c18f4e92fc28ad80cc",
+      "wave": "b281d954f192d27634a5501612d8184c0a56967e5ab0972845835713e42af2f8.f32.gz",
+      "wave_sha256": "b281d954f192d27634a5501612d8184c0a56967e5ab0972845835713e42af2f8",
       "reference_stride": 7
     },
     "Ibanez TS_808/TONE/0.2/fast": {
@@ -1682,24 +1682,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.010311599136720837,
-        "mean": -8.810189870669598e-05,
-        "peak": 0.02142320043611919,
-        "max_step": 0.0038439336624244355,
-        "band_375": 0.010859547231161552,
-        "band_1500": 0.009497855094075466,
-        "band_6000": 0.002123787588683192
+        "ac_rms": 0.015166267905594437,
+        "mean": -0.00027392807474822616,
+        "peak": 0.03067922574891556,
+        "max_step": 0.005689598160440471,
+        "band_375": 0.015991682788690117,
+        "band_1500": 0.014001442975178165,
+        "band_6000": 0.0028277134138363176
       },
       "wave_bounds": {
-        "ac_rms": 0.02878993219043212,
-        "mean": 1.7526387181726555e-05,
-        "peak": 0.06953063215191782,
-        "max_step": 0.01799318009957808
+        "ac_rms": 0.032244282128076125,
+        "mean": 9.353800538004322e-05,
+        "peak": 0.07277952647357307,
+        "max_step": 0.019892102865411085
       },
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a",
       "case": "Ibanez TS_808/TONE/0.2",
-      "wave": "79061a0065e82dbd521b09a89578b3251e46d82ca3f889c18f4e92fc28ad80cc.f32.gz",
-      "wave_sha256": "79061a0065e82dbd521b09a89578b3251e46d82ca3f889c18f4e92fc28ad80cc",
+      "wave": "a13080ab3af2d7e39f1db02c6ea6e393c1e2aff5b8bb3668e30ed95f9eeaf08f.f32.gz",
+      "wave_sha256": "a13080ab3af2d7e39f1db02c6ea6e393c1e2aff5b8bb3668e30ed95f9eeaf08f",
       "reference_stride": 7
     },
     "Ibanez TS_808/TONE/0.2/preview": {
@@ -1716,24 +1716,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.010311673491177432,
-        "mean": -8.803745041031936e-05,
-        "peak": 0.021423188242537857,
-        "max_step": 0.003844243800712096,
-        "band_375": 0.01085962466334913,
-        "band_1500": 0.0094979162176643,
-        "band_6000": 0.0021238403175378017
+        "ac_rms": 0.015166234850322044,
+        "mean": -0.000273889742550882,
+        "peak": 0.030679121253066464,
+        "max_step": 0.005689544886188063,
+        "band_375": 0.015991694952115477,
+        "band_1500": 0.014001357976181256,
+        "band_6000": 0.002827723379773176
       },
       "wave_bounds": {
-        "ac_rms": 0.02878951772368939,
-        "mean": 1.7598660858850082e-05,
-        "peak": 0.06952955023669481,
-        "max_step": 0.017992836158650282
+        "ac_rms": 0.03224376476919238,
+        "mean": 9.357099991816015e-05,
+        "peak": 0.07277830850983885,
+        "max_step": 0.019891685526221697
       },
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a",
       "case": "Ibanez TS_808/TONE/0.2",
-      "wave": "5fc143847ac2feadcd9337bab8e97d7ed6333ecbe3f35b79b6f248767e4fe6e8.f32.gz",
-      "wave_sha256": "5fc143847ac2feadcd9337bab8e97d7ed6333ecbe3f35b79b6f248767e4fe6e8",
+      "wave": "ba412b9c1e621d09ac35ecac7d5dc01679008cf8a4d49ddfa70c92aabca9586b.f32.gz",
+      "wave_sha256": "ba412b9c1e621d09ac35ecac7d5dc01679008cf8a4d49ddfa70c92aabca9586b",
       "reference_stride": 7
     },
     "Ibanez TS_808/TONE/0.5/accurate": {
@@ -1750,24 +1750,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.011166272790081616,
-        "mean": -8.801472934443737e-05,
-        "peak": 0.023261978601693985,
-        "max_step": 0.004103907245799891,
-        "band_375": 0.011841480533814291,
-        "band_1500": 0.010211038352903854,
-        "band_6000": 0.0022080635063827852
+        "ac_rms": 0.016425681480103312,
+        "mean": -0.0002736537863605123,
+        "peak": 0.033323973457310085,
+        "max_step": 0.0060624479950650515,
+        "band_375": 0.017437690716040476,
+        "band_1500": 0.015053013201683027,
+        "band_6000": 0.002939907359315767
       },
       "wave_bounds": {
-        "ac_rms": 0.03115964676727806,
-        "mean": 1.5969547922695675e-05,
-        "peak": 0.07568948066973478,
-        "max_step": 0.018988292934516614
+        "ac_rms": 0.03489637977061354,
+        "mean": 9.123708393965238e-05,
+        "peak": 0.0792283408054542,
+        "max_step": 0.02096949069351549
       },
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a",
       "case": "Ibanez TS_808/TONE/0.5",
-      "wave": "c5cbadf271987d20ae4cc9da889da741a666b92e54ea678579bff3863e50296c.f32.gz",
-      "wave_sha256": "c5cbadf271987d20ae4cc9da889da741a666b92e54ea678579bff3863e50296c",
+      "wave": "db1e6bba3241311f5b94f98543c72876e26d68d216f76291f85a90236a29b0a6.f32.gz",
+      "wave_sha256": "db1e6bba3241311f5b94f98543c72876e26d68d216f76291f85a90236a29b0a6",
       "reference_stride": 7
     },
     "Ibanez TS_808/TONE/0.5/fast": {
@@ -1784,24 +1784,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.011166272790081616,
-        "mean": -8.801472934443737e-05,
-        "peak": 0.023261978601693985,
-        "max_step": 0.004103907245799891,
-        "band_375": 0.011841480533814291,
-        "band_1500": 0.010211038352903854,
-        "band_6000": 0.0022080635063827852
+        "ac_rms": 0.0164256814798233,
+        "mean": -0.00027365378535928054,
+        "peak": 0.03332397345615638,
+        "max_step": 0.006062448039140212,
+        "band_375": 0.01743769071605685,
+        "band_1500": 0.015053013200979418,
+        "band_6000": 0.002939907359782312
       },
       "wave_bounds": {
-        "ac_rms": 0.03115964676727806,
-        "mean": 1.5969547922695675e-05,
-        "peak": 0.07568948066973478,
-        "max_step": 0.018988292934516614
+        "ac_rms": 0.0348963797704559,
+        "mean": 9.123708614589357e-05,
+        "peak": 0.07922834081300026,
+        "max_step": 0.020969490720407637
       },
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a",
       "case": "Ibanez TS_808/TONE/0.5",
-      "wave": "c5cbadf271987d20ae4cc9da889da741a666b92e54ea678579bff3863e50296c.f32.gz",
-      "wave_sha256": "c5cbadf271987d20ae4cc9da889da741a666b92e54ea678579bff3863e50296c",
+      "wave": "20b0a12a1f23461d9e1d129aae4da43d49dd709f159db7e8324cbe57f0e33e9a.f32.gz",
+      "wave_sha256": "20b0a12a1f23461d9e1d129aae4da43d49dd709f159db7e8324cbe57f0e33e9a",
       "reference_stride": 7
     },
     "Ibanez TS_808/TONE/0.5/preview": {
@@ -1818,24 +1818,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.011166352978026142,
-        "mean": -8.795025920293568e-05,
-        "peak": 0.023261969625031343,
-        "max_step": 0.004104235087810384,
-        "band_375": 0.011841564899875754,
-        "band_1500": 0.010211104109069329,
-        "band_6000": 0.0022081183316379083
+        "ac_rms": 0.01642564578647182,
+        "mean": -0.00027361590569633054,
+        "peak": 0.03332385648809078,
+        "max_step": 0.006062392745972215,
+        "band_375": 0.017437703385953494,
+        "band_1500": 0.0150529214894989,
+        "band_6000": 0.0029399176860073826
       },
       "wave_bounds": {
-        "ac_rms": 0.031159198537473343,
-        "mean": 1.60418494394128e-05,
-        "peak": 0.07568830325258527,
-        "max_step": 0.01898793195625475
+        "ac_rms": 0.03489582119318718,
+        "mean": 9.127029486912781e-05,
+        "peak": 0.07922701385811991,
+        "max_step": 0.020969045181442825
       },
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a",
       "case": "Ibanez TS_808/TONE/0.5",
-      "wave": "71d2816059da40aa57dbc9971ce5c66dcf83deb8cf9fa90206d1deb7b1bdea0f.f32.gz",
-      "wave_sha256": "71d2816059da40aa57dbc9971ce5c66dcf83deb8cf9fa90206d1deb7b1bdea0f",
+      "wave": "f8063c0abd80574766bba4e5479a683f4877d3c2425b8a7ce1efdda0502f7480.f32.gz",
+      "wave_sha256": "f8063c0abd80574766bba4e5479a683f4877d3c2425b8a7ce1efdda0502f7480",
       "reference_stride": 7
     },
     "Ibanez TS_808/TONE/0.8/accurate": {
@@ -1852,24 +1852,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.012509100203894301,
-        "mean": -8.79304455362625e-05,
-        "peak": 0.026135415899060092,
-        "max_step": 0.004647604061016492,
-        "band_375": 0.013145296583288703,
-        "band_1500": 0.011573799181486768,
-        "band_6000": 0.002488191998049447
+        "ac_rms": 0.018400986341450456,
+        "mean": -0.00027338010251523793,
+        "peak": 0.03745608206606226,
+        "max_step": 0.006866907229088845,
+        "band_375": 0.01935780524177882,
+        "band_1500": 0.017062080718691492,
+        "band_6000": 0.003312866475363678
       },
       "wave_bounds": {
-        "ac_rms": 0.03491657201175763,
-        "mean": 1.4267135705900638e-05,
-        "peak": 0.08504759802404004,
-        "max_step": 0.021513516394201834
+        "ac_rms": 0.03910280901287998,
+        "mean": 8.875048562743677e-05,
+        "peak": 0.08899679303527944,
+        "max_step": 0.023757989248631414
       },
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a",
       "case": "Ibanez TS_808/TONE/0.8",
-      "wave": "51c04c53f6080abce2b05a7596d3f9b8c11605f5da9038b0795a2434451026e4.f32.gz",
-      "wave_sha256": "51c04c53f6080abce2b05a7596d3f9b8c11605f5da9038b0795a2434451026e4",
+      "wave": "3b0d8921a7adc44f521be7804964bff8cdd6d226648f14fa55e6efd3f84166e2.f32.gz",
+      "wave_sha256": "3b0d8921a7adc44f521be7804964bff8cdd6d226648f14fa55e6efd3f84166e2",
       "reference_stride": 7
     },
     "Ibanez TS_808/TONE/0.8/fast": {
@@ -1886,24 +1886,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.012509100203894301,
-        "mean": -8.79304455362625e-05,
-        "peak": 0.026135415899060092,
-        "max_step": 0.004647604061016492,
-        "band_375": 0.013145296583288703,
-        "band_1500": 0.011573799181486768,
-        "band_6000": 0.002488191998049447
+        "ac_rms": 0.0184009863413049,
+        "mean": -0.000273380101903732,
+        "peak": 0.03745608208679392,
+        "max_step": 0.0068669072320281955,
+        "band_375": 0.01935780524162611,
+        "band_1500": 0.017062080718560642,
+        "band_6000": 0.0033128664753615425
       },
       "wave_bounds": {
-        "ac_rms": 0.03491657201175763,
-        "mean": 1.4267135705900638e-05,
-        "peak": 0.08504759802404004,
-        "max_step": 0.021513516394201834
+        "ac_rms": 0.03910280901293547,
+        "mean": 8.875048743619559e-05,
+        "peak": 0.08899679303919404,
+        "max_step": 0.02375798923876251
       },
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a",
       "case": "Ibanez TS_808/TONE/0.8",
-      "wave": "51c04c53f6080abce2b05a7596d3f9b8c11605f5da9038b0795a2434451026e4.f32.gz",
-      "wave_sha256": "51c04c53f6080abce2b05a7596d3f9b8c11605f5da9038b0795a2434451026e4",
+      "wave": "ff8a6606e1c0a2a4df18d1c09d8b277be46fa6459a4ad20076673030c3a2dda4.f32.gz",
+      "wave_sha256": "ff8a6606e1c0a2a4df18d1c09d8b277be46fa6459a4ad20076673030c3a2dda4",
       "reference_stride": 7
     },
     "Ibanez TS_808/TONE/0.8/preview": {
@@ -1920,92 +1920,92 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.012509189966686927,
-        "mean": -8.786498394293264e-05,
-        "peak": 0.026135385200425264,
-        "max_step": 0.004647974007623472,
-        "band_375": 0.013145390171194558,
-        "band_1500": 0.011573873716263831,
-        "band_6000": 0.0024882537824720136
+        "ac_rms": 0.018400944904345195,
+        "mean": -0.0002733422443308309,
+        "peak": 0.03745592769177538,
+        "max_step": 0.006866844975557422,
+        "band_375": 0.019357819070275027,
+        "band_1500": 0.017061976645887458,
+        "band_6000": 0.003312878103069794
       },
       "wave_bounds": {
-        "ac_rms": 0.03491606905829854,
-        "mean": 1.4339009937296485e-05,
-        "peak": 0.08504626029407325,
-        "max_step": 0.021513102780521945
+        "ac_rms": 0.039102181768256805,
+        "mean": 8.878376222316018e-05,
+        "peak": 0.08899527707578599,
+        "max_step": 0.023757490000573964
       },
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a",
       "case": "Ibanez TS_808/TONE/0.8",
-      "wave": "4a53b8ff31fd7d2d3924021ded17f990dbb87d5ee1b7650388ec73b2dcab0d46.f32.gz",
-      "wave_sha256": "4a53b8ff31fd7d2d3924021ded17f990dbb87d5ee1b7650388ec73b2dcab0d46",
+      "wave": "37717a430ae24c21760d74ae7b46143dceabd26313ee97493270f92cdc8bf142.f32.gz",
+      "wave_sha256": "37717a430ae24c21760d74ae7b46143dceabd26313ee97493270f92cdc8bf142",
       "reference_stride": 7
     },
     "Ibanez TS_808/TONE/moving/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 107040,
+      "evaluations": 114104,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 192,
-      "newton": 15062,
+      "newton": 16136,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.011166272763610527,
-        "mean": -8.802182984670127e-05,
-        "peak": 0.023261972737469633,
-        "max_step": 0.00410390722608531,
-        "band_375": 0.011841480492485634,
-        "band_1500": 0.010211038340696326,
-        "band_6000": 0.0022080635076214693
+        "ac_rms": 0.016425681448473173,
+        "mean": -0.00027366251919773996,
+        "peak": 0.03332396628128153,
+        "max_step": 0.006062448015197703,
+        "band_375": 0.017437690665149996,
+        "band_1500": 0.01505301318555774,
+        "band_6000": 0.002939907362602482
       },
       "wave_bounds": {
-        "ac_rms": 0.03190018595133884,
-        "mean": 1.5972883294064304e-05,
-        "peak": 0.08503890734656504,
-        "max_step": 0.02151163332167163
+        "ac_rms": 0.03568462239899961,
+        "mean": 9.1241186630648e-05,
+        "peak": 0.08882628150939172,
+        "max_step": 0.023754115714806477
       },
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a",
       "case": "Ibanez TS_808/TONE/moving",
-      "wave": "eff58a23bc975faf73b12c7881b216d723c1bd4747f52302a74a1c31025cf7cc.f32.gz",
-      "wave_sha256": "eff58a23bc975faf73b12c7881b216d723c1bd4747f52302a74a1c31025cf7cc",
+      "wave": "0600cd477622d6ff0e06926843952049a8b040f7a4d9824a25e6e141697978ac.f32.gz",
+      "wave_sha256": "0600cd477622d6ff0e06926843952049a8b040f7a4d9824a25e6e141697978ac",
       "reference_stride": 7
     },
     "Ibanez TS_808/TONE/moving/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 98292,
+      "evaluations": 105144,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "fast",
       "moves": 192,
-      "newton": 13213,
+      "newton": 14300,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.01116627276101587,
-        "mean": -8.802244938570486e-05,
-        "peak": 0.023261972217887072,
-        "max_step": 0.004103907275901083,
-        "band_375": 0.011841480489022657,
-        "band_1500": 0.010211038338713849,
-        "band_6000": 0.0022080635083555817
+        "ac_rms": 0.01642568145591599,
+        "mean": -0.00027366037813657306,
+        "peak": 0.03332396804686271,
+        "max_step": 0.00606244803385083,
+        "band_375": 0.017437690677304142,
+        "band_1500": 0.015053013189279162,
+        "band_6000": 0.0029399073613155494
       },
       "wave_bounds": {
-        "ac_rms": 0.031900190768151544,
-        "mean": 1.59731744450393e-05,
-        "peak": 0.08503891837818596,
-        "max_step": 0.021511665587065198
+        "ac_rms": 0.03568462617331831,
+        "mean": 9.1240183394291e-05,
+        "peak": 0.08882630755490248,
+        "max_step": 0.02375412761185413
       },
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a",
       "case": "Ibanez TS_808/TONE/moving",
-      "wave": "5ddf99bd9c1d5cfc0fe0568bd407f35173f8442dede676f3f8e931d2288aec29.f32.gz",
-      "wave_sha256": "5ddf99bd9c1d5cfc0fe0568bd407f35173f8442dede676f3f8e931d2288aec29",
+      "wave": "9caad8a9d1b8933e42625685946d5db5af0902fa53a2effe2d0a93b7df67bc88.f32.gz",
+      "wave_sha256": "9caad8a9d1b8933e42625685946d5db5af0902fa53a2effe2d0a93b7df67bc88",
       "reference_stride": 7
     },
     "Ibanez TS_808/TONE/moving/preview": {
@@ -2022,24 +2022,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.011166352949432417,
-        "mean": -8.795733240751621e-05,
-        "peak": 0.02326196381225127,
-        "max_step": 0.004104235122802376,
-        "band_375": 0.011841564857088475,
-        "band_1500": 0.010211104093935377,
-        "band_6000": 0.0022081183328305225
+        "ac_rms": 0.016425645756119794,
+        "mean": -0.000273624622828424,
+        "peak": 0.03332384933165764,
+        "max_step": 0.0060623927155409605,
+        "band_375": 0.017437703335358257,
+        "band_1500": 0.01505292147593104,
+        "band_6000": 0.002939917688775053
       },
       "wave_bounds": {
-        "ac_rms": 0.031899724269707545,
-        "mean": 1.6045172453681743e-05,
-        "peak": 0.08503755844945177,
-        "max_step": 0.021511228585468205
+        "ac_rms": 0.03568404781382196,
+        "mean": 9.127439315642039e-05,
+        "peak": 0.08882477716197922,
+        "max_step": 0.023753612483019375
       },
       "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a",
       "case": "Ibanez TS_808/TONE/moving",
-      "wave": "e4e161de9710036a9edebca4eeae31c42fda266738f143b65ef6a4220577c501.f32.gz",
-      "wave_sha256": "e4e161de9710036a9edebca4eeae31c42fda266738f143b65ef6a4220577c501",
+      "wave": "0441aa23227a7e58d3da221860c3c5d9a1528e46f8e2b777bed48f74b426eb49.f32.gz",
+      "wave_sha256": "0441aa23227a7e58d3da221860c3c5d9a1528e46f8e2b777bed48f74b426eb49",
       "reference_stride": 7
     },
     "Boss MT-2 Metal Zone/Mid Freq/0.2/accurate": {
@@ -2454,68 +2454,68 @@
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 73722,
-      "line_trials": 16382,
+      "evaluations": 73719,
+      "line_trials": 16381,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 0,
-      "newton": 16383,
+      "newton": 16382,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.006027313079335948,
-        "mean": -3.1675930610812475e-06,
-        "peak": 0.010992794987494836,
-        "max_step": 0.0022894396016561736,
-        "band_375": 0.001856224635438676,
-        "band_1500": 0.00826531413334851,
-        "band_6000": 0.000946575345909613
+        "ac_rms": 0.005338965121336635,
+        "mean": -2.981603050896753e-06,
+        "peak": 0.009859250224976801,
+        "max_step": 0.0020948437218444305,
+        "band_375": 0.0017510126298606924,
+        "band_1500": 0.007287650680212837,
+        "band_6000": 0.000912792342663107
       },
       "wave_bounds": {
-        "ac_rms": 0.02872856755591906,
-        "mean": 7.27785367631397e-06,
-        "peak": 0.07339568793675078,
-        "max_step": 0.01688107919538906
+        "ac_rms": 0.025439605126148283,
+        "mean": 6.536849841340278e-06,
+        "peak": 0.0658407037485409,
+        "max_step": 0.015153191945072919
       },
       "circuit_sha256": "ff0c3e43f4229150e20e6696dad540915a04bb19a730c8be3129008901087ba0",
       "case": "Dunlop Cry Baby GCB-95/WAH WAH/0.2",
-      "wave": "466728ab87813988ab2afd11809b15bc407a9fff74b471ff124b4501b1f88654.f32.gz",
-      "wave_sha256": "466728ab87813988ab2afd11809b15bc407a9fff74b471ff124b4501b1f88654",
+      "wave": "1f895ff8bebad62fb04caedab6e880fdd0aa6a6b757cdc04a60287d577e759ba.f32.gz",
+      "wave_sha256": "1f895ff8bebad62fb04caedab6e880fdd0aa6a6b757cdc04a60287d577e759ba",
       "reference_stride": 7
     },
     "Dunlop Cry Baby GCB-95/WAH WAH/0.2/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 62640,
-      "line_trials": 12688,
+      "evaluations": 63771,
+      "line_trials": 13065,
       "loaded_hits": 0,
       "mode": "fast",
       "moves": 0,
-      "newton": 12689,
+      "newton": 13066,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.0060273202993303574,
-        "mean": -3.1754533754183804e-06,
-        "peak": 0.010992859543533573,
-        "max_step": 0.0022894666890214133,
-        "band_375": 0.0018562245490506952,
-        "band_1500": 0.008265324898025268,
-        "band_6000": 0.0009465734572388619
+        "ac_rms": 0.005339000561866187,
+        "mean": -2.988328452641813e-06,
+        "peak": 0.009859294786485506,
+        "max_step": 0.0020948874850104104,
+        "band_375": 0.0017510125787453203,
+        "band_1500": 0.007287702886700764,
+        "band_6000": 0.0009127902133790153
       },
       "wave_bounds": {
-        "ac_rms": 0.028728568507278132,
-        "mean": 7.27873474037227e-06,
-        "peak": 0.07339572400612493,
-        "max_step": 0.016881080776246282
+        "ac_rms": 0.02543960888192587,
+        "mean": 6.536912553692462e-06,
+        "peak": 0.06584073827388393,
+        "max_step": 0.015153192744718602
       },
       "circuit_sha256": "ff0c3e43f4229150e20e6696dad540915a04bb19a730c8be3129008901087ba0",
       "case": "Dunlop Cry Baby GCB-95/WAH WAH/0.2",
-      "wave": "50c468c8a727b3cd4fabf2b1df1697936de871b5fcfb0ce717bc648bead52b1b.f32.gz",
-      "wave_sha256": "50c468c8a727b3cd4fabf2b1df1697936de871b5fcfb0ce717bc648bead52b1b",
+      "wave": "7df0c929a62c2f1ac27fc889c8cb6556868510fd4c6089cb6b8abb09cde8fa1d.f32.gz",
+      "wave_sha256": "7df0c929a62c2f1ac27fc889c8cb6556868510fd4c6089cb6b8abb09cde8fa1d",
       "reference_stride": 7
     },
     "Dunlop Cry Baby GCB-95/WAH WAH/0.2/preview": {
@@ -2532,58 +2532,58 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.006058863252530144,
-        "mean": -4.671119808770472e-06,
-        "peak": 0.011045668143368381,
-        "max_step": 0.002300211284861131,
-        "band_375": 0.0018634158289376388,
-        "band_1500": 0.008309451935967943,
-        "band_6000": 0.0009488423700074528
+        "ac_rms": 0.0053546227106149305,
+        "mean": 3.71254133692267e-07,
+        "peak": 0.009880835224626239,
+        "max_step": 0.0021102724912971382,
+        "band_375": 0.0017663009958439541,
+        "band_1500": 0.007306253714870067,
+        "band_6000": 0.0009180382733600616
       },
       "wave_bounds": {
-        "ac_rms": 0.02873766734169713,
-        "mean": 1.1912556251601899e-05,
-        "peak": 0.07344818661284203,
-        "max_step": 0.0168485169662258
+        "ac_rms": 0.025469316912706277,
+        "mean": 1.1876129690753111e-05,
+        "peak": 0.06585406192244214,
+        "max_step": 0.0151394716995914
       },
       "circuit_sha256": "ff0c3e43f4229150e20e6696dad540915a04bb19a730c8be3129008901087ba0",
       "case": "Dunlop Cry Baby GCB-95/WAH WAH/0.2",
-      "wave": "726220bcbe0fcdc54939f39cd6d7de81830ced6dca008d2935f38590e272c793.f32.gz",
-      "wave_sha256": "726220bcbe0fcdc54939f39cd6d7de81830ced6dca008d2935f38590e272c793",
+      "wave": "47cc092b17b9484e577ed454777357f198ddc0276fb17457e4444e1cdb1a08c7.f32.gz",
+      "wave_sha256": "47cc092b17b9484e577ed454777357f198ddc0276fb17457e4444e1cdb1a08c7",
       "reference_stride": 7
     },
     "Dunlop Cry Baby GCB-95/WAH WAH/0.5/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 72594,
-      "line_trials": 16006,
+      "evaluations": 72687,
+      "line_trials": 16037,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 0,
-      "newton": 16006,
+      "newton": 16038,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.002033056841704053,
-        "mean": 3.1706213824409836e-07,
-        "peak": 0.004103189363250603,
-        "max_step": 0.0006110803353323035,
-        "band_375": 0.002138710290876365,
-        "band_1500": 0.0019082980086710707,
-        "band_6000": 0.00022573513183193346
+        "ac_rms": 0.001973202691372522,
+        "mean": 6.41403631461597e-08,
+        "peak": 0.004007373906820266,
+        "max_step": 0.0006065900829503867,
+        "band_375": 0.0020010789078560654,
+        "band_1500": 0.0019317890534115195,
+        "band_6000": 0.00022567965138773567
       },
       "wave_bounds": {
-        "ac_rms": 0.009686280266324353,
-        "mean": 2.1975370579902626e-06,
-        "peak": 0.028830700075710425,
-        "max_step": 0.004259154752773053
+        "ac_rms": 0.009401898463729652,
+        "mean": 2.100196954939171e-06,
+        "peak": 0.028413304286413865,
+        "max_step": 0.004335882164910654
       },
       "circuit_sha256": "ff0c3e43f4229150e20e6696dad540915a04bb19a730c8be3129008901087ba0",
       "case": "Dunlop Cry Baby GCB-95/WAH WAH/0.5",
-      "wave": "94360b34530c88c8edfa772246ee4d35d444d98835778f4fe808d313635f2f9e.f32.gz",
-      "wave_sha256": "94360b34530c88c8edfa772246ee4d35d444d98835778f4fe808d313635f2f9e",
+      "wave": "e5549a008fd783dd6e33153c7e7b20fba81a7329a6a9ecd29eddad9cedc8770f.f32.gz",
+      "wave_sha256": "e5549a008fd783dd6e33153c7e7b20fba81a7329a6a9ecd29eddad9cedc8770f",
       "reference_stride": 7
     },
     "Dunlop Cry Baby GCB-95/WAH WAH/0.5/fast": {
@@ -2658,68 +2658,68 @@
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 70641,
-      "line_trials": 15355,
+      "evaluations": 70905,
+      "line_trials": 15443,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 0,
-      "newton": 15356,
+      "newton": 15444,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.0029995324857220425,
-        "mean": -8.874481267225585e-07,
-        "peak": 0.00464659143675572,
-        "max_step": 0.00033364733832552673,
-        "band_375": 0.004222908215721891,
-        "band_1500": 0.00039164834256647717,
-        "band_6000": 6.396709078320466e-05
+        "ac_rms": 0.002624143923778625,
+        "mean": 5.312387416963466e-07,
+        "peak": 0.003987901062882493,
+        "max_step": 0.00030343812746647103,
+        "band_375": 0.00368951195526367,
+        "band_1500": 0.00039411062266868824,
+        "band_6000": 6.482561853093216e-05
       },
       "wave_bounds": {
-        "ac_rms": 0.014654280894086581,
-        "mean": 4.690681839408675e-06,
-        "peak": 0.042784184401020386,
-        "max_step": 0.0029500832063269478
+        "ac_rms": 0.012754892934445409,
+        "mean": 4.044404890968115e-06,
+        "peak": 0.037050273530740974,
+        "max_step": 0.0024459083885397526
       },
       "circuit_sha256": "ff0c3e43f4229150e20e6696dad540915a04bb19a730c8be3129008901087ba0",
       "case": "Dunlop Cry Baby GCB-95/WAH WAH/0.8",
-      "wave": "ef27992398a03808d0b2cfeb45512531d3ad530a89c5405ac5dccd9dc7f951da.f32.gz",
-      "wave_sha256": "ef27992398a03808d0b2cfeb45512531d3ad530a89c5405ac5dccd9dc7f951da",
+      "wave": "73d36d4c2adb694c992cba464a124a0c957241ac4ff9d9821c6315af066bf65e.f32.gz",
+      "wave_sha256": "73d36d4c2adb694c992cba464a124a0c957241ac4ff9d9821c6315af066bf65e",
       "reference_stride": 7
     },
     "Dunlop Cry Baby GCB-95/WAH WAH/0.8/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 58386,
-      "line_trials": 11270,
+      "evaluations": 75921,
+      "line_trials": 0,
       "loaded_hits": 0,
       "mode": "fast",
       "moves": 0,
-      "newton": 11271,
-      "plan_hits": 0,
+      "newton": 0,
+      "plan_hits": 8192,
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.002999532422420734,
-        "mean": -8.928935515189682e-07,
-        "peak": 0.004646592713598796,
-        "max_step": 0.0003336468961121497,
-        "band_375": 0.004222908127070492,
-        "band_1500": 0.00039164834092869335,
-        "band_6000": 6.396708923946278e-05
+        "ac_rms": 0.0026240517834908907,
+        "mean": 5.31692256038746e-07,
+        "peak": 0.0039877706206827845,
+        "max_step": 0.0003033831737875303,
+        "band_375": 0.003689381364901087,
+        "band_1500": 0.0003941065020408357,
+        "band_6000": 6.482357712423394e-05
       },
       "wave_bounds": {
-        "ac_rms": 0.014654282595376744,
-        "mean": 4.694626307364443e-06,
-        "peak": 0.04278420707348429,
-        "max_step": 0.0029500793071206566
+        "ac_rms": 0.012754940965584015,
+        "mean": 4.041862628425218e-06,
+        "peak": 0.03705044260132029,
+        "max_step": 0.00244592038515945
       },
       "circuit_sha256": "ff0c3e43f4229150e20e6696dad540915a04bb19a730c8be3129008901087ba0",
       "case": "Dunlop Cry Baby GCB-95/WAH WAH/0.8",
-      "wave": "ccef492f0a6fb52d2b53b907369bc94e072763e101b9f3df7712244c5cf782a1.f32.gz",
-      "wave_sha256": "ccef492f0a6fb52d2b53b907369bc94e072763e101b9f3df7712244c5cf782a1",
+      "wave": "cedb34dfb125b77ec2f844c9995f071b77e8c317ab5a9e87df917e454c748963.f32.gz",
+      "wave_sha256": "cedb34dfb125b77ec2f844c9995f071b77e8c317ab5a9e87df917e454c748963",
       "reference_stride": 7
     },
     "Dunlop Cry Baby GCB-95/WAH WAH/0.8/preview": {
@@ -2736,92 +2736,92 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.003025794084884167,
-        "mean": 6.6985358736899e-07,
-        "peak": 0.004660119276871377,
-        "max_step": 0.00033714807911788824,
-        "band_375": 0.00426020405781347,
-        "band_1500": 0.0003915839356218027,
-        "band_6000": 6.396807134542964e-05
+        "ac_rms": 0.002676512751554138,
+        "mean": 4.19207988739778e-06,
+        "peak": 0.004059380525567313,
+        "max_step": 0.0003071758065686936,
+        "band_375": 0.0037640399974032705,
+        "band_1500": 0.000393741525400729,
+        "band_6000": 6.484978832083369e-05
       },
       "wave_bounds": {
-        "ac_rms": 0.014718417760091959,
-        "mean": 7.143986078292136e-06,
-        "peak": 0.04290183538976766,
-        "max_step": 0.0029586680261384224
+        "ac_rms": 0.013009255186978364,
+        "mean": 8.623806753236781e-06,
+        "peak": 0.0374205918645214,
+        "max_step": 0.0025091131601735484
       },
       "circuit_sha256": "ff0c3e43f4229150e20e6696dad540915a04bb19a730c8be3129008901087ba0",
       "case": "Dunlop Cry Baby GCB-95/WAH WAH/0.8",
-      "wave": "3f57e45328a98309b23dcb760f8668155ae29c78ab265e160edeadb737d304fa.f32.gz",
-      "wave_sha256": "3f57e45328a98309b23dcb760f8668155ae29c78ab265e160edeadb737d304fa",
+      "wave": "5aeaaab013f862f786731f30b4b2d6eebb740ac71bb8fc0c4fa2125babfbb880.f32.gz",
+      "wave_sha256": "5aeaaab013f862f786731f30b4b2d6eebb740ac71bb8fc0c4fa2125babfbb880",
       "reference_stride": 7
     },
     "Dunlop Cry Baby GCB-95/WAH WAH/moving/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 72555,
-      "line_trials": 15993,
+      "evaluations": 72660,
+      "line_trials": 16028,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 192,
-      "newton": 15993,
+      "newton": 16029,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.002033056680420959,
-        "mean": -1.4059184758295762e-06,
-        "peak": 0.0041015586433923445,
-        "max_step": 0.0006110809291905994,
-        "band_375": 0.0021387098189092763,
-        "band_1500": 0.0019082982063279889,
-        "band_6000": 0.00022573514049175792
+        "ac_rms": 0.001973202882978951,
+        "mean": -1.3696193608512142e-06,
+        "peak": 0.004005971654215124,
+        "max_step": 0.0006065904130139188,
+        "band_375": 0.002001079079068841,
+        "band_1500": 0.0019317892833978735,
+        "band_6000": 0.00022567967642003395
       },
       "wave_bounds": {
-        "ac_rms": 0.018721750697959783,
-        "mean": 3.3151394847004847e-06,
-        "peak": 0.09766045000523543,
-        "max_step": 0.021877459715759953
+        "ac_rms": 0.01670942033304838,
+        "mean": 3.1935784058727617e-06,
+        "peak": 0.08194390849663712,
+        "max_step": 0.018922618939088462
       },
       "circuit_sha256": "ff0c3e43f4229150e20e6696dad540915a04bb19a730c8be3129008901087ba0",
       "case": "Dunlop Cry Baby GCB-95/WAH WAH/moving",
-      "wave": "b6be63968ee64080fee41de16b038254d1080c9103f0b1dc79b844fc3261bbb9.f32.gz",
-      "wave_sha256": "b6be63968ee64080fee41de16b038254d1080c9103f0b1dc79b844fc3261bbb9",
+      "wave": "c8781c97700984ce748679743d4f9d6ce6cae3f5e9713d98f6ca4c2925408c1d.f32.gz",
+      "wave_sha256": "c8781c97700984ce748679743d4f9d6ce6cae3f5e9713d98f6ca4c2925408c1d",
       "reference_stride": 7
     },
     "Dunlop Cry Baby GCB-95/WAH WAH/moving/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 59649,
-      "line_trials": 11691,
+      "evaluations": 61173,
+      "line_trials": 12199,
       "loaded_hits": 0,
       "mode": "fast",
       "moves": 192,
-      "newton": 11692,
+      "newton": 12200,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.00203305668683066,
-        "mean": -1.414733259120669e-06,
-        "peak": 0.004101554937514518,
-        "max_step": 0.000611077794518522,
-        "band_375": 0.0021387097577441716,
-        "band_1500": 0.001908298288687972,
-        "band_6000": 0.00022573512662849121
+        "ac_rms": 0.0019732077695800397,
+        "mean": -1.37735838509471e-06,
+        "peak": 0.004005978328184057,
+        "max_step": 0.0006065984745462494,
+        "band_375": 0.0020010790043308944,
+        "band_1500": 0.0019317993285619605,
+        "band_6000": 0.0002256797971348212
       },
       "wave_bounds": {
-        "ac_rms": 0.018721750432324918,
-        "mean": 3.3177768315144757e-06,
-        "peak": 0.09766044153497092,
-        "max_step": 0.021877461920888117
+        "ac_rms": 0.01670942041397345,
+        "mean": 3.195269452870532e-06,
+        "peak": 0.08194389592583176,
+        "max_step": 0.018922620551026684
       },
       "circuit_sha256": "ff0c3e43f4229150e20e6696dad540915a04bb19a730c8be3129008901087ba0",
       "case": "Dunlop Cry Baby GCB-95/WAH WAH/moving",
-      "wave": "349b51e0a445c8f04234f297718f57795fb42fba7de874c28f6e2da39e705d0a.f32.gz",
-      "wave_sha256": "349b51e0a445c8f04234f297718f57795fb42fba7de874c28f6e2da39e705d0a",
+      "wave": "d06914cf4530e5ecf965bc264407af630f6f4afa7d96644ed26bbb565623f653.f32.gz",
+      "wave_sha256": "d06914cf4530e5ecf965bc264407af630f6f4afa7d96644ed26bbb565623f653",
       "reference_stride": 7
     },
     "Dunlop Cry Baby GCB-95/WAH WAH/moving/preview": {
@@ -2838,24 +2838,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.0020370568453633724,
-        "mean": -9.408896964764862e-07,
-        "peak": 0.004109587615739763,
-        "max_step": 0.0006113426263714139,
-        "band_375": 0.0021482218218382807,
-        "band_1500": 0.0019061298983498276,
-        "band_6000": 0.00022585584897417092
+        "ac_rms": 0.0019805702255709344,
+        "mean": 2.5159032308746682e-06,
+        "peak": 0.004024263525826743,
+        "max_step": 0.0006064088467985229,
+        "band_375": 0.0020226163107528307,
+        "band_1500": 0.0019243878574477166,
+        "band_6000": 0.00022598622563645262
       },
       "wave_bounds": {
-        "ac_rms": 0.018740041015053194,
-        "mean": 6.694257190697035e-06,
-        "peak": 0.09760634932484048,
-        "max_step": 0.021906789775888655
+        "ac_rms": 0.01671619229245488,
+        "mean": 8.298887312456679e-06,
+        "peak": 0.08125576335942,
+        "max_step": 0.018723477212989503
       },
       "circuit_sha256": "ff0c3e43f4229150e20e6696dad540915a04bb19a730c8be3129008901087ba0",
       "case": "Dunlop Cry Baby GCB-95/WAH WAH/moving",
-      "wave": "0fa76b8dded83129815982a8092416ec9a162745a0f2378f0f4738065b550645.f32.gz",
-      "wave_sha256": "0fa76b8dded83129815982a8092416ec9a162745a0f2378f0f4738065b550645",
+      "wave": "2770663571579030717e7c9fbfbe5c4d32d7ed4535a6bb2864e922b6141a31e8.f32.gz",
+      "wave_sha256": "2770663571579030717e7c9fbfbe5c4d32d7ed4535a6bb2864e922b6141a31e8",
       "reference_stride": 7
     },
     "Neve 1081 Gold Label Equalizer/Bass Gain/0.2/accurate": {
@@ -5614,8 +5614,8 @@
     }
   },
   "provenance": {
-    "declared_core_revision": "e29cac35f9ebbbebc43f0e9dba1b83e42d879245",
-    "renderer_sha256": "b91c5ae536c712ff6569faf0e0a2e4b81850b013b251e99599aa5f6163d072af",
+    "declared_core_revision": "1202e7beeb09b5cf034621c65ad4da02d91180bc",
+    "renderer_sha256": "f9d8d5f1ee547af517832ed32c3cf950727bf99da0e83007787a3a07be198e3d",
     "sample_rate": 48000,
     "block_size": 128,
     "oversampling": 1,
