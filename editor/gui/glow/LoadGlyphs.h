@@ -16,6 +16,12 @@ inline juce::Colour getColourCpu(float share) {
     return amber.interpolatedWith(red, std::min(1.0f, (share - .85f) / .15f));
 }
 
+// A circuit's cost against its budget in the owner's four bands: fits well, little headroom, only just, does not fit.
+inline juce::Colour getColourBudget(float share) {
+    return share > 1.0f ? juce::Colour(0xFFD0423A) : share >= .8f ? juce::Colour(0xFFD9702A)
+         : share >= .6f ? juce::Colour(0xFFC9A80F) : juce::Colour(0xFF3FA45B);
+}
+
 // A 270-degree ring: the arc fills to `level`, a dot sits at the `budget`, a tick across the track at the `peak`.
 inline void drawCpuRing(juce::Graphics& g, juce::Rectangle<float> area, float level, float peak, float budget) {
     const float size = std::min(area.getWidth(), area.getHeight());

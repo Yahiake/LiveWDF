@@ -11,7 +11,7 @@
 namespace livewdf {
 
 /// The fallback's copy of the Lite, fitted on line to the exact amp it stands in for. While only the exact amp is
-/// heard, every 256 samples one normalised gradient step moves the copy towards it, on the error over the last 1024
+/// heard, every `every` x 256 samples one normalised gradient step moves the copy towards it, on the error over the last 1024
 /// samples of the layers run over 2048 samples before them from the state the copy played there: with last, the last
 /// FIR, last clip and level on third-octave log powers of the window plus 30 times the waveform error; with all, every
 /// layer and the shared controls on the log powers of 512-sample frames plus the same waveform error. The steps run on
@@ -22,6 +22,9 @@ public:
     enum class Layers { none, last, all };
     /// LIVEWDF_ADAPT=off|last|all, all when unset, so one build compares them by ear.
     static Layers fromEnvironment() noexcept;
+    /// One step every this many 256-sample blocks; LIVEWDF_ADAPT_EVERY=<n> overrides it, so one build compares them.
+    static constexpr int every = 2;
+    static int everyFromEnvironment() noexcept;
 
     LiteAdapt();
     ~LiteAdapt();
@@ -85,6 +88,7 @@ private:
 
     Model lite_, played_;
     bool all_ = false, busy_ = false, restored_ = false;
+    const int every_ = everyFromEnvironment();
     int first_ = -1, last_ = -1, count_ = 0, recorded_ = 0, exactRun_ = 0;
     long long written_ = 0, pendingFrom_ = std::numeric_limits<long long>::max(), pendingTo_ = 0, jobFrom_ = 0, jobTo_ = -1;
     std::array<int, Model::maxLayers> offsets_{};
