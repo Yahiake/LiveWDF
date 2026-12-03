@@ -188,12 +188,14 @@ public:
         }
 
         const auto layout = juce::AudioChannelSet::canonicalChannelSet(channels);
-        juce::AudioProcessor::BusesLayout buses;
-        buses.inputBuses.add(layout);
-        buses.outputBuses.add(layout);
+        auto buses = processor.getBusesLayout();
+        buses.inputBuses.fill(juce::AudioChannelSet::disabled());
+        buses.getChannelSet(true, 0) = layout;
+        buses.getChannelSet(false, 0) = layout;
         if (!processor.setBusesLayout(buses)) {
             directUsb.close();
-            return "The processor could not use this USB channel layout";
+            return "The processor could not use this USB channel layout (" + juce::String(inputChannels) + " in / "
+                   + juce::String(outputChannels) + " out, " + juce::String(format.sampleRate) + " Hz)";
         }
 
         usbBuffer.setSize(channels, blockFrames);
