@@ -3064,6 +3064,7 @@ static bool checkEqLiteClip(const juce::File& eqFile) {
 }
 
 // The Trident's Lite does not split with VR3/VR4 up and VR1/VR2 down: moving VR2 there hands over to Full at that setting.
+// The Full engine paused under the Lite misses the clipping's slow bias drift, which takes seconds to catch up.
 static bool checkEqLiteFailedMove(const juce::File& eqFile) {
     const auto play = [&](float lite, int moveAt) {
         livewdf::LiveWDFPluginProcessor eq;
@@ -3077,12 +3078,12 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         double power = 0.;
-        for (int at = 0; at < 4 * 48000; at += 128) {
+        for (int at = 0; at < 16 * 48000; at += 128) {
             if (at == moveAt) knobs.getParameter("pot_3")->setValueNotifyingHost(0.f);
             for (int i = 0; i < 256; ++i)
                 block.setSample(i / 128, i % 128, .2f * (std::sin(.013f * static_cast<float>(at + i % 128)) + std::sin(.13f * static_cast<float>(at + i % 128))));
             eq.processBlock(block, midi);
-            for (int i = 0; at >= 3 * 48000 && i < 128; ++i) power += block.getSample(0, i) * block.getSample(0, i);
+            for (int i = 0; at >= 15 * 48000 && i < 128; ++i) power += block.getSample(0, i) * block.getSample(0, i);
         }
         return 10. * std::log10(power);
     };
