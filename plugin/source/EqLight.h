@@ -40,7 +40,7 @@ public:
 
     void offer(const Model& model);
     void clear();
-    /// After a failed derivation Full takes over: it runs unheard while its paused states settle, then fades in.
+    /// After a failed derivation Full takes over: it fades in over one fade.
     void drop();
     /// How much of Full the caller mixes into `process`'s volts while it takes over.
     double fullShare() const noexcept { return fullShare_; }

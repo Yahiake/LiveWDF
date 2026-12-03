@@ -556,7 +556,7 @@ void EqLight::drop() {
 
 std::optional<double> EqLight::process(double inputVolts) noexcept {
     if (drop_.exchange(false, std::memory_order_acquire) && current_)
-        leaving_ = 51 * current_->fadeSamples;  // half a second of warm-up, then one fade
+        leaving_ = current_->fadeSamples;
     if (fade_ == 0 && hasPending_.load(std::memory_order_acquire))
         if (const std::unique_lock lock(mutex_, std::try_to_lock); lock.owns_lock() && hasPending_.load(std::memory_order_relaxed)) {
             const bool first = !current_;
@@ -578,7 +578,7 @@ std::optional<double> EqLight::process(double inputVolts) noexcept {
         if (--fade_ == 0)
             std::swap(current_, next_);
     }
-    fullShare_ = leaving_ > 0 ? std::clamp(1. - (leaving_ - 1.) / current_->fadeSamples, 0., 1.) : 0.;
+    fullShare_ = leaving_ > 0 ? 1. - (leaving_ - 1.) / current_->fadeSamples : 0.;
     if (leaving_ > 0 && --leaving_ == 0) {
         if (const std::unique_lock lock(mutex_, std::try_to_lock); !lock.owns_lock() || pending_)
             leaving_ = 1;

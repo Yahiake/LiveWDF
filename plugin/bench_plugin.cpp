@@ -3063,28 +3063,23 @@ static bool checkEqLiteClip(const juce::File& eqFile) {
     return full > -100. && std::abs(lite - full) < 1.;
 }
 
-// At 48 kHz the Trident's Lite does not split with VR3/VR4 up, VR1/VR2 down: moving VR2 there hands over to Full at that setting.
 static bool checkEqLiteFailedMove(const juce::File& eqFile) {
-    const auto play = [&](float lite, int moveAt) {
+    auto play = [&, midi = juce::MidiBuffer()](float lite, int moveAt) mutable {
         livewdf::LiveWDFPluginProcessor eq;
         const auto set = [&](const char* id, float value) { auto* p = eq.getAPVTS().getParameter(id); p->setValueNotifyingHost(p->convertTo0to1(value)); };
-        eq.setNonRealtime(true);
-        set("lite_eqs", lite), set("export_4x", 0.f), set("oversampling", 0.f);
+        eq.setNonRealtime(true), set("lite_eqs", lite), set("export_4x", 0.f), set("oversampling", 0.f);
         eq.prepareToPlay(kSampleRate, 128);
         eq.loadCircuitFromFile(eqFile);
         set("pot_0", 1.f), set("pot_2", 1.f), set("pot_1", 0.f);
         juce::AudioBuffer<float> block(2, 128);
-        juce::MidiBuffer midi;
-        double power = 0.;
-        for (int at = 0; at < 4 * 48000; at += 128) {
+        for (int at = 0; at < 1500; ++at) {
             if (at == moveAt) set("pot_3", 0.f);
-            for (int i = 0; i < 256; ++i) block.setSample(i / 128, i % 128, static_cast<float>(.2 * (std::sin(.013 * (at + i % 128)) + std::sin(.13 * (at + i % 128)))));
+            for (int i = 0; i < 256; ++i) block.setSample(i / 128, i % 128, static_cast<float>(.2 * (std::sin(.013 * (128 * at + i % 128)) + std::sin(.13 * (128 * at + i % 128)))));
             eq.processBlock(block, midi);
-            for (int i = 0; at >= 3 * 48000 && i < 128; ++i) power += block.getSample(0, i) * block.getSample(0, i);
         }
-        return eq.lastError().empty() == (moveAt == 0) ? 10. * std::log10(power) : -200.;
+        return eq.lastError().empty() == (moveAt == 0) ? juce::Decibels::gainToDecibels(block.getRMSLevel(0, 0, 128)) : -200.f;
     };
-    return std::abs(play(2.f, 48000) - play(0.f, 0)) < 1.;
+    return std::abs(play(2.f, 375) - play(0.f, 0)) < 1.f;
 }
 
 // A modulation pedal switched to Lite mid-play takes over without a reload, follows the Rate turned just before, and comes
@@ -3769,8 +3764,7 @@ int main(int argc, char** argv) {
         return checkDeviceLite(file) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-device-fallback")
         return checkDeviceFallback(file, juce::File(argv[3])) ? 0 : 1;
-    if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-failed-move")
-        return checkEqLiteFailedMove(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-failed-move") return checkEqLiteFailedMove(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
         return checkEqLiteClip(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-modulation-lite")
