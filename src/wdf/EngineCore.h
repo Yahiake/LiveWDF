@@ -49,6 +49,7 @@
 #include "spice/Net.h"
 #include "wdf/DenseTopology.h"
 #include "wdf/RuntimeKernels.h"
+#include "wdf/compile/DcStarts.h"
 #include "wdf/state/DenseDiagnostics.h"
 #include "wdf/state/DenseState.h"
 
@@ -301,6 +302,13 @@ public:
     bool lastStateRejected() const { return lastStateRejected_; }
     /// Total rejected samples since construction (diagnostic only).
     long long stateRejectCount() const { return stateRejections_; }
+    /// The solve stops at this wall-clock time, and a sample it leaves unsolved is rolled back like a reject
+    /// without counting toward recovery. `max()` means none; `min()` aborts every step (a test's forced abort).
+    void setDeadline(std::chrono::steady_clock::time_point at) { deadline_ = at; }
+    /// Was the last `step()` rolled back by the deadline? It reports as rejected too.
+    bool lastAborted() const { return lastAborted_; }
+    long long abortCount() const { return aborts_; }
+    long long recoveryCount() const { return recoveries_; }
 
     /// The largest node voltage magnitude seen by the last `step()` and which
     /// node it was. Recorded by the state guard's own scan, so this is free at
@@ -1259,6 +1267,14 @@ protected:
     bool lastStateRejected_ = false;
     long long stateRejections_ = 0;
     int consecutiveStateRejects_ = 0;
+    std::chrono::steady_clock::time_point deadline_ = std::chrono::steady_clock::time_point::max();
+    bool lastAborted_ = false;
+    long long aborts_ = 0;
+    long long recoveries_ = 0;
+    // Recovery runs on the audio thread, so its DC solve starts from this
+    // engine's last answer, never the shared start cache (lock and disk).
+    bool ownDcStartOnly_ = false;
+    mutable engine::DcStart ownDcStart_;
     double lastResidual_ = 0.0;
     int lastMaxNodeIndex_ = -1;
     double lastMaxNodeVolts_ = 0.0;

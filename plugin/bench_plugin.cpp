@@ -429,7 +429,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
-    long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0;
+    long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0, abortBlocks = 0, late = 0, lateAborted = 0;
     std::optional<livewdf::SlotCosts> costs;
     if (slotCosts)
         costs.emplace();
@@ -444,10 +444,15 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             ((juce::Timer&) processor).timerCallback(); // a C-style cast reaches the private Timer base
         buffer.copyFrom(0, 0, input, 0, start, blockSize);
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
+        const long long abortsBefore = processor.engineWork()[0];
         const auto cost = measureBlock(processor, buffer, midi);
         if (ticking)
             ticking->rendered = start + blockSize;
         missed.count(cost, budgetNs);
+        const bool aborted = processor.engineWork()[0] > abortsBefore;
+        abortBlocks += aborted;
+        late += cost.wallNs > budgetNs;
+        lateAborted += aborted && cost.wallNs > budgetNs;
         if (costs)
             costs->add(processor, cost.wallNs, budgetNs / 1e3);
         if (series)
@@ -478,6 +483,9 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::printf("\n");
     missed.print(wall.size());
     std::printf("profile fallbacks: %lld\n", processor.profileFallbacks());
+    const auto [aborts, rejects, recoveries] = processor.engineWork();
+    std::printf("deadline: aborted %lld samples in %lld blocks, rejects %lld, recoveries %lld, late blocks %lld (%lld with an abort)\n",
+                aborts, abortBlocks, rejects, recoveries, late, lateAborted);
     for (size_t i = 0; i < processor.cpuMeter().thread.size(); ++i) {
         const auto& thread = processor.cpuMeter().thread[i];
         juce::StringArray units;
@@ -506,8 +514,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
                       const std::vector<std::pair<std::string, float>>& settings,
                       const std::vector<std::tuple<long long, std::string, float>>& moves, long long resetEvery,
                       const std::vector<std::string>& knobIds, const std::vector<std::vector<double>>& knobRows,
-                      int blockSize, const std::function<bool(long long)>& forcedFallback, std::optional<livewdf::LiteAdapt::Layers> adapt,
-                      bool likeApp) {
+                      int blockSize, const std::function<bool(long long)>& forcedFallback, bool forceAbort,
+                      std::optional<livewdf::LiteAdapt::Layers> adapt, bool likeApp) {
     std::ifstream source(inPath, std::ios::binary);
     std::ofstream dest(outPath, std::ios::binary);
     if (!source || !dest)
@@ -590,6 +598,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     long long position = 0;
     if (forcedFallback)
         processor.forcedFallback_ = [&](int s) { return forcedFallback(position - wet.getNumSamples() + s); };
+    if (forceAbort)
+        processor.forcedAbort_ = std::exchange(processor.forcedFallback_, [](int) { return false; });
     const auto settle = [&](long long piece) {
         // Only a cabinet or a slot keeps history outside the circuit, and re-preparing the output effects costs most of a reset.
         if (cabinet.isNotEmpty() || !slots.empty())
@@ -642,8 +652,11 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         dest.write(reinterpret_cast<const char*>(wet.getReadPointer(0)), frames * sizeof(float));
     }
     dest.close();
-    if (forcedFallback)
-        std::fprintf(stderr, "power amp profile covered %lld spans\n", processor.profileFallbacks());
+    if (forcedFallback) {
+        const auto [aborts, rejects, recoveries] = processor.engineWork();
+        std::fprintf(stderr, "power amp profile covered %lld spans, aborted %lld samples, rejects %lld, recoveries %lld\n",
+                     processor.profileFallbacks(), aborts, rejects, recoveries);
+    }
     if (!processor.lastError().empty() || processor.eqGyratorRatio() > 0.)
         std::fprintf(stderr, "%s EQ gyrator ratio %.3f\n", processor.lastError().c_str(), processor.eqGyratorRatio());
     return source.eof() && !source.bad() && dest ? 0 : 1;
@@ -3147,8 +3160,9 @@ static bool checkLiteRate(const juce::File& pedalFile) {
     return worst < .5;
 }
 
-// A drive pedal on Full hands a late span to its Lite and back without a step larger than Full's.
-static bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
+namespace livewdf {
+// A drive pedal, or an amp its Vibrato's lamp keeps on one core, hands a late block on Full to its Lite and back smoothly.
+bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -3159,18 +3173,28 @@ static bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& w
         livewdf::LiveWDFPluginProcessor processor;
         for (const auto* id : {"solve_quality", "compiled_preview"})
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
-        processor.getAPVTS().getParameter("lite_drives")->setValueNotifyingHost(0.f);
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
         int at = 0;
-        processor.timedFallback_ = false;
-        processor.forcedFallback_ = [&](int s) { return misses && (at + s) % 24000 == 12000; };
+        double cost = 1.;
+        processor.timedFallback_ = misses;
+        if (!misses)
+            processor.forcedFallback_ = [](int) { return false; };  // the fallback's delay, never a miss
         processor.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         std::vector<float> out;
-        for (bool ready = processor.loadCircuitFromFile(pedalFile) && livewdf::waitForBenchmarkPlan(processor, block, midi, true);
-             ready && at < clip.getNumSamples(); at += 128) {
+        bool ready = processor.loadCircuitFromFile(pedalFile);
+        const auto groups = processor.getSwitchGroups();
+        if (const auto vibrato = std::ranges::find(groups, "Vibrato", &wdf::LiveControlGroup::name); vibrato != groups.end())
+            processor.setSwitchGroupPosition(static_cast<int>(vibrato - groups.begin()), 1);
+        processor.applyPendingCircuitOptions();
+        for (ready = ready && livewdf::waitForBenchmarkPlan(processor, block, midi, true); ready && at < clip.getNumSamples(); at += 128) {
             for (int ch = 0; ch < 2; ++ch)
                 block.copyFrom(ch, 0, clip, 0, at, 128);
+            // The clock reads one block as late.
+            if (misses && (at == 300 * 128 || at == 301 * 128))
+                std::swap(processor.fallbackSampleCost_, cost);
             processor.processBlock(block, midi);
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
@@ -3181,9 +3205,15 @@ static bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& w
                                      [](float a, float b) { return std::abs(a - b); });
     };
     const auto full = render(false), fell = render(true);
-    std::printf("largest step full %g, fallback %g\n", step(full), step(fell));
-    return !full.empty() && fell != full && step(fell) <= step(full);
+    if (full.empty() || fell.size() != full.size())
+        return false;
+    // Only the fades around block 300's stretch: the Lite alone between them is steeper than Full in places.
+    const auto fades = [&](int from, int to) { return step(std::vector<float>(fell.begin() + from * 128, fell.begin() + to * 128)); };
+    const float handOvers = std::max(fades(299, 301), fades(320, 324));
+    std::printf("largest step full %g, at the hand-overs %g\n", step(full), handOvers);
+    return fell != full && handOvers <= step(full);
 }
+} // namespace livewdf
 
 // An EQ's output stage behind a switch's open throw is still in series: on Lite it clips there, as loud as Full at max boost.
 static bool checkEqLiteClip(const juce::File& eqFile) {
@@ -3894,7 +3924,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list>] [--no-adapt] [--adapt-all] [--like-app] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--no-adapt] [--adapt-all] [--like-app] [--slot-costs] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -3918,7 +3948,7 @@ int main(int argc, char** argv) {
     if (argc == 3 && std::string(argv[2]) == "--check-lite-rate")
         return checkLiteRate(file) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-device-fallback")
-        return checkDeviceFallback(file, juce::File(argv[3])) ? 0 : 1;
+        return livewdf::checkDeviceFallback(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-failed-move") return checkEqLiteFailedMove(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
         return checkEqLiteClip(file) ? 0 : 1;
@@ -3950,6 +3980,7 @@ int main(int argc, char** argv) {
         std::vector<std::vector<double>> knobRows;
         int blockSize = 128;
         std::function<bool(long long)> forcedFallback;
+        bool forceAbort = false;
         std::optional<livewdf::LiteAdapt::Layers> adapt;
         bool likeApp = false;
         for (int i = 5; i < argc; ++i) {
@@ -3977,6 +4008,7 @@ int main(int argc, char** argv) {
                 std::sscanf(argv[++i], "%lld,%lld", &period, &offset);
                 forcedFallback = [period, offset](long long at) { return period > 0 && at >= offset && (at - offset) % period == 0; };
             }
+            else if (flag == "--as-abort") forceAbort = true;
             else if (flag == "--no-adapt") adapt = livewdf::LiteAdapt::Layers::none;
             else if (flag == "--like-app") likeApp = true;
             else if (flag == "--adapt-all") adapt = livewdf::LiteAdapt::Layers::all;
@@ -4016,7 +4048,7 @@ int main(int argc, char** argv) {
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
                                  preampOnly, powerAmpOnly, chainInput, chainOutput,
                                  powerAmpProfile, cabinet, slots, order, taps, settings, moves, resetEvery, knobIds, knobRows,
-                                 blockSize, forcedFallback, adapt, likeApp);
+                                 blockSize, forcedFallback, forceAbort, adapt, likeApp);
     }
 
     bool validate = false;

@@ -92,6 +92,8 @@ struct NewtonContext {
     double modeTol = 0.0;
     bool acceptFirstStep = false;
     const unsigned char* frozen = nullptr;  ///< Replayed ports: their residual is not the solve's
+    std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
+    bool spent() const noexcept { return deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline; }
 };
 
 class RootNewton {
@@ -349,7 +351,7 @@ public:
         const bool poweredPreview = ctx.pentodePreview && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
         double base = 0.0;
-        for (int it = 0; it < maxIter; ++it) {
+        for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
             if (!curValid) {
                 tPhase = tick();
@@ -471,7 +473,7 @@ public:
                 ftNorm = maxAbs(ctx.ft, ctx.K);
                 if (platePair && (ftNorm >= base || h > 0))
                     ftNorm = projectPentodePlates(ctx, platePair, ctx.vt, ctx.iv, stepHasJ ? &ctx.Jt : nullptr, ctx.ft, ftNorm);
-                if (ftNorm <= base || h + 1 == maxTrials)
+                if (ftNorm <= base || h + 1 == maxTrials || ctx.spent())
                     break;
                 stepSize = clampAwareStep(ctx, stepSize);
             }
@@ -563,7 +565,7 @@ public:
     /// `view.count` more times.
     static inline void resolveTriodeDomains(NewtonContext& ctx, int maxIter, double tol,
                                             const BlockView& view) noexcept {
-        for (int pass = 0; pass < view.count &&
+        for (int pass = 0; pass < view.count && !ctx.spent() &&
                            pinDomains(ctx, view);
              ++pass)
             solveRootsNewtonPass(ctx, maxIter, tol, false, true);
@@ -577,7 +579,7 @@ public:
         const bool usedExtra = solveRootsNewtonPass(ctx, maxIter, tol, true);
         // A failed deeply damped search can stall near a switching boundary.
         // With the usual four trials, the retry takes a different path even from the same voltage.
-        if (!ctx.lastConverged && (usedExtra || !ctx.skipIdenticalRetry || predictionChangesSeed(ctx)))
+        if (!ctx.lastConverged && !ctx.spent() && (usedExtra || !ctx.skipIdenticalRetry || predictionChangesSeed(ctx)))
             solveRootsNewtonPass(ctx, maxIter, tol, false, false, !usedExtra);
         resolveTriodeDomains(ctx, maxIter, tol, view);
         vvPrev2 = vvPrev;
@@ -590,7 +592,7 @@ public:
                                               std::vector<double>& vvPrev2) noexcept {
         pinDomains(ctx, view);
         const bool usedExtra = solveRootsNewtonPass(ctx, maxIter, tol, false, true);
-        if (!ctx.lastConverged)
+        if (!ctx.lastConverged && !ctx.spent())
             solveRootsNewtonPass(ctx, maxIter, tol, false, false, !usedExtra);
         resolveTriodeDomains(ctx, maxIter, tol, view);
         vvPrev2 = vvPrev;

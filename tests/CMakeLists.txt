@@ -113,6 +113,8 @@ target_include_directories(livewdf_tests SYSTEM PRIVATE
 
 add_test(NAME livewdf_tests COMMAND livewdf_tests
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+add_test(NAME livewdf_deadline_abort COMMAND livewdf_tests "[deadline]"
+    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 
 if(NOT CMAKE_CROSSCOMPILING)
     find_package(Python3 3.8 COMPONENTS Interpreter REQUIRED)
