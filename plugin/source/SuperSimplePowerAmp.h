@@ -88,6 +88,7 @@ private:
 
     std::array<Layer, maxLayers> layers_{};
     Control control_{};
+    Biquad bandLimit_{};
     std::array<std::string, maxKnobs> knobNames_{};
     std::array<float, maxKnobs> knobDefaults_{}, knobPositions_{};
     std::array<std::array<float, maxCurvePoints>, maxKnobs> knobCurves_{};
