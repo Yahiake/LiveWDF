@@ -84,6 +84,7 @@ static ThreadUsage threadUsage() { return {}; }
 namespace livewdf {
 
 bool appTimerThread = false; // the plan waits leave the timers to it
+std::string auditCsv; // MEASUREMENT ONLY (exp/thread-audit): one row of pipeline timings per paced block
 
 // --like-app plays as the app does: the 10 Hz timers of the processor and its slots tick on a thread of their own, as the
 // message thread ticks them (paced by the wall clock, offline by the audio rendered); the stored core speeds are loaded;
@@ -433,6 +434,15 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::optional<livewdf::SlotCosts> costs;
     if (slotCosts)
         costs.emplace();
+    std::unique_ptr<std::ofstream> audit;
+    std::array<long long, 8> lastDone{};
+    if (!livewdf::auditCsv.empty()) {
+        audit = std::make_unique<std::ofstream>(livewdf::auditCsv);
+        *audit << "wall_us,workers,takeovers,handwaits,own_us,take_us,wait_us,join_us";
+        for (int w = 0; w < 4; ++w)
+            *audit << ",post" << w << ",wake" << w << ",job" << w << ",busy" << w << ",spin" << w << ",cpu" << w << ",gap" << w;
+        *audit << "\n";
+    }
     const auto began = std::chrono::steady_clock::now();
     for (int start = 0; start <= frames - blockSize; start += blockSize) {
         // --paced: callbacks at the audio rate, as a host makes them, so a worker that falls behind shows.
@@ -445,7 +455,24 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         buffer.copyFrom(0, 0, input, 0, start, blockSize);
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
         const long long abortsBefore = processor.engineWork()[0];
+        livewdf::audit::block = {};
+        const long long auditStart = livewdf::audit::nowNs();
         const auto cost = measureBlock(processor, buffer, midi);
+        if (audit) {
+            const auto& b = livewdf::audit::block;
+            *audit << cost.wallNs / 1e3 << "," << b.workers << "," << b.takeovers << "," << b.handWaits << "," << b.ownNs / 1e3 << ","
+                   << b.takeNs / 1e3 << "," << b.waitNs / 1e3 << "," << b.joinNs / 1e3;
+            for (size_t w = 0; w < 4; ++w) {
+                const bool on = static_cast<int>(w) < b.workers, claimed = on && b.claimNs[w] != 0;
+                *audit << "," << (on ? (b.postNs[w] - auditStart) / 1e3 : -1) << "," << (claimed ? (b.claimNs[w] - b.postNs[w]) / 1e3 : -1)
+                       << "," << (claimed ? (b.doneNs[w] - b.claimNs[w]) / 1e3 : -1) << "," << (on ? b.busyNs[w] / 1e3 : -1)
+                       << "," << (on ? b.spinNs[w] / 1e3 : -1) << "," << (claimed ? b.cpu[w] : -1)
+                       << "," << (on && lastDone[w] ? (b.postNs[w] - lastDone[w]) / 1e3 : -1);
+                if (claimed)
+                    lastDone[w] = b.doneNs[w];
+            }
+            *audit << "\n";
+        }
         if (ticking)
             ticking->rendered = start + blockSize;
         missed.count(cost, budgetNs);
@@ -4136,6 +4163,22 @@ int main(int argc, char** argv) {
             wavSlotCosts = true;
         else if (arg == "--paced")
             wavPaced = true;
+        else if (arg == "--audit-csv" && i + 1 < argc)
+            livewdf::auditCsv = argv[++i];
+        else if (arg == "--audit-spin")
+            livewdf::audit::mode |= livewdf::audit::spin;
+        else if (arg == "--audit-never-take")
+            livewdf::audit::mode |= livewdf::audit::neverTake;
+        else if (arg == "--audit-take-now")
+            livewdf::audit::mode |= livewdf::audit::takeNow;
+        else if (arg == "--audit-no-lite-share")
+            livewdf::audit::mode |= livewdf::audit::noLiteShare;
+        else if (arg == "--audit-serial")
+            livewdf::audit::mode |= livewdf::audit::serial;
+        else if (arg == "--audit-chunk" && i + 1 < argc)
+            livewdf::audit::chunk = std::stoi(argv[++i]);
+        else if (arg == "--audit-helper-cpus" && i + 1 < argc)
+            livewdf::audit::helperCpuBase = std::stoi(argv[++i]);
         else if (arg == "--no-fallback")
             wavFallback = false;
         else if (arg == "--series" && i + 1 < argc)

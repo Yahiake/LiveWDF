@@ -4,11 +4,14 @@
 
 #include "Calibration.h"
 
+#include <array>
 #include <atomic>
+#include <chrono>
 #include <thread>
 #include <type_traits>
 #if !JUCE_WINDOWS
 #include <pthread.h>
+#include <sched.h>
 #endif
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
 #include <immintrin.h>
@@ -24,6 +27,20 @@
 #endif
 
 namespace livewdf {
+
+// MEASUREMENT ONLY (exp/thread-audit, not for merge): bench switches and per-block timings of the chain pipeline.
+namespace audit {
+enum : int { spin = 1, neverTake = 2, takeNow = 4, noLiteShare = 8, serial = 16 };
+inline int mode = 0, chunk = 0, helperCpuBase = -1;
+inline long long nowNs() noexcept { return std::chrono::steady_clock::now().time_since_epoch().count(); }
+struct Block {
+    int workers = 0, takeovers = 0, handWaits = 0;
+    long long ownNs = 0, takeNs = 0, waitNs = 0, joinNs = 0, startNs = 0, endNs = 0;
+    std::array<long long, 8> postNs{}, claimNs{}, doneNs{}, busyNs{}, spinNs{};
+    std::array<int, 8> cpu{};
+};
+inline Block block;
+}
 
 inline void cpuRelax() noexcept {
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
@@ -76,6 +93,8 @@ public:
             return false;
         job_ = [](void* context) { (*static_cast<Job*>(context))(); };
         context_ = &job;
+        postNs_ = audit::nowNs();
+        claimNs_ = 0;
         state_.store(posted, std::memory_order_release);
         wake();
         return true;
@@ -109,6 +128,9 @@ public:
             sleepWhile(running);
         state_.store(idle, std::memory_order_relaxed);
     }
+
+    long long postNs_ = 0, claimNs_ = 0, doneNs_ = 0;
+    int cpu_ = -1;
 
     // The worker runs at realtime priority just below the audio thread.
     bool realtime() const noexcept { return realtime_; }
@@ -147,16 +169,22 @@ private:
         for (int state = state_.load(std::memory_order_acquire); state != stopping;
              state = state_.load(std::memory_order_acquire)) {
             if (state == posted && state_.compare_exchange_strong(state, running, std::memory_order_acquire)) {
+                claimNs_ = audit::nowNs();
                 // Here rather than in canPost, so the audio thread does not read the cpu topology or make the syscall.
                 if (const int rank = rank_.load(std::memory_order_relaxed), audio = Calibration::audioCpu();
                     rank >= 0 && audio >= 0 && (rank != placedRank_ || audio != placedAudio_)) {
-                    Calibration::pin(thread_.native_handle(), Calibration::helperCpu(rank));
+                    Calibration::pin(thread_.native_handle(), audit::helperCpuBase >= 0 ? audit::helperCpuBase + rank : Calibration::helperCpu(rank));
                     placedRank_ = rank;
                     placedAudio_ = audio;
                 }
                 job_(context_);
+                cpu_ = sched_getcpu();
+                doneNs_ = audit::nowNs();
                 state_.store(done, std::memory_order_release);
                 wake();
+            } else if (audit::mode & audit::spin && state != stopping) {
+                while (state_.load(std::memory_order_acquire) == state)
+                    cpuRelax();
             } else {
                 sleepWhile(state);
             }

@@ -332,7 +332,7 @@ void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, int 
 // one and the output effects. A thread that waits too long on the stage before its own takes that stage over.
 bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi,
                                                 float inputGain) noexcept {
-    if (isNonRealtime())
+    if (isNonRealtime() || audit::mode & audit::serial)
         return false;
     // A helper's wake-up and hand-overs cost more than an all-Lite chain that fits its share of the block.
     double liteUs = 0.;
@@ -342,7 +342,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             allLite = allLite && slot(unit).costLite_.load(std::memory_order_relaxed);
             liteUs += slot(unit).liteUs_.load(std::memory_order_relaxed);
         }
-    if (allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
+    if (!(audit::mode & audit::noLiteShare) && allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
         return false;
     // Stages are the order places of the playing circuits; the amp's stage also plays its loop.
     // A loop that sits at the cut gets stages of its own between the amp's head and its tail.
@@ -437,14 +437,20 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         chainNext_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
         chainReady_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
     }
-    const auto work = [&](int lo, int hi, long long& busyNs) {
+    const int chunkSize = audit::chunk > 0 ? audit::chunk : PIPELINE_CHUNK;
+    const auto work = [&](int lo, int hi, long long& busyNs, long long& spinNs, int& handWaits) {
         for (int from = 0, to; from < numSamples && lo <= hi; from = to) {
-            to = std::min(numSamples, from + PIPELINE_CHUNK);
+            to = std::min(numSamples, from + chunkSize);
+            const long long spinFrom = audit::nowNs();
+            handWaits += lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to;
             while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
-                if (chainNext_[static_cast<size_t>(lo)].load(std::memory_order_relaxed) != from)
+                if (chainNext_[static_cast<size_t>(lo)].load(std::memory_order_relaxed) != from) {
+                    spinNs += audit::nowNs() - spinFrom;
                     return;
+                }
                 cpuRelax();
             }
+            spinNs += audit::nowNs() - spinFrom;
             if (chainStall_)
                 chainStall_(lo, from);
             for (int k = lo; k <= hi; ++k) {
@@ -461,9 +467,9 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     struct Job {
         const decltype(work)* stages = nullptr;
         BlockWorker* worker = nullptr;
-        int lo = 0, hi = 0, us = 0;
-        long long busyNs = 0;
-        void operator()() { (*stages)(lo, hi, busyNs); }
+        int lo = 0, hi = 0, us = 0, handWaits = 0;
+        long long busyNs = 0, spinNs = 0;
+        void operator()() { (*stages)(lo, hi, busyNs, spinNs, handWaits); }
     };
     // A stage whose worker cannot run (not started, not realtime) goes to the worker of the stage before it.
     // Spinning workers must not outnumber the free cores, or they starve the stage they wait on.
@@ -490,11 +496,18 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         jobs[static_cast<size_t>(w)].worker->place(chain::rank(std::span<const Job>(jobs.data(), static_cast<size_t>(workers)), static_cast<size_t>(w)));
         jobs[static_cast<size_t>(w)].worker->post(jobs[static_cast<size_t>(w)]);
     }
-    const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
+    const auto lateLimit = audit::mode & audit::neverTake ? std::chrono::nanoseconds(1'000'000'000'000LL)
+        : audit::mode & audit::takeNow ? std::chrono::nanoseconds(0)
+        : std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
     int lo = jobs[static_cast<size_t>(workers - 1)].hi + 1;
+    const int ownLo = lo;
+    auto& au = audit::block;
+    au.workers = workers;
     for (int from = 0, to; from < numSamples; from = to) {
-        to = std::min(numSamples, from + PIPELINE_CHUNK);
+        to = std::min(numSamples, from + chunkSize);
         auto deadline = std::chrono::steady_clock::now() + lateLimit * (from == 0 ? lo : 1);
+        const long long waitFrom = audit::nowNs();
+        au.handWaits += lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to;
         while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
             if (std::chrono::steady_clock::now() < deadline) {
                 cpuRelax();
@@ -509,17 +522,35 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             while (chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < taken)
                 cpuRelax();
             --lo;
+            ++au.takeovers;
             deadline = std::chrono::steady_clock::now() + lateLimit;
         }
+        au.waitNs += audit::nowNs() - waitFrom;
         for (int k = lo; k < count; ++k)
             if (const int done = chainReady_[static_cast<size_t>(k)].load(std::memory_order_relaxed); done < to) {
+                const long long runFrom = audit::nowNs();
                 run(k, done, to);
+                (k < ownLo ? au.takeNs : au.ownNs) += audit::nowNs() - runFrom;
                 chainReady_[static_cast<size_t>(k)].store(to, std::memory_order_relaxed);
             }
     }
+    const long long joinFrom = audit::nowNs();
     for (int w = 0; w < workers; ++w) {
         jobs[static_cast<size_t>(w)].worker->takeBack();
         jobs[static_cast<size_t>(w)].worker->join();
+    }
+    au.joinNs += audit::nowNs() - joinFrom;
+    for (int w = 0; w < workers && w < 8; ++w) {
+        const auto& wk = *jobs[static_cast<size_t>(w)].worker;
+        au.postNs[static_cast<size_t>(w)] = wk.postNs_;
+        au.claimNs[static_cast<size_t>(w)] = wk.claimNs_;
+        au.doneNs[static_cast<size_t>(w)] = wk.claimNs_ ? wk.doneNs_ : 0;
+        au.busyNs[static_cast<size_t>(w)] = jobs[static_cast<size_t>(w)].busyNs;
+        au.spinNs[static_cast<size_t>(w)] = jobs[static_cast<size_t>(w)].spinNs;
+        au.cpu[static_cast<size_t>(w)] = wk.cpu_;
+        au.handWaits += jobs[static_cast<size_t>(w)].handWaits;
+    }
+    for (int w = 0; w < workers; ++w) {
         unsigned units = 0;
         for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
             units |= 1u << (stages[static_cast<size_t>(k)] == tailPlace ? chain::cabUnit : unitAt(k));
