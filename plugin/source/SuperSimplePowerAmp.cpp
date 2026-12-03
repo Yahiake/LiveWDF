@@ -369,12 +369,6 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
     if (rate != fittedRate)
         for (auto* alpha : {&next.control_.lowAlpha, &next.control_.fastAlpha, &next.control_.slowAlpha, &next.control_.maxAlpha})
             *alpha = static_cast<float>(pole(*alpha, rate));
-    if (rate > fittedRate) {
-        // The fit knows nothing past its own Nyquist; its moved kernels mirror their passband up there, so an exact
-        // preamp's tone near the host's Nyquist came out boosted.
-        const double w = std::numbers::pi * fittedRate / rate, cw = std::cos(w), a0 = 1. + std::sin(w) / std::numbers::sqrt2;
-        next.bandLimit_ = {(1. - cw) / 2. / a0, (1. - cw) / a0, (1. - cw) / 2. / a0, -2. * cw / a0, (2. - a0) / a0};
-    }
     next.loaded_ = true;
     *this = std::move(next);
     return true;
@@ -382,7 +376,6 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
 
 void SuperSimplePowerAmp::reset() noexcept {
     control_.reset();
-    bandLimit_.reset();
     for (int index = 0; index < layerCount_; ++index)
         layers_[static_cast<size_t>(index)].reset();
 }
@@ -395,7 +388,7 @@ void SuperSimplePowerAmp::process(float* samples, int frames, std::array<float, 
             if (layers_[static_cast<size_t>(layer)].knobbed)
                 layers_[static_cast<size_t>(layer)].follow(control_.knobs, knobPositions_);
     for (int frame = 0; frame < frames; ++frame) {
-        float sample = bandLimit_.process(samples[frame]);
+        float sample = samples[frame];
         const auto controls = control_.process(sample);
         for (int layer = 0; layer < layerCount_; ++layer) {
             if (history != nullptr && layer == historyLayer)
