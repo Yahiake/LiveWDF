@@ -505,8 +505,14 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             return 1;
         }
         for (const auto& [at, id, value] : moves)
-            if (at >= position - frames && at < position)
+            if (at >= position - frames && at < position) {
                 set(id.c_str(), value);
+                // Live, what follows a knob (an EQ Lite's derivation) lands by wall clock; give it the time it has live.
+                for (int wait = 0; fastLive && wait < 100; ++wait) {
+                    juce::Thread::sleep(5);
+                    juce::Timer::callPendingTimersSynchronously();
+                }
+            }
         if (fastLive)
             juce::Timer::callPendingTimersSynchronously();
         processor.processBlock(wet, midi);
