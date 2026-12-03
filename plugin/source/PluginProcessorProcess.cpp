@@ -970,17 +970,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // A drive pedal or a preamp alone on Full falls back to its own Lite, played on the block's input.
     // A modulation device on Full runs its Lite alongside, so a miss hands over mid-sweep.
     const bool modulationStandIn = lfoEngine_ && !modulationLite && modulationMix_ == 0.;
-    const bool preampStandIn = preampStandIn_ && !preampLight_;
-    const bool standIn = preampStandIn || modulationStandIn;
+    const bool standIn = preampStandIn_ || modulationStandIn;
     // A device in a rig times against the host's block, so one played outside any host block never falls back.
-    const bool canFallBack = compiledPreview && !isNonRealtime() && (timedFallback_ || forcedFallback_) && !powerAmpProfileActive_
-        && (!host_ || hostBlock_ > 0) && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
-    const bool fallback = canFallBack && (powerAmpTapIndex_ >= 0 || standIn) && !processStereo;
-    // A device that can stand in keeps the fallback's delay while it plays its Lite, so switching never moves it in time.
-    const bool delayOnly = !fallback && canFallBack && (preampStandIn_ || lfoEngine_) && !(wantStereo && rightEngine_);
+    const bool fallback = compiledPreview && !isNonRealtime() && (timedFallback_ || forcedFallback_) && !powerAmpProfileActive_
+        && (!host_ || hostBlock_ > 0)
+        && (powerAmpTapIndex_ >= 0 || standIn) && !processStereo && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     // The amp plays the last few solved samples a block late, so a fade into the profile can start before a miss.
     float* fallbackTap = fallback ? profileFallback_.getWritePointer(0) + kFallbackCheck : nullptr;
-    for (int i = 0; fallback && preampStandIn && i < numSamples; ++i) {
+    for (int i = 0; fallback && preampStandIn_ && i < numSamples; ++i) {
         standInDelay_.pushSample(0, buffer.getSample(0, i));
         fallbackTap[i] = standInDelay_.popSample(0);
     }
@@ -1499,7 +1496,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     };
     if (preampLight_) {
         playPreampLite(buffer, wantStereo);
-    } else if (fallback && preampStandIn) {
+    } else if (fallback && preampStandIn_) {
         juce::AudioBuffer<float> lite(&fallbackTap, 1, numSamples);
         playPreampLite(lite, false);
     }
@@ -1529,15 +1526,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (profileOnly)
         buffer.applyGain(powerOnlyProfileGain_);
-    if (fallback || delayOnly) {
+    if (fallback) {
         float* out = buffer.getWritePointer(0);
-        float* tapLine = profileFallback_.getWritePointer(0);
-        float* flagLine = profileFallback_.getWritePointer(1);
-        if (delayOnly) {
-            liteAdapt_->interrupt();
-            std::copy_n(out, numSamples, tapLine + kFallbackCheck);
-            std::fill_n(flagLine + kFallbackCheck, numSamples, 0.f);
-        } else if (!standIn) {
+        if (!standIn) {
             // Only the standby tap lines up with the exact output; the recorded one has not been through the down-sampler.
             const bool alone = standbyTap && fallbackPhase_ <= 0.f && fallbackHold_ == 0
                 && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
@@ -1555,12 +1546,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         float* exact = profileFallback_.getWritePointer(2);
         if (!fallbackDelayed_.exchange(true, std::memory_order_relaxed)) {
             std::fill_n(exact, kFallbackCheck, out[0]);
-            std::fill_n(tapLine, kFallbackCheck, out[0]);
-            std::fill_n(flagLine, kFallbackCheck, 0.f);
+            std::fill_n(fallbackTap - kFallbackCheck, kFallbackCheck, out[0]);
+            std::fill_n(fallbackFlag - kFallbackCheck, kFallbackCheck, 0.f);
         }
         std::copy_n(out, numSamples, exact + kFallbackCheck);
-        const float* lite = tapLine;
-        const float* flag = flagLine;
+        const float* lite = fallbackTap - kFallbackCheck;
+        const float* flag = fallbackFlag - kFallbackCheck;
         // A miss fades the profile in over the solved samples before it, up to its longest fade in. It keeps
         // playing for a fixed hold, so the power section's state catches up on the real signal unheard, then fades back.
         const int unplayed = numSamples + kFallbackCheck;
