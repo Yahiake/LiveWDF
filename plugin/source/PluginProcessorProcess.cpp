@@ -1004,8 +1004,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (!missed)
             fallbackSampleCost_ += (std::chrono::duration<double>(now - lastTap).count() - fallbackSampleCost_) / 4096.;
         lastTap = now;
-        const auto finish = now - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * (deferMisses || standIn ? kFallbackCheck : blockSamples - blockDone - s - 1));
-        if ((pipelined || standIn) && (s + 1) % kFallbackCheck == 0)
+        const auto finish = now - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * (deferMisses || standIn || !pipelined ? kFallbackCheck : blockSamples - blockDone - s - 1));
+        if ((pipelined || standIn || standbyTap) && (s + 1) % kFallbackCheck == 0)
             missed |= finish > fallbackBudget;
     };
 
@@ -1160,7 +1160,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (!processStereo && !pipelined && !lightOnly) {
         // The Lite stands in for the rest of a late block, so the exact circuit holds its state until the next one.
         const auto solveInTime = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
-            return missed && standIn ? OutputSample{lastLeft.volts, nullptr} : solve(engine, sources, sample, scale);
+            return missed && (standIn || standbyTap) ? OutputSample{lastLeft.volts, nullptr} : solve(engine, sources, sample, scale);
         };
         maxAbsOut = runChannel(*leftEngine_, svLeft_, halfBandOversamplerL_, leftData, 0, numSamples, acSampleCounter_,
                                &lastLeft, [&](int, double& scale, double& gainMakeup) {

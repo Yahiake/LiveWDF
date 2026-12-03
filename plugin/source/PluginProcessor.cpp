@@ -826,7 +826,8 @@ void LiveWDFPluginProcessor::timerCallback() {
 
 void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
-    if (currentDoc_.components.empty())
+    // A DSP device never records the options below, so it would reload every tick under the lock its audio needs.
+    if (currentDoc_.components.empty() || dsp_.load(std::memory_order_relaxed) != Dsp::none)
         return;
 
     std::array<float, numPorts> requestedPorts{};

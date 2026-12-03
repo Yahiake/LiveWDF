@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "fuzz-face.json"
+      }
+    }
+  ],
   "author": "LiveWDF User",
   "category": "Custom",
   "components": [

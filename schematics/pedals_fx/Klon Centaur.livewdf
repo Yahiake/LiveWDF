@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "klon-centaur.json"
+      }
+    }
+  ],
   "author": "LiveWDF User",
   "category": "Custom",
   "components": [

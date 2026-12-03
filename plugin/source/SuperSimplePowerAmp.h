@@ -71,6 +71,11 @@ private:
         int kfirKnobCount = 0;
         std::array<int, maxKfirKnobs> kfirKnobs{};
         std::array<std::array<float, maxKernel>, 1 << maxKfirKnobs> kfirTaps{};
+        // knob_clip: one knob's curves move the clip's drive (log), bias (added) and output (log).
+        int clipKnob = -1;
+        std::array<int, 3> clipPoints{};
+        std::array<std::array<float, maxCurvePoints>, 3> clipCurves{};
+        float clipDrive = 1.f, clipShift = 0.f, clipLevel = 1.f;
         void follow(const std::array<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
         float process(float input, const std::array<float, sharedControls>& control,
                       float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
@@ -88,6 +93,7 @@ private:
 
     std::array<Layer, maxLayers> layers_{};
     Control control_{};
+    Biquad bandLimit_{};
     std::array<std::string, maxKnobs> knobNames_{};
     std::array<float, maxKnobs> knobDefaults_{}, knobPositions_{};
     std::array<std::array<float, maxCurvePoints>, maxKnobs> knobCurves_{};
@@ -96,6 +102,11 @@ private:
     int layerCount_ = 0, knobCount_ = 0;
     bool knobPairs_ = false;
     float gainScale_ = 1.f;
+    // skip: an FIR of the input, newest sample first, added after the layers, its gain a curve over one knob.
+    int skipKnob_ = -1, skipSize_ = 0, skipPoints_ = 0;
+    float skipGain_ = 0.f;
+    std::array<float, maxKernel> skipTaps_{}, skipHistory_{};
+    std::array<float, maxCurvePoints> skipCurve_{};
     bool loaded_ = false, knobsMoved_ = false;
 };
 
