@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <string>
@@ -694,4 +695,36 @@ TEST_CASE("An oscillator without a DC operating point starts near its running st
     wdf::Engine engine(circuit, 48000.0);
     const int out = engine.nodeIndex(document.outputNet());
     REQUIRE(std::abs(engine.step(sources)[static_cast<size_t>(out)]) < 0.01);
+}
+
+TEST_CASE("A deadline abort restores the last accepted state and never counts toward recovery", "[deadline]") {
+    const auto circuit = lwdf_test::diodeClipper();
+    wdf::Engine aborted(circuit, kFs), reference(circuit, kFs);
+    aborted.setExplicitRoots(false);
+    reference.setExplicitRoots(false);
+    auto drive = reference.dcValues();
+    std::vector<double> held;
+    for (int n = 0; n < 32; ++n) {
+        drive[0] = testSine(n, 1.0);
+        held = aborted.step(drive);
+        reference.step(drive);
+    }
+    aborted.setDeadline(std::chrono::steady_clock::time_point::min());
+    drive[0] = 2.0;
+    for (int n = 0; n < 12; ++n) {
+        CHECK(aborted.step(drive) == held);
+        REQUIRE(aborted.lastAborted());
+        REQUIRE(aborted.lastStateRejected());
+    }
+    CHECK(aborted.abortCount() == 12);
+    CHECK(aborted.stateRejectCount() == 0);
+    CHECK(aborted.recoveryCount() == 0);
+
+    aborted.setDeadline(std::chrono::steady_clock::time_point::max());
+    drive[0] = testSine(32, 1.0);
+    const auto expected = reference.step(drive);
+    const auto& actual = aborted.step(drive);
+    REQUIRE_FALSE(aborted.lastAborted());
+    for (size_t node = 0; node < expected.size(); ++node)
+        CHECK(std::abs(actual[node] - expected[node]) < 1e-9);
 }
