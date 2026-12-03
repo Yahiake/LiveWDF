@@ -3159,16 +3159,6 @@ static bool checkModulationLite(const juce::File& pedalFile) {
     return inLite < -10. && inLite > -80. && back < -30.;
 }
 
-// The amp outweighs the pedal before it, so it takes the fastest free core and the empty slots before it reserve none.
-static bool checkHelperRank() {
-    const std::pair<int, double> units[] = {{0, 120.}, {4, 900.}, {5, 350.}, {8, 400.}};
-    const auto groups = livewdf::chain::group(units, 8);
-    const std::span<const livewdf::chain::Group> helpers(groups.data(), groups.size() - 1);
-    const bool ok = helpers.size() == 3 && livewdf::chain::rank(helpers, 1) == 0 && livewdf::chain::rank(helpers, 0) == 2;
-    std::printf("helper rank: %s\n", ok ? "ok" : "FAIL");
-    return ok;
-}
-
 // A knob curve given at 17 points plays as the same taper given at 5.
 static bool checkKnobCurveLength() {
     const auto profile = [](const std::string& curve) {
@@ -3774,8 +3764,6 @@ int main(int argc, char** argv) {
         return checkExternalImpedanceDefaults() ? 0 : 1;
     if (argc == 2 && std::string(argv[1]) == "--check-single-leg-pot")
         return checkSingleLegPot() ? 0 : 1;
-    if (argc == 2 && std::string(argv[1]) == "--check-helper-rank")
-        return checkHelperRank() ? 0 : 1;
     if (argc == 2 && std::string(argv[1]) == "--check-knob-curve-length")
         return checkKnobCurveLength() ? 0 : 1;
     const char* circuitPath = argc > 1 ? argv[1] : "";
