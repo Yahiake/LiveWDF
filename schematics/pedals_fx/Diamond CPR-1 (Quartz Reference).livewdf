@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Compressor",
+  "powerAmpProfile": "diamond-cpr-1.json",
   "components": [
     {
       "id": "VA",
