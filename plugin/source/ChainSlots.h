@@ -38,18 +38,18 @@ struct CircuitSlot {
 };
 
 inline constexpr Option compressors[] = {
-    {"Dan Armstrong Orange Squeezer", 158},
+    {"Dan Armstrong Orange Squeezer", 158, 0, 124},
     {"Altec-436C", 863, 0, 211},
     {"SPL Transient Designer 9842 DET Model", 711},
-    {"dbx-160-VU", 657},
-    {"Manley-Variable-Mu", 830},
-    {"API-2500", 811},
+    {"dbx-160-VU", 657, 0, 281},
+    {"Manley-Variable-Mu", 830, 0, 220},
+    {"API-2500", 811, 0, 179},
     {"Origin Effects Cali76 FET Compressor (Circuit Approximation)", 446, 0, 209},
-    {"dbx 902 De-Esser", 1013},
+    {"dbx 902 De-Esser", 1013, 0, 184},
     {"Empirical Labs FATSO EL7", 1093},
     {"Pye-4060", 1087, 0, 110},
-    {"SSL-4000-G-Bus-Compressor", 992},
-    {"Neve-33609J", 1256},
+    {"SSL-4000-G-Bus-Compressor", 992, 0, 96},
+    {"Neve-33609J", 1256, 0, 154},
     {"Gates-Sta-Level-M5167", 1662},
     {"EMI-RS124", 748, 0, 264},
     {"Diamond CPR-1 (Quartz Reference)", 802, 0, 138},
@@ -58,7 +58,7 @@ inline constexpr Option compressors[] = {
     {"Teletronix-LA-2A", 2272, 0, 483},
     {"ADR-Compex-F760X-RS", 1246, 0, 58},
     {"UREI-1176LN-Rev-D", 6661, 0, 195},
-    {"Boss CS-3 Compression Sustainer (August 1986)", 2504},
+    {"Boss CS-3 Compression Sustainer (August 1986)", 2504, 0, 255},
     {"UREI-LA-3A", 7421, 0, 256},
 };
 inline constexpr Option overdrives[] = {
@@ -98,7 +98,7 @@ inline constexpr std::string_view noiseGate = "Noise Gate (DSP)";
 inline constexpr Option gates[] = {
     {noiseGate, 5}, // estimated from its code, not measured
     {"Boss NS-2 Noise Suppressor", 945, 0, 201},
-    {"ISP Decimator II G String (Noise Terminator Reference)", 1899},
+    {"ISP Decimator II G String (Noise Terminator Reference)", 1899, 0, 156},
     {"Drawmer-DS201", 2124, 0, 198},
 };
 inline constexpr Option amps[] = {
