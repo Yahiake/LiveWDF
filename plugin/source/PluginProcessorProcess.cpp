@@ -869,22 +869,27 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const double input = sample * scale;
         if (inIdx >= 0)
             sources[static_cast<size_t>(inIdx)] = input;
-        if (eqLight_)
-            if (const auto volts = (&engine == leftEngine_.get() ? eqLeft_ : eqRight_).process(input))
-                return {*volts, nullptr};
+        double lite = 0., fullShare = 1.;
+        if (auto& eq = &engine == leftEngine_.get() ? eqLeft_ : eqRight_; eqLight_)
+            if (const auto volts = eq.process(input)) {
+                if (eq.fullShare() <= 0.)
+                    return {*volts, nullptr};
+                lite = *volts, fullShare = eq.fullShare();
+            }
+        const auto handOver = [&](double full) { return lite + fullShare * (full - lite); };
         auto* light = (&engine == leftEngine_.get() ? lightLeft_ : lightRight_).sidechain();
         if (dynamicsControl_ >= 0)
             sources[static_cast<size_t>(dynamicsControl_)] = light->process(light->sense);
         double volts;
         if (tryBipolar && engine.stepBipolarPreview(input, volts))
-            return {volts, nullptr};
+            return {handOver(volts), nullptr};
         const auto& nodes = engine.step(sources, maxIterations, solveTolerance);
         if (engine.lastStateRejected() && classABHeld_.load(std::memory_order_relaxed)
             && !classABRejected_.exchange(true))
             gatedSwitchChanged_.store(true, std::memory_order_relaxed);
         if (dynamicsControl_ >= 0)
             light->sense = nodes[static_cast<size_t>(dynamicsSense_)];
-        return {nodes[static_cast<size_t>(outIdx)], &nodes};
+        return {handOver(nodes[static_cast<size_t>(outIdx)]), &nodes};
     };
     const int color = lfoColorGroup_ < 0 ? 0 : switchGroupStates_[static_cast<size_t>(lfoColorGroup_)];
     // Lite and Full cross-fade over the fit's lead-in: the out biquad's highpass is slow, so a shorter fade steps.

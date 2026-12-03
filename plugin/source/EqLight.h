@@ -40,15 +40,20 @@ public:
 
     void offer(const Model& model);
     void clear();
+    /// After a failed derivation Full takes over: it runs unheard while its paused states settle, then fades in.
+    void drop();
+    /// How much of Full the caller mixes into `process`'s volts while it takes over.
+    double fullShare() const noexcept { return fullShare_; }
     /// The output node's volts, or none before the first model arrives.
     std::optional<double> process(double inputVolts) noexcept;
 
 private:
     std::mutex mutex_;
-    std::atomic<bool> hasPending_{false};
+    std::atomic<bool> hasPending_{false}, drop_{false};
     // The audio thread swaps pointers only; the model it lets go waits in `pending_` to be freed off it.
     std::unique_ptr<Model> pending_, current_, next_;
-    int fade_ = 0;
+    int fade_ = 0, leaving_ = 0;
+    double fullShare_ = 0.;
 };
 
 } // namespace livewdf
