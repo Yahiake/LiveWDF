@@ -1134,16 +1134,11 @@ void LiveWDFPluginEditor::refreshChain() {
         sends[static_cast<size_t>(slot)] = processor_.shown().slot(slot).sendJack();
     }
     std::vector<ChainView::Cable> cables;
-    // A loop's cables are its order, so they always play.
-    auto shownCables = processor_.shown().cables();
-    const auto stored = shownCables.size();
-    std::ranges::copy(processor_.shown().loopCables(), std::back_inserter(shownCables));
-    for (size_t i = 0; i < shownCables.size(); ++i) {
-        const auto& cable = shownCables[i];
+    // A loop's own cables are its order, so only the stored ones that patch over it are drawn.
+    for (const auto& cable : processor_.shown().cables()) {
         const auto& to = jacks[static_cast<size_t>(cable.to)];
         if (const auto jack = std::ranges::find(to, cable.jack, &ChainView::Jack::name); jack != to.end())
-            cables.push_back({cable.from, cable.to, static_cast<int>(jack - to.begin()),
-                              i >= stored || processor_.shown().cablePlays(cable, processor_.chainOrder())});
+            cables.push_back({cable.from, cable.to, static_cast<int>(jack - to.begin()), processor_.shown().cablePlays(cable, processor_.chainOrder())});
     }
     chain_.setCables(jacks, sends, processor_.shown().sidechainBusEnabled(), cables);
     // The selected device's jacks: a detector's are its sidechain, any other its loop.
