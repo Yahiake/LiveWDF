@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amps",
   "powerAmpProfile": "fender-princeton-reverb-aa1164.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "fender-princeton-reverb-aa1164.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "fender-princeton-reverb-aa1164-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
