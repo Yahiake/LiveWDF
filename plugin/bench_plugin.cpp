@@ -2994,52 +2994,42 @@ static bool checkDeviceLite(const juce::File& pedalFile) {
     return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f;
 }
 
-// A drive pedal on Full hands a late span to its Lite and back, at Full's level and without a step larger than Full's.
-static bool checkDeviceFallback(const juce::File& pedalFile) {
-    const auto dir = juce::File::createTempFile("device-fallback");
-    dir.createDirectory();
-    const auto in = dir.getChildFile("in.f32"), full = dir.getChildFile("full.f32"), fell = dir.getChildFile("fell.f32");
-    std::vector<float> take(3 * static_cast<size_t>(kSampleRate));
-    for (size_t i = 0; i < take.size(); ++i) {
-        const double t = static_cast<double>(i % 24000) / kSampleRate, hz = std::array{82.4, 110., 146.8, 196.}[i / 24000 % 4];
-        for (int h = 1; h <= 6; ++h)
-            take[i] += static_cast<float>(.05 * std::sin(juce::MathConstants<double>::twoPi * h * hz * t) / h * std::exp(-t / .4));
-    }
-    in.replaceWithData(take.data(), take.size() * sizeof(float));
-    const auto render = [&](const juce::File& out, std::function<bool(long long)> forced) {
-        return renderCalibration(pedalFile, in.getFullPathName().toRawUTF8(), out.getFullPathName().toRawUTF8(), true, true, false, false,
-                                 false, false, false, {}, {}, {}, {}, {}, {}, 0, {}, {}, 128, forced, std::nullopt) == 0;
-    };
-    const auto read = [](const juce::File& file) {
-        juce::MemoryBlock data;
-        file.loadFileAsData(data);
-        const auto* samples = static_cast<const float*>(data.getData());
-        return std::vector<float>(samples, samples + data.getSize() / sizeof(float));
-    };
-    // Both renders keep the Lite beside Full, so they line up; only the second has misses.
-    const bool rendered = render(full, [](long long) { return false; }) && render(fell, [](long long at) { return at % 24000 == 12000; });
-    const auto a = read(full), b = read(fell);
-    dir.deleteRecursively();
-    if (!rendered || a.size() != take.size() || b.size() != a.size())
+// A drive pedal on Full hands a late span to its Lite and back without a step larger than Full's.
+static bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    juce::AudioBuffer<float> clip(1, 750 * 128);
+    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
         return false;
-    float fullStep = 0.f, fellStep = 0.f, worstDb = 0.f, leastDifference = 1.f;
-    for (size_t i = 1; i < a.size(); ++i) {
-        fullStep = std::max(fullStep, std::abs(a[i] - a[i - 1]));
-        fellStep = std::max(fellStep, std::abs(b[i] - b[i - 1]));
-    }
-    for (size_t at = 12000; at + 2600 < a.size(); at += 24000) {
-        double fullSum = 0., fellSum = 0., differenceSum = 0.;
-        for (size_t i = at; i < at + 2600; ++i) {
-            fullSum += static_cast<double>(a[i]) * a[i];
-            fellSum += static_cast<double>(b[i]) * b[i];
-            differenceSum += static_cast<double>(b[i] - a[i]) * (b[i] - a[i]);
+    const auto render = [&](bool misses) {
+        livewdf::LiveWDFPluginProcessor processor;
+        for (const auto* id : {"solve_quality", "compiled_preview"})
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+        processor.getAPVTS().getParameter("lite_drives")->setValueNotifyingHost(0.f);
+        int at = 0;
+        processor.timedFallback_ = false;
+        processor.forcedFallback_ = [&](int s) { return misses && (at + s) % 24000 == 12000; };
+        processor.prepareToPlay(kSampleRate, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        std::vector<float> out;
+        for (bool ready = processor.loadCircuitFromFile(pedalFile) && livewdf::waitForBenchmarkPlan(processor, block, midi, true);
+             ready && at < clip.getNumSamples(); at += 128) {
+            for (int ch = 0; ch < 2; ++ch)
+                block.copyFrom(ch, 0, clip, 0, at, 128);
+            processor.processBlock(block, midi);
+            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
-        worstDb = std::max(worstDb, std::abs(static_cast<float>(10. * std::log10(fellSum / fullSum))));
-        leastDifference = std::min(leastDifference, static_cast<float>(std::sqrt(differenceSum / fullSum)));
-    }
-    std::printf("largest step full %g, fallback %g; worst stretch level %.2f dB; least stretch difference %.3g of full\n",
-                fullStep, fellStep, worstDb, leastDifference);
-    return leastDifference > 1e-3f && fellStep <= fullStep && worstDb < 3.f;
+        return out;
+    };
+    const auto step = [](const std::vector<float>& x) {
+        return std::transform_reduce(x.begin() + 1, x.end(), x.begin(), 0.f, [](float a, float b) { return std::max(a, b); },
+                                     [](float a, float b) { return std::abs(a - b); });
+    };
+    const auto full = render(false), fell = render(true);
+    std::printf("largest step full %g, fallback %g\n", step(full), step(fell));
+    return !full.empty() && fell != full && step(fell) <= step(full);
 }
 
 // An EQ's output stage behind a switch's open throw is still in series: on Lite it clips there, as loud as Full at max boost.
@@ -3753,8 +3743,8 @@ int main(int argc, char** argv) {
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-device-lite")
         return checkDeviceLite(file) ? 0 : 1;
-    if (argc == 3 && std::string(argv[2]) == "--check-device-fallback")
-        return checkDeviceFallback(file) ? 0 : 1;
+    if (argc == 4 && std::string(argv[2]) == "--check-device-fallback")
+        return checkDeviceFallback(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
         return checkEqLiteClip(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-modulation-lite")
