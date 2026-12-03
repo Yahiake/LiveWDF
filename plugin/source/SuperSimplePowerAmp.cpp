@@ -200,10 +200,12 @@ int SuperSimplePowerAmp::knobIndex(const std::string& name) const noexcept {
     return -1;
 }
 
-// A knob drives its control through a fitted taper, sampled at evenly spaced positions.
+// A knob drives its control through a fitted taper, sampled at evenly spaced positions. A warped fit samples it at
+// (i / (points - 1))^2 instead: a log pot does most of its work near 0, more than one even segment can hold.
 float SuperSimplePowerAmp::knobCurve(int index, float position) const noexcept {
     const auto points = static_cast<size_t>(knobCurveSizes_[static_cast<size_t>(index)]);
-    return curveAt(std::span(knobCurves_[static_cast<size_t>(index)]).first(points), position);
+    return curveAt(std::span(knobCurves_[static_cast<size_t>(index)]).first(points),
+                   knobWarp_ ? std::sqrt(std::clamp(position, 0.f, 1.f)) : position);
 }
 
 void SuperSimplePowerAmp::setKnob(int index, float position) noexcept {
@@ -257,6 +259,13 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
         return std::ranges::any_of(root["features"].arrVal, [&](const auto& name) { return name.asString("") == feature; });
     };
     next.knobPairs_ = has("knob_pairs");
+    next.knobWarp_ = root["knob_warp"].asBool(false);
+    for (const auto& knob : root["zero_knobs"].arrVal) {
+        const int index = knob.asInt(-1);
+        if (index < 0 || index >= next.knobCount_)
+            return false;
+        next.zeroKnobs_[static_cast<size_t>(index)] = next.knobsMoved_ = true;
+    }
     for (int index = 0; index < count; ++index) {
         auto& layer = next.layers_[static_cast<size_t>(index)];
         layer.sag = has("sag");
@@ -437,6 +446,10 @@ void SuperSimplePowerAmp::process(float* samples, int frames, std::array<float, 
         if (skipKnob_ >= 0)
             skipGain_ = curveAt(std::span(skipCurve_).first(static_cast<size_t>(skipPoints_)),
                                 knobPositions_[static_cast<size_t>(skipKnob_)]);
+        zeroFade_ = 1.f;
+        for (size_t knob = 0; knob < static_cast<size_t>(knobCount_); ++knob)
+            if (zeroKnobs_[knob])
+                zeroFade_ *= std::clamp(knobPositions_[knob] * static_cast<float>(knobCurveSizes_[knob] - 1), 0.f, 1.f);
     }
     for (int frame = 0; frame < frames; ++frame) {
         const float input = bandLimit_.process(samples[frame]);
@@ -453,7 +466,7 @@ void SuperSimplePowerAmp::process(float* samples, int frames, std::array<float, 
             skipHistory_[0] = input;
             sample += skipGain_ * std::inner_product(skipTaps_.begin(), skipTaps_.begin() + skipSize_, skipHistory_.begin(), 0.f);
         }
-        samples[frame] = sample * gainScale_;
+        samples[frame] = sample * gainScale_ * zeroFade_;
     }
 }
 
