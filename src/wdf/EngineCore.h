@@ -254,6 +254,13 @@ public:
     long long deviceEvaluations() const { return deviceEvals_; }
     long long lineSearchTrials() const { return lineTrials_; }
     long long stepLimitHits() const { return limitHits_; }
+    /// Device evaluations this block may cost before every later sample takes the minimum solve; negative: no budget.
+    void setWorkBudget(long long evals) noexcept {
+        evalLimit_ = evals < 0 ? kNoBudget : work_.evals + evals;
+        blockCut_ = false;
+    }
+    bool workCut() const noexcept { return blockCut_; }
+    const WorkCounters& workCounters() const noexcept { return work_; }
 
     using PhaseProfile = wdf::PhaseProfile;
     void setProfile(bool on) { profileOn_ = on; }

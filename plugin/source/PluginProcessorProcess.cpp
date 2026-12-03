@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 
@@ -744,6 +745,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
 
     const auto solveStart = std::chrono::steady_clock::now();
+    budgetBlockWork();
     const double solveTolerance = compiledPreview ? previewTolerance_.load(std::memory_order_relaxed)
         : fastLive ? wdf::Engine::kFastLiveTolerance : wdf::Engine::kDefaultTolerance;
     constexpr int maxIterations = wdf::Engine::kDefaultMaxIterations;
@@ -1502,6 +1504,38 @@ std::map<std::string, double> LiveWDFPluginProcessor::getLiveProbeVoltages() con
     for (size_t i = 0; i < probeNodes_.size(); ++i)
         voltages[probeNodes_[i].first] = probeVoltages_[i];
     return voltages;
+}
+
+void LiveWDFPluginProcessor::budgetBlockWork() noexcept {
+    // LIVEWDF_BLOCK_BUDGET: device evaluations per block, or x<factor> times the running average of uncut blocks.
+    static const char* const spec = std::getenv("LIVEWDF_BLOCK_BUDGET");
+    if (spec == nullptr)
+        return;
+    const double factor = spec[0] == 'x' ? std::atof(spec + 1) : 0.;
+    const std::array<wdf::Engine*, 4> engines{leftEngine_.get(), rightEngine_.get(), standbyEngine_.get(), lfoEngine_.get()};
+    for (size_t k = 0; k < engines.size(); ++k) {
+        if (engines[k] == nullptr)
+            continue;
+        const long long evals = engines[k]->workCounters().evals;
+        auto& average = workAverage_[k];
+        if (std::exchange(workEngines_[k], engines[k]) != engines[k])
+            average = 0.;
+        else if (!engines[k]->workCut() && evals > workStart_[k])
+            average += (static_cast<double>(evals - workStart_[k]) - average) / (average > 0. ? 64. : 1.);
+        workStart_[k] = evals;
+        engines[k]->setWorkBudget(factor <= 0. ? std::atoll(spec) : average > 0. ? std::llround(factor * average) : -1);
+    }
+}
+
+wdf::WorkCounters LiveWDFPluginProcessor::workCounters() const noexcept {
+    wdf::WorkCounters sum;
+    for (const auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyEngine_.get(), lfoEngine_.get()})
+        if (engine != nullptr)
+            sum += engine->workCounters();
+    for (const auto& slot : slots_)
+        if (slot != nullptr && slot.get() != this)
+            sum += slot->workCounters();
+    return sum;
 }
 
 } // namespace livewdf

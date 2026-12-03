@@ -318,8 +318,11 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         juce::File(seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath + ".f32"));
-        *series << "cpu_us,wall_us,spans\n";
+        *series << "cpu_us,wall_us,spans,evals,iters,rejects,truncated,recoveries,cut\n";
     }
+    const auto work0 = processor.workCounters();
+    auto work = work0;
+    long long cutBlocks = 0;
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
     long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0;
@@ -336,9 +339,13 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
         const auto cost = measureBlock(processor, buffer, midi);
         missed.count(cost, budgetNs);
+        const auto last = std::exchange(work, processor.workCounters());
+        cutBlocks += work.cutBlocks > last.cutBlocks;
         if (series)
             *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
-                    << juce::String(processor.profileFallbacks()) << "\n";
+                    << juce::String(processor.profileFallbacks()) << "," << work.evals - last.evals << "," << work.iters - last.iters
+                    << "," << work.rejects - last.rejects << "," << work.truncated - last.truncated << ","
+                    << work.recoveries - last.recoveries << "," << work.cutBlocks - last.cutBlocks << "\n";
         if (output)
             output->write(buffer.getReadPointer(0), static_cast<size_t>(blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
@@ -364,6 +371,9 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::printf("\n");
     missed.print(wall.size());
     std::printf("profile fallbacks: %lld\n", processor.profileFallbacks());
+    std::printf("work: evals %lld  newton iterations %lld  rejects %lld  truncated samples %lld  recoveries %lld  cut blocks %lld\n",
+                work.evals - work0.evals, work.iters - work0.iters, work.rejects - work0.rejects,
+                work.truncated - work0.truncated, work.recoveries - work0.recoveries, cutBlocks);
     for (size_t i = 0; i < processor.cpuMeter().thread.size(); ++i) {
         const auto& thread = processor.cpuMeter().thread[i];
         juce::StringArray units;

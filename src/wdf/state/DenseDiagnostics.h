@@ -1,6 +1,19 @@
 #pragma once
 
+#include <limits>
+
 #include "wdf/DenseTopology.h"
+
+namespace wdf {
+struct WorkCounters {
+    long long evals = 0, iters = 0, rejects = 0, truncated = 0, recoveries = 0, cutBlocks = 0;
+    WorkCounters& operator+=(const WorkCounters& o) noexcept {
+        evals += o.evals, iters += o.iters, rejects += o.rejects;
+        truncated += o.truncated, recoveries += o.recoveries, cutBlocks += o.cutBlocks;
+        return *this;
+    }
+};
+}  // namespace wdf
 
 namespace wdf::state {
 
@@ -17,6 +30,11 @@ public:
     mutable long long mosfetFallbacks_ = 0;
     bool mosfetSolveFailed_ = false;
     mutable long long opAmpSatFallbacks_ = 0;
+
+    static constexpr long long kNoBudget = std::numeric_limits<long long>::max();
+    WorkCounters work_{};
+    long long evalLimit_ = kNoBudget, evalCap_ = kNoBudget;
+    bool blockCut_ = false;
 
     bool profileOn_ = false;
     PhaseProfile prof_{};

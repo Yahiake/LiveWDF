@@ -27,6 +27,7 @@ bool EngineStep::tryTriodePreview() noexcept {
             visit(device, iv_[device.portBase], iv_[device.portBase + 2]);
 
     double maxCorrection = 0.;
+    bool missed = false;
     for (const auto& device : rootDevices_) {
         const int port = device.portBase;
         double plate = 0., grid = 0.;
@@ -35,7 +36,8 @@ bool EngineStep::tryTriodePreview() noexcept {
         for (const int row : {port, port + 2}) {
             const double* z = Z_.data() + static_cast<size_t>(row) * K_;
             const double correction = std::abs(z[port] * dp + z[port + 2] * dg);
-            if (!(correction <= maxCorrectionVolts)) return false;
+            missed |= !(correction <= maxCorrectionVolts);
+            if (missed && deviceEvals_ < evalCap_) return false;
             maxCorrection = std::max(maxCorrection, correction);
         }
         vt_[port] = static_cast<double>(domain);
@@ -53,7 +55,7 @@ bool EngineStep::tryTriodePreview() noexcept {
     ii_.swap(iv_);
     vvPrev2_ = vvPrev_;
     vvPrev_ = vv_;
-    lastConverged_ = true;
+    lastConverged_ = !missed;
     lastResidual_ = maxCorrection;
     ++triodePreviewHits_;
     return true;
@@ -100,7 +102,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // consecutive rejected samples, not on normal switch changes.
     if (consecutiveStateRejects_ >= 8) {
         consecutiveStateRejects_ = 0;
+        ++work_.recoveries;
+        const long long limit = std::exchange(evalLimit_, kNoBudget);
         recoverOperatingPoint();
+        evalLimit_ = limit;
         newtonIters_ = 0;
         deviceEvals_ = 0;
         lineTrials_ = 0;
@@ -113,6 +118,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         lastRejectNodeIndex_ = -1;
         lastRejectNodeVolts_ = 0.0;
     }
+    evalCap_ = evalLimit_ - work_.evals;
 
     // Remember the last accepted state. A switch or relay is a step change
     // in the linear network; Newton can return a far, non-physical iterate
@@ -411,6 +417,17 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     };
     const double* nodeData = node_.data();
     const double* eoffData = eoff_.data();
+    if (deviceEvals_ >= evalCap_) {
+        if (!std::exchange(blockCut_, true))
+            ++work_.cutBlocks;
+        if (!lastConverged_) {
+            ++work_.truncated;
+            vvPrev_ = vv_;
+            vvPrev2_ = vv_;
+        }
+    }
+    work_.evals += deviceEvals_;
+    work_.iters += newtonIters_;
     bool stateOk = stateAcceptable();
     if (stateOk) {
         double maxVolts = 0.0;
@@ -452,6 +469,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         lastConverged_ = false;
         lastStateRejected_ = true;
         ++stateRejections_;
+        ++work_.rejects;
         ++consecutiveStateRejects_;
         tock(prof_.post);
         return node_;

@@ -38,6 +38,7 @@ public:
     /// Two cores: blocks the worker did not take in time, and blocks it fell behind in.
     std::pair<long long, long long> twoCoreMisses() const noexcept { return {pipeUnclaimed_, pipeTimeouts_}; }
     long long profileFallbacks() const noexcept { return profileFallbacks_; }
+    wdf::WorkCounters workCounters() const noexcept;
     CpuMeter& cpuMeter() noexcept { return cpu_; }
     /// This circuit's live share of a block, the worst since the last read, and its budget from the table.
     struct Load { float level, peak, budget; };
@@ -524,6 +525,10 @@ private:
     float tunerGain_ = 1.f;
     ScopeAudioBuffer tunerInput_;
     long long profileFallbacks_ = 0;
+    void budgetBlockWork() noexcept;
+    std::array<const wdf::Engine*, 4> workEngines_{};
+    std::array<double, 4> workAverage_{};
+    std::array<long long, 4> workStart_{};
     bool fallbackMissed_ = false;
     std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block
     double fallbackSampleCost_ = 0.;

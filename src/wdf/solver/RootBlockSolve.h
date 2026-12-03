@@ -102,6 +102,8 @@ struct BlockSolveContext {
     // Preview takes a block that missed the tolerance but got within kPreviewAccept.
     bool looseAccept = false;
     bool looseAccepted = false;
+    long long evalCap = std::numeric_limits<long long>::max();
+    bool spent() const noexcept { return deviceEvals >= evalCap; }
 };
 
 class RootBlockSolve {
@@ -328,6 +330,8 @@ public:
                 }
                 landing = maxF < effTol;
             }
+            if (it > 0 && ctx.spent())
+                break;
             curValid = false;
 
             const double kappa = (prevF > 1e-15) ? (maxF / prevF) : 1.0;
@@ -653,7 +657,7 @@ public:
 
                     ftNorm = blockResidual<Reduced>(block, ctx, n);
 
-                    if (ftNorm <= baseF || h == maxLineTrials - 1)
+                    if (ftNorm <= baseF || h == maxLineTrials - 1 || ctx.spent())
                         break;
                     stepSize *= 0.5;
                 }
@@ -695,7 +699,7 @@ public:
         }
         if constexpr (Reduced) {
             return converged || landing; // Caller reconstructs and certifies the original block.
-        } else if (!converged && !landing) {
+        } else if (!converged && !landing && !ctx.spent()) {
             if (!ctx.looseAccept || !(maxF < kPreviewAccept))
                 return false;
             ctx.looseAccepted = true;
@@ -1255,7 +1259,7 @@ public:
         // A predicted grid current can warm-start later blocks and be resolved
         // by resolveMissedGrids. Regardless of prediction, the full system residual
         // must ALWAYS be evaluated to verify convergence.
-        if (!failed && relaxSweeps == 0 && !ctx.gridLag.empty())
+        if (!failed && relaxSweeps == 0 && !ctx.gridLag.empty() && !ctx.spent())
             resolveMissedGrids(ctx, view, maxIter, tol, failed);
 
         if (!failed && !std::isfinite(ctx.lastBlockResidual)) {
@@ -1296,7 +1300,7 @@ public:
         // the latest currents, so a per-device split converges to the same
         // fixed point as the joint Newton when the coupling is linear.
         for (int sweep = 0; sweep < relaxSweeps && !resweepWorthwhile && !failed; ++sweep) {
-            if (ctx.lastBlockResidual <= effTol)
+            if (ctx.lastBlockResidual <= effTol || ctx.spent())
                 break;
             for (int s = 0; s < view.count && !failed; ++s)
                 failed = !solveBlock(view, (*view.order)[static_cast<size_t>(s)], s, maxIter, tol, true, ctx);
@@ -1340,7 +1344,7 @@ public:
 
         int repairSweeps = 0;
         if (resweepWorthwhile && !failed && ctx.lastBlockResidual > effTol) {
-            for (int sweep = 0; sweep < 2 && ctx.lastBlockResidual > effTol && !failed; ++sweep) {
+            for (int sweep = 0; sweep < 2 && ctx.lastBlockResidual > effTol && !failed && !ctx.spent(); ++sweep) {
                 bool tried = false;
                 for (int s = 0; s < view.count && !failed; ++s) {
                     const int b = (*view.order)[static_cast<size_t>(s)];
@@ -1398,6 +1402,11 @@ public:
             return;
         }
 
+        if (!failed && ctx.spent()) {
+            ctx.lastConverged = false;
+            ctx.lastResidual = ctx.lastBlockResidual;
+            return;
+        }
         ctx.lastBlockFallback = true;
         ctx.lastBlockSolveFailed = failed;
         ++ctx.blockFallbacks;
