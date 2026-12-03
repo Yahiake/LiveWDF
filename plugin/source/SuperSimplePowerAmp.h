@@ -1,5 +1,7 @@
 #pragma once
 
+#include "FittedRate.h"
+
 #include <array>
 #include <string>
 
@@ -7,7 +9,7 @@ namespace livewdf {
 
 class SuperSimplePowerAmp {
 public:
-    bool load(const std::string& json);
+    bool load(const std::string& json, double rate = fittedRate);
     void reset() noexcept;
     void process(float* samples, int frames, std::array<float, 4>* history = nullptr, int historyLayer = 0) noexcept;
     bool loaded() const noexcept { return loaded_; }
@@ -61,6 +63,7 @@ private:
         float sagAmount = 0.f, sagDecay = .988f, sagState = 0.f, hysteresis = 0.f, edgeAmount = 0.f, edgeGain = 4.f;
         int rows = 4, columns = sharedControls;
         bool knobbed = false;
+        double rate = fittedRate;
         std::array<Band, maxBiquads> bands{};
         std::array<float, knobControls> knobLevelDb{};
         float knobLevel = 1.f;

@@ -1367,7 +1367,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool lightLoaded = fitted && !device && lightSection->type != "eq" && lightSection->type != "modulation"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection))
-        && newLight.load(lightSection->type, lightJson);
+        && newLight.load(lightSection->type, lightJson, sampleRate_);
     const bool profileLoaded = lightLoaded && newLight.layers() != nullptr;
     const bool profileAvailable = attemptedPowerAmpProfile_ && profileLoaded;
     std::vector<std::pair<int, float>> profileControlDefaults;
@@ -1401,7 +1401,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // A drive pedal or a preamp alone keeps its Lite loaded on Full too, to stand in while the exact circuit runs late.
     const bool standIn = section == AmpSection::preamp || (device && lightSection->type == "drive");
     const bool preampLoaded = (preampChosen || standIn)
-        && preampSection != sections.end() && doc.sectionSwitchedAsFitted(*preampSection) && newPreamp.load(preampJson);
+        && preampSection != sections.end() && doc.sectionSwitchedAsFitted(*preampSection) && newPreamp.load(preampJson, sampleRate_);
     const bool preampLight = preampChosen && preampLoaded;
     for (int group = 0; preampLoaded && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
         if (const int knob = newPreamp.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
@@ -1483,15 +1483,15 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
             if (const int knob = newDynamics->knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
                 lightKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
-        newDynamics->prepare(effectiveFs);
+        newDynamics->prepare(dynamicsWhole ? sampleRate_ : effectiveFs);
     }
     ModulationLite newModulation;
     std::unique_ptr<wdf::Engine> newLfo;
     std::vector<double> lfoSources;
     int lfoOut = -1;
     std::vector<std::pair<size_t, size_t>> lfoCaps, lfoOpAmps;
-    // The fit holds for its own rate and a Color switch, if it has one, with the fitted throws; anything else plays Full.
-    if (fitted && lightSection->type == "modulation" && factor == 1 && sampleRate_ == 48000. && newModulation.load(lightJson)
+    // The fit holds without oversampling and a Color switch, if it has one, with the fitted throws; anything else plays Full.
+    if (fitted && lightSection->type == "modulation" && factor == 1 && newModulation.load(lightJson, sampleRate_)
         && std::ranges::all_of(newModulation.lfoParts, [&](const auto& id) {
                return std::ranges::find(playbackDoc.components, id, &wdf::SchematicComponent::id) != playbackDoc.components.end();
            })
