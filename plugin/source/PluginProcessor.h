@@ -50,6 +50,10 @@ public:
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
     /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
     std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }
+    /// The output effects' time in the last block, when the circuits before them were done, and what the cutoff keeps for them.
+    std::array<double, 3> outputTimes() const noexcept {
+        return {outputBlockNs_ * 1e-3, chainDoneNs_ * 1e-3, (outputSampleCost_.load(std::memory_order_relaxed) * hostBlock_ + kOutputReserve) * 1e6};
+    }
     std::array<long long, 2> helperJobTimes() const noexcept {
         const auto right = rightWorker_.jobTimes(), standby = standbyWorker_.jobTimes();
         return {right[0] + standby[0], right[1] + standby[1]};
@@ -348,6 +352,7 @@ private:
     OutputEffects::Settings outputEffectSettings() const noexcept;
     void processOutputEffects(juce::AudioBuffer<float>&) noexcept;
     void finishOutput(juce::AudioBuffer<float>&, int from) noexcept;
+    double cutoffShare(int blockSamples) const noexcept;
 
     LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
     LiveWDFPluginProcessor* host_ = nullptr;
@@ -514,6 +519,7 @@ private:
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
     static constexpr int kFallbackCheck = 16;
+    static constexpr double kOutputReserve = 150e-6; // the output effects' slow blocks over their running mean
     static constexpr double kFallbackBudget = .75, kFallbackFadeIn = .005, kFallbackHold = .05, kFallbackFadeOut = .01;
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
@@ -551,6 +557,8 @@ private:
     long long profileFallbacks_ = 0;
     long long helperCuts_ = 0, liteChainBlocks_ = 0;
     std::array<long long, 2> chainTakeovers_{};
+    std::atomic<double> outputSampleCost_{0.}; // helpers read it for their cutoff
+    long long outputBlockNs_ = 0, chainDoneNs_ = 0;
     std::chrono::steady_clock::time_point lastCutoff_{};
     bool fallbackMissed_ = false;
     std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block

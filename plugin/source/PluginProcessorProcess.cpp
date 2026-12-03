@@ -37,6 +37,15 @@ bool waitClaimedStages() {
     return wait;
 }
 
+// LIVEWDF_CHAIN_OUTPUT=chunked: a pipelined chain plays the output effects per chunk, as before they ran once per block.
+bool chunkedOutput() {
+    static const bool chunked = [] {
+        const char* output = std::getenv("LIVEWDF_CHAIN_OUTPUT");
+        return output != nullptr && std::string_view(output) == "chunked";
+    }();
+    return chunked;
+}
+
 void conditionInput(juce::dsp::AudioBlock<float> block, float gain, bool foldToMono) noexcept {
     block.multiplyBy(gain);
     if (foldToMono && block.getNumChannels() > 1) {
@@ -341,9 +350,25 @@ void LiveWDFPluginProcessor::ringOut(juce::AudioBuffer<float>& buffer) noexcept 
 }
 
 void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, int from) noexcept {
+    const auto begin = std::chrono::steady_clock::now();
     playUnits(buffer, from, chain::unitCount);
     if (!inSwap_)
         outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
+    const auto spent = std::chrono::steady_clock::now() - begin;
+    const int samples = buffer.getNumSamples();
+    const double cost = outputSampleCost_.load(std::memory_order_relaxed);
+    outputSampleCost_.store(cost + (std::chrono::duration<double>(spent).count() / samples - cost) * std::min(1., samples / 4096.), std::memory_order_relaxed);
+    outputBlockNs_ += spent.count();
+    chainDoneNs_ = (begin.time_since_epoch() - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed))).count();
+}
+
+// Seconds after the block's start that its circuits may take: the fallback's share, less when the output effects
+// after them would not fit behind it with a reserve for their slow blocks.
+double LiveWDFPluginProcessor::cutoffShare(int blockSamples) const noexcept {
+    const double block = blockSamples / sampleRate_, share = deadlineShare(kFallbackBudget) > 0. ? deadlineShare(kFallbackBudget) : kFallbackBudget;
+    const auto* top = host_ ? host_ : this;
+    return chunkedOutput() ? share * block
+        : std::min(share * block, block - top->outputSampleCost_.load(std::memory_order_relaxed) * blockSamples - kOutputReserve);
 }
 
 // Every playing circuit runs on its own worker one chunk behind the circuit before it; this thread plays the last
@@ -447,7 +472,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         } else {
             playUnits(chunk, at, at + 1);
         }
-        if (k == count - 1)
+        if (k == count - 1 && chunkedOutput())
             finishOutput(chunk, after(k));
         if (busyNs)
             *busyNs += (std::chrono::steady_clock::now() - begin).count();
@@ -513,8 +538,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     }
     const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
     const auto cutoff = std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
-        + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(
-            (deadlineShare(kFallbackBudget) > 0. ? deadlineShare(kFallbackBudget) : kFallbackBudget) * numSamples / sampleRate_));
+        + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples)));
     bool tookUnclaimed = false, tookLate = false;
     int lo = jobs[static_cast<size_t>(workers - 1)].hi + 1;
     for (int from = 0, to; from < numSamples; from = to) {
@@ -557,6 +581,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 chainReady_[static_cast<size_t>(k)].store(to, std::memory_order_relaxed);
             }
     }
+    if (!chunkedOutput())
+        finishOutput(buffer, after(count - 1));
     for (int w = 0; w < workers; ++w) {
         jobs[static_cast<size_t>(w)].worker->takeBack();
         jobs[static_cast<size_t>(w)].worker->join();
@@ -663,6 +689,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
            #endif
         hostBlock_ = numSamples;
         blockStartNs_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
+        outputBlockNs_ = 0;
         blockAt_ = 0;
         for (auto& unit : slots_)
             if (unit) {
@@ -1078,7 +1105,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     };
     // The exact amp stops solving at the fallback budget, so a slow sample hands the rest of the block to the Lite.
     const auto cutoff = fallback && timedFallback_ && deadlineShare(kFallbackBudget) > 0. ? blockStart
-        + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(deadlineShare(kFallbackBudget) * blockSamples / sampleRate_))
+        + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(blockSamples)))
         : std::chrono::steady_clock::time_point::max();
     lastCutoff_ = cutoff;
     std::atomic<bool> earlyCut{false};

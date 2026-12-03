@@ -143,7 +143,7 @@ struct SlotCosts {
     std::array<std::vector<double>, n> us;
     std::array<std::array<int, chain::circuitSlots.size() + 3>, n> rings{};
     std::array<int, n> lite{};
-    std::vector<double> wait;
+    std::vector<double> wait, output, slack;
     long long spans = 0;
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
         const auto& meter = p.cpuMeter();
@@ -163,6 +163,9 @@ struct SlotCosts {
         }
         spans = p.profileFallbacks_;
         wait.push_back(std::max(0., wallNs / 1e3 - own));
+        const auto [outputUs, doneUs, keptUs] = p.outputTimes();
+        output.push_back(outputUs);
+        slack.push_back(periodUs - doneUs - keptUs);
     }
     void print(LiveWDFPluginProcessor& p, double periodUs) const {
         const auto spread = [periodUs](std::vector<double> v, const char* what) {
@@ -179,6 +182,11 @@ struct SlotCosts {
         for (int w = 1; w < p.cpuMeter().active.load(); ++w)
             std::printf("helper %d: audio thread took over %d blocks\n", w, p.cpuMeter().thread[static_cast<size_t>(w)].misses.load());
         spread(wait, "audio wait");
+        std::printf("\n");
+        spread(output, "output");
+        std::vector<double> low = slack;
+        std::sort(low.begin(), low.end());
+        std::printf("\nslack after the kept output time: p50 %.0f  p0.1 %.0f  min %.0f us", low[low.size() / 2], low[low.size() / 1000], low.front());
         std::printf("\nchain take-overs: %lld blocks of an unclaimed job, %lld of a claimed one\n", p.chainTakeovers()[0], p.chainTakeovers()[1]);
     }
 };
