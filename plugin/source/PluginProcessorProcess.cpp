@@ -334,6 +334,16 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                                                 float inputGain) noexcept {
     if (isNonRealtime())
         return false;
+    // A helper's wake-up and hand-overs cost more than an all-Lite chain that fits its share of the block.
+    double liteUs = 0.;
+    bool allLite = true;
+    for (int unit = 0; unit < chain::cabUnit; ++unit)
+        if (slotPlaying(unit)) {
+            allLite = allLite && slot(unit).costLite_.load(std::memory_order_relaxed);
+            liteUs += slot(unit).liteUs_.load(std::memory_order_relaxed);
+        }
+    if (allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
+        return false;
     // Stages are the order places of the playing circuits; the amp's stage also plays its loop.
     // A loop that sits at the cut gets stages of its own between the amp's head and its tail.
     const bool split = (loopSplit_ || (powerAmpProfileActive_ && ampSection_ != AmpSection::powerAmp))
