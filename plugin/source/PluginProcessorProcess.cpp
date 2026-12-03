@@ -1405,20 +1405,22 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (profileOnly)
         buffer.applyGain(powerOnlyProfileGain_);
     if (fallback) {
-        // Only the standby tap lines up with the exact output; the recorded one has not been through the down-sampler.
-        const bool alone = standbyTap && fallbackPhase_ <= 0.f && fallbackHold_ == 0
-            && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
-        liteAdapt_->adapt(alone, !timedFallback_);
-        if (moved || targetMoved)
-            liteAdapt_->restore();
-        for (const auto& [knob, position] : lightKnobs_)
-            liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
-        // The standby preamp feeds the profile throughout, so a miss that stops the exact preamp never switches its input.
-        if (standbyTap)
-            std::copy_n(standbyTap, numSamples, fallbackTap);
-        liteAdapt_->process(fallbackTap, numSamples);
         float* out = buffer.getWritePointer(0);
-        liteAdapt_->learn(out, numSamples, alone);
+        if (!standIn) {
+            // Only the standby tap lines up with the exact output; the recorded one has not been through the down-sampler.
+            const bool alone = standbyTap && fallbackPhase_ <= 0.f && fallbackHold_ == 0
+                && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
+            liteAdapt_->adapt(alone, !timedFallback_);
+            if (moved || targetMoved)
+                liteAdapt_->restore();
+            for (const auto& [knob, position] : lightKnobs_)
+                liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
+            // The standby preamp feeds the profile throughout, so a miss that stops the exact preamp never switches its input.
+            if (standbyTap)
+                std::copy_n(standbyTap, numSamples, fallbackTap);
+            liteAdapt_->process(fallbackTap, numSamples);
+            liteAdapt_->learn(out, numSamples, alone);
+        }
         float* exact = profileFallback_.getWritePointer(2);
         if (!fallbackDelayed_.exchange(true, std::memory_order_relaxed)) {
             std::fill_n(exact, kFallbackCheck, out[0]);
