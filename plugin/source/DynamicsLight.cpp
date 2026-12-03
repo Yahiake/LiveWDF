@@ -44,7 +44,7 @@ double DynamicsLight::Law::at() const noexcept {
         * std::pow(values[static_cast<size_t>(i + 1)] / values[static_cast<size_t>(i)], scaled - i);
 }
 
-bool DynamicsLight::load(const std::string& json) {
+bool DynamicsLight::load(const std::string& json, double rate) {
     wdf::json::Value root;
     std::string error;
     if (!wdf::json::Value::parse(json, root, error) || root["format"].asString("") != "livewdf-dynamics-light")
@@ -118,7 +118,7 @@ bool DynamicsLight::load(const std::string& json) {
         for (const auto& gain : whole["cell"]["gain"].arrVal)
             next.cellGain_.push_back(number(gain, 1.));
         if (next.cellVolts_.size() < 2 || next.cellVolts_.size() != next.cellGain_.size()
-            || !next.layers_.load(whole["layers"].serialize()))
+            || !next.layers_.load(whole["layers"].serialize(), rate))
             return false;
     } else if (next.removed.empty() || next.controlPart.empty() || next.sensePart.empty()) {
         return false;

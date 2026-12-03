@@ -936,10 +936,16 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     bool pipelined = false;
 
     // Only a live Preview solve may hand a late span to the profile; Fast, Accurate and exports stay exact.
-    const bool fallback = compiledPreview && !isNonRealtime() && (timedFallback_ || forcedFallback_) && !powerAmpProfileActive_ && powerAmpTapIndex_ >= 0 && !processStereo
-        && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
+    // A drive pedal or a preamp alone on Full falls back to its own Lite, played on the block's input.
+    const bool standIn = preampStandIn_ && !host_;
+    const bool fallback = compiledPreview && !isNonRealtime() && (timedFallback_ || forcedFallback_) && !powerAmpProfileActive_
+        && (powerAmpTapIndex_ >= 0 || standIn) && !processStereo && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     // The amp plays the last few solved samples a block late, so a fade into the profile can start before a miss.
     float* fallbackTap = fallback ? profileFallback_.getWritePointer(0) + kFallbackCheck : nullptr;
+    for (int i = 0; fallback && standIn && i < numSamples; ++i) {
+        standInDelay_.pushSample(0, buffer.getSample(0, i));
+        fallbackTap[i] = standInDelay_.popSample(0);
+    }
     float* fallbackFlag = fallback ? profileFallback_.getWritePointer(1) + kFallbackCheck : nullptr;
     const double tapScale = 1. / (matchOutput ? powerAmpCutVolts_[compiledPreview ? 2 : fastLive ? 1 : 0] : chainVolts);
     const double tapDcAlpha = 10. * juce::MathConstants<double>::pi / sampleRate_;
@@ -955,7 +961,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     missed = (missed && blockDone > 0) || (fallback && forcedFallback_ && forcedFallback_(blockDone));
     const auto watchTap = [&](const wdf::Engine& engine, const OutputSample& result) {
         if (result.nodes) {
-            if (!pipelined)
+            if (!pipelined && !standIn)
                 tapVolts = (*result.nodes)[static_cast<size_t>(powerAmpTapIndex_)];
             rejected |= engine.lastStateRejected();
         }
@@ -973,7 +979,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (std::isnan(fallbackTapDc_))
             fallbackTapDc_ = volts;
         fallbackTapDc_ += tapDcAlpha * (volts - fallbackTapDc_);
-        fallbackTap[s] = static_cast<float>((volts - fallbackTapDc_) * gainMakeup * tapScale);
+        if (!standIn)
+            fallbackTap[s] = static_cast<float>((volts - fallbackTapDc_) * gainMakeup * tapScale);
         fallbackFlag[s] = rejected || missed ? 1.f : 0.f;
         tapSum = 0.;
         tapSteps = 0;
@@ -986,13 +993,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             return;
         // On two cores the rest of a block whose exact solve would no longer fit the budget goes to the profile
         // while the power section holds its last good step. A deferred rest is solved next block, so a miss waits
-        // until the next few samples would not fit.
+        // until the next few samples would not fit. A stand-in waits too: held from its first check on, its circuit
+        // would only ever time the costlier first samples of a block and never come back.
         const auto now = std::chrono::steady_clock::now();
         if (!missed)
             fallbackSampleCost_ += (std::chrono::duration<double>(now - lastTap).count() - fallbackSampleCost_) / 4096.;
         lastTap = now;
-        const auto finish = now - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * (deferMisses ? kFallbackCheck : blockSamples - blockDone - s - 1));
-        if (pipelined && (s + 1) % kFallbackCheck == 0)
+        const auto finish = now - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * (deferMisses || standIn ? kFallbackCheck : blockSamples - blockDone - s - 1));
+        if ((pipelined || standIn) && (s + 1) % kFallbackCheck == 0)
             missed |= finish > fallbackBudget;
     };
 
@@ -1145,12 +1153,16 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (!twoCores) pipeTried_ = -1;
     }
     if (!processStereo && !pipelined && !lightOnly) {
+        // The Lite stands in for the rest of a late block, so the exact circuit holds its state until the next one.
+        const auto solveInTime = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
+            return missed && standIn ? OutputSample{lastLeft.volts, nullptr} : solve(engine, sources, sample, scale);
+        };
         maxAbsOut = runChannel(*leftEngine_, svLeft_, halfBandOversamplerL_, leftData, 0, numSamples, acSampleCounter_,
                                &lastLeft, [&](int, double& scale, double& gainMakeup) {
             advanceControls(true);
             scale = paddedInputScale;
             gainMakeup = makeup;
-        }, solve);
+        }, solveInTime);
         if (rightData)
             std::copy(leftData, leftData + processed.getNumSamples(), rightData);
     }
@@ -1357,11 +1369,17 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         juce::dsp::ProcessContextReplacing<float> context(block);
         halfBandPadding_.process(context);
     }
+    // Fitted on the device's calibrated input to the cut in volts, so the engine output's scale carries it on.
+    const auto playPreampLite = [&](juce::AudioBuffer<float>& lite, bool stereo) {
+        lite.applyGain(static_cast<float>(inputScale / presetInput));
+        playLayers(preampLeft_, preampRight_, preampKnobs_, lite, stereo);
+        lite.applyGain(static_cast<float>(engineOutputFullScaleVolts_) * outputScale);
+    };
     if (preampLight_) {
-        // Fitted on the device's calibrated input to the cut in volts, so the engine output's scale carries it on.
-        buffer.applyGain(static_cast<float>(inputScale / presetInput));
-        playLayers(preampLeft_, preampRight_, preampKnobs_, buffer, wantStereo);
-        buffer.applyGain(static_cast<float>(engineOutputFullScaleVolts_) * outputScale);
+        playPreampLite(buffer, wantStereo);
+    } else if (fallback && standIn) {
+        juce::AudioBuffer<float> lite(&fallbackTap, 1, numSamples);
+        playPreampLite(lite, false);
     }
     // The loop runs at line level, as an amp's effects send does; a split amp's power section takes the
     // preamp's level-matched return at its own input calibration. A coupled amp that has not split yet plays it after its output instead.
@@ -1390,20 +1408,22 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (profileOnly)
         buffer.applyGain(powerOnlyProfileGain_);
     if (fallback) {
-        // Only the standby tap lines up with the exact output; the recorded one has not been through the down-sampler.
-        const bool alone = standbyTap && fallbackPhase_ <= 0.f && fallbackHold_ == 0
-            && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
-        liteAdapt_->adapt(alone, !timedFallback_);
-        if (moved || targetMoved)
-            liteAdapt_->restore();
-        for (const auto& [knob, position] : lightKnobs_)
-            liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
-        // The standby preamp feeds the profile throughout, so a miss that stops the exact preamp never switches its input.
-        if (standbyTap)
-            std::copy_n(standbyTap, numSamples, fallbackTap);
-        liteAdapt_->process(fallbackTap, numSamples);
         float* out = buffer.getWritePointer(0);
-        liteAdapt_->learn(out, numSamples, alone);
+        if (!standIn) {
+            // Only the standby tap lines up with the exact output; the recorded one has not been through the down-sampler.
+            const bool alone = standbyTap && fallbackPhase_ <= 0.f && fallbackHold_ == 0
+                && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
+            liteAdapt_->adapt(alone, !timedFallback_);
+            if (moved || targetMoved)
+                liteAdapt_->restore();
+            for (const auto& [knob, position] : lightKnobs_)
+                liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
+            // The standby preamp feeds the profile throughout, so a miss that stops the exact preamp never switches its input.
+            if (standbyTap)
+                std::copy_n(standbyTap, numSamples, fallbackTap);
+            liteAdapt_->process(fallbackTap, numSamples);
+            liteAdapt_->learn(out, numSamples, alone);
+        }
         float* exact = profileFallback_.getWritePointer(2);
         if (!fallbackDelayed_.exchange(true, std::memory_order_relaxed)) {
             std::fill_n(exact, kFallbackCheck, out[0]);

@@ -345,6 +345,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     preampRight_.reset();
     const juce::dsp::ProcessSpec spec{sampleRate, static_cast<juce::uint32>(samplesPerBlock), 2};
     halfBandPadding_.prepare(spec);
+    standInDelay_.prepare(spec);
     dryDelay_.prepare(spec);
     dryDelaySamples_ = 0;
     engineLock.unlock();
@@ -1367,7 +1368,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool lightLoaded = fitted && !device && lightSection->type != "eq" && lightSection->type != "modulation"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection))
-        && newLight.load(lightSection->type, lightJson);
+        && newLight.load(lightSection->type, lightJson, sampleRate_);
     const bool profileLoaded = lightLoaded && newLight.layers() != nullptr;
     const bool profileAvailable = attemptedPowerAmpProfile_ && profileLoaded;
     std::vector<std::pair<int, float>> profileControlDefaults;
@@ -1396,10 +1397,14 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs;
     // A preamp Lite the player chose plays before the exact power amp, split at the cut as a loop splits it.
     const bool beforeExactPower = attemptedPreampLite_ == 2 && hasPowerAmp && section == AmpSection::both && !profileActive && slots_[chain::ampSlot];
-    const bool preampLight = (device ? attemptedPowerAmpProfile_
-                              : attemptedPreampLite_ && (section == AmpSection::preamp || (section == AmpSection::both && profileActive) || beforeExactPower))
-        && preampSection != sections.end() && doc.sectionSwitchedAsFitted(*preampSection) && newPreamp.load(preampJson);
-    for (int group = 0; preampLight && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
+    const bool preampChosen = device ? attemptedPowerAmpProfile_
+        : attemptedPreampLite_ && (section == AmpSection::preamp || (section == AmpSection::both && profileActive) || beforeExactPower);
+    // A drive pedal or a preamp alone keeps its Lite loaded on Full too, to stand in while the exact circuit runs late.
+    const bool standIn = section == AmpSection::preamp || (device && lightSection->type == "drive");
+    const bool preampLoaded = (preampChosen || standIn)
+        && preampSection != sections.end() && doc.sectionSwitchedAsFitted(*preampSection) && newPreamp.load(preampJson, sampleRate_);
+    const bool preampLight = preampChosen && preampLoaded;
+    for (int group = 0; preampLoaded && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
         if (const int knob = newPreamp.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
             preampKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
     // A block in the effects loop splits a coupled amp at the cut; the profile is fed from the cut anyway.
@@ -1479,21 +1484,21 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
             if (const int knob = newDynamics->knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
                 lightKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
-        newDynamics->prepare(effectiveFs);
+        newDynamics->prepare(dynamicsWhole ? sampleRate_ : effectiveFs);
     }
     ModulationLite newModulation;
     std::unique_ptr<wdf::Engine> newLfo;
     std::vector<double> lfoSources;
     int lfoOut = -1;
     std::vector<std::pair<size_t, size_t>> lfoCaps, lfoOpAmps;
-    // The fit holds for its own rate and a Color switch with the fitted throws; anything else plays Full.
-    if (fitted && lightSection->type == "modulation" && factor == 1 && sampleRate_ == 48000. && newModulation.load(lightJson)
+    // The fit holds without oversampling and a Color switch, if it has one, with the fitted throws; anything else plays Full.
+    if (fitted && lightSection->type == "modulation" && factor == 1 && newModulation.load(lightJson, sampleRate_)
         && std::ranges::all_of(newModulation.lfoParts, [&](const auto& id) {
                return std::ranges::find(playbackDoc.components, id, &wdf::SchematicComponent::id) != playbackDoc.components.end();
            })
-        && std::ranges::any_of(playbackDoc.components, [&](const auto& part) {
+        && (newModulation.colorSwitch.empty() || std::ranges::any_of(playbackDoc.components, [&](const auto& part) {
                return part.id == newModulation.colorSwitch && wdf::switchResThrowCount(part) == ModulationLite::colors;
-           })) {
+           }))) {
         auto cut = playbackDoc;
         std::erase_if(cut.components, [&](const auto& part) {
             return std::ranges::find(newModulation.lfoParts, part.id) == newModulation.lfoParts.end();
@@ -1615,12 +1620,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         liteSectionSwitches_.clear();
         if (lightSection != nullptr && lightSection->type == "power-amp" && attemptedPowerAmpProfile_)
             liteSectionSwitches_ = lightSection->switches;
-        if (preampSection != sections.end() && (device ? attemptedPowerAmpProfile_ : attemptedPreampLite_))
+        if (preampSection != sections.end() && (standIn || (device ? attemptedPowerAmpProfile_ : attemptedPreampLite_)))
             liteSectionSwitches_.insert(liteSectionSwitches_.end(), preampSection->switches.begin(), preampSection->switches.end());
         lightKnobs_ = std::move(lightKnobs);
         preampLeft_ = newPreamp;
         preampRight_ = std::move(newPreamp);
         preampLight_ = preampLight;
+        preampStandIn_ = preampLoaded && !preampLight;
         preampKnobs_ = std::move(preampKnobs);
         dynamicsControl_ = dynamicsControl;
         eqJob_ = {};
@@ -1746,6 +1752,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             latency = juce::roundToInt(oversampler->getLatencyInSamples());
         }
         processingLatencySamples_.store(latency, std::memory_order_relaxed);
+        // A stand-in Lite plays the host-rate input, so it waits as long as the oversampled exact output does.
+        const auto* polyphase = activePolyphaseOversampler();
+        standInDelay_.reset();
+        standInDelay_.setDelay(polyphase ? polyphase->getLatencyInSamples() : static_cast<float>(latency));
 
         // **One control per label.** The editor writes a grouped value to the
         // whole group; the plugin builds a group from the same document and
@@ -2277,6 +2287,8 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     }
     if (changed && std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[static_cast<size_t>(index)].name) != liteSectionSwitches_.end())
         gatedSwitchChanged_.store(true, std::memory_order_relaxed);
+    if (changed && eqLight_)
+        eqSeries_ = EqLight::seriesOpAmps(currentDoc_);
 
     applyLiveControlsToEngines(false, true);
 }
