@@ -54,7 +54,7 @@ jobs:
       - name: Lint package
         run: lintian --no-tag-display-limit ../livewdf_*.changes ../livewdf_*.deb
       - name: Collect artifacts
-          run: cp ../livewdf_*.dsc ../livewdf_*.tar.* ../livewdf_*.changes ../livewdf_*.deb .
+        run: cp ../livewdf_*.dsc ../livewdf_*.tar.* ../livewdf_*.changes ../livewdf_*.deb .
       - uses: actions/upload-artifact@v7
         with:
           name: livewdf-debian-source
