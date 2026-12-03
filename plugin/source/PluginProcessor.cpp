@@ -787,6 +787,9 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (host_ ? host_->loading() : !finishLoad())
         return;
     syncSlotSettings();
+    // The audio thread arms and disarms the amp's fallback delay; the host hears of it here.
+    if (host_ == nullptr)
+        updateReportedLatency();
     outputEffects_.reclaim();
     if (*apvts_.getRawParameterValue("stereo") > 0.5f || kAmpTwoCores)
         rightWorker_.start();

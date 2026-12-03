@@ -497,6 +497,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::printf("\n");
     missed.print(wall.size());
     std::printf("profile fallbacks: %lld\n", processor.profileFallbacks());
+    std::printf("latency: %d samples\n", processor.getLatencySamples());
     for (const auto& [index, slotFile] : slots)
         std::printf("slot %d: profile fallbacks %lld, aborted %lld samples\n", index, processor.slot(index).profileFallbacks(),
                     processor.slot(index).engineWork()[0]);
@@ -3313,10 +3314,13 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
 
 // A modulation pedal switched to Lite mid-play takes over without a reload, follows the Rate turned just before, and comes
 // back to Full. Its Lite plays one channel, so in stereo (the right input lagging the left by 5 ms) it stays Full.
-static bool checkModulationLite(const juce::File& pedalFile) {
+namespace livewdf {
+bool checkModulationLite(const juce::File& pedalFile) {
     constexpr int second = static_cast<int>(kSampleRate);
     const auto play = [&](bool lite, bool stereo) {
         livewdf::LiveWDFPluginProcessor pedal(false);
+        pedal.timedFallback_ = false;
+        pedal.forcedFallback_ = [](int) { return false; };  // the fallback's delay, never a miss
         auto& parameters = pedal.getAPVTS();
         parameters.getParameter("lite_modulation")->setValueNotifyingHost(0.f);
         parameters.getParameter("stereo")->setValueNotifyingHost(stereo ? 1.f : 0.f);
@@ -3356,12 +3360,16 @@ static bool checkModulationLite(const juce::File& pedalFile) {
     std::printf("modulation Lite vs Full: %.1f dB in Lite, %.1f dB back in Full; stereo plays Full\n", inLite, back);
     return inLite < -10. && inLite > -80. && back < -30.;
 }
+} // namespace livewdf
 
 // A delay's first echo of a burst played on Full still comes when it switches to Lite before the echo is due.
-static bool checkBbdHandover(const juce::File& pedalFile) {
+namespace livewdf {
+bool checkBbdHandover(const juce::File& pedalFile) {
     constexpr int burst = 188 * 128, switchAt = burst + 1280, from = burst + 13000, to = burst + 17000;
     const auto play = [&](bool lite) {
         livewdf::LiveWDFPluginProcessor pedal(false);
+        pedal.timedFallback_ = false;
+        pedal.forcedFallback_ = [](int) { return false; };
         pedal.getAPVTS().getParameter("lite_modulation")->setValueNotifyingHost(0.f);
         pedal.getAPVTS().getParameter("stereo")->setValueNotifyingHost(0.f);
         pedal.prepareToPlay(kSampleRate, 128);
@@ -3394,6 +3402,7 @@ static bool checkBbdHandover(const juce::File& pedalFile) {
     std::printf("first echo after switching to Lite: level %+.1f dB, difference %.1f dB re Full\n", level, left);
     return std::abs(level) < 3. && left < -6.;
 }
+} // namespace livewdf
 
 // A knob curve given at 17 points plays as the same taper given at 5.
 static bool checkKnobCurveLength() {
@@ -4039,9 +4048,9 @@ int main(int argc, char** argv) {
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
         return checkEqLiteClip(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-modulation-lite")
-        return checkModulationLite(file) ? 0 : 1;
+        return livewdf::checkModulationLite(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-bbd-handover")
-        return checkBbdHandover(file) ? 0 : 1;
+        return livewdf::checkBbdHandover(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
         return livewdf::checkPowerAmp(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-keyed-gate")

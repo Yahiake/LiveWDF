@@ -327,6 +327,8 @@ private:
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav);
+    friend bool checkModulationLite(const juce::File& pedalFile);
+    friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
     friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop);
@@ -540,7 +542,7 @@ private:
     float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;
     std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
-    float fallbackPhase_ = 0.f;
+    float fallbackPhase_ = 0.f, standInOffset_ = 0.f, lastOut_ = 0.f, lastLite_ = 0.f;
     int fallbackHold_ = 0;
     std::atomic<bool> fallbackDelayed_{false};
     float calibrationFade_ = 1.f;
@@ -711,7 +713,7 @@ private:
     std::vector<std::pair<size_t, size_t>> lfoCaps_, lfoOpAmps_;
     double modulationMix_ = 0.;
     int fullWarm_ = 0;
-    bool fullPaused_ = false;
+    bool fullPaused_ = false, shadowStarted_ = false;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
     /// same control steps, logged before the block, at the same sample index.
