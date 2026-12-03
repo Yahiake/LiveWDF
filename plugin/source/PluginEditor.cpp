@@ -964,7 +964,7 @@ void LiveWDFPluginEditor::showSettings() {
     // the app's USB audio settings, About.
     struct Sheet final : juce::Component, juce::Timer {
         explicit Sheet(LiveWDFPluginEditor& owner) {
-            static constexpr const char* kinds[] = {"Preamp", "Power amp", "EQs", "Dynamics", "Drives"};
+            static constexpr const char* kinds[] = {"Preamp", "Power amp", "EQs", "Dynamics", "Drives", "Modulation"};
             static constexpr std::pair<const char*, const char*> exports[] = {
                 {"accurate_export", "Accurate when the host renders offline"},
                 {"export_4x", "4x Polyphase when the host renders offline"},
