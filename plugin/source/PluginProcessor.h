@@ -369,10 +369,9 @@ private:
     std::array<const std::atomic<float>*, 8> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
     std::atomic<int> costUs_{0}, powerUs_{0}, liteUs_{0};
-    // Auto and the budget see the table's Full cost; the pipeline plans what plays.
+    // Only the all-Lite shortcut sees the Lite cost; Auto and the stage plan keep the table's Full cost.
     std::atomic<bool> costLite_{false};
     bool litePlaying() const;
-    int planUs() const noexcept { return costLite_.load(std::memory_order_relaxed) ? liteUs_.load(std::memory_order_relaxed) : costUs(); }
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
     void setCost(std::string_view name) noexcept;

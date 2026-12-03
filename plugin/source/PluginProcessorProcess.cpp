@@ -336,7 +336,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     for (int unit = 0; unit < chain::cabUnit; ++unit)
         if (slotPlaying(unit)) {
             allLite = allLite && slot(unit).costLite_.load(std::memory_order_relaxed);
-            liteUs += slot(unit).planUs();
+            liteUs += slot(unit).liteUs_.load(std::memory_order_relaxed);
         }
     if (allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
         return false;
@@ -368,10 +368,10 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     const auto stageCost = [&](int k) {
         if (stages[static_cast<size_t>(k)] == tailPlace)
             return (loopSplit_ ? slots_[chain::ampSlot]->costUs_.load(std::memory_order_relaxed) : 0) + powerUs;
-        int us = slot(unitAt(k)).planUs() + (!split && unitAt(k) == chain::ampSlot ? powerUs : 0);
+        int us = slot(unitAt(k)).costUs() + (!split && unitAt(k) == chain::ampSlot ? powerUs : 0);
         for (int i = ampAt_ + 1; !split && unitAt(k) == chain::ampSlot && i < cabAt_; ++i)
             if (const int unit = order_[static_cast<size_t>(i)]; unit < chain::cabUnit && slotPlaying(unit))
-                us += slot(unit).planUs();
+                us += slot(unit).costUs();
         return us;
     };
     // The places after stage k up to the next stage: without a split the amp's loop is already inside it.

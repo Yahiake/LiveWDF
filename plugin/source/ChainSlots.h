@@ -118,9 +118,9 @@ inline constexpr Option amps[] = {
     {"Vox AC15 No. 3 - EF86 Normal", 151, 432},
     {"ENGL E530 - Lead Hi Gain", 582, 50},
     {"Diezel VH4 - Channel 3", 813, 435}, // the Dual Rectifier's preamp and the 1959's power, not measured
-    {"Marshall JCM800 2203 - High Input", 486, 435, 161}, // Lite measured on a P-core, no cab
+    {"Marshall JCM800 2203 - High Input", 486, 435, 163}, // Lite measured without the cab
     {"Roland JC-120", 574, 46},
-    {"Fender Deluxe Reverb AB763", 720, 476, 138}, // Lite measured on a P-core, no cab
+    {"Fender Deluxe Reverb AB763", 720, 476, 164}, // Lite measured without the cab
     {"Peavey 5150 - Lead", 862, 4083},
     {"EVH 5150 III 100S Stealth - Channel 3", 749, 1801},
     {"Marshall JTM45", 384, 467},
