@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Compressor",
+  "powerAmpProfile": "origin-cali76.json",
   "components": [
     {
       "id": "VCC",

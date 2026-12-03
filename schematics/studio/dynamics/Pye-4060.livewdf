@@ -2,6 +2,7 @@
   "version": 3,
   "name": "Pye 4060 Average-Duty Limiter",
   "category": "Dynamics",
+  "powerAmpProfile": "pye-4060.json",
   "author": "LiveWDF",
   "description": "BBC 4060 architecture with input/output transformer equivalents and opposed, ganged threshold attenuators. A feedback rectifier and physical charge/decay network control the mean open duty of the documented transistor audio chopper. The audio-rate average avoids aliasing the 250 kHz carrier. The circuit is a baseband reconstruction from BBC operating notes, with equivalent amplifiers and calibrated component values.",
   "io": {
