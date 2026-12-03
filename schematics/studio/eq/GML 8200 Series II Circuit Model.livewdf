@@ -1,4 +1,10 @@
 {
+  "profileSections": [
+    {
+      "id": "eq",
+      "type": "eq"
+    }
+  ],
   "author": "LiveWDF",
   "category": "Studio EQ",
   "components": [
