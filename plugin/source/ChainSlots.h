@@ -149,7 +149,7 @@ inline constexpr Option modulations[] = {
     {"MXR Phase 90 Script", 1635},
     {"MXR M234 Analog Chorus", 2253},
     {"Shin-ei Univox Uni-Vibe 915", 3094},
-    {"EHX Small Stone Issue J", 6428},
+    {"EHX Small Stone Issue J", 6428, 0, 432}, // Lite/Full CPU p99.9 ratio measured at load 16
 };
 inline constexpr Option eqs[] = {
     {"Trident Series 80B Four-Band EQ S800", 169},
