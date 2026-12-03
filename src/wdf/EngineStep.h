@@ -568,7 +568,7 @@ protected:
     /// closed-form roots deliberately leave the residual unevaluated (NaN),
     /// but their converged flag is still mandatory.
     bool stateAcceptable() const {
-        if (!lastConverged_)
+        if (!lastConverged_ && !(sampleCut_ && lastResidual_ <= cutAccept_))
             return false;
         if (std::isnan(lastResidual_))
             return explicitRootsActive_;

@@ -34,7 +34,8 @@ public:
     static constexpr long long kNoBudget = std::numeric_limits<long long>::max();
     WorkCounters work_{};
     long long evalLimit_ = kNoBudget, evalCap_ = kNoBudget;
-    bool blockCut_ = false;
+    bool blockCut_ = false, sampleCut_ = false;
+    double cutAccept_ = 0.;
 
     bool profileOn_ = false;
     PhaseProfile prof_{};

@@ -255,8 +255,10 @@ public:
     long long lineSearchTrials() const { return lineTrials_; }
     long long stepLimitHits() const { return limitHits_; }
     /// Device evaluations this block may cost before every later sample takes the minimum solve; negative: no budget.
-    void setWorkBudget(long long evals) noexcept {
+    /// A sample the budget cut short commits its best iterate when the residual is within `acceptVolts`.
+    void setWorkBudget(long long evals, double acceptVolts = 0.) noexcept {
         evalLimit_ = evals < 0 ? kNoBudget : work_.evals + evals;
+        cutAccept_ = acceptVolts;
         blockCut_ = false;
     }
     bool workCut() const noexcept { return blockCut_; }

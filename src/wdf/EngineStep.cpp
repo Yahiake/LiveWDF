@@ -417,10 +417,11 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     };
     const double* nodeData = node_.data();
     const double* eoffData = eoff_.data();
+    sampleCut_ = false;
     if (deviceEvals_ >= evalCap_) {
         if (!std::exchange(blockCut_, true))
             ++work_.cutBlocks;
-        if (!lastConverged_) {
+        if ((sampleCut_ = !lastConverged_)) {
             ++work_.truncated;
             vvPrev_ = vv_;
             vvPrev2_ = vv_;

@@ -1514,6 +1514,8 @@ void LiveWDFPluginProcessor::budgetBlockWork() noexcept {
     if (spec == nullptr)
         return;
     const double factor = spec[0] == 'x' ? std::atof(spec + 1) : 0.;
+    static const char* const acceptSpec = std::getenv("LIVEWDF_BUDGET_ACCEPT");
+    static const double accept = acceptSpec != nullptr ? std::atof(acceptSpec) : 0.;
     const std::array<wdf::Engine*, 4> engines{leftEngine_.get(), rightEngine_.get(), standbyEngine_.get(), lfoEngine_.get()};
     for (size_t k = 0; k < engines.size(); ++k) {
         if (engines[k] == nullptr)
@@ -1525,7 +1527,7 @@ void LiveWDFPluginProcessor::budgetBlockWork() noexcept {
         else if (!engines[k]->workCut() && evals > workStart_[k])
             average += (static_cast<double>(evals - workStart_[k]) - average) / (average > 0. ? 64. : 1.);
         workStart_[k] = evals;
-        engines[k]->setWorkBudget(factor <= 0. ? std::atoll(spec) : average > 0. ? std::llround(factor * average) : -1);
+        engines[k]->setWorkBudget(factor <= 0. ? std::atoll(spec) : average > 0. ? std::llround(factor * average) : -1, accept);
     }
 }
 
