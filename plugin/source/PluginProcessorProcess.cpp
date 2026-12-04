@@ -65,13 +65,13 @@ bool chunkedOutput() {
     return chunked;
 }
 
-// LIVEWDF_CHAIN_OUTPUT=waiting: the audio thread also plays them on what is finished while it waits for a helper, in
-// pieces of at least LIVEWDF_CHAIN_OUTPUT_PIECE samples (32).
+// LIVEWDF_CHAIN_OUTPUT=once plays them only at the block's end; by default the audio thread also plays them on what is
+// finished while it waits for a helper, in pieces of at least LIVEWDF_CHAIN_OUTPUT_PIECE samples (32).
 int waitingOutputPiece() {
     static const int piece = [] {
         const char* output = std::getenv("LIVEWDF_CHAIN_OUTPUT");
         const char* size = std::getenv("LIVEWDF_CHAIN_OUTPUT_PIECE");
-        return output != nullptr && std::string_view(output) == "waiting" ? std::max(1, size ? std::atoi(size) : 32) : 0;
+        return output == nullptr || std::string_view(output) == "waiting" ? std::max(1, size ? std::atoi(size) : 32) : 0;
     }();
     return piece;
 }
