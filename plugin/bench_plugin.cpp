@@ -3118,12 +3118,13 @@ bool checkBoundStall(const juce::File& amp, const juce::File& pedal, const juce:
     const int pedalSlot = mode == "amp" ? chain::modulationSlot : 1;
     stallUnit = mode == "amp" ? chain::ampSlot : 1;
     long long slowestNs = 0, held = 0, back = 0;
+    std::array<long long, 2> slowest{};
     const auto setUp = [&](LiveWDFPluginProcessor& processor) {
         for (const auto& [id, value] : {std::pair{"solve_quality", 1.f}, {"compiled_preview", 1.f}, {"reverb_mix", 0.f},
                                         {"two_cores", mode == "split" ? 1.f : 0.f}})
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(value);
         for (const char* id : LiveWDFPluginProcessor::liteSwitches)
-            if (mode != "pedal")
+            if (mode == "amp" || mode == "split")
                 processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
         processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
         processor.prepareToPlay(kSampleRate, 128);
@@ -3191,6 +3192,7 @@ bool checkBoundStall(const juce::File& amp, const juce::File& pedal, const juce:
                 return;
             processor.timerCallback();
             juce::AudioBuffer<float> block(2, 128);
+            slowestNs = 0;
             for (int b = 0; b < 600; ++b) {
                 blockNo = stall ? b : -1;
                 play(processor, block, b);
@@ -3199,6 +3201,7 @@ bool checkBoundStall(const juce::File& amp, const juce::File& pedal, const juce:
                 out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
             }
         }).join();
+        slowest[stall] = slowestNs;
         return out;
     };
     const auto played = render(true), reference = render(false);
@@ -3213,9 +3216,10 @@ bool checkBoundStall(const juce::File& amp, const juce::File& pedal, const juce:
         }
     for (size_t i = static_cast<size_t>(back + 25) * 128; i < played.size(); ++i)
         worst = std::max(worst, std::abs(played[i] - reference[i]));
-    std::printf("slowest callback %.2f ms, %lld blocks held, difference after return %g, step %g / %g, peak %g / %g\n", slowestNs / 1e6,
+    // Its slowest callback against the unstalled render's: a Full rig's first blocks are slow by themselves.
+    std::printf("slowest callback %.2f / %.2f ms, %lld blocks held, difference after return %g, step %g / %g, peak %g / %g\n", slowest[1] / 1e6, slowest[0] / 1e6,
                 held, worst, step[0], step[1], peak[0], peak[1]);
-    return slowestNs < 20'000'000 && held > 0 && back + 25 < 600
+    return slowest[1] < std::max(20'000'000LL, slowest[0] + 5'000'000) && held > 0 && back + 25 < 600
         && (mode == "pedal" ? worst < 1e-3f : step[0] <= 1.5f * step[1] + .02f && peak[0] <= 1.2f * peak[1] + .02f);
 }
 

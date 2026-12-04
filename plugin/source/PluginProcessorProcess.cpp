@@ -812,7 +812,9 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples)));
     bool tookUnclaimed = false, tookLate = false, cut = false;
     unsigned stoodIn = 0;
-    int source = -2;
+    int source = -2, easeLeft = 0;
+    const int ease = static_cast<int>(kFallbackFadeIn * sampleRate_);
+    std::array<float, 2> easeBy{};
     const int outputPiece = waitingOutputPiece();
     int outputDone = 0;
     const auto output = [&](int to) {
@@ -887,7 +889,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         if (cut) {
             lo = ownStart;
             // Past the cutoff no helper starts another chunk. The stages they still owe play bypassed from the last line
-            // a job finished; each change of that line eases over one chunk from the last sample that reached this thread.
+            // a job finished; each change of that line eases over a fade in from the last sample that reached this thread.
             for (int k = 0; k < lo; ++k)
                 chainNext_[static_cast<size_t>(k)].store(numSamples, std::memory_order_relaxed);
             int w = workers;
@@ -898,11 +900,13 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 std::copy(jobs[static_cast<size_t>(w)].line[ch] + from, jobs[static_cast<size_t>(w)].line[ch] + to, channels[ch] + from);
             for (int k = w < 0 ? 0 : jobs[static_cast<size_t>(w)].hi + 1; k < lo; ++k)
                 bypass(k, chunk);
-            for (int ch = 0; w != source && ch < numChannels; ++ch) {
-                const float offset = chainLastIn_[static_cast<size_t>(ch)] - chunk.getSample(ch, 0);
-                for (int i = 0; i < to - from; ++i)
-                    chunk.getWritePointer(ch)[i] += offset * (1.f - static_cast<float>(i + 1) / static_cast<float>(to - from));
-            }
+            for (int ch = 0; w != source && ch < numChannels; ++ch)
+                easeBy[static_cast<size_t>(ch)] = chainLastIn_[static_cast<size_t>(ch)] - chunk.getSample(ch, 0)
+                    + easeBy[static_cast<size_t>(ch)] * static_cast<float>(easeLeft) / static_cast<float>(ease);
+            easeLeft = w != source ? ease : easeLeft;
+            for (int i = 0; i < to - from && easeLeft > 0; ++i, --easeLeft)
+                for (int ch = 0; ch < numChannels; ++ch)
+                    chunk.getWritePointer(ch)[i] += easeBy[static_cast<size_t>(ch)] * static_cast<float>(easeLeft) / static_cast<float>(ease);
             source = w;
         }
         for (int k = lo; k < count; ++k)
