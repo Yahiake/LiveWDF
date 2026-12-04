@@ -1,7 +1,5 @@
 #include "SplitReverb.h"
 
-#include "RealtimeHint.h"
-
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -374,7 +372,6 @@ private:
     {
         juce::ScopedNoDenormals guard;
         while (!stopping_.load(std::memory_order_acquire)) {
-            RealtimeHint::join();
             // The live callback only publishes samples. No wake-up system call
             // or worker takeover on that thread, including when we miss a chunk.
             if (!suspendWorker_.load(std::memory_order_acquire) && input_.front() != nullptr) {

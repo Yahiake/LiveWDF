@@ -1,17 +1,14 @@
 #pragma once
-// Tells the OS which of our threads do the block's work and by when, so it keeps their clock up between blocks.
-
-#include <juce_audio_basics/juce_audio_basics.h>
+// Tells the OS that the audio thread does periodic work with a deadline, so it keeps the clock up between blocks.
 
 #include <chrono>
 #include <utility>
 
 namespace livewdf::RealtimeHint {
 
-// Cheap enough to call before every job: the first call joins, later ones follow a changed workgroup.
-void join() noexcept;
 void report(long long workNs, long long periodNs) noexcept;
-void setWorkgroup(const juce::AudioWorkgroup& workgroup);
+// Message thread: sets up what the audio thread reports into.
+void refresh() noexcept;
 
 // Reports the outermost processBlock on its thread only, so nested slot and rig processors are part of its time.
 class Block {

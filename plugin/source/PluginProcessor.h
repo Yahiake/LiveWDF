@@ -8,6 +8,7 @@
 #include "NoiseGate.h"
 #include "OutputEffects.h"
 #include "BlockWorker.h"
+#include "RealtimeHint.h"
 #include "CpuMeter.h"
 #include "EqLight.h"
 #include "LiteAdapt.h"
@@ -154,7 +155,6 @@ public:
     // -------------------------------------------------------------------------
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
-    void audioWorkgroupContextChanged(const juce::AudioWorkgroup& workgroup) override { RealtimeHint::setWorkgroup(workgroup); }
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;

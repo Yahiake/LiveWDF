@@ -1,18 +1,19 @@
 #include "RealtimeHint.h"
 
-#include <array>
+#include "ChainSlots.h"
+
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 #include <type_traits>
-#if JUCE_ANDROID
+#if defined(__ANDROID__)
 #include <dlfcn.h>
 #include <unistd.h>
-#elif JUCE_WINDOWS
+#elif defined(_WIN32)
 #include <windows.h>
-#include <avrt.h>
-#pragma comment(lib, "avrt")
 #endif
 
 namespace livewdf::RealtimeHint {
@@ -23,79 +24,38 @@ const bool enabled = [] {
     return setting == nullptr || std::strcmp(setting, "off") != 0;
 }();
 
-#if JUCE_ANDROID
+#if defined(__ANDROID__)
 struct Api {
     void* manager = nullptr;
     void* (*create)(void*, const int32_t*, size_t, int64_t) = nullptr;
     int (*update)(void*, int64_t) = nullptr;
     int (*report)(void*, int64_t) = nullptr;
     void (*close)(void*) = nullptr;
-};
+} api;
 
 // Looked up at run time, so the app still loads below Android 13, which has no hint API.
-const Api& api() noexcept {
-    static const Api resolved = [] {
-        Api a;
-        void* lib = dlopen("libandroid.so", RTLD_NOW);
-        if (lib == nullptr) return a;
-        const auto bind = [lib](auto& function, const char* name) {
-            function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(dlsym(lib, name));
-        };
-        void* (*manager)() = nullptr;
-        bind(manager, "APerformanceHint_getManager");
-        bind(a.create, "APerformanceHint_createSession");
-        bind(a.update, "APerformanceHint_updateTargetWorkDuration");
-        bind(a.report, "APerformanceHint_reportActualWorkDuration");
-        bind(a.close, "APerformanceHint_closeSession");
-        if (manager && a.create && a.update && a.report && a.close) a.manager = manager();
-        return a;
-    }();
-    return resolved;
+bool resolve() noexcept {
+    void* lib = dlopen("libandroid.so", RTLD_NOW);
+    if (lib == nullptr) return false;
+    const auto bind = [lib](auto& function, const char* name) {
+        function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(dlsym(lib, name));
+    };
+    void* (*manager)() = nullptr;
+    bind(manager, "APerformanceHint_getManager");
+    bind(api.create, "APerformanceHint_createSession");
+    bind(api.update, "APerformanceHint_updateTargetWorkDuration");
+    bind(api.report, "APerformanceHint_reportActualWorkDuration");
+    bind(api.close, "APerformanceHint_closeSession");
+    if (manager && api.create && api.update && api.report && api.close) api.manager = manager();
+    return api.manager != nullptr;
 }
 
-// Android 13 cannot add threads to a session, so the reporting thread rebuilds its session when this set changes.
-std::array<std::atomic<int32_t>, 32> helpers{};
-std::atomic<int> helperChanges{0};
-
-struct Member {
-    size_t slot = helpers.size();
-    Member() noexcept {
-        for (size_t i = 0; i < helpers.size(); ++i)
-            if (int32_t free = 0; helpers[i].compare_exchange_strong(free, gettid())) {
-                slot = i;
-                ++helperChanges;
-                return;
-            }
-    }
-    ~Member() {
-        if (slot == helpers.size()) return;
-        helpers[slot] = 0;
-        ++helperChanges;
-    }
-};
-
-struct Session {
-    void* handle = nullptr;
-    int changes = -1;
-    long long targetNs = 0;
-    ~Session() {
-        if (handle) api().close(handle);
-    }
-};
-#elif JUCE_WINDOWS
-struct Member {
-    HANDLE task;
-    Member() noexcept {
-        DWORD index = 0;
-        task = AvSetMmThreadCharacteristicsW(L"Pro Audio", &index);
-        THREAD_POWER_THROTTLING_STATE fast{THREAD_POWER_THROTTLING_CURRENT_VERSION, THREAD_POWER_THROTTLING_EXECUTION_SPEED, 0};
-        SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, &fast, sizeof fast);
-    }
-    ~Member() {
-        if (task) AvRevertMmThreadCharacteristics(task);
-    }
-};
-
+std::atomic<int32_t> audioTid{0};
+std::atomic<long long> audioPeriodNs{0};
+std::atomic<void*> session{nullptr};
+// The message thread takes the session away, then waits on this before it changes or closes it.
+std::atomic<bool> reporting{false};
+#elif defined(_WIN32)
 // Only our own executable opts the whole process out of throttling; a plugin leaves its host's process alone.
 [[maybe_unused]] const bool processFast = [] {
     HMODULE self = nullptr;
@@ -106,61 +66,49 @@ struct Member {
         && self == GetModuleHandleW(nullptr)
         && SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &fast, sizeof fast);
 }();
-#elif JUCE_MAC || JUCE_IOS
-juce::SpinLock workgroupLock;
-juce::AudioWorkgroup workgroup;
-std::atomic<int> workgroupChanges{0};
 #endif
 
 } // namespace
 
-void join() noexcept {
-    if (!enabled) return;
-#if JUCE_ANDROID || JUCE_WINDOWS
-    [[maybe_unused]] thread_local Member member;
-#elif JUCE_MAC || JUCE_IOS
-    thread_local juce::WorkgroupToken token;
-    thread_local int joined = -1;
-    if (const int changes = workgroupChanges.load(); changes != joined) {
-        joined = changes;
-        juce::AudioWorkgroup current;
-        {
-            const juce::SpinLock::ScopedLockType hold(workgroupLock);
-            current = workgroup;
-        }
-        current.join(token);
-    }
-#endif
-}
-
 void report([[maybe_unused]] long long workNs, [[maybe_unused]] long long periodNs) noexcept {
-#if JUCE_ANDROID
     if (!enabled) return;
-    const Api& hint = api();
-    if (hint.manager == nullptr) return;
-    thread_local Session session;
-    if (const int changes = helperChanges.load(); changes != session.changes) {
-        session.changes = changes;
-        if (session.handle) hint.close(session.handle);
-        std::array<int32_t, helpers.size() + 1> tids{gettid()};
-        size_t count = 1;
-        for (const auto& helper : helpers)
-            if (const int32_t tid = helper.load()) tids[count++] = tid;
-        session.handle = hint.create(hint.manager, tids.data(), count, session.targetNs = periodNs);
-    } else if (session.handle && periodNs != session.targetNs) {
-        hint.update(session.handle, session.targetNs = periodNs);
-    }
-    if (session.handle) hint.report(session.handle, workNs);
+#if defined(__ANDROID__)
+    if (const int32_t tid = gettid(); audioTid.load(std::memory_order_relaxed) != tid)
+        audioTid.store(tid, std::memory_order_relaxed);
+    if (audioPeriodNs.load(std::memory_order_relaxed) != periodNs)
+        audioPeriodNs.store(periodNs, std::memory_order_relaxed);
+    reporting.store(true);
+    if (void* current = session.load()) api.report(current, workNs);
+    reporting.store(false, std::memory_order_release);
+#elif defined(_WIN32)
+    [[maybe_unused]] thread_local const bool threadFast = [] {
+        THREAD_POWER_THROTTLING_STATE fast{THREAD_POWER_THROTTLING_CURRENT_VERSION, THREAD_POWER_THROTTLING_EXECUTION_SPEED, 0};
+        return SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, &fast, sizeof fast) != 0;
+    }();
 #endif
 }
 
-void setWorkgroup([[maybe_unused]] const juce::AudioWorkgroup& next) {
-#if JUCE_MAC || JUCE_IOS
-    {
-        const juce::SpinLock::ScopedLockType hold(workgroupLock);
-        workgroup = next;
+void refresh() noexcept {
+#if defined(__ANDROID__)
+    static int32_t tid = 0;
+    static long long periodNs = 0;
+    const int32_t nowTid = audioTid.load(std::memory_order_relaxed);
+    const long long nowPeriodNs = audioPeriodNs.load(std::memory_order_relaxed);
+    if (!enabled || nowTid == 0 || (nowTid == tid && nowPeriodNs == periodNs)) return;
+    static const bool available = resolve();
+    if (!available) return;
+    void* current = session.exchange(nullptr);
+    while (reporting.load()) std::this_thread::yield();
+    const auto targetNs = std::llround(chain::audioShare * static_cast<double>(nowPeriodNs));
+    if (current != nullptr && nowTid == tid) {
+        api.update(current, targetNs);
+    } else {
+        if (current != nullptr) api.close(current);
+        current = api.create(api.manager, &nowTid, 1, targetNs);
     }
-    ++workgroupChanges;
+    tid = nowTid;
+    periodNs = nowPeriodNs;
+    session.store(current);
 #endif
 }
 
