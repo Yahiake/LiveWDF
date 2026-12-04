@@ -38,103 +38,103 @@ struct CircuitSlot {
 };
 
 inline constexpr Option compressors[] = {
-    {"Dan Armstrong Orange Squeezer", 158, 0, 124},
-    {"Altec-436C", 863, 0, 211},
+    {"Dan Armstrong Orange Squeezer", 158, 0, 476},
+    {"Altec-436C", 863, 0, 798},
     {"SPL Transient Designer 9842 DET Model", 711},
-    {"dbx-160-VU", 657, 0, 281},
-    {"Manley-Variable-Mu", 830, 0, 220},
-    {"API-2500", 811, 0, 179},
-    {"Origin Effects Cali76 FET Compressor (Circuit Approximation)", 446, 0, 209},
-    {"dbx 902 De-Esser", 1013, 0, 184},
+    {"dbx-160-VU", 657, 0, 1037},
+    {"Manley-Variable-Mu", 830, 0, 720},
+    {"API-2500", 811, 0, 482},
+    {"Origin Effects Cali76 FET Compressor (Circuit Approximation)", 446, 0, 811},
+    {"dbx 902 De-Esser", 1013, 0, 715},
     {"Empirical Labs FATSO EL7", 1093},
-    {"Pye-4060", 1087, 0, 110},
-    {"SSL-4000-G-Bus-Compressor", 992, 0, 96},
-    {"Neve-33609J", 1256, 0, 154},
+    {"Pye-4060", 1087, 0, 488},
+    {"SSL-4000-G-Bus-Compressor", 992, 0, 572},
+    {"Neve-33609J", 1256, 0, 618},
     {"Gates-Sta-Level-M5167", 1662},
-    {"EMI-RS124", 748, 0, 264},
-    {"Diamond CPR-1 (Quartz Reference)", 802, 0, 138},
-    {"MXR Dyna Comp CA3080", 1337, 0, 367},
-    {"Fairchild-660", 2050, 0, 226},
-    {"Teletronix-LA-2A", 2272, 0, 483},
-    {"ADR-Compex-F760X-RS", 1246, 0, 58},
-    {"UREI-1176LN-Rev-D", 6661, 0, 195},
-    {"Boss CS-3 Compression Sustainer (August 1986)", 2504, 0, 255},
-    {"UREI-LA-3A", 7421, 0, 256},
+    {"EMI-RS124", 748, 0, 740},
+    {"Diamond CPR-1 (Quartz Reference)", 802, 0, 726},
+    {"MXR Dyna Comp CA3080", 1337, 0, 1422},
+    {"Fairchild-660", 2050, 0, 657},
+    {"Teletronix-LA-2A", 2272, 0, 895},
+    {"ADR-Compex-F760X-RS", 1246, 0, 219},
+    {"UREI-1176LN-Rev-D", 6661, 0, 535},
+    {"Boss CS-3 Compression Sustainer (August 1986)", 2504, 0, 868},
+    {"UREI-LA-3A", 7421, 0, 766},
 };
 inline constexpr Option overdrives[] = {
-    {"MXR Micro Amp", 66, 0, 33},
-    {"Ibanez TS_808", 144, 0, 32},
-    {"DOD 250 Overdrive Preamp Gray", 109, 0, 22},
-    {"Klon Centaur", 244},
-    {"Boss SD-1 Super OverDrive", 335, 0, 22},
-    {"API 312 Preamp VP312 Rev A", 301, 0, 32},
-    {"Colorsound Power Boost 18V", 291},
-    {"Dallas Rangemaster Treble Booster", 120, 0, 32}, // estimated from its one transistor, not measured
-    {"Marshall Bluesbreaker Mk I", 244, 0, 46},
-    {"Nobels ODR-1 Natural Overdrive", 930},
-    {"Neve 1073 Line Preamp EH10023", 832, 0, 19},
-    {"MCI JH-400B Mic Preamp 43E241", 1220, 0, 31},
-    {"Boss BD-2 Blues Driver", 2267, 0, 33},
+    {"MXR Micro Amp", 66, 0, 112},
+    {"Ibanez TS_808", 144, 0, 123},
+    {"DOD 250 Overdrive Preamp Gray", 109, 0, 122},
+    {"Klon Centaur", 244, 0, 113},
+    {"Boss SD-1 Super OverDrive", 335, 0, 117},
+    {"API 312 Preamp VP312 Rev A", 301, 0, 105},
+    {"Colorsound Power Boost 18V", 291, 0, 127},
+    {"Dallas Rangemaster Treble Booster", 120, 0, 108}, // Full estimated from its one transistor, not measured
+    {"Marshall Bluesbreaker Mk I", 244, 0, 121},
+    {"Nobels ODR-1 Natural Overdrive", 930, 0, 111},
+    {"Neve 1073 Line Preamp EH10023", 832, 0, 96},
+    {"MCI JH-400B Mic Preamp 43E241", 1220, 0, 118},
+    {"Boss BD-2 Blues Driver", 2267, 0, 132},
 };
 inline constexpr Option distortions[] = {
-    {"Mosrite Fuzzrite Silicon", 187},
-    {"Pro Co RAT LM308", 231, 0, 36},
-    {"MXR Distortion+", 110, 0, 25}, // estimated from the DOD 250, the same LM741 and diode pair, not measured
-    {"Marshall Guv'nor", 252, 0, 35},
-    {"Boss DS-1A Distortion", 474, 0, 35},
-    {"Fuzz Face", 485},
-    {"Thermionic-Culture-Vulture", 1038, 0, 24},
-    {"Roger Mayer Octavia Transistor", 1013},
-    {"ZVEX Fuzz Factory", 931},
-    {"Boss HM-2 Heavy Metal", 1028, 0, 133},
-    {"Boss MT-2 Metal Zone", 1898},
-    {"Boss DS-2 Turbo Distortion", 2259, 0, 24},
-    {"EHX Big Muff Pi Ram's Head Violet", 2308},
-    {"Sola Sound Tone Bender Professional Mk II", 1502, 0, 35},
-    {"Maestro FZ-1 Fuzz-Tone 1962", 1365, 0, 34},
+    {"Mosrite Fuzzrite Silicon", 187, 0, 139},
+    {"Pro Co RAT LM308", 231, 0, 126},
+    {"MXR Distortion+", 110, 0, 127}, // Full estimated from the DOD 250, the same LM741 and diode pair, not measured
+    {"Marshall Guv'nor", 252, 0, 127},
+    {"Boss DS-1A Distortion", 474, 0, 123},
+    {"Fuzz Face", 485, 0, 130},
+    {"Thermionic-Culture-Vulture", 1038, 0, 128},
+    {"Roger Mayer Octavia Transistor", 1013, 0, 121},
+    {"ZVEX Fuzz Factory", 931, 0, 124},
+    {"Boss HM-2 Heavy Metal", 1028, 0, 129},
+    {"Boss MT-2 Metal Zone", 1898, 0, 134},
+    {"Boss DS-2 Turbo Distortion", 2259, 0, 130},
+    {"EHX Big Muff Pi Ram's Head Violet", 2308, 0, 126},
+    {"Sola Sound Tone Bender Professional Mk II", 1502, 0, 120},
+    {"Maestro FZ-1 Fuzz-Tone 1962", 1365, 0, 122},
 };
 /// The Gate slot's lightest option is the rig's own DSP, not a circuit, like the Leslie.
 inline constexpr std::string_view noiseGate = "Noise Gate (DSP)";
 inline constexpr Option gates[] = {
     {noiseGate, 5}, // estimated from its code, not measured
-    {"Boss NS-2 Noise Suppressor", 945, 0, 201},
-    {"ISP Decimator II G String (Noise Terminator Reference)", 1899, 0, 156},
-    {"Drawmer-DS201", 2124, 0, 198},
+    {"Boss NS-2 Noise Suppressor", 945, 0, 905},
+    {"ISP Decimator II G String (Noise Terminator Reference)", 1899, 0, 684},
+    {"Drawmer-DS201", 2124, 0, 706},
 };
 inline constexpr Option amps[] = {
-    {"Ampeg B-15N Portaflex", 64, 380},
-    {"Ampeg VT-40", 862, 350}, // estimated from the 5150 and Twin, not measured
-    {"Fender Tweed Champ 5F1 - Input 1", 114, 64},
-    {"Fender Princeton Reverb AA1164", 150, 257},
-    {"Orange OR120 Graphic MkII", 121, 462},
-    {"Orange OR100", 121, 462}, // the OR120's cost, not measured
-    {"Vox AC30 - Top Boost", 337, 392},
-    {"Marshall 1959 Super Lead - Jumped", 318, 435},
-    {"Marshall Major 1967 - Jumped", 318, 435}, // the 1959's cost, not measured
-    {"Fender Bassman 5F6-A", 344, 349},
-    {"Hiwatt DR103", 345, 450},
-    {"Fender Twin Reverb AB763", 388, 350},
-    {"Fender Dual Showman AB763", 388, 350}, // the Twin's cost, not measured
-    {"Vox AC15 No. 3 - EF86 Normal", 151, 432},
-    {"ENGL E530 - Lead Hi Gain", 582, 50},
-    {"Diezel VH4 - Channel 3", 813, 435}, // the Dual Rectifier's preamp and the 1959's power, not measured
-    {"Marshall JCM800 2203 - High Input", 486, 435, 163}, // Lite measured without the cab
-    {"Roland JC-120", 574, 46},
-    {"Fender Deluxe Reverb AB763", 720, 476, 164}, // Lite measured without the cab
-    {"Peavey 5150 - Lead", 862, 4083},
-    {"EVH 5150 III 100S Stealth - Channel 3", 749, 1801},
-    {"Marshall JTM45", 384, 467},
-    {"Orange Rockerverb 50w", 548, 417},
-    {"Laney GH100L - Drive", 929, 435},
-    {"Mesa Boogie Dual Rectifier", 813, 557},
-    {"Mesa Boogie Triple Rectifier", 813, 836}, // the Dual's, power scaled by six tubes over four, not measured
-    {"Fender Super Reverb AB763", 396, 273},
-    {"Fender Tweed Deluxe 5E3 - Instrument", 1316, 248},
-    {"Marshall 2555 Silver Jubilee - Lead", 1827, 317},
-    {"Soldano SLO-100 - Overdrive", 625, 435},
-    {"Marshall Valvestate 8100 - Boost Channel", 1324, 37},
-    {"Peavey Decade", 900}, // estimated from the Valvestate, not measured; no power-amp profile, so it always plays Full
-    {"Mesa Boogie Mark IIC+ - Lead", 1338, 435},
+    {"Ampeg B-15N Portaflex", 64, 380, 240},
+    {"Ampeg VT-40", 862, 350, 256}, // Full estimated from the 5150 and Twin, not measured
+    {"Fender Tweed Champ 5F1 - Input 1", 114, 64, 247},
+    {"Fender Princeton Reverb AA1164", 150, 257, 227},
+    {"Orange OR120 Graphic MkII", 121, 462, 243},
+    {"Orange OR100", 121, 462, 228}, // Full is the OR120's, not measured
+    {"Vox AC30 - Top Boost", 337, 392, 204},
+    {"Marshall 1959 Super Lead - Jumped", 318, 435, 238},
+    {"Marshall Major 1967 - Jumped", 318, 435, 258}, // Full is the 1959's, not measured
+    {"Fender Bassman 5F6-A", 344, 349, 238},
+    {"Hiwatt DR103", 345, 450, 198},
+    {"Fender Twin Reverb AB763", 388, 350, 224},
+    {"Fender Dual Showman AB763", 388, 350, 231}, // Full is the Twin's, not measured
+    {"Vox AC15 No. 3 - EF86 Normal", 151, 432, 219},
+    {"ENGL E530 - Lead Hi Gain", 582, 50, 226},
+    {"Diezel VH4 - Channel 3", 813, 435, 229}, // Full is the Dual Rectifier's preamp and the 1959's power, not measured
+    {"Marshall JCM800 2203 - High Input", 486, 435, 256}, // Lite measured without the cab
+    {"Roland JC-120", 574, 46, 257},
+    {"Fender Deluxe Reverb AB763", 720, 476, 229}, // Lite measured without the cab
+    {"Peavey 5150 - Lead", 862, 4083, 240},
+    {"EVH 5150 III 100S Stealth - Channel 3", 749, 1801, 208},
+    {"Marshall JTM45", 384, 467, 242},
+    {"Orange Rockerverb 50w", 548, 417, 268},
+    {"Laney GH100L - Drive", 929, 435, 287},
+    {"Mesa Boogie Dual Rectifier", 813, 557, 301},
+    {"Mesa Boogie Triple Rectifier", 813, 836, 220}, // Full is the Dual's, power scaled by six tubes over four, not measured
+    {"Fender Super Reverb AB763", 396, 273, 223},
+    {"Fender Tweed Deluxe 5E3 - Instrument", 1316, 248, 224},
+    {"Marshall 2555 Silver Jubilee - Lead", 1827, 317, 225},
+    {"Soldano SLO-100 - Overdrive", 625, 435, 231},
+    {"Marshall Valvestate 8100 - Boost Channel", 1324, 37, 239},
+    {"Peavey Decade", 1567, 0, 123}, // its Lite is the whole amp
+    {"Mesa Boogie Mark IIC+ - Lead", 1338, 435, 215},
 };
 /// The Mod slot's one option that is plain DSP, not a circuit; its stub sheet in schematics/ names the knobs.
 inline constexpr std::string_view leslie = "Leslie Rotary Speaker (DSP)";
@@ -143,38 +143,38 @@ inline constexpr Option modulations[] = {
     {"Boss BF-2 Flanger", 776},
     {"EHX Electric Mistress 9V", 1370},
     {"EHX Small Clone MN3007", 933},
-    {"Boss CE-2 Chorus", 980, 0, 423},
+    {"Boss CE-2 Chorus", 980, 0, 567},
     {"Boss TR-2 Tremolo", 1645},
-    {"MXR Phase 90 Script", 1635, 0, 118},
+    {"MXR Phase 90 Script", 1635, 0, 268},
     {"MXR M234 Analog Chorus", 2253},
     {"Shin-ei Univox Uni-Vibe 915", 3094},
-    {"EHX Small Stone Issue J", 6428, 0, 432},
+    {"EHX Small Stone Issue J", 6428, 0, 428},
 };
 inline constexpr Option eqs[] = {
-    {"Trident Series 80B Four-Band EQ S800", 169, 0, 28},
-    {"Maag EQ4-500 Parallel Circuit Model", 185, 0, 21},
-    {"Helios Type 69 Musicland EQ", 319, 0, 22},
-    {"Harrison 32-Series 3232 Channel EQ", 539, 0, 41},
-    {"Trident A-Range 1038 Four-Band EQ ED3001", 407, 0, 34},
+    {"Trident Series 80B Four-Band EQ S800", 169, 0, 72},
+    {"Maag EQ4-500 Parallel Circuit Model", 185, 0, 56},
+    {"Helios Type 69 Musicland EQ", 319, 0, 67},
+    {"Harrison 32-Series 3232 Channel EQ", 539, 0, 69},
+    {"Trident A-Range 1038 Four-Band EQ ED3001", 407, 0, 61},
     {"SSL 4000 E 82E242 Black EQ", 540},
-    {"API 560 Graphic EQ Gyrator Model", 675, 0, 37},
-    {"Pultec MEQ-5 Mid-Range Equalizer", 801, 0, 19},
-    {"Neve 1081 Gold Label Equalizer", 748, 0, 26},
+    {"API 560 Graphic EQ Gyrator Model", 675, 0, 104},
+    {"Pultec MEQ-5 Mid-Range Equalizer", 801, 0, 52},
+    {"Neve 1081 Gold Label Equalizer", 748, 0, 75},
     {"API 550A Proportional-Q Circuit Model", 869},
-    {"GML 8200 Series II Circuit Model", 981, 0, 16},
+    {"GML 8200 Series II Circuit Model", 981, 0, 51},
     {"BBE 482i Sonic Maximizer Channel B", 939},
-    {"Pultec EQP-1A Program Equalizer", 797, 0, 21},
-    {"Sontec MES-432C-9 Circuit Model", 762, 0, 29},
-    {"MXR M108S Ten Band EQ (Rev E Reference)", 1160, 0, 21},
-    {"UREI 545 Parametric Equalizer", 1837, 0, 28},
-    {"Boss GE-7 Equalizer", 1319, 0, 20},
-    {"Boss PQ-4 Parametric EQ", 1536, 0, 20},
+    {"Pultec EQP-1A Program Equalizer", 797, 0, 63},
+    {"Sontec MES-432C-9 Circuit Model", 762, 0, 80},
+    {"MXR M108S Ten Band EQ (Rev E Reference)", 1160, 0, 71},
+    {"UREI 545 Parametric Equalizer", 1837, 0, 84},
+    {"Boss GE-7 Equalizer", 1319, 0, 55},
+    {"Boss PQ-4 Parametric EQ", 1536, 0, 65},
     {"Manley Massive Passive Standard Circuit Model", 2515},
-    {"Aphex Aural Exciter Type B", 6507},
-    {"Soundcraft Series 600 Mono Input", 21792, 0, 21},
+    {"Aphex Aural Exciter Type B", 6507, 0, 130},
+    {"Soundcraft Series 600 Mono Input", 21792, 0, 137},
 };
 inline constexpr Option wahs[] = {
-    {"Dunlop Cry Baby GCB-95", 274, 0, 19},
+    {"Dunlop Cry Baby GCB-95", 274, 0, 113},
     {"Musitronics Mu-Tron III", 3145},
 };
 
@@ -185,7 +185,7 @@ inline constexpr Option delays[] = {
     {tapeEcho, 40},    // estimated from its code, not measured
     {"EHX Deluxe Memory Man", 1251},
     {"Boss DM-2 Analog Delay", 1927},
-    {"MXR Carbon Copy Analog Delay", 2990, 0, 630},
+    {"MXR Carbon Copy Analog Delay", 2990, 0, 825},
 };
 
 inline constexpr std::array<CircuitSlot, 9> circuitSlots{{
