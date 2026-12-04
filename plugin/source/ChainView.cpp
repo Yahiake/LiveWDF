@@ -95,13 +95,15 @@ juce::String ChainView::getTooltip() {
     return {};
 }
 
+// Only the rings that changed repaint: a whole chain repainted at the editor's frame rate kept the UI thread busy.
 void ChainView::setLoads(const std::array<Load, slotCount>& loads) {
-    for (size_t i = 0; i < loads.size(); ++i) {
+    for (int at = 0; at < slotCount; ++at) {
+        const auto i = static_cast<size_t>(shown_[static_cast<size_t>(at)]);
         // The peak holds and falls back slowly, so a single late block stays readable.
-        const float peak = std::max(loads[i].peak, loads_[i].peak * .97f);
-        loads_[i] = {loads[i].level, peak, loads[i].budget};
+        const Load next{loads[i].level, std::max(loads[i].peak, loads_[i].peak * .97f), loads[i].budget};
+        if (std::exchange(loads_[i], next) != next)
+            repaint(cpuRingBounds(blockBounds(at, shown_)).getSmallestIntegerContainer());
     }
-    repaint();
 }
 
 bool ChainView::bypassed(int slot) const {
@@ -347,6 +349,8 @@ void ChainView::paint(juce::Graphics& g) {
             g.setFont(editor::Fonts::bold(14.0f));
             g.drawText(juce::String::charToString(0x2192), block.withX(block.getRight()).withWidth(gap), juce::Justification::centred);
         }
+        if (!g.clipRegionIntersects(block.getSmallestIntegerContainer()))
+            continue;
         const bool empty = slot < cab && model.isEmpty();
         const bool moving = dragged_ == slot || (inUnit && (dragged_ == amp || dragged_ == cab));
         g.beginTransparencyLayer((bypassed_[index] ? 0.42f : 1.0f) * (moving ? 0.6f : 1.0f));
