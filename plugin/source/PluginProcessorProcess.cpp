@@ -298,6 +298,9 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
     if (!pipelinedBlock_)
         busyNs_ = std::max(0LL, callbackNs - circuitsNs);
     busyNs_ += tailBusyNs_;
+    if (wdf::blockBound() && !isNonRealtime())
+        litePlan_.played(static_cast<float>((pipelinedBlock_ ? circuitsNs + busyNs_ + outputBlockNs_ : callbackNs) / blockNs), pipelinedBlock_,
+                         static_cast<int>(std::lround(.043 * sampleRate_ / hostBlock_)));
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
         if (i != chain::ampSlot && !slots_[static_cast<size_t>(i)])
             continue;
@@ -544,14 +547,19 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         // A helper's wake-up and hand-overs cost more than an all-Lite chain that fits its share of the block.
         double liteUs = 0.;
         bool allLite = true;
+        unsigned units = 0;
         for (int unit = 0; unit < chain::cabUnit; ++unit)
             if (slotPlaying(unit)) {
                 // A DSP device has no Lite to switch to and counts at its table cost.
                 allLite = allLite && (slot(unit).costLite_.load(std::memory_order_relaxed)
                                       || slot(unit).dsp_.load(std::memory_order_relaxed) != Dsp::none);
                 liteUs += slot(unit).liteUs_.load(std::memory_order_relaxed);
+                units |= 1u << unit;
             }
-        if (allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
+        if (liteReplan_.exchange(false, std::memory_order_relaxed))
+            litePlan_ = {};
+        if (wdf::blockBound() ? !litePlan_.helpers(allLite ? units : 0u, liteUs * Calibration::factor() > blockMicros()) && allLite
+                              : allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
             return false;
         // Neighbours share a thread until they outweigh its chunk hand-offs, a heavy stage gets its own; a cheap tail joins the stage before.
         constexpr int stageUs = 300;
