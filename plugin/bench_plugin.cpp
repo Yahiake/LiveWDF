@@ -536,6 +536,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         std::fprintf(stderr, "diag threads: audio tid %ld cpu %d, began_mono_ns %lld\n", static_cast<long>(syscall(SYS_gettid)), sched_getcpu(),
                      static_cast<long long>(began.time_since_epoch().count()));
     }
+    for (int start = 0; start <= frames - blockSize; start += blockSize) {
         // --paced: callbacks at the audio rate, as a host makes them, so a worker that falls behind shows.
         if (paced)
             std::this_thread::sleep_until(began + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
