@@ -1217,6 +1217,7 @@ public:
                 return true;
             const mech::Scope mechScope(mech::BlockNewton);
             return solveBlockNewton(view, b, s, maxIter, tol, relaxed, ctx, nullptr, acceptedDeviceCurrents);
+        }
         if (block.isAntiParallelDiodePair) {
             const mech::Scope mechScope(mech::CfDiodePair);
             RootClosedForms::solveAntiParallelDiodeGroup(
