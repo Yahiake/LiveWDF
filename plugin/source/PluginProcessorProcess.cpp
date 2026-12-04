@@ -753,6 +753,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     // Calibration times the cores on a quiet machine, then the sound fades back in.
     const bool top = !host_ && !pipelineChunk_;
+    if (top)
+        KeepAwake::block();
     // Outside the swap's nested calls, so the tuner hears the DI once and every path out is muted.
     const bool tuning = top && !inSwap_ && buffer.getNumChannels() > 0 && tunerOpen_.load(std::memory_order_relaxed);
     if (tuning)

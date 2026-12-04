@@ -9,6 +9,7 @@
 #include "OutputEffects.h"
 #include "BlockWorker.h"
 #include "RealtimeHint.h"
+#include "KeepAwake.h"
 #include "CpuMeter.h"
 #include "EqLight.h"
 #include "LiteAdapt.h"
@@ -366,6 +367,7 @@ private:
 
     LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
     LiveWDFPluginProcessor* host_ = nullptr;
+    KeepAwake keepAwake_;
     juce::String slotPrefix_;
     const std::atomic<float>* slotBypass_ = nullptr;
     const std::atomic<float>* slotMakeup_ = nullptr;
