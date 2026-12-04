@@ -2658,13 +2658,17 @@ bool checkPowerAmp(const juce::File& file) {
         const auto switches = processor.getSwitchGroups();
         const int index = static_cast<int>(std::ranges::find(switches, preampSection->switches.front(), &wdf::LiveControlGroup::name) - switches.begin());
         const int drawn = processor.getSwitchGroupPosition(index);
+        const bool variant = std::ranges::any_of(doc.profileSections, [&](const wdf::ProfileSection& section) {
+            const auto fitted = section.when.find(preampSection->switches.front());
+            return section.type == "preamp" && fitted != section.when.end() && fitted->second == 1 - drawn;
+        });
         const auto preampLiteAt = [&](int position) {
             processor.setSwitchGroupPosition(index, position);
             processor.applyPendingCircuitOptions();
             return processor.preampLight_;
         };
-        if (!processor.preampLight_ || preampLiteAt(1 - drawn) || !preampLiteAt(drawn)) {
-            std::fprintf(stderr, "The preamp Lite plays off the throw it was fitted at\n");
+        if (!processor.preampLight_ || preampLiteAt(1 - drawn) != variant || !preampLiteAt(drawn)) {
+            std::fprintf(stderr, "The preamp Lite plays off the throws it was fitted at\n");
             return false;
         }
     }

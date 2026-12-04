@@ -1231,7 +1231,7 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
             }
             return found->second;
         };
-        browser_->liteMode = circuit().playsLite();
+        browser_->liteMode = circuit().litePlaying();
         browser_->lightOnly = [this, slot = circuitSlot_](const juce::File& file) {
             const auto name = file.getFileNameWithoutExtension();
             return slot == chain::ampSlot && processor_.overloaded(processor_.chainThreads(slot, &name, true)).isNotEmpty();

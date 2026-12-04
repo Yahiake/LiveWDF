@@ -57,6 +57,8 @@ std::string LiveWDFDocument::toJson() const {
                     entry["model"]["inline"] = section.modelInline;
                 if (!section.fingerprint.empty())
                     entry["fingerprint"] = section.fingerprint;
+                for (const auto& [name, position] : section.when)
+                    entry["when"][name] = position;
                 sectionsJson.arrVal.push_back(std::move(entry));
             }
             root["profileSections"] = std::move(sectionsJson);
@@ -352,6 +354,8 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             section.modelFile = entry["model"]["file"].asString();
             section.modelInline = entry["model"]["inline"].asString();
             section.fingerprint = entry["fingerprint"].asString();
+            for (const auto& [name, position] : entry["when"].objVal)
+                section.when[name] = position.asInt();
             if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics" && section.type != "drive" && section.type != "modulation")) {
                 error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq, dynamics, drive or modulation";
                 return false;
@@ -460,7 +464,15 @@ const SchematicComponent* LiveWDFDocument::preampTap() const {
 }
 
 std::vector<ProfileSection> LiveWDFDocument::sections() const {
-    auto result = profileSections;
+    // A section fitted at other switch throws plays in place of the drawn one while its switches sit there.
+    std::vector<ProfileSection> result;
+    for (const auto& drawn : profileSections)
+        if (drawn.when.empty()) {
+            const auto variant = std::ranges::find_if(profileSections, [&](const ProfileSection& section) {
+                return !section.when.empty() && section.type == drawn.type && sectionSwitchedAsFitted(section);
+            });
+            result.push_back(variant != profileSections.end() ? *variant : drawn);
+        }
     const auto* tap = preampTap();
     if (result.empty() && !powerAmpProfile.empty()) {
         // A dynamics device names its fitted sidechain in powerAmpProfile too, and has no tap.
@@ -538,6 +550,10 @@ bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
 
 bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) const {
     return std::ranges::all_of(components, [&](const SchematicComponent& part) {
+        const auto label = part.properties.find("label");
+        if (const auto fitted = section.when.find(label != part.properties.end() && !label->second.empty() ? label->second : part.id);
+            part.type == "switch_res" && fitted != section.when.end())
+            return fitted->second == switchResPosition(part);
         if (part.type == "switch_res" && !part.properties.contains("enabledBy") && inSection(part, section)) {
             const auto drawn = part.properties.find("drawnSelect");
             return drawn == part.properties.end() || drawn->second == std::to_string(switchResPosition(part));

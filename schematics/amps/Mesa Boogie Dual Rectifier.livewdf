@@ -16,6 +16,16 @@
       "model": {
         "file": "mesa-boogie-dual-rectifier-preamp.json"
       }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "mesa-boogie-dual-rectifier-red-1-preamp.json"
+      },
+      "when": {
+        "RED": 1
+      }
     }
   ],
   "components": [
