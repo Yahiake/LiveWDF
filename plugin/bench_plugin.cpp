@@ -3268,7 +3268,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     std::vector<double> held, settled, frozen, resumed;
     bool backOnFull = false;
     enum class Play { full, misses, cutEveryBlock };
-    const auto render = [&](Play play) {
+    const auto render = [&](Play play, bool exportAfterCuts = false) {
         const bool misses = play == Play::misses;
         livewdf::LiveWDFPluginProcessor processor;
         for (const auto* id : {"solve_quality", "compiled_preview"})
@@ -3287,12 +3287,22 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         std::vector<float> out;
-        bool ready = processor.loadCircuitFromFile(pedalFile);
-        const auto groups = processor.getSwitchGroups();
-        if (const auto vibrato = std::ranges::find(groups, "Vibrato", &wdf::LiveControlGroup::name); vibrato != groups.end())
-            processor.setSwitchGroupPosition(static_cast<int>(vibrato - groups.begin()), 1);
-        processor.applyPendingCircuitOptions();
-        for (ready = ready && livewdf::waitForBenchmarkPlan(processor, block, midi, true); ready && at < clip.getNumSamples(); at += 128) {
+        const auto load = [&] {
+            const bool loaded = processor.loadCircuitFromFile(pedalFile);
+            const auto groups = processor.getSwitchGroups();
+            if (const auto vibrato = std::ranges::find(groups, "Vibrato", &wdf::LiveControlGroup::name); vibrato != groups.end())
+                processor.setSwitchGroupPosition(static_cast<int>(vibrato - groups.begin()), 1);
+            processor.applyPendingCircuitOptions();
+            return loaded;
+        };
+        bool ready = load();
+        for (ready = ready && livewdf::waitForBenchmarkPlan(processor, block, midi, true); ready && at < (exportAfterCuts ? cutFrom + 200 : blocks) * 128; at += 128) {
+            // An export after live play renders as if nothing had been cut.
+            if (exportAfterCuts && at == (cutFrom + 10) * 128) {
+                processor.setNonRealtime(true);
+                processor.prepareToPlay(kSampleRate, 128);
+                ready = load();
+            }
             for (int ch = 0; ch < 2; ++ch)
                 block.copyFrom(ch, 0, clip, 0, at, 128);
             // The clock reads one block as late.
@@ -3301,10 +3311,10 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
             processor.processBlock(block, midi);
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
             for (auto [after, states] : {std::pair{cutFrom + 2, &held}, {cutFrom + 3, &settled}, {1100, &frozen}, {blocks - 1, &resumed}})
-                if (play == Play::cutEveryBlock && at == after * 128)
+                if (play == Play::cutEveryBlock && !exportAfterCuts && at == after * 128)
                     *states = processor.leftEngine_->capacitorStates();
         }
-        backOnFull = !processor.settled_ && processor.fallbackPhase_ <= 0.f;
+        backOnFull = exportAfterCuts ? backOnFull : !processor.settled_ && processor.fallbackPhase_ <= 0.f;
         return out;
     };
     const auto step = [](const std::vector<float>& x) {
@@ -3314,10 +3324,14 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     const auto full = render(Play::full), fell = render(Play::misses), cut = render(Play::cutEveryBlock);
     if (full.empty() || fell.size() != full.size() || cut.size() != full.size())
         return false;
-    // Settled from block cutFrom + 4, it plays its stand-in until the 2 s backoff runs out, then Full is back after its warm-up and fade.
-    std::printf("cut every block: Full solved until settling %d, then frozen %d, solved again and heard at the end %d\n",
-                held != settled, settled == frozen, resumed != frozen && backOnFull);
-    if (held == settled || settled != frozen || resumed == frozen || !backOnFull)
+    // Settled from block cutFrom + 4, it plays its stand-in until the 2 s backoff runs out, then Full is back after its warm-up and fade,
+    // with no step at either hand-over steeper than Full's own.
+    const auto exported = render(Play::cutEveryBlock, true), exportedUncut = render(Play::full, true);
+    const auto cutSteps = step(std::vector<float>(cut.begin() + cutFrom * 128, cut.end()));
+    std::printf("cut every block: Full solved until settling %d, then frozen %d, solved again and heard at the end %d, largest step %g,"
+                " export after it unchanged %d\n", held != settled, settled == frozen, resumed != frozen && backOnFull, cutSteps,
+                exported == exportedUncut);
+    if (held == settled || settled != frozen || resumed == frozen || !backOnFull || cutSteps > step(full) || exported != exportedUncut)
         return false;
     // Only the fades around block 300's stretch: the Lite alone between them is steeper than Full in places.
     const auto fades = [&](int from, int to) { return step(std::vector<float>(fell.begin() + from * 128, fell.begin() + to * 128)); };

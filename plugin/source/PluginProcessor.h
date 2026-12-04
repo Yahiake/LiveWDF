@@ -592,9 +592,10 @@ private:
     std::atomic<double> outputSampleCost_{0.}; // helpers read it for their cutoff
     long long outputBlockNs_ = 0, chainDoneNs_ = 0;
     std::chrono::steady_clock::time_point lastCutoff_{};
-    bool fallbackMissed_ = false, settled_ = false, knobsMoved_ = false;
+    bool fallbackMissed_ = false, settled_ = false, knobsMoved_ = false, switchMoved_ = false;
     static constexpr int kSettleBlocks = 4;
-    int cutBlocks_ = 0, settleWait_ = 0, settleBackoff_ = 0;
+    int cutBlocks_ = 0, settleWait_ = 0, settleBackoff_ = 0, retryBlocks_ = 0;
+    void clearSettle() noexcept { settled_ = false, cutBlocks_ = settleWait_ = settleBackoff_ = retryBlocks_ = 0; }
     unsigned rigSeen_ = 0;
     std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block
     std::vector<std::pair<double, double>> replay_; // deferred_ frozen while it is replayed

@@ -989,7 +989,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool profileOnly = (powerAmpProfileActive_ && ampSection_ == AmpSection::powerAmp) || dynamicsWhole_;
     const bool lightOnly = profileOnly || preampLight_;
     // The modulation Lite plays one channel, so stereo plays Full.
-    const bool modulationLite = lfoEngine_ && (liteRequested(liteSwitch_) || settled_) && !wantStereo;
+    // Settling is the block bound's: only a live Preview block in time with a host plays a settled unit as its stand-in.
+    const bool live = wdf::blockBound() && compiledPreview && !isNonRealtime() && (timedFallback_ || forcedFallback_) && (!host_ || hostBlock_ > 0);
+    bool settled = settled_ && live;
+    const bool modulationLite = lfoEngine_ && (liteRequested(liteSwitch_) || settled) && !wantStereo;
     const bool processStereo = wantStereo && rightEngine_ != nullptr && !lightOnly && !modulationLite && modulationMix_ == 0.;
     // Two cores needs the worker: one engine step per hand-over, at most two in a host sample.
     const int pipeSteps = activeOversampler ? currentOversamplingFactor_ : 1;
@@ -1145,7 +1148,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         return bbd_.loaded() ? bbd_.process(x, control) : modulation_.process(x, control, color) * engineOutputFullScaleVolts_;
     };
     const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
-        if (!lfoEngine_ || &engine != leftEngine_.get() || (!modulationLite && modulationMix_ == 0. && !fallbackMissed_))
+        if (!lfoEngine_ || &engine != leftEngine_.get() || (!modulationLite && modulationMix_ == 0.))
             return exact(engine, sources, sample, scale);
         if (modulationLite && modulationMix_ == 0.) {
             modulation_.reset();
@@ -1153,9 +1156,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             followFull(engine);
         }
         // Leaving Lite, the paused full engine first runs unheard for two seconds: its stale states take that long to
-        // settle at Rate max with Color on. Past the block's cutoff the Lite plays alone: only solved samples warm Full up,
-        // and the fade waits.
-        const bool cut = fallbackMissed_;
+        // settle at Rate max with Color on. Past the block's cutoff the warm-up waits: only solved samples count.
+        const bool cut = fallbackMissed_ && wdf::blockBound();
         const bool warming = !modulationLite && modulationMix_ >= 1. && fullWarm_ < static_cast<int>(2. * sampleRate_);
         fullWarm_ = modulationLite ? 0 : fullWarm_ + (warming && !cut);
         if (!warming && !cut)
@@ -1168,7 +1170,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 if (full != nullptr)
                     handBack(*full);
         const double control = stepLfo();
-        const double lite = modulationMix_ <= 0. && runFull ? 0. : playModulationLite(sample * scale / presetInput, control);
+        const double lite = modulationMix_ <= 0. ? 0. : playModulationLite(sample * scale / presetInput, control);
         if (!runFull) {
             fullPaused_ = true;
             return {lite, nullptr};
@@ -1179,6 +1181,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             fallbackMissed_ = fullPaused_ = true;
             return {lite, nullptr};
         }
+        // The fade has no stand-in to cut to, so it plays on as before the bound.
+        if (fullWarm_ >= static_cast<int>(2. * sampleRate_))
+            engine.setDeadline(std::chrono::steady_clock::time_point::max());
         if (right != nullptr) {
             std::ranges::copy(sources, svRight_.begin());
             exact(*right, svRight_, sample, scale);
@@ -1220,26 +1225,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     int tapSteps = 0;
     bool rejected = false;
     bool& missed = fallbackMissed_;
-    // A unit cut kSettleBlocks host blocks in a row plays only its stand-in, as if switched to Lite, until the rig or one
-    // of its knobs changes or a backoff (2 s, doubling per settle up to 30 s) runs out; then Full is tried again.
-    if (blockDone == 0 && wdf::blockBound()) {
-        const auto rig = (host_ ? host_ : this)->rigChanges_.load(std::memory_order_relaxed);
-        const bool changed = std::exchange(rigSeen_, rig) != rig || std::exchange(knobsMoved_, potsMoving_) < potsMoving_;
-        settleBackoff_ = changed ? 0 : settleBackoff_;
-        cutBlocks_ = missed && !settled_ ? cutBlocks_ + 1 : 0;
-        if (settled_ && (changed || (settleWait_ -= blockSamples) <= 0)) {
-            settled_ = false;
-            // A modulation unit comes back through its warm-up and fade, so its old hold must not cut in after them.
-            if (lfoEngine_)
-                fallbackHold_ = 0, fallbackPhase_ = 0.f;
-        } else if (!settled_ && cutBlocks_ >= kSettleBlocks) {
-            settled_ = true;
-            settleWait_ = settleBackoff_ = std::clamp(2 * settleBackoff_, static_cast<int>(2. * sampleRate_), static_cast<int>(30. * sampleRate_));
-            // Already on its stand-in at full mix, it plays on as the Lite with no fade.
-            modulationMix_ = lfoEngine_ ? 1. : modulationMix_;
-            fullPaused_ |= lfoEngine_ != nullptr;
-        }
-    }
+    const bool lastCut = missed;
     missed = (missed && blockDone > 0) || (fallback && forcedFallback_ && forcedFallback_(blockDone));
     const auto watchTap = [&](const wdf::Engine& engine, const OutputSample& result) {
         if (result.nodes) {
@@ -1252,7 +1238,35 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         ++tapSteps;
     };
     float* standbyTap = fallbackTap && standbyEngine_ && !useHalfBand_ && !activeOversampler ? standbyTap_.getWritePointer(0) : nullptr;
-    missed |= settled_ && (standIn || standbyTap);
+    // A unit cut kSettleBlocks host blocks in a row plays only its stand-in, as if switched to Lite, until the rig, one of
+    // its knobs or switches changes or a backoff (2 s, doubling per settle up to 30 s) runs out; then Full is tried again,
+    // and a retry cut in its first blocks settles at once. Full that then runs uncut as long as that backoff resets it.
+    if (blockDone == 0 && live && (standIn || standbyTap || lfoEngine_)) {
+        const auto rig = (host_ ? host_ : this)->rigChanges_.load(std::memory_order_relaxed);
+        const bool changed = std::exchange(rigSeen_, rig) != rig || std::exchange(knobsMoved_, potsMoving_) < potsMoving_
+            || std::exchange(switchMoved_, false);
+        settleBackoff_ = changed ? 0 : settleBackoff_;
+        cutBlocks_ = lastCut && !settled_ ? cutBlocks_ + 1 : 0;
+        retryBlocks_ = changed ? 0 : std::max(retryBlocks_ - 1, 0);
+        settleWait_ = !settled_ && lastCut ? settleBackoff_ : std::max(settleWait_ - blockSamples, 0);
+        settleBackoff_ = !settled_ && settleWait_ <= 0 ? 0 : settleBackoff_;
+        if (settled_ && (changed || settleWait_ <= 0)) {
+            settled_ = false;
+            settleWait_ = settleBackoff_;
+            retryBlocks_ = changed ? 0 : kSettleBlocks;
+            // A modulation unit comes back through its warm-up and fade, so its old hold must not cut in after them.
+            if (lfoEngine_)
+                fallbackHold_ = 0, fallbackPhase_ = 0.f;
+        } else if (!settled_ && cutBlocks_ >= (retryBlocks_ > 0 ? 1 : kSettleBlocks)) {
+            settled_ = true;
+            settleWait_ = settleBackoff_ = std::clamp(2 * settleBackoff_, static_cast<int>(2. * sampleRate_), static_cast<int>(30. * sampleRate_));
+            // Already on its stand-in at full mix, it plays on as the Lite with no fade.
+            modulationMix_ = lfoEngine_ ? 1. : modulationMix_;
+            fullPaused_ |= lfoEngine_ != nullptr;
+        }
+    }
+    settled = settled_ && live;
+    missed |= fallback && settled && (standIn || standbyTap);
     // With the standby preamp feeding the profile, a miss can stop both stages and solve the rest of the block later,
     // so the exact amp's state never skips a sample. Cabled and AC sources are not kept for that, so those amps hold instead.
     const bool deferMisses = standbyTap && cabledCount == 0 && acSources_.empty() && static_cast<size_t>(blockSamples) <= deferred_.capacity();
@@ -1292,7 +1306,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             missed |= finish > fallbackBudget;
     };
     // The exact amp stops solving at the fallback budget, so a slow sample hands the rest of the block to the Lite.
-    const auto cutoff = (fallback || (timed && lfoEngine_ && wdf::blockBound())) && timedFallback_ && deadlineShare(kFallbackBudget) > 0. ? blockStart
+    const auto cutoff = (fallback || (timed && lfoEngine_ && wdf::blockBound() && !modulationLite && modulationMix_ >= 1.)) && timedFallback_ && deadlineShare(kFallbackBudget) > 0. ? blockStart
         + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(blockSamples)))
         : std::chrono::steady_clock::time_point::max();
     lastCutoff_ = cutoff;
@@ -1328,7 +1342,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const double standbyScale = makeup * (1. / (matchOutput ? powerAmpCutVolts_[compiledPreview ? 2 : fastLive ? 1 : 0] : chainVolts))
         * standbyTapGain_;
     const double standbyInScale = paddedInputScale;
-    int standbyDone = settled_ && preampLeft_.loaded() ? 0 : numSamples;
+    int standbyDone = settled && preampLeft_.loaded() ? 0 : numSamples;
     juce::AudioBuffer<float> standbyLite(standbyTap_.getArrayOfWritePointers() + 1, 1, numSamples);
     auto solveStandby = [&, standbyScale, standbyInScale] {
         // The preamp Lite plays every block ahead of the standby, so it is in step when the standby runs out of time.
@@ -1431,7 +1445,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     // A moving control runs on one core: stage 1's copied blocks hold the settled transfer.
     // The split comes back once the settled rebuild is installed and stage 1 is re-copied from stage 2.
-    const bool split = twoCores && !potsMoving_ && !leftEngine_->hasAdjustedLiveTransfer() && !(settled_ && standbyTap);
+    const bool split = twoCores && !potsMoving_ && !leftEngine_->hasAdjustedLiveTransfer() && !(settled && standbyTap);
     if (split && !(leftEngine_->pipelinePrepared() && rightEngine_->pipelinePrepared()) &&
         pipeTried_ != leftEngine_->linearRebuilds()) {
         pipeTried_ = leftEngine_->linearRebuilds();
@@ -1691,7 +1705,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     for (auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyTap ? standbyEngine_.get() : nullptr})
         if (engine)
             engine->setDeadline(std::chrono::steady_clock::time_point::max());
-    helperCuts_ += earlyCut.load(std::memory_order_relaxed) || standbyDone < numSamples;
+    helperCuts_ += earlyCut.load(std::memory_order_relaxed) || (standbyDone < numSamples && !settled);
     if (standbyTap && preampLeft_.loaded()) {
         // A standby that runs out of time hands the power Lite's input to the preamp Lite, switch positions or not, as a
         // late exact amp hands its output over: faded, held while the standby catches up unheard, faded back.
@@ -1702,7 +1716,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             const float in = standbyDone < numSamples ? std::clamp((i - standbyDone + fadeIn + 1.f) / (fadeIn + 1.f), 0.f, 1.f) : 0.f;
             standbyTap[i] += std::max(in, standbyLitePhase_) * (standbyLite.getSample(0, i) - standbyTap[i]);
         }
-        liteChainBlocks_ += standbyDone < numSamples;
+        liteChainBlocks_ += standbyDone < numSamples && !settled;
     }
 
     // Read live node probe voltages for UI from the last processed sample.
