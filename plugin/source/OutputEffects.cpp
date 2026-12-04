@@ -416,14 +416,19 @@ struct OutputEffects::Prepared {
                 else
                     chorus.reset();
                 if (settings.tapeEcho)
-                    tapeWobble(frames);
+                    tapeWobble(frames, echoDelay);
+                else
+                    tapeDelay = 0.0;
                 wet.copyFrom(block);
-                echo.process(wet, echoDelay, settings.echoFeedback, settings.chorus || settings.tapeEcho ? echoWobble.data() : nullptr,
+                // Tape carries its whole gliding delay in the wobble, so a Time change bends the repeats instead of crossfading.
+                echo.process(wet, settings.tapeEcho ? 1 : echoDelay, settings.echoFeedback,
+                             settings.chorus || settings.tapeEcho ? echoWobble.data() : nullptr,
                              settings.tapeEcho, settings.echoTone, settings.pingPong && wet.getNumChannels() == 2);
                 block.add(wet.multiplyBy(settings.echoLevel));
             } else if (echoing) {
                 echo.reset();
                 chorus.reset();
+                tapeDelay = 0.0;
             }
 
             auto wet = lane(2);
@@ -463,13 +468,18 @@ struct OutputEffects::Prepared {
         }
     }
 
-    // Wow and flutter: slow and fast sines on the echo's delay, in samples, replacing the chorus's sweep.
-    void tapeWobble(size_t frames) noexcept {
+    // Wow and flutter: slow and fast sines on the echo's delay, in samples, replacing the chorus's sweep. The tape
+    // speed follows Time with about 200 ms of motor inertia, so repeats already on the tape bend in pitch and settle.
+    void tapeWobble(size_t frames, int delay) noexcept {
         const float rate = static_cast<float>(sampleRate), wow = 0.0005f * rate, flutter = 0.00005f * rate;
+        const double glide = 1.0 - std::exp(-1.0 / (0.2 * sampleRate));
+        if (tapeDelay == 0.0) tapeDelay = delay;
         for (size_t i = 0; i < frames; ++i) {
+            tapeDelay += glide * (delay - tapeDelay);
             if ((wowPhase += 0.5f / rate) >= 1.0f) wowPhase -= 1.0f;
             if ((flutterPhase += 6.0f / rate) >= 1.0f) flutterPhase -= 1.0f;
-            echoWobble[i] = wow * (1.0f + std::sin(juce::MathConstants<float>::twoPi * wowPhase))
+            echoWobble[i] = static_cast<float>(tapeDelay - 1.0)
+                          + wow * (1.0f + std::sin(juce::MathConstants<float>::twoPi * wowPhase))
                           + flutter * (1.0f + std::sin(juce::MathConstants<float>::twoPi * flutterPhase));
         }
     }
@@ -481,6 +491,7 @@ struct OutputEffects::Prepared {
     Delay preDelay;
     std::array<float, 256> echoWobble{};
     float wowPhase = 0.0f, flutterPhase = 0.0f;
+    double tapeDelay = 0.0;
     Buffer scratch, fadeScratch;
     std::unique_ptr<PreparedRoom> reverb, fading;
     size_t cabinetHistory = 0, cabDrain = 0;
