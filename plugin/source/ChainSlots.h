@@ -142,7 +142,7 @@ inline constexpr Option modulations[] = {
     {leslie, 50}, // estimated from its code, not measured
     {"Boss BF-2 Flanger", 776},
     {"EHX Electric Mistress 9V", 1370},
-    {"EHX Small Clone MN3007", 933},
+    {"EHX Small Clone MN3007", 933, 0, 626}, // Lite: laptop paced p99.9 / 0.861
     {"Boss CE-2 Chorus", 980, 0, 567},
     {"Boss TR-2 Tremolo", 1645},
     {"MXR Phase 90 Script", 1635, 0, 268},
