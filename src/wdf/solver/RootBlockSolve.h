@@ -310,6 +310,7 @@ public:
                     break;
             }
             ++ctx.newtonIters;
+            mech::relabel(mech::BnResidual);
             if (!curValid) {
                 for (int di : devices) {
                     RootResidual::currentsForDevice(
@@ -338,6 +339,7 @@ public:
             const bool canReuse = (n >= 3) && (n <= 64) && luValid && (landing || ((luReuseCount < 2) && (kappa < 0.4) && (maxF < 0.05)));
 
             bool solveOk = false;
+            mech::relabel(mech::BnJacobian);
             if (canReuse) {
                 std::fill_n(ctx.blockRhs.data(), static_cast<size_t>(n), 0.0);
                 int row = 0;
@@ -361,6 +363,7 @@ public:
                 if (ctx.prof)
                     tock(ctx.prof->jacobian);
 
+                mech::relabel(mech::BnLuReused);
                 detail::solveLUData(ctx.blockM.data(), piv, ctx.blockRhs.data(), n);
                 solveOk = true;
                 if (ctx.prof)
@@ -427,6 +430,7 @@ public:
                 if (ctx.prof)
                     tock(ctx.prof->jacobian);
 
+                mech::relabel(mech::BnLu);
                 if (n < 3 || n > 64) {
                     solveOk = detail::solveData(ctx.blockM.data(), ctx.blockRhs.data(), n);
                 } else {
@@ -442,6 +446,7 @@ public:
                 if (ctx.prof)
                     tock(ctx.prof->lu);
             }
+            mech::relabel(mech::BnStep);
             if (!solveOk)
                 return false;
 
@@ -519,6 +524,7 @@ public:
                 break;
             }
 
+            mech::relabel(mech::BnLimit);
             if (n < 3) {
                 fullDescent = 0;
                 double maxStep = 0.0, maxV = 0.0;
@@ -647,6 +653,7 @@ public:
                         }
                     }
 
+                    mech::relabel(mech::BnResidual);
                     for (int di : devices) {
                         RootResidual::currentsForDevice(
                             ctx.rootDevices[di], ctx.comp, ctx.ctrlResValues.data(), ctx.pentodes.data(),
@@ -660,7 +667,9 @@ public:
                     if (ftNorm <= baseF || h == maxLineTrials - 1 || ctx.spent())
                         break;
                     stepSize *= 0.5;
+                    mech::relabel(mech::BnLimit);
                 }
+                mech::relabel(mech::BnStep);
                 if (ctx.prof)
                     tock(ctx.prof->linesearch);
 

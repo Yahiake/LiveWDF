@@ -355,6 +355,7 @@ public:
         double base = 0.0;
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
+            mech::relabel(mech::BnResidual);
             if (!curValid) {
                 tPhase = tick();
                 currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
@@ -381,6 +382,7 @@ public:
             }
 
             const double firstBase = base;
+            mech::relabel(mech::BnJacobian);
             tPhase = tick();
             const bool compact = ctx.sharedColumns && ctx.sharedColumns->available();
             const auto assembleFull = [&] {
@@ -402,6 +404,7 @@ public:
             if (ctx.prof)
                 tock(ctx.prof->jacobian);
 
+            mech::relabel(mech::BnLu);
             tPhase = tick();
             bool solved = compact && ctx.sharedColumns->finish(ctx.F.data(), ctx.K, ctx.dv.data());
             if (!solved) {
@@ -422,6 +425,7 @@ public:
             }
             if (ctx.prof)
                 tock(ctx.prof->lu);
+            mech::relabel(mech::BnStep);
             if (!solved)
                 break;
 

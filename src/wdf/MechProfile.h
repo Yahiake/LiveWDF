@@ -12,14 +12,14 @@ enum Id : int {
     None, Plugin, Step, StepLfo, StepStandby, StepRight, Linear, SolveGlue, Post, Shortcut, Bipolar, Pin, Verify, Resweep,
     Joint, BlockNewton, Reduced, CfTriode, CfDiode, CfDiodePair, CfCtrlRes, CfJfet, CfMosfet, CfOpAmp, DevTriode,
     DevDiode, DevCtrlRes, DevPentode, DevJfet, DevMosfet, DevBjt, DevOpAmp, OutputFx, PowerLite, PreampLite, ModLite,
-    Oversample, EqLite, Count
+    Oversample, EqLite, BnResidual, BnJacobian, BnLu, BnLuReused, BnStep, BnLimit, Count
 };
 inline constexpr const char* names[Count] = {
     "none", "plugin other", "step other", "lfo step other", "standby step other", "right step other", "linear pre-solve",
     "solve glue", "post/state update", "shortcut paths", "bipolar preview", "pin/fold", "verify residual", "resweep/repair",
     "joint Newton", "block Newton", "reduced block", "cf triode", "cf diode", "cf diode pair", "cf ctrl-res", "cf jfet",
     "cf mosfet", "cf op-amp", "dev triode", "dev diode", "dev ctrl-res", "dev pentode", "dev jfet", "dev mosfet",
-    "dev bjt", "dev op-amp", "output fx", "power Lite", "preamp Lite", "mod/BBD Lite", "oversample", "eq Lite"};
+    "dev bjt", "dev op-amp", "output fx", "power Lite", "preamp Lite", "mod/BBD Lite", "oversample", "eq Lite", "newton residual", "newton jacobian", "newton LU factor+solve", "newton LU reused solve", "newton step/linesearch", "newton limit/trial"};
 
 struct Thread {
     uint64_t self[Count]{};
