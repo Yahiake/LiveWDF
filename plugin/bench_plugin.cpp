@@ -3181,6 +3181,24 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
     return true;
 }
 
+// A preparing or reloaded chain plans its all-Lite threads afresh, even with the same units playing.
+bool checkLiteReplan(const juce::File& amp, const juce::File& drive) {
+    LiveWDFPluginProcessor processor(false);
+    processor.prepareToPlay(48000., 128);
+    if (!processor.loadCircuitFromFile(amp) || !processor.slot(1).loadCircuitFromFile(drive))
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    processor.timerCallback();
+    processor.processBlock(block, midi);
+    processor.litePlan_.pipelined = true;
+    processor.litePlan_.blocks = 0;
+    processor.prepareToPlay(48000., 128);
+    processor.timerCallback();
+    processor.processBlock(block, midi);
+    return !processor.litePlan_.pipelined;
+}
+
 } // namespace livewdf
 
 // A drive pedal with a fitted profile plays the profile on Lite, following its knob, and its circuit on Full.
@@ -4091,6 +4109,8 @@ int main(int argc, char** argv) {
 
     if ((argc == 5 || argc == 6) && std::string(argv[2]) == "--check-chain-takeover")
         return livewdf::checkChainTakeover(file, juce::File(argv[3]), juce::File(argv[4]), argc == 6 ? juce::File(argv[5]) : juce::File()) ? 0 : 1;
+    if (argc == 4 && std::string(argv[2]) == "--check-lite-replan")
+        return livewdf::checkLiteReplan(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-amp-only-session")
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-device-lite")

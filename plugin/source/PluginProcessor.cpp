@@ -486,6 +486,7 @@ void LiveWDFPluginProcessor::updateReportedLatency() {
 
 void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
     AudioProcessor::setNonRealtime(nonRealtime);
+    liteReplan_.store(true, std::memory_order_relaxed);
     for (auto& slot : slots_)
         if (slot)
             slot->setNonRealtime(nonRealtime);
@@ -818,9 +819,11 @@ void LiveWDFPluginProcessor::timerCallback() {
     costLite_.store(litePlaying(), std::memory_order_relaxed);
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
-    if (chain::rig && !host_ && chainChanged_.exchange(false))
+    if (chain::rig && !host_ && chainChanged_.exchange(false)) {
+        liteReplan_.store(true, std::memory_order_relaxed);
         overBudget_.store(overloaded(chainThreads(-1, nullptr, true)).isEmpty() ? 0
                           : overloaded(chainThreads(-1, nullptr, false)).isEmpty() ? 1 : 2, std::memory_order_relaxed);
+    }
     if (chain::rig && !host_ && !isNonRealtime())
         splitOverloadedThread();
     if (chain::rig && !host_)
