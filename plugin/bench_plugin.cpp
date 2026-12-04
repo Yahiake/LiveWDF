@@ -3107,42 +3107,93 @@ bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::Fil
 
 namespace livewdf {
 
-// A heard pedal's helper stalled far past the cutoff never holds a block up, and once the pedal is back and faded in
-// the rig plays what it plays with no stall.
-bool checkBoundStall(const juce::File& amp, const juce::File& pedal) {
-    static std::atomic<int> blockNo{0};
+// A helper stalled far past the cutoff never holds a block up. pedal: a heard pedal's, and once it is back and faded in
+// the rig plays what it plays with no stall. amp: a Full amp's, split: a two-core Full amp with a stalled pedal; both
+// leave and rejoin within the fades (no step or peak beyond the unstalled render's). swap: two rig switches, each cutting
+// the outgoing rig's block, both finish.
+bool checkBoundStall(const juce::File& amp, const juce::File& pedal, const juce::File& rigs, const std::string& mode) {
+    static std::atomic<int> blockNo{-1}, stallUnit{1};
+    static std::atomic<bool> stalling{false};
+    static LiveWDFPluginProcessor* playing = nullptr;
+    const int pedalSlot = mode == "amp" ? chain::modulationSlot : 1;
+    stallUnit = mode == "amp" ? chain::ampSlot : 1;
     long long slowestNs = 0, held = 0, back = 0;
+    const auto setUp = [&](LiveWDFPluginProcessor& processor) {
+        for (const auto& [id, value] : {std::pair{"solve_quality", 1.f}, {"compiled_preview", 1.f}, {"reverb_mix", 0.f},
+                                        {"two_cores", mode == "split" ? 1.f : 0.f}})
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(value);
+        for (const char* id : LiveWDFPluginProcessor::liteSwitches)
+            if (mode != "pedal")
+                processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+        processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
+        processor.prepareToPlay(kSampleRate, 128);
+        playing = &processor;
+        processor.chainStall_ = [](int stage, int from) {
+            if (from == 0 && playing->chainUnit(stage) == stallUnit && (blockNo == 40 || stalling.exchange(false)))
+                std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        };
+        return processor.loadCircuitFromFile(amp) && processor.slot(pedalSlot).loadCircuitFromFile(pedal);
+    };
+    const auto play = [&](LiveWDFPluginProcessor& processor, juce::AudioBuffer<float>& block, int b) {
+        // The stalled stages always count as dear, so they get a helper.
+        for (const int unit : {pedalSlot, stallUnit.load()}) {
+            processor.slot(unit).costUs_ = processor.slot(unit).liteUs_ = 1000;
+            processor.slot(unit).measuredLoad_.key = -1;
+        }
+        for (int i = 0; i < 128; ++i)
+            block.setSample(0, i, mode == "pedal" ? (b % 20 == 0 && i == 0 ? .5f : 0.f) : .2f * std::sin(.0288f * static_cast<float>(b * 128 + i)));
+        block.copyFrom(1, 0, block, 0, 0, 128);
+        juce::MidiBuffer midi;
+        const auto begin = std::chrono::steady_clock::now();
+        processor.processBlock(block, midi);
+        slowestNs = std::max(slowestNs, static_cast<long long>((std::chrono::steady_clock::now() - begin).count()));
+    };
+    const auto realtime = [] {
+        sched_param priority{};
+        priority.sched_priority = 10;
+        return pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority) == 0;
+    };
+    if (mode == "swap") {
+        LiveWDFPluginProcessor processor(false);
+        if (!setUp(processor))
+            return false;
+        processor.assignQuickRig(0, rigs.getChildFile("Angus Young.rig"));
+        processor.assignQuickRig(1, rigs.getChildFile("B.B. King.rig"));
+        std::atomic<bool> done{false};
+        std::thread audio([&] {
+            juce::AudioBuffer<float> block(2, 128);
+            for (int b = 0; b == 0 ? realtime() : !done; ++b)
+                play(processor, block, b);
+        });
+        int asked = -1;
+        bool switched = false;
+        for (int t = 0; t < 6000 && !switched; ++t) {
+            processor.timerCallback();
+            if (processor.swap_.load() == LiveWDFPluginProcessor::Swap::idle && processor.activeQuickRig() == asked) {
+                switched = asked == 1;
+                if (asked < 1 && processor.quickRigReady(processor.quickRigs_[static_cast<size_t>(asked + 1)])) {
+                    stalling = true;
+                    processor.selectQuickRig(++asked);
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        done = true;
+        audio.join();
+        std::printf("switches %s, slowest callback %.2f ms\n", switched ? "finished" : "stuck", slowestNs / 1e6);
+        return switched && slowestNs > 0 && slowestNs < 20'000'000;
+    }
     const auto render = [&](bool stall) {
         std::vector<float> out;
         std::thread([&] {
-            sched_param priority{};
-            priority.sched_priority = 10;
-            if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority) != 0)
-                return;
             LiveWDFPluginProcessor processor(false);
-            for (const auto& [id, value] : {std::pair{"solve_quality", 1.f}, {"compiled_preview", 1.f}, {"reverb_mix", 0.f}})
-                processor.getAPVTS().getParameter(id)->setValueNotifyingHost(value);
-            processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
-            processor.prepareToPlay(kSampleRate, 128);
-            if (!processor.loadCircuitFromFile(amp) || !processor.slot(1).loadCircuitFromFile(pedal))
+            if (!realtime() || !setUp(processor))
                 return;
-            processor.chainStall_ = stall ? [](int stage, int from) {
-                if (stage == 0 && from == 0 && blockNo == 40)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(40));
-            } : nullptr;
             processor.timerCallback();
             juce::AudioBuffer<float> block(2, 128);
-            juce::MidiBuffer midi;
             for (int b = 0; b < 600; ++b) {
-                // The pedal always counts as dear, so it gets a helper.
-                processor.slot(1).costUs_ = processor.slot(1).liteUs_ = 1000;
-                processor.slot(1).measuredLoad_.key = -1;
-                block.clear();
-                block.setSample(0, 0, b % 20 == 0 ? .5f : 0.f);
-                blockNo = b;
-                const auto begin = std::chrono::steady_clock::now();
-                processor.processBlock(block, midi);
-                slowestNs = std::max(slowestNs, static_cast<long long>((std::chrono::steady_clock::now() - begin).count()));
+                blockNo = stall ? b : -1;
+                play(processor, block, b);
                 held += processor.chainOut_ != 0;
                 back = processor.chainOut_ != 0 ? b + 1 : back;
                 out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
@@ -3151,11 +3202,21 @@ bool checkBoundStall(const juce::File& amp, const juce::File& pedal) {
         return out;
     };
     const auto played = render(true), reference = render(false);
-    float worst = played.size() == reference.size() && !played.empty() ? 0.f : 1.f;
-    for (size_t i = static_cast<size_t>(back + 25) * 128; worst < 1.f && i < played.size(); ++i)
+    if (played.size() != reference.size() || played.empty())
+        return false;
+    float worst = 0.f;
+    std::array<float, 2> step{}, peak{};
+    for (size_t i = 1; i < played.size(); ++i)
+        for (const auto& [line, k] : {std::pair{&played, 0}, {&reference, 1}}) {
+            step[static_cast<size_t>(k)] = std::max(step[static_cast<size_t>(k)], std::abs((*line)[i] - (*line)[i - 1]));
+            peak[static_cast<size_t>(k)] = std::max(peak[static_cast<size_t>(k)], std::abs((*line)[i]));
+        }
+    for (size_t i = static_cast<size_t>(back + 25) * 128; i < played.size(); ++i)
         worst = std::max(worst, std::abs(played[i] - reference[i]));
-    std::printf("slowest callback %.2f ms, %lld blocks with the pedal held, largest difference %g\n", slowestNs / 1e6, held, worst);
-    return slowestNs < 20'000'000 && held > 0 && back + 25 < 600 && worst < 1e-3f;
+    std::printf("slowest callback %.2f ms, %lld blocks held, difference after return %g, step %g / %g, peak %g / %g\n", slowestNs / 1e6,
+                held, worst, step[0], step[1], peak[0], peak[1]);
+    return slowestNs < 20'000'000 && held > 0 && back + 25 < 600
+        && (mode == "pedal" ? worst < 1e-3f : step[0] <= 1.5f * step[1] + .02f && peak[0] <= 1.2f * peak[1] + .02f);
 }
 
 // The chain on worker threads plays exactly what it plays on one thread, however late its workers are:
@@ -4140,8 +4201,8 @@ int main(int argc, char** argv) {
     if (argc == 3 && std::string(argv[2]) == "--check-switch-state")
         return checkMultiThrowSwitchState(file) ? 0 : 1;
 
-    if (argc == 4 && std::string(argv[2]) == "--check-bound-stall")
-        return livewdf::checkBoundStall(file, juce::File(argv[3])) ? 0 : 1;
+    if (argc == 6 && std::string(argv[2]) == "--check-bound-stall")
+        return livewdf::checkBoundStall(file, juce::File(argv[3]), juce::File(argv[4]), argv[5]) ? 0 : 1;
     if ((argc == 5 || argc == 6) && std::string(argv[2]) == "--check-chain-takeover")
         return livewdf::checkChainTakeover(file, juce::File(argv[3]), juce::File(argv[4]), argc == 6 ? juce::File(argv[5]) : juce::File()) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-amp-only-session")

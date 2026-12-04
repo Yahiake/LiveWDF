@@ -347,7 +347,7 @@ private:
     friend bool checkGainReduction(const juce::File& file);
     friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
-    friend bool checkBoundStall(const juce::File& amp, const juce::File& pedal);
+    friend bool checkBoundStall(const juce::File& amp, const juce::File& pedal, const juce::File& rigs, const std::string& mode);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;
