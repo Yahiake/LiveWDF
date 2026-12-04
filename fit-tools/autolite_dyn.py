@@ -129,7 +129,8 @@ def constant(c, volts):
     """A sidechain profile that holds the rail at fixed volts: the cut as the plugin plays it, open loop."""
     return json.dumps(dict(format="livewdf-dynamics-light", version=1, sample_rate=RATE, removed=c["removed"],
                            sense=dict(part=c["sense"][0], pin=c["sense"][1]), control=dict(part=c["control"][0], pin=c["control"][1]),
-                           quiescent_volts=float(volts), knots=[0.], slopes=[0.], clip_volts=1., diode_volts=.6))
+                           quiescent_volts=float(volts), knots=[0.], slopes=[0.], clip_volts=1., diode_volts=.6,
+                           **{l: dict(knob="", values=[1.]) for l in LAWS[:4]}))
 
 
 def render(A, doc, x, sets, reset, lite=False, profile=None, tag="r"):
@@ -189,17 +190,18 @@ def roles(A, doc, c, rest, work):
     for j, k in enumerate(knobs):
         a, b = m[1 + 2 * j], m[2 + 2 * j]
         carried = abs(db(sen[1 + 2 * j]) - db(sen[2 + 2 * j])) > 1.
-        lg = lambda u, v: abs(math.log(max(u, 2e-5) / max(v, 2e-5)))
+        moves = min(abs(a["steady"] - a["rest"]), abs(b["steady"] - b["rest"])) > .05 * swing  # times mean nothing where it stays put
+        lg = lambda u, v: abs(math.log(max(u, 2e-5) / max(v, 2e-5))) if moves else 0.
         s = dict(quiescent=abs(a["rest"] - b["rest"]) / swing * 4, gain=abs(a["steady"] - b["steady"]) / swing * 2,
                  attack=lg(a["rise"], b["rise"]), release=lg(a["fall"], b["fall"]),
                  peak_gain=abs((a["low"] - a["rest"]) - (b["low"] - b["rest"]) - (a["steady"] - b["steady"])) / swing * 2)
         scores.append((k, carried, s))
-    for k, carried, s in sorted(scores, key=lambda r: -max(r[2].values())):
-        if carried:
-            out[k] = "sense"
-            continue
-        law = next((l for l, v in sorted(s.items(), key=lambda kv: -kv[1]) if l not in taken and v > .1), None)
-        out[k] = law or "none"
+    # knobs the cut's sense does not follow first; a knob it follows may also move the map (a pot loading the held net), so it
+    # takes its strongest law if that is still free
+    for k, carried, s in sorted(scores, key=lambda r: (r[1], -max(r[2].values()))):
+        ranked = [l for l, v in sorted(s.items(), key=lambda kv: -kv[1]) if v > .1]
+        law = next((l for l in ranked[:1 if carried else None] if l not in taken), None)
+        out[k] = law or ("sense" if carried else "none")
         taken.add(law)
     return out, m, scores
 
@@ -209,8 +211,10 @@ def gain_law(A, doc, c, lo, hi, n=16):
     t = np.arange(int(.5 * RATE)) / RATE
     x = (.02 * np.sin(2 * np.pi * 1000 * t)).astype(np.float32)
     volts = np.linspace(lo, hi, n)
-    db = [10 * np.log10((render(A, doc, x, [("default", {})], len(x), True, constant(c, v), "law")[0, -RATE // 8:] ** 2).mean() + 1e-20)
-          for v in volts]
+    from concurrent.futures import ThreadPoolExecutor
+    one = lambda v: 10 * np.log10((render(A, doc, x, [("default", {})], len(x), True, constant(c, v), "law")[0, -RATE // 8:] ** 2).mean() + 1e-20)
+    with ThreadPoolExecutor(2) as ex:
+        db = list(ex.map(one, volts))
     return volts, np.array(db)
 
 
@@ -245,7 +249,8 @@ def sense_choice(A, doc, cl, work):
         ac = lambda y: y - y.mean()
         miss = 10 * np.log10(((ac(lite) - ac(full)) ** 2).mean() / ((ac(full) ** 2).mean() + 1e-30) + 1e-12)
         rows.append((g.name[n], p, round(float(miss), 1)))
-        if miss < -20 and (ac(full) ** 2).mean() > 1e-12:
+        # a removed part on the net (a clamp, a base) loads it only at level, which a soft test cannot see
+        if miss < -20 and (ac(full) ** 2).mean() > 1e-12 and not any(i in gone for i in g.on[n]):
             best = p
     json.dump(dict(rest=rest, candidates=rows), open(f"{work}/sense.json", "w"), indent=1)
     return (list(best) if best else cl["sense"]), rest, rows
@@ -276,7 +281,8 @@ def pool(A, path, doc, c, work, stretches, log):
     gp, vp = gen_pool()
     kind = "stretches" if stretches else "pieces"
     p = f"{OUT}/pools/{slugify(os.path.basename(path)[:-8])}-{kind}"
-    if os.path.exists(f"{p}/control.f32"):
+    pins = json.load(open(f"{p}/probes.json")) if os.path.exists(f"{p}/probes.json") else {}
+    if all(os.path.exists(f"{p}/{f}.f32") and pins.get(f) == list(c[f]) for f in ("sense", "control")):
         return p
     bench = A.bench(bench_sha())
     if not stretches:
@@ -284,8 +290,7 @@ def pool(A, path, doc, c, work, stretches, log):
             r = subprocess.run([PY, f"{os.path.dirname(gp.__file__)}/gen_pool.py", "device", path, bench, p], capture_output=True, text=True)
             if r.returncode:
                 raise RuntimeError(r.stderr[-400:])
-        L = PIECE
-    else:
+    elif not os.path.exists(f"{p}/README.txt"):
         L = STRETCH
         os.makedirs(p, exist_ok=True)
         pd = plain(doc)
@@ -305,16 +310,19 @@ def pool(A, path, doc, c, work, stretches, log):
         vp.PIECE = L
         if (bad := vp.problem(p)):
             raise RuntimeError(f"stretch pool fails verify_pool: {bad}")
+    L = PIECE if not stretches else STRETCH
     ctl = json.load(open(f"{p}/controls.json"))
     pos = np.load(f"{p}/positions.npy")
     x = np.fromfile(f"{p}/input.f32", "<f4")
     for name, pin in (("sense", c["sense"]), ("control", c["control"])):
         dst = f"{p}/{name}.f32"
-        if os.path.exists(dst):
+        if os.path.exists(dst) and pins.get(name) == list(pin):
             continue
         json.dump(probe(plain(doc), *pin), open(f"{work}/probe-{name}.livewdf", "w"))
         y = split_render(gp, bench, f"{work}/probe-{name}.livewdf", ctl, x, pos, L, f"{work}/w-{name}")
         y.astype("<f4").tofile(dst + ".tmp"); os.replace(dst + ".tmp", dst)
+        pins[name] = list(pin)
+        json.dump(pins, open(f"{p}/probes.json", "w"))
     log(f"  pool {p} ({kind})")
     return p
 
@@ -406,11 +414,11 @@ def model(torch, K, laws, start, pol):
             mix = lambda s: -torch.expm1(-1 / (RATE * s))
             lvl = Smooth.apply(r, mix(self.law("release", pos)), mix(self.law("attack", pos)), torch.zeros(B, dtype=torch.float64))
             q = self.law("quiescent", pos)[:, None] if "quiescent" in self.tab else self.q0
-            c = q + torch.zeros_like(lvl)
             sl = pol * torch.nn.functional.softplus(self.slopes)
-            for j, k in enumerate(KNOTS):
-                c = c + sl[j] * torch.clamp(lvl - k, min=0, max=(KNOTS[j + 1] - k) if j + 1 < len(KNOTS) else 1e300)
-            return c
+            kn = torch.tensor(KNOTS, dtype=torch.float64)
+            at = torch.cat([torch.zeros(1, dtype=torch.float64), torch.cumsum(sl[:-1] * (kn[1:] - kn[:-1]), 0)])
+            j = torch.clamp(torch.searchsorted(kn, lvl.contiguous(), right=True) - 1, min=0)
+            return q + at[j] + sl[j] * torch.clamp(lvl - kn[j], min=0)
 
         def export(self, names):
             f = lambda t: float(t.detach())
@@ -422,7 +430,9 @@ def model(torch, K, laws, start, pol):
             if "quiescent" in self.tab:
                 out["quiescent_volts"] = out["quiescent"]["values"][len(out["quiescent"]["values"]) // 2]
             return out
-    return Side()
+    side = Side()
+    side.Biquad, side.Smooth = Biquad, Smooth
+    return side
 
 
 def fit_sidechain(p, laws, start, pol, law_v, law_db, work, log):
@@ -445,7 +455,7 @@ def fit_sidechain(p, laws, start, pol, law_v, law_db, work, log):
         return torch.where(v < lv[0], ld[0] + .1 * edge[0] * (v - lv[0]), torch.where(v > lv[-1], ld[-1] + .1 * edge[1] * (v - lv[-1]), y))
     hc = h(c)
     m = model(torch, K, laws, start, pol)
-    warm, span = (LEAD, L - LEAD) if L == PIECE else (2 * RATE, RATE)
+    warm, span = (LEAD, L - LEAD) if L == PIECE else (int(np.clip(3 * start["release"], .25, 2.) * RATE), RATE)
     gen = torch.Generator().manual_seed(3)
 
     def batch(rows, starts):
@@ -569,7 +579,8 @@ def fit(slug, ref=None, log=print):
     timing = {}
     t = time.monotonic()
     c["sense"], rest, cands = sense_choice(A, doc, c, work)
-    c["roles"], m, _ = roles(A, doc, c, rest, work)
+    c["roles"], m, sc = roles(A, doc, c, rest, work)
+    c["carried"] = [k for k, carried, _ in sc if carried]
     fall = max(v["fall"] for v in m)
     stretches = fall > (PIECE - LEAD) / RATE / 3
     timing["measure_s"] = round(time.monotonic() - t)
@@ -602,6 +613,14 @@ def fit(slug, ref=None, log=print):
     text = json.dumps(profile, indent=1) + "\n"
     open(f"{work}/sidechain.json", "w").write(text)
     models = {"sidechain": text}
+    if os.environ.get("AUTODYN_SHAPES", "sidechain,whole").find("whole") >= 0:
+        wl = whole_roles(p, c, c["roles"])
+        wprof, wrec = fit_whole(p, laws, wl, start, pol, photo_cells(doc, c), work, log)
+        timing["whole_fit_s"] = round(wrec["seconds"])
+        wtext = json.dumps(dict(format="livewdf-dynamics-light", version=1, device=doc.get("name"), sample_rate=RATE, **wprof), indent=1) + "\n"
+        open(f"{work}/whole.json", "w").write(wtext)
+        models["whole"] = wtext
+        fitrec = dict(sidechain=fitrec, whole=wrec, whole_laws={k: v for k, v in wl.items()})
     sf_ = shipped_file(doc)
     if sf_:
         models["shipped"] = git("show", f"{ref}:schematics/power-profiles/{sf_}").decode()
@@ -612,7 +631,240 @@ def fit(slug, ref=None, log=print):
     json.dump(costs, open(f"{work}/costs.json", "w"), indent=1)
     timing["total_s"] = round(time.monotonic() - t0)
     rec = dict(slug=slug, doc=c["path"], cut=c, stretches=stretches, release_s=fall, laws=laws, fit=fitrec, scored=scored, pick=best,
-               timing=timing, pool=p, shipped=sf_)
+               timing=timing, pool=p, shipped=sf_, costs=costs)
+    rec["db"] = records(A, rec, log)
     json.dump(rec, open(f"{work}/RESULT.json", "w"), indent=1, default=float)
     return rec
 
+
+
+# ---------------------------------------------------------------- 6. the whole-device shape (no circuit runs)
+def photo_cells(doc, c):
+    """The photoresistor cells the control drives, with their own values from the drawing (DynamicsLight's photo cell)."""
+    g, _ = dyncut.detect(doc)
+    ctl = g.netOf[c["control_net"]]
+    cells = []
+    for i in range(len(g.parts)):
+        p = g.parts[i]
+        if p["type"] == "photores" and any(n == ctl for pin, n in g.pins[i] if pin.startswith("sense")):
+            v = p.get("values", {})
+            cells.append(dict(dark_ohms=v.get("darkOhms", 1e7), bright_ohms=v.get("brightOhms", 1e3), reference_volts=v.get("referenceVolts", 1.),
+                              gamma=v.get("gamma", 1.), attack_seconds=v.get("attackSeconds", .01), release_seconds=v.get("releaseSeconds", .1)))
+    return cells
+
+
+def whole_roles(p, c, roles):
+    """input gain: of the knobs the cut's sense follows, the one that moves the pool's level most; output gain: of the rest, the one that moves the
+    pool's output level most (least squares of each piece's level on its knob positions)."""
+    ctl = [k["name"] for k in json.load(open(f"{p}/controls.json"))]
+    pos = np.load(f"{p}/positions.npy")
+    y = np.fromfile(f"{p}/target.f32", "<f4").reshape(len(pos), -1)
+    lvl = 10 * np.log10((y.astype(np.float64) ** 2).mean(1) + 1e-12)
+    coef = np.linalg.lstsq(np.c_[pos, np.ones(len(pos))], lvl, rcond=None)[0][:-1]
+    carried = [k for k in c["carried"] if k in ctl]
+    inp = max(carried, key=lambda k: abs(coef[ctl.index(k)]), default=None)
+    rest = [k for k, r in roles.items() if r in ("sense", "none") and k in ctl and k != inp]
+    out = max(rest, key=lambda k: abs(coef[ctl.index(k)]), default=None)
+    out = out if out is not None and abs(coef[ctl.index(out)]) > 1. else None
+    return {"input_gain": inp and ctl.index(inp), "output_gain": out and ctl.index(out)}
+
+
+def fit_whole(p, laws, wlaws, start, pol, cells, work, log):
+    """Teacher-forced on the exact control: input high-pass and gain, the gain cell as a table over the control (or the photo cells'
+    log conductance), four EQ sections and the output gain; then the sidechain from the fitted cell output to the exact control."""
+    import torch
+    torch.set_num_threads(int(os.environ.get("AUTODYN_THREADS", "4")))
+    K = kernels()
+    ctl = json.load(open(f"{p}/controls.json"))
+    pos = torch.from_numpy(np.load(f"{p}/positions.npy").astype(np.float64))
+    n = pos.shape[0]
+    rd = lambda f: torch.from_numpy(np.fromfile(f"{p}/{f}.f32", "<f4").astype(np.float64)).reshape(n, -1)
+    x, y, c = rd("input"), rd("target"), rd("control")
+    L = x.shape[1]
+    side = model(torch, K, laws, start, pol)
+    Biquad, Smooth = side.Biquad, side.Smooth
+
+    def key(v):
+        if not cells:
+            return v
+        tot = 0.
+        for cl in cells:
+            dark, span = 1 / cl["dark_ohms"], 1 / cl["bright_ohms"] - 1 / cl["dark_ohms"]
+            t = dark + span * torch.clamp(v / cl["reference_volts"], 0, 1) ** cl["gamma"]
+            mix = lambda s: torch.full((v.shape[0],), -math.expm1(-1 / (RATE * s)), dtype=torch.float64)
+            tot = tot + Smooth.apply(t, mix(cl["release_seconds"]), mix(cl["attack_seconds"]), torch.full((v.shape[0],), dark, dtype=torch.float64))
+        return torch.log(tot)
+    with torch.no_grad():
+        kc = torch.cat([key(c[i:i + 4]) for i in range(0, n, 4)])
+    grid = torch.from_numpy(np.unique(np.percentile(kc.numpy(), np.linspace(.1, 99.9, 16))))
+    d = lambda v: torch.nn.Parameter(torch.tensor(float(v), dtype=torch.float64))
+    W = torch.nn.Module()
+    W.in_f, W.in_q = d(math.log(20.)), d(math.log(.707))
+    W.cell = torch.nn.Parameter(torch.zeros(len(grid), dtype=torch.float64))
+    W.eq = torch.nn.Parameter(torch.tensor([[math.log(f), math.log(.707), 0.] for f in (20., 120., 700., 4000.)], dtype=torch.float64))
+    W.tab = torch.nn.ParameterDict({l: torch.nn.Parameter(torch.zeros(17 if wlaws.get(l) is not None else 1, dtype=torch.float64))
+                                    for l in ("input_gain", "output_gain")})
+
+    def wlaw(l, ps):
+        t = W.tab[l]
+        if len(t) == 1:
+            return torch.exp(t[0]).expand(ps.shape[0])
+        s = ps[:, wlaws[l]].clamp(0, 1) * 16
+        i = torch.clamp(s.floor().long(), max=15)
+        return torch.exp(t[i] + (t[i + 1] - t[i]) * (s - i))
+
+    def coef(kind, f, q, db):
+        w = 2 * math.pi * torch.clamp(f, 10., .45 * RATE) / RATE
+        cw, al_, A = torch.cos(w), torch.sin(w) / (2 * torch.clamp(q, min=1e-3)), 10 ** (torch.clamp(db, -30, 30) / 40)
+        if kind == "low_cut":
+            k = [(1 + cw) / 2, -(1 + cw), (1 + cw) / 2, 1 + al_, -2 * cw, 1 - al_]
+        elif kind == "low_shelf":
+            s = 2 * torch.sqrt(A) * al_
+            k = [A * ((A + 1) - (A - 1) * cw + s), 2 * A * ((A - 1) - (A + 1) * cw), A * ((A + 1) - (A - 1) * cw - s),
+                 (A + 1) + (A - 1) * cw + s, -2 * ((A - 1) + (A + 1) * cw), (A + 1) + (A - 1) * cw - s]
+        else:
+            k = [1 + al_ * A, -2 * cw, 1 - al_ * A, 1 + al_ / A, -2 * cw, 1 - al_ / A]
+        return torch.stack([k[0] / k[3], k[1] / k[3], k[2] / k[3], k[4] / k[3], k[5] / k[3]])
+    KINDS = ("low_cut", "low_shelf", "peak", "peak")
+
+    def cellgain(kv):
+        i = torch.clamp(torch.searchsorted(grid, kv.contiguous()), 1, len(grid) - 1)
+        t = torch.clamp((kv - grid[i - 1]) / (grid[i] - grid[i - 1]), 0, 1)
+        g = torch.exp(W.cell)
+        return g[i - 1] + t * (g[i] - g[i - 1])
+
+    def after(xi, ci, ps):
+        hp = coef("low_cut", torch.exp(W.in_f), torch.exp(W.in_q), torch.tensor(0.)).expand(xi.shape[0], 5)
+        return cellgain(key(ci)) * wlaw("input_gain", ps)[:, None] * Biquad.apply(xi, hp)
+
+    def out(a, ps):
+        for j, kind in enumerate(KINDS):
+            a = Biquad.apply(a, coef(kind, torch.exp(W.eq[j, 0]), torch.exp(W.eq[j, 1]), W.eq[j, 2]).expand(a.shape[0], 5))
+        return wlaw("output_gain", ps)[:, None] * a
+    warm, span = (LEAD, L - LEAD) if L == PIECE else (int(np.clip(3 * start["release"], .25, 2.) * RATE), RATE)
+    gen = torch.Generator().manual_seed(4)
+
+    def draw(k):
+        rows = torch.randint(0, n, (k,), generator=gen).tolist()
+        st = [0] * k if L == PIECE else torch.randint(0, L - warm - span, (k,), generator=gen).tolist()
+        return rows, st
+    cut = lambda a, rows, st, w: torch.stack([a[r, s:s + w] for r, s in zip(rows, st)])
+
+    def loss_a(rows, st):
+        yh = out(after(cut(x, rows, st, warm + span), cut(c, rows, st, warm + span), pos[rows]), pos[rows])[:, warm:]
+        yt = cut(y, rows, st, warm + span)[:, warm:]
+        e = yt.pow(2).mean(1) + 1e-10
+        return ((yh - yt).pow(2).mean(1) / e).mean() + .01 * (10 * torch.log10(yh.pow(2).mean(1) + 1e-10) - 10 * torch.log10(e)).pow(2).mean()
+    t0 = time.monotonic()
+    with torch.no_grad():  # the cell starts flat at the level that matches the pool
+        r0, s0 = draw(32)
+        W.tab["output_gain"].fill_(.5 * math.log(float(cut(y, r0, s0, warm + span).pow(2).mean() / (out(after(cut(x, r0, s0, warm + span), cut(c, r0, s0, warm + span), pos[r0]), pos[r0]).pow(2).mean() + 1e-12))))
+    params = [W.in_f, W.in_q, W.cell, W.eq, *W.tab.values()]
+    fixed = draw(256 if L == PIECE else 64)
+    opt = torch.optim.LBFGS(params, lr=.5, max_iter=50, line_search_fn="strong_wolfe")
+
+    def closure():
+        opt.zero_grad()
+        l_ = loss_a(*fixed)
+        l_.backward()
+        return l_
+    a0 = float(closure().detach())
+    opt.step(closure)
+    adam = torch.optim.Adam(params, lr=.01)
+    for step in range(1000):
+        adam.zero_grad()
+        l_ = loss_a(*draw(16))
+        l_.backward()
+        adam.step()
+    with torch.no_grad():
+        a1 = float(loss_a(*fixed))
+    log(f"    whole audio path (exact control in): ESR+level {a0:.3f} -> {a1:.3f}, {time.monotonic() - t0:.0f} s")
+    # the sidechain on the fitted cell's output, loss in dB of the fitted cell gain
+    hdb = lambda v: 20 * torch.log10(cellgain(key(v)) + 1e-9)
+    with torch.no_grad():
+        A_all = torch.cat([after(x[i:i + 4], c[i:i + 4], pos[i:i + 4]) for i in range(0, n, 4)])
+        Hc = torch.cat([hdb(c[i:i + 4]) for i in range(0, n, 4)])
+    sp = list(side.parameters())
+
+    def loss_b(rows, st):
+        cm = side(cut(A_all, rows, st, warm + span), pos[rows])
+        return (hdb(cm)[:, warm:] - cut(Hc, rows, st, warm + span)[:, warm:]).pow(2).mean()
+    opt = torch.optim.LBFGS(sp, lr=.5, max_iter=50, line_search_fn="strong_wolfe")
+
+    def closure_b():
+        opt.zero_grad()
+        l_ = loss_b(*fixed)
+        l_.backward()
+        return l_
+    b0 = float(closure_b().detach())
+    opt.step(closure_b)
+    adam = torch.optim.Adam(sp, lr=.01)
+    for step in range(1000):
+        adam.zero_grad()
+        l_ = loss_b(*draw(16))
+        l_.backward()
+        adam.step()
+    with torch.no_grad():
+        b1 = float(loss_b(*fixed))
+    secs = time.monotonic() - t0
+    log(f"    whole sidechain: {b0:.2f} -> {b1:.2f} dB^2, total {secs:.0f} s")
+    names = [k["name"] for k in ctl]
+    f = lambda t: float(t.detach())
+    tab = lambda l: dict(knob=names[wlaws[l]] if len(W.tab[l]) > 1 else "", values=[math.exp(float(v)) for v in W.tab[l].detach()])
+    sections = []
+    for j, kind in enumerate(KINDS):
+        b = coef(kind, torch.exp(W.eq[j, 0]), torch.exp(W.eq[j, 1]), W.eq[j, 2]).detach()
+        sections.append(dict(type=kind, freq_hz=math.exp(f(W.eq[j, 0])), gain_db=f(W.eq[j, 2]), q=math.exp(f(W.eq[j, 1])),
+                             **dict(zip(("b0", "b1", "b2", "a1", "a2"), map(float, b)))))
+    layer = dict(branch_gain=[1.], branch_bias=[0.], fir_taps=[[1.]], input_gain=1., overshoot_beta=0., output_gain=1., clip_bias=0.,
+                 layer_mode="biquad", fir_enabled=False, clip_enabled=False, biquad_enabled=True, biquad_sections=sections,
+                 post_clip_low_leak=0., control_mix=[[0., 0., 0.]] * 4)
+    whole = dict(input_highpass=dict(hz=math.exp(f(W.in_f)), q=math.exp(f(W.in_q))), input_gain=tab("input_gain"),
+                 cell=dict(**({"photo": cells, "log_conductance": grid.tolist()} if cells else {"control_volts": grid.tolist()}),
+                           gain=[math.exp(float(v)) for v in W.cell.detach()]),
+                 sense_highpass=dict(hz=1., q=.707), sense_peak=dict(hz=1000., q=.7, gain_db=0.), sense_gain=dict(knob="", values=[1.]),
+                 output_gain=tab("output_gain"),
+                 layers=dict(branches=1, kernel_size=1, num_layers=1, layer_pattern=["biquad"], gain_scale=1.,
+                             control=dict(low_input_gain=.3, low_alpha=.97, fast_env_alpha=.65, slow_env_alpha=.985), layers=[layer]))
+    return dict(side.export(names), whole=whole), dict(audio_loss=a1, side_loss=b1, seconds=secs)
+
+
+def slot_cost(text):
+    """(p50, p99.9) us per block of the device's slot from --slot-costs output, None when absent."""
+    m = re.search(r"slot \d+[^\n]*?p50 ([\d.]+)[^\n]*?p99\.9 ([\d.]+)", text)
+    return (float(m[1]), float(m[2])) if m else None
+
+
+def records(A, rec, log):
+    """One lites.sqlite3 row per shape fitted, its uniform-scorer results and its cost."""
+    slug, ids = rec["slug"], {}
+    device = (rec["shipped"] or f"{slug}.json")[:-5]
+    sha = hashlib.sha1(open(__file__, "rb").read()).hexdigest()[:10]
+    for shape in [k for k in rec["scored"] if k != "shipped"]:
+        s = rec["scored"][shape]
+        ids[shape] = A.litesdb("add-fit", f"device={device}", "section=dynamics", "kind=dynamics", "status=experiment",
+                               f"date={time.strftime('%Y-%m-%d')}", f"commit_sha={ref_sha()[:8]} (documents), bench {bench_sha()[:8]}", f"data_folder={rec['pool']}",
+                               "data_kind=" + ("all-knobs device pool, " + (f"{STRETCHES} continuous 10 s stretches (POOL-SPEC rule 14 exception: measured release "
+                                                                            f"{rec['release_s']:.2f} s outlasts a piece)" if rec["stretches"] else "1600 pieces (gen_pool.py)")
+                                               + " + exact sense and control volts of the same pieces"),
+                               "rendered_in=Preview (--live-preview)", f"optimizer={RECIPE}",
+                               f"shape={shape}: " + ("fitted sidechain around the exact audio path" if shape == "sidechain" else "whole device, no circuit runs"),
+                               "started_from=measured control rest/steady/rise/fall at default (role probe)",
+                               "loss_settings=" + ("dB of the measured gain-element law" if shape == "sidechain" else "audio ESR + 0.01 level (teacher-forced control), then sidechain in dB of the fitted cell"),
+                               f"fitter_file={HERE}/autolite_dyn.py", f"fitter_sha1={sha}", f"command_or_log={OUT}/fits/{slug}.log",
+                               "machine=laptop cores 6-21 nice 19, 4 threads", f"ledger={OUT}/RESULTS.md",
+                               f"note=autolite_dyn automatic {shape}; " + ("PICK" if rec["pick"] == shape else f"not picked (pick: {rec['pick']})")
+                               + f"; fit {rec['timing'].get('fit_s' if shape == 'sidechain' else 'whole_fit_s')} s")
+        for metric, setting, v, unit in (("mel_pct", "all (default + extremes)", s["mel"], "%"), ("level_db", "worst over settings", s["worst"], "dB"),
+                                         ("level_db", "default", s["level_default"], "dB"), ("difference_left_db", "all (default + extremes)", s["left"], "dB")):
+            A.litesdb("add-result", ids[shape], "measured_by=autolite_dyn plugin scoring (uniform scorer)", "input=8 inputs median", f"setting={setting}",
+                      f"metric={metric}", f"value={v:.3f}", f"unit={unit}", f"source={OUT}/fits/{slug}/scores/{shape}.csv")
+        for mode in ("lite", "full"):
+            cst = slot_cost(rec["costs"].get(shape, {}).get(mode, ""))
+            if cst:
+                for q, v in zip(("p50", "p99.9"), cst):
+                    A.litesdb("add-result", ids[shape], "measured_by=autolite_dyn bench --slot-costs (laptop, block 128, Preview)", "input=take-143950",
+                              f"setting={mode} {q}", "metric=slot_us_per_block", f"value={v:.1f}", "unit=us", f"source={OUT}/fits/{slug}/costs.json")
+    subprocess.run(["python3", f"{DATA}/litesdb.py", "render"], capture_output=True)
+    log(f"  db rows {ids}")
+    return ids
