@@ -552,7 +552,8 @@ protected:
         const bool first = pipe_.stage == 1;
         const BlockView view{first ? &pipe_.blocks : pipe_.lagView ? &lagBlocks_ : &newtonBlocks_, &pipe_.order,
                              static_cast<int>(pipe_.order.size()),
-                             first ? pipe_.held.data() : pipe_.lagView ? lagHeld_.data() : nullptr, pipe_.frozen.data()};
+                             first ? pipe_.held.data() : pipe_.lagView ? lagHeld_.data() : nullptr, pipe_.frozen.data(),
+                             first ? nullptr : &pipe_.inPorts};
         solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol, fineBlockSolver_ ? 6 : 0);
     }
 
