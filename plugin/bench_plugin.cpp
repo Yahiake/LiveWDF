@@ -57,6 +57,7 @@ struct ThreadUsage {
 #ifdef __GLIBC__
 #include <linux/perf_event.h>
 #include <sys/resource.h>
+#include <csignal>
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
@@ -108,6 +109,16 @@ struct BlockCounters {
         for (const int fd : fds)
             if (fd >= 0)
                 close(fd);
+    }
+    static inline const BlockCounters* active = nullptr;
+    static inline std::array<long long, count> atCutoff{};
+    static inline volatile sig_atomic_t cut = 0;
+    static inline timespec cutAt{};
+    // A timer at the block's cutoff snapshots the counters, so the work after the cutoff is counted on its own.
+    static void onCutoff(int) {
+        clock_gettime(CLOCK_MONOTONIC, &cutAt);
+        atCutoff = active->read();
+        cut = 1;
     }
     std::array<long long, count> read() const {
         std::array<long long, count> values{};
@@ -493,8 +504,24 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         counters.emplace();
         juce::File(blockCountersPath).deleteFile();
         counterLog = std::make_unique<juce::FileOutputStream>(juce::File(blockCountersPath));
-        *counterLog << "start_us,wall_us,cpu_us,preemptions,instructions,cycles,ref_cycles,llc_misses,fp_assists\n";
+        *counterLog << "start_us,wall_us,cpu_us,preemptions,instructions,cycles,ref_cycles,llc_misses,fp_assists,aborted,cutoff_us,probe_us,post_instructions,post_cycles,post_ref_cycles\n";
     }
+#ifdef __GLIBC__
+    timer_t cutTimer{};
+    if (counters) {
+        BlockCounters::active = &*counters;
+        struct sigaction action{};
+        action.sa_handler = BlockCounters::onCutoff;
+        action.sa_flags = SA_RESTART;
+        sigaction(SIGRTMIN + 3, &action, nullptr);
+        sigevent event{};
+        event.sigev_notify = SIGEV_THREAD_ID;
+        event.sigev_signo = SIGRTMIN + 3;
+        event.sigev_notify_thread_id = static_cast<pid_t>(syscall(SYS_gettid));
+        timer_create(CLOCK_MONOTONIC, &event, &cutTimer);
+    }
+    std::chrono::steady_clock::duration cutOffset{};
+#endif
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
     long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0, abortBlocks = 0, late = 0, lateAborted = 0,
@@ -518,14 +545,37 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         const auto helperBefore = processor.helperJobTimes();
         const auto counted = counters ? counters->read() : std::array<long long, BlockCounters::count>{};
         const auto called = std::chrono::steady_clock::now();
+#ifdef __GLIBC__
+        BlockCounters::cut = 0;
+        if (counters && cutOffset.count() > 0) {
+            const auto at = std::chrono::duration_cast<std::chrono::nanoseconds>((called + cutOffset).time_since_epoch()).count();
+            itimerspec when{{0, 0}, {static_cast<time_t>(at / 1000000000), static_cast<long>(at % 1000000000)}};
+            timer_settime(cutTimer, TIMER_ABSTIME, &when, nullptr);
+        }
+#endif
         const auto cost = measureBlock(processor, buffer, midi);
         const auto returned = std::chrono::steady_clock::now();
         if (counterLog) {
+#ifdef __GLIBC__
+            const itimerspec stop{};
+            timer_settime(cutTimer, 0, &stop, nullptr);
+            const bool hasCutoff = processor.lastCutoff() != std::chrono::steady_clock::time_point::max();
+            if (hasCutoff)
+                cutOffset = processor.lastCutoff() - called;
+#endif
             const auto after = counters->read();
             *counterLog << juce::String(std::chrono::duration<double, std::micro>(called - began).count(), 1) << "," << juce::String(cost.wallNs / 1e3, 1)
                         << "," << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.preemptions);
             for (int i = 0; i < BlockCounters::count; ++i)
                 *counterLog << "," << juce::String(after[static_cast<size_t>(i)] < 0 ? -1 : after[static_cast<size_t>(i)] - counted[static_cast<size_t>(i)]);
+#ifdef __GLIBC__
+            const bool cutNow = processor.engineWork()[0] > workBefore[0] || processor.engineWork()[3] > workBefore[3];
+            const auto since = [&](std::chrono::steady_clock::time_point t) { return juce::String(std::chrono::duration<double, std::micro>(t - called).count(), 1); };
+            const auto probe = std::chrono::steady_clock::time_point(std::chrono::seconds(BlockCounters::cutAt.tv_sec) + std::chrono::nanoseconds(BlockCounters::cutAt.tv_nsec));
+            *counterLog << "," << (cutNow ? 1 : 0) << "," << (hasCutoff ? since(processor.lastCutoff()) : juce::String(-1)) << "," << (BlockCounters::cut ? since(probe) : juce::String(-1));
+            for (int i = 0; i < 3; ++i)
+                *counterLog << "," << juce::String(BlockCounters::cut ? after[static_cast<size_t>(i)] - BlockCounters::atCutoff[static_cast<size_t>(i)] : -1);
+#endif
             *counterLog << "\n";
         }
         if (ticking)
