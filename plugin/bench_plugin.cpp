@@ -3340,6 +3340,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         double cutoffWhileDear = -1., cutoffAfter = 1., slowest = 0.;
+        auto lastCutoff = rig.slot(1).lastCutoff_;
         for (int k = 0; k < 400; ++k) {
             for (int ch = 0; ch < 2; ++ch)
                 block.copyFrom(ch, 0, clip, 0, k * 128, 128);
@@ -3347,7 +3348,10 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
             const auto begin = std::chrono::steady_clock::now();
             rig.processBlock(block, midi);
             const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
-            const double cutoff = std::chrono::duration<double>(rig.slot(1).lastCutoff_.time_since_epoch()).count()
+            // A block the unit skipped (its engine busy with a background rebuild) leaves the last cutoff standing.
+            if (std::exchange(lastCutoff, rig.slot(1).lastCutoff_) == rig.slot(1).lastCutoff_)
+                continue;
+            const double cutoff = std::chrono::duration<double>(lastCutoff.time_since_epoch()).count()
                 - static_cast<double>(rig.blockStartNs_.load()) * 1e-9;
             cutoffWhileDear = k >= 100 && k < 200 ? std::max(cutoffWhileDear, cutoff) : cutoffWhileDear;
             cutoffAfter = k >= 201 ? std::min(cutoffAfter, cutoff) : cutoffAfter;
