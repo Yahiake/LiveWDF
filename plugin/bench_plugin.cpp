@@ -183,6 +183,157 @@ struct SlotCosts {
     }
 };
 
+// --solver-census: every engine of the rig profiled from the first timed callback, so loading and settling are left
+// out; per engine the solve paths its steps took, Newton work per step, time by phase and the blocks that spiked.
+struct SolverCensus {
+    static constexpr const char* pathNames[] = {"no roots", "affine nodes", "loaded root", "compiled root",
+                                                "triode preview", "folded lamp", "pipeline stage", "root groups",
+                                                "runtime blocks", "static blocks", "joint Newton"};
+    struct Unit {
+        std::string name;
+        wdf::Engine* engine;
+        wdf::PhaseProfile last;
+        long long fallbacks0, rejects0, aborts0, recoveries0;
+    };
+    struct Row {
+        double cpuUs, wallUs, helperUs, rms;
+        std::vector<std::array<double, 10>> unit; // steps, us, iters, passes, unconverged, maxIter, switches, fallbacks, denormals, path
+    };
+    std::vector<Unit> units;
+    std::vector<Row> rows;
+
+    void start(LiveWDFPluginProcessor& p) {
+        const auto add = [&](const std::string& prefix, LiveWDFPluginProcessor& c) {
+            for (const auto& [name, engine] : std::initializer_list<std::pair<const char*, wdf::Engine*>>{
+                     {"main", c.leftEngine_.get()}, {"right", c.rightEngine_.get()},
+                                               {"standby", c.standbyEngine_.get()}, {"lfo", c.lfoEngine_.get()}})
+                if (engine) {
+                    engine->setProfile(true);
+                    engine->resetPhaseProfile();
+                    units.push_back({prefix + name, engine, {}, engine->blockFallbackCount(), engine->stateRejectCount(),
+                                     engine->abortCount(), engine->recoveryCount()});
+                }
+        };
+        add("", p);
+        for (size_t u = 0; u < p.slots_.size(); ++u)
+            if (p.slots_[u])
+                add(std::string(chain::circuitSlots[u].title) + ".", *p.slots_[u]);
+    }
+
+    void add(double cpuUs, double wallUs, double helperUs, const float* in, int n) {
+        double sq = 0;
+        for (int i = 0; i < n; ++i)
+            sq += double(in[i]) * in[i];
+        Row row{cpuUs, wallUs, helperUs, std::sqrt(sq / n), {}};
+        for (auto& u : units) {
+            const auto& now = u.engine->phaseProfile();
+            const auto& was = u.last;
+            int path = 0;
+            for (int k = 1; k < wdf::PhaseProfile::PathCount; ++k)
+                if (now.paths[k] - was.paths[k] > now.paths[path] - was.paths[path])
+                    path = k;
+            row.unit.push_back({double(now.samples - was.samples), 1e6 * (now.total() - was.total()),
+                                double(now.iters - was.iters), double(now.passes - was.passes),
+                                double(now.unconverged - was.unconverged), double(now.maxIterSteps - was.maxIterSteps),
+                                double(now.pathSwitches - was.pathSwitches), double(now.fallbacks - was.fallbacks),
+                                double(now.denormalSteps - was.denormalSteps), double(path)});
+            u.last = now;
+        }
+        rows.push_back(std::move(row));
+    }
+
+    void print(const juce::String& csvPath) const {
+        if (csvPath.isNotEmpty()) {
+            std::ofstream csv(csvPath.toStdString());
+            csv << "block,cpu_us,wall_us,helper_us,in_rms";
+            for (const auto& u : units)
+                for (const char* f : {"steps", "us", "iters", "passes", "unconv", "maxit", "switch", "fallback", "denorm", "path"})
+                    csv << "," << u.name << "_" << f;
+            csv << "\n";
+            for (size_t b = 0; b < rows.size(); ++b) {
+                csv << b << "," << rows[b].cpuUs << "," << rows[b].wallUs << "," << rows[b].helperUs << "," << rows[b].rms;
+                for (const auto& v : rows[b].unit)
+                    for (double x : v)
+                        csv << "," << x;
+                csv << "\n";
+            }
+        }
+        const double blocks = double(rows.size());
+        double cpu = 0, helper = 0, engines = 0;
+        for (const auto& r : rows) {
+            cpu += r.cpuUs;
+            helper += r.helperUs;
+            for (const auto& v : r.unit)
+                engines += v[1];
+        }
+        std::printf("census: %zu blocks, callback cpu %.0f us/block, helpers %.0f, engines %.0f, outside engines %.0f us/block\n",
+                    rows.size(), cpu / blocks, helper / blocks, engines / blocks, (cpu + helper - engines) / blocks);
+        for (const auto& u : units) {
+            const auto& e = *u.engine;
+            const auto& pr = e.phaseProfile();
+            const double steps = double(std::max(1LL, pr.samples));
+            std::printf("census %s: K %d nRed %d blocks %d [", u.name.c_str(), e.rootCount(), e.reducedRootCount(), e.rootBlockCount());
+            for (int s = 0; s < e.rootBlockCount(); ++s)
+                std::printf("%s%d", s ? " " : "", e.rootBlockPortCount(s));
+            std::printf("], %lld steps (%.0f/block)\n  paths:", pr.samples, pr.samples / blocks);
+            for (int k = 0; k < wdf::PhaseProfile::PathCount; ++k)
+                if (pr.paths[k])
+                    std::printf(" %s %.1f%%", pathNames[k], 100. * pr.paths[k] / steps);
+            const auto quantile = [&](double q) {
+                long long seen = 0;
+                for (size_t i = 0; i < pr.iterations.size(); ++i)
+                    if ((seen += pr.iterations[i]) > q * (pr.samples - 1))
+                        return int(i);
+                return int(pr.iterations.size() - 1);
+            };
+            std::printf(", switches %lld\n  iterations per step: mean %.2f p50 %d p99 %d max %lld; at maxIter %.3f%%, not converged %.3f%%, kept best %.3f%%; "
+                        "line trials %.3f, limit hits %.3f, Newton passes %.3f per step; block fallbacks %lld, rejects %lld, aborts %lld, recoveries %lld\n",
+                        pr.pathSwitches, pr.iters / steps, quantile(.5), quantile(.99), pr.maxIters, 100. * pr.maxIterSteps / steps,
+                        100. * pr.unconverged / steps, 100. * pr.keptBest / steps, pr.trials / steps, pr.limitHits / steps,
+                        pr.passes / steps, e.blockFallbackCount() - u.fallbacks0, e.stateRejectCount() - u.rejects0,
+                        e.abortCount() - u.aborts0, e.recoveryCount() - u.recoveries0);
+            const double total = std::max(1e-12, pr.total());
+            std::printf("  phases us/step (share): step %.3f", 1e6 * total / steps);
+            for (const auto& [name, t] : std::initializer_list<std::pair<const char*, double>>{{"offsets", pr.offsets}, {"network", pr.network}, {"predict", pr.predict},
+                                          {"devices", pr.device - pr.residual}, {"residual", pr.residual},
+                                          {"jacobian", pr.jacobian}, {"lu", pr.lu}, {"linesearch", pr.linesearch},
+                                          {"solve other", pr.otherSolveTime()}, {"post", pr.post}})
+                std::printf(", %s %.3f (%.0f%%)", name, 1e6 * t / steps, 100. * t / total);
+            std::printf("\n  fp: MXCSR %#x (FTZ %s, DAZ %s), steps with a denormal operand %lld (%.3f%%), with an underflow %lld (%.3f%%)\n", pr.csr,
+                        pr.csr & 0x8000 ? "on" : "off", pr.csr & 0x40 ? "on" : "off", pr.denormalSteps, 100. * pr.denormalSteps / steps,
+                        pr.underflowSteps, 100. * pr.underflowSteps / steps);
+        }
+        if (rows.empty())
+            return;
+        std::vector<double> sorted;
+        for (const auto& r : rows)
+            sorted.push_back(r.cpuUs + r.helperUs);
+        std::ranges::sort(sorted);
+        const double median = sorted[sorted.size() / 2];
+        double spikeUs = 0, allUs = 0;
+        std::array<std::array<double, 10>, 2> sum{};
+        std::array<double, 2> count{};
+        for (const auto& r : rows) {
+            const double us = r.cpuUs + r.helperUs;
+            const bool spike = us > 3 * median;
+            allUs += us;
+            spikeUs += spike ? us : 0;
+            ++count[spike];
+            for (const auto& v : r.unit)
+                for (size_t f = 0; f < 9; ++f)
+                    sum[spike][f] += v[f];
+        }
+        std::printf("census spikes (>3x median %.0f us): %.0f blocks hold %.1f%% of time\n", median, count[1], 100. * spikeUs / allUs);
+        for (int s = 0; s < 2; ++s)
+            if (count[s])
+                std::printf("  %s blocks: steps %.0f, engine %.0f us, iters/step %.2f, passes/step %.3f, unconverged %.1f, at maxIter %.1f, "
+                            "path switches %.1f, block fallbacks %.1f, denormal steps %.1f per block\n",
+                            s ? "spike " : "normal", sum[s][0] / count[s], sum[s][1] / count[s], sum[s][2] / std::max(1., sum[s][0]),
+                            sum[s][3] / std::max(1., sum[s][0]), sum[s][4] / count[s], sum[s][5] / count[s], sum[s][6] / count[s],
+                            sum[s][7] / count[s], sum[s][8] / count[s]);
+    }
+};
+
 // Pump the same capture, worker and callback installation used when playing.
 bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<float>& block,
                           juce::MidiBuffer& midi, bool preview) {
@@ -361,7 +512,7 @@ bool selectGridCurrent(livewdf::LiveWDFPluginProcessor& processor, bool gridCurr
 // spread of callback cost against the block's real-time budget (--wav).
 int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gridCurrent, BenchMode mode,
            std::optional<float> peakDb, bool dimed, bool powerProfile, const std::vector<std::pair<int, juce::File>>& slots,
-           const std::vector<std::pair<juce::String, float>>& settings, const juce::String& seriesPath, bool timedFallback, bool timer, bool paced, bool likeApp, bool slotCosts) {
+           const std::vector<std::pair<juce::String, float>>& settings, const juce::String& seriesPath, bool timedFallback, bool timer, bool paced, bool likeApp, bool slotCosts, bool census) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -435,6 +586,9 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::optional<livewdf::SlotCosts> costs;
     if (slotCosts)
         costs.emplace();
+    std::optional<livewdf::SolverCensus> solverCensus;
+    if (census)
+        solverCensus.emplace().start(processor);
     const auto began = std::chrono::steady_clock::now();
     for (int start = 0; start <= frames - blockSize; start += blockSize) {
         // --paced: callbacks at the audio rate, as a host makes them, so a worker that falls behind shows.
@@ -469,6 +623,9 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         }
         if (costs)
             costs->add(processor, cost.wallNs, budgetNs / 1e3);
+        if (solverCensus)
+            solverCensus->add(cost.cpuNs / 1e3, cost.wallNs / 1e3, (helper[1] - helperBefore[1]) / 1e3,
+                              input.getReadPointer(0, start), blockSize);
         if (series)
             *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
                     << juce::String(processor.profileFallbacks()) << "\n";
@@ -527,6 +684,8 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         std::printf("power amp profile covered %lld spans\n", spans);
     if (costs)
         costs->print(processor, budgetNs / 1e3);
+    if (solverCensus)
+        solverCensus->print(seriesPath.isNotEmpty() ? seriesPath + ".census.csv" : juce::String());
     return 0;
 }
 
@@ -4019,7 +4178,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--no-adapt] [--adapt-all] [--like-app] [--slot-costs] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--like-app] [--slot-costs] [--solver-census] [--set <parameter> <value>]... [--series <csv>] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--no-adapt] [--adapt-all] [--like-app] [--slot-costs] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -4162,7 +4321,7 @@ int main(int argc, char** argv) {
     int wavBlock = 128;
     std::optional<float> wavPeakDb;
     bool dimed = false;
-    bool wavPowerProfile = true, wavFallback = true, wavTimer = false, wavPaced = false, wavLikeApp = false, wavSlotCosts = false;
+    bool wavPowerProfile = true, wavFallback = true, wavTimer = false, wavPaced = false, wavLikeApp = false, wavSlotCosts = false, wavCensus = false;
     std::vector<std::pair<int, juce::File>> slots;
     std::vector<std::pair<juce::String, float>> settings;
     juce::String seriesPath;
@@ -4231,6 +4390,8 @@ int main(int argc, char** argv) {
             wavLikeApp = true;
         else if (arg == "--slot-costs")
             wavSlotCosts = true;
+        else if (arg == "--solver-census")
+            wavCensus = true;
         else if (arg == "--paced")
             wavPaced = true;
         else if (arg == "--no-fallback")
@@ -4269,7 +4430,7 @@ int main(int argc, char** argv) {
         return runPluginProbe(file, pluginProbeCsv, probeDrive, probeFreq);
     if (!wavPath.empty())
         return runWav(file, juce::File(wavPath), wavBlock, gridCurrent, mode.value_or(BenchMode::FastLive),
-                      wavPeakDb, dimed, wavPowerProfile, slots, settings, seriesPath, wavFallback, wavTimer, wavPaced, wavLikeApp, wavSlotCosts);
+                      wavPeakDb, dimed, wavPowerProfile, slots, settings, seriesPath, wavFallback, wavTimer, wavPaced, wavLikeApp, wavSlotCosts, wavCensus);
 
     livewdf::LiveWDFPluginProcessor processor;
     if (!selectGridCurrent(processor, gridCurrent))
