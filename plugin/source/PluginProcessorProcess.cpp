@@ -1110,7 +1110,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         double volts;
         if (tryBipolar && engine.stepBipolarPreview(input, volts))
             return {handOver(volts), nullptr};
+        const auto diagT0 = lfoEngine_ ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         const auto& nodes = engine.step(sources, maxIterations, solveTolerance);
+        if (lfoEngine_) {
+            const long long ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - diagT0).count();
+            diagFullNs_ += ns;
+            diagMaxStepNs_ = std::max(diagMaxStepNs_, ns);
+            ++diagFullSamples_;
+        }
         if (engine.lastStateRejected() && !engine.lastAborted() && classABHeld_.load(std::memory_order_relaxed)
             && !classABRejected_.exchange(true))
             gatedSwitchChanged_.store(true, std::memory_order_relaxed);
@@ -1139,10 +1146,16 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         for (const auto& ac : lfoAc_)
             lfoSources_[static_cast<size_t>(ac.index)] = wdf::sourceValueAt(lfoBaseSources_[static_cast<size_t>(ac.index)], ac.ac, ac.freq,
                                                                             acSampleRate_, acSampleCounter_ - 1);
-        return lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
+        const auto diagT0 = std::chrono::steady_clock::now();
+        const double control = lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
+        diagLfoNs_ += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - diagT0).count();
+        return control;
     };
     const auto playModulationLite = [&](double x, double control) {
-        return bbd_.loaded() ? bbd_.process(x, control) : modulation_.process(x, control, color) * engineOutputFullScaleVolts_;
+        const auto diagT0 = std::chrono::steady_clock::now();
+        const double y = bbd_.loaded() ? bbd_.process(x, control) : modulation_.process(x, control, color) * engineOutputFullScaleVolts_;
+        diagLiteNs_ += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - diagT0).count();
+        return y;
     };
     const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
         if (!lfoEngine_ || &engine != leftEngine_.get() || (!modulationLite && modulationMix_ == 0.))
@@ -1156,6 +1169,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         // settle at Rate max with Color on.
         const bool warming = !modulationLite && modulationMix_ >= 1. && fullWarm_ < static_cast<int>(2. * sampleRate_);
         fullWarm_ = modulationLite ? 0 : fullWarm_ + warming;
+        diagWarmSamples_ += warming || modulationMix_ > 0.;
         if (!warming)
             modulationMix_ = std::clamp(modulationMix_ + (modulationLite ? modulationStep : -modulationStep), 0., 1.);
         const bool runFull = modulationMix_ < 1. || warming;
@@ -1240,6 +1254,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         else if (modulationStandIn)
             fallbackTap[s] = static_cast<float>(compensate(shadowVolts, gainMakeup)) * outputScale;
         fallbackFlag[s] = rejected || missed ? 1.f : 0.f;
+        diagFlagged_ += rejected || missed;
         tapSum = 0.;
         tapSteps = 0;
         rejected = false;
@@ -1453,6 +1468,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 const double control = stepLfo();
                 shadowVolts = playModulationLite(sample * scale / presetInput, control);
             }
+            diagHeldSamples_ += missed && (standIn || standbyTap);
             return missed && (standIn || standbyTap) ? OutputSample{lastLeft.volts, nullptr} : solve(engine, sources, sample, scale);
         };
         maxAbsOut = runChannel(*leftEngine_, svLeft_, halfBandOversamplerL_, leftData, 0, numSamples, acSampleCounter_,

@@ -144,6 +144,10 @@ struct SlotCosts {
     std::array<std::array<int, chain::circuitSlots.size() + 3>, n> rings{};
     std::array<int, n> lite{}, fellBack{}, armed{}, fitted{};
     std::array<long long, n> slotSpans{};
+    // diag/fallback-cost: per block of each modulation/BBD slot.
+    struct Diag { double slot, full, lfo, lite, maxStep; int fullN, held, warm, flagged; long long rec, rej, lfoRec; };
+    std::array<std::vector<Diag>, n> diag;
+    std::array<long long, n> recSeen{}, rejSeen{}, lfoRecSeen{};
     std::vector<double> wait, output, slack;
     long long spans = 0;
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
@@ -165,6 +169,15 @@ struct SlotCosts {
             fellBack[u] += std::exchange(slotSpans[u], c.profileFallbacks_) < c.profileFallbacks_ || c.fallbackPhase_ > 0.f;
             armed[u] += c.lastCutoff_ != std::chrono::steady_clock::time_point::max() && c.lastCutoff_ != std::chrono::steady_clock::time_point{};
             fitted[u] += c.litePlaying();
+            if (c.lfoEngine_) {
+                const long long rec = c.leftEngine_ ? c.leftEngine_->recoveryCount() : 0, rej = c.leftEngine_ ? c.leftEngine_->stateRejectCount() : 0;
+                const long long lrec = c.lfoEngine_->recoveryCount();
+                diag[u].push_back({us[u].back(), std::exchange(c.diagFullNs_, 0) / 1e3, std::exchange(c.diagLfoNs_, 0) / 1e3,
+                                   std::exchange(c.diagLiteNs_, 0) / 1e3, std::exchange(c.diagMaxStepNs_, 0) / 1e3,
+                                   std::exchange(c.diagFullSamples_, 0), std::exchange(c.diagHeldSamples_, 0),
+                                   std::exchange(c.diagWarmSamples_, 0), std::exchange(c.diagFlagged_, 0),
+                                   rec - std::exchange(recSeen[u], rec), rej - std::exchange(rejSeen[u], rej), lrec - std::exchange(lfoRecSeen[u], lrec)});
+            }
         }
         spans = p.profileFallbacks_;
         wait.push_back(std::max(0., wallNs / 1e3 - own));
@@ -191,6 +204,54 @@ struct SlotCosts {
                     : *c.apvts_.getRawParameterValue("stereo") > .5f ? " (stereo)" : c.host_ && c.hostBlock_ <= 0 ? " (outside host block)" : " (not Preview or deadline off)";
                 std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks\n", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u]);
             }
+        for (size_t u = 0; u < n; ++u) {
+            const auto& d = diag[u];
+            if (d.empty())
+                continue;
+            for (int warmPart = 1; warmPart >= 0; --warmPart) {
+                std::vector<Diag> part;
+                for (const auto& b : d)
+                    if ((b.warm > 0) == (warmPart == 1))
+                        part.push_back(b);
+                if (part.empty())
+                    continue;
+                const auto q = [&](auto field, double at) {
+                    std::vector<double> v;
+                    for (const auto& b : part) v.push_back(field(b));
+                    std::sort(v.begin(), v.end());
+                    return v[static_cast<size_t>(at * static_cast<double>(v.size() - 1))];
+                };
+                const auto line = [&](const char* what, auto field) {
+                    double sum = 0;
+                    for (const auto& b : part) sum += field(b);
+                    std::printf("  DIAG %s %-6s %-10s mean %7.1f p50 %7.1f p99 %7.1f p99.9 %7.1f max %8.1f\n", chain::circuitSlots[u].title,
+                                warmPart ? "warm" : "armed", what, sum / static_cast<double>(part.size()), q(field, .5), q(field, .99), q(field, .999), q(field, 1.));
+                };
+                std::printf("  DIAG %s %s blocks %zu\n", chain::circuitSlots[u].title, warmPart ? "warm" : "armed", part.size());
+                line("slot_us", [](const Diag& b) { return b.slot; });
+                line("full_us", [](const Diag& b) { return b.full; });
+                line("lfo_us", [](const Diag& b) { return b.lfo; });
+                line("lite_us", [](const Diag& b) { return b.lite; });
+                line("rest_us", [](const Diag& b) { return b.slot - b.full - b.lfo - b.lite; });
+                line("full_n", [](const Diag& b) { return double(b.fullN); });
+                line("held_n", [](const Diag& b) { return double(b.held); });
+                line("flagged_n", [](const Diag& b) { return double(b.flagged); });
+                line("maxstep_us", [](const Diag& b) { return b.maxStep; });
+                long long rec = 0, rej = 0, lrec = 0;
+                int flaggedBlocks = 0, fullZero = 0;
+                for (const auto& b : part) rec += b.rec, rej += b.rej, lrec += b.lfoRec, flaggedBlocks += b.flagged > 0, fullZero += b.fullN == 0;
+                std::printf("  DIAG %s %s flagged blocks %d, Full-solved-0 blocks %d, full recoveries %lld rejects %lld, lfo recoveries %lld\n",
+                            chain::circuitSlots[u].title, warmPart ? "warm" : "armed", flaggedBlocks, fullZero, rec, rej, lrec);
+            }
+            std::vector<size_t> order(d.size());
+            for (size_t i = 0; i < d.size(); ++i) order[i] = i;
+            std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return d[a].slot > d[b].slot; });
+            for (size_t k = 0; k < std::min<size_t>(12, order.size()); ++k) {
+                const auto& b = d[order[k]];
+                std::printf("  DIAG %s top block %zu slot %.0f full %.0f (n %d, maxstep %.0f) lfo %.0f lite %.0f held %d warm %d flagged %d rec %lld rej %lld lfoRec %lld\n",
+                            chain::circuitSlots[u].title, order[k], b.slot, b.full, b.fullN, b.maxStep, b.lfo, b.lite, b.held, b.warm, b.flagged, b.rec, b.rej, b.lfoRec);
+            }
+        }
         for (int w = 1; w < p.cpuMeter().active.load(); ++w)
             std::printf("helper %d: audio thread took over %d blocks\n", w, p.cpuMeter().thread[static_cast<size_t>(w)].misses.load());
         spread(wait, "audio wait");

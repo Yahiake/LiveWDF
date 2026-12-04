@@ -753,6 +753,9 @@ private:
     double modulationMix_ = 0.;
     int fullWarm_ = 0;
     bool fullPaused_ = false, shadowStarted_ = false;
+    // diag/fallback-cost: per-block work of a modulation/BBD slot, read and zeroed by the bench.
+    long long diagFullNs_ = 0, diagLfoNs_ = 0, diagLiteNs_ = 0, diagMaxStepNs_ = 0;
+    int diagFullSamples_ = 0, diagHeldSamples_ = 0, diagWarmSamples_ = 0, diagFlagged_ = 0;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
     /// same control steps, logged before the block, at the same sample index.
