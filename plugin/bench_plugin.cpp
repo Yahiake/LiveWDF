@@ -3246,7 +3246,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     juce::AudioBuffer<float> clip(1, 750 * 128);
     if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
         return false;
-    long long fullAt = 0, cutAt = 0;
+    long long fullAt = 0, cutAt = 0, cutAborts = 0;
     const auto render = [&](bool misses, long long* solvedTo = nullptr, bool cuts = false) {
         livewdf::LiveWDFPluginProcessor processor;
         for (const auto* id : {"solve_quality", "compiled_preview"})
@@ -3280,6 +3280,8 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
         }
         if (solvedTo)
             *solvedTo = processor.pipeStep_ + std::ssize(processor.deferred_);
+        if (cuts)
+            cutAborts = processor.engineWork()[0];
         return out;
     };
     const auto step = [](const std::vector<float>& x) {
@@ -3293,8 +3295,8 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     // Only the fades around each stretch: the Lite alone between them is steeper than Full in places.
     const auto fades = [&](const std::vector<float>& x, int from, int to) { return step(std::vector<float>(x.begin() + from * 128, x.begin() + to * 128)); };
     const float handOvers = std::max(fades(fell, 299, 301), fades(fell, 320, 324)), cutOvers = std::max(fades(cut, 299, 301), fades(cut, 366, 376));
-    std::printf("largest step full %g, at the hand-overs %g, around the cuts %g; solved to %lld of %lld\n", step(full), handOvers, cutOvers, cutAt, fullAt);
-    return fell != full && handOvers <= step(full) && cut != full && cutOvers <= step(full) && cutAt == fullAt;
+    std::printf("largest step full %g, at the hand-overs %g, around the cuts %g after %lld aborts; solved to %lld of %lld\n", step(full), handOvers, cutOvers, cutAborts, cutAt, fullAt);
+    return fell != full && handOvers <= step(full) && cutAborts >= 50 && cutOvers <= step(full) && cutAt == fullAt;
 }
 } // namespace livewdf
 
