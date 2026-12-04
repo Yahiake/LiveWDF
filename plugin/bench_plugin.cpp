@@ -3288,15 +3288,18 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
         return std::transform_reduce(x.begin() + 1, x.end(), x.begin(), 0.f, [](float a, float b) { return std::max(a, b); },
                                      [](float a, float b) { return std::abs(a - b); });
     };
-    // Fifty blocks in a row are cut, each at another sample: the exact amp's state still never skips or repeats one.
+    // Fifty blocks in a row are cut, each at another sample, and Full comes back on the uncut timeline: once the Lite's
+    // 50 ms hold and 10 ms fade are over (about 23 blocks after the last cut, 25 taken), it plays what it plays uncut.
     const auto full = render(false, &fullAt), fell = render(true), cut = render(false, &cutAt, true);
     if (full.empty() || fell.size() != full.size() || cut.size() != full.size())
         return false;
-    // Only the fades around each stretch: the Lite alone between them is steeper than Full in places.
-    const auto fades = [&](const std::vector<float>& x, int from, int to) { return step(std::vector<float>(x.begin() + from * 128, x.begin() + to * 128)); };
-    const float handOvers = std::max(fades(fell, 299, 301), fades(fell, 320, 324)), cutOvers = std::max(fades(cut, 299, 301), fades(cut, 366, 376));
-    std::printf("largest step full %g, at the hand-overs %g, around the cuts %g after %lld aborts; solved to %lld of %lld\n", step(full), handOvers, cutOvers, cutAborts, cutAt, fullAt);
-    return fell != full && handOvers <= step(full) && cutAborts >= 50 && cutOvers <= step(full) && cutAt == fullAt;
+    // Only the fades around block 300's stretch: the Lite alone between them is steeper than Full in places.
+    const auto fades = [&](int from, int to) { return step(std::vector<float>(fell.begin() + from * 128, fell.begin() + to * 128)); };
+    const float handOvers = std::max(fades(299, 301), fades(320, 324));
+    const float back = std::transform_reduce(cut.begin() + 375 * 128, cut.end(), full.begin() + 375 * 128, 0.f,
+                                             [](float a, float b) { return std::max(a, b); }, [](float a, float b) { return std::abs(a - b); });
+    std::printf("largest step full %g, at the hand-overs %g; %lld aborts, back on Full by %g, solved to %lld of %lld\n", step(full), handOvers, cutAborts, back, cutAt, fullAt);
+    return fell != full && handOvers <= step(full) && cutAborts >= 50 && back == 0.f && cutAt == fullAt;
 }
 } // namespace livewdf
 

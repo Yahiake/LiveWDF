@@ -319,6 +319,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     sampleRate_ = sampleRate;
     samplesPerBlock_ = samplesPerBlock;
     chainChanged_ = true;
+    wdf::blockBound();
     if (!host_)
         keepAwake_.prepare();
     for (auto& tap : taps_)

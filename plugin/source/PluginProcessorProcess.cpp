@@ -1187,13 +1187,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // A drive pedal or a preamp alone on Full falls back to its own Lite, played on the block's input.
     // A modulation device on Full runs its Lite alongside, so a miss hands over mid-sweep.
     const bool modulationStandIn = lfoEngine_ && !modulationLite && modulationMix_ == 0.;
-    // A circuit with no Lite stands in with silence: it holds its last output and fades it out while it runs late.
-    const bool held = wdf::blockBound() && !lightOnly && !lfoEngine_ && !preampStandIn_
-        && powerAmpTapIndex_ < 0 && !(eqLight_ && eqLeft_.fullShare() <= 0.);
-    const bool standIn = preampStandIn_ || modulationStandIn || held;
+    const bool standIn = preampStandIn_ || modulationStandIn;
     // A device in a rig times against the host's block, so one played outside any host block never falls back.
-    const bool live = compiledPreview && !isNonRealtime() && (!host_ || hostBlock_ > 0);
-    const bool fallback = live && (timedFallback_ || forcedFallback_) && !powerAmpProfileActive_
+    const bool fallback = compiledPreview && !isNonRealtime() && (timedFallback_ || forcedFallback_) && !powerAmpProfileActive_
+        && (!host_ || hostBlock_ > 0)
         && (powerAmpTapIndex_ >= 0 || standIn) && !processStereo && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     shadowStarted_ = shadowStarted_ && fallback && modulationStandIn;
     // The amp plays the last few solved samples a block late, so a fade into the profile can start before a miss.
@@ -1202,8 +1199,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         standInDelay_.pushSample(0, buffer.getSample(0, i));
         fallbackTap[i] = standInDelay_.popSample(0);
     }
-    if (fallback && held)
-        std::fill_n(fallbackTap, numSamples, 0.f);
     float* fallbackFlag = fallback ? profileFallback_.getWritePointer(1) + kFallbackCheck : nullptr;
     const double tapScale = 1. / (matchOutput ? powerAmpCutVolts_[compiledPreview ? 2 : fastLive ? 1 : 0] : chainVolts);
     const double tapDcAlpha = 10. * juce::MathConstants<double>::pi / sampleRate_;
@@ -1269,7 +1264,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             missed |= finish > fallbackBudget;
     };
     // The exact amp stops solving at the fallback budget, so a slow sample hands the rest of the block to the Lite.
-    const auto cutoff = (fallback || (wdf::blockBound() && live && modulationLite)) && timedFallback_ && deadlineShare(kFallbackBudget) > 0. ? blockStart
+    const auto cutoff = fallback && timedFallback_ && deadlineShare(kFallbackBudget) > 0. ? blockStart
         + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(blockSamples)))
         : std::chrono::steady_clock::time_point::max();
     lastCutoff_ = cutoff;
@@ -1293,8 +1288,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         std::copy_n(leftData, numSamples, standbyTap);
         if (preampLeft_.loaded())
             std::copy_n(leftData, numSamples, standbyTap_.getWritePointer(1));
-        else
-            std::fill_n(standbyTap_.getWritePointer(1), numSamples, 0.f);
         // The standby follows the knobs once a block; it only plays while the exact amp is late.
         follow(standbyPots_, standbyPotValues_);
         follow(standbyVarRes_, standbyVarResValues_);
@@ -1334,7 +1327,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             standbyTap[i] = static_cast<float>((volts - standbyDc_) * standbyScale);
         }
     };
-    if (standbyTap && (preampLeft_.loaded() || wdf::blockBound()))
+    if (standbyTap && preampLeft_.loaded())
         standbyEngine_->setDeadline(forcedAbort_ && forcedAbort_(blockDone) ? std::chrono::steady_clock::time_point::min() : cutoff);
     const bool standbyPosted = standbyTap && standbyWorker_.post(solveStandby);
     const int oversampling = !useHalfBand_ && activeOversampler ? currentOversamplingFactor_ : 1;
@@ -1443,8 +1436,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (pipelined || standIn || standbyTap || wdf::blockBound())
         leftEngine_->setDeadline(cutoff);
-    if (lfoEngine_ && wdf::blockBound())
-        lfoEngine_->setDeadline(cutoff);
     if (pipelined)
         rightEngine_->setDeadline(cutoff);
     if (!processStereo && !pipelined && !lightOnly) {
@@ -1669,11 +1660,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         solveStandby();
     if (standbyPosted)
         standbyWorker_.join();
-    for (auto* engine : {leftEngine_.get(), rightEngine_.get(), lfoEngine_.get(), standbyTap ? standbyEngine_.get() : nullptr})
+    for (auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyTap ? standbyEngine_.get() : nullptr})
         if (engine)
             engine->setDeadline(std::chrono::steady_clock::time_point::max());
     helperCuts_ += earlyCut.load(std::memory_order_relaxed) || standbyDone < numSamples;
-    if (standbyTap && (preampLeft_.loaded() || wdf::blockBound())) {
+    if (standbyTap && preampLeft_.loaded()) {
         // A standby that runs out of time hands the power Lite's input to the preamp Lite, switch positions or not, as a
         // late exact amp hands its output over: faded, held while the standby catches up unheard, faded back.
         const int fadeIn = std::min(standbyDone, static_cast<int>(kFallbackFadeIn * sampleRate_));
@@ -1756,7 +1747,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         float* out = buffer.getWritePointer(0);
         if (!standIn) {
             // Only the standby tap lines up with the exact output; the recorded one has not been through the down-sampler.
-            const bool alone = standbyTap && fallbackPhase_ <= 0.f && fallbackHold_ == 0 && (preampLeft_.loaded() || standbyLitePhase_ <= 0.f)
+            const bool alone = standbyTap && fallbackPhase_ <= 0.f && fallbackHold_ == 0
                 && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
             liteAdapt_->adapt(alone, !timedFallback_);
             if (moved || targetMoved)
