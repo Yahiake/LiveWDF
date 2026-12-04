@@ -3142,7 +3142,7 @@ bool checkBoundStall(const juce::File& amp, const juce::File& pedal, const juce:
             processor.slot(unit).measuredLoad_.key = -1;
         }
         for (int i = 0; i < 128; ++i)
-            block.setSample(0, i, mode == "pedal" ? (b % 20 == 0 && i == 0 ? .5f : 0.f) : .2f * std::sin(.0288f * static_cast<float>(b * 128 + i)));
+            block.setSample(0, i, mode == "pedal" || mode == "split" ? (b % 20 == 0 && i == 0 ? .5f : 0.f) : .2f * std::sin(.0288f * static_cast<float>(b * 128 + i)));
         block.copyFrom(1, 0, block, 0, 0, 128);
         juce::MidiBuffer midi;
         const auto begin = std::chrono::steady_clock::now();
@@ -3154,10 +3154,12 @@ bool checkBoundStall(const juce::File& amp, const juce::File& pedal, const juce:
         priority.sched_priority = 10;
         return pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority) == 0;
     };
-    if (mode == "swap") {
+    // Each switch's slowest callback against the same switches with no stall: a rig's first blocks are slow by themselves.
+    const auto switchTwice = [&](bool stall) {
         LiveWDFPluginProcessor processor(false);
         if (!setUp(processor))
             return false;
+        slowestNs = 0;
         processor.assignQuickRig(0, rigs.getChildFile("Angus Young.rig"));
         processor.assignQuickRig(1, rigs.getChildFile("B.B. King.rig"));
         std::atomic<bool> done{false};
@@ -3173,7 +3175,7 @@ bool checkBoundStall(const juce::File& amp, const juce::File& pedal, const juce:
             if (processor.swap_.load() == LiveWDFPluginProcessor::Swap::idle && processor.activeQuickRig() == asked) {
                 switched = asked == 1;
                 if (asked < 1 && processor.quickRigReady(processor.quickRigs_[static_cast<size_t>(asked + 1)])) {
-                    stalling = true;
+                    stalling = stall;
                     processor.selectQuickRig(++asked);
                 }
             }
@@ -3181,8 +3183,13 @@ bool checkBoundStall(const juce::File& amp, const juce::File& pedal, const juce:
         }
         done = true;
         audio.join();
-        std::printf("switches %s, slowest callback %.2f ms\n", switched ? "finished" : "stuck", slowestNs / 1e6);
-        return switched && slowestNs > 0 && slowestNs < 20'000'000;
+        slowest[stall] = slowestNs;
+        return switched && slowestNs > 0;
+    };
+    if (mode == "swap") {
+        const bool switched = switchTwice(true) && switchTwice(false);
+        std::printf("switches %s, slowest callback %.2f / %.2f ms\n", switched ? "finished" : "stuck", slowest[1] / 1e6, slowest[0] / 1e6);
+        return switched && slowest[1] < std::max(20'000'000LL, slowest[0] + 5'000'000);
     }
     const auto render = [&](bool stall) {
         std::vector<float> out;
@@ -3220,7 +3227,7 @@ bool checkBoundStall(const juce::File& amp, const juce::File& pedal, const juce:
     std::printf("slowest callback %.2f / %.2f ms, %lld blocks held, difference after return %g, step %g / %g, peak %g / %g\n", slowest[1] / 1e6, slowest[0] / 1e6,
                 held, worst, step[0], step[1], peak[0], peak[1]);
     return slowest[1] < std::max(20'000'000LL, slowest[0] + 5'000'000) && held > 0 && back + 25 < 600
-        && (mode == "pedal" ? worst < 1e-3f : step[0] <= 1.5f * step[1] + .02f && peak[0] <= 1.2f * peak[1] + .02f);
+        && (mode != "amp" ? worst < 1e-3f : step[0] <= 1.5f * step[1] + .02f && peak[0] <= 1.2f * peak[1] + .02f);
 }
 
 // The chain on worker threads plays exactly what it plays on one thread, however late its workers are:
