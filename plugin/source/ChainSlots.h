@@ -335,7 +335,7 @@ int rank(std::span<const Helper> helpers, std::size_t i) {
     }));
 }
 
-/// What a circuit costs on Lite, its power amp included; its Full cost when it has no Lite.
+/// What a circuit costs on Lite, its power amp included; its Full cost when its Lite is not measured, so nothing plans low.
 inline int liteUs(int slot, std::string_view name) {
     const auto* found = option(name);
     const int full = worstUs(slot, name) + powerUs(name);

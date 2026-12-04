@@ -900,7 +900,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     glow::drawChip(g, weight.removeFromLeft(10.0f), glow::getColourTextSecondary());
     g.setFont(Fonts::semiBold(8.0f));
     g.drawText("CPU", weight.removeFromLeft(18.0f).withTrimmedLeft(2.0f), juce::Justification::centredLeft);
-    const size_t sections = share[0] < share[1] ? 2 : 1;
+    const size_t sections = hasLite && hasLite(entry.file) ? 2 : 1;
     for (size_t i = 2 - sections; i < 2; ++i) {
         const auto section = weight.removeFromLeft(weight.getWidth() / static_cast<float>(2 - i)).reduced(1.0f, 0.0f);
         g.setColour(glow::getColourBorder());

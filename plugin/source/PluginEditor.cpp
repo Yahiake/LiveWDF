@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <optional>
 
 namespace livewdf {
@@ -1217,6 +1218,14 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
             const auto& thread = *std::ranges::find_if(threads, &LiveWDFPluginProcessor::Thread::candidate);
             const auto id = name.toStdString();
             return std::array{thread.load(chain::liteUs(slot, id)), thread.load(chain::worstUs(slot, id) + chain::powerUs(id))};
+        };
+        browser_->hasLite = [known = std::map<juce::String, bool>()](const juce::File& file) mutable {
+            const auto [found, added] = known.try_emplace(file.getFullPathName());
+            if (wdf::LiveWDFDocument doc; added) {
+                std::string error;
+                found->second = doc.loadFromFile(file.getFullPathName().toStdString(), error) && doc.hasLite();
+            }
+            return found->second;
         };
         browser_->liteMode = circuit().playsLite();
         browser_->lightOnly = [this, slot = circuitSlot_](const juce::File& file) {

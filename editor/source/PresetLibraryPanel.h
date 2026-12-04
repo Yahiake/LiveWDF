@@ -117,8 +117,9 @@ public:
     std::function<void()> onDismiss;
     /// Limits the list to the files this accepts; set before the folder.
     std::function<bool(const juce::File&)> accepts;
-    /// Factory cards' weight bars: a circuit's share of its core's budget on Lite, then on Full; a section each if they differ.
+    /// Factory cards' weight bars: a circuit's share of its core's budget on Lite, then on Full; a Lite section only with `hasLite`.
     std::function<std::array<float, 2>(const juce::File&)> cost;
+    std::function<bool(const juce::File&)> hasLite;
     /// Whether the current card's circuit plays its Lite; the playing section is outlined.
     bool liteMode = false;
     /// Whether an amp fits this chain only on Light; its card says so.
