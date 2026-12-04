@@ -75,7 +75,7 @@ public:
     // it runs may go to a worker at normal priority.
     template <class Job>
     bool post(Job& job, bool joined = true) noexcept {
-        if (joined ? !canPost() : !started_.load(std::memory_order_acquire))
+        if (state_.load(std::memory_order_acquire) == running || (joined ? !canPost() : !started_.load(std::memory_order_acquire)))
             return false;
         job_ = [](void* context) { (*static_cast<Job*>(context))(); };
         context_ = &job;
@@ -111,6 +111,16 @@ public:
         while ((state = state_.load(std::memory_order_acquire)) == running)
             sleepWhile(running);
         state_.store(idle, std::memory_order_relaxed);
+    }
+    // join, unless the job still runs at `deadline`: then it is left running and false.
+    bool joinUntil(std::chrono::steady_clock::time_point deadline) noexcept {
+        while (state_.load(std::memory_order_acquire) == running) {
+            if (std::chrono::steady_clock::now() >= deadline)
+                return false;
+            cpuRelax();
+        }
+        state_.store(idle, std::memory_order_relaxed);
+        return true;
     }
 
     // The worker runs at realtime priority just below the audio thread.
