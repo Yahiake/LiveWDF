@@ -320,7 +320,6 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     samplesPerBlock_ = samplesPerBlock;
     chainChanged_ = true;
     wdf::blockBound();
-    clearSettle();
     if (!host_)
         keepAwake_.prepare();
     for (auto& tap : taps_)
@@ -816,13 +815,10 @@ void LiveWDFPluginProcessor::timerCallback() {
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     // Modulation switches and an EQ's derivation change what plays without a reload.
-    if (const bool lite = litePlaying(); costLite_.exchange(lite, std::memory_order_relaxed) != lite)
-        ++(host_ ? host_ : this)->rigChanges_;
+    costLite_.store(litePlaying(), std::memory_order_relaxed);
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
-    const bool rigChanged = chain::rig && !host_ && chainChanged_.exchange(false);
-    rigChanges_ += rigChanged;
-    if (rigChanged)
+    if (chain::rig && !host_ && chainChanged_.exchange(false))
         overBudget_.store(overloaded(chainThreads(-1, nullptr, true)).isEmpty() ? 0
                           : overloaded(chainThreads(-1, nullptr, false)).isEmpty() ? 1 : 2, std::memory_order_relaxed);
     if (chain::rig && !host_ && !isNonRealtime())
@@ -1729,7 +1725,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         fallbackPhase_ = 0.f;
         deferred_.clear();
         fallbackHold_ = 0;
-        clearSettle();
         fallbackDelayed_.store(false, std::memory_order_relaxed);
         previewPrepared_ = false;
         previewLoadOverruns_ = 0;
@@ -2350,7 +2345,6 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
         gatedSwitchChanged_.store(true, std::memory_order_relaxed);
     if (changed && eqLight_)
         eqSeries_ = EqLight::seriesOpAmps(currentDoc_);
-    switchMoved_ |= changed;
 
     applyLiveControlsToEngines(false, true);
 }

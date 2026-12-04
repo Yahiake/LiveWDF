@@ -142,8 +142,7 @@ struct SlotCosts {
     static constexpr size_t n = std::tuple_size_v<decltype(LiveWDFPluginProcessor::slots_)>;
     std::array<std::vector<double>, n> us;
     std::array<std::array<int, chain::circuitSlots.size() + 3>, n> rings{};
-    std::array<int, n> lite{}, fellBack{}, armed{}, fitted{}, cut{}, settled{}, retries{};
-    std::array<bool, n> wasSettled{};
+    std::array<int, n> lite{}, fellBack{}, armed{}, fitted{}, cut{};
     std::array<long long, n> slotSpans{};
     std::vector<double> wait, output, slack;
     long long spans = 0;
@@ -167,8 +166,6 @@ struct SlotCosts {
             armed[u] += c.lastCutoff_ != std::chrono::steady_clock::time_point::max() && c.lastCutoff_ != std::chrono::steady_clock::time_point{};
             fitted[u] += c.litePlaying();
             cut[u] += c.fallbackMissed_;
-            settled[u] += c.settled_;
-            retries[u] += std::exchange(wasSettled[u], c.settled_) && !c.settled_;
         }
         spans = p.profileFallbacks_;
         wait.push_back(std::max(0., wallNs / 1e3 - own));
@@ -193,8 +190,8 @@ struct SlotCosts {
                     : c.powerAmpProfileActive_ || c.litePlaying() ? " (plays Lite)"
                     : *standIn == 'n' ? c.currentOversamplingFactor_ != 1 ? " (no stand-in: oversampled)" : " (no stand-in loaded)"
                     : *c.apvts_.getRawParameterValue("stereo") > .5f ? " (stereo)" : c.host_ && c.hostBlock_ <= 0 ? " (outside host block)" : " (not Preview or deadline off)";
-                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks, cut %d, settled %d, retries %d\n", fellBack[u], armed[u],
-                            us[u].size(), why, standIn, fitted[u], cut[u], settled[u], retries[u]);
+                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks, cut %d\n", fellBack[u], armed[u],
+                            us[u].size(), why, standIn, fitted[u], cut[u]);
             }
         for (int w = 1; w < p.cpuMeter().active.load(); ++w)
             std::printf("helper %d: audio thread took over %d blocks\n", w, p.cpuMeter().thread[static_cast<size_t>(w)].misses.load());
@@ -3261,83 +3258,110 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
-    constexpr int blocks = 2400, cutFrom = 400, cutTo = 1000;
+    constexpr int blocks = 2400, flipAt = 50;
     juce::AudioBuffer<float> clip(1, blocks * 128);
     if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
         return false;
-    std::vector<double> held, settled, frozen, resumed;
-    bool backOnFull = false;
-    enum class Play { full, misses, cutEveryBlock };
-    const auto render = [&](Play play, bool exportAfterCuts = false) {
+    bool handedOver = true;
+    enum class Play { full, misses, warmUpCut };
+    const auto render = [&](Play play) {
         const bool misses = play == Play::misses;
         livewdf::LiveWDFPluginProcessor processor;
         for (const auto* id : {"solve_quality", "compiled_preview"})
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(play == Play::warmUpCut ? 1.f : 0.f);
         int at = 0;
         double cost = 1.;
         processor.timedFallback_ = misses;
         if (!misses)
             processor.forcedFallback_ = [](int) { return false; };  // the fallback's delay, never a miss
-        // Cut half way through every block of a stretch: past kSettleBlocks of them Full is not solved at all.
-        if (play == Play::cutEveryBlock)
-            processor.forcedFallback_ = [&](int s) { return at >= cutFrom * 128 && at < cutTo * 128 && s >= 64; };
+        // A modulation device switched from Lite to Full warms Full up beside its Lite; every other block of that is cut.
+        if (play == Play::warmUpCut)
+            processor.forcedFallback_ = [&](int) { return at / 128 % 2 == 1 && processor.modulationMix_ >= 1.; };
         processor.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         std::vector<float> out;
-        const auto load = [&] {
-            const bool loaded = processor.loadCircuitFromFile(pedalFile);
-            const auto groups = processor.getSwitchGroups();
-            if (const auto vibrato = std::ranges::find(groups, "Vibrato", &wdf::LiveControlGroup::name); vibrato != groups.end())
-                processor.setSwitchGroupPosition(static_cast<int>(vibrato - groups.begin()), 1);
-            processor.applyPendingCircuitOptions();
-            return loaded;
-        };
-        bool ready = load();
-        for (ready = ready && livewdf::waitForBenchmarkPlan(processor, block, midi, true); ready && at < (exportAfterCuts ? cutFrom + 200 : blocks) * 128; at += 128) {
-            // An export after live play renders as if nothing had been cut.
-            if (exportAfterCuts && at == (cutFrom + 10) * 128) {
-                processor.setNonRealtime(true);
-                processor.prepareToPlay(kSampleRate, 128);
-                ready = load();
-            }
+        bool ready = processor.loadCircuitFromFile(pedalFile);
+        const auto groups = processor.getSwitchGroups();
+        if (const auto vibrato = std::ranges::find(groups, "Vibrato", &wdf::LiveControlGroup::name); vibrato != groups.end())
+            processor.setSwitchGroupPosition(static_cast<int>(vibrato - groups.begin()), 1);
+        processor.applyPendingCircuitOptions();
+        for (ready = ready && livewdf::waitForBenchmarkPlan(processor, block, midi, true); ready && at < clip.getNumSamples(); at += 128) {
             for (int ch = 0; ch < 2; ++ch)
                 block.copyFrom(ch, 0, clip, 0, at, 128);
             // The clock reads one block as late.
             if (misses && (at == 300 * 128 || at == 301 * 128))
                 std::swap(processor.fallbackSampleCost_, cost);
+            if (play == Play::warmUpCut && at == flipAt * 128)
+                processor.getAPVTS().getParameter("lite_modulation")->setValueNotifyingHost(0.f);
             processor.processBlock(block, midi);
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
-            for (auto [after, states] : {std::pair{cutFrom + 2, &held}, {cutFrom + 3, &settled}, {1100, &frozen}, {blocks - 1, &resumed}})
-                if (play == Play::cutEveryBlock && !exportAfterCuts && at == after * 128)
-                    *states = processor.leftEngine_->capacitorStates();
         }
-        backOnFull = exportAfterCuts ? backOnFull : !processor.settled_ && processor.fallbackPhase_ <= 0.f;
+        if (play == Play::warmUpCut)
+            handedOver = !processor.lfoEngine_ || processor.modulationMix_ <= 0.;
         return out;
     };
     const auto step = [](const std::vector<float>& x) {
         return std::transform_reduce(x.begin() + 1, x.end(), x.begin(), 0.f, [](float a, float b) { return std::max(a, b); },
                                      [](float a, float b) { return std::abs(a - b); });
     };
-    const auto full = render(Play::full), fell = render(Play::misses), cut = render(Play::cutEveryBlock);
-    if (full.empty() || fell.size() != full.size() || cut.size() != full.size())
-        return false;
-    // Settled from block cutFrom + 4, it plays its stand-in until the 2 s backoff runs out, then Full is back after its warm-up and fade,
-    // with no step at either hand-over steeper than Full's own.
-    const auto exported = render(Play::cutEveryBlock, true), exportedUncut = render(Play::full, true);
-    const auto cutSteps = step(std::vector<float>(cut.begin() + cutFrom * 128, cut.end()));
-    std::printf("cut every block: Full solved until settling %d, then frozen %d, solved again and heard at the end %d, largest step %g,"
-                " export after it unchanged %d\n", held != settled, settled == frozen, resumed != frozen && backOnFull, cutSteps,
-                exported == exportedUncut);
-    if (held == settled || settled != frozen || resumed == frozen || !backOnFull || cutSteps > step(full) || exported != exportedUncut)
+    const auto full = render(Play::full), fell = render(Play::misses), warmed = render(Play::warmUpCut);
+    if (full.empty() || fell.size() != full.size() || warmed.size() != full.size())
         return false;
     // Only the fades around block 300's stretch: the Lite alone between them is steeper than Full in places.
     const auto fades = [&](int from, int to) { return step(std::vector<float>(fell.begin() + from * 128, fell.begin() + to * 128)); };
     const float handOvers = std::max(fades(299, 301), fades(320, 324));
-    std::printf("largest step full %g, at the hand-overs %g\n", step(full), handOvers);
-    return fell != full && handOvers <= step(full);
+    const float warmUpStep = step(std::vector<float>(warmed.begin() + flipAt * 128, warmed.end()));
+    // An offline render is the same with the bound on and off.
+    const auto offline = [&](bool bound) {
+        const auto in = juce::File::createTempFile(".f32"), out = juce::File::createTempFile(bound ? ".on.f32" : ".off.f32");
+        in.replaceWithData(clip.getReadPointer(0), 400 * 128 * sizeof(float));
+        const auto command = juce::String(bound ? "" : "LIVEWDF_BLOCK_BOUND=off ") + juce::File("/proc/self/exe").getLinkedTarget().getFullPathName().quoted()
+            + " " + pedalFile.getFullPathName().quoted() + " --calibration-render " + in.getFullPathName().quoted() + " " + out.getFullPathName().quoted() + " --live-preview";
+        juce::MemoryBlock rendered;
+        const bool ok = std::system((command + " > /dev/null").toRawUTF8()) == 0 && out.loadFileAsData(rendered);
+        in.deleteFile(), out.deleteFile();
+        return ok ? rendered : juce::MemoryBlock();
+    };
+    // In a rig, a later unit too dear for the block pulls this unit's cutoff before its first sample, so the block still
+    // returns in time; once that unit is cheap again, Full plays the next block.
+    const auto ahead = [&] {
+        livewdf::LiveWDFPluginProcessor rig(false);
+        for (const auto* id : {"solve_quality", "compiled_preview"})
+            rig.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            rig.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+        rig.prepareToPlay(kSampleRate, 128);
+        if (!rig.slot(1).loadCircuitFromFile(pedalFile))
+            return std::tuple{0, 0, 0.};
+        rig.timerCallback();
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        int cutWhileDear = 0, solvedAfter = 0;
+        double slowest = 0.;
+        for (int k = 0; k < 400; ++k) {
+            for (int ch = 0; ch < 2; ++ch)
+                block.copyFrom(ch, 0, clip, 0, k * 128, 128);
+            rig.liveLoad_ = k < 200 ? 2.f : 0.f;
+            const auto begin = std::chrono::steady_clock::now();
+            rig.processBlock(block, midi);
+            const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+            cutWhileDear += k >= 100 && k < 200 && rig.slot(1).fallbackMissed_;
+            slowest = k >= 100 && k < 200 ? std::max(slowest, took) : slowest;
+            solvedAfter += k >= 210 && !rig.slot(1).fallbackMissed_;
+        }
+        return std::tuple{cutWhileDear, solvedAfter, slowest * kSampleRate / 128};
+    };
+    const auto [cutWhileDear, solvedAfter, slowest] = ahead();
+    std::printf("behind a dear unit: cut %d of 100 blocks, slowest %.2f periods; Full again in %d of 190 blocks\n", cutWhileDear, slowest, solvedAfter);
+    const auto boundOn = offline(true);
+    const bool offlineSame = boundOn.getSize() > 0 && boundOn == offline(false);
+    std::printf("largest step full %g, at the hand-overs %g, warm-up cut every other block %g (handed over %d), offline same with the bound off %d\n",
+                step(full), handOvers, warmUpStep, handedOver, offlineSame);
+    return fell != full && handOvers <= step(full) && warmUpStep <= step(full) && handedOver && offlineSame && cutWhileDear == 100
+        && slowest < 2. && solvedAfter > 0;
 }
 } // namespace livewdf
 
