@@ -23,6 +23,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <barrier>
 #include <bit>
@@ -30,6 +31,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <cstdio>
 #include <exception>
 #include <fstream>
@@ -53,8 +55,11 @@ struct ThreadUsage {
 };
 
 #ifdef __GLIBC__
+#include <linux/perf_event.h>
 #include <sys/resource.h>
+#include <sys/syscall.h>
 #include <time.h>
+#include <unistd.h>
 
 // Defining malloc here interposes it for the whole process, so JUCE's
 // HeapBlock, which calls std::malloc rather than operator new, is counted too.
@@ -77,9 +82,51 @@ static ThreadUsage threadUsage() {
     getrusage(RUSAGE_THREAD, &ru);
     return {ts.tv_sec * 1e9 + static_cast<double>(ts.tv_nsec), tAllocs, ru.ru_minflt + ru.ru_majflt, ru.ru_nivcsw};
 }
+
+// --block-counters <csv>: the calling thread's user-space instructions, cycles, reference cycles, last-level cache misses
+// and floating-point assists (FP_ASSIST.ANY, Skylake's raw 0x1eca) per callback; -1 where the kernel refused the event.
+struct BlockCounters {
+    static constexpr int count = 5;
+    std::array<int, count> fds{};
+    BlockCounters() {
+        constexpr std::array<std::pair<std::uint32_t, std::uint64_t>, count> events{{{PERF_TYPE_HARDWARE, PERF_COUNT_HW_INSTRUCTIONS},
+            {PERF_TYPE_HARDWARE, PERF_COUNT_HW_CPU_CYCLES}, {PERF_TYPE_HARDWARE, PERF_COUNT_HW_REF_CPU_CYCLES},
+            {PERF_TYPE_HARDWARE, PERF_COUNT_HW_CACHE_MISSES}, {PERF_TYPE_RAW, 0x1eca}}};
+        for (int i = 0; i < count; ++i) {
+            perf_event_attr attr{};
+            attr.size = sizeof attr;
+            attr.type = events[static_cast<size_t>(i)].first;
+            attr.config = events[static_cast<size_t>(i)].second;
+            attr.exclude_kernel = 1;
+            attr.exclude_hv = 1;
+            fds[static_cast<size_t>(i)] = static_cast<int>(syscall(SYS_perf_event_open, &attr, 0, -1, -1, 0));
+            if (fds[static_cast<size_t>(i)] < 0)
+                std::fprintf(stderr, "block-counters: event %d refused: %s\n", i, std::strerror(errno));
+        }
+    }
+    ~BlockCounters() {
+        for (const int fd : fds)
+            if (fd >= 0)
+                close(fd);
+    }
+    std::array<long long, count> read() const {
+        std::array<long long, count> values{};
+        for (int i = 0; i < count; ++i) {
+            std::uint64_t value = 0;
+            values[static_cast<size_t>(i)] = fds[static_cast<size_t>(i)] >= 0 && ::read(fds[static_cast<size_t>(i)], &value, sizeof value) == sizeof value
+                ? static_cast<long long>(value) : -1;
+        }
+        return values;
+    }
+};
 #else
 static ThreadUsage threadUsage() { return {}; }
+struct BlockCounters {
+    static constexpr int count = 5;
+    std::array<long long, count> read() const { return {-1, -1, -1, -1, -1}; }
+};
 #endif
+static juce::String blockCountersPath;
 
 namespace livewdf {
 
@@ -440,6 +487,14 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         output = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath + ".f32"));
         *series << "cpu_us,wall_us,spans\n";
     }
+    std::optional<BlockCounters> counters;
+    std::unique_ptr<juce::FileOutputStream> counterLog;
+    if (blockCountersPath.isNotEmpty()) {
+        counters.emplace();
+        juce::File(blockCountersPath).deleteFile();
+        counterLog = std::make_unique<juce::FileOutputStream>(juce::File(blockCountersPath));
+        *counterLog << "start_us,wall_us,cpu_us,preemptions,instructions,cycles,ref_cycles,llc_misses,fp_assists\n";
+    }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
     long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0, abortBlocks = 0, late = 0, lateAborted = 0,
@@ -461,8 +516,18 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
         const auto workBefore = processor.engineWork();
         const auto helperBefore = processor.helperJobTimes();
+        const auto counted = counters ? counters->read() : std::array<long long, BlockCounters::count>{};
+        const auto called = std::chrono::steady_clock::now();
         const auto cost = measureBlock(processor, buffer, midi);
         const auto returned = std::chrono::steady_clock::now();
+        if (counterLog) {
+            const auto after = counters->read();
+            *counterLog << juce::String(std::chrono::duration<double, std::micro>(called - began).count(), 1) << "," << juce::String(cost.wallNs / 1e3, 1)
+                        << "," << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.preemptions);
+            for (int i = 0; i < BlockCounters::count; ++i)
+                *counterLog << "," << juce::String(after[static_cast<size_t>(i)] < 0 ? -1 : after[static_cast<size_t>(i)] - counted[static_cast<size_t>(i)]);
+            *counterLog << "\n";
+        }
         if (ticking)
             ticking->rendered = start + blockSize;
         missed.count(cost, budgetNs);
@@ -4278,6 +4343,8 @@ int main(int argc, char** argv) {
             wavPaced = true;
         else if (arg == "--no-fallback")
             wavFallback = false;
+        else if (arg == "--block-counters" && i + 1 < argc)
+            blockCountersPath = argv[++i];
         else if (arg == "--series" && i + 1 < argc)
             seriesPath = argv[++i];
         else if (arg == "--set" && i + 2 < argc) {
