@@ -3,6 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include "Calibration.h"
+#include "HelperDiag.h"
 
 #include <array>
 #include <atomic>
@@ -78,6 +79,7 @@ public:
         if (joined ? !canPost() : !started_.load(std::memory_order_acquire))
             return false;
         job_ = [](void* context) { (*static_cast<Job*>(context))(); };
+        if (diag::threadsOn()) diagPostNs_.store(nowNs(), std::memory_order_relaxed);
         context_ = &job;
         state_.store(posted, std::memory_order_release);
         wake();
@@ -114,6 +116,7 @@ public:
     }
 
     long long diagLoopNs = 0; // diag: when the worker claimed its last job, before pinning
+    void diagKind(const char* kind) noexcept { diagKind_ = kind; }
     // The worker runs at realtime priority just below the audio thread.
     bool realtime() const noexcept { return realtime_; }
     // Wall and thread cpu time spent in jobs so far, so a bench can tell a descheduled worker from a busy one.
@@ -163,10 +166,35 @@ private:
 
     void loop() noexcept {
         juce::ScopedNoDenormals noDenormals;
+        diag::Worker* dw = nullptr;
+        if (diag::threadsOn()) {
+            dw = &diag::workers[static_cast<size_t>(diag::workerCount++ % 64)];
+            dw->kind = diagKind_;
+            dw->tid.store(static_cast<int>(syscall(SYS_gettid)), std::memory_order_relaxed);
+        }
+        long long parkNs = 0, endNs = 0;
+        diag::Sched lastSched = dw ? diag::readSched() : diag::Sched{};
         for (int state = state_.load(std::memory_order_acquire); state != stopping;
              state = state_.load(std::memory_order_acquire)) {
             if (state == posted && state_.compare_exchange_strong(state, running, std::memory_order_acquire)) {
                 diagLoopNs = nowNs();
+                diag::Sched atClaim{};
+                std::array<long long, 2> switched{};
+                long long spun = 0;
+                int claimCpu = -1;
+                if (dw) {
+                    atClaim = diag::readSched();
+                    const long long post = diagPostNs_.load(std::memory_order_relaxed), wakeNs = diagLoopNs - post;
+                    dw->wakeNs += wakeNs;
+                    if (wakeNs > dw->wakeMaxNs.load(std::memory_order_relaxed)) dw->wakeMaxNs = wakeNs;
+                    if (parkNs > endNs && parkNs < post) dw->parkedNs += post - parkNs; else ++dw->notParked;
+                    dw->wakeQueuedNs += atClaim.queuedNs - lastSched.queuedNs;
+                    switched = diag::switches();
+                    spun = diag::spinNs;
+                    claimCpu = sched_getcpu();
+                    if (const long long last = dw->lastCpu.load(std::memory_order_relaxed); last >= 0 && last != claimCpu) ++dw->migrations;
+                    dw->firstCpu = claimCpu;
+                }
                 // Here rather than in canPost, so the audio thread does not read the cpu topology or make the syscall.
                 if (const int rank = rank_.load(std::memory_order_relaxed), audio = Calibration::audioCpu();
                     rank >= 0 && audio >= 0 && (rank != placedRank_ || audio != placedAudio_)) {
@@ -178,9 +206,25 @@ private:
                 job_(context_);
                 jobWallNs_.fetch_add(nowNs() - wall, std::memory_order_relaxed);
                 jobCpuNs_.fetch_add(threadCpuNs() - cpu, std::memory_order_relaxed);
+                if (dw) {
+                    lastSched = diag::readSched();
+                    const auto now = diag::switches();
+                    endNs = nowNs();
+                    dw->wallNs += endNs - diagLoopNs;
+                    dw->cpuNs += lastSched.cpuNs - atClaim.cpuNs;
+                    dw->queuedNs += lastSched.queuedNs - atClaim.queuedNs;
+                    dw->voluntary += now[0] - switched[0];
+                    dw->involuntary += now[1] - switched[1];
+                    dw->spin += diag::spinNs - spun;
+                    const int at = sched_getcpu();
+                    dw->migrations += at != claimCpu;
+                    dw->lastCpu = at;
+                    ++dw->jobs;
+                }
                 state_.store(done, std::memory_order_release);
                 wake();
             } else {
+                parkNs = dw ? nowNs() : 0;
                 sleepWhile(state);
             }
         }
@@ -191,6 +235,8 @@ private:
     std::atomic<bool> started_{false};
     bool priorityMatched_ = false, realtime_ = false;
     std::atomic<int> rank_{-1};
+    std::atomic<long long> diagPostNs_{0};
+    const char* diagKind_ = "worker";
     int placedRank_ = -1, placedAudio_ = -1;
     void (*job_)(void*) = nullptr;
     void* context_ = nullptr;

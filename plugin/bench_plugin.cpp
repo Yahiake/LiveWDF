@@ -512,7 +512,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         counterLog = std::make_unique<juce::FileOutputStream>(juce::File(blockCountersPath));
         *counterLog << "start_us,wall_us,cpu_us,preemptions,instructions,cycles,ref_cycles,llc_misses,fp_assists,wait_us,top_slot,"
                        "workers,cutoff_us,take_at_us,taken_job,taken_late,taken_unclaimed,taken_stages,a_wait_us,a_output_wait_us,"
-                       "a_inflight_us,a_takeover_us,a_own_us,a_final_output_us,a_join_us\n";
+                       "a_inflight_us,a_takeover_us,a_own_us,a_final_output_us,a_join_us,a_spin_us,a_oncpu_us,a_queued_us,a_vol,a_invol\n";
         juce::File(blockCountersPath + ".helpers.csv").deleteFile();
         helperLog = std::make_unique<juce::FileOutputStream>(juce::File(blockCountersPath + ".helpers.csv"));
         *helperLog << "start_us,job,lo,hi,units,cpu,started,taken,post_us,wake_us,pin_us,job_wall_us,job_task_us,job_mhz,switches,spin_us,"
@@ -527,7 +527,15 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     if (slotCosts)
         costs.emplace();
     const auto began = std::chrono::steady_clock::now();
-    for (int start = 0; start <= frames - blockSize; start += blockSize) {
+    std::unique_ptr<juce::FileOutputStream> workerLog;
+    std::array<std::array<long long, 16>, 64> workerSeen{};
+    if (counterLog && livewdf::diag::threadsOn()) {
+        juce::File(blockCountersPath + ".workers.csv").deleteFile();
+        workerLog = std::make_unique<juce::FileOutputStream>(juce::File(blockCountersPath + ".workers.csv"));
+        *workerLog << "start_us,worker,kind,tid,jobs,wake_us,wake_max_us,wake_queued_us,parked_us,not_parked,wall_us,cpu_us,queued_us,vol,invol,migrations,spin_us,first_cpu,last_cpu\n";
+        std::fprintf(stderr, "diag threads: audio tid %ld cpu %d, began_mono_ns %lld\n", static_cast<long>(syscall(SYS_gettid)), sched_getcpu(),
+                     static_cast<long long>(began.time_since_epoch().count()));
+    }
         // --paced: callbacks at the audio rate, as a host makes them, so a worker that falls behind shows.
         if (paced)
             std::this_thread::sleep_until(began + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
@@ -540,6 +548,9 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         const auto workBefore = processor.engineWork();
         const auto helperBefore = processor.helperJobTimes();
         const auto counted = counters ? counters->read() : std::array<long long, BlockCounters::count>{};
+        const auto schedBefore = livewdf::diag::readSched();
+        const auto switchesBefore = livewdf::diag::switches();
+        const long long spinBefore = livewdf::diag::spinNs;
         const auto called = std::chrono::steady_clock::now();
         const auto cost = measureBlock(processor, buffer, midi);
         const auto returned = std::chrono::steady_clock::now();
@@ -577,7 +588,27 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             *counterLog << "," << (costs ? juce::String(costs->wait.back(), 1) + "," + costs->top : juce::String("-1,-"))
                         << "," << dg.workers << "," << us(dg.cutoffNs) << "," << us(dg.takeAtNs) << "," << dg.takenJob << "," << int(dg.late)
                         << "," << int(dg.unclaimed) << "," << dg.takenStages << "," << us(dg.waitNs) << "," << us(dg.outputWaitNs) << "," << us(dg.inflightNs)
-                        << "," << us(dg.takeoverNs) << "," << us(dg.ownNs) << "," << us(dg.finalOutputNs) << "," << us(dg.joinNs) << "\n";
+                        << "," << us(dg.takeoverNs) << "," << us(dg.ownNs) << "," << us(dg.finalOutputNs) << "," << us(dg.joinNs);
+            const auto schedAfter = livewdf::diag::readSched();
+            const auto switchesAfter = livewdf::diag::switches();
+            *counterLog << "," << us(livewdf::diag::spinNs - spinBefore) << "," << us(schedAfter.cpuNs - schedBefore.cpuNs) << "," << us(schedAfter.queuedNs - schedBefore.queuedNs)
+                        << "," << (switchesAfter[0] - switchesBefore[0]) << "," << (switchesAfter[1] - switchesBefore[1]) << "\n";
+            for (int i = 0; workerLog && i < std::min(64, livewdf::diag::workerCount.load()); ++i) {
+                auto& wk = livewdf::diag::workers[static_cast<size_t>(i)];
+                const std::array<long long, 16> now{wk.jobs.load(), wk.wakeNs.load(), wk.wakeMaxNs.load(), wk.wakeQueuedNs.load(), wk.parkedNs.load(), wk.notParked.load(),
+                    wk.wallNs.load(), wk.cpuNs.load(), wk.queuedNs.load(), wk.voluntary.load(), wk.involuntary.load(), wk.migrations.load(), wk.spin.load(),
+                    wk.firstCpu.load(), wk.lastCpu.load(), 0};
+                auto& seen = workerSeen[static_cast<size_t>(i)];
+                if (now[0] != seen[0]) {
+                    *workerLog << startUs << "," << i << "," << wk.kind << "," << wk.tid.load() << "," << (now[0] - seen[0]) << "," << us(now[1] - seen[1]) << "," << us(now[2])
+                               << "," << us(now[3] - seen[3]) << "," << us(now[4] - seen[4]) << "," << (now[5] - seen[5]) << "," << us(now[6] - seen[6]) << "," << us(now[7] - seen[7])
+                               << "," << us(now[8] - seen[8]) << "," << (now[9] - seen[9]) << "," << (now[10] - seen[10]) << "," << (now[11] - seen[11]) << "," << us(now[12] - seen[12])
+                               << "," << now[13] << "," << now[14] << "\n";
+                    wk.wakeMaxNs = 0;
+                }
+                seen = now;
+                seen[2] = 0;
+            }
             for (int w = 0; w < std::min(dg.workers, static_cast<int>(dg.jobs.size())); ++w) {
                 const auto& d = dg.jobs[static_cast<size_t>(w)];
                 const auto rel = [&](long long ns) { return d.started && ns > 0 ? us(ns - dg.startNs) : juce::String("-1"); };

@@ -802,6 +802,9 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (host_ == nullptr)
         updateReportedLatency();
     outputEffects_.reclaim();
+    rightWorker_.diagKind(host_ ? "slot-right" : "right");
+    standbyWorker_.diagKind(host_ ? "slot-standby" : "standby");
+    for (auto& worker : chainWorkers_) worker.diagKind("chain");
     if (*apvts_.getRawParameterValue("stereo") > 0.5f || kAmpTwoCores)
         rightWorker_.start();
     if (standbyEngine_)

@@ -3,8 +3,12 @@
 // longest chunk, and where the audio thread waited for them.
 
 #include <array>
+#include <atomic>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #if defined(__linux__) && !defined(__ANDROID__)
+#include <fcntl.h>
 #include <linux/perf_event.h>
 #include <sched.h>
 #include <sys/syscall.h>
@@ -57,6 +61,54 @@ inline int cpuNow() noexcept {
     return -1;
 #endif
 }
+
+// LIVEWDF_DIAG_THREADS=1: every BlockWorker keeps the counters below; the bench logs them per block.
+inline bool threadsOn() noexcept {
+    static const bool on = [] { const char* e = std::getenv("LIVEWDF_DIAG_THREADS"); return e && *e == '1'; }();
+    return on;
+}
+
+// Time this thread spent in cpuRelax loops waiting on another thread.
+inline thread_local long long spinNs = 0;
+struct Spin {
+    long long began = threadsOn() ? nowNs() : 0;
+    ~Spin() { if (began) spinNs += nowNs() - began; }
+};
+
+// /proc/thread-self/schedstat: on-cpu ns and ns runnable on a run queue without a cpu.
+struct Sched { long long cpuNs = 0, queuedNs = 0; };
+inline Sched readSched() noexcept {
+#if defined(__linux__) && !defined(__ANDROID__)
+    thread_local int fd = ::open("/proc/thread-self/schedstat", O_RDONLY | O_CLOEXEC);
+    char text[96]{};
+    if (fd < 0 || ::pread(fd, text, sizeof text - 1, 0) <= 0) return {};
+    Sched s{};
+    std::sscanf(text, "%lld %lld", &s.cpuNs, &s.queuedNs);
+    return s;
+#else
+    return {};
+#endif
+}
+
+inline std::array<long long, 2> switches() noexcept { // voluntary, involuntary
+#if defined(__linux__) && !defined(__ANDROID__)
+    rusage usage{};
+    getrusage(RUSAGE_THREAD, &usage);
+    return {usage.ru_nvcsw, usage.ru_nivcsw};
+#else
+    return {0, 0};
+#endif
+}
+
+// One per BlockWorker, written only by its thread; sums since start, so the bench diffs them per block.
+struct Worker {
+    std::atomic<int> tid{0};
+    const char* kind = "worker";
+    std::atomic<long long> jobs{0}, wakeNs{0}, wakeMaxNs{0}, wakeQueuedNs{0}, parkedNs{0}, wallNs{0}, cpuNs{0}, queuedNs{0},
+        voluntary{0}, involuntary{0}, migrations{0}, spin{0}, notParked{0}, lastCpu{-1}, firstCpu{-1};
+};
+inline std::array<Worker, 64> workers{};
+inline std::atomic<int> workerCount{0};
 
 struct Job {
     long long postNs = 0, loopNs = 0, startNs = 0, endNs = 0, joinNs = 0;

@@ -558,8 +558,9 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             }
         if (liteReplan_.exchange(false, std::memory_order_relaxed))
             litePlan_ = {};
-        if (wdf::blockBound() ? !litePlan_.helpers(allLite ? units : 0u, liteUs * Calibration::factor() > blockMicros()) && allLite
-                              : allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
+        static const bool forcedPipeline = std::getenv("LIVEWDF_DIAG_PIPELINE") != nullptr;
+        if (!forcedPipeline && (wdf::blockBound() ? !litePlan_.helpers(allLite ? units : 0u, liteUs * Calibration::factor() > blockMicros()) && allLite
+                              : allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros()))
             return false;
         // Neighbours share a thread until they outweigh its chunk hand-offs, a heavy stage gets its own; a cheap tail joins the stage before.
         constexpr int stageUs = 300;
@@ -619,13 +620,16 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         for (int from = 0, to; from < numSamples && lo <= hi; from = to) {
             to = std::min(numSamples, from + PIPELINE_CHUNK);
             const long long spun = diag::nowNs();
-            while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
-                if (chainNext_[static_cast<size_t>(lo)].load(std::memory_order_relaxed) != from) {
-                    d.spinNs += diag::nowNs() - spun;
-                    d.taken = true;
-                    return;
+            {
+                diag::Spin counted;
+                while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
+                    if (chainNext_[static_cast<size_t>(lo)].load(std::memory_order_relaxed) != from) {
+                        d.spinNs += diag::nowNs() - spun;
+                        d.taken = true;
+                        return;
+                    }
+                    cpuRelax();
                 }
-                cpuRelax();
             }
             if (chainStall_)
                 chainStall_(lo, from);
@@ -1570,6 +1574,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const auto spinLimit = std::chrono::nanoseconds(static_cast<long long>(4.0e9 / sampleRate_));
         const auto arrived = [&](const std::atomic<long long>& done, long long step) {
             const auto deadline = std::chrono::steady_clock::now() + spinLimit;
+            diag::Spin counted;
             while (done.load(std::memory_order_acquire) < step)
                 if (earlyCut.load(std::memory_order_relaxed) || std::chrono::steady_clock::now() > deadline)
                     return false;
@@ -1584,6 +1589,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             if (pipeAbort_.load(std::memory_order_relaxed) || earlyCut.load(std::memory_order_relaxed))
                 return OutputSample{0.0, nullptr};
             if (n - 2 >= pipeStart_) {
+                diag::Spin counted;
                 while (pipeLateDone_.load(std::memory_order_acquire) < n - 1)
                     if (pipeAbort_.load(std::memory_order_relaxed))
                         return OutputSample{0.0, nullptr};
@@ -1684,6 +1690,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             if (!rightWorker_.post(job))
                 return false;
             const auto deadline = std::chrono::steady_clock::now() + spinLimit;
+            diag::Spin counted;
             while (rightWorker_.realtime() && !rightWorker_.claimed() && std::chrono::steady_clock::now() < deadline)
                 cpuRelax();
             if (!rightWorker_.takeBack())
