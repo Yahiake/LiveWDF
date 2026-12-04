@@ -189,7 +189,8 @@ struct SlotCosts {
     static constexpr size_t n = std::tuple_size_v<decltype(LiveWDFPluginProcessor::slots_)>;
     std::array<std::vector<double>, n> us;
     std::array<std::array<int, chain::circuitSlots.size() + 3>, n> rings{};
-    std::array<int, n> lite{};
+    std::array<int, n> lite{}, fellBack{}, armed{}, fitted{};
+    std::array<long long, n> slotSpans{};
     std::vector<double> wait, output, slack;
     juce::String top;
     long long spans = 0;
@@ -212,6 +213,10 @@ struct SlotCosts {
             }
             lite[u] += u == static_cast<size_t>(chain::ampSlot) ? p.powerAmpProfileActive_ || p.profileFallbacks_ > spans
                                            : c.dsp_.load() == LiveWDFPluginProcessor::Dsp::none && p.liteRequested(c.liteSwitch_);
+            // profileFallbacks_ only counts fade-in onsets, so a held stand-in counts by its fade phase.
+            fellBack[u] += std::exchange(slotSpans[u], c.profileFallbacks_) < c.profileFallbacks_ || c.fallbackPhase_ > 0.f;
+            armed[u] += c.lastCutoff_ != std::chrono::steady_clock::time_point::max() && c.lastCutoff_ != std::chrono::steady_clock::time_point{};
+            fitted[u] += c.litePlaying();
         }
         spans = p.profileFallbacks_;
         wait.push_back(std::max(0., wallNs / 1e3 - own));
@@ -229,7 +234,14 @@ struct SlotCosts {
             if (!us[u].empty()) {
                 spread(us[u], chain::circuitSlots[u].title);
                 const auto ring = std::max_element(rings[u].begin(), rings[u].end()) - rings[u].begin();
-                std::printf("  on %s %ld, Lite %d/%zu blocks\n", ring ? "helper" : "audio cpu", ring ? ring : static_cast<long>(Calibration::audioCpu()), lite[u], us[u].size());
+                std::printf("  on %s %ld, Lite %d/%zu blocks", ring ? "helper" : "audio cpu", ring ? ring : static_cast<long>(Calibration::audioCpu()), lite[u], us[u].size());
+                auto& c = p.slot(static_cast<int>(u));
+                const char* standIn = c.preampStandIn_ ? "preamp" : c.lfoEngine_ ? c.bbd_.loaded() ? "bbd" : "modulation" : c.powerAmpTapIndex_ >= 0 ? "power" : "none";
+                const char* why = armed[u] > 0 ? "" : c.dsp_.load() != LiveWDFPluginProcessor::Dsp::none ? " (dsp device)"
+                    : c.powerAmpProfileActive_ || c.litePlaying() ? " (plays Lite)"
+                    : *standIn == 'n' ? c.currentOversamplingFactor_ != 1 ? " (no stand-in: oversampled)" : " (no stand-in loaded)"
+                    : *c.apvts_.getRawParameterValue("stereo") > .5f ? " (stereo)" : c.host_ && c.hostBlock_ <= 0 ? " (outside host block)" : " (not Preview or deadline off)";
+                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks\n", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u]);
             }
         for (int w = 1; w < p.cpuMeter().active.load(); ++w)
             std::printf("helper %d: audio thread took over %d blocks\n", w, p.cpuMeter().thread[static_cast<size_t>(w)].misses.load());

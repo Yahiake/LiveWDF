@@ -529,7 +529,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     }
     if (playing < 2 && !out)
         return false;
-    chainSplit_ = split;
+    if (!out)
+        chainSplit_ = split;
     const auto unitAt = [&](int k) { return chainUnit(k); };
     const int powerUs = powerAmpProfileActive_ ? 0 : powerUs_.load(std::memory_order_relaxed);
     const auto stageCost = [&](int k) {
