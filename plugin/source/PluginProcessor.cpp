@@ -718,7 +718,7 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
     for (int i = from; i < to; ++i) {
         const int unit = order_[static_cast<size_t>(i)];
         auto* circuit = unit < chain::cabUnit && unit != chain::ampSlot ? slots_[static_cast<size_t>(unit)].get() : nullptr;
-        const bool fits = circuit && !chainOut_.load(std::memory_order_relaxed) && circuit->blockAt_ + samples <= static_cast<int>(taps_.front().size());
+        const bool fits = circuit && circuit->blockAt_ + samples <= static_cast<int>(taps_.front().size());
         if (circuit) {
             for (size_t j = 0; j < kJacks; ++j) {
                 const auto tap = circuit->feeds_.load(std::memory_order_relaxed) >> (8 * j) & 255u;
