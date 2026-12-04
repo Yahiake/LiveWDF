@@ -1,3 +1,6 @@
+#if defined(__SSE__)
+#include <xmmintrin.h>
+#endif
 #include "PluginProcessor.h"
 #include "Calibration.h"
 
@@ -754,6 +757,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // the engine. Cathodyne's processBlock opens with the same guard.
     juce::ScopedNoDenormals noDenormals;
     const RealtimeHint::Block realtimeHint{buffer.getNumSamples() * 1e9 / sampleRate_};
+    if (spikeDiagOn() && spikeDiag_.startNs == 0)
+        spikeDiag_.startNs = std::chrono::steady_clock::now().time_since_epoch().count();
     // The sidechain bus only feeds cables; the chain plays the main bus.
     if (!host_ && !pipelineChunk_ && buffer.getNumChannels() > getMainBusNumOutputChannels()) {
         auto main = getBusBuffer(buffer, false, 0);
@@ -1133,6 +1138,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             if (ns > d.engMaxNs)
                 d.engMaxNs = ns, d.engMaxItersOfWorst = iters, d.engWorstAt = d.engSteps, d.ctlAtWorst = ctl, d.inAtWorst = input;
             ++d.engSteps;
+            for (const double v : nodes)
+                d.subnormals += std::fpclassify(v) == FP_SUBNORMAL;
+            d.subnormals += (std::fpclassify(ctl) == FP_SUBNORMAL) + (dynamicsControl_ >= 0 && std::fpclassify(light->sense) == FP_SUBNORMAL);
+#if defined(__SSE__)
+            d.mxcsrOr |= _mm_getcsr(), d.mxcsrAnd &= _mm_getcsr();
+#endif
         }
         if (engine.lastStateRejected() && !engine.lastAborted() && classABHeld_.load(std::memory_order_relaxed)
             && !classABRejected_.exchange(true))

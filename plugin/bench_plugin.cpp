@@ -23,6 +23,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <barrier>
 #include <bit>
@@ -30,6 +31,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <cstdio>
 #include <exception>
 #include <fstream>
@@ -53,8 +55,11 @@ struct ThreadUsage {
 };
 
 #ifdef __GLIBC__
+#include <linux/perf_event.h>
 #include <sys/resource.h>
+#include <sys/syscall.h>
 #include <time.h>
+#include <unistd.h>
 
 // Defining malloc here interposes it for the whole process, so JUCE's
 // HeapBlock, which calls std::malloc rather than operator new, is counted too.
@@ -77,9 +82,51 @@ static ThreadUsage threadUsage() {
     getrusage(RUSAGE_THREAD, &ru);
     return {ts.tv_sec * 1e9 + static_cast<double>(ts.tv_nsec), tAllocs, ru.ru_minflt + ru.ru_majflt, ru.ru_nivcsw};
 }
+
+// --block-counters <csv>: the calling thread's user-space instructions, cycles, reference cycles, last-level cache misses
+// and floating-point assists (FP_ASSIST.ANY, Skylake's raw 0x1eca) per callback; -1 where the kernel refused the event.
+struct BlockCounters {
+    static constexpr int count = 5;
+    std::array<int, count> fds{};
+    BlockCounters() {
+        constexpr std::array<std::pair<std::uint32_t, std::uint64_t>, count> events{{{PERF_TYPE_HARDWARE, PERF_COUNT_HW_INSTRUCTIONS},
+            {PERF_TYPE_HARDWARE, PERF_COUNT_HW_CPU_CYCLES}, {PERF_TYPE_HARDWARE, PERF_COUNT_HW_REF_CPU_CYCLES},
+            {PERF_TYPE_HARDWARE, PERF_COUNT_HW_CACHE_MISSES}, {PERF_TYPE_RAW, 0x1eca}}};
+        for (int i = 0; i < count; ++i) {
+            perf_event_attr attr{};
+            attr.size = sizeof attr;
+            attr.type = events[static_cast<size_t>(i)].first;
+            attr.config = events[static_cast<size_t>(i)].second;
+            attr.exclude_kernel = 1;
+            attr.exclude_hv = 1;
+            fds[static_cast<size_t>(i)] = static_cast<int>(syscall(SYS_perf_event_open, &attr, 0, -1, -1, 0));
+            if (fds[static_cast<size_t>(i)] < 0)
+                std::fprintf(stderr, "block-counters: event %d refused: %s\n", i, std::strerror(errno));
+        }
+    }
+    ~BlockCounters() {
+        for (const int fd : fds)
+            if (fd >= 0)
+                close(fd);
+    }
+    std::array<long long, count> read() const {
+        std::array<long long, count> values{};
+        for (int i = 0; i < count; ++i) {
+            std::uint64_t value = 0;
+            values[static_cast<size_t>(i)] = fds[static_cast<size_t>(i)] >= 0 && ::read(fds[static_cast<size_t>(i)], &value, sizeof value) == sizeof value
+                ? static_cast<long long>(value) : -1;
+        }
+        return values;
+    }
+};
 #else
 static ThreadUsage threadUsage() { return {}; }
+struct BlockCounters {
+    static constexpr int count = 5;
+    std::array<long long, count> read() const { return {-1, -1, -1, -1, -1}; }
+};
 #endif
+static juce::String blockCountersPath;
 
 namespace livewdf {
 
@@ -89,6 +136,8 @@ bool appTimerThread = false; // the plan waits leave the timers to it
 // message thread ticks them (paced by the wall clock, offline by the audio rendered); the stored core speeds are loaded;
 // the audio thread runs SCHED_FIFO at the priority PipeWire gives a JACK client and pins itself, so helpers pin beside it.
 struct LikeApp {
+    // DIAG (diag/lite-spike): timer ticks over 100 us per unit with their steady-clock start, into LIVEWDF_DIAG_SPIKE.timer.csv.
+    std::FILE* timerLog = std::getenv("LIVEWDF_DIAG_SPIKE") ? std::fopen((std::string(std::getenv("LIVEWDF_DIAG_SPIKE")) + ".timer.csv").c_str(), "w") : nullptr;
     std::atomic<long long> rendered{0}, ticks{0};
     std::atomic<bool> run{true};
     std::thread thread;
@@ -108,10 +157,18 @@ struct LikeApp {
                 if (!run)
                     break;
                 early += !paced && rendered == 0;
-                processor.timerCallback();
-                for (auto& slot : processor.slots_)
-                    if (slot)
-                        slot->timerCallback();
+                const auto timed = [this](int unit, auto&& call) {
+                    const auto t0 = std::chrono::steady_clock::now();
+                    call();
+                    const auto t1 = std::chrono::steady_clock::now();
+                    if (timerLog && t1 - t0 > std::chrono::microseconds(100))
+                        std::fprintf(timerLog, "%lld,%d,%.1f\n", static_cast<long long>(t0.time_since_epoch().count()), unit,
+                                     std::chrono::duration<double, std::micro>(t1 - t0).count());
+                };
+                timed(-1, [&] { processor.timerCallback(); });
+                for (size_t u = 0; u < processor.slots_.size(); ++u)
+                    if (processor.slots_[u])
+                        timed(static_cast<int>(u), [&] { processor.slots_[u]->timerCallback(); });
                 ++ticks;
             }
         });
@@ -130,6 +187,8 @@ struct LikeApp {
     ~LikeApp() {
         run = false;
         thread.join();
+        if (timerLog)
+            std::fclose(timerLog);
         appTimerThread = false;
         std::fprintf(stderr, "like-app: %lld timer ticks\n", ticks.load());
     }
@@ -214,6 +273,7 @@ struct SpikeLog {
     static constexpr size_t n = std::tuple_size_v<decltype(LiveWDFPluginProcessor::slots_)>;
     std::FILE* f = nullptr;
     std::array<std::array<long long, 5>, n> before{};
+    long long calledNs = 0;
     static std::array<long long, 5> counts(LiveWDFPluginProcessor& c) {
         const auto* e = c.leftEngine_.get();
         const auto* l = c.lfoEngine_.get();
@@ -221,6 +281,7 @@ struct SpikeLog {
     }
     bool playing(LiveWDFPluginProcessor& p, size_t u) { return u == static_cast<size_t>(chain::ampSlot) || (p.slots_[u] && p.slotPlaying(static_cast<int>(u))); }
     void start(LiveWDFPluginProcessor& p) {
+        calledNs = std::chrono::steady_clock::now().time_since_epoch().count();
         for (size_t u = 0; u < n; ++u)
             if (playing(p, u)) {
                 auto& c = p.slot(static_cast<int>(u));
@@ -235,17 +296,18 @@ struct SpikeLog {
                 auto& c = p.slot(static_cast<int>(u));
                 const auto& d = c.spikeDiag_;
                 const auto now = counts(c);
-                std::fprintf(f, "%ld,%.1f,%.1f,%.1f,%s,%.1f,%.1f,%d,%d,%d,%.1f,%d,%d,%d,%d,%d,%.1f,%.1f,%d,%d,%d,%.1f,%.1f,%.1f,%lld,%lld,%lld,%lld,%lld,%.4g,%.4g,%.4g,%.4g,%.4g\n",
+                std::fprintf(f, "%ld,%.1f,%.1f,%.1f,%s,%.1f,%.1f,%d,%d,%d,%.1f,%d,%d,%d,%d,%d,%.1f,%.1f,%d,%d,%d,%.1f,%.1f,%.1f,%lld,%lld,%lld,%lld,%lld,%.4g,%.4g,%.4g,%.4g,%.4g,%.1f,%x,%x,%d,%lld\n",
                              block, wallUs, cpuUs, outputUs, chain::circuitSlots[u].title, c.busyNs_ / 1e3, d.engNs / 1e3, d.engSteps, d.engIters, d.engMaxIters,
                              d.engMaxNs / 1e3, d.engMaxItersOfWorst, d.engWorstAt, d.engTrials, d.engUnconv, d.engKept, d.lfoNs / 1e3, d.lfoMaxNs / 1e3, d.lfoSteps,
                              d.lfoIters, d.lfoMaxIters, d.liteNs / 1e3, d.layersNs / 1e3, d.adaptNs / 1e3, now[0] - before[u][0], now[1] - before[u][1],
-                             now[2] - before[u][2], now[3] - before[u][3], now[4] - before[u][4], d.inPeak, d.ctlMin, d.ctlMax, d.ctlAtWorst, d.inAtWorst);
+                             now[2] - before[u][2], now[3] - before[u][3], now[4] - before[u][4], d.inPeak, d.ctlMin, d.ctlMax, d.ctlAtWorst, d.inAtWorst,
+                             d.startNs ? (d.startNs - calledNs) / 1e3 : -1., d.mxcsrOr, d.mxcsrAnd, d.subnormals, calledNs);
             }
     }
     explicit SpikeLog(const char* path) : f(std::fopen(path, "w")) {
         std::fprintf(f, "block,wall_us,cpu_us,output_us,slot,busy_us,eng_us,eng_steps,eng_iters,eng_max_iters,eng_worst_us,eng_worst_iters,eng_worst_at,"
                         "eng_trials,eng_unconv,eng_kept,lfo_us,lfo_worst_us,lfo_steps,lfo_iters,lfo_max_iters,lite_us,layers_us,adapt_us,"
-                        "rejects,recoveries,aborts,lfo_rejects,lfo_recoveries,in_peak,ctl_min,ctl_max,ctl_at_worst,in_at_worst\n");
+                        "rejects,recoveries,aborts,lfo_rejects,lfo_recoveries,in_peak,ctl_min,ctl_max,ctl_at_worst,in_at_worst,start_us,mxcsr_or,mxcsr_and,subnormals,called_ns\n");
     }
     ~SpikeLog() { std::fclose(f); }
 };
@@ -483,6 +545,15 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         if (mode != BenchMode::Accurate &&
             !waitForBenchmarkPlan(processor.slot(index), buffer, midi, mode == BenchMode::CompiledPreview))
             return 1;
+    // DIAG (diag/lite-spike): LIVEWDF_DIAG_ORDER=u,u,... sets the chain order (bench --order format).
+    if (const char* order = std::getenv("LIVEWDF_DIAG_ORDER")) {
+        livewdf::chain::Order places{};
+        std::istringstream list(order);
+        for (auto& unit : places)
+            if (!(list >> unit) || (list.peek() == ',' && !list.ignore()))
+                return 1;
+        processor.setChainOrder(places);
+    }
     const double budgetNs = blockSize / fs * 1.0e9;
     // One line per callback, cpu and wall microseconds and the profile spans so far, so stage costs can be summed
     // block by block later; the output's first channel goes beside it as raw float32.
@@ -493,6 +564,14 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         series = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath + ".f32"));
         *series << "cpu_us,wall_us,spans\n";
+    }
+    std::optional<BlockCounters> counters;
+    std::unique_ptr<juce::FileOutputStream> counterLog;
+    if (blockCountersPath.isNotEmpty()) {
+        counters.emplace();
+        juce::File(blockCountersPath).deleteFile();
+        counterLog = std::make_unique<juce::FileOutputStream>(juce::File(blockCountersPath));
+        *counterLog << "start_us,wall_us,cpu_us,preemptions,instructions,cycles,ref_cycles,llc_misses,fp_assists\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -505,6 +584,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::optional<livewdf::SpikeLog> spikeLog;
     if (const char* path = std::getenv("LIVEWDF_DIAG_SPIKE"))
         spikeLog.emplace(path);
+    std::printf("diag-spike: began at realtime %lld ns\n", static_cast<long long>(std::chrono::system_clock::now().time_since_epoch().count()));
     const auto began = std::chrono::steady_clock::now();
     for (int start = 0; start <= frames - blockSize; start += blockSize) {
         // --paced: callbacks at the audio rate, as a host makes them, so a worker that falls behind shows.
@@ -520,10 +600,20 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         const auto helperBefore = processor.helperJobTimes();
         if (spikeLog)
             spikeLog->start(processor);
+        const auto counted = counters ? counters->read() : std::array<long long, BlockCounters::count>{};
+        const auto called = std::chrono::steady_clock::now();
         const auto cost = measureBlock(processor, buffer, midi);
         if (spikeLog)
             spikeLog->end(processor, start / blockSize, cost.wallNs / 1e3, cost.cpuNs / 1e3);
         const auto returned = std::chrono::steady_clock::now();
+        if (counterLog) {
+            const auto after = counters->read();
+            *counterLog << juce::String(std::chrono::duration<double, std::micro>(called - began).count(), 1) << "," << juce::String(cost.wallNs / 1e3, 1)
+                        << "," << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.preemptions);
+            for (int i = 0; i < BlockCounters::count; ++i)
+                *counterLog << "," << juce::String(after[static_cast<size_t>(i)] < 0 ? -1 : after[static_cast<size_t>(i)] - counted[static_cast<size_t>(i)]);
+            *counterLog << "\n";
+        }
         if (ticking)
             ticking->rendered = start + blockSize;
         missed.count(cost, budgetNs);
@@ -4359,6 +4449,8 @@ int main(int argc, char** argv) {
             wavPaced = true;
         else if (arg == "--no-fallback")
             wavFallback = false;
+        else if (arg == "--block-counters" && i + 1 < argc)
+            blockCountersPath = argv[++i];
         else if (arg == "--series" && i + 1 < argc)
             seriesPath = argv[++i];
         else if (arg == "--set" && i + 2 < argc) {

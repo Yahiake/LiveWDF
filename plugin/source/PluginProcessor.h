@@ -447,6 +447,9 @@ private:
         int engSteps = 0, engIters = 0, engMaxIters = 0, engMaxItersOfWorst = 0, engWorstAt = -1, engTrials = 0, engUnconv = 0, engKept = 0;
         int lfoSteps = 0, lfoIters = 0, lfoMaxIters = 0;
         double inPeak = 0., ctlMin = 1e9, ctlMax = -1e9, ctlAtWorst = 0., inAtWorst = 0.;
+        long long startNs = 0;
+        unsigned mxcsrOr = 0, mxcsrAnd = ~0u;
+        int subnormals = 0;
     } spikeDiag_;
     static bool spikeDiagOn() { static const bool on = std::getenv("LIVEWDF_DIAG_SPIKE") != nullptr; return on; }
     struct SpikeTimer {
