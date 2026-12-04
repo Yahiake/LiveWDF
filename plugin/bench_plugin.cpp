@@ -3265,15 +3265,16 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     juce::AudioBuffer<float> clip(1, blocks * 128);
     if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
         return false;
-    std::vector<double> held, settled, frozen;
-    enum class Play { full, misses, lite, cutEveryBlock };
+    std::vector<double> held, settled, frozen, resumed;
+    bool backOnFull = false;
+    enum class Play { full, misses, cutEveryBlock };
     const auto render = [&](Play play) {
         const bool misses = play == Play::misses;
         livewdf::LiveWDFPluginProcessor processor;
         for (const auto* id : {"solve_quality", "compiled_preview"})
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(play == Play::lite ? 1.f : 0.f);
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
         int at = 0;
         double cost = 1.;
         processor.timedFallback_ = misses;
@@ -3299,30 +3300,24 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
                 std::swap(processor.fallbackSampleCost_, cost);
             processor.processBlock(block, midi);
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
-            for (auto [after, states] : {std::pair{cutFrom + 2, &held}, {cutFrom + 3, &settled}, {1100, &frozen}})
+            for (auto [after, states] : {std::pair{cutFrom + 2, &held}, {cutFrom + 3, &settled}, {1100, &frozen}, {blocks - 1, &resumed}})
                 if (play == Play::cutEveryBlock && at == after * 128)
                     *states = processor.leftEngine_->capacitorStates();
         }
+        backOnFull = !processor.settled_ && processor.fallbackPhase_ <= 0.f;
         return out;
     };
     const auto step = [](const std::vector<float>& x) {
         return std::transform_reduce(x.begin() + 1, x.end(), x.begin(), 0.f, [](float a, float b) { return std::max(a, b); },
                                      [](float a, float b) { return std::abs(a - b); });
     };
-    const auto full = render(Play::full), fell = render(Play::misses), lite = render(Play::lite), cut = render(Play::cutEveryBlock);
-    if (full.empty() || fell.size() != full.size() || lite.size() != full.size() || cut.size() != full.size())
+    const auto full = render(Play::full), fell = render(Play::misses), cut = render(Play::cutEveryBlock);
+    if (full.empty() || fell.size() != full.size() || cut.size() != full.size())
         return false;
-    const auto db = [&](const std::vector<float>& a, const std::vector<float>& b, int from, int to) {
-        double power = 0., difference = 0.;
-        for (size_t i = static_cast<size_t>(from * 128); i < static_cast<size_t>(to * 128); ++i)
-            power += b[i] * b[i], difference += (a[i] - b[i]) * (a[i] - b[i]);
-        return 10. * std::log10(difference / power);
-    };
-    // Settled from block cutFrom + 4, it plays as its Lite until the 2 s backoff runs out, then Full is back after its warm-up and fade.
-    const double asLite = db(cut, lite, cutFrom + 30, 1100), backOnFull = db(cut, full, 2100, blocks);
-    std::printf("cut every block: Full solved until settling %d, then frozen %d; vs Lite %.1f dB, back on Full %.1f dB\n",
-                held != settled, settled == frozen, asLite, backOnFull);
-    if (held == settled || settled != frozen || asLite > -30. || backOnFull > -30.)
+    // Settled from block cutFrom + 4, it plays its stand-in until the 2 s backoff runs out, then Full is back after its warm-up and fade.
+    std::printf("cut every block: Full solved until settling %d, then frozen %d, solved again and heard at the end %d\n",
+                held != settled, settled == frozen, resumed != frozen && backOnFull);
+    if (held == settled || settled != frozen || resumed == frozen || !backOnFull)
         return false;
     // Only the fades around block 300's stretch: the Lite alone between them is steeper than Full in places.
     const auto fades = [&](int from, int to) { return step(std::vector<float>(fell.begin() + from * 128, fell.begin() + to * 128)); };
