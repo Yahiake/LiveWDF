@@ -586,6 +586,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     }
     if (groups < 2)
         return false;
+    static const int chunkSize = [] { const char* e = std::getenv("LIVEWDF_DIAG_CHUNK"); return e ? std::max(1, std::atoi(e)) : PIPELINE_CHUNK; }();
     const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
     const auto channels = buffer.getArrayOfWritePointers();
     const auto run = [&](int k, int from, int to, long long* busyNs = nullptr) {
@@ -618,7 +619,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     }
     const auto work = [&](int lo, int hi, long long& busyNs, diag::Job& d) {
         for (int from = 0, to; from < numSamples && lo <= hi; from = to) {
-            to = std::min(numSamples, from + PIPELINE_CHUNK);
+            to = std::min(numSamples, from + chunkSize);
             const long long spun = diag::nowNs();
             {
                 diag::Spin counted;
@@ -700,7 +701,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         jobs[static_cast<size_t>(w)].worker->post(jobs[static_cast<size_t>(w)]);
     }
     const int ownFrom = jobs[static_cast<size_t>(workers - 1)].hi + 1;
-    const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
+    const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(chunkSize * 1.0e9 / sampleRate_));
     const auto cutoff = std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
         + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples)));
     dg.cutoffNs = cutoff.time_since_epoch().count() - dg.startNs;
@@ -717,7 +718,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     };
     int lo = jobs[static_cast<size_t>(workers - 1)].hi + 1;
     for (int from = 0, to; from < numSamples; from = to) {
-        to = std::min(numSamples, from + PIPELINE_CHUNK);
+        to = std::min(numSamples, from + chunkSize);
         auto deadline = std::chrono::steady_clock::now() + lateLimit * (from == 0 ? lo : 1);
         const long long waited = diag::nowNs(), outputBefore = outputNs;
         long long inflight = 0;
