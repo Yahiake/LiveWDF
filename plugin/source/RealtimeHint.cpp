@@ -1,0 +1,115 @@
+#include "RealtimeHint.h"
+
+#include "ChainSlots.h"
+
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <thread>
+#include <type_traits>
+#if defined(__ANDROID__)
+#include <dlfcn.h>
+#include <unistd.h>
+#elif defined(_WIN32)
+#include <windows.h>
+#endif
+
+namespace livewdf::RealtimeHint {
+namespace {
+
+const bool enabled = [] {
+    const char* setting = std::getenv("LIVEWDF_REALTIME_HINT");
+    return setting == nullptr || std::strcmp(setting, "off") != 0;
+}();
+
+#if defined(__ANDROID__)
+struct Api {
+    void* manager = nullptr;
+    void* (*create)(void*, const int32_t*, size_t, int64_t) = nullptr;
+    int (*update)(void*, int64_t) = nullptr;
+    int (*report)(void*, int64_t) = nullptr;
+    void (*close)(void*) = nullptr;
+} api;
+
+// Looked up at run time, so the app still loads below Android 13, which has no hint API.
+bool resolve() noexcept {
+    void* lib = dlopen("libandroid.so", RTLD_NOW);
+    if (lib == nullptr) return false;
+    const auto bind = [lib](auto& function, const char* name) {
+        function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(dlsym(lib, name));
+    };
+    void* (*manager)() = nullptr;
+    bind(manager, "APerformanceHint_getManager");
+    bind(api.create, "APerformanceHint_createSession");
+    bind(api.update, "APerformanceHint_updateTargetWorkDuration");
+    bind(api.report, "APerformanceHint_reportActualWorkDuration");
+    bind(api.close, "APerformanceHint_closeSession");
+    if (manager && api.create && api.update && api.report && api.close) api.manager = manager();
+    return api.manager != nullptr;
+}
+
+std::atomic<int32_t> audioTid{0};
+std::atomic<long long> audioPeriodNs{0};
+std::atomic<void*> session{nullptr};
+// The message thread takes the session away, then waits on this before it changes or closes it.
+std::atomic<bool> reporting{false};
+#elif defined(_WIN32)
+// Only our own executable opts the whole process out of throttling; a plugin leaves its host's process alone.
+[[maybe_unused]] const bool processFast = [] {
+    HMODULE self = nullptr;
+    PROCESS_POWER_THROTTLING_STATE fast{PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED, 0};
+    return enabled
+        && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                              reinterpret_cast<LPCWSTR>(&enabled), &self)
+        && self == GetModuleHandleW(nullptr)
+        && SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &fast, sizeof fast);
+}();
+#endif
+
+} // namespace
+
+void report([[maybe_unused]] long long workNs, [[maybe_unused]] long long periodNs) noexcept {
+    if (!enabled) return;
+#if defined(__ANDROID__)
+    if (const int32_t tid = gettid(); audioTid.load(std::memory_order_relaxed) != tid)
+        audioTid.store(tid, std::memory_order_relaxed);
+    if (audioPeriodNs.load(std::memory_order_relaxed) != periodNs)
+        audioPeriodNs.store(periodNs, std::memory_order_relaxed);
+    reporting.store(true);
+    if (void* current = session.load()) api.report(current, workNs);
+    reporting.store(false, std::memory_order_release);
+#elif defined(_WIN32)
+    [[maybe_unused]] thread_local const bool threadFast = [] {
+        THREAD_POWER_THROTTLING_STATE fast{THREAD_POWER_THROTTLING_CURRENT_VERSION, THREAD_POWER_THROTTLING_EXECUTION_SPEED, 0};
+        return SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, &fast, sizeof fast) != 0;
+    }();
+#endif
+}
+
+void refresh() noexcept {
+#if defined(__ANDROID__)
+    static int32_t tid = 0;
+    static long long periodNs = 0;
+    const int32_t nowTid = audioTid.load(std::memory_order_relaxed);
+    const long long nowPeriodNs = audioPeriodNs.load(std::memory_order_relaxed);
+    if (!enabled || nowTid == 0 || (nowTid == tid && nowPeriodNs == periodNs)) return;
+    static const bool available = resolve();
+    if (!available) return;
+    void* current = session.exchange(nullptr);
+    while (reporting.load()) std::this_thread::yield();
+    const auto targetNs = std::llround(chain::audioShare * static_cast<double>(nowPeriodNs));
+    if (current != nullptr && nowTid == tid) {
+        api.update(current, targetNs);
+    } else {
+        if (current != nullptr) api.close(current);
+        current = api.create(api.manager, &nowTid, 1, targetNs);
+    }
+    tid = nowTid;
+    periodNs = nowPeriodNs;
+    session.store(current);
+#endif
+}
+
+} // namespace livewdf::RealtimeHint

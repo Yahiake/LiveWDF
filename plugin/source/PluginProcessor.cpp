@@ -792,6 +792,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
+    RealtimeHint::refresh();
     syncSlotSettings();
     // The audio thread arms and disarms the amp's fallback delay; the host hears of it here.
     if (host_ == nullptr)

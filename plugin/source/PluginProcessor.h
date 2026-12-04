@@ -8,6 +8,7 @@
 #include "NoiseGate.h"
 #include "OutputEffects.h"
 #include "BlockWorker.h"
+#include "RealtimeHint.h"
 #include "CpuMeter.h"
 #include "EqLight.h"
 #include "LiteAdapt.h"
