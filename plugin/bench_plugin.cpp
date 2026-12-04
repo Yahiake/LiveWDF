@@ -307,6 +307,18 @@ struct SolverCensus {
                 std::printf("mech self %-20s %9.2f us/block %6.2f%% calls/block %9.2f ns/call %8.1f\n", names[i], self[i] * usPerTick / blocks,
                             100. * self[i] * usPerTick / std::max(1e-9, cpu + helper), calls[i] / blocks,
                             calls[i] ? 1e3 * self[i] * usPerTick / double(calls[i]) : 0.);
+        for (int t = 0; t < n; ++t) {
+            double total = 0;
+            for (int i = 1; i < Count; ++i)
+                total += threads[t].self[i] * usPerTick / blocks;
+            if (total < 1.0)
+                continue;
+            std::printf("mech thread %d %.2f us/block:", t, total);
+            for (int i = 1; i < Count; ++i)
+                if (threads[t].self[i])
+                    std::printf(" %s=%.2f", names[i], threads[t].self[i] * usPerTick / blocks);
+            std::printf("\n");
+        }
         for (int i = 0; i < Count; ++i)
             for (int j = 1; j < Count; ++j)
                 if (incl[i][j] * usPerTick / blocks >= 1.0)
