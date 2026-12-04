@@ -42,12 +42,13 @@
    "GND59",
    "GND61",
    "GND63",
-   "GND65"
+   "GND65",
+   "IC3"
   ],
   "output": "R109:a"
  },
- "common_volts": 9.0004,
- "clock_gain": 0.99295,
+ "common_volts": 8.99991,
+ "clock_gain": 0.9967727,
  "chips": [
   {
    "part": "IC3",
