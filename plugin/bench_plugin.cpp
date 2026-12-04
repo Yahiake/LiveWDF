@@ -3200,7 +3200,10 @@ bool checkBoundStall(const juce::File& amp, const juce::File& pedal, const juce:
             processor.timerCallback();
             juce::AudioBuffer<float> block(2, 128);
             slowestNs = 0;
+            const auto start = std::chrono::steady_clock::now();
             for (int b = 0; b < 600; ++b) {
+                // Paced, so a stall spans the blocks it would on a live rig.
+                std::this_thread::sleep_until(start + std::chrono::microseconds(b * 128 * 1'000'000LL / 48'000));
                 blockNo = stall ? b : -1;
                 play(processor, block, b);
                 held += processor.chainOut_ != 0;
