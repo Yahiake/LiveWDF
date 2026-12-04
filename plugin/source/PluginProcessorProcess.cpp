@@ -756,6 +756,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     // Calibration times the cores on a quiet machine, then the sound fades back in.
     const bool top = !host_ && !pipelineChunk_;
+    if (top)
+        KeepAwake::block();
     // Outside the swap's nested calls, so the tuner hears the DI once and every path out is muted.
     const bool tuning = top && !inSwap_ && buffer.getNumChannels() > 0 && tunerOpen_.load(std::memory_order_relaxed);
     if (tuning)
@@ -1132,6 +1134,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         for (const auto& [lfo, at] : lfoOpAmps_)
             full.opAmpPole(at) = lfoEngine_->opAmpPole(lfo);
     };
+    // An LFO the document draws with AC sources counts the full engine's samples, so the cut keeps its phase.
+    const auto stepLfo = [&] {
+        for (const auto& ac : lfoAc_)
+            lfoSources_[static_cast<size_t>(ac.index)] = wdf::sourceValueAt(lfoBaseSources_[static_cast<size_t>(ac.index)], ac.ac, ac.freq,
+                                                                            acSampleRate_, acSampleCounter_ - 1);
+        return lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
+    };
     const auto playModulationLite = [&](double x, double control) {
         return bbd_.loaded() ? bbd_.process(x, control) : modulation_.process(x, control, color) * engineOutputFullScaleVolts_;
     };
@@ -1156,7 +1165,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             for (auto* full : {&engine, right})
                 if (full != nullptr)
                     handBack(*full);
-        const double control = lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
+        const double control = stepLfo();
         const double lite = modulationMix_ <= 0. ? 0. : playModulationLite(sample * scale / presetInput, control);
         if (!runFull) {
             fullPaused_ = true;
@@ -1450,7 +1459,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                     handBack(engine);
                 else if (!missed)
                     followFull(engine);
-                const double control = lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
+                const double control = stepLfo();
                 shadowVolts = playModulationLite(sample * scale / presetInput, control);
             }
             return missed && (standIn || standbyTap) ? OutputSample{lastLeft.volts, nullptr} : solve(engine, sources, sample, scale);
