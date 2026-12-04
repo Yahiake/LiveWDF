@@ -815,10 +815,13 @@ void LiveWDFPluginProcessor::timerCallback() {
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     // Modulation switches and an EQ's derivation change what plays without a reload.
-    costLite_.store(litePlaying(), std::memory_order_relaxed);
+    if (const bool lite = litePlaying(); costLite_.exchange(lite, std::memory_order_relaxed) != lite)
+        ++(host_ ? host_ : this)->rigChanges_;
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
-    if (chain::rig && !host_ && chainChanged_.exchange(false))
+    const bool rigChanged = chain::rig && !host_ && chainChanged_.exchange(false);
+    rigChanges_ += rigChanged;
+    if (rigChanged)
         overBudget_.store(overloaded(chainThreads(-1, nullptr, true)).isEmpty() ? 0
                           : overloaded(chainThreads(-1, nullptr, false)).isEmpty() ? 1 : 2, std::memory_order_relaxed);
     if (chain::rig && !host_ && !isNonRealtime())

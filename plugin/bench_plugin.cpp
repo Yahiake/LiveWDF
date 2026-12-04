@@ -142,7 +142,8 @@ struct SlotCosts {
     static constexpr size_t n = std::tuple_size_v<decltype(LiveWDFPluginProcessor::slots_)>;
     std::array<std::vector<double>, n> us;
     std::array<std::array<int, chain::circuitSlots.size() + 3>, n> rings{};
-    std::array<int, n> lite{}, fellBack{}, armed{}, fitted{};
+    std::array<int, n> lite{}, fellBack{}, armed{}, fitted{}, cut{}, settled{}, retries{};
+    std::array<bool, n> wasSettled{};
     std::array<long long, n> slotSpans{};
     std::vector<double> wait, output, slack;
     long long spans = 0;
@@ -165,6 +166,9 @@ struct SlotCosts {
             fellBack[u] += std::exchange(slotSpans[u], c.profileFallbacks_) < c.profileFallbacks_ || c.fallbackPhase_ > 0.f;
             armed[u] += c.lastCutoff_ != std::chrono::steady_clock::time_point::max() && c.lastCutoff_ != std::chrono::steady_clock::time_point{};
             fitted[u] += c.litePlaying();
+            cut[u] += c.fallbackMissed_;
+            settled[u] += c.settled_;
+            retries[u] += std::exchange(wasSettled[u], c.settled_) && !c.settled_;
         }
         spans = p.profileFallbacks_;
         wait.push_back(std::max(0., wallNs / 1e3 - own));
@@ -189,7 +193,8 @@ struct SlotCosts {
                     : c.powerAmpProfileActive_ || c.litePlaying() ? " (plays Lite)"
                     : *standIn == 'n' ? c.currentOversamplingFactor_ != 1 ? " (no stand-in: oversampled)" : " (no stand-in loaded)"
                     : *c.apvts_.getRawParameterValue("stereo") > .5f ? " (stereo)" : c.host_ && c.hostBlock_ <= 0 ? " (outside host block)" : " (not Preview or deadline off)";
-                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks\n", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u]);
+                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks, cut %d, settled %d, retries %d\n", fellBack[u], armed[u],
+                            us[u].size(), why, standIn, fitted[u], cut[u], settled[u], retries[u]);
             }
         for (int w = 1; w < p.cpuMeter().active.load(); ++w)
             std::printf("helper %d: audio thread took over %d blocks\n", w, p.cpuMeter().thread[static_cast<size_t>(w)].misses.load());
@@ -455,7 +460,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
     long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0, abortBlocks = 0, late = 0, lateAborted = 0,
-              lateComputing = 0, lateDescheduled = 0;
+              lateComputing = 0, lateDescheduled = 0, lateOffCpu = 0;
     std::vector<double> afterCutoff;
     std::optional<livewdf::SlotCosts> costs;
     if (slotCosts)
@@ -489,6 +494,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             ++late;
             lateAborted += aborted;
             lateComputing += !aborted && cost.cpuNs > budgetNs;
+            lateOffCpu += cost.wallNs - cost.cpuNs > budgetNs / 2;
             lateDescheduled += !aborted && cost.cpuNs <= budgetNs
                 && (helper[0] - helperBefore[0]) - (helper[1] - helperBefore[1]) > 0.1 * budgetNs;
         }
@@ -528,9 +534,9 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
                     processor.slot(index).engineWork()[0]);
     const auto [aborts, rejects, recoveries, helperCuts, liteChain] = processor.engineWork();
     std::printf("deadline: aborted %lld samples in %lld blocks, rejects %lld, recoveries %lld, helper cuts %lld, preamp Lite blocks %lld\n"
-                "late blocks %lld: after an abort %lld, waiting with no abort %lld (helper off its core %lld), computing %lld\n",
+                "late blocks %lld: after an abort %lld, waiting with no abort %lld (helper off its core %lld), computing %lld; audio thread off its core %lld\n",
                 aborts, abortBlocks, rejects, recoveries, helperCuts, liteChain, late, lateAborted,
-                late - lateAborted - lateComputing, lateDescheduled, lateComputing);
+                late - lateAborted - lateComputing, lateDescheduled, lateComputing, lateOffCpu);
     if (!afterCutoff.empty()) {
         std::ranges::sort(afterCutoff);
         const auto at = [&](double q) { return afterCutoff[static_cast<size_t>(q * static_cast<double>(afterCutoff.size() - 1))]; };
@@ -3255,20 +3261,27 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
-    juce::AudioBuffer<float> clip(1, 750 * 128);
+    constexpr int blocks = 2400, cutFrom = 400, cutTo = 1000;
+    juce::AudioBuffer<float> clip(1, blocks * 128);
     if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
         return false;
-    const auto render = [&](bool misses) {
+    std::vector<double> held, settled, frozen;
+    enum class Play { full, misses, lite, cutEveryBlock };
+    const auto render = [&](Play play) {
+        const bool misses = play == Play::misses;
         livewdf::LiveWDFPluginProcessor processor;
         for (const auto* id : {"solve_quality", "compiled_preview"})
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(play == Play::lite ? 1.f : 0.f);
         int at = 0;
         double cost = 1.;
         processor.timedFallback_ = misses;
         if (!misses)
             processor.forcedFallback_ = [](int) { return false; };  // the fallback's delay, never a miss
+        // Cut half way through every block of a stretch: past kSettleBlocks of them Full is not solved at all.
+        if (play == Play::cutEveryBlock)
+            processor.forcedFallback_ = [&](int s) { return at >= cutFrom * 128 && at < cutTo * 128 && s >= 64; };
         processor.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
@@ -3286,6 +3299,9 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
                 std::swap(processor.fallbackSampleCost_, cost);
             processor.processBlock(block, midi);
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+            for (auto [after, states] : {std::pair{cutFrom + 2, &held}, {cutFrom + 3, &settled}, {1100, &frozen}})
+                if (play == Play::cutEveryBlock && at == after * 128)
+                    *states = processor.leftEngine_->capacitorStates();
         }
         return out;
     };
@@ -3293,8 +3309,20 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
         return std::transform_reduce(x.begin() + 1, x.end(), x.begin(), 0.f, [](float a, float b) { return std::max(a, b); },
                                      [](float a, float b) { return std::abs(a - b); });
     };
-    const auto full = render(false), fell = render(true);
-    if (full.empty() || fell.size() != full.size())
+    const auto full = render(Play::full), fell = render(Play::misses), lite = render(Play::lite), cut = render(Play::cutEveryBlock);
+    if (full.empty() || fell.size() != full.size() || lite.size() != full.size() || cut.size() != full.size())
+        return false;
+    const auto db = [&](const std::vector<float>& a, const std::vector<float>& b, int from, int to) {
+        double power = 0., difference = 0.;
+        for (size_t i = static_cast<size_t>(from * 128); i < static_cast<size_t>(to * 128); ++i)
+            power += b[i] * b[i], difference += (a[i] - b[i]) * (a[i] - b[i]);
+        return 10. * std::log10(difference / power);
+    };
+    // Settled from block cutFrom + 4, it plays as its Lite until the 2 s backoff runs out, then Full is back after its warm-up and fade.
+    const double asLite = db(cut, lite, cutFrom + 30, 1100), backOnFull = db(cut, full, 2100, blocks);
+    std::printf("cut every block: Full solved until settling %d, then frozen %d; vs Lite %.1f dB, back on Full %.1f dB\n",
+                held != settled, settled == frozen, asLite, backOnFull);
+    if (held == settled || settled != frozen || asLite > -30. || backOnFull > -30.)
         return false;
     // Only the fades around block 300's stretch: the Lite alone between them is steeper than Full in places.
     const auto fades = [&](int from, int to) { return step(std::vector<float>(fell.begin() + from * 128, fell.begin() + to * 128)); };
