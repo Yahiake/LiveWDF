@@ -1244,7 +1244,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         tapSteps = 0;
         rejected = false;
         if (forcedAbort_ && (pipelined || standIn || standbyTap) && forcedAbort_(blockDone + s + 1))
-            leftEngine_->setDeadline(std::chrono::steady_clock::time_point{});
+            leftEngine_->setDeadline(std::chrono::steady_clock::time_point::min());
         if (forcedFallback_) {
             missed |= forcedFallback_(blockDone + s + 1);
             return;
