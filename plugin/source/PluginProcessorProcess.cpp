@@ -298,7 +298,7 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
     if (!pipelinedBlock_)
         busyNs_ = std::max(0LL, callbackNs - circuitsNs);
     busyNs_ += tailBusyNs_;
-    if (wdf::blockBound())
+    if (wdf::blockBound() && !isNonRealtime())
         litePlan_.played(static_cast<float>((pipelinedBlock_ ? circuitsNs + busyNs_ + outputBlockNs_ : callbackNs) / blockNs), pipelinedBlock_,
                          static_cast<int>(std::lround(.043 * sampleRate_ / hostBlock_)));
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
@@ -558,7 +558,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             }
         if (liteReplan_.exchange(false, std::memory_order_relaxed))
             litePlan_ = {};
-        if (wdf::blockBound() ? !litePlan_.helpers(allLite ? units : 0u) && allLite
+        if (wdf::blockBound() ? !litePlan_.helpers(allLite ? units : 0u, liteUs * Calibration::factor() > blockMicros()) && allLite
                               : allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
             return false;
         // Neighbours share a thread until they outweigh its chunk hand-offs, a heavy stage gets its own; a cheap tail joins the stage before.

@@ -486,6 +486,7 @@ void LiveWDFPluginProcessor::updateReportedLatency() {
 
 void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
     AudioProcessor::setNonRealtime(nonRealtime);
+    liteReplan_.store(true, std::memory_order_relaxed);
     for (auto& slot : slots_)
         if (slot)
             slot->setNonRealtime(nonRealtime);

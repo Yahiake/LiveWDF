@@ -292,8 +292,9 @@ inline constexpr double liteShare = .4;
 /// Under the block bound an all-Lite chain plays on the audio thread until its blocks there, over the last 32 or so, add up
 /// to a whole block beyond 60 % of each, a block counting at most 40 %: the table overestimates Lites, and a spike or a
 /// few blocks just over 60 % are no reason to pay for a helper's hand-overs; a chain that does not fit goes after three
-/// past the warm-up. It comes back once the helpers' busy time, which reads higher than one thread's, stays under 45 % of
-/// the block, and once blindly after 2000 blocks; that try comes again only after the audio thread held it for 2000 blocks.
+/// past the warm-up, and one the table puts over a whole block starts there. It comes back once the helpers' busy time
+/// stays under 45 % of the block, or else blindly after 2000 blocks; once back it gets no second return until the audio
+/// thread has held it for 2000 blocks, since the helpers' sum leaves out the audio thread's other work and could flap.
 struct LitePlan {
     unsigned units = 0;
     int blocks = 0;
@@ -303,7 +304,7 @@ struct LitePlan {
     /// first `warm` blocks on the audio thread do not count: right after a load the clock is cold, and helpers taking
     /// their first jobs then stalled for tens of milliseconds.
     void played(float share, bool onHelpers, int warm) noexcept {
-        ++blocks;
+        blocks = std::min(blocks + 1, 2000);
         if (onHelpers)
             busy = busy * 31.f / 32.f + (share > .45f ? 1.f : 0.f);
         else if (blocks > warm)
@@ -311,12 +312,12 @@ struct LitePlan {
         retried = retried && (onHelpers || blocks < 2000);
     }
     /// Before a block of the chain whose playing units are `chain`, 0 when not all Lite: whether helpers play it.
-    bool helpers(unsigned chain) noexcept {
+    bool helpers(unsigned chain, bool tableOver) noexcept {
         if (std::exchange(units, chain) != chain)
-            *this = {chain};
-        const bool back = pipelined && ((blocks >= 64 && busy < .5f) || (!retried && blocks >= 2000));
+            *this = {chain, 0, chain != 0 && tableOver};
+        const bool back = pipelined && !retried && ((blocks >= 64 && busy < .5f) || blocks >= 2000);
         if (back || (!pipelined && over > 1.f)) {
-            retried = retried || (back && busy >= .5f);
+            retried = retried || back;
             pipelined = !pipelined;
             blocks = 0;
             over = busy = 0.f;
