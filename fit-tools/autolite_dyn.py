@@ -480,7 +480,7 @@ def fit_job():
     if a["shape"] == "sidechain":
         prof, rec = fit_sidechain("pool", {k: v for k, v in a["laws"].items()}, a["start"], a["pol"], np.array(a["law_v"]), np.array(a["law_db"]), ".", print)
     else:
-        prof, rec = fit_whole("pool", a["laws"], a["wlaws"], a["start"], a["pol"], a["cells"], ".", print)
+        prof, rec = fit_whole("pool", a["laws"], a["wlaws"], a["start"], a["pol"], a["cells"], ".", print, a.get("out_law"))
     json.dump(dict(profile=prof, record=rec), open("result.json", "w"))
 
 
@@ -695,7 +695,8 @@ def fit(slug, ref=None, log=print):
     models = {"sidechain": text}
     if os.environ.get("AUTODYN_SHAPES", "sidechain,whole").find("whole") >= 0:
         wl = whole_roles(p, c, c["roles"])
-        wprof, wrec = job(work, "whole", p, dict(laws=laws, wlaws=wl, start=start, pol=pol, cells=photo_cells(doc, c)), log)
+        wprof, wrec = job(work, "whole", p, dict(laws=laws, wlaws=wl, start=start, pol=pol, cells=photo_cells(doc, c),
+                                                 out_law=wl["output_gain"] is not None and output_law(A, doc, json.load(open(f"{p}/controls.json"))[wl["output_gain"]]["name"])), log)
         timing["whole_fit_s"] = round(wrec["seconds"])
         wtext = json.dumps(dict(format="livewdf-dynamics-light", version=1, device=doc.get("name"), sample_rate=RATE, **wprof), indent=1) + "\n"
         open(f"{work}/whole.json", "w").write(wtext)
@@ -733,6 +734,16 @@ def photo_cells(doc, c):
     return cells
 
 
+def output_law(A, doc, knob):
+    """Full's level at 17 positions of the output knob relative to its top, a soft 1 kHz tone: a level pot is measured, not fitted (the
+    pool rarely draws it near 0)."""
+    t = np.arange(RATE) / RATE
+    x = (.01 * np.sin(2 * np.pi * 1000 * t)).astype(np.float32)
+    y = render(A, doc, x, [(f"{knob}-{i}", {knob: i / 16}) for i in range(17)], len(x), tag="outlaw")[:, RATE // 2:]
+    r = np.sqrt((y ** 2).mean(1)) + 1e-9
+    return (r / r[-1]).tolist()
+
+
 def whole_roles(p, c, roles):
     """input gain: of the knobs the cut's sense follows, the one that moves the pool's level most; output gain: of the rest, the one that moves the
     pool's output level most (least squares of each piece's level on its knob positions)."""
@@ -749,7 +760,7 @@ def whole_roles(p, c, roles):
     return {"input_gain": inp and ctl.index(inp), "output_gain": out and ctl.index(out)}
 
 
-def fit_whole(p, laws, wlaws, start, pol, cells, work, log):
+def fit_whole(p, laws, wlaws, start, pol, cells, work, log, out_law=None):
     """Teacher-forced on the exact control: input high-pass and gain, the gain cell as a table over the control (or the photo cells'
     log conductance), four EQ sections and the output gain; then the sidechain from the fitted cell output to the exact control."""
     import torch
@@ -784,6 +795,9 @@ def fit_whole(p, laws, wlaws, start, pol, cells, work, log):
     W.eq = torch.nn.Parameter(torch.tensor([[math.log(f), math.log(.707), 0.] for f in (20., 120., 700., 4000.)], dtype=torch.float64))
     W.tab = torch.nn.ParameterDict({l: torch.nn.Parameter(torch.zeros(17 if wlaws.get(l) is not None else 1, dtype=torch.float64))
                                     for l in ("input_gain", "output_gain")})
+    if out_law:
+        W.tab["output_gain"].requires_grad_(False).copy_(torch.log(torch.tensor(out_law, dtype=torch.float64).clamp(min=1e-7)))
+    W.out0 = d(0.)
 
     def wlaw(l, ps):
         t = W.tab[l]
@@ -820,7 +834,7 @@ def fit_whole(p, laws, wlaws, start, pol, cells, work, log):
     def out(a, ps):
         for j, kind in enumerate(KINDS):
             a = Biquad.apply(a, coef(kind, torch.exp(W.eq[j, 0]), torch.exp(W.eq[j, 1]), W.eq[j, 2]).expand(a.shape[0], 5))
-        return wlaw("output_gain", ps)[:, None] * a
+        return torch.exp(W.out0) * wlaw("output_gain", ps)[:, None] * a
     warm, span = (LEAD, L - LEAD) if L == PIECE else (int(np.clip(3 * start["release"], .25, 2.) * RATE), RATE)
     gen = torch.Generator().manual_seed(4)
 
@@ -838,8 +852,8 @@ def fit_whole(p, laws, wlaws, start, pol, cells, work, log):
     t0 = time.monotonic()
     with torch.no_grad():  # the cell starts flat at the level that matches the pool
         r0, s0 = draw(32)
-        W.tab["output_gain"].fill_(.5 * math.log(float(cut(y, r0, s0, warm + span).pow(2).mean() / (out(after(cut(x, r0, s0, warm + span), cut(c, r0, s0, warm + span), pos[r0]), pos[r0]).pow(2).mean() + 1e-12))))
-    params = [W.in_f, W.in_q, W.cell, W.eq, *W.tab.values()]
+        W.out0.fill_(.5 * math.log(float(cut(y, r0, s0, warm + span).pow(2).mean() / (out(after(cut(x, r0, s0, warm + span), cut(c, r0, s0, warm + span), pos[r0]), pos[r0]).pow(2).mean() + 1e-12))))
+    params = [W.in_f, W.in_q, W.cell, W.eq, W.out0, *[t for t in W.tab.values() if t.requires_grad]]
     fixed = draw(256 if L == PIECE else 64)
     opt = torch.optim.LBFGS(params, lr=.5, max_iter=50, line_search_fn="strong_wolfe")
 
@@ -882,7 +896,8 @@ def fit_whole(p, laws, wlaws, start, pol, cells, work, log):
     log(f"    whole sidechain: {b0:.2f} -> {b1:.2f} dB^2, total {secs:.0f} s")
     names = [k["name"] for k in ctl]
     f = lambda t: float(t.detach())
-    tab = lambda l: dict(knob=names[wlaws[l]] if len(W.tab[l]) > 1 else "", values=[math.exp(float(v)) for v in W.tab[l].detach()])
+    tab = lambda l: dict(knob=names[wlaws[l]] if len(W.tab[l]) > 1 else "",
+                         values=[math.exp(float(v) + (float(W.out0) if l == "output_gain" else 0.)) for v in W.tab[l].detach()])
     sections = []
     for j, kind in enumerate(KINDS):
         b = coef(kind, torch.exp(W.eq[j, 0]), torch.exp(W.eq[j, 1]), W.eq[j, 2]).detach()
