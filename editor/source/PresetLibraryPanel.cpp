@@ -696,8 +696,7 @@ void PresetLibraryPanel::paint(juce::Graphics& g) {
 
     if (!chainLoad)
         return;
-    const auto now = chainLoad(nullptr);
-    const auto next = hovered_ >= 0 ? chainLoad(&shown_[static_cast<size_t>(hovered_)].file) : now;
+    const auto next = chainLoad(hovered_ >= 0 ? &shown_[static_cast<size_t>(hovered_)].file : nullptr);
     auto strip = budgetBounds_.toFloat();
     g.setFont(Fonts::semiBold(9.0f));
     g.setColour(glow::getColourTextSecondary());
@@ -708,15 +707,11 @@ void PresetLibraryPanel::paint(juce::Graphics& g) {
         const auto bar = strip.removeFromLeft(width).reduced(2.0f, 1.0f);
         g.setColour(glow::getColourBorder());
         g.fillRect(bar);
-        g.setColour(glow::getColourCpu(next[i].load));
-        g.fillRect(bar.withWidth(bar.getWidth() * std::min(1.0f, next[i].load)));
+        const float rest = bar.getWidth() * std::min(1.0f, next[i].load - next[i].own);
+        g.setColour(next[i].load > 1.0f ? glow::getColourBudget(next[i].load) : glow::getColourCpu(0.0f));
+        g.fillRect(bar.withWidth(rest));
         g.setColour(glow::getColourAccent());
-        if (next[i].own > 0.0f) {
-            const float from = bar.getWidth() * std::min(1.0f, next[i].load - next[i].own);
-            g.drawRect(bar.withLeft(bar.getX() + from).withWidth(bar.getWidth() * std::min(1.0f, next[i].load) - from), 1.0f);
-        } else if (i >= now.size() || next[i].load != now[i].load) {
-            g.drawRect(bar, 1.0f);
-        }
+        g.fillRect(bar.withLeft(bar.getX() + rest).withWidth(bar.getWidth() * std::min(1.0f, next[i].load) - rest));
         g.setColour(glow::getColourTextPrimary());
         g.drawText(next[i].title, bar, juce::Justification::centred);
     }
@@ -870,7 +865,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     auto card = area.toFloat();
     g.setColour(row == hovered_ ? glow::getColourElevated() : glow::getColourBackground());
     g.fillRoundedRectangle(card, Ui::corner);
-    g.setColour(current ? glow::getColourAccent() : glow::getColourBorder());
+    g.setColour(current ? glow::getColourAccent() : row == hovered_ ? glow::getColourTextSecondary() : glow::getColourBorder());
     g.drawRoundedRectangle(card.reduced(0.5f), Ui::corner, 1.0f);
     card.reduce(6.0f, 6.0f);
 
