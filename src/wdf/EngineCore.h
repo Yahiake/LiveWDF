@@ -40,6 +40,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "circuit/Network.h"
@@ -57,6 +58,12 @@ namespace wdf {
 
 namespace engine {
 class DenseDc;
+}
+
+/// LIVEWDF_BLOCK_BOUND=off: a step past its deadline still starts, and a converged one is kept, as before the bound.
+inline bool blockBound() {
+    static const bool bound = [] { const char* bound = std::getenv("LIVEWDF_BLOCK_BOUND"); return bound == nullptr || std::string_view(bound) != "off"; }();
+    return bound;
 }
 
 /// Level 1 of the engine: topology and state.

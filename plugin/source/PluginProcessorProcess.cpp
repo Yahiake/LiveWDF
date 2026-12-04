@@ -19,6 +19,8 @@ namespace {
 enum class AmpPart { whole, head, tail };
 thread_local AmpPart ampPart = AmpPart::whole;
 thread_local int tailChunkEnd = 0;
+thread_local long long swapStartNs = 0;
+thread_local bool inChain = false;
 
 // The share of the host block the exact amp may solve before its Lite takes the rest; LIVEWDF_BLOCK_DEADLINE overrides it.
 double deadlineShare(double standard) {
@@ -148,7 +150,7 @@ OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noe
 }
 
 void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buffer) noexcept {
-    if (!pipelineChunk_)
+    if (!pipelineChunk())
         finishOutput(buffer, cabAt_);
 }
 
@@ -291,14 +293,15 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
     if (measuredPlan())
         outputLoad_.add(static_cast<float>(outputBlockNs_ / blockNs), {0, static_cast<float>(kOutputReserve * 1e6 / blockMicros())});
     long long circuitsNs = 0;
+    const unsigned held = chainOut_.load(std::memory_order_relaxed) & ~(1u << chain::ampSlot);
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
-        if (i != chain::ampSlot && slots_[static_cast<size_t>(i)])
+        if (i != chain::ampSlot && slots_[static_cast<size_t>(i)] && !(held >> i & 1u))
             circuitsNs += slots_[static_cast<size_t>(i)]->busyNs_;
     if (!pipelinedBlock_)
         busyNs_ = std::max(0LL, callbackNs - circuitsNs);
     busyNs_ += tailBusyNs_;
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
-        if (i != chain::ampSlot && !slots_[static_cast<size_t>(i)])
+        if ((i != chain::ampSlot && !slots_[static_cast<size_t>(i)]) || (held >> i & 1u))
             continue;
         auto& circuit = slot(i);
         const auto level = static_cast<float>(circuit.busyNs_ / blockNs);
@@ -336,6 +339,7 @@ void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::Mi
     if (swap == Swap::committing)
         return from_->processBlock(buffer, midi);
     standIn_->sidechain_ = sidechain_;
+    swapStartNs = wdf::blockBound() ? std::chrono::steady_clock::now().time_since_epoch().count() : 0;
     const bool toStandIn = swap == Swap::toStandIn;
     auto& incoming = toStandIn ? *standIn_ : *this;
     auto& outgoing = toStandIn ? *from_ : *standIn_;
@@ -367,6 +371,7 @@ void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::Mi
         for (int i = 0; i < samples; ++i)
             buffer.getWritePointer(ch)[i] += swapBuffer_.getSample(ch, i) * gain(progress(i));
     swapSamples_ += samples;
+    swapStartNs = 0;
     if (tailGain_ <= 0.f || swapSamples_ >= warm + 2 * fade + static_cast<int>(sampleRate_ * std::min(8., outgoing.getTailLengthSeconds()))) {
         if (toStandIn)
             from_ = standIn_;
@@ -399,6 +404,90 @@ void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, int 
     chainDoneNs_ = (begin.time_since_epoch() - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed))).count();
 }
 
+bool LiveWDFPluginProcessor::pipelineChunk() const noexcept { return !host_ && inChain; }
+
+int LiveWDFPluginProcessor::chainUnit(int k) const noexcept {
+    const int at = chainStages_[static_cast<size_t>(k)];
+    return at == chain::unitCount ? chain::ampSlot : order_[static_cast<size_t>(at)];
+}
+
+// The places after stage k up to the next stage: without a split the amp's loop is already inside it.
+int LiveWDFPluginProcessor::chainAfter(int k) const noexcept {
+    const int at = chainStages_[static_cast<size_t>(k)];
+    return at == chain::unitCount || (at == ampAt_ && !chainSplit_ && !loopStaged_) ? cabAt_ : at + 1;
+}
+
+// Stage k on one chunk, in place in `line`; a job's helper times it into the job.
+void LiveWDFPluginProcessor::runStage(int k, int from, int to, float* const* line, ChainJob* job) noexcept {
+    const auto begin = std::chrono::steady_clock::now();
+    juce::AudioBuffer<float> chunk(line, chainChannels_, from, to - from);
+    if (k == 0 && trimBeforeAmp_)
+        chunk.applyGain(chainInputGain_);
+    const int at = chainStages_[static_cast<size_t>(k)];
+    playUnits(chunk, k == 0 ? 0 : chainAfter(k - 1), at == chain::unitCount ? cabAt_ : at);
+    if (at == ampAt_ || at == chain::unitCount) {
+        ampPart = !chainSplit_ ? AmpPart::whole : at == ampAt_ ? AmpPart::head : AmpPart::tail;
+        tailChunkEnd = to;
+        const auto ampBegin = std::chrono::steady_clock::now();
+        processBlock(chunk, slotMidi_);
+        (job ? (at == ampAt_ ? job->ampNs : job->tailNs) : at == ampAt_ ? busyNs_ : tailBusyNs_) += (std::chrono::steady_clock::now() - ampBegin).count();
+        ampPart = AmpPart::whole;
+        // An amp a cut silenced comes back in over a fade.
+        if (const float faded = chainFade_; at == ampAt_ && faded < 1.f) {
+            chainFade_ = std::min(1.f, faded + static_cast<float>((to - from) / (kFallbackFadeIn * sampleRate_)));
+            chunk.applyGainRamp(0, to - from, faded, chainFade_);
+        }
+    } else {
+        playUnits(chunk, at, at + 1);
+    }
+    if (job)
+        job->busyNs += (std::chrono::steady_clock::now() - begin).count();
+}
+
+// A helper's stages chunk by chunk, one chunk behind the job before it, in a line of its own. A stage the audio thread
+// takes or a cut stops it at the chunk in hand, so a job the block left running writes only its own line.
+void LiveWDFPluginProcessor::playJob(ChainJob& job) noexcept {
+    inChain = true;
+    for (int from = 0, to, hi = job.hi; from < chainSamples_ && job.lo <= hi; from = to) {
+        to = std::min(chainSamples_, from + PIPELINE_CHUNK);
+        while (job.lo > 0 && chainReady_[static_cast<size_t>(job.lo - 1)].load(std::memory_order_acquire) < to) {
+            if (chainNext_[static_cast<size_t>(job.lo)].load(std::memory_order_relaxed) != from)
+                return;
+            cpuRelax();
+        }
+        if (chainStall_)
+            chainStall_(job.lo, from);
+        for (int k = job.lo; k <= hi; ++k) {
+            int claim = from;
+            if (!chainNext_[static_cast<size_t>(k)].compare_exchange_strong(claim, to, std::memory_order_relaxed)) {
+                hi = k - 1;
+                break;
+            }
+            for (int ch = 0; k == job.lo && job.in && ch < chainChannels_; ++ch)
+                std::copy(job.in[ch] + from, job.in[ch] + to, job.line[ch] + from);
+            runStage(k, from, to, job.line, &job);
+            chainReady_[static_cast<size_t>(k)].store(to, std::memory_order_release);
+        }
+    }
+}
+
+// Block start: a job a cut left running that has returned gives its units back; `wait` waits for all of them.
+void LiveWDFPluginProcessor::reapChain(bool wait) noexcept {
+    unsigned units = 0;
+    for (size_t w = 0; chainOutJobs_ != 0 && w < chainJobs_.size(); ++w)
+        if (chainOutJobs_ >> w & 1u) {
+            auto& job = chainJobs_[w];
+            if (!wait && !job.worker->finished()) {
+                units |= job.units;
+                continue;
+            }
+            job.worker->join();
+            chainOutJobs_ &= ~(1u << w);
+            chainFade_ = job.units >> chain::ampSlot & 1u ? 0.f : chainFade_;
+        }
+    chainOut_.store(units, std::memory_order_relaxed);
+}
+
 // Seconds after the block's start that its circuits may take: the fallback's share, less when the output effects
 // after them would not fit behind it with a reserve for their slow blocks.
 double LiveWDFPluginProcessor::cutoffShare(int blockSamples) const noexcept {
@@ -411,21 +500,24 @@ double LiveWDFPluginProcessor::cutoffShare(int blockSamples) const noexcept {
 // Every playing circuit runs on its own worker one chunk behind the circuit before it; this thread plays the last
 // one and the output effects. The audio thread takes over a job no helper has claimed in time, and a claimed one only
 // past the block's cutoff.
-bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi,
-                                                float inputGain) noexcept {
-    if (isNonRealtime())
+bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer, float inputGain) noexcept {
+    const unsigned out = chainOut_.load(std::memory_order_relaxed);
+    if (!out && (isNonRealtime() || buffer.getNumChannels() > 2 || buffer.getNumSamples() > chainLines_.getNumSamples()))
         return false;
     // Stages are the order places of the playing circuits. A loop that sits at the cut gets stages of its own between
     // the amp's head and its tail; one after the amp's output too, and the amp's stage plays any other loop.
-    const bool split = (loopSplit_ || (powerAmpProfileActive_ && ampSection_ != AmpSection::powerAmp))
+    const bool split = out ? chainSplit_ : (loopSplit_ || (powerAmpProfileActive_ && ampSection_ != AmpSection::powerAmp))
         && (loopHas(order_, true) || (loopSplit_ && preampLight_)) && !dynamicsCircuit_.load()
         && *apvts_.getRawParameterValue("mix") >= 99.9f;
-    loopStaged_ = !split && !weldedLoop() && !loopSplit_ && !(loopAtPreamp_ && loopHas(order_, true));
+    if (!out)
+        loopStaged_ = !split && !weldedLoop() && !loopSplit_ && !(loopAtPreamp_ && loopHas(order_, true));
     const bool loopStages = split || loopStaged_;
     constexpr int tailPlace = chain::unitCount;
-    std::array<int, chain::circuitSlots.size() + 1> stages{};
-    int count = 0, playing = 0;
-    for (int i = 0; i < chain::unitCount; ++i) {
+    auto& stages = chainStages_;
+    int& count = chainCount_;
+    int playing = 0;
+    count = out ? count : 0;
+    for (int i = 0; !out && i < chain::unitCount; ++i) {
         const int unit = order_[static_cast<size_t>(i)];
         if (unit < chain::cabUnit && (loopStages || !(i > ampAt_ && i < cabAt_)))
             if (const bool on = slotPlaying(unit); on || unit == chain::ampSlot) {
@@ -435,12 +527,10 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         if (split && i + 1 == cabAt_)
             stages[static_cast<size_t>(count++)] = tailPlace;
     }
-    if (playing < 2)
+    if (playing < 2 && !out)
         return false;
-    const auto unitAt = [&](int k) {
-        const int at = stages[static_cast<size_t>(k)];
-        return at == tailPlace ? chain::ampSlot : order_[static_cast<size_t>(at)];
-    };
+    chainSplit_ = split;
+    const auto unitAt = [&](int k) { return chainUnit(k); };
     const int powerUs = powerAmpProfileActive_ ? 0 : powerUs_.load(std::memory_order_relaxed);
     const auto stageCost = [&](int k) {
         if (stages[static_cast<size_t>(k)] == tailPlace)
@@ -452,13 +542,10 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         return us;
     };
     // The places after stage k up to the next stage: without a split the amp's loop is already inside it.
-    const auto after = [&](int k) {
-        const int at = stages[static_cast<size_t>(k)];
-        return at == tailPlace || (at == ampAt_ && !loopStages) ? cabAt_ : at + 1;
-    };
+    const auto after = [&](int k) { return chainAfter(k); };
     std::array<bool, chain::circuitSlots.size() + 1> starts{};
     int groups = 0, lastStart = 0;
-    if (measuredPlan()) {
+    if (!out && measuredPlan()) {
         // Each stage's measured high share of the block, its table figure until it has played in this mode.
         const auto perUs = static_cast<float>(Calibration::factor() / blockMicros());
         bool fresh = false;
@@ -537,7 +624,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 lastStart = k;
                 ++groups;
             }
-    } else {
+    } else if (!out) {
         // A helper's wake-up and hand-overs cost more than an all-Lite chain that fits its share of the block.
         double liteUs = 0.;
         bool allLite = true;
@@ -572,141 +659,105 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             while (!starts[static_cast<size_t>(lastStart)]) --lastStart;
         }
     }
-    if (groups < 2)
+    if (groups < 2 && !out)
         return false;
     const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
     const auto channels = buffer.getArrayOfWritePointers();
-    const auto run = [&](int k, int from, int to, long long* busyNs = nullptr) {
-        const auto begin = std::chrono::steady_clock::now();
-        juce::AudioBuffer<float> chunk(channels, numChannels, from, to - from);
-        if (k == 0 && trimBeforeAmp_)
-            chunk.applyGain(inputGain);
-        const int at = stages[static_cast<size_t>(k)];
-        playUnits(chunk, k == 0 ? 0 : after(k - 1), at == tailPlace ? cabAt_ : at);
-        if (at == ampAt_ || at == tailPlace) {
-            ampPart = !split ? AmpPart::whole : at == ampAt_ ? AmpPart::head : AmpPart::tail;
-            tailChunkEnd = to;
-            const auto ampBegin = std::chrono::steady_clock::now();
-            processBlock(chunk, midi);
-            (at == tailPlace ? tailBusyNs_ : busyNs_) += (std::chrono::steady_clock::now() - ampBegin).count();
-            ampPart = AmpPart::whole;
-        } else {
-            playUnits(chunk, at, at + 1);
-        }
-        if (k == count - 1 && chunkedOutput())
-            finishOutput(chunk, after(k));
-        if (busyNs)
-            *busyNs += (std::chrono::steady_clock::now() - begin).count();
-    };
+    const bool bound = wdf::blockBound();
     // chainNext_[k] only decides which thread plays stage k's next chunk, so it is relaxed. Samples and circuit state
     // reach the next thread through chainReady_[k]'s release/acquire, and these starting values through post()'s release.
+    // A job still out keeps its marks: they stop it at the chunk in hand.
     for (int k = 0; k < count; ++k) {
-        chainNext_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
+        if (!out)
+            chainNext_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
         chainReady_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
     }
-    const auto work = [&](int lo, int hi, long long& busyNs, diag::Job& d) {
-        for (int from = 0, to; from < numSamples && lo <= hi; from = to) {
-            to = std::min(numSamples, from + PIPELINE_CHUNK);
-            const long long spun = diag::nowNs();
-            while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
-                if (chainNext_[static_cast<size_t>(lo)].load(std::memory_order_relaxed) != from) {
-                    d.spinNs += diag::nowNs() - spun;
-                    d.taken = true;
-                    return;
-                }
-                cpuRelax();
-            }
-            if (chainStall_)
-                chainStall_(lo, from);
-            const long long began = diag::nowNs();
-            d.spinNs += began - spun;
-            const auto before = diag::readPerf();
-            for (int k = lo; k <= hi; ++k) {
-                int claim = from;
-                if (!chainNext_[static_cast<size_t>(k)].compare_exchange_strong(claim, to, std::memory_order_relaxed)) {
-                    hi = k - 1;
-                    d.taken = true;
-                    break;
-                }
-                run(k, from, to, &busyNs);
-                chainReady_[static_cast<size_t>(k)].store(to, std::memory_order_release);
-            }
-            d.chunk(diag::nowNs() - began, before, diag::readPerf(), from);
-        }
-    };
-    struct Job {
-        const decltype(work)* stages = nullptr;
-        BlockWorker* worker = nullptr;
-        int lo = 0, hi = 0, us = 0;
-        long long busyNs = 0;
-        diag::Job d;
-        void operator()() {
-            d.startNs = diag::nowNs();
-            d.started = true;
-            d.cpu = diag::cpuNow();
-            const auto perf = diag::readPerf();
-            const long long switches = diag::involuntarySwitches();
-            (*stages)(lo, hi, busyNs, d);
-            const auto after = diag::readPerf();
-            d.switches = diag::involuntarySwitches() - switches;
-            d.taskNs = after.taskNs - perf.taskNs;
-            d.cycles = after.cycles - perf.cycles;
-            d.endNs = diag::nowNs();
-        }
-    };
     // A stage whose worker cannot run (not started, not realtime) goes to the worker of the stage before it.
     // Spinning workers must not outnumber the free cores, or they starve the stage they wait on.
     const int freeCores = helperThreads();
-    std::array<Job, chain::circuitSlots.size() + 1> jobs{};
+    auto& jobs = chainJobs_;
+    std::array<int, chain::circuitSlots.size() + 1> jobOf{};
     int workers = 0;
     for (int k = 0; k < lastStart; ++k) {
         auto& worker = stages[static_cast<size_t>(k)] == tailPlace ? chainWorkers_.back() : chainWorkers_[static_cast<size_t>(unitAt(k))];
         if (starts[static_cast<size_t>(k)] && slotPlaying(unitAt(k)) && workers < freeCores
             && worker.canPost()) {
-            jobs[static_cast<size_t>(workers)] = {&work, &worker, workers == 0 ? 0 : k, k, 0, 0, {}};
+            jobs[static_cast<size_t>(workers)] = {this, &worker, workers == 0 ? 0 : k, k};
             ++workers;
         } else if (workers > 0) {
             jobs[static_cast<size_t>(workers - 1)].hi = k;
         }
+        jobOf[static_cast<size_t>(k)] = std::max(0, workers - 1);
     }
-    if (workers == 0)
+    if (workers == 0 && !out)
         return false;
-    for (int w = 0; w < workers; ++w)
-        for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
-            jobs[static_cast<size_t>(w)].us += stageCost(k);
-    pipelineChunk_ = true;
-    auto& dg = helperDiag_;
-    dg = {};
-    dg.startNs = blockStartNs_.load(std::memory_order_relaxed);
-    dg.workers = workers;
+    const auto lines = chainLines_.getArrayOfWritePointers();
     for (int w = 0; w < workers; ++w) {
-        jobs[static_cast<size_t>(w)].worker->place(chain::rank(std::span<const Job>(jobs.data(), static_cast<size_t>(workers)), static_cast<size_t>(w)));
-        jobs[static_cast<size_t>(w)].d.postNs = diag::nowNs();
+        auto& job = jobs[static_cast<size_t>(w)];
+        job.line = lines + 2 * w;
+        job.in = w == 0 ? nullptr : lines + 2 * (w - 1);
+        for (int k = job.lo; k <= job.hi; ++k)
+            job.us += stageCost(k);
+        for (int i = job.lo == 0 ? 0 : after(job.lo - 1); i < after(job.hi); ++i)
+            job.units |= order_[static_cast<size_t>(i)] < chain::cabUnit ? 1u << order_[static_cast<size_t>(i)] : 0u;
+        job.units |= stages[static_cast<size_t>(job.hi)] == tailPlace ? 1u << chain::ampSlot : 0u;
+    }
+    if (workers > 0) {
+        chainSamples_ = numSamples;
+        chainChannels_ = numChannels;
+        chainInputGain_ = inputGain;
+        for (int ch = 0; ch < numChannels; ++ch)
+            std::copy_n(channels[ch], numSamples, lines[ch]);
+    }
+    inChain = true;
+    for (int w = 0; w < workers; ++w) {
+        jobs[static_cast<size_t>(w)].worker->place(chain::rank(std::span<const ChainJob>(jobs.data(), static_cast<size_t>(workers)), static_cast<size_t>(w)));
         jobs[static_cast<size_t>(w)].worker->post(jobs[static_cast<size_t>(w)]);
     }
-    const int ownFrom = jobs[static_cast<size_t>(workers - 1)].hi + 1;
     const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
     const auto cutoff = std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
         + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples)));
-    dg.cutoffNs = cutoff.time_since_epoch().count() - dg.startNs;
-    bool tookUnclaimed = false, tookLate = false;
+    bool tookUnclaimed = false, tookLate = false, cut = false, overdue = false, ampStoodIn = false;
+    int cutFrom = -1;
     const int outputPiece = waitingOutputPiece();
     int outputDone = 0;
-    long long outputNs = 0;
     const auto output = [&](int to) {
-        const long long began = diag::nowNs();
         juce::AudioBuffer<float> piece(channels, numChannels, outputDone, to - outputDone);
         finishOutput(piece, after(count - 1));
         outputDone = to;
-        outputNs += diag::nowNs() - began;
     };
-    int lo = jobs[static_cast<size_t>(workers - 1)].hi + 1;
+    int lo = workers > 0 ? jobs[static_cast<size_t>(workers - 1)].hi + 1 : 0;
+    const int ownStart = lo;
+    // A stage plays in its job's line; this thread's own stages, and everything after a cut, in the host's buffer.
+    const auto lineOf = [&](int k) { return cut || k >= ownStart ? channels : jobs[static_cast<size_t>(jobOf[static_cast<size_t>(k)])].line; };
+    // A stage a helper still owes, a pedal past the cutoff and a unit a job still holds play bypassed; an amp is silent.
+    const auto standIn = [&](int k, juce::AudioBuffer<float>& chunk) {
+        const int unit = unitAt(k);
+        ampStoodIn = ampStoodIn || unit == chain::ampSlot;
+        standInSamples_[static_cast<size_t>(unit)] += chunk.getNumSamples();
+        chunk.applyGain(unit == chain::ampSlot ? 0.f : juce::Decibels::decibelsToGain(slot(unit).apvts_.getRawParameterValue("output_master")->load())
+                                                           * (k == 0 && trimBeforeAmp_ ? chainInputGain_ : 1.f));
+        if (unitTap_ && unit != chain::ampSlot)
+            unitTap_(stages[static_cast<size_t>(k)], chunk);
+    };
+    const auto play = [&](int k, int from, int to, bool held) {
+        if (k > 0 && lineOf(k) != lineOf(k - 1))
+            for (int ch = 0; ch < numChannels; ++ch)
+                std::copy(lineOf(k - 1)[ch] + from, lineOf(k - 1)[ch] + to, lineOf(k)[ch] + from);
+        juce::AudioBuffer<float> chunk(lineOf(k), numChannels, from, to - from);
+        for (int ch = 0; k == lo && ch < numChannels; ++ch)
+            chainLastIn_[static_cast<size_t>(ch)] = chunk.getSample(ch, to - from - 1);
+        if (held || (overdue && unitAt(k) != chain::ampSlot))
+            standIn(k, chunk);
+        else
+            runStage(k, from, to, lineOf(k), nullptr);
+        if (k == count - 1 && chunkedOutput())
+            finishOutput(chunk, after(k));
+    };
     for (int from = 0, to; from < numSamples; from = to) {
         to = std::min(numSamples, from + PIPELINE_CHUNK);
         auto deadline = std::chrono::steady_clock::now() + lateLimit * (from == 0 ? lo : 1);
-        const long long waited = diag::nowNs(), outputBefore = outputNs;
-        long long inflight = 0;
-        while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
+        while (!cut && lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
             int late = workers - 1;
             while (late > 0 && jobs[static_cast<size_t>(late)].lo > lo - 1)
                 --late;
@@ -714,7 +765,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             bool claimed = true;
             for (int w = 0; claimed && w <= late; ++w)
                 claimed = jobs[static_cast<size_t>(w)].worker->claimed();
-            if (std::chrono::steady_clock::now() < (claimed && waitClaimedStages() ? cutoff : deadline)) {
+            const auto now = std::chrono::steady_clock::now();
+            if (now < (claimed && waitClaimedStages() ? cutoff : deadline)) {
                 // The finished samples' output effects instead of spinning, so they overlap a slow helper.
                 if (outputPiece > 0 && from - outputDone >= outputPiece)
                     output(from);
@@ -722,71 +774,93 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                     cpuRelax();
                 continue;
             }
+            if ((cut = bound && now >= cutoff))
+                break;
             auto& job = jobs[static_cast<size_t>(late)];
             if (waitClaimedStages() && !claimed && !job.worker->claimed()) {
                 if (!job.worker->takeBack())
                     continue;
                 cpu_.miss(1 + late);
                 tookUnclaimed = true;
-                if (dg.takeAtNs < 0)
-                    dg.takeAtNs = diag::nowNs() - dg.startNs, dg.takenJob = late, dg.unclaimed = true;
                 lo = job.lo;
                 deadline = std::chrono::steady_clock::now() + lateLimit;
                 continue;
             }
             cpu_.miss(1 + late);
             (claimed ? tookLate : tookUnclaimed) = true;
-            if (dg.takeAtNs < 0)
-                dg.takeAtNs = diag::nowNs() - dg.startNs, dg.takenJob = late, dg.late = claimed;
-            ++dg.takenStages;
             const int taken = chainNext_[static_cast<size_t>(lo - 1)].exchange(numSamples, std::memory_order_relaxed);
             // Acquire: the stage's thread finishes the chunk it holds and then never touches it again.
-            const long long spun = diag::nowNs();
-            while (chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < taken)
+            while (!cut && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < taken) {
+                cut = bound && std::chrono::steady_clock::now() >= cutoff;
                 cpuRelax();
-            inflight += diag::nowNs() - spun;
-            --lo;
+            }
+            lo -= !cut;
             deadline = std::chrono::steady_clock::now() + lateLimit;
         }
-        dg.waitNs += diag::nowNs() - waited - inflight - (outputNs - outputBefore);
-        dg.outputWaitNs += outputNs - outputBefore;
-        dg.inflightNs += inflight;
-        for (int k = lo; k < count; ++k)
-            if (const int done = chainReady_[static_cast<size_t>(k)].load(std::memory_order_relaxed); done < to) {
-                const long long began = diag::nowNs();
-                run(k, done, to);
-                (k < ownFrom ? dg.takeoverNs : dg.ownNs) += diag::nowNs() - began;
+        overdue = bound && (cut || std::chrono::steady_clock::now() >= cutoff);
+        if (cut) {
+            // Past the cutoff no helper starts another chunk. Each chunk the cut stages owe plays from the last line a
+            // job finished, bypassed, eased over one chunk from the last sample that reached this thread.
+            for (int k = 0; cutFrom < 0 && k < lo; ++k)
+                chainNext_[static_cast<size_t>(k)].store(numSamples, std::memory_order_relaxed);
+            cutFrom = cutFrom < 0 ? from : cutFrom;
+            int w = workers;
+            while (--w >= 0 && (jobs[static_cast<size_t>(w)].hi >= lo
+                                || chainReady_[static_cast<size_t>(jobs[static_cast<size_t>(w)].hi)].load(std::memory_order_acquire) < to)) {}
+            juce::AudioBuffer<float> chunk(channels, numChannels, from, to - from);
+            for (int ch = 0; w >= 0 && ch < numChannels; ++ch)
+                std::copy(jobs[static_cast<size_t>(w)].line[ch] + from, jobs[static_cast<size_t>(w)].line[ch] + to, channels[ch] + from);
+            for (int k = w < 0 ? 0 : jobs[static_cast<size_t>(w)].hi + 1; k < lo; ++k)
+                standIn(k, chunk);
+            for (int ch = 0; from == cutFrom && from > 0 && ch < numChannels; ++ch) {
+                const float offset = chainLastIn_[static_cast<size_t>(ch)] - chunk.getSample(ch, 0);
+                for (int i = 0; i < to - from; ++i)
+                    chunk.getWritePointer(ch)[i] += offset * (1.f - static_cast<float>(i + 1) / static_cast<float>(to - from));
+            }
+        }
+        for (int k = lo; k < count; ++k) {
+            const bool held = out >> unitAt(k) & 1u;
+            if (const int done = held ? from : chainReady_[static_cast<size_t>(k)].load(std::memory_order_relaxed); done < to) {
+                play(k, done, to, held);
                 chainReady_[static_cast<size_t>(k)].store(to, std::memory_order_relaxed);
             }
+        }
     }
-    const long long outputBefore = outputNs;
     if (!chunkedOutput())
         output(numSamples);
-    dg.finalOutputNs = outputNs - outputBefore;
+    unsigned outUnits = out;
     for (int w = 0; w < workers; ++w) {
-        const long long joining = diag::nowNs();
-        jobs[static_cast<size_t>(w)].worker->takeBack();
-        jobs[static_cast<size_t>(w)].worker->join();
-        auto& d = dg.jobs[static_cast<size_t>(std::min(w, static_cast<int>(dg.jobs.size()) - 1))];
-        d = jobs[static_cast<size_t>(w)].d;
-        d.joinNs = diag::nowNs() - joining;
-        dg.joinNs += d.joinNs;
-        d.loopNs = d.started ? jobs[static_cast<size_t>(w)].worker->diagLoopNs : 0;
-        d.lo = jobs[static_cast<size_t>(w)].lo;
-        d.hi = jobs[static_cast<size_t>(w)].hi;
+        auto& job = jobs[static_cast<size_t>(w)];
+        job.worker->takeBack();
+        // A job a cut left running is not waited for: its units sit out until it returns.
+        if (bound && !job.worker->joinUntil(std::chrono::steady_clock::now() + (cut ? std::chrono::nanoseconds(0) : lateLimit))) {
+            chainOutJobs_ |= 1u << w;
+            outUnits |= job.units;
+            continue;
+        }
+        if (!bound)
+            job.worker->join();
+        if (ampStoodIn && (job.units >> chain::ampSlot & 1u))
+            chainFade_ = 0.f;
+        busyNs_ += job.ampNs;
+        tailBusyNs_ += job.tailNs;
         unsigned units = 0;
-        for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
+        for (int k = job.lo; k <= job.hi; ++k)
             units |= 1u << (stages[static_cast<size_t>(k)] == tailPlace ? chain::cabUnit : unitAt(k));
-        d.units = units;
-        cpu_.publish(1 + w, static_cast<double>(jobs[static_cast<size_t>(w)].busyNs), numSamples * 1.0e9 / sampleRate_, units);
-        const auto budget = static_cast<float>(jobs[static_cast<size_t>(w)].us * 1.0e3 * sampleRate_ / 1.0e9 / numSamples);
+        cpu_.publish(1 + w, static_cast<double>(job.busyNs), numSamples * 1.0e9 / sampleRate_, units);
+        const auto budget = static_cast<float>(job.us * 1.0e3 * sampleRate_ / 1.0e9 / numSamples);
         cpu_.thread[static_cast<size_t>(1 + w)].budget.store(budget, std::memory_order_relaxed);
     }
+    chainOut_.store(outUnits, std::memory_order_relaxed);
+    chainCutBlocks_ += cut;
+    chainSerialBlocks_ += out != 0;
+    if (cut)
+        lastCutoff_ = cutoff;
     ++planThreadBlocks_[static_cast<size_t>(std::min(workers + 1, 7))];
     chainTakeovers_[0] += tookUnclaimed;
     chainTakeovers_[1] += tookLate;
     cpu_.active.store(1 + workers + publishRightWorker(1 + workers), std::memory_order_relaxed);
-    pipelineChunk_ = false;
+    inChain = false;
     pipelinedBlock_ = true;
     return true;
 }
@@ -801,7 +875,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     juce::ScopedNoDenormals noDenormals;
     const RealtimeHint::Block realtimeHint{buffer.getNumSamples() * 1e9 / sampleRate_};
     // The sidechain bus only feeds cables; the chain plays the main bus.
-    if (!host_ && !pipelineChunk_ && buffer.getNumChannels() > getMainBusNumOutputChannels()) {
+    if (!host_ && !pipelineChunk() && buffer.getNumChannels() > getMainBusNumOutputChannels()) {
         auto main = getBusBuffer(buffer, false, 0);
         sidechain_ = sidechainBusEnabled() ? getBusBuffer(buffer, true, 1).getReadPointer(0) : nullptr;
         processBlock(main, midiMessages);
@@ -809,7 +883,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         return;
     }
     // Calibration times the cores on a quiet machine, then the sound fades back in.
-    const bool top = !host_ && !pipelineChunk_;
+    const bool top = !host_ && !pipelineChunk();
     if (top)
         KeepAwake::block();
     // Outside the swap's nested calls, so the tuner hears the DI once and every path out is muted.
@@ -835,7 +909,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         return;
     }
     // The scope shows what is heard during a switch, whichever rig plays it.
-    if (top && !inSwap_ && swap_.load(std::memory_order_acquire) != Swap::idle) {
+    if (top && !inSwap_ && swap_.load(std::memory_order_acquire) != Swap::idle && !chainOut_.load(std::memory_order_relaxed)) {
         inputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
         inSwap_ = true;
         playSwap(buffer, midiMessages);
@@ -866,31 +940,35 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (numChannels == 0 || numSamples == 0) return;
     if (host_ && dsp_.load(std::memory_order_relaxed) != Dsp::none)
         return playDsp(buffer);
-    const CpuMeter::Scope cpuScope(cpu_, !host_ && !pipelineChunk_, numSamples * 1.0e9 / sampleRate_);
+    const CpuMeter::Scope cpuScope(cpu_, !host_ && !pipelineChunk(), numSamples * 1.0e9 / sampleRate_);
     struct PublishLoads {
         LiveWDFPluginProcessor* processor;
         std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
         ~PublishLoads() { if (processor) processor->publishLoads((std::chrono::steady_clock::now() - begin).count()); }
-    } publishLoads{chain::rig && !host_ && !pipelineChunk_ && ampPart == AmpPart::whole ? this : nullptr};
+    } publishLoads{chain::rig && !host_ && !pipelineChunk() && ampPart == AmpPart::whole ? this : nullptr};
     // Two cores replays the chain in short chunks; ramps still follow the host's block.
-    if (!host_ && !pipelineChunk_) {
+    if (!host_ && !pipelineChunk()) {
         if (!Calibration::notedHere() && Calibration::threads() > 0 && !isNonRealtime())
            #if JUCE_ANDROID
             Calibration::noteAudioCpu(true); // the app drives the processor itself, so no wrapper marks it standalone
            #else
             Calibration::noteAudioCpu(wrapperType == wrapperType_Standalone);
            #endif
-        hostBlock_ = numSamples;
-        blockStartNs_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
+        reapChain(isNonRealtime());
+        // A unit a job still holds keeps its place in the block, and no cable is written under it.
+        const unsigned held = chainOut_.load(std::memory_order_relaxed);
+        blockStartNs_.store(swapStartNs != 0 ? swapStartNs : std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
         outputBlockNs_ = 0;
-        helperDiag_.workers = 0;
-        blockAt_ = 0;
-        for (auto& unit : slots_)
-            if (unit) {
-                unit->hostBlock_ = numSamples;
-                unit->blockAt_ = 0;
+        if (!(held >> chain::ampSlot & 1u)) {
+            hostBlock_ = numSamples;
+            blockAt_ = 0;
+        }
+        for (size_t i = 0; i < slots_.size(); ++i)
+            if (slots_[i] && !(held >> i & 1u)) {
+                slots_[i]->hostBlock_ = numSamples;
+                slots_[i]->blockAt_ = 0;
             }
-        if (const auto taken = static_cast<size_t>(numSamples); chain::rig && taken <= taps_.front().size()) {
+        if (const auto taken = static_cast<size_t>(numSamples); chain::rig && !held && taken <= taps_.front().size()) {
             std::copy_n(buffer.getReadPointer(0), taken, taps_[0].begin());
             if (sidechain_)
                 std::copy_n(sidechain_, taken, taps_[1].begin());
@@ -922,10 +1000,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     float outputGain = juce::Decibels::decibelsToGain(outputMasterDb);
     const float wetMix = mixPercent * 0.01f;
     if (!host_) {
-        if (!pipelineChunk_) {
-            arrangeChain();
-            postGain_ = gainAt_ >= 0 ? outputGain : 1.0f;
-            if (playChainPipelined(buffer, midiMessages, inputGain))
+        if (!pipelineChunk()) {
+            if (!chainOut_.load(std::memory_order_relaxed)) {
+                arrangeChain();
+                postGain_ = gainAt_ >= 0 ? outputGain : 1.0f;
+            }
+            if (playChainPipelined(buffer, inputGain))
                 return;
             cpu_.active.store(1 + publishRightWorker(1), std::memory_order_relaxed);
             if (trimBeforeAmp_)
@@ -1259,9 +1339,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const double tapDcAlpha = 10. * juce::MathConstants<double>::pi / sampleRate_;
     // A pipelined chain hands the amp its host block in chunks, so the budget and a miss span the whole block.
     // A device in a rig plays chunks of the host's block too, so it shares the host's budget and cutoff.
-    const bool chunked = pipelineChunk_ || host_;
-    const int blockSamples = chunked ? hostBlock_ : numSamples, blockDone = pipelineChunk_ ? tailChunkEnd - numSamples : host_ ? blockAt_ : 0;
-    const auto blockStart = chunked ? std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(
+    const bool chunked = pipelineChunk() || host_;
+    const int blockSamples = chunked ? hostBlock_ : numSamples, blockDone = pipelineChunk() ? tailChunkEnd - numSamples : host_ ? blockAt_ : 0;
+    const auto blockStart = chunked || wdf::blockBound() ? std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(
         (host_ ? host_ : this)->blockStartNs_.load(std::memory_order_relaxed))) : solveStart;
     const auto fallbackBudget = std::chrono::duration<double>(kFallbackBudget * blockSamples / sampleRate_);
     double tapVolts = 0., tapSum = 0., shadowVolts = 0.;
@@ -1489,7 +1569,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         deferred_.clear();
         if (!twoCores) pipeTried_ = -1;
     }
-    if (pipelined || standIn || standbyTap)
+    if (pipelined || standIn || standbyTap || wdf::blockBound())
         leftEngine_->setDeadline(cutoff);
     if (pipelined)
         rightEngine_->setDeadline(cutoff);
@@ -1891,7 +1971,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
     }
 
-    if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
+    if (!loopAtPreamp && !(pipelineChunk() && loopStaged_))
         playUnits(buffer, ampAt_ + 1, cabAt_);
     processOutputEffects(buffer);
 }

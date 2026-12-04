@@ -52,6 +52,8 @@ public:
                 helperCuts_, liteChainBlocks_};
     }
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
+    std::array<long long, 2> chainBound() const noexcept { return {chainCutBlocks_, chainSerialBlocks_}; }
+    long long standInSamples(int unit) const noexcept { return standInSamples_[static_cast<size_t>(unit)]; }
     /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
     std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }
     /// Pipelined blocks per thread count, and how often the measured plan changed.
@@ -770,14 +772,43 @@ private:
     static constexpr bool kAmpTwoCores = true;
     std::array<BlockWorker, chain::circuitSlots.size() + 1> chainWorkers_; // the last one plays a split amp's tail
     std::array<std::atomic<int>, chain::circuitSlots.size() + 1> chainNext_{}, chainReady_{};
-    bool pipelineChunk_ = false;
     diag::Block helperDiag_;
+    // Bound step 2 bench counters: blocks cut, blocks played serially while a job was out, stand-in samples per unit.
+    long long chainCutBlocks_ = 0, chainSerialBlocks_ = 0;
+    std::array<long long, chain::unitCount + 1> standInSamples_{};
+    // A helper's stages and its own line; owned by the processor, since a job a cut block leaves running outlives it.
+    struct ChainJob {
+        LiveWDFPluginProcessor* processor = nullptr;
+        BlockWorker* worker = nullptr;
+        int lo = 0, hi = 0, us = 0;
+        float* const* line = nullptr;
+        float* const* in = nullptr;
+        unsigned units = 0;
+        long long busyNs = 0, ampNs = 0, tailNs = 0;
+        void operator()() noexcept { processor->playJob(*this); }
+    };
+    std::array<ChainJob, chain::circuitSlots.size() + 1> chainJobs_{};
+    // The posted plan; while a job is out it stays as it was, and so do the order and the gains it reads.
+    std::array<int, chain::circuitSlots.size() + 1> chainStages_{};
+    int chainCount_ = 0, chainSamples_ = 0, chainChannels_ = 0;
+    bool chainSplit_ = false;
+    float chainInputGain_ = 1.f, chainFade_ = 1.f;
+    std::array<float, 2> chainLastIn_{};
+    juce::AudioBuffer<float> chainLines_;
+    unsigned chainOutJobs_ = 0;
+    std::atomic<unsigned> chainOut_{0}; // the units of jobs still out
+    bool pipelineChunk() const noexcept;
+    int chainUnit(int k) const noexcept;
+    int chainAfter(int k) const noexcept;
+    void runStage(int k, int from, int to, float* const* line, ChainJob* job) noexcept;
+    void playJob(ChainJob& job) noexcept;
+    void reapChain(bool wait) noexcept;
     CpuMeter cpu_;
     // A block skipped for a lock the control side holds is a dropout, so the meter counts it with the late ones.
     void lockMissed() noexcept { (host_ ? host_->cpu_ : cpu_).miss(0); }
     int hostBlock_ = 0;
     void (*chainStall_)(int stage, int from) = nullptr; // the takeover check delays workers with it
-    bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, float inputGain) noexcept;
+    bool playChainPipelined(juce::AudioBuffer<float>& buffer, float inputGain) noexcept;
     /// Two-core Preview of one amp: the right engine is stage 1 (before the power
     /// tubes) on the worker, the left engine stage 2. Each publishes its port
     /// currents per engine step; stage 1 reads stage 2's from two steps back.

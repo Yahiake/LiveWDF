@@ -89,6 +89,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     lastBlockFallback_ = false;
     lastStateRejected_ = false;
     lastAborted_ = false;
+    // A converged solve would otherwise keep starting samples past the deadline; a recovery waits for the next block.
+    if (deadline_ != deadline_.max() && blockBound() && std::chrono::steady_clock::now() >= deadline_) {
+        lastAborted_ = lastStateRejected_ = true;
+        lastConverged_ = false;
+        ++aborts_;
+        return node_;
+    }
     lastMaxNodeIndex_ = -1;
     lastMaxNodeVolts_ = 0.0;
     lastRejectNodeIndex_ = -1;
