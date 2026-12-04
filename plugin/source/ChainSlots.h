@@ -106,14 +106,14 @@ inline constexpr Option amps[] = {
     {"Ampeg VT-40", 862, 350, 256}, // Full estimated from the 5150 and Twin, not measured
     {"Fender Tweed Champ 5F1 - Input 1", 114, 64, 247},
     {"Fender Princeton Reverb AA1164", 150, 257, 227},
-    {"Orange OR120 Graphic MkII", 121, 462, 243},
+    {"Orange OR120 Graphic MkII", 121, 462, 222},
     {"Orange OR100", 121, 462, 228}, // Full is the OR120's, not measured
     {"Vox AC30 - Top Boost", 337, 392, 204},
     {"Marshall 1959 Super Lead - Jumped", 318, 435, 238},
     {"Marshall Major 1967 - Jumped", 318, 435, 258}, // Full is the 1959's, not measured
     {"Fender Bassman 5F6-A", 344, 349, 238},
     {"Hiwatt DR103", 345, 450, 198},
-    {"Fender Twin Reverb AB763", 388, 350, 224},
+    {"Fender Twin Reverb AB763", 388, 350, 210},
     {"Fender Dual Showman AB763", 388, 350, 231}, // Full is the Twin's, not measured
     {"Vox AC15 No. 3 - EF86 Normal", 151, 432, 219},
     {"ENGL E530 - Lead Hi Gain", 582, 50, 226},
@@ -124,7 +124,7 @@ inline constexpr Option amps[] = {
     {"Peavey 5150 - Lead", 862, 4083, 240},
     {"EVH 5150 III 100S Stealth - Channel 3", 749, 1801, 208},
     {"Marshall JTM45", 384, 467, 242},
-    {"Orange Rockerverb 50w", 548, 417, 268},
+    {"Orange Rockerverb 50w", 548, 417, 212},
     {"Laney GH100L - Drive", 929, 435, 287},
     {"Mesa Boogie Dual Rectifier", 813, 557, 301},
     {"Mesa Boogie Triple Rectifier", 813, 836, 220}, // Full is the Dual's, power scaled by six tubes over four, not measured
@@ -133,7 +133,7 @@ inline constexpr Option amps[] = {
     {"Marshall 2555 Silver Jubilee - Lead", 1827, 317, 225},
     {"Soldano SLO-100 - Overdrive", 625, 435, 231},
     {"Marshall Valvestate 8100 - Boost Channel", 1324, 37, 239},
-    {"Peavey Decade", 1567, 0, 123}, // its Lite is the whole amp
+    {"Peavey Decade", 1567, 0, 122}, // its Lite is the whole amp
     {"Mesa Boogie Mark IIC+ - Lead", 1338, 435, 215},
 };
 /// The Mod slot's one option that is plain DSP, not a circuit; its stub sheet in schematics/ names the knobs.
