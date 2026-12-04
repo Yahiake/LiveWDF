@@ -418,8 +418,9 @@ int LiveWDFPluginProcessor::chainAfter(int k) const noexcept {
     return at == chain::unitCount || (at == ampAt_ && !chainSplit_ && !loopStaged_) ? cabAt_ : at + 1;
 }
 
+// A bypassed amp is silent.
 float LiveWDFPluginProcessor::bypassGain(int unit) noexcept {
-    return juce::Decibels::decibelsToGain(slot(unit).apvts_.getRawParameterValue("output_master")->load(std::memory_order_relaxed));
+    return unit == chain::ampSlot ? 0.f : juce::Decibels::decibelsToGain(slot(unit).apvts_.getRawParameterValue("output_master")->load(std::memory_order_relaxed));
 }
 
 // A pedal a helper still owes, or one a held job keeps, plays bypassed.
@@ -434,7 +435,7 @@ void LiveWDFPluginProcessor::runStage(int k, int from, int to, float* const* lin
     if (k == 0 && trimBeforeAmp_)
         chunk.applyGain(chainInputGain_);
     const int at = chainStages_[static_cast<size_t>(k)], unit = chainUnit(k);
-    const float faded = chainFadeIn_[static_cast<size_t>(unit)];
+    const float faded = at == chain::unitCount ? 1.f : chainFadeIn_[static_cast<size_t>(unit)];
     std::array<std::array<float, PIPELINE_CHUNK>, 2> dry{};
     for (int ch = 0; faded < 1.f && ch < chainChannels_; ++ch)
         std::copy_n(chunk.getReadPointer(ch), to - from, dry[static_cast<size_t>(ch)].begin());
@@ -444,7 +445,9 @@ void LiveWDFPluginProcessor::runStage(int k, int from, int to, float* const* lin
         tailChunkEnd = to;
         const auto ampBegin = std::chrono::steady_clock::now();
         processBlock(chunk, slotMidi_);
-        (at == chain::unitCount ? tailBusyNs_ : busyNs_) += (std::chrono::steady_clock::now() - ampBegin).count();
+        // A job the bound may leave running keeps its amp time until it is joined.
+        (job && wdf::blockBound() ? job->ampNs[at == chain::unitCount] : at == chain::unitCount ? tailBusyNs_ : busyNs_)
+            += (std::chrono::steady_clock::now() - ampBegin).count();
         ampPart = AmpPart::whole;
     } else {
         playUnits(chunk, at, at + 1);
@@ -695,9 +698,9 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             }
         if (allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros() && !wdf::blockBound())
             return false;
-        // Under the bound one thread plays the chain while its measured high load fits: helpers only above 60 % of the
-        // block, back to one thread below 45 %, so the plan cannot flap. Units not measured yet count at their table cost.
-        if (wdf::blockBound()) {
+        // Under the bound one thread plays an all-Lite chain while its measured high load fits: helpers only above 60 %
+        // of the block, back to one thread below 45 %, so the plan cannot flap. Units not measured yet count at their table cost.
+        if (wdf::blockBound() && allLite) {
             const auto perUs = static_cast<float>(Calibration::factor() / blockMicros());
             float load = outputLoad_.high;
             for (int unit = 0; unit < chain::cabUnit; ++unit)
@@ -741,8 +744,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         chainNext_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
         chainReady_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
     }
-    // Under the bound the amp and every cabled device play here, so a cut only ever bypasses a pedal and no cable row
-    // is read while a helper can still write it.
+    // Under the bound an amp on its Lite and every cabled device play here: a cut never silences a cheap amp, and no
+    // cable row is read while a helper can still write it.
     unsigned cabled = 0;
     for (size_t s = 0; bound && s < slots_.size(); ++s)
         if (const auto feeds = slots_[s] ? slots_[s]->feeds_.load(std::memory_order_relaxed) : 0u; feeds != 0) {
@@ -753,7 +756,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         }
     int helperEnd = lastStart;
     for (int k = 0; bound && k < helperEnd; ++k)
-        if (unitAt(k) == chain::ampSlot || (cabled >> unitAt(k) & 1u))
+        if ((unitAt(k) == chain::ampSlot && slot(chain::ampSlot).costLite_.load(std::memory_order_relaxed)) || (cabled >> unitAt(k) & 1u))
             helperEnd = k;
     // A stage whose worker cannot run (not started, not realtime) goes to the worker of the stage before it.
     // Spinning workers must not outnumber the free cores, or they starve the stage they wait on.
@@ -783,6 +786,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             job.us += stageCost(k);
         for (int i = job.lo == 0 ? 0 : after(job.lo - 1); i < after(job.hi); ++i)
             job.units |= order_[static_cast<size_t>(i)] < chain::cabUnit ? 1u << order_[static_cast<size_t>(i)] : 0u;
+        job.units |= stages[static_cast<size_t>(job.hi)] == tailPlace ? 1u << chain::ampSlot : 0u;
     }
     std::copy(stages.begin(), stages.end(), chainStages_.begin());
     chainCount_ = count;
@@ -920,6 +924,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         }
         for (int unit = 0; unit < chain::cabUnit; ++unit)
             chainFadeIn_[static_cast<size_t>(unit)] = (job.units & stoodIn) >> unit & 1u ? 0.f : chainFadeIn_[static_cast<size_t>(unit)];
+        busyNs_ += job.ampNs[0];
+        tailBusyNs_ += job.ampNs[1];
         unsigned units = 0;
         for (int k = job.lo; k <= job.hi; ++k)
             units |= 1u << (stages[static_cast<size_t>(k)] == tailPlace ? chain::cabUnit : unitAt(k));
@@ -1030,7 +1036,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         hostBlock_ = numSamples;
         blockStartNs_.store(swapStartNs != 0 ? swapStartNs : std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
         outputBlockNs_ = 0;
-        blockAt_ = 0;
+        if (!(chainOut_ >> chain::ampSlot & 1u))
+            blockAt_ = 0;
         // A unit a held job keeps also keeps its place in the block.
         for (size_t i = 0; i < slots_.size(); ++i)
             if (slots_[i] && !(chainOut_ >> i & 1u)) {
