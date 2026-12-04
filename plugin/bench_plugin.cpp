@@ -248,7 +248,7 @@ struct SlotCosts {
             std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return d[a].slot > d[b].slot; });
             for (size_t k = 0; k < std::min<size_t>(12, order.size()); ++k) {
                 const auto& b = d[order[k]];
-                std::printf("  DIAG %s top block %zu slot %.0f full %.0f (n %d, maxstep %.0f) lfo %.0f lite %.0f held %d warm %d flagged %d rec %lld rej %lld lfoRec %lld\n",
+                std::printf("  DIAG %s top block %zu slot_us %.0f full %.0f (n %d, maxstep %.0f) lfo %.0f lite %.0f held %d warm %d flagged %d rec %lld rej %lld lfoRec %lld\n",
                             chain::circuitSlots[u].title, order[k], b.slot, b.full, b.fullN, b.maxStep, b.lfo, b.lite, b.held, b.warm, b.flagged, b.rec, b.rej, b.lfoRec);
             }
         }
