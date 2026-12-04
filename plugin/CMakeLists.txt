@@ -210,6 +210,8 @@ if(LIVEWDF_BUILD_TESTS)
         --check-power-amp)
     add_test(NAME livewdf_preamp_profile_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Roland JC-120.livewdf" --check-power-amp)
+    add_test(NAME livewdf_lite_replan COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
+        --check-lite-replan "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
     add_test(NAME livewdf_device_lite COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Micro Amp.livewdf" --check-device-lite)
     add_test(NAME livewdf_lite_rate COMMAND LiveWDF_PluginBench

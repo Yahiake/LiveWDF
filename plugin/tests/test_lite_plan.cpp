@@ -1,19 +1,21 @@
 #include "../source/ChainSlots.h"
 
-// Pipelined blocks are not measured, so the heavy chain must come back by retrying the audio thread.
+// `alone` is the chain's share of a block on the audio thread, `helpers` its busy sum on the helpers, which reads higher.
 int main() {
     livewdf::chain::LitePlan plan;
-    const auto serialBlocks = [&](float share, int blocks, int spikeEvery = 0) {
+    const auto serialBlocks = [&](float alone, float helpers, int blocks, int spikeEvery = 0) {
         int serial = 0;
-        for (int i = 0; i < blocks; ++i)
-            if (!plan.helpers(0b101)) {
-                plan.played(spikeEvery && i % spikeEvery == 0 ? .9f : share);
-                ++serial;
-            }
+        for (int i = 0; i < blocks; ++i) {
+            const bool onHelpers = plan.helpers(0b101);
+            plan.played(onHelpers ? helpers : spikeEvery && i % spikeEvery == 0 ? 3.f : alone, onHelpers);
+            serial += !onHelpers;
+        }
         return serial;
     };
-    const bool fits = serialBlocks(.35f, 10000, 300) == 10000;
-    const bool heavyMoves = serialBlocks(1.2f, 4000) <= 6;
-    const bool comesBack = serialBlocks(.35f, 8000) >= 4000 && serialBlocks(.35f, 10000, 300) == 10000;
-    return fits && heavyMoves && comesBack ? 0 : 1;
+    const bool spikesStay = serialBlocks(.35f, .6f, 10000, 300) == 10000;
+    const bool heavyMovesOnce = serialBlocks(1.2f, 1.f, 4000) == 6 && serialBlocks(1.2f, 1.f, 100000) == 0;
+    const bool measuredBack = serialBlocks(.35f, .4f, 400) > 200 && serialBlocks(.35f, .6f, 10000, 300) == 10000;
+    plan.helpers(0b111);
+    const bool newChainSerial = serialBlocks(.35f, .6f, 1) == 1;
+    return spikesStay && heavyMovesOnce && measuredBack && newChainSerial ? 0 : 1;
 }

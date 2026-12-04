@@ -340,6 +340,7 @@ private:
     friend struct SlotCosts;
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
+    friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav);
     friend bool checkModulationLite(const juce::File& pedalFile);
     friend bool checkBbdHandover(const juce::File& pedalFile);
@@ -459,6 +460,7 @@ private:
     long long planChanges_ = 0;
     bool pipelinedBlock_ = false;
     chain::LitePlan litePlan_;
+    std::atomic<bool> liteReplan_{false};
     void publishLoads(long long callbackNs) noexcept;
     int publishRightWorker(int ring) noexcept;
     // On two cores a loop's circuits get their own stages between the amp's head (to the cut) and its tail (power on).

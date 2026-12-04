@@ -290,25 +290,36 @@ inline constexpr double helperShare = .8, audioShare = .6;
 inline constexpr double liteShare = .4;
 
 /// Under the block bound an all-Lite chain plays on the audio thread until its blocks there, over the last 32 or so, add up
-/// to a whole block beyond 60 % of each: the table overestimates Lites, and a few blocks just over 60 % are no reason to
-/// pay for a helper's hand-overs, while a chain at 120 % goes after two. Chunks on helpers measure higher than one
-/// thread does, so a pipelined chain cannot measure its way back; it tries one thread again after a while, each try
-/// waiting twice as long, so a chain that really does not fit costs a few blocks ever more rarely.
+/// to a whole block beyond 60 % of each, a block counting at most 40 %: the table overestimates Lites, and a spike or a
+/// few blocks just over 60 % are no reason to pay for a helper's hand-overs; a chain that does not fit goes after three.
+/// It comes back once the helpers' busy time, which reads higher than one thread's, stays under 45 % of the block, and
+/// once blindly after 2000 blocks; that try comes again only after the audio thread held it for 2000 blocks.
 struct LitePlan {
     unsigned units = 0;
-    int pipelined = 0, tries = 0;
-    float over = 0.f;
-    /// After a block the audio thread played alone: its busy share of the block.
-    void played(float share) noexcept { over = over * 31.f / 32.f + std::max(0.f, share - .6f); }
+    int blocks = 0;
+    bool pipelined = false, retried = false;
+    float over = 0.f, busy = 0.f;
+    /// After a block: the chain's busy share of it, measured on the audio thread alone or summed over the helpers.
+    void played(float share, bool onHelpers) noexcept {
+        ++blocks;
+        if (onHelpers)
+            busy = busy * 31.f / 32.f + (share > .45f ? 1.f : 0.f);
+        else
+            over = over * 31.f / 32.f + std::clamp(share - .6f, 0.f, .4f);
+        retried = retried && (onHelpers || blocks < 2000);
+    }
     /// Before a block of the chain whose playing units are `chain`, 0 when not all Lite: whether helpers play it.
     bool helpers(unsigned chain) noexcept {
         if (std::exchange(units, chain) != chain)
-            pipelined = tries = 0, over = 0.f;
-        if (pipelined > 0 && ++pipelined > 2000 << tries)
-            pipelined = 0, tries = std::min(tries + 1, 6), over = 0.f;
-        else if (pipelined == 0 && over > 1.f)
-            pipelined = 1;
-        return pipelined > 0;
+            *this = {chain};
+        const bool back = pipelined && ((blocks >= 64 && busy < .5f) || (!retried && blocks >= 2000));
+        if (back || (!pipelined && over > 1.f)) {
+            retried = retried || (back && busy >= .5f);
+            pipelined = !pipelined;
+            blocks = 0;
+            over = busy = 0.f;
+        }
+        return pipelined;
     }
 };
 

@@ -297,9 +297,9 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
             circuitsNs += slots_[static_cast<size_t>(i)]->busyNs_;
     if (!pipelinedBlock_)
         busyNs_ = std::max(0LL, callbackNs - circuitsNs);
-    if (!pipelinedBlock_ && wdf::blockBound())
-        litePlan_.played(static_cast<float>(callbackNs / blockNs));
     busyNs_ += tailBusyNs_;
+    if (wdf::blockBound())
+        litePlan_.played(static_cast<float>((pipelinedBlock_ ? circuitsNs + busyNs_ + outputBlockNs_ : callbackNs) / blockNs), pipelinedBlock_);
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
         if (i != chain::ampSlot && !slots_[static_cast<size_t>(i)])
             continue;
@@ -555,6 +555,8 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 liteUs += slot(unit).liteUs_.load(std::memory_order_relaxed);
                 units |= 1u << unit;
             }
+        if (liteReplan_.exchange(false, std::memory_order_relaxed))
+            litePlan_ = {};
         if (wdf::blockBound() ? !litePlan_.helpers(allLite ? units : 0u) && allLite
                               : allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
             return false;
