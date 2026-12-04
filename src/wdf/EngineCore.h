@@ -267,6 +267,7 @@ public:
 
     using PhaseProfile = wdf::PhaseProfile;
     void setProfile(bool on) { profileOn_ = on; }
+    void setMechRoot(int id) { mechRoot_ = id; }
     bool profile() const { return profileOn_; }
     const PhaseProfile& phaseProfile() const { return prof_; }
     void resetPhaseProfile() { prof_ = PhaseProfile{}; }
@@ -1179,6 +1180,7 @@ protected:
         BucketBrigadeState delay;
     };
     std::vector<BucketBrigadeConnection> bucketBrigades_;
+    int mechRoot_ = 2;
     struct RmsDetectorConnection {
         std::size_t outputCurrentIndex;
         SensePort input;

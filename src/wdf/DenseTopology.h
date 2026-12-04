@@ -249,6 +249,16 @@ struct PhaseProfile {
 #endif
     }
 
+    // Whole-step time in 100 ns bins (the last holds 500 us and more) and device evaluations per step.
+    std::array<long long, 5001> stepBins{};
+    long long evals = 0;
+    double maxStep = 0.0;
+    void stepTime(double seconds, long long deviceEvals) noexcept {
+        ++stepBins[static_cast<size_t>(std::min(5000.0, seconds * 1e7))];
+        evals += deviceEvals;
+        maxStep = std::max(maxStep, seconds);
+    }
+
     double total() const noexcept {
         return offsets + network + solve + post;
     }

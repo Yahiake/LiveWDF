@@ -1,3 +1,4 @@
+#include "wdf/MechProfile.h"
 #include "wdf/Engine.h"
 #include "wdf/BipolarPreviewQualification.h"
 
@@ -652,6 +653,7 @@ void Engine::qualifyBipolarPreviewRange(size_t source, int output, double peak, 
 
 bool Engine::stepBipolarPreview(double inputVolts, double& outputVolts) noexcept {
     if (!bipolarPreview_) return false;
+    const mech::Scope mechScope(mech::Bipolar);
     auto& p = *bipolarPreview_;
     if (p.transfer != linearRebuilds()) {
         releaseBipolarPreview();

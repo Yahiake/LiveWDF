@@ -580,6 +580,7 @@ public:
     static inline void solveRootsNewton(NewtonContext& ctx, int maxIter, double tol,
                                         const BlockView& view, std::vector<double>& vvPrev,
                                         std::vector<double>& vvPrev2) noexcept {
+        const mech::Scope mechScope(mech::Joint);
         pinDomains(ctx, view);
         const bool usedExtra = solveRootsNewtonPass(ctx, maxIter, tol, true);
         // A failed deeply damped search can stall near a switching boundary.
@@ -595,6 +596,7 @@ public:
     static inline void solveRootsNewtonSeeded(NewtonContext& ctx, int maxIter, double tol,
                                               const BlockView& view, std::vector<double>& vvPrev,
                                               std::vector<double>& vvPrev2) noexcept {
+        const mech::Scope mechScope(mech::Joint);
         pinDomains(ctx, view);
         const bool usedExtra = solveRootsNewtonPass(ctx, maxIter, tol, false, true);
         if (!ctx.lastConverged && !ctx.spent())

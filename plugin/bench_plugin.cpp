@@ -18,6 +18,7 @@
 #include "format/PortImpedance.h"
 #include "compiler/Compiler.h"
 #include "runtime/Runtime.h"
+#include "wdf/MechProfile.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -226,13 +227,20 @@ struct SolverCensus {
     };
     std::vector<Unit> units;
     std::vector<Row> rows;
+    uint64_t tsc0 = 0;
+    std::chrono::steady_clock::time_point clock0;
 
     void start(LiveWDFPluginProcessor& p) {
+        wdf::mech::on = std::getenv("LIVEWDF_MECH") == nullptr || std::string(std::getenv("LIVEWDF_MECH")) != "0";
+        tsc0 = __rdtsc();
+        clock0 = std::chrono::steady_clock::now();
         const auto add = [&](const std::string& prefix, LiveWDFPluginProcessor& c) {
             for (const auto& [name, engine] : std::initializer_list<std::pair<const char*, wdf::Engine*>>{
                      {"main", c.leftEngine_.get()}, {"right", c.rightEngine_.get()},
                                                {"standby", c.standbyEngine_.get()}, {"lfo", c.lfoEngine_.get()}})
                 if (engine) {
+                    engine->setMechRoot(std::string(name) == "lfo" ? wdf::mech::StepLfo : std::string(name) == "standby" ? wdf::mech::StepStandby
+                                        : std::string(name) == "right" ? wdf::mech::StepRight : wdf::mech::Step);
                     engine->setProfile(true);
                     engine->resetPhaseProfile();
                     units.push_back({prefix + name, engine, {}, engine->blockFallbackCount(), engine->stateRejectCount(),
@@ -271,7 +279,64 @@ struct SolverCensus {
         rows.push_back(std::move(row));
     }
 
+    void printMech() const {
+        if (rows.empty())
+            return;
+        const double usPerTick = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - clock0).count() / double(__rdtsc() - tsc0);
+        const double blocks = double(rows.size());
+        double cpu = 0, helper = 0;
+        for (const auto& r : rows)
+            cpu += r.cpuUs, helper += r.helperUs;
+        using namespace wdf::mech;
+        uint64_t self[Count]{}, calls[Count]{}, incl[Count][Count]{};
+        const int n = std::min(threadCount.load(), 64);
+        for (int t = 0; t < n; ++t)
+            for (int i = 0; i < Count; ++i) {
+                self[i] += threads[t].self[i];
+                calls[i] += threads[t].calls[i];
+                for (int j = 0; j < Count; ++j)
+                    incl[i][j] += threads[t].incl[i][j];
+            }
+        double scoped = 0;
+        for (int i = 1; i < Count; ++i)
+            scoped += self[i] * usPerTick;
+        std::printf("mech: tsc %.4f us/tick, %.0f blocks; callback+helper cpu %.1f us/block, in scopes %.1f us/block, outside any scope %.1f us/block\n",
+                    usPerTick, blocks, (cpu + helper) / blocks, scoped / blocks, (cpu + helper) / blocks - scoped / blocks);
+        for (int i = 1; i < Count; ++i)
+            if (self[i])
+                std::printf("mech self %-20s %9.2f us/block %6.2f%% calls/block %9.2f ns/call %8.1f\n", names[i], self[i] * usPerTick / blocks,
+                            100. * self[i] * usPerTick / std::max(1e-9, cpu + helper), calls[i] / blocks,
+                            calls[i] ? 1e3 * self[i] * usPerTick / double(calls[i]) : 0.);
+        for (int i = 0; i < Count; ++i)
+            for (int j = 1; j < Count; ++j)
+                if (incl[i][j] * usPerTick / blocks >= 1.0)
+                    std::printf("mech incl %s -> %s %.2f us/block\n", names[i], names[j], incl[i][j] * usPerTick / blocks);
+        for (const auto& u : units) {
+            const auto& pr = u.engine->phaseProfile();
+            long long total = 0;
+            for (auto c : pr.stepBins)
+                total += c;
+            if (!total)
+                continue;
+            const auto q = [&](double f) {
+                long long seen = 0;
+                for (size_t i = 0; i < pr.stepBins.size(); ++i)
+                    if ((seen += pr.stepBins[i]) > f * double(total - 1))
+                        return 0.1 * double(i) + 0.05;
+                return 500.0;
+            };
+            std::printf("mech step %s: %lld steps, us/step p50 %.2f p90 %.2f p99 %.2f p99.9 %.2f max %.1f, device evals/step %.2f\n", u.name.c_str(), total,
+                        q(.5), q(.9), q(.99), q(.999), 1e6 * pr.maxStep, double(pr.evals) / double(total));
+            std::printf("mech iterhist %s:", u.name.c_str());
+            for (size_t i = 0; i < pr.iterations.size(); ++i)
+                if (pr.iterations[i])
+                    std::printf(" %zu:%lld", i, pr.iterations[i]);
+            std::printf("\n");
+        }
+    }
+
     void print(const juce::String& csvPath) const {
+        printMech();
         if (csvPath.isNotEmpty()) {
             std::ofstream csv(csvPath.toStdString());
             csv << "block,cpu_us,wall_us,helper_us,in_rms";
