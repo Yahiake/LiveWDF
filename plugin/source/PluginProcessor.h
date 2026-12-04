@@ -352,6 +352,7 @@ private:
     friend bool checkGainReduction(const juce::File& file);
     friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
+    friend bool checkBoundStall(const juce::File& amp, const juce::File& pedal);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;
@@ -785,26 +786,30 @@ private:
         float* const* line = nullptr;
         float* const* in = nullptr;
         unsigned units = 0;
-        long long busyNs = 0, ampNs = 0, tailNs = 0;
+        long long busyNs = 0;
         diag::Job d;
         void operator()() noexcept { processor->playJob(*this); }
     };
     std::array<ChainJob, chain::circuitSlots.size() + 1> chainJobs_{};
-    // The posted plan; while a job is out it stays as it was, and so do the order and the gains it reads.
+    std::array<std::atomic<bool>, chain::circuitSlots.size() + 1> chainReturned_{};
+    // The posted plan: while a job is held it stays, and so do the order and gains its helper reads.
     std::array<int, chain::circuitSlots.size() + 1> chainStages_{};
-    int chainCount_ = 0, chainSamples_ = 0, chainChannels_ = 0;
-    bool chainSplit_ = false;
-    float chainInputGain_ = 1.f, chainFade_ = 1.f;
+    int chainCount_ = 0, chainOwnStart_ = 0, chainSamples_ = 0, chainChannels_ = 0;
+    bool chainSplit_ = false, chainSerial_ = false;
+    float chainInputGain_ = 1.f;
     std::array<float, 2> chainLastIn_{};
+    std::array<float, chain::cabUnit> chainFadeIn_{1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f};
     juce::AudioBuffer<float> chainLines_;
-    unsigned chainOutJobs_ = 0;
-    std::atomic<unsigned> chainOut_{0}; // the units of jobs still out
+    unsigned chainOutJobs_ = 0, chainOut_ = 0; // held jobs, and the units they keep
     bool pipelineChunk() const noexcept;
     int chainUnit(int k) const noexcept;
     int chainAfter(int k) const noexcept;
+    float bypassGain(int unit) noexcept;
+    void standIn(int k, juce::AudioBuffer<float>& chunk) noexcept;
     void runStage(int k, int from, int to, float* const* line, ChainJob* job) noexcept;
     void playJob(ChainJob& job) noexcept;
     void reapChain(bool wait) noexcept;
+    bool playChainHeld(juce::AudioBuffer<float>& buffer) noexcept;
     CpuMeter cpu_;
     // A block skipped for a lock the control side holds is a dropout, so the meter counts it with the late ones.
     void lockMissed() noexcept { (host_ ? host_->cpu_ : cpu_).miss(0); }

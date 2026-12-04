@@ -75,7 +75,7 @@ public:
     // it runs may go to a worker at normal priority.
     template <class Job>
     bool post(Job& job, bool joined = true) noexcept {
-        if (state_.load(std::memory_order_acquire) == running || (joined ? !canPost() : !started_.load(std::memory_order_acquire)))
+        if (joined ? !canPost() : !started_.load(std::memory_order_acquire))
             return false;
         job_ = [](void* context) { (*static_cast<Job*>(context))(); };
         context_ = &job;
@@ -84,8 +84,9 @@ public:
         return true;
     }
 
+    // False while a job it was given still runs.
     bool canPost() noexcept {
-        if (!started_.load(std::memory_order_acquire))
+        if (!started_.load(std::memory_order_acquire) || state_.load(std::memory_order_acquire) == running)
             return false;
         if (!priorityMatched_) {
             priorityMatched_ = true;

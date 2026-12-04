@@ -3217,15 +3217,61 @@ bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::Fil
 
 namespace livewdf {
 
+// A pedal's helper stalled far past the cutoff never holds a block up, and the cabled power amp never replays an old
+// block: the rig plays what it plays with no stall.
+bool checkBoundStall(const juce::File& amp, const juce::File& pedal) {
+    static std::atomic<int> blockNo{0};
+    long long slowestNs = 0, held = 0;
+    const auto render = [&](bool stall) {
+        std::vector<float> out;
+        std::thread([&] {
+            sched_param priority{};
+            priority.sched_priority = 10;
+            if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority) != 0)
+                return;
+            LiveWDFPluginProcessor processor(false);
+            for (const auto& [id, value] : {std::pair{"solve_quality", 1.f}, {"compiled_preview", 1.f}, {"reverb_mix", 0.f}})
+                processor.getAPVTS().getParameter(id)->setValueNotifyingHost(value);
+            processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
+            processor.prepareToPlay(kSampleRate, 128);
+            if (!processor.loadCircuitFromFile(amp) || !processor.slot(1).loadCircuitFromFile(pedal))
+                return;
+            processor.plug(chain::ampSlot, "Power Amp In", LiveWDFPluginProcessor::rigInput);
+            processor.chainStall_ = stall ? [](int stage, int from) {
+                if (stage == 0 && from == 0 && blockNo == 40)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+            } : nullptr;
+            processor.timerCallback();
+            juce::AudioBuffer<float> block(2, 128);
+            juce::MidiBuffer midi;
+            for (int b = 0; b < 200; ++b) {
+                // The pedal always counts as dear, so it gets a helper.
+                processor.slot(1).costUs_ = processor.slot(1).liteUs_ = 1000;
+                processor.slot(1).measuredLoad_.key = -1;
+                block.clear();
+                block.setSample(0, 0, b % 20 == 0 ? .5f : 0.f);
+                blockNo = b;
+                const auto begin = std::chrono::steady_clock::now();
+                processor.processBlock(block, midi);
+                slowestNs = std::max(slowestNs, static_cast<long long>((std::chrono::steady_clock::now() - begin).count()));
+                held += processor.chainOut_ != 0;
+                out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+            }
+        }).join();
+        return out;
+    };
+    const auto played = render(true), reference = render(false);
+    float worst = played.size() == reference.size() && !played.empty() ? 0.f : 1.f;
+    for (size_t i = 0; worst < 1.f && i < played.size(); ++i)
+        worst = std::max(worst, std::abs(played[i] - reference[i]));
+    std::printf("slowest callback %.2f ms, %lld blocks with the pedal held, largest difference %g\n", slowestNs / 1e6, held, worst);
+    return slowestNs < 20'000'000 && held > 0 && worst < 1e-4f;
+}
+
 // The chain on worker threads plays exactly what it plays on one thread, however late its workers are:
 // random stalls, workers that never start, and workers that stop halfway through a block.
 bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop) {
-    static std::atomic<int> scenario{0}, blockNo{0}, stalls{0}, ampStalls{0};
-    static LiveWDFPluginProcessor* playing = nullptr;
-    static thread_local bool abandoned = false;
-    long long slowestNs = 0, outBlocks = 0;
-    std::atomic<long long> misplaced{0};
-    bool rewritten = false, bypassed = true;
+    static std::atomic<int> scenario{0};
     std::pair<std::array<long long, 8>, long long> plans;
     const auto render = [&](bool pipelined) {
         juce::AudioBuffer<float> result(2, 64 * 128);
@@ -3243,7 +3289,7 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
             processor.getAPVTS().getParameter("reverb_mix")->setValueNotifyingHost(.3f);
             // Modes 4-7 play everything Full, so an amp's loop plays after its output rather than at its cut.
             for (const char* id : LiveWDFPluginProcessor::liteSwitches)
-                if (scenario % 8 >= 4)
+                if (scenario >= 4)
                     processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
             processor.prepareToPlay(48000., 128);
             ok = processor.loadCircuitFromFile(amp) && processor.slot(1).loadCircuitFromFile(drive)
@@ -3254,14 +3300,6 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
                 processor.slot(slot).costUs_ = processor.slot(slot).liteUs_ = 1000;
             processor.chainStall_ = [](int stage, int from) {
                 static thread_local std::minstd_rand random(static_cast<unsigned>(stage + 1));
-                abandoned = false;
-                // Mode 8 stalls a pedal's helper and later the amp's for 60 ms in the middle of a block.
-                if (const bool isAmp = playing->chainUnit(stage) == chain::ampSlot; scenario == 8 && from == 64 && ((blockNo == 6 && stage == 0) || (blockNo == 36 && isAmp))) {
-                    ++stalls;
-                    ampStalls += isAmp;
-                    std::this_thread::sleep_for(std::chrono::milliseconds(60));
-                    abandoned = true;
-                }
                 const int mode = scenario.load() % 4;
                 if ((mode == 1 && from == 0) || (mode == 2 && from == 64) || (mode % 3 == 0 && random() % 4 == 0))
                     std::this_thread::sleep_for(std::chrono::microseconds(mode % 3 == 0 ? random() % 400 : 3000));
@@ -3270,55 +3308,21 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
             for (int i = 0; i < result.getNumSamples(); ++i)
                 for (int ch = 0; ch < 2; ++ch)
                     result.setSample(ch, i, 0.3f * std::sin(0.03f * static_cast<float>(i)));
-            // Each block in a buffer of its own, kept to find any write after the block returned.
-            std::vector<juce::AudioBuffer<float>> hosts(64, juce::AudioBuffer<float>(2, 128)), returned(64);
-            std::vector<const float*> lines;
-            for (int ch = 0; ch < processor.chainLines_.getNumChannels(); ch += 2)
-                lines.push_back(processor.chainLines_.getReadPointer(ch));
-            std::array<std::vector<float>, 2> taps{std::vector<float>(64 * 128), std::vector<float>(64 * 128)};
-            playing = &processor;
-            if (scenario == 8 && pipelined)
-                processor.unitTap_ = [&](int at, const juce::AudioBuffer<float>& chunk) {
-                    const int unit = processor.order_[static_cast<size_t>(at)], b = blockNo;
-                    const float *p = chunk.getReadPointer(0), *host = hosts[static_cast<size_t>(b)].getReadPointer(0);
-                    const auto base = std::ranges::find_if(lines, [&](const float* line) { return p >= line && p < line + 128; });
-                    if (abandoned || (unit != 1 && unit != 2) || (base == lines.end() && (p < host || p >= host + 128)))
-                        return;
-                    const int local = static_cast<int>(p - (base == lines.end() ? host : *base));
-                    std::copy_n(p, chunk.getNumSamples(), taps[static_cast<size_t>(unit - 1)].begin() + b * 128 + local);
-                    misplaced += b != 6 && b != 36 && processor.chainOut_ == 0 && processor.slot(unit).blockAt_ != local + chunk.getNumSamples();
-                };
             juce::MidiBuffer midi;
-            const auto start = std::chrono::steady_clock::now();
             for (int offset = 0; offset < result.getNumSamples(); offset += 128) {
                 juce::AudioBuffer<float> block(result.getArrayOfWritePointers(), 2, offset, 128);
-                auto& host = hosts[static_cast<size_t>(offset / 128)];
-                host.makeCopyOf(block);
-                if (scenario == 8)
-                    std::this_thread::sleep_until(start + std::chrono::microseconds(offset * 1000000LL / 48000));
-                blockNo = offset / 128;
-                const auto begin = std::chrono::steady_clock::now();
-                processor.processBlock(scenario == 8 ? host : block, midi);
-                slowestNs = std::max(slowestNs, static_cast<long long>((std::chrono::steady_clock::now() - begin).count()));
-                returned[static_cast<size_t>(offset / 128)].makeCopyOf(host);
-                outBlocks += processor.chainOut_ != 0;
-                // A stalled pedal's span plays its input from the stall to the block's end, and while its helper is out.
-                for (int i = offset + (offset == 6 * 128 ? 64 : 0); scenario == 8 && pipelined && (offset == 6 * 128 || processor.chainOut_ >> 1 & 1u) && i < offset + 128; ++i)
-                    bypassed = bypassed && taps[0][static_cast<size_t>(i)] == result.getSample(0, i) && taps[1][static_cast<size_t>(i)] == taps[0][static_cast<size_t>(i)];
+                processor.processBlock(block, midi);
                 // Mode 3 changes the plan mid-run: one thread, a thread per circuit, then the drives apart from the rest.
                 for (int slot : {1, 2, chain::ampSlot, 5})
                     if (scenario % 4 == 3 && offset % (16 * 128) == 0 && offset > 0)
                         processor.slot(slot).costUs_ = processor.slot(slot).liteUs_ = offset == 16 * 128 || (offset == 48 * 128 && slot > 2) ? 1 : 1000;
             }
             plans = processor.chainPlans();
-            processor.unitTap_ = nullptr;
-            for (size_t b = 0; scenario == 8 && b < hosts.size(); ++b)
-                rewritten = rewritten || std::memcmp(hosts[b].getReadPointer(0), returned[b].getReadPointer(0), 128 * sizeof(float)) != 0;
         }).join();
         return std::pair{ok, std::move(result)};
     };
     std::pair<bool, juce::AudioBuffer<float>> reference;
-    for (int mode = 0; mode < 9; ++mode) {
+    for (int mode = 0; mode < 8; ++mode) {
         scenario = mode;
         if (mode % 4 == 0)
             reference = render(false);
@@ -3332,13 +3336,10 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
                 worst = std::max(worst, std::abs(serial.getSample(ch, i) - pipelined.getSample(ch, i)));
         std::printf("stall mode %d: max difference %g, %lld plan changes, blocks on 1-4 threads %lld %lld %lld %lld\n", mode, worst, plans.second,
                     64 - plans.first[2] - plans.first[3] - plans.first[4], plans.first[2], plans.first[3], plans.first[4]);
-        // Past the cutoff a stalled helper's stages play bypassed, so the long stalls of modes 1 and 2 are not exact.
-        if (!ok || (worst != 0.f && mode < 8 && (mode % 4 == 0 || mode % 4 == 3 || !wdf::blockBound())))
+        if (!ok || worst != 0.f)
             return false;
     }
-    std::printf("stalls %d (amp %d), slowest callback %.2f ms, %lld blocks with a job out, misplaced %lld, rewritten %d, bypassed %d\n", stalls.load(), ampStalls.load(),
-                slowestNs / 1e6, outBlocks, misplaced.load(), rewritten, bypassed);
-    return stalls == 2 && ampStalls == 1 && slowestNs < 30'000'000 && outBlocks > 0 && misplaced == 0 && !rewritten && bypassed;
+    return true;
 }
 
 } // namespace livewdf
@@ -4249,6 +4250,8 @@ int main(int argc, char** argv) {
     if (argc == 3 && std::string(argv[2]) == "--check-switch-state")
         return checkMultiThrowSwitchState(file) ? 0 : 1;
 
+    if (argc == 4 && std::string(argv[2]) == "--check-bound-stall")
+        return livewdf::checkBoundStall(file, juce::File(argv[3])) ? 0 : 1;
     if ((argc == 5 || argc == 6) && std::string(argv[2]) == "--check-chain-takeover")
         return livewdf::checkChainTakeover(file, juce::File(argv[3]), juce::File(argv[4]), argc == 6 ? juce::File(argv[5]) : juce::File()) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-amp-only-session")
