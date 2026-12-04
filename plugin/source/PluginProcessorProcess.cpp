@@ -76,6 +76,15 @@ int waitingOutputPiece() {
     return piece;
 }
 
+// LIVEWDF_CHAIN_TAKEOVER_CUT=off: a standby preamp the audio thread takes over keeps solving exactly past the cutoff.
+bool takeoverCut() {
+    static const bool cut = [] {
+        const char* takeover = std::getenv("LIVEWDF_CHAIN_TAKEOVER_CUT");
+        return takeover == nullptr || std::string_view(takeover) != "off";
+    }();
+    return cut;
+}
+
 void conditionInput(juce::dsp::AudioBlock<float> block, float gain, bool foldToMono) noexcept {
     block.multiplyBy(gain);
     if (foldToMono && block.getNumChannels() > 1) {
@@ -1288,6 +1297,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         * standbyTapGain_;
     const double standbyInScale = paddedInputScale;
     int standbyDone = numSamples;
+    bool standbyTaken = false;
     juce::AudioBuffer<float> standbyLite(standbyTap_.getArrayOfWritePointers() + 1, 1, numSamples);
     auto solveStandby = [&, standbyScale, standbyInScale] {
         // The preamp Lite plays every block ahead of the standby, so it is in step when the standby runs out of time.
@@ -1300,6 +1310,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             standbyEngine_->setLiveControls(standbyPotValues_, standbyVarResValues_);
         const double dcAlpha = 10. * juce::MathConstants<double>::pi / sampleRate_;
         for (int i = 0; i < numSamples; ++i) {
+            // A converged step never aborts, so past the cutoff the audio thread hands the rest to the Lite as a late standby does.
+            if (standbyTaken && std::chrono::steady_clock::now() >= cutoff) {
+                standbyDone = i;
+                break;
+            }
             if (standbyIn_ >= 0)
                 svStandby_[static_cast<size_t>(standbyIn_)] = standbyTap[i] * standbyInScale;
             railsAt(svStandby_, (i + 1.) / numSamples);
@@ -1643,8 +1658,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (pipelined && rightData)
         std::copy(leftData, leftData + processed.getNumSamples(), rightData);
-    if (standbyTap && (!standbyPosted || standbyWorker_.takeBack()))
+    if (standbyTap && (!standbyPosted || standbyWorker_.takeBack())) {
+        standbyTaken = takeoverCut() && preampLeft_.loaded();
         solveStandby();
+    }
     if (standbyPosted)
         standbyWorker_.join();
     for (auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyTap ? standbyEngine_.get() : nullptr})
