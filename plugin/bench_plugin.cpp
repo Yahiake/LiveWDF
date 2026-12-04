@@ -143,7 +143,7 @@ struct SlotCosts {
     std::array<std::vector<double>, n> us;
     std::array<std::array<int, chain::circuitSlots.size() + 3>, n> rings{};
     std::array<int, n> lite{};
-    std::vector<double> wait;
+    std::vector<double> wait, output, slack;
     long long spans = 0;
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
         const auto& meter = p.cpuMeter();
@@ -163,6 +163,9 @@ struct SlotCosts {
         }
         spans = p.profileFallbacks_;
         wait.push_back(std::max(0., wallNs / 1e3 - own));
+        const auto [outputUs, doneUs, keptUs] = p.outputTimes();
+        output.push_back(outputUs);
+        slack.push_back(periodUs - doneUs - keptUs);
     }
     void print(LiveWDFPluginProcessor& p, double periodUs) const {
         const auto spread = [periodUs](std::vector<double> v, const char* what) {
@@ -179,6 +182,16 @@ struct SlotCosts {
         for (int w = 1; w < p.cpuMeter().active.load(); ++w)
             std::printf("helper %d: audio thread took over %d blocks\n", w, p.cpuMeter().thread[static_cast<size_t>(w)].misses.load());
         spread(wait, "audio wait");
+        std::printf("\n");
+        spread(output, "output");
+        std::vector<double> low = slack;
+        std::sort(low.begin(), low.end());
+        std::printf("\nslack after the kept output time: p50 %.0f  p0.1 %.0f  min %.0f us", low[low.size() / 2], low[low.size() / 1000], low.front());
+        std::printf("\nchain take-overs: %lld blocks of an unclaimed job, %lld of a claimed one\n", p.chainTakeovers()[0], p.chainTakeovers()[1]);
+        const auto [threads, changes] = p.chainPlans();
+        std::printf("chain plan: %lld plan changes, pipelined blocks per thread count", changes);
+        for (size_t n = 2; n < threads.size(); ++n)
+            std::printf(" %zu:%lld", n, threads[n]);
         std::printf("\n");
     }
 };
@@ -3086,6 +3099,7 @@ namespace livewdf {
 // random stalls, workers that never start, and workers that stop halfway through a block.
 bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop) {
     static std::atomic<int> scenario{0};
+    std::pair<std::array<long long, 8>, long long> plans;
     const auto render = [&](bool pipelined) {
         juce::AudioBuffer<float> result(2, 64 * 128);
         bool ok = true;
@@ -3099,18 +3113,22 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
             }
             LiveWDFPluginProcessor processor(false);
             processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+            // Modes 4-7 play everything Full, so an amp's loop plays after its output rather than at its cut.
+            for (const char* id : LiveWDFPluginProcessor::liteSwitches)
+                if (scenario >= 4)
+                    processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
             processor.prepareToPlay(48000., 128);
             ok = processor.loadCircuitFromFile(amp) && processor.slot(1).loadCircuitFromFile(drive)
                 && processor.slot(2).loadCircuitFromFile(distortion)
                 && (loop == juce::File() || processor.slot(5).loadCircuitFromFile(loop));
             // Dear enough that each circuit gets its own thread.
             for (int slot : {1, 2, chain::ampSlot, 5})
-                processor.slot(slot).costUs_ = 1000;
+                processor.slot(slot).costUs_ = processor.slot(slot).liteUs_ = 1000;
             processor.chainStall_ = [](int stage, int from) {
                 static thread_local std::minstd_rand random(static_cast<unsigned>(stage + 1));
-                const int mode = scenario.load();
-                if ((mode == 1 && from == 0) || (mode == 2 && from == 64) || (mode == 0 && random() % 4 == 0))
-                    std::this_thread::sleep_for(std::chrono::microseconds(mode == 0 ? random() % 400 : 3000));
+                const int mode = scenario.load() % 4;
+                if ((mode == 1 && from == 0) || (mode == 2 && from == 64) || (mode % 3 == 0 && random() % 4 == 0))
+                    std::this_thread::sleep_for(std::chrono::microseconds(mode % 3 == 0 ? random() % 400 : 3000));
             };
             processor.timerCallback();
             for (int i = 0; i < result.getNumSamples(); ++i)
@@ -3120,23 +3138,34 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
             for (int offset = 0; offset < result.getNumSamples(); offset += 128) {
                 juce::AudioBuffer<float> block(result.getArrayOfWritePointers(), 2, offset, 128);
                 processor.processBlock(block, midi);
+                // Mode 3 changes the plan mid-run: one thread, a thread per circuit, then the drives apart from the rest.
+                for (int slot : {1, 2, chain::ampSlot, 5})
+                    if (scenario % 4 == 3 && offset % (16 * 128) == 0 && offset > 0)
+                        processor.slot(slot).costUs_ = processor.slot(slot).liteUs_ = offset == 16 * 128 || (offset == 48 * 128 && slot > 2) ? 1 : 1000;
             }
+            plans = processor.chainPlans();
         }).join();
         return std::pair{ok, std::move(result)};
     };
-    const auto [serialOk, serial] = render(false);
-    for (int mode = 0; serialOk && mode < 3; ++mode) {
+    std::pair<bool, juce::AudioBuffer<float>> reference;
+    for (int mode = 0; mode < 8; ++mode) {
         scenario = mode;
+        if (mode % 4 == 0)
+            reference = render(false);
+        const auto& [serialOk, serial] = reference;
+        if (!serialOk)
+            return false;
         const auto [ok, pipelined] = render(true);
         float worst = 0.f;
         for (int ch = 0; ok && ch < 2; ++ch)
             for (int i = 0; i < serial.getNumSamples(); ++i)
                 worst = std::max(worst, std::abs(serial.getSample(ch, i) - pipelined.getSample(ch, i)));
-        std::printf("stall mode %d: max difference %g\n", mode, worst);
+        std::printf("stall mode %d: max difference %g, %lld plan changes, blocks on 1-4 threads %lld %lld %lld %lld\n", mode, worst, plans.second,
+                    64 - plans.first[2] - plans.first[3] - plans.first[4], plans.first[2], plans.first[3], plans.first[4]);
         if (!ok || worst != 0.f)
             return false;
     }
-    return serialOk;
+    return true;
 }
 
 } // namespace livewdf

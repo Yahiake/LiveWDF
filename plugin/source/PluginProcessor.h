@@ -49,6 +49,14 @@ public:
                 helperCuts_, liteChainBlocks_};
     }
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
+    /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
+    std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }
+    /// Pipelined blocks per thread count, and how often the measured plan changed.
+    std::pair<std::array<long long, 8>, long long> chainPlans() const noexcept { return {planThreadBlocks_, planChanges_}; }
+    /// The output effects' time in the last block, when the circuits before them were done, and what the cutoff keeps for them.
+    std::array<double, 3> outputTimes() const noexcept {
+        return {outputBlockNs_ * 1e-3, chainDoneNs_ * 1e-3, (outputSampleCost_.load(std::memory_order_relaxed) * hostBlock_ + kOutputReserve) * 1e6};
+    }
     std::array<long long, 2> helperJobTimes() const noexcept {
         const auto right = rightWorker_.jobTimes(), standby = standbyWorker_.jobTimes();
         return {right[0] + standby[0], right[1] + standby[1]};
@@ -349,6 +357,7 @@ private:
     OutputEffects::Settings outputEffectSettings() const noexcept;
     void processOutputEffects(juce::AudioBuffer<float>&) noexcept;
     void finishOutput(juce::AudioBuffer<float>&, int from) noexcept;
+    double cutoffShare(int blockSamples) const noexcept;
 
     LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
     LiveWDFPluginProcessor* host_ = nullptr;
@@ -389,7 +398,7 @@ private:
     std::array<const std::atomic<float>*, 8> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
     std::atomic<int> costUs_{0}, powerUs_{0}, liteUs_{0};
-    // Only the all-Lite shortcut sees the Lite cost; Auto and the stage plan keep the table's Full cost.
+    // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};
     bool litePlaying() const;
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
@@ -415,6 +424,7 @@ private:
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
     bool attemptedLoopSplit_ = false, loopSplit_ = false, loopAtPreamp_ = false;
+    bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;
     std::atomic<float> liveLoad_{0}, livePeak_{0}, liveBudget_{0}, recentPeak_{0};
@@ -422,6 +432,24 @@ private:
     int overTicks_ = 0;
     void splitOverloadedThread();
     long long busyNs_ = 0, tailBusyNs_ = 0, rightBusyNs_ = 0;
+    // A circuit's busy share of a block in the mode it plays: a running typical value and a p95-like high, which the
+    // chain plan reads. `key` names the table figure it started from, so a load or a Lite/Full switch starts it over.
+    struct MeasuredLoad {
+        float typical = 0.f, high = 0.f;
+        int key = -1;
+        void add(float level, std::pair<int, float> table) noexcept {
+            if (std::exchange(key, table.first) != table.first)
+                typical = high = table.second;
+            typical += (level - typical) / 64.f;
+            high += typical * (level > high ? .95f : -.05f) / 16.f;
+        }
+    } measuredLoad_, outputLoad_;
+    std::pair<int, float> tableLoad(float perUs) const noexcept;
+    unsigned planPlaces_ = 0, planStarts_ = 1;
+    int planBlocks_ = 0;
+    bool planGrown_ = false;
+    std::array<long long, 8> planThreadBlocks_{};
+    long long planChanges_ = 0;
     bool pipelinedBlock_ = false;
     void publishLoads(long long callbackNs) noexcept;
     int publishRightWorker(int ring) noexcept;
@@ -515,6 +543,7 @@ private:
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
     static constexpr int kFallbackCheck = 16;
+    static constexpr double kOutputReserve = 150e-6; // the output effects' slow blocks over their running mean
     static constexpr double kFallbackBudget = .75, kFallbackFadeIn = .005, kFallbackHold = .05, kFallbackFadeOut = .01;
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
@@ -551,6 +580,9 @@ private:
     ScopeAudioBuffer tunerInput_;
     long long profileFallbacks_ = 0;
     long long helperCuts_ = 0, liteChainBlocks_ = 0;
+    std::array<long long, 2> chainTakeovers_{};
+    std::atomic<double> outputSampleCost_{0.}; // helpers read it for their cutoff
+    long long outputBlockNs_ = 0, chainDoneNs_ = 0;
     std::chrono::steady_clock::time_point lastCutoff_{};
     bool fallbackMissed_ = false;
     std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block
