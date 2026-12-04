@@ -184,7 +184,7 @@ inline constexpr Option delays[] = {
     {digitalEcho, 30}, // estimated from its code, not measured
     {tapeEcho, 40},    // estimated from its code, not measured
     {"EHX Deluxe Memory Man", 1251, 0, 600}, // Lite: laptop paced p99.9 / 0.861
-    {"Boss DM-2 Analog Delay", 1927},
+    {"Boss DM-2 Analog Delay", 1927, 0, 314}, // Lite: laptop paced p99.9 / 0.861
     {"MXR Carbon Copy Analog Delay", 2990, 0, 825},
 };
 
