@@ -728,3 +728,16 @@ TEST_CASE("A deadline abort restores the last accepted state and never counts to
     for (size_t node = 0; node < expected.size(); ++node)
         CHECK(std::abs(actual[node] - expected[node]) < 1e-9);
 }
+
+TEST_CASE("A step that starts past the deadline returns without solving, converged or not", "[deadline]") {
+    wdf::Engine engine(lwdf_test::rcLowpass(), kFs);
+    auto drive = engine.dcValues();
+    drive[0] = 1.0;
+    const auto held = engine.step(drive);
+    engine.setDeadline(std::chrono::steady_clock::now() - std::chrono::seconds(1));
+    for (int n = 0; n < 8; ++n) {
+        CHECK(engine.step(drive) == held);
+        REQUIRE(engine.lastAborted());
+    }
+    CHECK(engine.abortCount() == 8);
+}

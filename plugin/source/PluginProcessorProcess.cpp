@@ -19,6 +19,7 @@ namespace {
 enum class AmpPart { whole, head, tail };
 thread_local AmpPart ampPart = AmpPart::whole;
 thread_local int tailChunkEnd = 0;
+thread_local long long swapStartNs = 0;
 
 // The share of the host block the exact amp may solve before its Lite takes the rest; LIVEWDF_BLOCK_DEADLINE overrides it.
 double deadlineShare(double standard) {
@@ -336,6 +337,7 @@ void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::Mi
     if (swap == Swap::committing)
         return from_->processBlock(buffer, midi);
     standIn_->sidechain_ = sidechain_;
+    swapStartNs = wdf::blockBound() ? std::chrono::steady_clock::now().time_since_epoch().count() : 0;
     const bool toStandIn = swap == Swap::toStandIn;
     auto& incoming = toStandIn ? *standIn_ : *this;
     auto& outgoing = toStandIn ? *from_ : *standIn_;
@@ -367,6 +369,7 @@ void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::Mi
         for (int i = 0; i < samples; ++i)
             buffer.getWritePointer(ch)[i] += swapBuffer_.getSample(ch, i) * gain(progress(i));
     swapSamples_ += samples;
+    swapStartNs = 0;
     if (tailGain_ <= 0.f || swapSamples_ >= warm + 2 * fade + static_cast<int>(sampleRate_ * std::min(8., outgoing.getTailLengthSeconds()))) {
         if (toStandIn)
             from_ = standIn_;
@@ -824,7 +827,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             Calibration::noteAudioCpu(wrapperType == wrapperType_Standalone);
            #endif
         hostBlock_ = numSamples;
-        blockStartNs_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
+        blockStartNs_.store(swapStartNs != 0 ? swapStartNs : std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
         outputBlockNs_ = 0;
         blockAt_ = 0;
         for (auto& unit : slots_)
@@ -1131,6 +1134,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         for (const auto& [lfo, at] : lfoOpAmps_)
             full.opAmpPole(at) = lfoEngine_->opAmpPole(lfo);
     };
+    // An LFO the document draws with AC sources counts the full engine's samples, so the cut keeps its phase.
+    const auto stepLfo = [&] {
+        for (const auto& ac : lfoAc_)
+            lfoSources_[static_cast<size_t>(ac.index)] = wdf::sourceValueAt(lfoBaseSources_[static_cast<size_t>(ac.index)], ac.ac, ac.freq,
+                                                                            acSampleRate_, acSampleCounter_ - 1);
+        return lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
+    };
     const auto playModulationLite = [&](double x, double control) {
         return bbd_.loaded() ? bbd_.process(x, control) : modulation_.process(x, control, color) * engineOutputFullScaleVolts_;
     };
@@ -1155,7 +1165,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             for (auto* full : {&engine, right})
                 if (full != nullptr)
                     handBack(*full);
-        const double control = lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
+        const double control = stepLfo();
         const double lite = modulationMix_ <= 0. ? 0. : playModulationLite(sample * scale / presetInput, control);
         if (!runFull) {
             fullPaused_ = true;
@@ -1196,7 +1206,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // A device in a rig plays chunks of the host's block too, so it shares the host's budget and cutoff.
     const bool chunked = pipelineChunk_ || host_;
     const int blockSamples = chunked ? hostBlock_ : numSamples, blockDone = pipelineChunk_ ? tailChunkEnd - numSamples : host_ ? blockAt_ : 0;
-    const auto blockStart = chunked ? std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(
+    const auto blockStart = chunked || wdf::blockBound() ? std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(
         (host_ ? host_ : this)->blockStartNs_.load(std::memory_order_relaxed))) : solveStart;
     const auto fallbackBudget = std::chrono::duration<double>(kFallbackBudget * blockSamples / sampleRate_);
     double tapVolts = 0., tapSum = 0., shadowVolts = 0.;
@@ -1424,7 +1434,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         deferred_.clear();
         if (!twoCores) pipeTried_ = -1;
     }
-    if (pipelined || standIn || standbyTap)
+    if (pipelined || standIn || standbyTap || wdf::blockBound())
         leftEngine_->setDeadline(cutoff);
     if (pipelined)
         rightEngine_->setDeadline(cutoff);
@@ -1440,7 +1450,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                     handBack(engine);
                 else if (!missed)
                     followFull(engine);
-                const double control = lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
+                const double control = stepLfo();
                 shadowVolts = playModulationLite(sample * scale / presetInput, control);
             }
             return missed && (standIn || standbyTap) ? OutputSample{lastLeft.volts, nullptr} : solve(engine, sources, sample, scale);

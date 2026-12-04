@@ -30,3 +30,5 @@ scratch/
 
 # Session documentation and evidence stay on disk, out of VCS
 docs/
+
+__pycache__/
