@@ -1531,6 +1531,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const auto& lfoOutput = bbd ? newBbd.lfoOutput : newModulation.lfoOutput;
     std::unique_ptr<wdf::Engine> newLfo;
     std::vector<double> lfoSources;
+    std::vector<AcSource> lfoAc;
     int lfoOut = -1;
     std::vector<std::pair<size_t, size_t>> lfoCaps, lfoOpAmps;
     // The fit holds without oversampling and a Color switch, if it has one, with the fitted throws; anything else plays Full.
@@ -1549,7 +1550,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         if (std::string error; wdf::LiveWDFDocument::fromJson(cut.toJson(), lfoDoc, error)) {
             std::unique_ptr<wdf::Engine> unused;
             std::array<std::string, numPorts> lfoFixtures;
-            std::vector<AcSource> lfoAc;
             wdf::Circuit lfo;
             std::optional<bool> lfoPairs;
             int lfoIn = -1, lfoNoOut = -1;
@@ -1693,6 +1693,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         std::swap(bbd_, newBbd);
         lfoEngine_.swap(newLfo);
         lfoSources_ = std::move(lfoSources);
+        lfoBaseSources_ = lfoSources_;
+        lfoAc_ = std::move(lfoAc);
         lfoOut_ = lfoOut;
         lfoCaps_ = std::move(lfoCaps);
         lfoOpAmps_ = std::move(lfoOpAmps);
