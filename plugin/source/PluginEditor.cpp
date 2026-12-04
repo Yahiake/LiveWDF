@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <optional>
 
 namespace livewdf {
@@ -1207,23 +1208,35 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
         browser_->overBudget = [this, slot = circuitSlot_](const juce::File& file) {
             return overloadedThread(slot, file.getFileNameWithoutExtension()).isNotEmpty();
         };
-        browser_->cost = [this, slot = circuitSlot_](const juce::File& file) {
+        // The cards and the CPU strip read one plan, so a card's Full is its part of its core's bar.
+        const auto plan = [this, slot = circuitSlot_](const juce::String* name) {
+            return processor_.chainThreads(name != nullptr ? slot : -1, name, !processor_.liteRequested("lite_power_amp"));
+        };
+        browser_->cost = [plan, slot = circuitSlot_](const juce::File& file) {
             const auto name = file.getFileNameWithoutExtension();
-            const auto threads = processor_.chainThreads(slot, &name, false);
+            const auto threads = plan(&name);
             const auto& thread = *std::ranges::find_if(threads, &LiveWDFPluginProcessor::Thread::candidate);
-            return chain::costShares(slot, name.toStdString(), thread.budgetUs / thread.factor);
+            const auto id = name.toStdString();
+            return std::array{thread.load(chain::liteUs(slot, id)), thread.load(chain::worstUs(slot, id) + chain::powerUs(id))};
+        };
+        browser_->hasLite = [known = std::map<juce::String, bool>()](const juce::File& file) mutable {
+            const auto [found, added] = known.try_emplace(file.getFullPathName());
+            if (wdf::LiveWDFDocument doc; added) {
+                std::string error;
+                found->second = doc.loadFromFile(file.getFullPathName().toStdString(), error) && doc.hasLite();
+            }
+            return found->second;
         };
         browser_->liteMode = circuit().playsLite();
         browser_->lightOnly = [this, slot = circuitSlot_](const juce::File& file) {
             const auto name = file.getFileNameWithoutExtension();
             return slot == chain::ampSlot && processor_.overloaded(processor_.chainThreads(slot, &name, true)).isNotEmpty();
         };
-        browser_->chainLoad = [this, slot = circuitSlot_](const juce::File* chosen) {
+        browser_->chainLoad = [plan](const juce::File* chosen) {
             editor::PresetLibraryPanel::Load load;
             const auto name = chosen != nullptr ? chosen->getFileNameWithoutExtension() : juce::String();
-            const bool full = !processor_.liteRequested("lite_power_amp");
-            for (const auto& thread : processor_.chainThreads(slot, chosen != nullptr ? &name : nullptr, full))
-                load.emplace_back(thread.title, static_cast<float>(thread.us / processor_.blockMicros()));
+            for (const auto& thread : plan(chosen != nullptr ? &name : nullptr))
+                load.push_back({thread.title, thread.load(thread.us), thread.load(thread.candidateUs)});
             return load;
         };
     }

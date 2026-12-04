@@ -696,8 +696,7 @@ void PresetLibraryPanel::paint(juce::Graphics& g) {
 
     if (!chainLoad)
         return;
-    const auto now = chainLoad(nullptr);
-    const auto next = hovered_ >= 0 ? chainLoad(&shown_[static_cast<size_t>(hovered_)].file) : now;
+    const auto next = chainLoad(hovered_ >= 0 ? &shown_[static_cast<size_t>(hovered_)].file : nullptr);
     auto strip = budgetBounds_.toFloat();
     g.setFont(Fonts::semiBold(9.0f));
     g.setColour(glow::getColourTextSecondary());
@@ -708,14 +707,13 @@ void PresetLibraryPanel::paint(juce::Graphics& g) {
         const auto bar = strip.removeFromLeft(width).reduced(2.0f, 1.0f);
         g.setColour(glow::getColourBorder());
         g.fillRect(bar);
-        g.setColour(glow::getColourCpu(next[i].second));
-        g.fillRect(bar.withWidth(bar.getWidth() * std::min(1.0f, next[i].second)));
-        if (i >= now.size() || next[i].second != now[i].second) {
-            g.setColour(glow::getColourAccent());
-            g.drawRect(bar, 1.0f);
-        }
+        const float rest = bar.getWidth() * std::min(1.0f, next[i].load - next[i].own);
+        g.setColour(next[i].load > 1.0f ? glow::getColourBudget(next[i].load) : glow::getColourCpu(0.0f));
+        g.fillRect(bar.withWidth(rest));
+        g.setColour(glow::getColourAccent());
+        g.fillRect(bar.withLeft(bar.getX() + rest).withWidth(bar.getWidth() * std::min(1.0f, next[i].load) - rest));
         g.setColour(glow::getColourTextPrimary());
-        g.drawText(next[i].first, bar, juce::Justification::centred);
+        g.drawText(next[i].title, bar, juce::Justification::centred);
     }
 }
 
@@ -867,7 +865,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     auto card = area.toFloat();
     g.setColour(row == hovered_ ? glow::getColourElevated() : glow::getColourBackground());
     g.fillRoundedRectangle(card, Ui::corner);
-    g.setColour(current ? glow::getColourAccent() : glow::getColourBorder());
+    g.setColour(current ? glow::getColourAccent() : row == hovered_ ? glow::getColourTextSecondary() : glow::getColourBorder());
     g.drawRoundedRectangle(card.reduced(0.5f), Ui::corner, 1.0f);
     card.reduce(6.0f, 6.0f);
 
@@ -897,7 +895,7 @@ void PresetLibraryPanel::paintCard(juce::Graphics& g, int row, juce::Rectangle<i
     glow::drawChip(g, weight.removeFromLeft(10.0f), glow::getColourTextSecondary());
     g.setFont(Fonts::semiBold(8.0f));
     g.drawText("CPU", weight.removeFromLeft(18.0f).withTrimmedLeft(2.0f), juce::Justification::centredLeft);
-    const size_t sections = share[0] < share[1] ? 2 : 1;
+    const size_t sections = hasLite && hasLite(entry.file) ? 2 : 1;
     for (size_t i = 2 - sections; i < 2; ++i) {
         const auto section = weight.removeFromLeft(weight.getWidth() / static_cast<float>(2 - i)).reduced(1.0f, 0.0f);
         g.setColour(glow::getColourBorder());
