@@ -197,7 +197,7 @@ struct SolverCensus {
     };
     struct Row {
         double cpuUs, wallUs, helperUs, rms;
-        std::vector<std::array<double, 10>> unit; // steps, us, iters, passes, unconverged, maxIter, switches, fallbacks, denormals, path
+        std::vector<std::array<double, 20>> unit; // steps, us, iters, passes, unconverged, maxIter, switches, fallbacks, denormals, path, phases
     };
     std::vector<Unit> units;
     std::vector<Row> rows;
@@ -236,7 +236,11 @@ struct SolverCensus {
                                 double(now.iters - was.iters), double(now.passes - was.passes),
                                 double(now.unconverged - was.unconverged), double(now.maxIterSteps - was.maxIterSteps),
                                 double(now.pathSwitches - was.pathSwitches), double(now.fallbacks - was.fallbacks),
-                                double(now.denormalSteps - was.denormalSteps), double(path)});
+                                double(now.denormalSteps - was.denormalSteps), double(path),
+                                1e6 * (now.offsets - was.offsets), 1e6 * (now.network - was.network), 1e6 * (now.predict - was.predict),
+                                1e6 * (now.device - now.residual - was.device + was.residual), 1e6 * (now.residual - was.residual),
+                                1e6 * (now.jacobian - was.jacobian), 1e6 * (now.lu - was.lu), 1e6 * (now.linesearch - was.linesearch),
+                                1e6 * (now.otherSolveTime() - was.otherSolveTime()), 1e6 * (now.post - was.post)});
             u.last = now;
         }
         rows.push_back(std::move(row));
@@ -247,7 +251,8 @@ struct SolverCensus {
             std::ofstream csv(csvPath.toStdString());
             csv << "block,cpu_us,wall_us,helper_us,in_rms";
             for (const auto& u : units)
-                for (const char* f : {"steps", "us", "iters", "passes", "unconv", "maxit", "switch", "fallback", "denorm", "path"})
+                for (const char* f : {"steps", "us", "iters", "passes", "unconv", "maxit", "switch", "fallback", "denorm", "path", "offsets",
+                                      "network", "predict", "devices", "residual", "jacobian", "lu", "linesearch", "other", "post"})
                     csv << "," << u.name << "_" << f;
             csv << "\n";
             for (size_t b = 0; b < rows.size(); ++b) {
@@ -311,7 +316,7 @@ struct SolverCensus {
         std::ranges::sort(sorted);
         const double median = sorted[sorted.size() / 2];
         double spikeUs = 0, allUs = 0;
-        std::array<std::array<double, 10>, 2> sum{};
+        std::array<std::array<double, 20>, 2> sum{};
         std::array<double, 2> count{};
         for (const auto& r : rows) {
             const double us = r.cpuUs + r.helperUs;
@@ -320,7 +325,7 @@ struct SolverCensus {
             spikeUs += spike ? us : 0;
             ++count[spike];
             for (const auto& v : r.unit)
-                for (size_t f = 0; f < 9; ++f)
+                for (size_t f = 0; f < v.size(); ++f)
                     sum[spike][f] += v[f];
         }
         std::printf("census spikes (>3x median %.0f us): %.0f blocks hold %.1f%% of time\n", median, count[1], 100. * spikeUs / allUs);
@@ -331,6 +336,14 @@ struct SolverCensus {
                             s ? "spike " : "normal", sum[s][0] / count[s], sum[s][1] / count[s], sum[s][2] / std::max(1., sum[s][0]),
                             sum[s][3] / std::max(1., sum[s][0]), sum[s][4] / count[s], sum[s][5] / count[s], sum[s][6] / count[s],
                             sum[s][7] / count[s], sum[s][8] / count[s]);
+        for (int s = 0; s < 2; ++s)
+            if (count[s]) {
+                std::printf("  %s phases us/block:", s ? "spike " : "normal");
+                for (size_t f = 10; f < 20; ++f)
+                    std::printf(" %s %.0f", std::array{"offsets", "network", "predict", "devices", "residual", "jacobian", "lu",
+                                                       "linesearch", "other", "post"}[f - 10], sum[s][f] / count[s]);
+                std::printf("\n");
+            }
     }
 };
 
