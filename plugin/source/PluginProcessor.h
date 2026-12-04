@@ -799,6 +799,8 @@ private:
     };
     std::vector<AcSource> acSources_;
     std::vector<AcSource> acCurrentSources_;
+    std::vector<AcSource> lfoAc_;
+    std::vector<double> lfoBaseSources_;
 
     /// The sample counter the AC sources' phase is counted from, and the rate
     /// they are counted at -- the *oversampled* rate, because that is the rate
