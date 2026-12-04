@@ -439,7 +439,8 @@ private:
     unsigned overUnits_ = 0;
     int overTicks_ = 0;
     void splitOverloadedThread();
-    long long busyNs_ = 0, tailBusyNs_ = 0, rightBusyNs_ = 0;
+    // Atomic: a helper the bound left running may still add to them.
+    std::atomic<long long> busyNs_{0}, tailBusyNs_{0}, rightBusyNs_{0};
     // A circuit's busy share of a block in the mode it plays: a running typical value and a p95-like high, which the
     // chain plan reads. `key` names the table figure it started from, so a load or a Lite/Full switch starts it over.
     struct MeasuredLoad {
@@ -778,7 +779,6 @@ private:
         float* const* in = nullptr;
         unsigned units = 0;
         long long busyNs = 0;
-        std::array<long long, 2> ampNs{};
         void operator()() noexcept { processor->playJob(*this); }
     };
     std::array<ChainJob, chain::circuitSlots.size() + 1> chainJobs_{};
