@@ -3178,6 +3178,7 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
             }
             LiveWDFPluginProcessor processor(false);
             processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+            processor.getAPVTS().getParameter("reverb_mix")->setValueNotifyingHost(.3f);
             // Modes 4-7 play everything Full, so an amp's loop plays after its output rather than at its cut.
             for (const char* id : LiveWDFPluginProcessor::liteSwitches)
                 if (scenario >= 4)
