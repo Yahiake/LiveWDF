@@ -578,7 +578,8 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
         thread.us = group.us;
         for (const int unit : group.units) {
             thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(unit == chain::cabUnit ? chain::ampSlot : unit)].title;
-            thread.candidate |= name != nullptr && unit == slot;
+            if (name != nullptr && unit == slot)
+                thread.candidate = true, thread.candidateUs = std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
         }
     }
     // Each thread at the speed of the core it plays on: a helper's core by its rank, the audio thread's own.
@@ -586,18 +587,15 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
     for (size_t i = 0; i < threads.size(); ++i)
         threads[i].factor = i < helpers.size() ? Calibration::factor(Calibration::helperCpu(chain::rank(helpers, i)))
             : Calibration::audioCpu() >= 0 ? Calibration::factor(Calibration::audioCpu()) : Calibration::factor();
-    for (size_t i = 0; i < threads.size(); ++i) {
-        const bool helper = i < helpers.size();
-        threads[i].us *= threads[i].factor;
-        threads[i].budgetUs = blockMicros() * (helper ? chain::helperShare : chain::audioShare);
-    }
+    for (size_t i = 0; i < threads.size(); ++i)
+        threads[i].budgetUs = blockMicros() * (i < helpers.size() ? chain::helperShare : chain::audioShare);
     return threads;
 }
 
 juce::String LiveWDFPluginProcessor::overloaded(const std::vector<Thread>& threads) const {
     const bool anyCandidate = std::ranges::any_of(threads, &Thread::candidate);
     for (size_t i = 0; i < threads.size(); ++i)
-        if ((!anyCandidate || threads[i].candidate) && threads[i].us > threads[i].budgetUs)
+        if ((!anyCandidate || threads[i].candidate) && threads[i].load(threads[i].us) > 1.f)
             return threads[i].title;
     return {};
 }
