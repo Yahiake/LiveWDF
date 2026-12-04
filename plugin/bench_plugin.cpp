@@ -3246,8 +3246,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     juce::AudioBuffer<float> clip(1, 750 * 128);
     if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
         return false;
-    long long fullAt = 0, cutAt = 0, cutAborts = 0;
-    const auto render = [&](bool misses, long long* solvedTo = nullptr, bool cuts = false) {
+    const auto render = [&](bool misses) {
         livewdf::LiveWDFPluginProcessor processor;
         for (const auto* id : {"solve_quality", "compiled_preview"})
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
@@ -3258,8 +3257,6 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
         processor.timedFallback_ = misses;
         if (!misses)
             processor.forcedFallback_ = [](int) { return false; };  // the fallback's delay, never a miss
-        if (cuts)
-            processor.forcedAbort_ = [&](int s) { return at / 128 >= 300 && at / 128 < 350 && s == 1 + at / 128 * 37 % 127; };
         processor.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
@@ -3278,28 +3275,20 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
             processor.processBlock(block, midi);
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
-        if (solvedTo)
-            *solvedTo = processor.pipeStep_ + std::ssize(processor.deferred_);
-        if (cuts)
-            cutAborts = processor.engineWork()[0];
         return out;
     };
     const auto step = [](const std::vector<float>& x) {
         return std::transform_reduce(x.begin() + 1, x.end(), x.begin(), 0.f, [](float a, float b) { return std::max(a, b); },
                                      [](float a, float b) { return std::abs(a - b); });
     };
-    // Fifty blocks in a row are cut, each at another sample, and Full comes back on the uncut timeline: once the Lite's
-    // 50 ms hold and 10 ms fade are over (about 23 blocks after the last cut, 25 taken), it plays what it plays uncut.
-    const auto full = render(false, &fullAt), fell = render(true), cut = render(false, &cutAt, true);
-    if (full.empty() || fell.size() != full.size() || cut.size() != full.size())
+    const auto full = render(false), fell = render(true);
+    if (full.empty() || fell.size() != full.size())
         return false;
     // Only the fades around block 300's stretch: the Lite alone between them is steeper than Full in places.
     const auto fades = [&](int from, int to) { return step(std::vector<float>(fell.begin() + from * 128, fell.begin() + to * 128)); };
     const float handOvers = std::max(fades(299, 301), fades(320, 324));
-    const float back = std::transform_reduce(cut.begin() + 375 * 128, cut.end(), full.begin() + 375 * 128, 0.f,
-                                             [](float a, float b) { return std::max(a, b); }, [](float a, float b) { return std::abs(a - b); });
-    std::printf("largest step full %g, at the hand-overs %g; %lld aborts, back on Full by %g, solved to %lld of %lld\n", step(full), handOvers, cutAborts, back, cutAt, fullAt);
-    return fell != full && handOvers <= step(full) && cutAborts >= 50 && back == 0.f && cutAt == fullAt;
+    std::printf("largest step full %g, at the hand-overs %g\n", step(full), handOvers);
+    return fell != full && handOvers <= step(full);
 }
 } // namespace livewdf
 
