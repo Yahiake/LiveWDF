@@ -65,6 +65,17 @@ bool chunkedOutput() {
     return chunked;
 }
 
+// LIVEWDF_CHAIN_OUTPUT=waiting: the audio thread also plays them on what is finished while it waits for a helper, in
+// pieces of at least LIVEWDF_CHAIN_OUTPUT_PIECE samples (32).
+int waitingOutputPiece() {
+    static const int piece = [] {
+        const char* output = std::getenv("LIVEWDF_CHAIN_OUTPUT");
+        const char* size = std::getenv("LIVEWDF_CHAIN_OUTPUT_PIECE");
+        return output != nullptr && std::string_view(output) == "waiting" ? std::max(1, size ? std::atoi(size) : 32) : 0;
+    }();
+    return piece;
+}
+
 void conditionInput(juce::dsp::AudioBlock<float> block, float gain, bool foldToMono) noexcept {
     block.multiplyBy(gain);
     if (foldToMono && block.getNumChannels() > 1) {
@@ -650,6 +661,13 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     const auto cutoff = std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
         + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples)));
     bool tookUnclaimed = false, tookLate = false;
+    const int outputPiece = waitingOutputPiece();
+    int outputDone = 0;
+    const auto output = [&](int to) {
+        juce::AudioBuffer<float> piece(channels, numChannels, outputDone, to - outputDone);
+        finishOutput(piece, after(count - 1));
+        outputDone = to;
+    };
     int lo = jobs[static_cast<size_t>(workers - 1)].hi + 1;
     for (int from = 0, to; from < numSamples; from = to) {
         to = std::min(numSamples, from + PIPELINE_CHUNK);
@@ -663,7 +681,11 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             for (int w = 0; claimed && w <= late; ++w)
                 claimed = jobs[static_cast<size_t>(w)].worker->claimed();
             if (std::chrono::steady_clock::now() < (claimed && waitClaimedStages() ? cutoff : deadline)) {
-                cpuRelax();
+                // The finished samples' output effects instead of spinning, so they overlap a slow helper.
+                if (outputPiece > 0 && from - outputDone >= outputPiece)
+                    output(from);
+                else
+                    cpuRelax();
                 continue;
             }
             auto& job = jobs[static_cast<size_t>(late)];
@@ -692,7 +714,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             }
     }
     if (!chunkedOutput())
-        finishOutput(buffer, after(count - 1));
+        output(numSamples);
     for (int w = 0; w < workers; ++w) {
         jobs[static_cast<size_t>(w)].worker->takeBack();
         jobs[static_cast<size_t>(w)].worker->join();
