@@ -299,7 +299,8 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
         busyNs_ = std::max(0LL, callbackNs - circuitsNs);
     busyNs_ += tailBusyNs_;
     if (wdf::blockBound())
-        litePlan_.played(static_cast<float>((pipelinedBlock_ ? circuitsNs + busyNs_ + outputBlockNs_ : callbackNs) / blockNs), pipelinedBlock_);
+        litePlan_.played(static_cast<float>((pipelinedBlock_ ? circuitsNs + busyNs_ + outputBlockNs_ : callbackNs) / blockNs), pipelinedBlock_,
+                         static_cast<int>(std::lround(.043 * sampleRate_ / hostBlock_)));
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
         if (i != chain::ampSlot && !slots_[static_cast<size_t>(i)])
             continue;

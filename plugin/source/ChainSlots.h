@@ -291,20 +291,22 @@ inline constexpr double liteShare = .4;
 
 /// Under the block bound an all-Lite chain plays on the audio thread until its blocks there, over the last 32 or so, add up
 /// to a whole block beyond 60 % of each, a block counting at most 40 %: the table overestimates Lites, and a spike or a
-/// few blocks just over 60 % are no reason to pay for a helper's hand-overs; a chain that does not fit goes after three.
-/// It comes back once the helpers' busy time, which reads higher than one thread's, stays under 45 % of the block, and
-/// once blindly after 2000 blocks; that try comes again only after the audio thread held it for 2000 blocks.
+/// few blocks just over 60 % are no reason to pay for a helper's hand-overs; a chain that does not fit goes after three
+/// past the warm-up. It comes back once the helpers' busy time, which reads higher than one thread's, stays under 45 % of
+/// the block, and once blindly after 2000 blocks; that try comes again only after the audio thread held it for 2000 blocks.
 struct LitePlan {
     unsigned units = 0;
     int blocks = 0;
     bool pipelined = false, retried = false;
     float over = 0.f, busy = 0.f;
-    /// After a block: the chain's busy share of it, measured on the audio thread alone or summed over the helpers.
-    void played(float share, bool onHelpers) noexcept {
+    /// After a block: the chain's busy share of it, measured on the audio thread alone or summed over the helpers. The
+    /// first `warm` blocks on the audio thread do not count: right after a load the clock is cold, and helpers taking
+    /// their first jobs then stalled for tens of milliseconds.
+    void played(float share, bool onHelpers, int warm) noexcept {
         ++blocks;
         if (onHelpers)
             busy = busy * 31.f / 32.f + (share > .45f ? 1.f : 0.f);
-        else
+        else if (blocks > warm)
             over = over * 31.f / 32.f + std::clamp(share - .6f, 0.f, .4f);
         retried = retried && (onHelpers || blocks < 2000);
     }
