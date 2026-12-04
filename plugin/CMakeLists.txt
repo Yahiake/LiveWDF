@@ -259,6 +259,8 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf" --check-loop-cables
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss CE-2 Chorus.livewdf")
+    # Their pipelines must match one thread exactly, which a block cut at its cutoff gives up.
+    set_tests_properties(livewdf_power_amp_in livewdf_loop_cables PROPERTIES ENVIRONMENT LIVEWDF_BLOCK_BOUND=off)
     add_test(NAME livewdf_preview_pad COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf"
         --check-preview-pad)
