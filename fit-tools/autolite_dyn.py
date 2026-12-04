@@ -25,6 +25,7 @@ try:
 except ImportError:  # a fit job in the pod: no drawing, no nets
     dyncut = None
 
+CORES = os.environ.get("AUTODYN_CORES", "6-21")
 RATE, PIECE, LEAD = 48000, 32768, 8192
 STRETCH, STRETCHES = 480000, 40      # rule 14 exception as the modulation Lites use it: continuous 10 s stretches, knobs per stretch by rule 8
 LAWS = ("attack", "release", "gain", "peak_gain", "quiescent")
@@ -91,6 +92,7 @@ def al():
     import autolite
     sys.argv = argv
     autolite.SCR = f"{SCR}/al"
+    autolite.CORES, autolite.THREADS = CORES, os.environ.get("AUTODYN_THREADS", "4")
     os.makedirs(autolite.SCR, exist_ok=True)
     return autolite
 
@@ -264,6 +266,8 @@ def sense_choice(A, doc, cl, work):
 def gen_pool():
     A = al()
     d = A.tools()
+    g = open(f"{d}/gen_pool.py").read()
+    open(f"{d}/gen_pool.py", "w").write(g.replace('"6-21"', f'"{CORES}"'))
     sys.path.insert(0, d)
     import gen_pool as gp, verify_pool as vp
     return gp, vp
@@ -452,12 +456,15 @@ def job(work, shape, p, args, log):
     json.dump(dict(args, shape=shape), open(f"{d}/job.json", "w"), default=float)
     cmd = ["python", "-u", "autolite_dyn.py", "--fit-job"]
     machine = "pod livewdf-fit (12 cores)"
+    rc, until = 75, time.time() + 7200
     with open(f"{d}/fit.log", "w") as f:
-        rc = subprocess.run(["livewdf-kfit", d, "--", *cmd], stdout=f, stderr=subprocess.STDOUT).returncode if os.environ.get("AUTODYN_POD", "1") == "1" else 75
+        while os.environ.get("AUTODYN_POD", "1") == "1" and rc == 75 and time.time() < until:  # 75: the pod is busy, queue behind it
+            rc = subprocess.run(["livewdf-kfit", d, "--", *cmd], stdout=f, stderr=subprocess.STDOUT).returncode
+            time.sleep(60 if rc == 75 else 0)
     if rc != 0 or not os.path.exists(f"{d}/result.json"):
-        machine = "laptop cores 6-21 nice 19, 4 threads"
+        machine = f"laptop cores {CORES} nice 19, {os.environ.get('AUTODYN_THREADS', '4')} threads"
         with al().Slots("dynfit", 2), open(f"{d}/fit.log", "a") as f:
-            rc = subprocess.run(["taskset", "-c", "6-21", "nice", "-n", "19", PY, *cmd[1:]], cwd=d, stdout=f, stderr=subprocess.STDOUT).returncode
+            rc = subprocess.run(["taskset", "-c", CORES, "nice", "-n", "19", PY, *cmd[1:]], cwd=d, stdout=f, stderr=subprocess.STDOUT).returncode
     if rc != 0:
         raise RuntimeError(f"fit {shape} failed: {open(d + '/fit.log').read()[-600:]}")
     for line in open(f"{d}/fit.log"):
@@ -917,7 +924,7 @@ def records(A, rec, log):
                                "started_from=measured control rest/steady/rise/fall at default (role probe)",
                                "loss_settings=" + ("dB of the measured gain-element law" if shape == "sidechain" else "audio ESR + 0.01 level (teacher-forced control), then sidechain in dB of the fitted cell"),
                                f"fitter_file={HERE}/autolite_dyn.py", f"fitter_sha1={sha}", f"command_or_log={OUT}/fits/{slug}.log",
-                               "machine=laptop cores 6-21 nice 19, 4 threads", f"ledger={OUT}/RESULTS.md",
+                               f"machine={rec['fit'][shape]['machine']}", f"ledger={OUT}/RESULTS.md",
                                f"note=autolite_dyn automatic {shape}; " + ("PICK" if rec["pick"] == shape else f"not picked (pick: {rec['pick']})")
                                + f"; fit {rec['timing'].get('fit_s' if shape == 'sidechain' else 'whole_fit_s')} s")
         for metric, setting, v, unit in (("mel_pct", "all (default + extremes)", s["mel"], "%"), ("level_db", "worst over settings", s["worst"], "dB"),
