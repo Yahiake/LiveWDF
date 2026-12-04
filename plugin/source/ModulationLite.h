@@ -31,9 +31,10 @@ private:
         double process(double x) noexcept;
     };
 
-    double lo_ = 0., hi_ = 1., highPassHz_ = 0., highPassGain_ = 1., dry_ = 0.;
+    double lo_ = 0., hi_ = 1., highPassHz_ = 0., highPassGain_ = 1., attackSeconds_ = 0., releaseSeconds_ = 0., attackKeep_ = 0.,
+           releaseKeep_ = 0., lagged_ = 0.;
     int tap_ = 0;
-    std::array<double, colors> g_{}, inputGain_{}, thumpGain_{};
+    std::array<double, colors> g_{}, inputGain_{}, thumpGain_{}, dry_{};
     std::vector<double> knots_, offsets_, nyquist_, signalK_, signalQ_, table_, d_, f_, h_, s_, m_;
     Biquad in_, out_;
     std::array<Biquad, 3> thump_;

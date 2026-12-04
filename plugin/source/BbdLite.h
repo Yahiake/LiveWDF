@@ -25,13 +25,13 @@ public:
     double process(double x, double clock) noexcept;
     /// The chips' lines move from the full engine (toLite) or back to it, so a switch keeps what is in them.
     void exchange(wdf::Engine& full, bool toLite) noexcept;
-    bool loaded() const noexcept { return !chips_.empty(); }
+    bool loaded() const noexcept { return !steps_.empty(); }
 
     std::vector<std::string> lfoParts;
     std::string lfoOutput;
 
 private:
-    enum class Kind { biquad, clip, gain, knob, compander };
+    enum class Kind { biquad, clip, gain, knob, compander, control };
     struct Layer {
         Kind kind = Kind::gain;
         std::vector<double> p;
@@ -51,7 +51,7 @@ private:
         double rest = 0., ohms = 1., held = 0.;
     };
 
-    double run(Layer& layer, double v) noexcept;
+    double run(Layer& layer, double v, double control) noexcept;
 
     std::vector<Chip> chips_;
     std::vector<Step> steps_;
