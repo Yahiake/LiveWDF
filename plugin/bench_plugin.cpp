@@ -3326,7 +3326,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
         return ok ? rendered : juce::MemoryBlock();
     };
     // In a rig, a later unit too dear for the block pulls this unit's cutoff before its first sample, so the block still
-    // returns in time; once that unit is cheap again, Full plays the next block.
+    // returns in time; once that unit is cheap again, the next block gives Full its usual time.
     const auto ahead = [&] {
         livewdf::LiveWDFPluginProcessor rig(false);
         for (const auto* id : {"solve_quality", "compiled_preview"})
@@ -3335,12 +3335,11 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
             rig.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
         rig.prepareToPlay(kSampleRate, 128);
         if (!rig.slot(1).loadCircuitFromFile(pedalFile))
-            return std::tuple{0, 0, 0.};
+            return std::tuple{0., 0., 0.};
         rig.timerCallback();
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
-        int cutWhileDear = 0, solvedAfter = 0;
-        double slowest = 0.;
+        double cutoffWhileDear = -1., cutoffAfter = 1., slowest = 0.;
         for (int k = 0; k < 400; ++k) {
             for (int ch = 0; ch < 2; ++ch)
                 block.copyFrom(ch, 0, clip, 0, k * 128, 128);
@@ -3348,20 +3347,23 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
             const auto begin = std::chrono::steady_clock::now();
             rig.processBlock(block, midi);
             const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
-            cutWhileDear += k >= 100 && k < 200 && rig.slot(1).fallbackMissed_;
+            const double cutoff = std::chrono::duration<double>(rig.slot(1).lastCutoff_.time_since_epoch()).count()
+                - static_cast<double>(rig.blockStartNs_.load()) * 1e-9;
+            cutoffWhileDear = k >= 100 && k < 200 ? std::max(cutoffWhileDear, cutoff) : cutoffWhileDear;
+            cutoffAfter = k >= 201 ? std::min(cutoffAfter, cutoff) : cutoffAfter;
             slowest = k >= 100 && k < 200 ? std::max(slowest, took) : slowest;
-            solvedAfter += k >= 210 && !rig.slot(1).fallbackMissed_;
         }
-        return std::tuple{cutWhileDear, solvedAfter, slowest * kSampleRate / 128};
+        const double period = 128 / kSampleRate;
+        return std::tuple{cutoffWhileDear / period, cutoffAfter / period, slowest / period};
     };
-    const auto [cutWhileDear, solvedAfter, slowest] = ahead();
-    std::printf("behind a dear unit: cut %d of 100 blocks, slowest %.2f periods; Full again in %d of 190 blocks\n", cutWhileDear, slowest, solvedAfter);
+    const auto [cutoffWhileDear, cutoffAfter, slowest] = ahead();
+    std::printf("behind a dear unit: cutoff at most %.2f periods in, slowest block %.2f periods; then at least %.2f periods\n", cutoffWhileDear, slowest, cutoffAfter);
     const auto boundOn = offline(true);
     const bool offlineSame = boundOn.getSize() > 0 && boundOn == offline(false);
     std::printf("largest step full %g, at the hand-overs %g, warm-up cut every other block %g (handed over %d), offline same with the bound off %d\n",
                 step(full), handOvers, warmUpStep, handedOver, offlineSame);
-    return fell != full && handOvers <= step(full) && warmUpStep <= step(full) && handedOver && offlineSame && cutWhileDear == 100
-        && slowest < 2. && solvedAfter > 0;
+    return fell != full && handOvers <= step(full) && warmUpStep <= step(full) && handedOver && offlineSame && cutoffWhileDear <= 0.
+        && slowest < 2. && cutoffAfter > .3;
 }
 } // namespace livewdf
 
