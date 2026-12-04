@@ -308,6 +308,8 @@ public:
                                            bool usePrediction, bool useCurrentSeed = false,
                                            bool allowExtraBacktracking = true) noexcept {
         bool usedExtraBacktracking = false;
+        if (ctx.prof && ctx.profileOn)
+            ++ctx.prof->passes;
         const long long jointIt0 = ctx.newtonIters;
         const long long jointTr0 = ctx.lineTrials;
         using clk = std::chrono::steady_clock;
@@ -356,8 +358,11 @@ public:
             if (!curValid) {
                 tPhase = tick();
                 currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
+                const auto tResidual = tick();
                 residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
                 base = maxAbs(ctx.F, ctx.K);
+                if (ctx.prof && ctx.profileOn)
+                    ctx.prof->residual += std::chrono::duration<double>(clk::now() - tResidual).count();
                 if (ctx.prof)
                     tock(ctx.prof->device);
                 curValid = true;

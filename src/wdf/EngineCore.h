@@ -76,6 +76,7 @@ public:
     // ------------------------------------------------------------------ //
     int nodeCount() const { return N_; }
     int rootCount() const { return K_; }
+    int reducedRootCount() const { return nRed_; }
     int elementCount() const { return P_; }
     int sourceCount() const { return nsrc_; }
     int capCount() const { return nCaps_; }

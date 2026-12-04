@@ -1,8 +1,12 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <vector>
+#if defined(__SSE__)
+#include <xmmintrin.h>
+#endif
 #include "circuit/RootLayout.h"
 #include "devices/Diode.h"
 #include "devices/Pentode.h"
@@ -211,7 +215,39 @@ struct PhaseProfile {
     double lu = 0.0;         // reducedFinish: solve + step expansion
     double linesearch = 0.0; // halving trials, including their evals
     double post = 0.0;       // node reconstruction + capacitor states
+    double residual = 0.0;   // residualInto alone, inside device
     long long samples = 0;
+
+    // Census of the profiled steps: the solve path each took and how hard it worked.
+    enum Path : int { NoRoots, AffineNodes, LoadedRoot, CompiledRoot, TriodePreview, Folded, Pipeline, RootGroups,
+                      RuntimeBlocks, StaticBlocks, Joint, PathCount };
+    std::array<long long, PathCount> paths{};
+    std::array<long long, 65> iterations{}; // steps by Newton iterations, the last bin holds 64 and more
+    long long iters = 0, maxIters = 0, passes = 0, trials = 0, limitHits = 0, maxIterSteps = 0, unconverged = 0,
+              keptBest = 0, fallbacks = 0, pathSwitches = 0, denormalSteps = 0, underflowSteps = 0;
+    int lastPath = -1;
+    unsigned csr = 0; // MXCSR at the end of the last profiled step
+
+    void count(int path, long long newtonIters, long long lineTrials, long long limits, int maxIter, bool converged,
+               bool kept, bool fellBack) noexcept {
+        ++paths[static_cast<size_t>(path)];
+        pathSwitches += lastPath >= 0 && lastPath != path;
+        lastPath = path;
+        ++iterations[static_cast<size_t>(std::min<long long>(newtonIters, iterations.size() - 1))];
+        iters += newtonIters;
+        maxIters = std::max(maxIters, newtonIters);
+        trials += lineTrials;
+        limitHits += limits;
+        maxIterSteps += newtonIters >= maxIter;
+        unconverged += !converged;
+        keptBest += kept;
+        fallbacks += fellBack;
+#if defined(__SSE__)
+        csr = _mm_getcsr();
+        denormalSteps += (csr & 2u) != 0;
+        underflowSteps += (csr & 0x10u) != 0;
+#endif
+    }
 
     double total() const noexcept {
         return offsets + network + solve + post;

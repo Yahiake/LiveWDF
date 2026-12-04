@@ -140,7 +140,15 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (profileOn_) {
         tPhase = clk::now();
         ++prof_.samples;
+#if defined(__SSE__)
+        _mm_setcsr(_mm_getcsr() & ~0x3fu);
+#endif
     }
+    const auto census = [&](int path, bool fellBack, const std::vector<double>& out) -> const std::vector<double>& {
+        if (profileOn_)
+            prof_.count(path, newtonIters_, lineTrials_, limitHits_, maxIter, lastConverged_, keptBest_, fellBack);
+        return out;
+    };
     const auto tock = [&](double& acc) {
         if (profileOn_) {
             const auto now = clk::now();
@@ -204,7 +212,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (loadedJunctionEnabled_ && affineNodes_.revision == linearRebuilds() &&
         tryAffineNodes(sourceValues, sourceCount, tol)) {
         tock(prof_.solve);
-        return finishStep(sourceValues, sourceCount, tPhase);
+        return census(PhaseProfile::AffineNodes, false, finishStep(sourceValues, sourceCount, tPhase));
     }
     const bool adjustedTransfer = hasAdjustedLiveTransfer();
     const bool compiled = circuitPlanEnabled_ && circuitPlanRevision_ == linearRebuilds() && !adjustedTransfer;
@@ -307,6 +315,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             --triodePreviewCooldown_;
         }
     }
+    int path = PhaseProfile::NoRoots;
+    if (profileOn_ && K_ > 0)
+        path = loadedRoot ? PhaseProfile::LoadedRoot : compiledRoot ? PhaseProfile::CompiledRoot : PhaseProfile::TriodePreview;
     if (K_ > 0 && !loadedRoot && !compiledRoot && !triodePreview) {
         // The runtime partition is an experiment on top of the reference
         // path. It is built only when neither of the existing exact paths
@@ -333,6 +344,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             --runtimeGateCooldown_;
         }
 
+        if (profileOn_)
+            path = folded ? PhaseProfile::Folded
+                : pipeline && blockFallbackCooldown_ == 0 ? PhaseProfile::Pipeline
+                : explicitRootsActive_ && !adjustedTransfer ? PhaseProfile::RootGroups
+                : useRuntime ? PhaseProfile::RuntimeBlocks
+                : (explicitRootsActive_ || blockRoots() || !lamp_.alone.empty()) && blockFallbackCooldown_ == 0
+                    ? PhaseProfile::StaticBlocks : PhaseProfile::Joint;
         if (folded)
             solveRootsNewton(maxIter, tol);
         else if (pipeline && blockFallbackCooldown_ == 0)
@@ -409,7 +427,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (adjustedTransfer && K_ > 0)
         adjustableTransfer_.correctLoadedNodes(ii_.data(), rootLayout_.nodeCol, nodeData);
 
-    return finishStep(sourceValues, sourceCount, tPhase);
+    return census(path, blockFallbacks_ > fallbacksBefore, finishStep(sourceValues, sourceCount, tPhase));
 }
 
 const std::vector<double>& EngineStep::finishStep(const double* sourceValues, size_t sourceCount,
