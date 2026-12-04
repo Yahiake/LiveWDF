@@ -84,7 +84,7 @@ struct Block {
     long long waitNs = 0, outputWaitNs = 0, inflightNs = 0, takeoverNs = 0, ownNs = 0, finalOutputNs = 0, joinNs = 0;
     long long takeAtNs = -1;
     int workers = 0, takenJob = -1, takenStages = 0;
-    bool late = false, unclaimed = false;
+    bool late = false, unclaimed = false, cut = false, serial = false;
     std::array<Job, 8> jobs{};
 };
 

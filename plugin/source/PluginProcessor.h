@@ -786,6 +786,7 @@ private:
         float* const* in = nullptr;
         unsigned units = 0;
         long long busyNs = 0, ampNs = 0, tailNs = 0;
+        diag::Job d;
         void operator()() noexcept { processor->playJob(*this); }
     };
     std::array<ChainJob, chain::circuitSlots.size() + 1> chainJobs_{};

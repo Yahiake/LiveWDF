@@ -519,7 +519,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         counterLog = std::make_unique<juce::FileOutputStream>(juce::File(blockCountersPath));
         *counterLog << "start_us,wall_us,cpu_us,preemptions,instructions,cycles,ref_cycles,llc_misses,fp_assists,wait_us,top_slot,"
                        "workers,cutoff_us,take_at_us,taken_job,taken_late,taken_unclaimed,taken_stages,a_wait_us,a_output_wait_us,"
-                       "a_inflight_us,a_takeover_us,a_own_us,a_final_output_us,a_join_us\n";
+                       "a_inflight_us,a_takeover_us,a_own_us,a_final_output_us,a_join_us,cut,serial_out\n";
         juce::File(blockCountersPath + ".helpers.csv").deleteFile();
         helperLog = std::make_unique<juce::FileOutputStream>(juce::File(blockCountersPath + ".helpers.csv"));
         *helperLog << "start_us,job,lo,hi,units,cpu,started,taken,post_us,wake_us,pin_us,job_wall_us,job_task_us,job_mhz,switches,spin_us,"
@@ -585,7 +585,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             *counterLog << "," << (costs ? juce::String(costs->wait.back(), 1) + "," + costs->top : juce::String("-1,-"))
                         << "," << dg.workers << "," << us(dg.cutoffNs) << "," << us(dg.takeAtNs) << "," << dg.takenJob << "," << int(dg.late)
                         << "," << int(dg.unclaimed) << "," << dg.takenStages << "," << us(dg.waitNs) << "," << us(dg.outputWaitNs) << "," << us(dg.inflightNs)
-                        << "," << us(dg.takeoverNs) << "," << us(dg.ownNs) << "," << us(dg.finalOutputNs) << "," << us(dg.joinNs) << "\n";
+                        << "," << us(dg.takeoverNs) << "," << us(dg.ownNs) << "," << us(dg.finalOutputNs) << "," << us(dg.joinNs) << "," << int(dg.cut) << "," << int(dg.serial) << "\n";
             for (int w = 0; w < std::min(dg.workers, static_cast<int>(dg.jobs.size())); ++w) {
                 const auto& d = dg.jobs[static_cast<size_t>(w)];
                 const auto rel = [&](long long ns) { return d.started && ns > 0 ? us(ns - dg.startNs) : juce::String("-1"); };
