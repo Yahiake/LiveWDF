@@ -101,7 +101,9 @@ private:
     std::array<int, maxKnobs> knobCurveSizes_{};
     float knobCurve(int index, float position) const noexcept;
     int layerCount_ = 0, knobCount_ = 0;
-    bool knobPairs_ = false;
+    bool knobPairs_ = false, knobWarp_ = false;
+    std::array<bool, maxKnobs> zeroKnobs_{};
+    float zeroFade_ = 1.f;
     float gainScale_ = 1.f;
     // skip: an FIR of the input, newest sample first, added after the layers, its gain a curve over one knob.
     int skipKnob_ = -1, skipSize_ = 0, skipPoints_ = 0;
