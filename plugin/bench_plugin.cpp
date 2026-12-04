@@ -191,10 +191,11 @@ struct SlotCosts {
     std::array<std::array<int, chain::circuitSlots.size() + 3>, n> rings{};
     std::array<int, n> lite{};
     std::vector<double> wait, output, slack;
+    juce::String top;
     long long spans = 0;
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
         const auto& meter = p.cpuMeter();
-        double own = 0;
+        double own = 0, most = -1;
         for (size_t u = 0; u < n; ++u) {
             if (u != static_cast<size_t>(chain::ampSlot) && !(p.slots_[u] && p.slotPlaying(static_cast<int>(u))))
                 continue;
@@ -205,6 +206,10 @@ struct SlotCosts {
                 ring = meter.thread[static_cast<size_t>(w)].budget.load() > 0.f && meter.thread[static_cast<size_t>(w)].units.load() >> u & 1 ? w : ring;
             ++rings[u][static_cast<size_t>(ring)];
             own += ring == 0 ? us[u].back() : 0.;
+            if (us[u].back() > most) {
+                most = us[u].back();
+                top = juce::String(chain::circuitSlots[u].title).replaceCharacters(", ", "__") + (ring ? "@helper" + juce::String(ring) : "@audio") + ":" + juce::String(most, 0);
+            }
             lite[u] += u == static_cast<size_t>(chain::ampSlot) ? p.powerAmpProfileActive_ || p.profileFallbacks_ > spans
                                            : c.dsp_.load() == LiveWDFPluginProcessor::Dsp::none && p.liteRequested(c.liteSwitch_);
         }
@@ -493,7 +498,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         counters.emplace();
         juce::File(blockCountersPath).deleteFile();
         counterLog = std::make_unique<juce::FileOutputStream>(juce::File(blockCountersPath));
-        *counterLog << "start_us,wall_us,cpu_us,preemptions,instructions,cycles,ref_cycles,llc_misses,fp_assists\n";
+        *counterLog << "start_us,wall_us,cpu_us,preemptions,instructions,cycles,ref_cycles,llc_misses,fp_assists,wait_us,top_slot\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -526,7 +531,6 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
                         << "," << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.preemptions);
             for (int i = 0; i < BlockCounters::count; ++i)
                 *counterLog << "," << juce::String(after[static_cast<size_t>(i)] < 0 ? -1 : after[static_cast<size_t>(i)] - counted[static_cast<size_t>(i)]);
-            *counterLog << "\n";
         }
         if (ticking)
             ticking->rendered = start + blockSize;
@@ -547,6 +551,8 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         }
         if (costs)
             costs->add(processor, cost.wallNs, budgetNs / 1e3);
+        if (counterLog)
+            *counterLog << "," << (costs ? juce::String(costs->wait.back(), 1) + "," + costs->top : juce::String("-1,-")) << "\n";
         if (series)
             *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
                     << juce::String(processor.profileFallbacks()) << "\n";
