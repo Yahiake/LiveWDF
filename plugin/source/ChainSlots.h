@@ -144,7 +144,7 @@ inline constexpr Option modulations[] = {
     {"EHX Electric Mistress 9V", 1370, 0, 580}, // Lite: laptop paced p99.9 / 0.861
     {"EHX Small Clone MN3007", 933, 0, 626}, // Lite: laptop paced p99.9 / 0.861
     {"Boss CE-2 Chorus", 980, 0, 567},
-    {"Boss TR-2 Tremolo", 1645},
+    {"Boss TR-2 Tremolo", 1645, 0, 1051},
     {"MXR Phase 90 Script", 1635, 0, 268},
     {"MXR M234 Analog Chorus", 2253},
     {"Shin-ei Univox Uni-Vibe 915", 3094},
