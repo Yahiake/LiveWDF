@@ -1113,12 +1113,27 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             }
         const auto handOver = [&](double full) { return lite + fullShare * (full - lite); };
         auto* light = (&engine == leftEngine_.get() ? lightLeft_ : lightRight_).sidechain();
-        if (dynamicsControl_ >= 0)
+        if (dynamicsControl_ >= 0) {
+            SpikeTimer timer(spikeDiag_.liteNs);
             sources[static_cast<size_t>(dynamicsControl_)] = light->process(light->sense);
+        }
         double volts;
         if (tryBipolar && engine.stepBipolarPreview(input, volts))
             return {handOver(volts), nullptr};
+        const auto stepAt = spikeDiagOn() ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         const auto& nodes = engine.step(sources, maxIterations, solveTolerance);
+        if (spikeDiagOn()) {
+            auto& d = spikeDiag_;
+            const long long ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - stepAt).count();
+            const int iters = static_cast<int>(engine.newtonIterations());
+            const double ctl = dynamicsControl_ >= 0 ? sources[static_cast<size_t>(dynamicsControl_)] : 0.;
+            d.engNs += ns, d.engIters += iters, d.engMaxIters = std::max(d.engMaxIters, iters), d.engTrials += static_cast<int>(engine.lineSearchTrials());
+            d.engUnconv += !engine.lastConverged(), d.engKept += engine.lastKeptBest();
+            d.inPeak = std::max(d.inPeak, std::abs(input)), d.ctlMin = std::min(d.ctlMin, ctl), d.ctlMax = std::max(d.ctlMax, ctl);
+            if (ns > d.engMaxNs)
+                d.engMaxNs = ns, d.engMaxItersOfWorst = iters, d.engWorstAt = d.engSteps, d.ctlAtWorst = ctl, d.inAtWorst = input;
+            ++d.engSteps;
+        }
         if (engine.lastStateRejected() && !engine.lastAborted() && classABHeld_.load(std::memory_order_relaxed)
             && !classABRejected_.exchange(true))
             gatedSwitchChanged_.store(true, std::memory_order_relaxed);
@@ -1147,9 +1162,18 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         for (const auto& ac : lfoAc_)
             lfoSources_[static_cast<size_t>(ac.index)] = wdf::sourceValueAt(lfoBaseSources_[static_cast<size_t>(ac.index)], ac.ac, ac.freq,
                                                                             acSampleRate_, acSampleCounter_ - 1);
-        return lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
+        const auto stepAt = spikeDiagOn() ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+        const double out = lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
+        if (spikeDiagOn()) {
+            auto& d = spikeDiag_;
+            const long long ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - stepAt).count();
+            const int iters = static_cast<int>(lfoEngine_->newtonIterations());
+            d.lfoNs += ns, d.lfoMaxNs = std::max(d.lfoMaxNs, ns), d.lfoIters += iters, d.lfoMaxIters = std::max(d.lfoMaxIters, iters), ++d.lfoSteps;
+        }
+        return out;
     };
     const auto playModulationLite = [&](double x, double control) {
+        SpikeTimer timer(spikeDiag_.liteNs);
         return bbd_.loaded() ? bbd_.process(x, control) : modulation_.process(x, control, color) * engineOutputFullScaleVolts_;
     };
     const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
@@ -1715,6 +1739,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     // Fitted on the device's calibrated input to the cut in volts, so the engine output's scale carries it on.
     const auto playPreampLite = [&](juce::AudioBuffer<float>& lite, bool stereo) {
+        SpikeTimer timer(spikeDiag_.layersNs);
         lite.applyGain(static_cast<float>(inputScale / presetInput));
         playLayers(preampLeft_, preampRight_, preampKnobs_, lite, stereo);
         lite.applyGain(static_cast<float>(engineOutputFullScaleVolts_) * outputScale);
@@ -1740,9 +1765,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (profileOnly)
         buffer.applyGain(static_cast<float>(inputScale / presetInput));
-    if (powerAmpProfileActive_)
+    if (powerAmpProfileActive_) {
+        SpikeTimer timer(spikeDiag_.layersNs);
         playPowerProfile(buffer, wantStereo);
+    }
     if (dynamicsWhole_) {
+        SpikeTimer timer(spikeDiag_.layersNs);
         lightLeft_.sidechain()->processWhole(buffer.getWritePointer(0), numSamples);
         if (wantStereo)
             lightRight_.sidechain()->processWhole(buffer.getWritePointer(1), numSamples);
@@ -1754,6 +1782,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (fallback) {
         float* out = buffer.getWritePointer(0);
         if (!standIn) {
+            SpikeTimer timer(spikeDiag_.adaptNs);
             // Only the standby tap lines up with the exact output; the recorded one has not been through the down-sampler.
             const bool alone = standbyTap && fallbackPhase_ <= 0.f && fallbackHold_ == 0
                 && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });

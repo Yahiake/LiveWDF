@@ -208,6 +208,48 @@ struct SlotCosts {
     }
 };
 
+// DIAG (diag/lite-spike): LIVEWDF_DIAG_SPIKE=<csv> writes one row per playing slot per block with the slot's cost split
+// (exact engine steps, LFO engine steps, the Lite's own DSP, Lite layers, adaptation) and its engines' rejects/recoveries.
+struct SpikeLog {
+    static constexpr size_t n = std::tuple_size_v<decltype(LiveWDFPluginProcessor::slots_)>;
+    std::FILE* f = nullptr;
+    std::array<std::array<long long, 5>, n> before{};
+    static std::array<long long, 5> counts(LiveWDFPluginProcessor& c) {
+        const auto* e = c.leftEngine_.get();
+        const auto* l = c.lfoEngine_.get();
+        return {e ? e->stateRejectCount() : 0, e ? e->recoveryCount() : 0, e ? e->abortCount() : 0, l ? l->stateRejectCount() : 0, l ? l->recoveryCount() : 0};
+    }
+    bool playing(LiveWDFPluginProcessor& p, size_t u) { return u == static_cast<size_t>(chain::ampSlot) || (p.slots_[u] && p.slotPlaying(static_cast<int>(u))); }
+    void start(LiveWDFPluginProcessor& p) {
+        for (size_t u = 0; u < n; ++u)
+            if (playing(p, u)) {
+                auto& c = p.slot(static_cast<int>(u));
+                c.spikeDiag_ = {};
+                before[u] = counts(c);
+            }
+    }
+    void end(LiveWDFPluginProcessor& p, long block, double wallUs, double cpuUs) {
+        const auto [outputUs, doneUs, keptUs] = p.outputTimes();
+        for (size_t u = 0; u < n; ++u)
+            if (playing(p, u)) {
+                auto& c = p.slot(static_cast<int>(u));
+                const auto& d = c.spikeDiag_;
+                const auto now = counts(c);
+                std::fprintf(f, "%ld,%.1f,%.1f,%.1f,%s,%.1f,%.1f,%d,%d,%d,%.1f,%d,%d,%d,%d,%d,%.1f,%.1f,%d,%d,%d,%.1f,%.1f,%.1f,%lld,%lld,%lld,%lld,%lld,%.4g,%.4g,%.4g,%.4g,%.4g\n",
+                             block, wallUs, cpuUs, outputUs, chain::circuitSlots[u].title, c.busyNs_ / 1e3, d.engNs / 1e3, d.engSteps, d.engIters, d.engMaxIters,
+                             d.engMaxNs / 1e3, d.engMaxItersOfWorst, d.engWorstAt, d.engTrials, d.engUnconv, d.engKept, d.lfoNs / 1e3, d.lfoMaxNs / 1e3, d.lfoSteps,
+                             d.lfoIters, d.lfoMaxIters, d.liteNs / 1e3, d.layersNs / 1e3, d.adaptNs / 1e3, now[0] - before[u][0], now[1] - before[u][1],
+                             now[2] - before[u][2], now[3] - before[u][3], now[4] - before[u][4], d.inPeak, d.ctlMin, d.ctlMax, d.ctlAtWorst, d.inAtWorst);
+            }
+    }
+    explicit SpikeLog(const char* path) : f(std::fopen(path, "w")) {
+        std::fprintf(f, "block,wall_us,cpu_us,output_us,slot,busy_us,eng_us,eng_steps,eng_iters,eng_max_iters,eng_worst_us,eng_worst_iters,eng_worst_at,"
+                        "eng_trials,eng_unconv,eng_kept,lfo_us,lfo_worst_us,lfo_steps,lfo_iters,lfo_max_iters,lite_us,layers_us,adapt_us,"
+                        "rejects,recoveries,aborts,lfo_rejects,lfo_recoveries,in_peak,ctl_min,ctl_max,ctl_at_worst,in_at_worst\n");
+    }
+    ~SpikeLog() { std::fclose(f); }
+};
+
 // Pump the same capture, worker and callback installation used when playing.
 bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<float>& block,
                           juce::MidiBuffer& midi, bool preview) {
@@ -460,6 +502,9 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::optional<livewdf::SlotCosts> costs;
     if (slotCosts)
         costs.emplace();
+    std::optional<livewdf::SpikeLog> spikeLog;
+    if (const char* path = std::getenv("LIVEWDF_DIAG_SPIKE"))
+        spikeLog.emplace(path);
     const auto began = std::chrono::steady_clock::now();
     for (int start = 0; start <= frames - blockSize; start += blockSize) {
         // --paced: callbacks at the audio rate, as a host makes them, so a worker that falls behind shows.
@@ -473,7 +518,11 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
         const auto workBefore = processor.engineWork();
         const auto helperBefore = processor.helperJobTimes();
+        if (spikeLog)
+            spikeLog->start(processor);
         const auto cost = measureBlock(processor, buffer, midi);
+        if (spikeLog)
+            spikeLog->end(processor, start / blockSize, cost.wallNs / 1e3, cost.cpuNs / 1e3);
         const auto returned = std::chrono::steady_clock::now();
         if (ticking)
             ticking->rendered = start + blockSize;

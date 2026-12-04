@@ -338,6 +338,7 @@ private:
                                      juce::MidiBuffer&, bool preview);
     friend struct LikeApp;
     friend struct SlotCosts;
+    friend struct SpikeLog;
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
@@ -440,6 +441,20 @@ private:
     int overTicks_ = 0;
     void splitOverloadedThread();
     long long busyNs_ = 0, tailBusyNs_ = 0, rightBusyNs_ = 0;
+    // DIAG (diag/lite-spike): per-block cost split of a slot, filled only with LIVEWDF_DIAG_SPIKE set; the bench resets it.
+    struct SpikeDiag {
+        long long engNs = 0, engMaxNs = 0, lfoNs = 0, lfoMaxNs = 0, liteNs = 0, layersNs = 0, adaptNs = 0;
+        int engSteps = 0, engIters = 0, engMaxIters = 0, engMaxItersOfWorst = 0, engWorstAt = -1, engTrials = 0, engUnconv = 0, engKept = 0;
+        int lfoSteps = 0, lfoIters = 0, lfoMaxIters = 0;
+        double inPeak = 0., ctlMin = 1e9, ctlMax = -1e9, ctlAtWorst = 0., inAtWorst = 0.;
+    } spikeDiag_;
+    static bool spikeDiagOn() { static const bool on = std::getenv("LIVEWDF_DIAG_SPIKE") != nullptr; return on; }
+    struct SpikeTimer {
+        long long* acc;
+        std::chrono::steady_clock::time_point t;
+        explicit SpikeTimer(long long& a) : acc(spikeDiagOn() ? &a : nullptr) { if (acc) t = std::chrono::steady_clock::now(); }
+        ~SpikeTimer() { if (acc) *acc += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t).count(); }
+    };
     // A circuit's busy share of a block in the mode it plays: a running typical value and a p95-like high, which the
     // chain plan reads. `key` names the table figure it started from, so a load or a Lite/Full switch starts it over.
     struct MeasuredLoad {
