@@ -1,6 +1,15 @@
 {
   "author": "LiveWDF",
   "category": "Modulation",
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "model": {
+        "file": "ehx-small-clone-mn3007.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "VCC",

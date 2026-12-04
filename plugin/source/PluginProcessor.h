@@ -8,6 +8,8 @@
 #include "NoiseGate.h"
 #include "OutputEffects.h"
 #include "BlockWorker.h"
+#include "RealtimeHint.h"
+#include "KeepAwake.h"
 #include "CpuMeter.h"
 #include "EqLight.h"
 #include "LiteAdapt.h"
@@ -49,6 +51,14 @@ public:
                 helperCuts_, liteChainBlocks_};
     }
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
+    /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
+    std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }
+    /// Pipelined blocks per thread count, and how often the measured plan changed.
+    std::pair<std::array<long long, 8>, long long> chainPlans() const noexcept { return {planThreadBlocks_, planChanges_}; }
+    /// The output effects' time in the last block, when the circuits before them were done, and what the cutoff keeps for them.
+    std::array<double, 3> outputTimes() const noexcept {
+        return {outputBlockNs_ * 1e-3, chainDoneNs_ * 1e-3, (outputSampleCost_.load(std::memory_order_relaxed) * hostBlock_ + kOutputReserve) * 1e6};
+    }
     std::array<long long, 2> helperJobTimes() const noexcept {
         const auto right = rightWorker_.jobTimes(), standby = standbyWorker_.jobTimes();
         return {right[0] + standby[0], right[1] + standby[1]};
@@ -74,9 +84,13 @@ public:
     bool hasCircuit() const noexcept { return hasCircuit_.load(std::memory_order_acquire); }
     int costUs() const noexcept { return std::max(costUs_.load(std::memory_order_relaxed), learnedUs_.load(std::memory_order_relaxed)); }
     bool alone() const noexcept { return learnedUs_.load(std::memory_order_relaxed) > 0; }
-    /// The pipeline's threads in the chain's order, the audio thread last, each with the table's cost on this computer.
-    /// A planned thread: its cost on the core it plays on, that core's speed factor and its share of a block.
-    struct Thread { juce::String title; double us = 0; bool candidate = false; double factor = 1, budgetUs = 0; };
+    /// The pipeline's threads in the chain's order, the audio thread last, each with the table's cost and its core's speed.
+    /// A planned thread: its table cost and a candidate's own part of it, its core's speed factor and its share of a block.
+    struct Thread {
+        juce::String title; double us = 0, candidateUs = 0; bool candidate = false; double factor = 1, budgetUs = 0;
+        /// Table microseconds on this thread's core, in its share of a block: every CPU bar and the fit test.
+        float load(double tableUs) const { return static_cast<float>(tableUs * factor / budgetUs); }
+    };
     std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
@@ -327,6 +341,8 @@ private:
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav);
+    friend bool checkModulationLite(const juce::File& pedalFile);
+    friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
     friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop);
@@ -347,9 +363,11 @@ private:
     OutputEffects::Settings outputEffectSettings() const noexcept;
     void processOutputEffects(juce::AudioBuffer<float>&) noexcept;
     void finishOutput(juce::AudioBuffer<float>&, int from) noexcept;
+    double cutoffShare(int blockSamples) const noexcept;
 
     LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
     LiveWDFPluginProcessor* host_ = nullptr;
+    KeepAwake keepAwake_;
     juce::String slotPrefix_;
     const std::atomic<float>* slotBypass_ = nullptr;
     const std::atomic<float>* slotMakeup_ = nullptr;
@@ -387,7 +405,7 @@ private:
     std::array<const std::atomic<float>*, 8> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
     std::atomic<int> costUs_{0}, powerUs_{0}, liteUs_{0};
-    // Only the all-Lite shortcut sees the Lite cost; Auto and the stage plan keep the table's Full cost.
+    // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};
     bool litePlaying() const;
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
@@ -413,6 +431,7 @@ private:
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
     bool attemptedLoopSplit_ = false, loopSplit_ = false, loopAtPreamp_ = false;
+    bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;
     std::atomic<float> liveLoad_{0}, livePeak_{0}, liveBudget_{0}, recentPeak_{0};
@@ -420,6 +439,24 @@ private:
     int overTicks_ = 0;
     void splitOverloadedThread();
     long long busyNs_ = 0, tailBusyNs_ = 0, rightBusyNs_ = 0;
+    // A circuit's busy share of a block in the mode it plays: a running typical value and a p95-like high, which the
+    // chain plan reads. `key` names the table figure it started from, so a load or a Lite/Full switch starts it over.
+    struct MeasuredLoad {
+        float typical = 0.f, high = 0.f;
+        int key = -1;
+        void add(float level, std::pair<int, float> table) noexcept {
+            if (std::exchange(key, table.first) != table.first)
+                typical = high = table.second;
+            typical += (level - typical) / 64.f;
+            high += typical * (level > high ? .95f : -.05f) / 16.f;
+        }
+    } measuredLoad_, outputLoad_;
+    std::pair<int, float> tableLoad(float perUs) const noexcept;
+    unsigned planPlaces_ = 0, planStarts_ = 1;
+    int planBlocks_ = 0;
+    bool planGrown_ = false;
+    std::array<long long, 8> planThreadBlocks_{};
+    long long planChanges_ = 0;
     bool pipelinedBlock_ = false;
     void publishLoads(long long callbackNs) noexcept;
     int publishRightWorker(int ring) noexcept;
@@ -513,6 +550,7 @@ private:
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
     static constexpr int kFallbackCheck = 16;
+    static constexpr double kOutputReserve = 150e-6; // the output effects' slow blocks over their running mean
     static constexpr double kFallbackBudget = .75, kFallbackFadeIn = .005, kFallbackHold = .05, kFallbackFadeOut = .01;
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
@@ -540,7 +578,7 @@ private:
     float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;
     std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
-    float fallbackPhase_ = 0.f;
+    float fallbackPhase_ = 0.f, standInOffset_ = 0.f, lastOut_ = 0.f, lastLite_ = 0.f;
     int fallbackHold_ = 0;
     std::atomic<bool> fallbackDelayed_{false};
     float calibrationFade_ = 1.f;
@@ -549,6 +587,9 @@ private:
     ScopeAudioBuffer tunerInput_;
     long long profileFallbacks_ = 0;
     long long helperCuts_ = 0, liteChainBlocks_ = 0;
+    std::array<long long, 2> chainTakeovers_{};
+    std::atomic<double> outputSampleCost_{0.}; // helpers read it for their cutoff
+    long long outputBlockNs_ = 0, chainDoneNs_ = 0;
     std::chrono::steady_clock::time_point lastCutoff_{};
     bool fallbackMissed_ = false;
     std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block
@@ -711,7 +752,7 @@ private:
     std::vector<std::pair<size_t, size_t>> lfoCaps_, lfoOpAmps_;
     double modulationMix_ = 0.;
     int fullWarm_ = 0;
-    bool fullPaused_ = false;
+    bool fullPaused_ = false, shadowStarted_ = false;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
     /// same control steps, logged before the block, at the same sample index.

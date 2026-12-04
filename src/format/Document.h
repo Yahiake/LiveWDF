@@ -671,6 +671,8 @@ struct LiveWDFDocument {
     /// The drawn sections, or for a sheet with none the one `powerAmpProfile` and `preampTap` describe,
     /// completed by detection: a type nobody drew is added, a drawn one without parts or ports gets them.
     std::vector<ProfileSection> sections() const;
+    /// Whether a section is drawn or named, the ones a Lite is played from; detection alone never gives one.
+    bool hasLite() const { return !profileSections.empty() || !powerAmpProfile.empty(); }
     /// The sections the nets alone imply, including refused candidates (no parts, a note saying why).
     std::vector<ProfileSection> detectedSections() const;
     bool inSection(const SchematicComponent& part, const ProfileSection& section) const;

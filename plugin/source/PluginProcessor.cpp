@@ -319,6 +319,8 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     sampleRate_ = sampleRate;
     samplesPerBlock_ = samplesPerBlock;
     chainChanged_ = true;
+    if (!host_)
+        keepAwake_.prepare();
     for (auto& tap : taps_)
         tap.assign(chain::rig && !host_ ? static_cast<size_t>(std::max(samplesPerBlock, 8192)) : 0, 0.f);
     leslie_.prepare(sampleRate);
@@ -538,6 +540,14 @@ void LiveWDFPluginProcessor::setCost(std::string_view name) noexcept {
     (host_ != nullptr ? host_ : this)->chainChanged_ = true;
 }
 
+// What the table says this circuit costs as it now plays, in shares of a block at `perUs`, and a key that changes with it.
+std::pair<int, float> LiveWDFPluginProcessor::tableLoad(float perUs) const noexcept {
+    const bool lite = costLite_.load(std::memory_order_relaxed);
+    const int us = lite ? liteUs_.load(std::memory_order_relaxed)
+                        : costUs_.load(std::memory_order_relaxed) + (powerAmpProfileActive_ ? 0 : powerUs_.load(std::memory_order_relaxed));
+    return {us * 2 + lite, static_cast<float>(us) * perUs};
+}
+
 // A Full slot's stand-in during a fallback is not its Lite, and an amp costs its Lite only with both sections on Lite.
 bool LiveWDFPluginProcessor::litePlaying() const {
     return (preampLight_ && (powerAmpProfileActive_ || ampSection_ != AmpSection::both)) || dynamicsWhole_ || dynamicsControl_ >= 0
@@ -570,7 +580,8 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
         thread.us = group.us;
         for (const int unit : group.units) {
             thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(unit == chain::cabUnit ? chain::ampSlot : unit)].title;
-            thread.candidate |= name != nullptr && unit == slot;
+            if (name != nullptr && unit == slot)
+                thread.candidate = true, thread.candidateUs = std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
         }
     }
     // Each thread at the speed of the core it plays on: a helper's core by its rank, the audio thread's own.
@@ -578,18 +589,15 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
     for (size_t i = 0; i < threads.size(); ++i)
         threads[i].factor = i < helpers.size() ? Calibration::factor(Calibration::helperCpu(chain::rank(helpers, i)))
             : Calibration::audioCpu() >= 0 ? Calibration::factor(Calibration::audioCpu()) : Calibration::factor();
-    for (size_t i = 0; i < threads.size(); ++i) {
-        const bool helper = i < helpers.size();
-        threads[i].us *= threads[i].factor;
-        threads[i].budgetUs = blockMicros() * (helper ? chain::helperShare : chain::audioShare);
-    }
+    for (size_t i = 0; i < threads.size(); ++i)
+        threads[i].budgetUs = blockMicros() * (i < helpers.size() ? chain::helperShare : chain::audioShare);
     return threads;
 }
 
 juce::String LiveWDFPluginProcessor::overloaded(const std::vector<Thread>& threads) const {
     const bool anyCandidate = std::ranges::any_of(threads, &Thread::candidate);
     for (size_t i = 0; i < threads.size(); ++i)
-        if ((!anyCandidate || threads[i].candidate) && threads[i].us > threads[i].budgetUs)
+        if ((!anyCandidate || threads[i].candidate) && threads[i].load(threads[i].us) > 1.f)
             return threads[i].title;
     return {};
 }
@@ -786,7 +794,11 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
+    RealtimeHint::refresh();
     syncSlotSettings();
+    // The audio thread arms and disarms the amp's fallback delay; the host hears of it here.
+    if (host_ == nullptr)
+        updateReportedLatency();
     outputEffects_.reclaim();
     if (*apvts_.getRawParameterValue("stereo") > 0.5f || kAmpTwoCores)
         rightWorker_.start();
