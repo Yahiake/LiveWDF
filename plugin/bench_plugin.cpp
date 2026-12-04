@@ -517,7 +517,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         sigevent event{};
         event.sigev_notify = SIGEV_THREAD_ID;
         event.sigev_signo = SIGRTMIN + 3;
-        event.sigev_notify_thread_id = static_cast<pid_t>(syscall(SYS_gettid));
+        event._sigev_un._tid = static_cast<pid_t>(syscall(SYS_gettid));
         timer_create(CLOCK_MONOTONIC, &event, &cutTimer);
     }
     std::chrono::steady_clock::duration cutOffset{};
