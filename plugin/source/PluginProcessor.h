@@ -8,6 +8,7 @@
 #include "NoiseGate.h"
 #include "OutputEffects.h"
 #include "BlockWorker.h"
+#include "HelperDiag.h"
 #include "RealtimeHint.h"
 #include "KeepAwake.h"
 #include "CpuMeter.h"
@@ -64,6 +65,7 @@ public:
         return {right[0] + standby[0], right[1] + standby[1]};
     }
     CpuMeter& cpuMeter() noexcept { return cpu_; }
+    const diag::Block& helperDiag() const noexcept { return helperDiag_; }
     /// This circuit's live share of a block, the worst since the last read, and its budget from the table.
     struct Load { float level, peak, budget; };
     Load takeLoad() noexcept {
@@ -772,6 +774,7 @@ private:
     std::array<BlockWorker, chain::circuitSlots.size() + 1> chainWorkers_; // the last one plays a split amp's tail
     std::array<std::atomic<int>, chain::circuitSlots.size() + 1> chainNext_{}, chainReady_{};
     bool pipelineChunk_ = false;
+    diag::Block helperDiag_;
     CpuMeter cpu_;
     // A block skipped for a lock the control side holds is a dropout, so the meter counts it with the late ones.
     void lockMissed() noexcept { (host_ ? host_->cpu_ : cpu_).miss(0); }

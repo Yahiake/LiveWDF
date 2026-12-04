@@ -23,6 +23,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <barrier>
 #include <bit>
@@ -30,6 +31,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <cstdio>
 #include <exception>
 #include <fstream>
@@ -53,8 +55,11 @@ struct ThreadUsage {
 };
 
 #ifdef __GLIBC__
+#include <linux/perf_event.h>
 #include <sys/resource.h>
+#include <sys/syscall.h>
 #include <time.h>
+#include <unistd.h>
 
 // Defining malloc here interposes it for the whole process, so JUCE's
 // HeapBlock, which calls std::malloc rather than operator new, is counted too.
@@ -77,9 +82,51 @@ static ThreadUsage threadUsage() {
     getrusage(RUSAGE_THREAD, &ru);
     return {ts.tv_sec * 1e9 + static_cast<double>(ts.tv_nsec), tAllocs, ru.ru_minflt + ru.ru_majflt, ru.ru_nivcsw};
 }
+
+// --block-counters <csv>: the calling thread's user-space instructions, cycles, reference cycles, last-level cache misses
+// and floating-point assists (FP_ASSIST.ANY, Skylake's raw 0x1eca) per callback; -1 where the kernel refused the event.
+struct BlockCounters {
+    static constexpr int count = 5;
+    std::array<int, count> fds{};
+    BlockCounters() {
+        constexpr std::array<std::pair<std::uint32_t, std::uint64_t>, count> events{{{PERF_TYPE_HARDWARE, PERF_COUNT_HW_INSTRUCTIONS},
+            {PERF_TYPE_HARDWARE, PERF_COUNT_HW_CPU_CYCLES}, {PERF_TYPE_HARDWARE, PERF_COUNT_HW_REF_CPU_CYCLES},
+            {PERF_TYPE_HARDWARE, PERF_COUNT_HW_CACHE_MISSES}, {PERF_TYPE_RAW, 0x1eca}}};
+        for (int i = 0; i < count; ++i) {
+            perf_event_attr attr{};
+            attr.size = sizeof attr;
+            attr.type = events[static_cast<size_t>(i)].first;
+            attr.config = events[static_cast<size_t>(i)].second;
+            attr.exclude_kernel = 1;
+            attr.exclude_hv = 1;
+            fds[static_cast<size_t>(i)] = static_cast<int>(syscall(SYS_perf_event_open, &attr, 0, -1, -1, 0));
+            if (fds[static_cast<size_t>(i)] < 0)
+                std::fprintf(stderr, "block-counters: event %d refused: %s\n", i, std::strerror(errno));
+        }
+    }
+    ~BlockCounters() {
+        for (const int fd : fds)
+            if (fd >= 0)
+                close(fd);
+    }
+    std::array<long long, count> read() const {
+        std::array<long long, count> values{};
+        for (int i = 0; i < count; ++i) {
+            std::uint64_t value = 0;
+            values[static_cast<size_t>(i)] = fds[static_cast<size_t>(i)] >= 0 && ::read(fds[static_cast<size_t>(i)], &value, sizeof value) == sizeof value
+                ? static_cast<long long>(value) : -1;
+        }
+        return values;
+    }
+};
 #else
 static ThreadUsage threadUsage() { return {}; }
+struct BlockCounters {
+    static constexpr int count = 5;
+    std::array<long long, count> read() const { return {-1, -1, -1, -1, -1}; }
+};
 #endif
+static juce::String blockCountersPath;
 
 namespace livewdf {
 
@@ -145,10 +192,11 @@ struct SlotCosts {
     std::array<int, n> lite{}, fellBack{}, armed{}, fitted{};
     std::array<long long, n> slotSpans{};
     std::vector<double> wait, output, slack;
+    juce::String top;
     long long spans = 0;
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
         const auto& meter = p.cpuMeter();
-        double own = 0;
+        double own = 0, most = -1;
         for (size_t u = 0; u < n; ++u) {
             if (u != static_cast<size_t>(chain::ampSlot) && !(p.slots_[u] && p.slotPlaying(static_cast<int>(u))))
                 continue;
@@ -159,6 +207,10 @@ struct SlotCosts {
                 ring = meter.thread[static_cast<size_t>(w)].budget.load() > 0.f && meter.thread[static_cast<size_t>(w)].units.load() >> u & 1 ? w : ring;
             ++rings[u][static_cast<size_t>(ring)];
             own += ring == 0 ? us[u].back() : 0.;
+            if (us[u].back() > most) {
+                most = us[u].back();
+                top = juce::String(chain::circuitSlots[u].title).replaceCharacters(", ", "__") + (ring ? "@helper" + juce::String(ring) : "@audio") + ":" + juce::String(most, 0);
+            }
             lite[u] += u == static_cast<size_t>(chain::ampSlot) ? p.powerAmpProfileActive_ || p.profileFallbacks_ > spans
                                            : c.dsp_.load() == LiveWDFPluginProcessor::Dsp::none && p.liteRequested(c.liteSwitch_);
             // profileFallbacks_ only counts fade-in onsets, so a held stand-in counts by its fade phase.
@@ -452,6 +504,20 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         output = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath + ".f32"));
         *series << "cpu_us,wall_us,spans\n";
     }
+    std::optional<BlockCounters> counters;
+    std::unique_ptr<juce::FileOutputStream> counterLog, helperLog;
+    if (blockCountersPath.isNotEmpty()) {
+        counters.emplace();
+        juce::File(blockCountersPath).deleteFile();
+        counterLog = std::make_unique<juce::FileOutputStream>(juce::File(blockCountersPath));
+        *counterLog << "start_us,wall_us,cpu_us,preemptions,instructions,cycles,ref_cycles,llc_misses,fp_assists,wait_us,top_slot,"
+                       "workers,cutoff_us,take_at_us,taken_job,taken_late,taken_unclaimed,taken_stages,a_wait_us,a_output_wait_us,"
+                       "a_inflight_us,a_takeover_us,a_own_us,a_final_output_us,a_join_us\n";
+        juce::File(blockCountersPath + ".helpers.csv").deleteFile();
+        helperLog = std::make_unique<juce::FileOutputStream>(juce::File(blockCountersPath + ".helpers.csv"));
+        *helperLog << "start_us,job,lo,hi,units,cpu,started,taken,post_us,wake_us,pin_us,job_wall_us,job_task_us,job_mhz,switches,spin_us,"
+                      "run_us,run_task_us,run_mhz,first_us,first_task_us,first_mhz,max_us,max_task_us,max_mhz,max_from,chunks,end_us,join_us\n";
+    }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
     long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0, abortBlocks = 0, late = 0, lateAborted = 0,
@@ -473,8 +539,17 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
         const auto workBefore = processor.engineWork();
         const auto helperBefore = processor.helperJobTimes();
+        const auto counted = counters ? counters->read() : std::array<long long, BlockCounters::count>{};
+        const auto called = std::chrono::steady_clock::now();
         const auto cost = measureBlock(processor, buffer, midi);
         const auto returned = std::chrono::steady_clock::now();
+        if (counterLog) {
+            const auto after = counters->read();
+            *counterLog << juce::String(std::chrono::duration<double, std::micro>(called - began).count(), 1) << "," << juce::String(cost.wallNs / 1e3, 1)
+                        << "," << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.preemptions);
+            for (int i = 0; i < BlockCounters::count; ++i)
+                *counterLog << "," << juce::String(after[static_cast<size_t>(i)] < 0 ? -1 : after[static_cast<size_t>(i)] - counted[static_cast<size_t>(i)]);
+        }
         if (ticking)
             ticking->rendered = start + blockSize;
         missed.count(cost, budgetNs);
@@ -494,6 +569,27 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         }
         if (costs)
             costs->add(processor, cost.wallNs, budgetNs / 1e3);
+        if (counterLog) {
+            const auto& dg = processor.helperDiag();
+            const auto us = [](long long ns) { return juce::String(static_cast<double>(ns) / 1e3, 1); };
+            const auto mhz = [](long long cycles, long long ns) { return juce::String(ns > 0 ? static_cast<double>(cycles) / static_cast<double>(ns) * 1e3 : -1., 0); };
+            const juce::String startUs(std::chrono::duration<double, std::micro>(called - began).count(), 1);
+            *counterLog << "," << (costs ? juce::String(costs->wait.back(), 1) + "," + costs->top : juce::String("-1,-"))
+                        << "," << dg.workers << "," << us(dg.cutoffNs) << "," << us(dg.takeAtNs) << "," << dg.takenJob << "," << int(dg.late)
+                        << "," << int(dg.unclaimed) << "," << dg.takenStages << "," << us(dg.waitNs) << "," << us(dg.outputWaitNs) << "," << us(dg.inflightNs)
+                        << "," << us(dg.takeoverNs) << "," << us(dg.ownNs) << "," << us(dg.finalOutputNs) << "," << us(dg.joinNs) << "\n";
+            for (int w = 0; w < std::min(dg.workers, static_cast<int>(dg.jobs.size())); ++w) {
+                const auto& d = dg.jobs[static_cast<size_t>(w)];
+                const auto rel = [&](long long ns) { return d.started && ns > 0 ? us(ns - dg.startNs) : juce::String("-1"); };
+                *helperLog << startUs << "," << w << "," << d.lo << "," << d.hi << "," << juce::String::toHexString(static_cast<int>(d.units)) << "," << d.cpu
+                           << "," << int(d.started) << "," << int(d.taken) << "," << us(d.postNs - dg.startNs) << "," << (d.started ? us(d.loopNs - d.postNs) : "-1")
+                           << "," << (d.started ? us(d.startNs - d.loopNs) : "-1") << "," << (d.started ? us(d.endNs - d.startNs) : "-1") << "," << us(d.taskNs)
+                           << "," << mhz(d.cycles, d.taskNs) << "," << d.switches << "," << us(d.spinNs) << "," << us(d.runNs) << "," << us(d.runTaskNs)
+                           << "," << mhz(d.runCycles, d.runTaskNs) << "," << us(d.firstNs) << "," << us(d.firstTaskNs) << "," << mhz(d.firstCycles, d.firstTaskNs)
+                           << "," << us(d.maxNs) << "," << us(d.maxTaskNs) << "," << mhz(d.maxCycles, d.maxTaskNs) << "," << d.maxFrom << "," << d.chunks
+                           << "," << rel(d.endNs) << "," << us(d.joinNs) << "\n";
+            }
+        }
         if (series)
             *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
                     << juce::String(processor.profileFallbacks()) << "\n";
@@ -4310,6 +4406,8 @@ int main(int argc, char** argv) {
             wavPaced = true;
         else if (arg == "--no-fallback")
             wavFallback = false;
+        else if (arg == "--block-counters" && i + 1 < argc)
+            blockCountersPath = argv[++i];
         else if (arg == "--series" && i + 1 < argc)
             seriesPath = argv[++i];
         else if (arg == "--set" && i + 2 < argc) {

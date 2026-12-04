@@ -615,25 +615,34 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         chainNext_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
         chainReady_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
     }
-    const auto work = [&](int lo, int hi, long long& busyNs) {
+    const auto work = [&](int lo, int hi, long long& busyNs, diag::Job& d) {
         for (int from = 0, to; from < numSamples && lo <= hi; from = to) {
             to = std::min(numSamples, from + PIPELINE_CHUNK);
+            const long long spun = diag::nowNs();
             while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
-                if (chainNext_[static_cast<size_t>(lo)].load(std::memory_order_relaxed) != from)
+                if (chainNext_[static_cast<size_t>(lo)].load(std::memory_order_relaxed) != from) {
+                    d.spinNs += diag::nowNs() - spun;
+                    d.taken = true;
                     return;
+                }
                 cpuRelax();
             }
             if (chainStall_)
                 chainStall_(lo, from);
+            const long long began = diag::nowNs();
+            d.spinNs += began - spun;
+            const auto before = diag::readPerf();
             for (int k = lo; k <= hi; ++k) {
                 int claim = from;
                 if (!chainNext_[static_cast<size_t>(k)].compare_exchange_strong(claim, to, std::memory_order_relaxed)) {
                     hi = k - 1;
+                    d.taken = true;
                     break;
                 }
                 run(k, from, to, &busyNs);
                 chainReady_[static_cast<size_t>(k)].store(to, std::memory_order_release);
             }
+            d.chunk(diag::nowNs() - began, before, diag::readPerf(), from);
         }
     };
     struct Job {
@@ -641,7 +650,20 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         BlockWorker* worker = nullptr;
         int lo = 0, hi = 0, us = 0;
         long long busyNs = 0;
-        void operator()() { (*stages)(lo, hi, busyNs); }
+        diag::Job d;
+        void operator()() {
+            d.startNs = diag::nowNs();
+            d.started = true;
+            d.cpu = diag::cpuNow();
+            const auto perf = diag::readPerf();
+            const long long switches = diag::involuntarySwitches();
+            (*stages)(lo, hi, busyNs, d);
+            const auto after = diag::readPerf();
+            d.switches = diag::involuntarySwitches() - switches;
+            d.taskNs = after.taskNs - perf.taskNs;
+            d.cycles = after.cycles - perf.cycles;
+            d.endNs = diag::nowNs();
+        }
     };
     // A stage whose worker cannot run (not started, not realtime) goes to the worker of the stage before it.
     // Spinning workers must not outnumber the free cores, or they starve the stage they wait on.
@@ -652,7 +674,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         auto& worker = stages[static_cast<size_t>(k)] == tailPlace ? chainWorkers_.back() : chainWorkers_[static_cast<size_t>(unitAt(k))];
         if (starts[static_cast<size_t>(k)] && slotPlaying(unitAt(k)) && workers < freeCores
             && worker.canPost()) {
-            jobs[static_cast<size_t>(workers)] = {&work, &worker, workers == 0 ? 0 : k, k};
+            jobs[static_cast<size_t>(workers)] = {&work, &worker, workers == 0 ? 0 : k, k, 0, 0, {}};
             ++workers;
         } else if (workers > 0) {
             jobs[static_cast<size_t>(workers - 1)].hi = k;
@@ -664,25 +686,37 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
             jobs[static_cast<size_t>(w)].us += stageCost(k);
     pipelineChunk_ = true;
+    auto& dg = helperDiag_;
+    dg = {};
+    dg.startNs = blockStartNs_.load(std::memory_order_relaxed);
+    dg.workers = workers;
     for (int w = 0; w < workers; ++w) {
         jobs[static_cast<size_t>(w)].worker->place(chain::rank(std::span<const Job>(jobs.data(), static_cast<size_t>(workers)), static_cast<size_t>(w)));
+        jobs[static_cast<size_t>(w)].d.postNs = diag::nowNs();
         jobs[static_cast<size_t>(w)].worker->post(jobs[static_cast<size_t>(w)]);
     }
+    const int ownFrom = jobs[static_cast<size_t>(workers - 1)].hi + 1;
     const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
     const auto cutoff = std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
         + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples)));
+    dg.cutoffNs = cutoff.time_since_epoch().count() - dg.startNs;
     bool tookUnclaimed = false, tookLate = false;
     const int outputPiece = waitingOutputPiece();
     int outputDone = 0;
+    long long outputNs = 0;
     const auto output = [&](int to) {
+        const long long began = diag::nowNs();
         juce::AudioBuffer<float> piece(channels, numChannels, outputDone, to - outputDone);
         finishOutput(piece, after(count - 1));
         outputDone = to;
+        outputNs += diag::nowNs() - began;
     };
     int lo = jobs[static_cast<size_t>(workers - 1)].hi + 1;
     for (int from = 0, to; from < numSamples; from = to) {
         to = std::min(numSamples, from + PIPELINE_CHUNK);
         auto deadline = std::chrono::steady_clock::now() + lateLimit * (from == 0 ? lo : 1);
+        const long long waited = diag::nowNs(), outputBefore = outputNs;
+        long long inflight = 0;
         while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
             int late = workers - 1;
             while (late > 0 && jobs[static_cast<size_t>(late)].lo > lo - 1)
@@ -705,33 +739,56 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                     continue;
                 cpu_.miss(1 + late);
                 tookUnclaimed = true;
+                if (dg.takeAtNs < 0)
+                    dg.takeAtNs = diag::nowNs() - dg.startNs, dg.takenJob = late, dg.unclaimed = true;
                 lo = job.lo;
                 deadline = std::chrono::steady_clock::now() + lateLimit;
                 continue;
             }
             cpu_.miss(1 + late);
             (claimed ? tookLate : tookUnclaimed) = true;
+            if (dg.takeAtNs < 0)
+                dg.takeAtNs = diag::nowNs() - dg.startNs, dg.takenJob = late, dg.late = claimed;
+            ++dg.takenStages;
             const int taken = chainNext_[static_cast<size_t>(lo - 1)].exchange(numSamples, std::memory_order_relaxed);
             // Acquire: the stage's thread finishes the chunk it holds and then never touches it again.
+            const long long spun = diag::nowNs();
             while (chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < taken)
                 cpuRelax();
+            inflight += diag::nowNs() - spun;
             --lo;
             deadline = std::chrono::steady_clock::now() + lateLimit;
         }
+        dg.waitNs += diag::nowNs() - waited - inflight - (outputNs - outputBefore);
+        dg.outputWaitNs += outputNs - outputBefore;
+        dg.inflightNs += inflight;
         for (int k = lo; k < count; ++k)
             if (const int done = chainReady_[static_cast<size_t>(k)].load(std::memory_order_relaxed); done < to) {
+                const long long began = diag::nowNs();
                 run(k, done, to);
+                (k < ownFrom ? dg.takeoverNs : dg.ownNs) += diag::nowNs() - began;
                 chainReady_[static_cast<size_t>(k)].store(to, std::memory_order_relaxed);
             }
     }
+    const long long outputBefore = outputNs;
     if (!chunkedOutput())
         output(numSamples);
+    dg.finalOutputNs = outputNs - outputBefore;
     for (int w = 0; w < workers; ++w) {
+        const long long joining = diag::nowNs();
         jobs[static_cast<size_t>(w)].worker->takeBack();
         jobs[static_cast<size_t>(w)].worker->join();
+        auto& d = dg.jobs[static_cast<size_t>(std::min(w, static_cast<int>(dg.jobs.size()) - 1))];
+        d = jobs[static_cast<size_t>(w)].d;
+        d.joinNs = diag::nowNs() - joining;
+        dg.joinNs += d.joinNs;
+        d.loopNs = d.started ? jobs[static_cast<size_t>(w)].worker->diagLoopNs : 0;
+        d.lo = jobs[static_cast<size_t>(w)].lo;
+        d.hi = jobs[static_cast<size_t>(w)].hi;
         unsigned units = 0;
         for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
             units |= 1u << (stages[static_cast<size_t>(k)] == tailPlace ? chain::cabUnit : unitAt(k));
+        d.units = units;
         cpu_.publish(1 + w, static_cast<double>(jobs[static_cast<size_t>(w)].busyNs), numSamples * 1.0e9 / sampleRate_, units);
         const auto budget = static_cast<float>(jobs[static_cast<size_t>(w)].us * 1.0e3 * sampleRate_ / 1.0e9 / numSamples);
         cpu_.thread[static_cast<size_t>(1 + w)].budget.store(budget, std::memory_order_relaxed);
@@ -837,6 +894,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         hostBlock_ = numSamples;
         blockStartNs_.store(swapStartNs != 0 ? swapStartNs : std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
         outputBlockNs_ = 0;
+        helperDiag_.workers = 0;
         blockAt_ = 0;
         for (auto& unit : slots_)
             if (unit) {

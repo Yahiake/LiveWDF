@@ -113,6 +113,7 @@ public:
         state_.store(idle, std::memory_order_relaxed);
     }
 
+    long long diagLoopNs = 0; // diag: when the worker claimed its last job, before pinning
     // The worker runs at realtime priority just below the audio thread.
     bool realtime() const noexcept { return realtime_; }
     // Wall and thread cpu time spent in jobs so far, so a bench can tell a descheduled worker from a busy one.
@@ -165,6 +166,7 @@ private:
         for (int state = state_.load(std::memory_order_acquire); state != stopping;
              state = state_.load(std::memory_order_acquire)) {
             if (state == posted && state_.compare_exchange_strong(state, running, std::memory_order_acquire)) {
+                diagLoopNs = nowNs();
                 // Here rather than in canPost, so the audio thread does not read the cpu topology or make the syscall.
                 if (const int rank = rank_.load(std::memory_order_relaxed), audio = Calibration::audioCpu();
                     rank >= 0 && audio >= 0 && (rank != placedRank_ || audio != placedAudio_)) {
