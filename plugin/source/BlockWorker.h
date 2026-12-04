@@ -2,6 +2,7 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include "RealtimeHint.h"
 #include "Calibration.h"
 
 #include <array>
@@ -79,6 +80,7 @@ public:
             return false;
         job_ = [](void* context) { (*static_cast<Job*>(context))(); };
         context_ = &job;
+        blockJob_ = joined;
         state_.store(posted, std::memory_order_release);
         wake();
         return true;
@@ -172,6 +174,8 @@ private:
                     placedRank_ = rank;
                     placedAudio_ = audio;
                 }
+                if (blockJob_)
+                    RealtimeHint::join();
                 const long long wall = nowNs(), cpu = threadCpuNs();
                 job_(context_);
                 jobWallNs_.fetch_add(nowNs() - wall, std::memory_order_relaxed);
@@ -187,7 +191,7 @@ private:
     std::atomic<int> state_{idle};
     std::atomic<long long> jobWallNs_{0}, jobCpuNs_{0};
     std::atomic<bool> started_{false};
-    bool priorityMatched_ = false, realtime_ = false;
+    bool priorityMatched_ = false, realtime_ = false, blockJob_ = false;
     std::atomic<int> rank_{-1};
     int placedRank_ = -1, placedAudio_ = -1;
     void (*job_)(void*) = nullptr;
