@@ -9,6 +9,7 @@
 #include <sched.h>
 #include <sys/syscall.h>
 #include <sys/resource.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -16,28 +17,24 @@ namespace livewdf::diag {
 
 inline long long nowNs() noexcept { return std::chrono::steady_clock::now().time_since_epoch().count(); }
 
-// The calling thread's user cycles and on-cpu time, one read of a perf group opened on first use.
+// The calling thread's user cycles (a perf counter opened on first use) and its cpu time, as the bench reads the audio thread's.
 struct Perf { long long cycles = -1, taskNs = -1; };
 inline Perf readPerf() noexcept {
 #if defined(__linux__) && !defined(__ANDROID__)
-    thread_local int leader = [] {
-        const auto open = [](unsigned type, unsigned long long config, int group) {
-            perf_event_attr attr{};
-            attr.size = sizeof attr;
-            attr.type = type;
-            attr.config = config;
-            attr.exclude_kernel = 1;
-            attr.exclude_hv = 1;
-            attr.read_format = PERF_FORMAT_GROUP;
-            return static_cast<int>(syscall(SYS_perf_event_open, &attr, 0, -1, group, 0));
-        };
-        const int fd = open(PERF_TYPE_HARDWARE, PERF_COUNT_HW_CPU_CYCLES, -1);
-        return fd >= 0 && open(PERF_TYPE_SOFTWARE, PERF_COUNT_SW_TASK_CLOCK, fd) >= 0 ? fd : -1;
+    thread_local int fd = [] {
+        perf_event_attr attr{};
+        attr.size = sizeof attr;
+        attr.type = PERF_TYPE_HARDWARE;
+        attr.config = PERF_COUNT_HW_CPU_CYCLES;
+        attr.exclude_kernel = 1;
+        attr.exclude_hv = 1;
+        return static_cast<int>(syscall(SYS_perf_event_open, &attr, 0, -1, -1, 0));
     }();
-    struct { unsigned long long n, v[2]; } values{};
-    if (leader < 0 || ::read(leader, &values, sizeof values) != static_cast<long>(sizeof values) || values.n != 2)
-        return {};
-    return {static_cast<long long>(values.v[0]), static_cast<long long>(values.v[1])};
+    unsigned long long cycles = 0;
+    timespec t{};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    const long long task = t.tv_sec * 1'000'000'000LL + t.tv_nsec;
+    return {fd >= 0 && ::read(fd, &cycles, sizeof cycles) == static_cast<long>(sizeof cycles) ? static_cast<long long>(cycles) : -1, task};
 #else
     return {};
 #endif
