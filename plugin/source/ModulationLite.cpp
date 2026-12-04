@@ -42,6 +42,7 @@ bool ModulationLite::load(const std::string& json, double rate) {
     next.knots_ = numbers(parsed["control"]["knots_log2_hz"]);
     next.attackSeconds_ = parsed["control"]["attack_s"].asDouble();
     next.releaseSeconds_ = parsed["control"]["release_s"].asDouble();
+    next.lagGamma_ = parsed["control"]["lag_gamma"].asDouble(1.);
     next.offsets_ = numbers(parsed["stages"]["offset_log2"]);
     next.nyquist_ = numbers(parsed["stages"]["nyquist_gain"]);
     next.signalK_ = numbers(parsed["stages"]["signal_k"]);
@@ -113,15 +114,19 @@ void ModulationLite::prepare(double sampleRate) {
 void ModulationLite::reset() noexcept {
     std::fill(s_.begin(), s_.end(), 0.);
     std::fill(m_.begin(), m_.end(), 0.);
-    lagged_ = 0.;
+    light_ = 0.;
     for (auto* biquad : {&in_, &out_, &thump_[0], &thump_[1], &thump_[2]})
         biquad->z1 = biquad->z2 = 0.;
 }
 
 double ModulationLite::process(double x, double control, int color) noexcept {
-    // photocells follow their lamp with attack (control rising) and release; no times in the profile keeps it exact
-    const double target = (control - lo_) / (hi_ - lo_);
-    const double c = lagged_ = target + (target > lagged_ ? attackKeep_ : releaseKeep_) * (lagged_ - target);
+    double c = (control - lo_) / (hi_ - lo_);
+    if (attackKeep_ > 0. || releaseKeep_ > 0.) {
+        // a photocell's conductance follows its lamp's light, the sense volts to the gamma, rising with attack and falling with release
+        const double light = std::pow(std::max(control, 0.), lagGamma_);
+        light_ = light + (light > light_ ? attackKeep_ : releaseKeep_) * (light_ - light);
+        c = (std::pow(light_, 1. / lagGamma_) - lo_) / (hi_ - lo_);
+    }
     for (size_t j = 1; j < d_.size(); ++j) {
         // the stage's JFET also follows its own node (in + out) / 2, last sample's so the loop solve below stays explicit
         const double m = m_[j], q = std::clamp(c + signalK_[j - 1] * m + signalQ_[j - 1] * m * m, 0., 1.) * (tableSize - 1);
