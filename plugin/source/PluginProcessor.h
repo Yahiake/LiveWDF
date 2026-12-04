@@ -53,6 +53,7 @@ public:
     }
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
     std::array<long long, 2> chainBound() const noexcept { return {chainCutBlocks_, chainSerialBlocks_}; }
+    void setChainStall(void (*stall)(int stage, int from)) noexcept { chainStall_ = stall; }
     long long standInSamples(int unit) const noexcept { return standInSamples_[static_cast<size_t>(unit)]; }
     /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
     std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }

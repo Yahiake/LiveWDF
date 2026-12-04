@@ -362,6 +362,13 @@ Result measure(livewdf::LiveWDFPluginProcessor& processor, const juce::File& fil
                int blockSize, int oversamplingChoice, int blocks, BenchMode mode) {
     setOversampling(processor, oversamplingChoice);
     processor.prepareToPlay(kSampleRate, blockSize);
+    // Bound step 2 bench only: the first helper stalls 10 ms every 400 blocks.
+    if (std::getenv("LIVEWDF_DIAG_STALL"))
+        processor.setChainStall([](int stage, int from) {
+            static int calls = 0;
+            if (stage == 0 && from == 64 && ++calls % 400 == 0)
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        });
     if (!processor.loadCircuitFromFile(file)) {
         std::printf("  load failed: %s\n", processor.lastError().c_str());
         return {};
