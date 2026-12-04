@@ -106,6 +106,8 @@ public:
 
     /// What clicking a row does.
     void chooseRow(int row);
+    /// What hovering or touching a card does: the CPU strip shows the chain with it.
+    void setHovered(int row);
 
     std::function<void()> onNewSheet;
     std::function<void()> onStarterChosen;
@@ -174,7 +176,6 @@ private:
     class Grid;
     void paintCard(juce::Graphics& g, int row, juce::Rectangle<int> area);
     void paintIcon(juce::Graphics& g, const Entry& entry, juce::Rectangle<float> area);
-    void setHovered(int row);
     juce::File favouritesFile() const;
     bool favourite(const Entry& entry) const { return favourites_.contains(entry.file.getFileNameWithoutExtension()); }
     void toggleFavourite(int row);

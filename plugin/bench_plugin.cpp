@@ -3825,7 +3825,7 @@ static int uiSnapshot(int argc, char** argv) {
     const auto out = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
     const int width = std::atoi(argv[3]), height = std::atoi(argv[4]);
     float scale = 1.f;
-    juce::String preset = "Gilmour Lead";
+    juce::String preset = "Gilmour Lead", hover;
     int slot = -1;
     bool android = false, tuner = false, browse = false, presets = false, routing = false, settings = false;
     juce::BorderSize<int> insets;
@@ -3848,6 +3848,8 @@ static int uiSnapshot(int argc, char** argv) {
             scale = std::stof(argv[++i]);
         else if (flag == "--rig-preset" && i + 1 < argc)
             preset = argv[++i];
+        else if (flag == "--hover" && i + 1 < argc)
+            hover = argv[++i];
         else if (flag == "--slot" && i + 1 < argc)
             slot = slotNamed(argv[++i]);
         else if (flag == "--browse") {
@@ -3865,7 +3867,7 @@ static int uiSnapshot(int argc, char** argv) {
     }
     if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
         std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--rig-preset <name|file.rig>] "
-                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot]] [--presets] [--tuner] [--routing] [--settings] [--android [--insets top,left,bottom,right]]\n");
+                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot] [--hover <device>]] [--presets] [--tuner] [--routing] [--settings] [--android [--insets top,left,bottom,right]]\n");
         return 1;
     }
 
@@ -3950,6 +3952,17 @@ static int uiSnapshot(int argc, char** argv) {
             if (auto* name = named(inner); browse && slot >= livewdf::ChainView::cab && name != nullptr)
                 child->mouseUp(press(*child, name->getBounds().getCentre().toFloat()));
     }
+    for (auto* child : editor->getChildren())
+        if (auto* panel = dynamic_cast<livewdf::editor::PresetLibraryPanel*>(child); panel != nullptr && hover.isNotEmpty())
+            for (int row = 0; row < panel->getRowCount(); ++row)
+                if (const auto file = panel->getRowFile(row); panel->isRowFile(row) && file.getFileNameWithoutExtension() == hover) {
+                    panel->setHovered(row);
+                    const auto card = panel->cost(file);
+                    std::printf("%s card Lite %.3f Full %.3f, planner", hover.toRawUTF8(), card[0], card[1]);
+                    for (const auto& [title, share] : panel->chainLoad(&file))
+                        std::printf(" %s %.3f", title.toRawUTF8(), share);
+                    std::printf("\n");
+                }
     const auto image = shown.createComponentSnapshot(shown.getLocalBounds(), true, scale);
     out.deleteFile();
     juce::FileOutputStream stream(out);
