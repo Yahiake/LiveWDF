@@ -1,4 +1,5 @@
 #include "SplitReverb.h"
+#include "KeepAwake.h"
 
 #include <algorithm>
 #include <array>
@@ -375,6 +376,7 @@ private:
             // The live callback only publishes samples. No wake-up system call
             // or worker takeover on that thread, including when we miss a chunk.
             if (!suspendWorker_.load(std::memory_order_acquire) && input_.front() != nullptr) {
+                KeepAwake::claim();
                 unsigned owner = idle;
                 if (owner_.compare_exchange_strong(owner, worker, std::memory_order_acquire)) {
                     renderPending();
