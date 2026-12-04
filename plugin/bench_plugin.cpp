@@ -3246,7 +3246,8 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     juce::AudioBuffer<float> clip(1, 750 * 128);
     if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
         return false;
-    const auto render = [&](bool misses) {
+    long long fullAt = 0, cutAt = 0;
+    const auto render = [&](bool misses, long long* solvedTo = nullptr, bool cuts = false) {
         livewdf::LiveWDFPluginProcessor processor;
         for (const auto* id : {"solve_quality", "compiled_preview"})
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
@@ -3257,6 +3258,8 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
         processor.timedFallback_ = misses;
         if (!misses)
             processor.forcedFallback_ = [](int) { return false; };  // the fallback's delay, never a miss
+        if (cuts)
+            processor.forcedAbort_ = [&](int s) { return at / 128 >= 300 && at / 128 < 350 && s == 1 + at / 128 * 37 % 127; };
         processor.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
@@ -3275,20 +3278,23 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
             processor.processBlock(block, midi);
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
+        if (solvedTo)
+            *solvedTo = processor.pipeStep_ + std::ssize(processor.deferred_);
         return out;
     };
     const auto step = [](const std::vector<float>& x) {
         return std::transform_reduce(x.begin() + 1, x.end(), x.begin(), 0.f, [](float a, float b) { return std::max(a, b); },
                                      [](float a, float b) { return std::abs(a - b); });
     };
-    const auto full = render(false), fell = render(true);
-    if (full.empty() || fell.size() != full.size())
+    // Fifty blocks in a row are cut, each at another sample: the exact amp's state still never skips or repeats one.
+    const auto full = render(false, &fullAt), fell = render(true), cut = render(false, &cutAt, true);
+    if (full.empty() || fell.size() != full.size() || cut.size() != full.size())
         return false;
-    // Only the fades around block 300's stretch: the Lite alone between them is steeper than Full in places.
-    const auto fades = [&](int from, int to) { return step(std::vector<float>(fell.begin() + from * 128, fell.begin() + to * 128)); };
-    const float handOvers = std::max(fades(299, 301), fades(320, 324));
-    std::printf("largest step full %g, at the hand-overs %g\n", step(full), handOvers);
-    return fell != full && handOvers <= step(full);
+    // Only the fades around each stretch: the Lite alone between them is steeper than Full in places.
+    const auto fades = [&](const std::vector<float>& x, int from, int to) { return step(std::vector<float>(x.begin() + from * 128, x.begin() + to * 128)); };
+    const float handOvers = std::max(fades(fell, 299, 301), fades(fell, 320, 324)), cutOvers = std::max(fades(cut, 299, 301), fades(cut, 366, 376));
+    std::printf("largest step full %g, at the hand-overs %g, around the cuts %g; solved to %lld of %lld\n", step(full), handOvers, cutOvers, cutAt, fullAt);
+    return fell != full && handOvers <= step(full) && cut != full && cutOvers <= step(full) && cutAt == fullAt;
 }
 } // namespace livewdf
 
