@@ -1102,8 +1102,12 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
 }
 
 void LiveWDFPluginEditor::refreshChain() {
+    // The single-circuit app has the amp slot only.
+    const auto present = [](int slot) { return chain::rig || slot == chain::ampSlot; };
     ChainView::Models models;
     for (int slot = 0; slot < ChainView::cab; ++slot) {
+        if (!present(slot))
+            continue;
         auto& circuit = processor_.shown().slot(slot);
         const auto file = circuit.getCurrentCircuitFile();
         models[static_cast<size_t>(slot)] = !circuit.hasCircuit() ? juce::String()
@@ -1114,14 +1118,14 @@ void LiveWDFPluginEditor::refreshChain() {
     chain_.setModels(models, selectedSlot_);
     std::array<ChainView::Load, ChainView::slotCount> loads{};
     for (int slot = 0; slot < ChainView::cab; ++slot)
-        if (processor_.slot(slot).hasCircuit()) {
+        if (present(slot) && processor_.slot(slot).hasCircuit()) {
             const auto load = processor_.slot(slot).takeLoad();
             loads[static_cast<size_t>(slot)] = {load.level, load.peak, load.budget};
         }
     chain_.setLoads(loads);
     // An empty slot is full when even its lightest circuit would overload a thread.
     std::array<juce::String, ChainView::slotCount> full{};
-    for (int slot = 0; slot < ChainView::cab; ++slot)
+    for (int slot = 0; chain::rig && slot < ChainView::cab; ++slot)
         if (const auto& options = chain::circuitSlots[static_cast<size_t>(slot)].options;
             !processor_.slot(slot).hasCircuit() && !options.empty())
             full[static_cast<size_t>(slot)] = overloadedThread(slot, juce::String(std::string(options.front().name)));
