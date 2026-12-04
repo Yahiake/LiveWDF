@@ -458,6 +458,7 @@ private:
     std::array<long long, 8> planThreadBlocks_{};
     long long planChanges_ = 0;
     bool pipelinedBlock_ = false;
+    chain::LitePlan litePlan_;
     void publishLoads(long long callbackNs) noexcept;
     int publishRightWorker(int ring) noexcept;
     // On two cores a loop's circuits get their own stages between the amp's head (to the cut) and its tail (power on).

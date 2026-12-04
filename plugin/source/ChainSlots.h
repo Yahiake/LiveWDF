@@ -289,6 +289,28 @@ inline constexpr double helperShare = .8, audioShare = .6;
 /// An all-Lite chain within this share of a block plays on the audio thread alone.
 inline constexpr double liteShare = .4;
 
+/// Under the block bound an all-Lite chain plays on the audio thread until that thread measures it over 60 % of the block
+/// in more than two of about the last 32 blocks: the table overestimates Lites. Chunks on helpers measure higher than one
+/// thread does, so a pipelined chain cannot measure its way back; it tries one thread again after a while, each try
+/// waiting twice as long, so a chain that really does not fit costs a few blocks ever more rarely.
+struct LitePlan {
+    unsigned units = 0;
+    int pipelined = 0, tries = 0;
+    float over = 0.f;
+    /// After a block the audio thread played alone: its busy share of the block.
+    void played(float share) noexcept { over = over * 31.f / 32.f + (share > .6f ? 1.f : 0.f); }
+    /// Before a block of the chain whose playing units are `chain`, 0 when not all Lite: whether helpers play it.
+    bool helpers(unsigned chain) noexcept {
+        if (std::exchange(units, chain) != chain)
+            pipelined = tries = 0, over = 0.f;
+        if (pipelined > 0 && ++pipelined > 2000 << tries)
+            pipelined = 0, tries = std::min(tries + 1, 6), over = 0.f;
+        else if (pipelined == 0 && over > 2.f)
+            pipelined = 1;
+        return pipelined > 0;
+    }
+};
+
 /// One pipeline thread: the units it plays, in the chain's order, and their table cost.
 struct Group {
     std::vector<int> units;
