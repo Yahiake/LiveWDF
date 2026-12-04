@@ -788,6 +788,7 @@ private:
         unsigned units = 0;
         long long busyNs = 0;
         diag::Job d;
+        std::array<long long, 2> ampNs{};
         void operator()() noexcept { processor->playJob(*this); }
     };
     std::array<ChainJob, chain::circuitSlots.size() + 1> chainJobs_{};
