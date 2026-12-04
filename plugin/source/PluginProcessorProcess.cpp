@@ -425,10 +425,12 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples) noexcept {
         const double measured = unit.liveLoad_.load(std::memory_order_relaxed) * block, lite = unit.liteUs_.load(std::memory_order_relaxed) * us;
         return lite > 0. ? std::min(measured, lite) : measured;
     };
+    // On a helper this unit runs a chunk ahead of the stages after it, so only their last chunk is left at its end.
+    const double overlap = helpers >> slotIndex_ & 1u ? static_cast<double>(PIPELINE_CHUNK) / blockSamples : 1.;
     double after = liteUs_.load(std::memory_order_relaxed) * us;
     for (bool later = false; const int unit : top->order_) {
         if (later && unit < chain::cabUnit && !(helpers >> unit & 1u) && (unit == chain::ampSlot || top->slotPlaying(unit)))
-            after += cost(top->slot(unit));
+            after += cost(top->slot(unit)) * overlap;
         later |= unit == slotIndex_;
     }
     return std::min(cutoffShare(blockSamples), block - top->outputSampleCost_.load(std::memory_order_relaxed) * blockSamples - kOutputReserve - after);
