@@ -76,11 +76,11 @@ int waitingOutputPiece() {
     return piece;
 }
 
-// LIVEWDF_CHAIN_TAKEOVER_CUT=off: a standby preamp the audio thread takes over keeps solving exactly past the cutoff.
+// LIVEWDF_CHAIN_TAKEOVER_CUT=on: a standby preamp the audio thread takes over stops solving exactly at the cutoff.
 bool takeoverCut() {
     static const bool cut = [] {
         const char* takeover = std::getenv("LIVEWDF_CHAIN_TAKEOVER_CUT");
-        return takeover == nullptr || std::string_view(takeover) != "off";
+        return takeover != nullptr && std::string_view(takeover) == "on";
     }();
     return cut;
 }
