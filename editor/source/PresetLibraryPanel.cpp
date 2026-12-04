@@ -708,14 +708,17 @@ void PresetLibraryPanel::paint(juce::Graphics& g) {
         const auto bar = strip.removeFromLeft(width).reduced(2.0f, 1.0f);
         g.setColour(glow::getColourBorder());
         g.fillRect(bar);
-        g.setColour(glow::getColourCpu(next[i].second));
-        g.fillRect(bar.withWidth(bar.getWidth() * std::min(1.0f, next[i].second)));
-        if (i >= now.size() || next[i].second != now[i].second) {
-            g.setColour(glow::getColourAccent());
+        g.setColour(glow::getColourCpu(next[i].load));
+        g.fillRect(bar.withWidth(bar.getWidth() * std::min(1.0f, next[i].load)));
+        g.setColour(glow::getColourAccent());
+        if (next[i].own > 0.0f) {
+            const float from = bar.getWidth() * std::min(1.0f, next[i].load - next[i].own);
+            g.drawRect(bar.withLeft(bar.getX() + from).withWidth(bar.getWidth() * std::min(1.0f, next[i].load) - from), 1.0f);
+        } else if (i >= now.size() || next[i].load != now[i].load) {
             g.drawRect(bar, 1.0f);
         }
         g.setColour(glow::getColourTextPrimary());
-        g.drawText(next[i].first, bar, juce::Justification::centred);
+        g.drawText(next[i].title, bar, juce::Justification::centred);
     }
 }
 

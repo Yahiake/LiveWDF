@@ -3959,8 +3959,8 @@ static int uiSnapshot(int argc, char** argv) {
                     panel->setHovered(row);
                     const auto card = panel->cost(file);
                     std::printf("%s card Lite %.3f Full %.3f, planner", hover.toRawUTF8(), card[0], card[1]);
-                    for (const auto& [title, share] : panel->chainLoad(&file))
-                        std::printf(" %s %.3f", title.toRawUTF8(), share);
+                    for (const auto& [title, load, own] : panel->chainLoad(&file))
+                        std::printf(" %s %.3f (own %.3f)", title.toRawUTF8(), load, own);
                     std::printf("\n");
                 }
     const auto image = shown.createComponentSnapshot(shown.getLocalBounds(), true, scale);

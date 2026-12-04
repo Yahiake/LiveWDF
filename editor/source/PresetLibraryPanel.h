@@ -117,14 +117,15 @@ public:
     std::function<void()> onDismiss;
     /// Limits the list to the files this accepts; set before the folder.
     std::function<bool(const juce::File&)> accepts;
-    /// Factory cards' weight bars: a circuit's share of a stage's budget on Lite, then on Full; a section each if they differ.
+    /// Factory cards' weight bars: a circuit's share of its core's budget on Lite, then on Full; a section each if they differ.
     std::function<std::array<float, 2>(const juce::File&)> cost;
     /// Whether the current card's circuit plays its Lite; the playing section is outlined.
     bool liteMode = false;
     /// Whether an amp fits this chain only on Light; its card says so.
     std::function<bool(const juce::File&)> lightOnly;
-    /// Titled load shares of the chain with this circuit added, or as it is now for none; drawn above the search.
-    using Load = std::vector<std::pair<juce::String, float>>;
+    /// Each core's load with this circuit in place of the slot's, or as it is now for none, and the circuit's own part.
+    struct Bar { juce::String title; float load, own; };
+    using Load = std::vector<Bar>;
     std::function<Load(const juce::File*)> chainLoad;
     /// Whether a file is a featured pick; without it the factory's own flag counts.
     std::function<bool(const juce::File&)> featured;
