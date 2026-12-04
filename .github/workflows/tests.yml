@@ -91,3 +91,7 @@ jobs:
             printf 'Auditing %s\n' "$circuit"
             stdbuf -oL build/plugin/LiveWDF_PluginBench_artefacts/Release/LiveWDF_PluginBench "$circuit" --audit
           done
+
+      - name: Start the apps
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: tests/smoke/start_apps.sh build
