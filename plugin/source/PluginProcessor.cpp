@@ -292,6 +292,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
 }
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
+    reapChain(true);
     stopTimer();
     if (loading_.valid())
         loading_.wait();
@@ -322,8 +323,10 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     wdf::blockBound();
     if (!host_)
         keepAwake_.prepare();
+    reapChain(true);
     for (auto& tap : taps_)
         tap.assign(chain::rig && !host_ ? static_cast<size_t>(std::max(samplesPerBlock, 8192)) : 0, 0.f);
+    chainLines_.setSize(chain::rig && !host_ ? 2 * static_cast<int>(chainJobs_.size()) : 0, std::max(samplesPerBlock, 8192));
     leslie_.prepare(sampleRate);
     noiseGate_.prepare(sampleRate);
     syncSlotSettings();
@@ -386,6 +389,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
 }
 
 void LiveWDFPluginProcessor::releaseResources() {
+    reapChain(true);
     for (auto& slot : slots_)
         if (slot)
             slot->releaseResources();
@@ -714,7 +718,7 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
     for (int i = from; i < to; ++i) {
         const int unit = order_[static_cast<size_t>(i)];
         auto* circuit = unit < chain::cabUnit && unit != chain::ampSlot ? slots_[static_cast<size_t>(unit)].get() : nullptr;
-        const bool fits = circuit && circuit->blockAt_ + samples <= static_cast<int>(taps_.front().size());
+        const bool fits = circuit && !chainOut_.load(std::memory_order_relaxed) && circuit->blockAt_ + samples <= static_cast<int>(taps_.front().size());
         if (circuit) {
             for (size_t j = 0; j < kJacks; ++j) {
                 const auto tap = circuit->feeds_.load(std::memory_order_relaxed) >> (8 * j) & 255u;
