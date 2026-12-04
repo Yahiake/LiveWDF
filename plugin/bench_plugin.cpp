@@ -493,12 +493,18 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         *series << "cpu_us,wall_us,spans\n";
     }
     std::optional<BlockCounters> counters;
-    std::unique_ptr<juce::FileOutputStream> counterLog;
+    std::unique_ptr<juce::FileOutputStream> counterLog, helperLog;
     if (blockCountersPath.isNotEmpty()) {
         counters.emplace();
         juce::File(blockCountersPath).deleteFile();
         counterLog = std::make_unique<juce::FileOutputStream>(juce::File(blockCountersPath));
-        *counterLog << "start_us,wall_us,cpu_us,preemptions,instructions,cycles,ref_cycles,llc_misses,fp_assists,wait_us,top_slot\n";
+        *counterLog << "start_us,wall_us,cpu_us,preemptions,instructions,cycles,ref_cycles,llc_misses,fp_assists,wait_us,top_slot,"
+                       "workers,cutoff_us,take_at_us,taken_job,taken_late,taken_unclaimed,taken_stages,a_wait_us,a_output_wait_us,"
+                       "a_inflight_us,a_takeover_us,a_own_us,a_final_output_us,a_join_us\n";
+        juce::File(blockCountersPath + ".helpers.csv").deleteFile();
+        helperLog = std::make_unique<juce::FileOutputStream>(juce::File(blockCountersPath + ".helpers.csv"));
+        *helperLog << "start_us,job,lo,hi,units,cpu,started,taken,post_us,wake_us,pin_us,job_wall_us,job_task_us,job_mhz,switches,spin_us,"
+                      "run_us,run_task_us,run_mhz,first_us,first_task_us,first_mhz,max_us,max_task_us,max_mhz,max_from,chunks,end_us,join_us\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -551,8 +557,27 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         }
         if (costs)
             costs->add(processor, cost.wallNs, budgetNs / 1e3);
-        if (counterLog)
-            *counterLog << "," << (costs ? juce::String(costs->wait.back(), 1) + "," + costs->top : juce::String("-1,-")) << "\n";
+        if (counterLog) {
+            const auto& dg = processor.helperDiag();
+            const auto us = [](long long ns) { return juce::String(static_cast<double>(ns) / 1e3, 1); };
+            const auto mhz = [](long long cycles, long long ns) { return juce::String(ns > 0 ? static_cast<double>(cycles) / static_cast<double>(ns) * 1e3 : -1., 0); };
+            const juce::String startUs(std::chrono::duration<double, std::micro>(called - began).count(), 1);
+            *counterLog << "," << (costs ? juce::String(costs->wait.back(), 1) + "," + costs->top : juce::String("-1,-"))
+                        << "," << dg.workers << "," << us(dg.cutoffNs) << "," << us(dg.takeAtNs) << "," << dg.takenJob << "," << int(dg.late)
+                        << "," << int(dg.unclaimed) << "," << dg.takenStages << "," << us(dg.waitNs) << "," << us(dg.outputWaitNs) << "," << us(dg.inflightNs)
+                        << "," << us(dg.takeoverNs) << "," << us(dg.ownNs) << "," << us(dg.finalOutputNs) << "," << us(dg.joinNs) << "\n";
+            for (int w = 0; w < std::min(dg.workers, static_cast<int>(dg.jobs.size())); ++w) {
+                const auto& d = dg.jobs[static_cast<size_t>(w)];
+                const auto rel = [&](long long ns) { return d.started && ns > 0 ? us(ns - dg.startNs) : juce::String("-1"); };
+                *helperLog << startUs << "," << w << "," << d.lo << "," << d.hi << "," << juce::String::toHexString(static_cast<int>(d.units)) << "," << d.cpu
+                           << "," << int(d.started) << "," << int(d.taken) << "," << us(d.postNs - dg.startNs) << "," << (d.started ? us(d.loopNs - d.postNs) : "-1")
+                           << "," << (d.started ? us(d.startNs - d.loopNs) : "-1") << "," << (d.started ? us(d.endNs - d.startNs) : "-1") << "," << us(d.taskNs)
+                           << "," << mhz(d.cycles, d.taskNs) << "," << d.switches << "," << us(d.spinNs) << "," << us(d.runNs) << "," << us(d.runTaskNs)
+                           << "," << mhz(d.runCycles, d.runTaskNs) << "," << us(d.firstNs) << "," << us(d.firstTaskNs) << "," << mhz(d.firstCycles, d.firstTaskNs)
+                           << "," << us(d.maxNs) << "," << us(d.maxTaskNs) << "," << mhz(d.maxCycles, d.maxTaskNs) << "," << d.maxFrom << "," << d.chunks
+                           << "," << rel(d.endNs) << "," << us(d.joinNs) << "\n";
+            }
+        }
         if (series)
             *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
                     << juce::String(processor.profileFallbacks()) << "\n";
