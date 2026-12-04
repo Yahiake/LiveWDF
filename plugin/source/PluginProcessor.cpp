@@ -1578,9 +1578,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             pairs(lfo.opamp, full.opamp, lfoOpAmps);
             if (!bbd)
                 newModulation.prepare(effectiveFs);
-            for (int group = 0; bbd && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
-                for (const auto& member : groups[static_cast<size_t>(group)].members)
+            for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
+                for (const auto& member : groups[static_cast<size_t>(group)].members) {
                     newBbd.bindKnob(member.id, knobParameters().getRawParameterValue(potParameterId(group)));
+                    newModulation.bindKnob(member.id, knobParameters().getRawParameterValue(potParameterId(group)));
+                }
         }
         if (lfoOut < 0)
             newLfo.reset();

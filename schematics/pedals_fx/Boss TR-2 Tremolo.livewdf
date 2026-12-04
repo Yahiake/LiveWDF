@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "model": {
+        "file": "boss-tr-2-tremolo.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Modulation",
   "components": [
