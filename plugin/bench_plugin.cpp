@@ -3165,8 +3165,11 @@ bool checkBoundStall(const juce::File& amp, const juce::File& pedal, const juce:
         std::atomic<bool> done{false};
         std::thread audio([&] {
             juce::AudioBuffer<float> block(2, 128);
-            for (int b = 0; b == 0 ? realtime() : !done; ++b)
+            const auto start = std::chrono::steady_clock::now();
+            for (int b = 0; b == 0 ? realtime() : !done; ++b) {
+                std::this_thread::sleep_until(start + std::chrono::microseconds(b * 128 * 1'000'000LL / 48'000));
                 play(processor, block, b);
+            }
         });
         int asked = -1;
         bool switched = false;
@@ -3195,7 +3198,7 @@ bool checkBoundStall(const juce::File& amp, const juce::File& pedal, const juce:
         std::vector<float> out;
         std::thread([&] {
             LiveWDFPluginProcessor processor(false);
-            if (!realtime() || !setUp(processor))
+            if (!setUp(processor) || !realtime())
                 return;
             processor.timerCallback();
             juce::AudioBuffer<float> block(2, 128);
