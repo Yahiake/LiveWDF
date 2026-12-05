@@ -3487,9 +3487,9 @@ bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav) {
     float diff = 0.f;
     for (size_t i = 0; i < a.size(); ++i)
         diff = std::max(diff, std::abs(a[i] - b[i]));
-    const long long liteWork = switched.liteAdapt_->worker_.jobTimes()[0] + fresh.liteAdapt_->worker_.jobTimes()[0];
-    std::printf("adaptation on Full %lld ns, on Lite %lld ns; switched vs fresh Lite max diff %g\n", adapted, liteWork, diff);
-    return adapted > 0 && liteWork == 0 && switched.powerAmpProfileActive_ && diff == 0.f;
+    const bool liteWorker = switched.liteAdapt_->worker_.started() || fresh.liteAdapt_->worker_.started();
+    std::printf("adaptation on Full %lld ns; worker started on Lite %d; switched vs fresh Lite max diff %g\n", adapted, liteWorker, diff);
+    return adapted > 0 && !liteWorker && switched.powerAmpProfileActive_ && diff == 0.f;
 }
 
 // A drive pedal, or an amp its Vibrato's lamp keeps on one core, hands a late block on Full to its Lite and back smoothly.
