@@ -330,8 +330,6 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     std::unique_lock<std::mutex> engineLock(engineMutex_);
     sampleRate_ = sampleRate;
     samplesPerBlock_ = samplesPerBlock;
-    const auto flag = [](const char* name) { const char* value = std::getenv(name); return value && std::string_view(value) != "0"; };
-    knobSkipIdle_ = flag("LIVEWDF_KNOB_SKIP_IDLE");
     chainChanged_ = true;
     wdf::blockBound();
     if (!host_)

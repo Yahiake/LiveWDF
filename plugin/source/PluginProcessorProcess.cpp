@@ -1049,7 +1049,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool twoCores = !processStereo && numChannels > 1 && compiledPreview && rightEngine_ && !useHalfBand_ && pipeSteps <= 2 &&
         leftEngine_->pentodeCount() > 0 && kAmpTwoCores && !lightOnly;
     const bool secondEngine = processStereo || twoCores;
-    rightIdle_ = knobSkipIdle_ && !(processStereo || (lfoEngine_ && wantStereo));
+    rightIdle_ = !(processStereo || (lfoEngine_ && wantStereo));
     if (rightStale_ && rightEngine_ && (!rightIdle_ || !potsMoving_)) {
         rightStale_ = false;
         rightEngine_->setLiveControls(potMoves_, varResMoves_);
