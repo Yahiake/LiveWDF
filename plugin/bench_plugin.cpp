@@ -90,19 +90,26 @@ bool appTimerThread = false; // the plan waits leave the timers to it
 // message thread ticks them (paced by the wall clock, offline by the audio rendered); the stored core speeds are loaded;
 // the audio thread runs SCHED_FIFO at the priority PipeWire gives a JACK client and pins itself, so helpers pin beside it.
 struct LikeApp {
-    std::atomic<long long> rendered{0}, ticks{0};
+    std::atomic<long long> rendered{0}, ticks{0}, early{0};
     std::atomic<bool> run{true};
     std::thread thread;
     bool ok = false;
-    LikeApp(LiveWDFPluginProcessor& processor, double rate, bool paced) {
+    const double rate;
+    // LIVEWDF_TICK_SYNC: the audio thread waits for every tick its rendering made due, so ticks land at fixed blocks.
+    void sync() const {
+        while (std::getenv("LIVEWDF_TICK_SYNC") && run && ticks < early + rendered / static_cast<long long>(rate * .1))
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
+    }
+    static auto generation(const LiveWDFPluginProcessor& processor) { return processor.engineGeneration_; }
+    LikeApp(LiveWDFPluginProcessor& processor, double rate_, bool paced) : rate(rate_) {
         Calibration::start();
         while (Calibration::running())
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         // Started before the audio thread turns realtime, so it inherits normal priority as the message thread has.
-        thread = std::thread([this, &processor, rate, paced] {
+        thread = std::thread([this, &processor, paced] {
             const auto began = std::chrono::steady_clock::now();
             // Before the first block the clock ticks offline too, so the plans install from this thread as in the app.
-            for (long long tick = 1, early = 0; run; ++tick) {
+            for (long long tick = 1; run; ++tick) {
                 while (run && (paced || rendered == 0 ? std::chrono::steady_clock::now() < began + tick * std::chrono::milliseconds(100)
                                                       : rendered < static_cast<long long>(rate * .1 * static_cast<double>(tick - early))))
                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -576,7 +583,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
                       const std::vector<std::tuple<long long, std::string, float>>& moves, long long resetEvery,
                       const std::vector<std::string>& knobIds, const std::vector<std::vector<double>>& knobRows,
                       int blockSize, const std::function<bool(long long)>& forcedFallback, bool forceAbort,
-                      std::optional<livewdf::LiteAdapt::Layers> adapt, bool likeApp) {
+                      std::optional<livewdf::LiteAdapt::Layers> adapt, bool likeApp, bool paced) {
     std::ifstream source(inPath, std::ios::binary);
     std::ofstream dest(outPath, std::ios::binary);
     if (!source || !dest)
@@ -584,6 +591,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
 
     livewdf::LiveWDFPluginProcessor processor;
     auto set = [&](const char* id, float value) {
+        if (std::string_view(id).starts_with("switch_"))
+            return processor.setSwitchGroupPosition(std::atoi(id + 7), static_cast<int>(value));
         auto* p = processor.getAPVTS().getParameter(id);
         if (!p) throw std::runtime_error(id);
         p->setValueNotifyingHost(p->convertTo0to1(value));
@@ -648,7 +657,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     juce::AudioBuffer<float> wet(2, blockSize), bypass(2, blockSize);
     std::vector<float> in(static_cast<size_t>(blockSize));
     std::optional<livewdf::LikeApp> ticking;
-    if (likeApp && !ticking.emplace(processor, calibrationRate, false).ok)
+    if (likeApp && !ticking.emplace(processor, calibrationRate, paced).ok)
         return 1;
     // Install the worker's plan before the take instead of pacing it at real time, so its wall-clock arrival never decides what plays.
     if (fastLive && !waitForBenchmarkPlan(processor, wet, midi, livePreview))
@@ -657,6 +666,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         if (fastLive && !waitForBenchmarkPlan(processor.slot(index), wet, midi, livePreview))
             return 1;
     long long position = 0;
+    auto generation = livewdf::LikeApp::generation(processor);
+    const auto began = std::chrono::steady_clock::now();
     if (forcedFallback)
         processor.forcedFallback_ = [&](int s) { return forcedFallback(position - wet.getNumSamples() + s); };
     if (forceAbort)
@@ -707,9 +718,22 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             }
         if (fastLive && !likeApp)
             juce::Timer::callPendingTimersSynchronously();
+        // --paced (with --like-app): blocks at the audio rate; a block over its period and each circuit swap go to stderr.
+        const auto blockStart = std::chrono::steady_clock::now();
         processor.processBlock(wet, midi);
-        if (ticking)
+        if (paced) {
+            const auto took = std::chrono::duration<double>(std::chrono::steady_clock::now() - blockStart).count();
+            if (took > frames / calibrationRate)
+                std::fprintf(stderr, "late %lld %.0f us\n", position - frames, took * 1e6);
+            if (const auto now = livewdf::LikeApp::generation(processor); std::exchange(generation, now) != now)
+                std::fprintf(stderr, "swap %lld\n", position - frames);
+            std::this_thread::sleep_until(began + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                std::chrono::duration<double>(position / calibrationRate)));
+        }
+        if (ticking) {
             ticking->rendered = position;
+            ticking->sync();
+        }
         dest.write(reinterpret_cast<const char*>(wet.getReadPointer(0)), frames * sizeof(float));
     }
     dest.close();
@@ -2834,6 +2858,24 @@ bool checkLivePreviewCapture(const juce::File& file) {
     }
     audio.join();
     std::printf("Compiled Preview under continuous engine contention: %s\n", installed ? "PASS" : "FAIL");
+    // A switch that gates parts leaves the playing circuit alone, then swaps in the new one with its Preview ready.
+    const auto groups = processor.getSwitchGroups();
+    const auto gating = std::ranges::find_if(groups, [&](const auto& group) {
+        return std::ranges::any_of(processor.currentDoc_.components, [&](const auto& part) {
+            const auto gate = part.properties.find("enabledBy");
+            return gate != part.properties.end() && std::ranges::any_of(group.members, [&](const auto& member) {
+                return gate->second == member.id || gate->second == "!" + member.id;
+            });
+        });
+    });
+    if (installed && gating != groups.end()) {
+        const int index = static_cast<int>(gating - groups.begin());
+        processor.setSwitchGroupPosition(index, 1 - processor.getSwitchGroupPosition(index));
+        const bool untouched = processor.previewLinearRevision_ == processor.leftEngine_->linearRebuilds();
+        processor.applyPendingCircuitOptions();
+        installed = untouched && processor.previewPrepared_;
+        std::printf("Gated switch swaps in a prepared Preview: %s\n", installed ? "PASS" : "FAIL");
+    }
     return installed;
 }
 
@@ -4490,7 +4532,7 @@ int main(int argc, char** argv) {
         std::function<bool(long long)> forcedFallback;
         bool forceAbort = false;
         std::optional<livewdf::LiteAdapt::Layers> adapt;
-        bool likeApp = false;
+        bool likeApp = false, paced = false;
         for (int i = 5; i < argc; ++i) {
             const std::string flag(argv[i]);
             if (flag == "--fast-live") fastLive = true;
@@ -4519,6 +4561,7 @@ int main(int argc, char** argv) {
             else if (flag == "--as-abort") forceAbort = true;
             else if (flag == "--no-adapt") adapt = livewdf::LiteAdapt::Layers::none;
             else if (flag == "--like-app") likeApp = true;
+            else if (flag == "--paced") paced = true;
             else if (flag == "--adapt-all") adapt = livewdf::LiteAdapt::Layers::all;
             else if (flag == "--force-fallback-at" && i + 1 < argc) {
                 std::set<long long> at;
@@ -4556,7 +4599,7 @@ int main(int argc, char** argv) {
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
                                  preampOnly, powerAmpOnly, chainInput, chainOutput,
                                  powerAmpProfile, cabinet, slots, order, taps, settings, moves, resetEvery, knobIds, knobRows,
-                                 blockSize, forcedFallback, forceAbort, adapt, likeApp);
+                                 blockSize, forcedFallback, forceAbort, adapt, likeApp, paced);
     }
 
     bool validate = false;
