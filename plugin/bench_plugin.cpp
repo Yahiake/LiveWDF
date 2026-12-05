@@ -3280,17 +3280,18 @@ bool checkSwapUncut(const juce::File& a, const juce::File& b) {
     return switched && swapBlocks > 0 && swapCuts == 0;
 }
 
-// One block of an all-Lite gate + comp + amp + modulation chain runs 4x slower, as in the chip's slow windows: each unit's
-// time is spun three more times after it (the amp's at the next unit's tap, as the amp itself has no tap). The comp, whose
-// normal cutoff it would still meet, sheds most of that block, and the next block plays uncut.
+// One block of an all-Lite gate + comp + amp + modulation chain runs slow, as in the chip's slow windows: the gate takes
+// 40 % of the block (spun after it, as units have no slowdown hook). Both pedals after it would still meet their normal
+// cutoffs; seeing the block slow, they shed most of it, and the next block plays uncut. 512-sample blocks keep a slow
+// test machine's normal blocks far from any cutoff.
 bool checkSlowdownShed(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
-    constexpr int blocks = 60, slowBlock = 50;
+    constexpr int blocks = 60, slowBlock = 50, size = 512;
     LiveWDFPluginProcessor processor(false);
     selectMode(processor, BenchMode::CompiledPreview);
     for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
         processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
-    processor.prepareToPlay(48000., 128);
-    juce::AudioBuffer<float> block(2, 128);
+    processor.prepareToPlay(48000., size);
+    juce::AudioBuffer<float> block(2, size);
     juce::MidiBuffer midi;
     if (!processor.loadCircuitFromFile(amp) || !processor.slot(3).loadCircuitFromFile(gate) || !processor.slot(0).loadCircuitFromFile(comp)
         || !processor.slot(5).loadCircuitFromFile(modulation) || !waitForBenchmarkPlan(processor, block, midi, true))
@@ -3299,28 +3300,26 @@ bool checkSlowdownShed(const juce::File& amp, const juce::File& gate, const juce
         if (!waitForBenchmarkPlan(processor.slot(unit), block, midi, true))
             return false;
     int at = 0;
-    auto last = std::chrono::steady_clock::now();
+    auto start = std::chrono::steady_clock::now();
     processor.unitTap_ = [&](int place, const juce::AudioBuffer<float>&) {
-        const auto now = std::chrono::steady_clock::now();
-        if (at == slowBlock && processor.order_[static_cast<size_t>(place)] < chain::cabUnit)
-            while (std::chrono::steady_clock::now() < now + 3 * (now - last)) {}
-        last = std::chrono::steady_clock::now();
+        if (at == slowBlock && processor.order_[static_cast<size_t>(place)] == 3)
+            while (std::chrono::steady_clock::now() < start + std::chrono::microseconds(size * 1000000 / 48000 * 2 / 5)) {}
     };
     std::array<long long, 2> before{}, slow{}, after{};
     bool finite = true;
     for (; at < blocks; ++at) {
-        for (int i = 0; i < 128; ++i)
+        for (int i = 0; i < size; ++i)
             for (int ch = 0; ch < 2; ++ch)
-                block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * 220.f * static_cast<float>(at * 128 + i) / 48000.f));
-        last = std::chrono::steady_clock::now();
+                block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * 220.f * static_cast<float>(at * size + i) / 48000.f));
+        start = std::chrono::steady_clock::now();
         processor.processBlock(block, midi);
-        finite &= std::isfinite(block.getMagnitude(0, 128));
+        finite &= std::isfinite(block.getMagnitude(0, size));
         if (at >= slowBlock - 1 && at <= slowBlock + 1)
             (at < slowBlock ? before : at == slowBlock ? slow : after) = std::array<long long, 2>{processor.slot(0).cutSamples_, processor.slot(5).cutSamples_};
     }
     std::printf("cut samples comp / mod: before %lld / %lld, slow block +%lld / +%lld, next block +%lld / +%lld; comp shed in %lld blocks\n", before[0], before[1],
                 slow[0] - before[0], slow[1] - before[1], after[0] - slow[0], after[1] - slow[1], processor.slot(0).slowBlocks_);
-    return finite && slow[0] - before[0] >= 96 && slow[1] - before[1] >= 96 && after == slow;
+    return finite && slow[0] - before[0] >= size * 3 / 4 && slow[1] - before[1] >= size * 3 / 4 && after == slow;
 }
 
 // A gate + comp + amp + modulation chain whose pedals are cut mid-block plays their inputs from there with no step on
