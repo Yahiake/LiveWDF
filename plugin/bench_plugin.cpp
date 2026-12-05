@@ -3316,7 +3316,7 @@ bool checkSlowdownShed(const juce::File& amp, const juce::File& gate, const juce
         processor.processBlock(block, midi);
         finite &= std::isfinite(block.getMagnitude(0, 128));
         if (at >= slowBlock - 1 && at <= slowBlock + 1)
-            (at < slowBlock ? before : at == slowBlock ? slow : after) = {processor.slot(0).cutSamples_, processor.slot(5).cutSamples_};
+            (at < slowBlock ? before : at == slowBlock ? slow : after) = std::array<long long, 2>{processor.slot(0).cutSamples_, processor.slot(5).cutSamples_};
     }
     std::printf("cut samples comp / mod: before %lld / %lld, slow block +%lld / +%lld, next block +%lld / +%lld; comp shed in %lld blocks\n", before[0], before[1],
                 slow[0] - before[0], slow[1] - before[1], after[0] - slow[0], after[1] - slow[1], processor.slot(0).slowBlocks_);
