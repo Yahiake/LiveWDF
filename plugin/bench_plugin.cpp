@@ -4051,6 +4051,26 @@ static bool checkEqLiteClip(const juce::File& eqFile) {
     return full > -100. && std::abs(lite - full) < 1.;
 }
 
+static void sweepEqLiteMove(const juce::File& eqFile) {
+    for (const float p3 : {0.f, 1e-4f, 1e-3f, 3e-3f, .01f, .02f, .05f, .1f})
+        for (const float lite : {2.f, 0.f}) {
+            livewdf::LiveWDFPluginProcessor eq;
+            juce::MidiBuffer midi;
+            const auto set = [&](const char* id, float value) { auto* p = eq.getAPVTS().getParameter(id); p->setValueNotifyingHost(p->convertTo0to1(value)); };
+            eq.setNonRealtime(true), set("lite_eqs", lite), set("export_4x", 0.f), set("oversampling", 0.f);
+            set("accurate_export", 0.f), set("solve_quality", 1.f), set("compiled_preview", 1.f);
+            eq.prepareToPlay(kSampleRate, 128);
+            eq.loadCircuitFromFile(eqFile);
+            set("pot_0", 1.f), set("pot_2", 1.f), set("pot_1", 0.f), set("pot_3", p3);
+            juce::AudioBuffer<float> block(2, 128);
+            for (int at = 0; at < 1500; ++at) {
+                for (int i = 0; i < 256; ++i) block.setSample(i / 128, i % 128, static_cast<float>(.2 * (std::sin(.013 * (128 * at + i % 128)) + std::sin(.13 * (128 * at + i % 128)))));
+                eq.processBlock(block, midi);
+            }
+            std::printf("SWEEP pot_3 %g lite %g rms %.3f dB gyrator %.3f err: %s\n", p3, lite, juce::Decibels::gainToDecibels(block.getRMSLevel(0, 0, 128)), eq.eqGyratorRatio(), eq.lastError().c_str());
+        }
+}
+
 static bool checkEqLiteFailedMove(const juce::File& eqFile) {
     auto play = [&, midi = juce::MidiBuffer()](float lite, int moveAt) mutable {
         livewdf::LiveWDFPluginProcessor eq;
@@ -4848,6 +4868,8 @@ int main(int argc, char** argv) {
         return livewdf::checkDeviceFallback(file, juce::File(argv[3]), argc == 5) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-latency")
         return checkLiteLatency(file, juce::File(argv[3])) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--sweep-eq-lite-move")
+        return sweepEqLiteMove(file), 0;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-failed-move") return checkEqLiteFailedMove(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
         return checkEqLiteClip(file) ? 0 : 1;
