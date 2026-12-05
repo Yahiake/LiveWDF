@@ -99,3 +99,52 @@ jobs:
       - name: Play a DI through the apps
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: tests/smoke/live_di.sh build
+
+  desktop:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-x64
+            runner: windows-2025
+            cmake: -A x64
+            cxxflags: /MP
+            # One test per line, "name: reason"; what cannot run on this OS yet.
+            skip: ""
+          - os: macos-arm64
+            runner: macos-15
+            skip: ""
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      CXXFLAGS: ${{ matrix.cxxflags }}
+      MACOSX_DEPLOYMENT_TARGET: "10.15"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake }}
+
+      - name: Build
+        id: build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Unit tests
+        env:
+          SKIP: ${{ matrix.skip }}
+        run: |
+          skip=$(sed -n 's/^ *\([^: ]*\):.*/^\1$/p' <<< "$SKIP" | paste -sd'|' -)
+          if [[ -n "$skip" ]]; then { echo "Excluded on ${{ matrix.os }}:"; sed 's/^/- /' <<< "$SKIP"; } >> "$GITHUB_STEP_SUMMARY"; fi
+          ctest=(ctest --test-dir build -C Release --output-on-failure ${skip:+-E "$skip"})
+          # Parallel for time; a test that passes only when run alone is reported, so a timing flake stays visible.
+          "${ctest[@]}" --parallel 4 && exit
+          alone=$(cut -d: -f2 build/Testing/Temporary/LastTestsFailed.log | paste -sd' ' -)
+          "${ctest[@]}" --rerun-failed
+          echo "::warning::passed only when run alone: $alone"
