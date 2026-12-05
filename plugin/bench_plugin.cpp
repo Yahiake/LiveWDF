@@ -3199,6 +3199,59 @@ bool checkLiteReplan(const juce::File& amp, const juce::File& drive) {
     return !processor.litePlan_.pipelined;
 }
 
+// An all-Lite gate + comp + amp + modulation chain whose pedals are cut mid-block plays their inputs from there with no
+// step, never cuts the amp, plays them again the next block, and is unchanged up to the cut.
+bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
+    constexpr int blocks = 60, cutBlock = 50, cutAt = 32;
+    const auto render = [&](bool cut, std::array<long long, 3>& cutSamples) {
+        LiveWDFPluginProcessor processor(false);
+        selectMode(processor, BenchMode::CompiledPreview);
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+        processor.prepareToPlay(48000., 128);
+        std::vector<float> out;
+        if (!processor.loadCircuitFromFile(amp) || !processor.slot(3).loadCircuitFromFile(gate) || !processor.slot(0).loadCircuitFromFile(comp)
+            || !processor.slot(5).loadCircuitFromFile(modulation))
+            return out;
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        if (!waitForBenchmarkPlan(processor, block, midi, true))
+            return out;
+        for (const int unit : {3, 0, 5})
+            if (!waitForBenchmarkPlan(processor.slot(unit), block, midi, true))
+                return out;
+        int at = 0;
+        for (const int unit : {3, 0, 5})
+            processor.slot(unit).forcedAbort_ = [&](int sample) { return cut && at == cutBlock && sample >= cutAt; };
+        for (; at < blocks; ++at) {
+            for (int i = 0; i < 128; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * 220.f * static_cast<float>(at * 128 + i) / 48000.f));
+            processor.processBlock(block, midi);
+            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+        }
+        for (size_t k = 0; const int unit : {3, 0, 5})
+            cutSamples[k++] = processor.slot(unit).cutSamples_;
+        return processor.cutSamples_ == 0 ? out : std::vector<float>{};
+    };
+    std::array<long long, 3> none{}, cuts{};
+    const auto plain = render(false, none), cut = render(true, cuts);
+    if (plain.size() != blocks * 128u || cut.size() != plain.size())
+        return false;
+    const auto maxStep = [](const std::vector<float>& v, size_t from, size_t to) {
+        float step = 0.f;
+        for (size_t i = from + 1; i < to; ++i)
+            step = std::max(step, std::abs(v[i] - v[i - 1]));
+        return step;
+    };
+    const size_t cutSample = cutBlock * 128u + cutAt;
+    const float plainStep = maxStep(plain, cutSample - 256, cutSample + 256), cutStep = maxStep(cut, cutSample - 256, cutSample + 256);
+    std::printf("cut samples gate %lld comp %lld mod %lld (none %lld %lld %lld); max step %.4f cut vs %.4f plain\n", cuts[0], cuts[1], cuts[2],
+                none[0], none[1], none[2], cutStep, plainStep);
+    return std::equal(plain.begin(), plain.begin() + static_cast<std::ptrdiff_t>(cutSample), cut.begin()) && none == std::array<long long, 3>{}
+        && cuts == std::array<long long, 3>{128 - cutAt, 128 - cutAt, 128 - cutAt} && cutStep <= 1.5f * plainStep;
+}
+
 } // namespace livewdf
 
 // A drive pedal with a fitted profile plays the profile on Lite, following its knob, and its circuit on Full.
@@ -4109,6 +4162,8 @@ int main(int argc, char** argv) {
 
     if ((argc == 5 || argc == 6) && std::string(argv[2]) == "--check-chain-takeover")
         return livewdf::checkChainTakeover(file, juce::File(argv[3]), juce::File(argv[4]), argc == 6 ? juce::File(argv[5]) : juce::File()) ? 0 : 1;
+    if (argc == 6 && std::string(argv[2]) == "--check-lite-chain-cut")
+        return livewdf::checkLiteChainCut(file, juce::File(argv[3]), juce::File(argv[4]), juce::File(argv[5])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-replan")
         return livewdf::checkLiteReplan(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-amp-only-session")

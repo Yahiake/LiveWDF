@@ -341,6 +341,7 @@ private:
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
+    friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav);
     friend bool checkModulationLite(const juce::File& pedalFile);
     friend bool checkBbdHandover(const juce::File& pedalFile);
@@ -365,6 +366,7 @@ private:
     void processOutputEffects(juce::AudioBuffer<float>&) noexcept;
     void finishOutput(juce::AudioBuffer<float>&, int from) noexcept;
     double cutoffShare(int blockSamples) const noexcept;
+    double unitCutoffShare(int blockSamples) noexcept;
 
     LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
     LiveWDFPluginProcessor* host_ = nullptr;
@@ -702,6 +704,9 @@ private:
     std::vector<double> svLeft_;
     std::vector<double> svRight_;
     juce::AudioBuffer<float> dryBuffer_;
+    juce::AudioBuffer<float> cutInput_;
+    double cutGain_ = 1.;
+    long long cutSamples_ = 0;
 
     /// Live controls, grouped by label. Built when a document is loaded and
     /// read while the engine lock is held.
