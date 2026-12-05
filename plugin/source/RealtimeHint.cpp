@@ -11,7 +11,11 @@
 #include <type_traits>
 #if defined(__ANDROID__)
 #include <dlfcn.h>
+#include <sys/resource.h>
 #include <unistd.h>
+#include <algorithm>
+#include <mutex>
+#include <vector>
 #elif defined(_WIN32)
 #include <windows.h>
 #include <avrt.h>
@@ -32,6 +36,7 @@ struct Api {
     void* (*create)(void*, const int32_t*, size_t, int64_t) = nullptr;
     int (*update)(void*, int64_t) = nullptr;
     int (*report)(void*, int64_t) = nullptr;
+    int (*setThreads)(void*, const int32_t*, size_t) = nullptr;
     void (*close)(void*) = nullptr;
 } api;
 
@@ -48,6 +53,7 @@ bool resolve() noexcept {
     bind(api.update, "APerformanceHint_updateTargetWorkDuration");
     bind(api.report, "APerformanceHint_reportActualWorkDuration");
     bind(api.close, "APerformanceHint_closeSession");
+    bind(api.setThreads, "APerformanceHint_setThreads");
     if (manager && api.create && api.update && api.report && api.close) api.manager = manager();
     return api.manager != nullptr;
 }
@@ -57,6 +63,8 @@ std::atomic<long long> audioPeriodNs{0};
 std::atomic<void*> session{nullptr};
 // The message thread takes the session away, then waits on this before it changes or closes it.
 std::atomic<bool> reporting{false};
+std::mutex helpersMutex;
+std::vector<int32_t> helperTids;
 #elif defined(_WIN32)
 // Only our own executable opts the whole process out of throttling; a plugin leaves its host's process alone.
 [[maybe_unused]] const bool processFast = [] {
@@ -96,23 +104,29 @@ void report([[maybe_unused]] long long workNs, [[maybe_unused]] long long period
 
 void refresh() noexcept {
 #if defined(__ANDROID__)
-    static int32_t tid = 0;
+    static std::vector<int32_t> tids;
     static long long periodNs = 0;
-    const int32_t nowTid = audioTid.load(std::memory_order_relaxed);
+    std::vector<int32_t> nowTids{audioTid.load(std::memory_order_relaxed)};
+    {
+        const std::lock_guard<std::mutex> lock(helpersMutex);
+        nowTids.insert(nowTids.end(), helperTids.begin(), helperTids.end());
+    }
     const long long nowPeriodNs = audioPeriodNs.load(std::memory_order_relaxed);
-    if (!enabled || nowTid == 0 || (nowTid == tid && nowPeriodNs == periodNs)) return;
+    if (!enabled || nowTids[0] == 0 || (nowTids == tids && nowPeriodNs == periodNs)) return;
     static const bool available = resolve();
     if (!available) return;
     void* current = session.exchange(nullptr);
     while (reporting.load()) std::this_thread::yield();
     const auto targetNs = std::llround(chain::audioShare * static_cast<double>(nowPeriodNs));
-    if (current != nullptr && nowTid == tid) {
-        api.update(current, targetNs);
-    } else {
-        if (current != nullptr) api.close(current);
-        current = api.create(api.manager, &nowTid, 1, targetNs);
+    if (current != nullptr && nowTids != tids && (api.setThreads == nullptr || api.setThreads(current, nowTids.data(), nowTids.size()) != 0)) {
+        api.close(current);
+        current = nullptr;
     }
-    tid = nowTid;
+    if (current != nullptr)
+        api.update(current, targetNs);
+    else
+        current = api.create(api.manager, nowTids.data(), nowTids.size(), targetNs);
+    tids = std::move(nowTids);
     periodNs = nowPeriodNs;
     session.store(current);
 #endif
@@ -120,7 +134,13 @@ void refresh() noexcept {
 
 bool beginHelper() noexcept {
     if (!enabled) return false;
-#if defined(_WIN32)
+#if defined(__ANDROID__)
+    // Apps cannot make FIFO threads; this is the nice level Android gives audio threads.
+    if (setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), -16) != 0) return false;
+    const std::lock_guard<std::mutex> lock(helpersMutex);
+    helperTids.push_back(gettid());
+    return true;
+#elif defined(_WIN32)
     DWORD task = 0;
     helperTask = AvSetMmThreadCharacteristicsW(L"Pro Audio", &task);
     if (helperTask == nullptr) return false;
@@ -133,7 +153,10 @@ bool beginHelper() noexcept {
 }
 
 void endHelper() noexcept {
-#if defined(_WIN32)
+#if defined(__ANDROID__)
+    const std::lock_guard<std::mutex> lock(helpersMutex);
+    helperTids.erase(std::find(helperTids.begin(), helperTids.end(), gettid()));
+#elif defined(_WIN32)
     AvRevertMmThreadCharacteristics(helperTask);
 #endif
 }

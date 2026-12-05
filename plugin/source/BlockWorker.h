@@ -142,9 +142,9 @@ public:
 private:
     enum : int { idle, posted, running, callerRuns, done, stopping };
 
-    // Just below the audio thread when it is realtime and the system allows it; Windows helpers register themselves.
+    // Just below the audio thread when it is realtime and the system allows it; Windows and Android helpers register themselves.
     bool matchCallerPriority() noexcept {
-#if JUCE_WINDOWS
+#if JUCE_WINDOWS || JUCE_ANDROID
         return ownRealtime_;
 #else
 #if JUCE_MAC
@@ -212,7 +212,7 @@ private:
                     callerWorkgroup() = joined;
                 }
 #endif
-#if !JUCE_WINDOWS
+#if !JUCE_WINDOWS && !JUCE_ANDROID
                 // Here rather than in canPost, so the audio thread does not read the cpu topology or make the syscall.
                 if (const int rank = rank_.load(std::memory_order_relaxed), audio = Calibration::audioCpu();
                     rank >= 0 && audio >= 0 && (rank != placedRank_ || audio != placedAudio_)) {
