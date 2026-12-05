@@ -23,6 +23,10 @@ double sigmoid(double z) noexcept {
     return 1. / (1. + std::exp(-z));
 }
 
+// Inlined, MSVC 19.52 reads the last bin of frameLoss's band loop through a register it never set: a null read.
+#if defined(_MSC_VER)
+__declspec(noinline)
+#endif
 double power(std::span<const float> spectrum, int bin) noexcept {
     const auto at = static_cast<size_t>(2 * bin);
     return static_cast<double>(spectrum[at]) * spectrum[at] + static_cast<double>(spectrum[at + 1]) * spectrum[at + 1];

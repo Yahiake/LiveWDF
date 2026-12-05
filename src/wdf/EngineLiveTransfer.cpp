@@ -65,7 +65,7 @@ void Engine::LiveTransferSetup::build(size_t inputSource, bool prepareAffine, bo
 
 void Engine::LiveTransferSetup::prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
                                                        double requestedPeak, bool allowPad,
-                                                       const Engine* lampSource) {
+                                                       const Engine* lampSource, const Engine* junctionSource) {
     if (!prepared_)
         return;
     compiledPreview_ = true;
@@ -77,7 +77,7 @@ void Engine::LiveTransferSetup::prepareCompiledPreview(size_t inputSource, int o
         prepared_->indState_ = indState_;
     }
     prepared_->prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad,
-                                      refreshLamp_, lampSource);
+                                      refreshLamp_, lampSource, junctionSource);
 }
 
 bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource,
@@ -97,9 +97,10 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
         sameValues(circuit_.res, peer.circuit_.res, &Res::value) &&
         sameValues(circuit_.pots, peer.circuit_.pots, &Pot::position) &&
         sameValues(circuit_.varRes, peer.circuit_.varRes, &VarRes::position);
+    const Engine* junction = sameSnapshot && !prepared_->loadedJunction_.laws.empty() ? prepared_.get() : nullptr;
     if (sameSnapshot && prepared_->lamp_.period) {
         peer.prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad,
-                                    prepared_.get());
+                                    prepared_.get(), junction);
         return false;
     }
     if (sameSnapshot && prepared_->bipolarPreview_) {
@@ -109,7 +110,7 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
         peer.compiledPreview_ = true;
         return true;
     }
-    peer.prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad);
+    peer.prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad, nullptr, junction);
     return false;
 }
 
@@ -119,14 +120,18 @@ bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
 
 void Engine::prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
                                     double requestedPeak, bool allowPad, bool quickLamp,
-                                    const Engine* lampSource) {
+                                    const Engine* lampSource, const Engine* junctionSource) {
     preparePackedDrive();
     preparePlainBjts();
     if (prepareAffineNodePreview(inputSource, outputNode))
         return;
     if (allowOutputOnly && prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
         return;
-    prepareLoadedJunctionPreview(inputSource);
+    if (junctionSource) {
+        loadedJunction_ = junctionSource->loadedJunction_;
+        railedJunction_ = junctionSource->railedJunction_;
+    } else
+        prepareLoadedJunctionPreview(inputSource);
     sharedNewtonColumns_.prepare(Zred_, K_, nRed_, rootDevices_);
     triodeDomainTransfer_.prepare(Z_, K_, rootDevices_);
     prepareSlowLag();

@@ -250,8 +250,9 @@ def describe_bbd(doc, g, chips, pots, switches):
     common_const = {c: rail(common[c]) for c in chain if rail(common[c]) is not None}  # a common on a rail is a constant, not a node
     record = [f"{c}:{pin}" for c in chain for pin in ("in", "out", "clock")] + [f"{c}:common" for c in chain if common[c] >= 0 and c not in common_const]
     audio_pots = {lab: m for lab, m in pots.items() if any(g.heard[n] for pid in m for _, n in g.pins[g.ids.index(pid)])}
+    # the player follows only the switches in the clock cut; any other stays at the document's throw in the pool (POOL-SPEC rule 10)
     d = dict(kind="bbd", chips=chain, clock_nets=[g.netName[n] for n in clock], lfo=dict(parts=parts, output=net_pin(g, clock[0], parts)),
-             knobs=pots, switches=switches, feedback=feedback, record=record, common_const=common_const, sections=[])
+             knobs=pots, switches=[s for s in switches if s in parts], feedback=feedback, record=record, common_const=common_const, sections=[])
     dry = g.out in flow(g, g.inn, avoid_parts=set(chips))
     if not feedback:
         d["sections"] = [("before", ["x"], "x|hp5,id2000,clip,lp7000,lp10000q1.3", "", "in0", 0)]
@@ -330,7 +331,7 @@ def knob_paths(g, d, pots):
         for lab, members in pots.items():
             nets = {n for pid in members for _, n in g.pins[g.ids.index(pid)] if n in region and n != t}
             if nets:
-                far[lab] = min(nets, key=lambda n: len(region.intersection(flow(g, n, avoid_parts=X))))
+                far[lab] = min(nets, key=lambda n: (len(region.intersection(flow(g, n, avoid_parts=X))), flow(g, n, avoid_parts=X).get(t, 1e9)))
         stages = {}
         for lab, n in sorted(far.items(), key=lambda kv: -len(region.intersection(flow(g, kv[1], avoid_parts=X)))):
             stages.setdefault(n, []).append(lab)
