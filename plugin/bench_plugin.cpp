@@ -3784,6 +3784,9 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         return false;
     for (int at = 0; at < 200; ++at)
         processor.processBlock(block, midi);
+    // Measured costs swing with the test machine's load; fixed ones that the old unscaled reserve could not fit keep it a check of the reserve.
+    processor.outputSampleCost_ = 1e-6;
+    processor.liveLoad_ = .15f;
     const double share = processor.slot(3).unitCutoffShare(16, false);
     std::printf("16 samples at 96 kHz: cutoff %.0f us of %.0f\n", share * 1e6, 16 / 96000. * 1e6);
     return passed && share > 0.;
