@@ -111,6 +111,17 @@ constexpr const char* audioPolicy = "time constraint";
 constexpr const char* audioPolicy = "SCHED_FIFO 83";
 #endif
 
+// A thread with the 8 MB stack Linux gives every thread: the 512 KB of a macOS thread is too little for a processor.
+class BigThread : juce::Thread {
+public:
+    explicit BigThread(std::function<void()> body) : juce::Thread("bench", 8 << 20), body_(std::move(body)) { startThread(); }
+    void join() { waitForThreadToExit(-1); }
+
+private:
+    void run() override { body_(); }
+    std::function<void()> body_;
+};
+
 bool appTimerThread = false; // the plan waits leave the timers to it
 
 // --like-app plays as the app does: the 10 Hz timers of the processor and its slots tick on a thread of their own, as the
@@ -119,14 +130,14 @@ bool appTimerThread = false; // the plan waits leave the timers to it
 struct LikeApp {
     std::atomic<long long> rendered{0}, ticks{0};
     std::atomic<bool> run{true};
-    std::thread thread;
+    std::optional<BigThread> thread;
     bool ok = false;
     LikeApp(LiveWDFPluginProcessor& processor, double rate, int blockSize, bool paced) {
         Calibration::start();
         while (Calibration::running())
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         // Started before the audio thread turns realtime, so it inherits normal priority as the message thread has.
-        thread = std::thread([this, &processor, rate, paced] {
+        thread.emplace([this, &processor, rate, paced] {
             const auto began = std::chrono::steady_clock::now();
             // Before the first block the clock ticks offline too, so the plans install from this thread as in the app.
             for (long long tick = 1, early = 0; run; ++tick) {
@@ -157,7 +168,7 @@ struct LikeApp {
     }
     ~LikeApp() {
         run = false;
-        thread.join();
+        thread->join();
         appTimerThread = false;
         std::fprintf(stderr, "like-app: %lld timer ticks\n", ticks.load());
     }
@@ -3093,14 +3104,12 @@ bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::Fil
     // Setup 0 plays without cables, 1 with the contract's cables, 2 the cabled device on its own thread.
     const auto render = [&](Run run, bool preview, int setup) {
         std::vector<float> out;
-        std::thread([&] {
+        BigThread([&] {
             if (run == Run::pipelined && !audioThreadRealtime(10, 128 / 48000.)) {
                 realtime = false;
                 return;
             }
-            // On the heap: a processor outgrows the 512 KB macOS gives a thread's stack.
-            const auto owned = std::make_unique<LiveWDFPluginProcessor>(false);
-            auto& processor = *owned;
+            LiveWDFPluginProcessor processor(false);
             // Accurate here checks that the threads play the offline render exactly, so no wall-clock cut may change it.
             processor.timedFallback_ = preview;
             auto& parameters = processor.getAPVTS();
@@ -3190,14 +3199,13 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
     const auto render = [&](bool pipelined) {
         juce::AudioBuffer<float> result(2, 64 * 128);
         bool ok = true;
-        std::thread([&] {
+        BigThread([&] {
             if (pipelined && !audioThreadRealtime(10, 128 / 48000.)) {
                 std::fprintf(stderr, "no realtime priority for the pipeline\n");
                 ok = false;
                 return;
             }
-            const auto owned = std::make_unique<LiveWDFPluginProcessor>(false);
-            auto& processor = *owned;
+            LiveWDFPluginProcessor processor(false);
             processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
             processor.getAPVTS().getParameter("reverb_mix")->setValueNotifyingHost(.3f);
             // Modes 4-7 play everything Full, so an amp's loop plays after its output rather than at its cut.
