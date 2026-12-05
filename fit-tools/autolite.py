@@ -7,7 +7,7 @@ the time each step took. Results under ~/Documents/livewdf-power-profile-data/au
 RESULTS.md there. Run with the torch python; scratch goes to $AUTOLITE_SCRATCH.
   autolite.py '<document path in the repo, e.g. schematics/pedals_fx/Ibanez TS_808.livewdf>'
   autolite.py --classify-all        the type rule over every factory document, and how often it falls back to ChainSlots.h"""
-import sqlite3, importlib.util, os, re, sys, json, csv, time, glob, fcntl, shutil, hashlib, subprocess, threading, collections
+import sqlite3, importlib.util, os, re, sys, shlex, json, csv, time, glob, fcntl, shutil, hashlib, subprocess, threading, collections
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
@@ -29,6 +29,7 @@ HOLDOUT = f"{DATA}/fit-records-2026-12-03/holdout.py"
 SCORER = f"{DATA}/score-pass-2026-12-03/tools"             # scorepass.py / scoreamp.py: the uniform scorer
 LITESDB = f"{DATA}/litesdb.py"
 SCR = os.environ.get("AUTOLITE_SCRATCH", "/tmp/autolite")
+RUNNER = shlex.split(os.environ.get("AUTOLITE_RUNNER", "livewdf-kfit"))  # a remote fit runner: <runner> <dir> -- <command>, exit 75 = box taken back
 CORES, LOAD_MAX, THREADS = "16-21", 24, "2"  # the owner works on the laptop: six E-cores, one local job at a time
 os.environ.setdefault("SCHEM", SCR); os.environ.setdefault("WORK", SCR)
 sys.path.insert(0, SCORER)
@@ -348,6 +349,10 @@ def awake(t0, t1):
     return t1 - t0 - sum(b - a for a, b in zip(went, back))
 
 
+class Yielded(Exception):
+    """The fit runner exited 75: the device is neither done nor failed, autolite exits 75 so the lane runs it again later."""
+
+
 def run_fit(slug, section, cand, pool, kind, start, log):
     name, env, fdir, script, shape = cand
     base = f"{OUT}/{slug}/fits/{section}-{name}"
@@ -376,9 +381,11 @@ def run_fit(slug, section, cand, pool, kind, start, log):
     while machine is None:  # the pod first, the laptop's one local job when it is free, else ask the pod again in a minute
         t = time.monotonic()
         with open(f"{work}/out.log", "w") as lf:
-            if subprocess.run(["livewdf-kfit", work, "--", "env", *envs, "python", *args], stdout=lf, stderr=subprocess.STDOUT).returncode == 0 \
-                    and os.path.exists(f"{work}/out.pt"):
-                machine = "kfit cluster pod (livewdf-kfit)"
+            rc = subprocess.run([*RUNNER, work, "--", "env", *envs, "python", *args], stdout=lf, stderr=subprocess.STDOUT).returncode
+            if rc == 75:
+                raise Yielded(f"{RUNNER[0]} gave the box back during {slug} {section} {name}")
+            if rc == 0 and os.path.exists(f"{work}/out.pt"):
+                machine = "kfit cluster pod (livewdf-kfit)" if RUNNER == ["livewdf-kfit"] else " ".join(RUNNER)
                 break
         lk = None if os.environ.get("AUTOLITE_POD_ONLY") else Slots("local", 1).take()
         if lk is None:
@@ -844,4 +851,8 @@ if __name__ == "__main__":
     elif sys.argv[1] == "--repick":
         repick()
     else:
-        main(sys.argv[1])
+        try:
+            main(sys.argv[1])
+        except Yielded as e:
+            print(f"== yielded: {e}", flush=True)
+            sys.exit(75)
