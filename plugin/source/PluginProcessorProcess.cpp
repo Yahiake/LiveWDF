@@ -1773,7 +1773,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         activeOversampler->processSamplesDown(block);
     } else if (useHalfBand_) {
         juce::dsp::ProcessContextReplacing<float> context(block);
-        halfBandPadding_.process(context);
+        // A Lite alone never went through the half-band filters, so it waits their whole latency.
+        (lightOnly ? standInDelay_ : halfBandPadding_).process(context);
     }
     // Fitted on the device's calibrated input to the cut in volts, so the engine output's scale carries it on.
     const auto playPreampLite = [&](juce::AudioBuffer<float>& lite, bool stereo) {
