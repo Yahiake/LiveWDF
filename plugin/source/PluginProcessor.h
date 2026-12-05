@@ -94,13 +94,19 @@ public:
     std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
-    /// The chain only fits with this switch's sections on Lite: the power amp first, then the preamp too.
-    bool overBudgetFor(std::string_view liteSwitch) const noexcept;
     /// One Lite switch per kind of device, each Full, Auto or Lite.
     static constexpr const char* liteSwitches[] = {"lite_preamp", "lite_power_amp", "lite_eqs", "lite_dynamics", "lite_drives",
                                                     "lite_modulation"};
     bool liteRequested(const char* liteSwitch) const;
     bool playsLite() const { return liteRequested(liteSwitch_); }
+    /// This block's Full (0), Auto (1) or Lite (2), with `preamp` an amp's preamp; message thread writes.
+    long blockLite(bool preamp) const;
+    void setBlockLite(bool preamp, int choice);
+    /// Bit 0: the block has a Lite fitted; bit 1: an amp whose preamp has its own switch.
+    int liteFitted() const noexcept { return liteFitted_.load(std::memory_order_relaxed); }
+    /// Bit 0: the device, or an amp's power amp, plays its Lite now; bit 1: an amp's preamp does.
+    int playingLite() const noexcept { return playingLite_.load(std::memory_order_relaxed); }
+    bool litePlaying() const;
     int preampLiteChoice() const;
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
@@ -416,11 +422,11 @@ private:
     std::atomic<int> costUs_{0}, powerUs_{0}, liteUs_{0};
     // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};
-    bool litePlaying() const;
+    std::atomic<int> liteFitted_{0}, playingLite_{0};
+    void storeLitePlaying();
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
     void setCost(std::string_view name) noexcept;
-    std::atomic<int> overBudget_{0}; // amp sections that must play Lite for the chain to fit
     // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
     bool calibrating_ = false;
@@ -518,7 +524,6 @@ private:
     bool attemptedGridCurrent_ = true;
     bool attemptedPowerAmpProfile_ = true;
     int attemptedPreampLite_ = 1;
-    bool liteImprecise_ = false, preampImprecise_ = false;
     const char* liteSwitch_ = liteSwitches[1];
     std::optional<AmpSection> ampSection_;
     std::optional<bool> previewPentodePairs_;

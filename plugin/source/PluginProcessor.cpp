@@ -216,6 +216,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         params.push_back(std::make_unique<juce::AudioParameterChoice>(
             juce::ParameterID{id, 1}, "Lite " + juce::String(id).fromFirstOccurrenceOf("_", false, false),
             juce::StringArray{"Full", "Auto", "Lite"}, 1));
+    // A block's own choice; Kind plays the switch of its kind above, as states saved before the per-block choice do.
+    for (const auto* id : {"lite_block", "lite_block_preamp"})
+        params.push_back(std::make_unique<juce::AudioParameterChoice>(
+            juce::ParameterID{id, 1}, id, juce::StringArray{"Kind", "Full", "Auto", "Lite"}, 0));
 
     const auto addOutputControl = [&](const char* id, const char* label, float min, float max,
                                       float step, float start, const char* units) {
@@ -563,7 +567,7 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
 void LiveWDFPluginProcessor::setCost(std::string_view name) noexcept {
     costUs_.store(chain::worstUs(slotIndex_, name), std::memory_order_relaxed);
     liteUs_.store(chain::liteUs(slotIndex_, name), std::memory_order_relaxed);
-    costLite_.store(litePlaying(), std::memory_order_relaxed);
+    storeLitePlaying();
     learnedUs_.store(0, std::memory_order_relaxed);
     powerUs_.store(chain::powerUs(name), std::memory_order_relaxed);
     (host_ != nullptr ? host_ : this)->chainChanged_ = true;
@@ -578,6 +582,12 @@ std::pair<int, float> LiveWDFPluginProcessor::tableLoad(float perUs) const noexc
 }
 
 // A Full slot's stand-in during a fallback is not its Lite, and an amp costs its Lite only with both sections on Lite.
+void LiveWDFPluginProcessor::storeLitePlaying() {
+    costLite_.store(litePlaying(), std::memory_order_relaxed);
+    const bool amp = liteSwitch_ == liteSwitches[1];
+    playingLite_.store(!amp ? int(litePlaying()) : int(powerAmpProfileActive_) | (preampLight_ ? 2 : 0), std::memory_order_relaxed);
+}
+
 bool LiveWDFPluginProcessor::litePlaying() const {
     return (preampLight_ && (powerAmpProfileActive_ || ampSection_ != AmpSection::both)) || dynamicsWhole_ || dynamicsControl_ >= 0
         || (eqLight_ && eqDerived_) || (lfoEngine_ && playsLite());
@@ -641,23 +651,29 @@ void LiveWDFPluginProcessor::forcePhoneSettings() {
             parameter->setValueNotifyingHost(value);
 }
 
-// Auto plays Lite in Preview, which the phone always plays, unless the profile is imprecise; and while playing over
-// the CPU budget the power amp, then the preamp. A switch set to Full or Lite plays as set.
+// The block choices are the Preview configuration: Auto and Lite play the Lite in Preview, which the phone always
+// plays; Fast and Accurate play every block Full and only borrow its Lite for a late block.
 bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
-    const auto choice = std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
-    const bool imprecise = std::string_view(liteSwitch) == liteSwitch_ ? liteImprecise_
-        : std::string_view(liteSwitch) == liteSwitches[0] && preampImprecise_;
-    return choice == 2 || (choice == 1 && ((compiledPreviewRequested() && !imprecise) || (!isNonRealtime() && overBudgetFor(liteSwitch))));
+    const bool preamp = std::string_view(liteSwitch) == liteSwitches[0];
+    const auto choice = preamp || std::string_view(liteSwitch) == liteSwitch_ ? blockLite(preamp)
+        : std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
+    return choice >= 1 && compiledPreviewRequested();
+}
+
+long LiveWDFPluginProcessor::blockLite(bool preamp) const {
+    const auto own = std::lround(apvts_.getRawParameterValue(preamp ? "lite_block_preamp" : "lite_block")->load(std::memory_order_relaxed));
+    return own > 0 ? own - 1 : std::lround(apvts_.getRawParameterValue(preamp ? liteSwitches[0] : liteSwitch_)->load(std::memory_order_relaxed));
+}
+
+void LiveWDFPluginProcessor::setBlockLite(bool preamp, int choice) {
+    auto& parameter = *apvts_.getParameter(preamp ? "lite_block_preamp" : "lite_block");
+    parameter.setValueNotifyingHost(parameter.convertTo0to1(static_cast<float>(choice + 1)));
 }
 
 // 2 when the player chose the preamp Lite: it then plays before an exact power amp too, where Auto keeps it Full.
 int LiveWDFPluginProcessor::preampLiteChoice() const {
-    const bool chosen = std::lround(apvts_.getRawParameterValue(liteSwitches[0])->load(std::memory_order_relaxed)) == 2;
+    const bool chosen = blockLite(true) == 2 && compiledPreviewRequested();
     return liteSwitch_ != liteSwitches[1] ? 0 : chosen ? 2 : liteRequested(liteSwitches[0]);
-}
-
-bool LiveWDFPluginProcessor::overBudgetFor(std::string_view liteSwitch) const noexcept {
-    return overBudget_.load(std::memory_order_relaxed) >= (liteSwitch == liteSwitches[1] ? 1 : liteSwitch == liteSwitches[0] ? 2 : 3);
 }
 
 // A thread that stays over its share for half a second with more than one circuit gives its heaviest a thread of its
@@ -849,13 +865,11 @@ void LiveWDFPluginProcessor::timerCallback() {
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     // Modulation switches and an EQ's derivation change what plays without a reload.
-    costLite_.store(litePlaying(), std::memory_order_relaxed);
+    storeLitePlaying();
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
     if (chain::rig && !host_ && chainChanged_.exchange(false)) {
         liteReplan_.store(true, std::memory_order_relaxed);
-        overBudget_.store(overloaded(chainThreads(-1, nullptr, true)).isEmpty() ? 0
-                          : overloaded(chainThreads(-1, nullptr, false)).isEmpty() ? 1 : 2, std::memory_order_relaxed);
     }
     if (chain::rig && !host_ && !isNonRealtime())
         splitOverloadedThread();
@@ -1443,8 +1457,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     };
     const auto lightJson = modelJson(lightSection);
     const auto preampJson = modelJson(preampSection == sections.end() ? nullptr : &*preampSection);
-    liteImprecise_ = SectionModel::imprecise(lightJson);
-    preampImprecise_ = SectionModel::imprecise(preampJson);
     liteSwitch_ = liteSwitches[lightSection == nullptr ? 1 : lightSection->type == "eq" ? 2
                                : lightSection->type == "dynamics" ? 3 : lightSection->type == "drive" ? 4
                                : lightSection->type == "modulation" ? 5 : 1];
@@ -1452,6 +1464,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     attemptedPreampLite_ = preampLiteChoice();
     const bool fitted = lightSection != nullptr
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection));
+    liteFitted_.store((fitted ? 1 : 0) | (liteSwitch_ == liteSwitches[1] && preampSection != sections.end() ? 2 : 0));
     const bool lightLoaded = fitted && !device && lightSection->type != "eq" && lightSection->type != "modulation"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection))
@@ -2915,7 +2928,7 @@ namespace {
 bool setsChain(const juce::String& id) {
     return std::any_of(chain::circuitSlots.begin(), chain::circuitSlots.end(), [&](const auto& slot) { return id.startsWith(juce::String(slot.id) + "_"); })
         || id.startsWith("pot_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
-        || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input";
+        || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id.startsWith("lite_block");
 }
 
 /// Factory circuits since merged into one file behind a switch: a preset naming the old file plays the merged one there.
