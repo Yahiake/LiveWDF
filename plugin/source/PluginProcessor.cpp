@@ -63,6 +63,8 @@ float halfBandLatency(wdf::OversamplingFactor factor) {
 }
 
 std::atomic_flag affineWorkerBusy;
+// LIVEWDF_TICK_SYNC (the bench's repeatable --like-app): a timer tick waits for the jobs it starts.
+const bool tickSync = std::getenv("LIVEWDF_TICK_SYNC") != nullptr;
 
 void nameLegacyAmp(wdf::LiveWDFDocument& doc, const juce::File& file) {
     if (!doc.name.empty() && doc.name != "Untitled Circuit")
@@ -75,6 +77,15 @@ void nameLegacyAmp(wdf::LiveWDFDocument& doc, const juce::File& file) {
 struct AffineWorkerSlot {
     ~AffineWorkerSlot() { affineWorkerBusy.clear(std::memory_order_release); }
 };
+
+void buildSettledTransfer(auto& work, size_t input, int output, bool fastLive, bool lag, bool allowOutputOnly, double peak, bool allowPad) {
+    work.left.build(input, work.affine, lag);
+    work.right.build(input, work.affine, lag);
+    if (fastLive)
+        work.left.screenCircuitPlan(work.right, input, output);
+    if (work.compilePreview)
+        work.left.prepareCompiledPreviewPair(work.right, input, output, allowOutputOnly, peak, allowPad);
+}
 
 /// The sentence the plugin shows when it cannot build the circuit.
 ///
@@ -881,14 +892,18 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && attemptedProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
+    const bool gatedSwitchChanged = gatedSwitchChanged_.exchange(false);
     if ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
         effectiveOversamplingChoice() != attemptedOversamplingChoice_ ||
         (*apvts_.getRawParameterValue("grid_current") > 0.5f) != attemptedGridCurrent_ ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
-        || attemptedLoopSplit_ != loopHas(chainOrder(), false)
-        || gatedSwitchChanged_.exchange(false)) {
+        || attemptedLoopSplit_ != loopHas(chainOrder(), false) || gatedSwitchChanged) {
         const juce::File circuitFile = currentFile_;
-        if (!loadCircuitDocument(currentDoc_, false)) {
+        if (!loadCircuitDocument(currentDoc_, false, gatedSwitchChanged)) {
+            if (gatedSwitchChanged) {
+                const std::lock_guard lock(engineMutex_);
+                applyLiveControlsToEngines(false, true);
+            }
             if (portTopologyChanged)
                 rejectedPortRequest_ = requestedPorts;
             if (powerAmpChanged && requestedSection == static_cast<AmpSection>(std::lround(
@@ -984,14 +999,11 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
             [work = std::move(job), input, output, fastLive, lag = fastLive && !capture_.wantPreview,
              allowOutputOnly, peak, allowPad]() mutable {
                 const AffineWorkerSlot slot;
-                work.left.build(input, work.affine, lag);
-                work.right.build(input, work.affine, lag);
-                if (fastLive)
-                    work.left.screenCircuitPlan(work.right, input, output);
-                if (work.compilePreview)
-                    work.left.prepareCompiledPreviewPair(work.right, input, output, allowOutputOnly, peak, allowPad);
+                buildSettledTransfer(work, input, output, fastLive, lag, allowOutputOnly, peak, allowPad);
                 return std::move(work);
             });
+        if (tickSync)
+            settledTransferJob_.wait();
         preparedTransferRevision_ = revision;
         initialTransferPending_ = false;
     } catch (const std::exception&) {
@@ -1146,6 +1158,8 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
                                        *document, cacheFile, grid);
                 return std::move(work);
             });
+        if (tickSync)
+            affineJob_.wait();
         requestedAffineKey_ = key;
     } catch (const std::exception&) {
         affineWorkerBusy.clear(std::memory_order_release);
@@ -1338,7 +1352,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
 }
 
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc,
-                                                 bool initializePotParameters) {
+                                                 bool initializePotParameters, bool readyBeforeSwap) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     lastError_.clear();
     liveControlUpdateFailed_.store(false, std::memory_order_relaxed);
@@ -1686,6 +1700,34 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             probeNodes.emplace_back(probe.second, idx);
     }
 
+    const bool outputOnly = acSources.empty() &&
+        std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
+    // A switch that gates parts swaps in a circuit that plays at once: its knobs set and the settled transfer's plan and
+    // Preview installed here, as the timer would install them ticks after the swap. The old circuit plays until the swap.
+    bool previewReady = false, refineLamp = false;
+    if (readyBeforeSwap && !isNonRealtime() && inSrcIdx >= 0 && *apvts_.getRawParameterValue("solve_quality") > 0.5f) {
+        std::vector<std::pair<int, double>> pots, rheostats;
+        for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
+            for (const auto& member : groups[static_cast<size_t>(group)].members) {
+                const bool rheostat = member.type == "varres";
+                if (const int index = rheostat ? newLeft->varResIndexByName(member.id) : newLeft->potIndexByName(member.id); index >= 0)
+                    (rheostat ? rheostats : pots).emplace_back(index, knobParameters().getRawParameterValue(potParameterId(group))->load());
+            }
+        for (auto* engine : {newLeft.get(), newRight.get()}) {
+            engine->setParametersByIndex(pots, rheostats, {});
+            engine->prepareLiveControls();
+        }
+        SettledTransfer ready(engineGeneration_, settledControlCircuit_);
+        ready.compilePreview = compiledPreviewRequested();
+        if (newLeft->captureLiveTransferSetup(ready.left, true) && newRight->captureLiveTransferSetup(ready.right, true)) {
+            buildSettledTransfer(ready, static_cast<size_t>(inSrcIdx), outIdx, true, !ready.compilePreview, outputOnly,
+                                 playbackDoc.previewPeakVolts(), doc.allowPreviewInputPad);
+            refineLamp = ready.left.needsLampRefinement();
+            previewReady = newLeft->installLiveTransferSetup(ready.left) && newRight->installLiveTransferSetup(ready.right)
+                && ready.compilePreview;
+        }
+    }
+
     // Wait for the workers and copy here, and destroy what the swap retires after the locks, so audio skips no block.
     eqJob_ = {};
     auto adapt = std::make_unique<LiteAdapt>();
@@ -1767,10 +1809,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         deferred_.clear();
         fallbackHold_ = 0;
         fallbackDelayed_.store(false, std::memory_order_relaxed);
-        previewPrepared_ = false;
+        previewPrepared_ = previewReady;
+        previewLinearRevision_ = leftEngine_->linearRebuilds();
+        previewControlRevision_ = refineLamp ? -1 : leftEngine_->liveControlRevision();
         previewLoadOverruns_ = 0;
-        outputOnlyPreviewAllowed_ = acSources.empty() &&
-            std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
+        outputOnlyPreviewAllowed_ = outputOnly;
         ++engineGeneration_;
         std::swap(currentDoc_, playedDoc);
         dsp_.store(Dsp::none, std::memory_order_relaxed);
@@ -2374,20 +2417,22 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
             }
         }
     }
-    for (const auto& member : switchGroupsInCircuit_[static_cast<size_t>(index)].members) {
-        if (changed && (previous == 1) != (position == 1)
+    bool reload = changed && std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[static_cast<size_t>(index)].name)
+        != liteSectionSwitches_.end();
+    for (const auto& member : switchGroupsInCircuit_[static_cast<size_t>(index)].members)
+        reload = reload || (changed && (previous == 1) != (position == 1)
             && std::ranges::any_of(currentDoc_.components, [&](const auto& comp) {
                 const auto gate = comp.properties.find("enabledBy");
                 return gate != comp.properties.end() && (gate->second == member.id || gate->second == "!" + member.id);
-            }))
-            gatedSwitchChanged_.store(true, std::memory_order_relaxed);
-    }
-    if (changed && std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[static_cast<size_t>(index)].name) != liteSectionSwitches_.end())
-        gatedSwitchChanged_.store(true, std::memory_order_relaxed);
+            }));
     if (changed && eqLight_)
         eqSeries_ = EqLight::seriesOpAmps(currentDoc_);
 
-    applyLiveControlsToEngines(false, true);
+    // A move the reload brings keeps the playing circuit as it is until the reload swaps in the new one.
+    if (reload)
+        gatedSwitchChanged_.store(true, std::memory_order_relaxed);
+    else
+        applyLiveControlsToEngines(false, true);
 }
 
 double LiveWDFPluginProcessor::PotControl::targetPosition() const {
