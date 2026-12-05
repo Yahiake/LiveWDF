@@ -4065,6 +4065,7 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
             for (int i = 0; i < 256; ++i) block.setSample(i / 128, i % 128, static_cast<float>(.2 * (std::sin(.013 * (128 * at + i % 128)) + std::sin(.13 * (128 * at + i % 128)))));
             eq.processBlock(block, midi);
         }
+        std::printf("FAILEDMOVE lite %g moveAt %d rms %.3f dB lastError: %s\n", lite, moveAt, juce::Decibels::gainToDecibels(block.getRMSLevel(0, 0, 128)), eq.lastError().c_str());
         return eq.lastError().empty() == (moveAt == 0) ? juce::Decibels::gainToDecibels(block.getRMSLevel(0, 0, 128)) : -200.f;
     };
     return std::abs(play(2.f, 375) - play(0.f, 0)) < 1.f;
