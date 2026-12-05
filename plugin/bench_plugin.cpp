@@ -144,7 +144,10 @@ struct SlotCosts {
     std::array<std::array<int, chain::circuitSlots.size() + 3>, n> rings{};
     std::array<int, n> lite{}, fellBack{}, armed{}, fitted{};
     std::array<long long, n> slotSpans{}, firstCut{};
-    std::vector<double> wait, output, slack;
+    std::vector<double> wait, output, slack, walls;
+    std::array<std::vector<LiveWDFPluginProcessor::Trace>, n> traces;
+    std::array<std::vector<int>, n> unitRings;
+    std::vector<char> pipelined;
     long long spans = 0;
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
         const auto& meter = p.cpuMeter();
@@ -158,6 +161,8 @@ struct SlotCosts {
             for (int w = 1; w < meter.active.load(); ++w)
                 ring = meter.thread[static_cast<size_t>(w)].budget.load() > 0.f && meter.thread[static_cast<size_t>(w)].units.load() >> u & 1 ? w : ring;
             ++rings[u][static_cast<size_t>(ring)];
+            traces[u].push_back(c.trace_);
+            unitRings[u].push_back(ring);
             own += ring == 0 ? us[u].back() : 0.;
             lite[u] += u == static_cast<size_t>(chain::ampSlot) ? p.powerAmpProfileActive_ || p.profileFallbacks_ > spans
                                            : c.dsp_.load() == LiveWDFPluginProcessor::Dsp::none && p.liteRequested(c.liteSwitch_);
@@ -168,6 +173,8 @@ struct SlotCosts {
             firstCut[u] = us[u].size() == 1 ? c.cutSamples_ : firstCut[u];
         }
         spans = p.profileFallbacks_;
+        walls.push_back(wallNs / 1e3);
+        pipelined.push_back(p.litePlan_.pipelined);
         wait.push_back(std::max(0., wallNs / 1e3 - own));
         const auto [outputUs, doneUs, keptUs] = p.outputTimes();
         output.push_back(outputUs);
@@ -191,6 +198,34 @@ struct SlotCosts {
                     : *standIn == 'n' ? c.currentOversamplingFactor_ != 1 ? " (no stand-in: oversampled)" : " (no stand-in loaded)"
                     : *c.apvts_.getRawParameterValue("stereo") > .5f ? " (stereo)" : c.host_ && c.hostBlock_ <= 0 ? " (outside host block)" : " (not Preview or deadline off)";
                 std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks, cut %lld samples (by the first block %lld)\n", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u], c.cutSamples_, firstCut[u]);
+            }
+        // diag/lite-serial-trace: per unit, blocks bound but unbudgetable (share <= 0) in pipelined / serial blocks; late blocks.
+        for (size_t u = 0; u < n; ++u)
+            if (!traces[u].empty()) {
+                std::array<int, 2> unbudgetable{}, bound{};
+                for (size_t b = 0; b < traces[u].size() && b < pipelined.size(); ++b) {
+                    bound[pipelined[b] ? 1 : 0] += traces[u][b].bound;
+                    unbudgetable[pipelined[b] ? 1 : 0] += traces[u][b].bound && !traces[u][b].cut;
+                }
+                std::printf("trace %-8s bound serial %d pipelined %d; unbudgetable serial %d pipelined %d\n", chain::circuitSlots[u].title, bound[0], bound[1],
+                            unbudgetable[0], unbudgetable[1]);
+            }
+        long long pipelinedBlocks = 0, firstSerial = -1;
+        for (size_t b = 0; b < pipelined.size(); ++b) {
+            pipelinedBlocks += pipelined[b];
+            firstSerial = firstSerial < 0 && !pipelined[b] ? static_cast<long long>(b) : firstSerial;
+        }
+        std::printf("trace plan: pipelined %lld of %zu blocks, first serial block %lld\n", pipelinedBlocks, pipelined.size(), firstSerial);
+        for (size_t b = 0; b < walls.size(); ++b)
+            if (walls[b] > periodUs) {
+                std::printf("trace late %zu: %.0f us %s;", b, walls[b], b < pipelined.size() && pipelined[b] ? "pipelined" : "serial");
+                for (size_t u = 0; u < n; ++u)
+                    if (b < traces[u].size()) {
+                        const auto& t = traces[u][b];
+                        std::printf(" %s ring %d start %.0f end %.0f us share %.0f bound %d cut %d at %d gap %.0f calls %d busy %.0f;", chain::circuitSlots[u].title, unitRings[u][b],
+                                    t.startNs / 1e3, t.endNs / 1e3, t.shareNs / 1e3, t.bound, t.cut, t.cutAt, t.maxGapNs / 1e3, t.calls, us[u][b]);
+                    }
+                std::printf("\n");
             }
         for (int w = 1; w < p.cpuMeter().active.load(); ++w)
             std::printf("helper %d: audio thread took over %d blocks\n", w, p.cpuMeter().thread[static_cast<size_t>(w)].misses.load());

@@ -1318,6 +1318,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const double share = (fallback && timed) || unitBound ? unitCutoffShare(blockSamples, fallback) : 0.;
     // A stereo unit runs both engines outside the cut's path, so it plays uncut as before the bound.
     const bool unitCut = unitBound && !fallback && !processStereo && share > 0.;
+    if (blockDone == 0)
+        trace_ = {};
+    trace_.startNs = trace_.startNs < 0 ? (std::chrono::steady_clock::now() - blockStart).count() : trace_.startNs;
+    trace_.shareNs = static_cast<long long>(share * 1e9);
+    trace_.bound |= unitBound;
+    trace_.cut |= unitCut;
+    ++trace_.calls;
     const auto cutoff = ((fallback && timed) || unitCut) && deadlineShare(kFallbackBudget) > 0. ? blockStart
         + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(share))
         : std::chrono::steady_clock::time_point::max();
@@ -1520,7 +1527,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                         aborted->setDeadline(std::chrono::steady_clock::time_point::min());
             if ((missed && (standIn || standbyTap)) || cutStep >= 0)
                 return OutputSample{lastLeft.volts, nullptr};
+            const auto solveBegan = std::chrono::steady_clock::now();
             const auto result = solve(engine, sources, sample, scale);
+            trace_.maxGapNs = std::max<long long>(trace_.maxGapNs, (std::chrono::steady_clock::now() - solveBegan).count());
             if (unitCut && ((result.nodes && engine.lastAborted()) || (lfoEngine_ && lfoEngine_->lastAborted())))
                 cutStep = unitSteps - 1;
             return result;
@@ -1785,7 +1794,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const auto playInTime = [&](auto&& play) {
         for (int from = 0, size = unitCut ? kFallbackCheck : numSamples; from < numSamples && !(pastCutoff(from) && (cutStep = from) >= 0); from += size) {
             juce::AudioBuffer<float> part(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), from, std::min(size, numSamples - from));
+            const auto began = std::chrono::steady_clock::now();
             play(part);
+            trace_.maxGapNs = std::max<long long>(trace_.maxGapNs, (std::chrono::steady_clock::now() - began).count());
         }
     };
     if (preampLight_) {
@@ -1946,7 +1957,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
         cutFade_ = at < numSamples ? fade : cutFade_;
         cutSamples_ += numSamples - at;
+        trace_.cutAt = at < numSamples && trace_.cutAt < 0 ? blockDone + at : trace_.cutAt;
     }
+    trace_.endNs = (std::chrono::steady_clock::now() - blockStart).count();
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
         playUnits(buffer, ampAt_ + 1, cabAt_);
     processOutputEffects(buffer);
