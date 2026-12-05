@@ -426,7 +426,7 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
         helpers |= top->cpu_.thread[static_cast<size_t>(ring)].units.load(std::memory_order_relaxed);
     const auto cost = [&](LiveWDFPluginProcessor& unit) {
         const double measured = unit.liveLoad_.load(std::memory_order_relaxed) * block, lite = unit.liteUs_.load(std::memory_order_relaxed) * us;
-        const double table = unit.litePlaying() ? lite : unit.costUs() * us;
+        const double table = unit.costLite_.load(std::memory_order_relaxed) ? lite : unit.costUs() * us;
         return table > 0. ? std::min(measured, table) : measured;
     };
     // On a helper this unit runs a chunk ahead of the stages after it, so only their last chunk is left at its end.
