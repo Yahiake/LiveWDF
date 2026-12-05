@@ -451,6 +451,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     solveQualityCombo_.addItem("Preview", 3);
     solveQualityCombo_.setTooltip("Preview uses compiled circuit approximations when available.");
     addAndMakeVisible(solveQualityCombo_);
+    addChildComponent(tooHeavy_);
     auto& parameters = processor_.getAPVTS();
     const auto refreshQuality = [this](float) { refreshSolveQuality(); };
     solveQualityAttach_ = std::make_unique<juce::ParameterAttachment>(
@@ -1540,6 +1541,19 @@ void LiveWDFPluginEditor::timerCallback() {
             resized();
         }
     }
+    // Late blocks in over 15 % of the last two seconds outside Preview; the warning holds ten seconds so it does not blink.
+    const auto now = juce::Time::getMillisecondCounter();
+    int late = 0;
+    for (const auto& thread : processor_.cpuMeter().thread)
+        late += thread.misses.load(std::memory_order_relaxed);
+    lateHistory_.emplace_back(now, late);
+    while (now - lateHistory_.front().first > 2000)
+        lateHistory_.pop_front();
+    const bool preview = processor_.compiledPreviewRequested();
+    const double blocks = (now - lateHistory_.front().first) * 1e-3 * processor_.getHostSampleRate() / juce::jmax(1, processor_.getBlockSize());
+    if (!preview && !processor_.isNonRealtime() && blocks > 0 && late - lateHistory_.front().second > .15 * blocks)
+        heavyUntil_ = now + 10000;
+    tooHeavy_.setVisible(!compactLayout && !preview && now < heavyUntil_);
     if (slotMakeupAttach_) {
         // The last device is already level matched: shown on, nothing to switch.
         const bool matched = circuit().endsLevelMatched();
@@ -1698,6 +1712,7 @@ void LiveWDFPluginEditor::resized() {
     cpuMeter_.setBounds(topBar.removeFromRight(CpuMeterView::width).reduced(0, 10));
     oversamplingCombo_.setBounds(topBar.removeFromRight(132).reduced(6, 10));
     solveQualityCombo_.setBounds(topBar.removeFromRight(120).reduced(6, 10));
+    tooHeavy_.setBounds(solveQualityCombo_.getBounds().expanded(4, 0).withY(solveQualityCombo_.getBottom()).withHeight(10));
     stereoBtn_.setBounds(topBar.removeFromRight(136).reduced(6, 10));
     titleLabel_.setBounds(16, 16, juce::jmin(240, juce::jmax(0, topBar.getWidth() - 22)), 20);
     chain_.knobsRightInset = chain::rig ? (experimentalBtn_.isVisible() ? 210 : 16) : 0;
