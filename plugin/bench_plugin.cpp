@@ -3209,8 +3209,8 @@ bool checkSwapUncut(const juce::File& a, const juce::File& b) {
     processor.assignQuickRig(1, b);
     const auto cuts = [](LiveWDFPluginProcessor* rig) {
         long long n = 0;
-        for (auto& unit : rig ? rig->slots_ : decltype(rig->slots_){})
-            n += unit ? unit->cutSamples_ : 0;
+        for (size_t u = 0; rig && u < rig->slots_.size(); ++u)
+            n += rig->slots_[u] ? rig->slots_[u]->cutSamples_ : 0;
         return n;
     };
     std::atomic<bool> done{false};
