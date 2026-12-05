@@ -1075,12 +1075,14 @@ void LiveWDFPluginProcessor::captureSettledTransferIfRequested() noexcept {
 }
 
 void LiveWDFPluginProcessor::applySettledLiveTransfer(bool stereo) noexcept {
-    if (!pendingSettledTransfer_.load(std::memory_order_relaxed))
+    // Hold the result through a knob move: a knob outside the solved circuit changes no revision, so a
+    // result dropped here would never be rebuilt.
+    if (potsMoving_ || !pendingSettledTransfer_.load(std::memory_order_relaxed))
         return;
     auto* ready = pendingSettledTransfer_.exchange(nullptr, std::memory_order_acquire);
     if (!ready)
         return;
-    if (!potsMoving_ && rightEngine_ && ready->generation == engineGeneration_ &&
+    if (rightEngine_ && ready->generation == engineGeneration_ &&
         leftEngine_->canInstallLiveTransferSetup(ready->left) &&
         rightEngine_->canInstallLiveTransferSetup(ready->right)) {
         const bool refineLamp = ready->left.needsLampRefinement();
