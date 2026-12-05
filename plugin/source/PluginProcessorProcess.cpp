@@ -1,3 +1,4 @@
+#include "wdf/MechProfile.h"
 #include "PluginProcessor.h"
 #include "Calibration.h"
 
@@ -185,6 +186,7 @@ void playLayers(Model& left, Model& right, const std::vector<std::pair<int, cons
 } // namespace
 
 void LiveWDFPluginProcessor::playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept {
+    const wdf::mech::Scope mechScope(wdf::mech::PowerLite);
     playLayers(lightLeft_, lightRight_, lightKnobs_, buffer, wantStereo);
     followRail(buffer.getReadPointer(0), buffer.getNumSamples());
 }
@@ -393,6 +395,7 @@ void LiveWDFPluginProcessor::ringOut(juce::AudioBuffer<float>& buffer) noexcept 
 }
 
 void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, int from) noexcept {
+    const wdf::mech::Scope mechScope(wdf::mech::OutputFx);
     const auto begin = std::chrono::steady_clock::now();
     playUnits(buffer, from, chain::unitCount);
     if (!inSwap_)
@@ -779,6 +782,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
 }
 
 void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
+    const wdf::mech::Scope mechScope(wdf::mech::Plugin);
     // Denormals for the whole callback. The WDF state is a network of
     // capacitors and tube junctions; as a note decays the state can reach
     // subnormal magnitudes, and x86 then slows down by orders of magnitude
@@ -1148,7 +1152,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             sources[static_cast<size_t>(inIdx)] = input;
         double lite = 0., fullShare = 1.;
         if (auto& eq = &engine == leftEngine_.get() ? eqLeft_ : eqRight_; eqLight_)
-            if (const auto volts = eq.process(input)) {
+            if (const auto volts = (wdf::mech::Scope(wdf::mech::EqLite), eq.process(input))) {
                 if (eq.fullShare() <= 0.)
                     return {*volts, nullptr};
                 lite = *volts, fullShare = eq.fullShare();
@@ -1192,6 +1196,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         return lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
     };
     const auto playModulationLite = [&](double x, double control) {
+        const wdf::mech::Scope mechScope(wdf::mech::ModLite);
         return bbd_.loaded() ? bbd_.process(x, control) : modulation_.process(x, control, color) * engineOutputFullScaleVolts_;
     };
     const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
@@ -1417,6 +1422,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (useHalfBand_) {
             for (int s = from; s < to; ++s) {
                 controls(s, scale, gainMakeup);
+                const wdf::mech::Scope mechOs(wdf::mech::Oversample);
                 const double out = halfBand.process(static_cast<double>(data[s]), [&](double osIn) -> double {
                     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), sources.begin());
                     if (!acSources_.empty())
@@ -1777,6 +1783,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     // Fitted on the device's calibrated input to the cut in volts, so the engine output's scale carries it on.
     const auto playPreampLite = [&](juce::AudioBuffer<float>& lite, bool stereo) {
+        const wdf::mech::Scope mechScope(wdf::mech::PreampLite);
         lite.applyGain(static_cast<float>(inputScale / presetInput));
         playLayers(preampLeft_, preampRight_, preampKnobs_, lite, stereo);
         lite.applyGain(static_cast<float>(engineOutputFullScaleVolts_) * outputScale);

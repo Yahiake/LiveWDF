@@ -1,4 +1,5 @@
 #include "wdf/EngineStep.h"
+#include "wdf/MechProfile.h"
 
 namespace wdf {
 
@@ -136,11 +137,23 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     std::memcpy(nodeSafe_.data(), node_.data(), static_cast<size_t>(N_) * sizeof(double));
 
     using clk = std::chrono::steady_clock;
-    clk::time_point tPhase{};
+    clk::time_point tPhase{}, tStart{};
+    const mech::Scope mechStep(mechRoot_);
+    mech::relabel(mech::Linear);
     if (profileOn_) {
-        tPhase = clk::now();
+        tStart = tPhase = clk::now();
         ++prof_.samples;
+#if defined(__SSE__)
+        _mm_setcsr(_mm_getcsr() & ~0x3fu);
+#endif
     }
+    const auto census = [&](int path, bool fellBack, const std::vector<double>& out) -> const std::vector<double>& {
+        if (profileOn_) {
+            prof_.count(path, newtonIters_, lineTrials_, limitHits_, maxIter, lastConverged_, keptBest_, fellBack);
+            prof_.stepTime(std::chrono::duration<double>(clk::now() - tStart).count(), deviceEvals_);
+        }
+        return out;
+    };
     const auto tock = [&](double& acc) {
         if (profileOn_) {
             const auto now = clk::now();
@@ -201,11 +214,14 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             isCur_[rms.outputCurrentIndex] = rms.detector.outputCurrent();
     }
 
+    mech::relabel(mech::Shortcut);
     if (loadedJunctionEnabled_ && affineNodes_.revision == linearRebuilds() &&
         tryAffineNodes(sourceValues, sourceCount, tol)) {
+        mech::relabel(mech::Post);
         tock(prof_.solve);
-        return finishStep(sourceValues, sourceCount, tPhase);
+        return census(PhaseProfile::AffineNodes, false, finishStep(sourceValues, sourceCount, tPhase));
     }
+    mech::relabel(mech::Linear);
     const bool adjustedTransfer = hasAdjustedLiveTransfer();
     const bool compiled = circuitPlanEnabled_ && circuitPlanRevision_ == linearRebuilds() && !adjustedTransfer;
     double* LIVEWDF_RESTRICT uData = u_.data();
@@ -269,6 +285,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         vOcData[r] = (uData[rp.a] - uData[rp.b]) + roffData[r];
     }
     tock(prof_.network);
+    mech::relabel(mech::SolveGlue);
     const bool folded = lampFolded();
     if (folded) {
         auto& L = lamp_;
@@ -290,6 +307,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
 
     const long long fallbacksBefore = blockFallbacks_;
     const bool pipeline = pipelineReady();
+    mech::relabel(mech::Shortcut);
     plainBjtsActive_ = (plainBjtsEnabled_ || loadedJunctionEnabled_) && plainBjtsRevision_ == linearRebuilds();
     const bool loadedRoot = !pipeline && !folded && loadedJunctionEnabled_ && hasLoadedJunctionPreview() && tryLoadedJunctionRoot();
     const bool movingAffine = !pipeline && !folded && !loadedRoot && adjustedTransfer && loadedJunctionEnabled_ && affineNodes_.motion &&
@@ -307,6 +325,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             --triodePreviewCooldown_;
         }
     }
+    mech::relabel(mech::SolveGlue);
+    int path = PhaseProfile::NoRoots;
+    if (profileOn_ && K_ > 0)
+        path = loadedRoot ? PhaseProfile::LoadedRoot : compiledRoot ? PhaseProfile::CompiledRoot : PhaseProfile::TriodePreview;
     if (K_ > 0 && !loadedRoot && !compiledRoot && !triodePreview) {
         // The runtime partition is an experiment on top of the reference
         // path. It is built only when neither of the existing exact paths
@@ -333,6 +355,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             --runtimeGateCooldown_;
         }
 
+        if (profileOn_)
+            path = folded ? PhaseProfile::Folded
+                : pipeline && blockFallbackCooldown_ == 0 ? PhaseProfile::Pipeline
+                : explicitRootsActive_ && !adjustedTransfer ? PhaseProfile::RootGroups
+                : useRuntime ? PhaseProfile::RuntimeBlocks
+                : (explicitRootsActive_ || blockRoots() || !lamp_.alone.empty()) && blockFallbackCooldown_ == 0
+                    ? PhaseProfile::StaticBlocks : PhaseProfile::Joint;
         if (folded)
             solveRootsNewton(maxIter, tol);
         else if (pipeline && blockFallbackCooldown_ == 0)
@@ -364,6 +393,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (lamp_.length)
         stepLampReplay();
     tock(prof_.solve);
+    mech::relabel(mech::Post);
 
     // A block that had to fall back is not paying for itself. Spend a few
     // samples on the joint Newton reference before trying the partition
@@ -409,7 +439,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (adjustedTransfer && K_ > 0)
         adjustableTransfer_.correctLoadedNodes(ii_.data(), rootLayout_.nodeCol, nodeData);
 
-    return finishStep(sourceValues, sourceCount, tPhase);
+    return census(path, blockFallbacks_ > fallbacksBefore, finishStep(sourceValues, sourceCount, tPhase));
 }
 
 const std::vector<double>& EngineStep::finishStep(const double* sourceValues, size_t sourceCount,

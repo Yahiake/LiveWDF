@@ -308,6 +308,8 @@ public:
                                            bool usePrediction, bool useCurrentSeed = false,
                                            bool allowExtraBacktracking = true) noexcept {
         bool usedExtraBacktracking = false;
+        if (ctx.prof && ctx.profileOn)
+            ++ctx.prof->passes;
         const long long jointIt0 = ctx.newtonIters;
         const long long jointTr0 = ctx.lineTrials;
         using clk = std::chrono::steady_clock;
@@ -353,11 +355,15 @@ public:
         double base = 0.0;
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
+            mech::relabel(mech::BnResidual);
             if (!curValid) {
                 tPhase = tick();
                 currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
+                const auto tResidual = tick();
                 residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
                 base = maxAbs(ctx.F, ctx.K);
+                if (ctx.prof && ctx.profileOn)
+                    ctx.prof->residual += std::chrono::duration<double>(clk::now() - tResidual).count();
                 if (ctx.prof)
                     tock(ctx.prof->device);
                 curValid = true;
@@ -376,6 +382,7 @@ public:
             }
 
             const double firstBase = base;
+            mech::relabel(mech::BnJacobian);
             tPhase = tick();
             const bool compact = ctx.sharedColumns && ctx.sharedColumns->available();
             const auto assembleFull = [&] {
@@ -397,6 +404,7 @@ public:
             if (ctx.prof)
                 tock(ctx.prof->jacobian);
 
+            mech::relabel(mech::BnLu);
             tPhase = tick();
             bool solved = compact && ctx.sharedColumns->finish(ctx.F.data(), ctx.K, ctx.dv.data());
             if (!solved) {
@@ -417,6 +425,7 @@ public:
             }
             if (ctx.prof)
                 tock(ctx.prof->lu);
+            mech::relabel(mech::BnStep);
             if (!solved)
                 break;
 
@@ -575,6 +584,7 @@ public:
     static inline void solveRootsNewton(NewtonContext& ctx, int maxIter, double tol,
                                         const BlockView& view, std::vector<double>& vvPrev,
                                         std::vector<double>& vvPrev2) noexcept {
+        const mech::Scope mechScope(mech::Joint);
         pinDomains(ctx, view);
         const bool usedExtra = solveRootsNewtonPass(ctx, maxIter, tol, true);
         // A failed deeply damped search can stall near a switching boundary.
@@ -590,6 +600,7 @@ public:
     static inline void solveRootsNewtonSeeded(NewtonContext& ctx, int maxIter, double tol,
                                               const BlockView& view, std::vector<double>& vvPrev,
                                               std::vector<double>& vvPrev2) noexcept {
+        const mech::Scope mechScope(mech::Joint);
         pinDomains(ctx, view);
         const bool usedExtra = solveRootsNewtonPass(ctx, maxIter, tol, false, true);
         if (!ctx.lastConverged && !ctx.spent())

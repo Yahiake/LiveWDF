@@ -338,6 +338,7 @@ private:
                                      juce::MidiBuffer&, bool preview);
     friend struct LikeApp;
     friend struct SlotCosts;
+    friend struct SolverCensus;
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
