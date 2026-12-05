@@ -9,7 +9,7 @@
 
 namespace wdf {
 
-extern const int fixedPlanScreen = [] {
+thread_local int fixedPlanScreen = [] {
     const char* choice = std::getenv("LIVEWDF_PLAN_SCREEN");
     return !choice ? 0 : !std::strcmp(choice, "first") ? 1 : !std::strcmp(choice, "second") ? 2 : 0;
 }();

@@ -987,8 +987,10 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
     try {
         settledTransferJob_ = std::async(std::launch::async,
             [work = std::move(job), input, output, fastLive, lag = fastLive && !capture_.wantPreview,
-             allowOutputOnly, peak, allowPad, &busy = affineWorker()]() mutable {
+             allowOutputOnly, peak, allowPad, fixed = fixedPlanScreen_, &busy = affineWorker()]() mutable {
                 const AffineWorkerSlot slot{busy};
+                if (fixed)
+                    wdf::fixedPlanScreen = 1;
                 work.left.build(input, work.affine, lag);
                 work.right.build(input, work.affine, lag);
                 if (fastLive)

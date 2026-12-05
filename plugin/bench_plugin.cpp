@@ -631,6 +631,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     livewdf::LiveWDFPluginProcessor processor;
     const auto set = [&](const char* id, float value) { setParameter(processor, id, value); };
     processor.adaptLayers_ = adapt.value_or(processor.adaptLayers_);
+    processor.fixedPlanScreen_ = resetEvery > 0;
     prepareCalibrationProcessor(processor, fastLive, livePreview, preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f, powerAmpProfile, blockSize);
     if (!order.empty()) {
         livewdf::chain::Order places{};
@@ -791,7 +792,7 @@ struct PoolWorker {
     double reloadSeconds = 0, planSeconds = 0, renderSeconds = 0;
 
     bool load(const wdf::LiveWDFDocument& circuit) {
-        processor.ownAffineWorker_ = true;
+        processor.ownAffineWorker_ = processor.fixedPlanScreen_ = true;
         prepareCalibrationProcessor(processor, true, true, 2.f, false, pool::block);
         if (!processor.loadCircuitDocument(circuit))
             return false;
