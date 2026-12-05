@@ -137,7 +137,7 @@ jobs:
         run: |
           if [[ "${{ matrix.os }}" == windows-x64 ]]; then
             command -v ccache >/dev/null || choco install ccache -y --no-progress
-            powershell -NoProfile -Command '$tools = Join-Path $env:ChocolateyInstall "lib\ccache\tools"; $real = Get-ChildItem $tools -Filter ccache.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1; $source = if ($null -eq $real) { (Get-Command ccache).Source } else { $real.FullName }; $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"; $compiler = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find "VC\Tools\MSVC\*\bin\Hostx64\x64\cl.exe" | Select-Object -First 1; Add-Content $env:GITHUB_ENV "CCACHE_PATH=$(Split-Path $compiler)"; New-Item -ItemType Directory -Force (Join-Path $env:GITHUB_WORKSPACE "build") | Out-Null; Copy-Item $source (Join-Path $env:GITHUB_WORKSPACE "build\cl.exe")'
+            powershell -NoProfile -Command '$tools = Join-Path $env:ChocolateyInstall "lib\ccache\tools"; $real = Get-ChildItem $tools -Filter ccache.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1; $source = if ($null -eq $real) { (Get-Command ccache).Source } else { $real.FullName }; New-Item -ItemType Directory -Force (Join-Path $env:GITHUB_WORKSPACE "build") | Out-Null; Copy-Item $source (Join-Path $env:GITHUB_WORKSPACE "build\cl.exe")'
           else
             brew install ccache
           fi
