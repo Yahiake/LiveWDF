@@ -328,6 +328,7 @@ public:
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts_; }
     std::function<void(int place, const juce::AudioBuffer<float>&)> unitTap_; // the chain levels bench reads each place's output
     bool timedFallback_ = true; // an offline or unpaced render turns it off so no wall-clock limit decides what it hears
+    bool waitsForTails() const noexcept { return isNonRealtime() || !(host_ ? host_ : this)->timedFallback_; }
     std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
     std::function<bool(int sample)> forcedAbort_; // a test aborts the exact amp's solve at the host block's samples it returns true for
     LiteAdapt::Layers adaptLayers_ = LiteAdapt::fromEnvironment(); // a test sets it before loading

@@ -128,7 +128,7 @@ void LiveWDFPluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buff
         processDryDelay(juce::dsp::AudioBlock<float>(buffer).getSubsetChannelBlock(0, inputChannels),
                         true, processingLatencySamples_.load(std::memory_order_relaxed));
     if (buffer.getNumChannels() > 0)
-        outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), {}, isNonRealtime());
+        outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), {}, waitsForTails());
 }
 
 OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noexcept {
@@ -158,7 +158,7 @@ void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept 
     if (!lock.owns_lock())
         return lockMissed();
     if (echoDevice())
-        return outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime(), OutputEffects::echoPart);
+        return outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), waitsForTails(), OutputEffects::echoPart);
     const auto knob = [&](size_t i) { return dspKnobs_[i]->load(std::memory_order_relaxed); };
     if (dsp_.load(std::memory_order_relaxed) == Dsp::gate)
         return noiseGate_.process(juce::dsp::AudioBlock<float>(buffer), knob(0), knob(1), knob(2) > 0.5f);
@@ -383,7 +383,7 @@ void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::Mi
 void LiveWDFPluginProcessor::ringOut(juce::AudioBuffer<float>& buffer) noexcept {
     for (int i = 0; i < chain::unitCount; ++i) {
         if (const int unit = order_[static_cast<size_t>(i)]; unit >= chain::cabUnit)
-            outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime(),
+            outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), waitsForTails(),
                                    1 << (unit - chain::cabUnit));
         else if (slot(unit).echoDevice())
             slot(unit).playDsp(buffer);

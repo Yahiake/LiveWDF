@@ -12,6 +12,7 @@
 #include "source/Calibration.h"
 #include "source/ChainView.h"
 #include "source/PluginEditor.h"
+#include "source/SplitReverb.h"
 
 #include "format/AcSource.h"
 #include "format/Document.h"
@@ -453,7 +454,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         juce::File(seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath + ".f32"));
-        *series << "cpu_us,wall_us,spans\n";
+        *series << "cpu_us,wall_us,spans,reverb_dropped\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -499,7 +500,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             costs->add(processor, cost.wallNs, budgetNs / 1e3);
         if (series)
             *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
-                    << juce::String(processor.profileFallbacks()) << "\n";
+                    << juce::String(processor.profileFallbacks()) << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << "\n";
         if (output)
             output->write(buffer.getReadPointer(0), static_cast<size_t>(blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
