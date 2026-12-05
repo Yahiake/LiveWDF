@@ -547,7 +547,7 @@ private:
     int autosaveTicks_ = 0;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
-    SectionModel lightLeft_, lightRight_;
+    std::unique_ptr<SectionModel> lightLeft_ = std::make_unique<SectionModel>(), lightRight_ = std::make_unique<SectionModel>();
     int dynamicsControl_ = -1, dynamicsSense_ = -1;
     bool dynamicsWhole_ = false;
     bool powerAmpProfileActive_ = false, attemptedProfileActive_ = false;
@@ -555,7 +555,8 @@ private:
     std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
     std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs_;
     // A whole amp on Lite: the preamp's fitted layers stand in for the engine up to the cut.
-    SuperSimplePowerAmp preampLeft_, preampRight_;
+    std::unique_ptr<SuperSimplePowerAmp> preampLeft_ = std::make_unique<SuperSimplePowerAmp>(),
+                                         preampRight_ = std::make_unique<SuperSimplePowerAmp>();
     bool preampLight_ = false, preampStandIn_ = false;
     std::vector<std::string> liteSectionSwitches_;  // a move reloads, so the section plays exact off its fitted throw
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs_;
