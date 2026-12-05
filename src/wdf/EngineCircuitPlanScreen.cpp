@@ -1,12 +1,21 @@
 #include "wdf/Engine.h"
 
 #include <chrono>
+#include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <numbers>
 #include <numeric>
 
 namespace wdf {
 namespace {
+
+// LIVEWDF_PLAN_SCREEN=first takes a candidate plan that plays as the reference does without timing the two, =second never takes
+// one; unset races them on CPU time, which load can swing, so renders of the same piece may pick differently.
+const int fixedPlanScreen = [] {
+    const char* choice = std::getenv("LIVEWDF_PLAN_SCREEN");
+    return !choice ? 0 : !std::strcmp(choice, "first") ? 1 : !std::strcmp(choice, "second") ? 2 : 0;
+}();
 
 double profileSeconds() noexcept {
 #if defined(CLOCK_THREAD_CPUTIME_ID)
@@ -25,6 +34,8 @@ template<size_t blocks = 32, bool moveControls = false>
 bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int output,
                         bool referenceCompiled, std::chrono::steady_clock::time_point stop,
                         bool testOverload = false) {
+    if (fixedPlanScreen == 2)
+        return false;
     constexpr size_t frames = 128;
     using Clock = std::chrono::steady_clock;
     std::array<std::array<double, blocks>, 2> elapsed{};
@@ -83,20 +94,20 @@ bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int 
                 audio[mode][i] = engine.step(sources, Engine::kDefaultMaxIterations,
                                              Engine::kFastLiveTolerance)[output];
                 if (engine.lastStateRejected() || !std::isfinite(audio[mode][i]) ||
-                    ((i % 16) == 15 && Clock::now() >= stop))
+                    (!fixedPlanScreen && (i % 16) == 15 && Clock::now() >= stop))
                     return false;
             }
             elapsed[mode][b] = profileSeconds() - start;
-            if (!(elapsed[mode][b] > 0.0))
+            if (!fixedPlanScreen && (!(elapsed[mode][b] > 0.0) || Clock::now() >= stop))
                 return false;
             misses[mode] += elapsed[mode][b] > secondsPerBlock;
-            if (Clock::now() >= stop)
-                return false;
         }
         for (size_t i = 0; i < frames; ++i)
             if (std::abs(audio[1][i] - audio[0][i]) > 2e-6 + 1e-5 * std::abs(audio[0][i]))
                 return false;
     }
+    if (fixedPlanScreen)
+        return true;
     for (auto& times : elapsed)
         std::sort(times.begin(), times.end());
     // Require a clear median win without buying it with worse callback tails. The tail is the slowest
