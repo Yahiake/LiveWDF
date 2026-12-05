@@ -190,6 +190,30 @@ void EngineStep::linDiagCommit() {
 
 void EngineStep::linDiagReport() {
     const auto& d = linDiag_;
+    // Rows the existing Xe/Xr products must still produce if restricted to what is read.
+    std::set<int> rows(d.reads.begin(), d.reads.end());
+    for (const auto& p : rootPortInfo_) { rows.insert(p.a); rows.insert(p.b); }
+    for (const auto& u : capBoth_) { rows.insert(u.epA); rows.insert(u.epB); }
+    for (const auto& u : capToGnd_) rows.insert(u.ep);
+    for (const auto& u : capFromGnd_) rows.insert(u.ep);
+    for (const auto& u : indBoth_) { rows.insert(u.epA); rows.insert(u.epB); }
+    for (const auto& u : indToGnd_) rows.insert(u.ep);
+    for (const auto& u : indFromGnd_) rows.insert(u.ep);
+    rows.erase(-1);
+    rows.erase(N_);
+    long long xeRows = 0, xrRows = 0, portRows = 0;
+    for (int n : rows) {
+        xeRows += xeRowOffsets_[n + 1] - xeRowOffsets_[n];
+        xrRows += xrRowOffsets_[n + 1] - xrRowOffsets_[n];
+    }
+    {
+        std::set<int> ports;
+        for (const auto& p : rootPortInfo_) { ports.insert(p.a); ports.insert(p.b); }
+        ports.erase(N_);
+        portRows = static_cast<long long>(ports.size());
+    }
+    std::fprintf(stderr, "LINROWS id=%d rowsNeeded=%zu portRows=%lld xeNnzNeeded=%lld xrNnzNeeded=%lld\n",
+                 d.id, rows.size(), portRows, xeRows, xrRows);
     const long long S = nCaps_ + nInds_, R = static_cast<long long>(d.reads.size()), W = d.width;
     const long long vocCols = W - K_;
     const long long xe = static_cast<long long>(xeVals_.size()), xr = static_cast<long long>(xrVals_.size());
