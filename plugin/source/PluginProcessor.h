@@ -332,12 +332,14 @@ public:
     std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
     std::function<bool(int sample)> forcedAbort_; // a test aborts the exact amp's solve at the host block's samples it returns true for
     LiteAdapt::Layers adaptLayers_ = LiteAdapt::fromEnvironment(); // a test sets it before loading
+    bool fixedPlanScreen_ = false; // a pool render takes the same plans every time, see wdf::fixedPlanScreen
+    bool ownAffineWorker_ = false; // a pool render runs a processor per core, each preparing its plans without queueing for the shared worker
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 private:
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,
-                                     juce::MidiBuffer&, bool preview);
+                                     juce::MidiBuffer&, bool preview, bool report);
     friend struct LikeApp;
     friend struct SlotCosts;
     friend bool checkLivePreviewCapture(const juce::File& file);
@@ -626,6 +628,8 @@ private:
     };
     std::optional<AffineKey> observedAffineKey_, requestedAffineKey_;
     std::optional<AffineResult> readyAffine_;
+    std::atomic_flag ownAffineWorkerBusy_;
+    std::atomic_flag& affineWorker() noexcept;
     std::future<AffineResult> affineJob_;
     using TransferRevision = std::array<long long, 5>; // transfer, controls, channel affine plans, preview request
     struct SettledTransfer {

@@ -75,7 +75,8 @@ void nameLegacyAmp(wdf::LiveWDFDocument& doc, const juce::File& file) {
 }
 
 struct AffineWorkerSlot {
-    ~AffineWorkerSlot() { affineWorkerBusy.clear(std::memory_order_release); }
+    std::atomic_flag& busy;
+    ~AffineWorkerSlot() { busy.clear(std::memory_order_release); }
 };
 
 void buildSettledTransfer(auto& work, size_t input, int output, bool fastLive, bool lag, bool allowOutputOnly, double peak, bool allowPad) {
@@ -948,6 +949,10 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     }
 }
 
+std::atomic_flag& LiveWDFPluginProcessor::affineWorker() noexcept {
+    return ownAffineWorker_ ? ownAffineWorkerBusy_ : affineWorkerBusy;
+}
+
 void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
     if (settledTransferPublished_) {
         const std::unique_ptr<SettledTransfer> retired(
@@ -977,7 +982,7 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
     // circuit, service the same request at a block boundary under the audio
     // thread's existing lock. The control thread owns all snapshot storage.
     if (captureState_.load(std::memory_order_acquire) == CaptureState::idle) {
-        if (affineWorkerBusy.test(std::memory_order_relaxed))
+        if (affineWorker().test(std::memory_order_relaxed))
             return;
         capture_.fastLive = *apvts_.getRawParameterValue("solve_quality") > 0.5f;
         capture_.wantPreview = compiledPreviewRequested();
@@ -1000,7 +1005,7 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
         captureState_.store(CaptureState::idle, std::memory_order_release);
         return;
     }
-    if (affineWorkerBusy.test_and_set(std::memory_order_acquire))
+    if (affineWorker().test_and_set(std::memory_order_acquire))
         return;
     const auto revision = *capture_.revision;
     const auto fastLive = capture_.fastLive;
@@ -1014,8 +1019,10 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
     try {
         settledTransferJob_ = std::async(std::launch::async,
             [work = std::move(job), input, output, fastLive, lag = fastLive && !capture_.wantPreview,
-             allowOutputOnly, peak, allowPad]() mutable {
-                const AffineWorkerSlot slot;
+             allowOutputOnly, peak, allowPad, fixed = fixedPlanScreen_, &busy = affineWorker()]() mutable {
+                const AffineWorkerSlot slot{busy};
+                if (fixed)
+                    wdf::fixedPlanScreen = 1;
                 buildSettledTransfer(work, input, output, fastLive, lag, allowOutputOnly, peak, allowPad);
                 return std::move(work);
             });
@@ -1024,7 +1031,7 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
         preparedTransferRevision_ = revision;
         initialTransferPending_ = false;
     } catch (const std::exception&) {
-        affineWorkerBusy.clear(std::memory_order_release);
+        affineWorker().clear(std::memory_order_release);
     }
 }
 
@@ -1107,7 +1114,7 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
     if (!readyAffine_ && audioRevision >= 0 &&
         requestedAffineKey_ == AffineKey{engineGeneration_, audioRevision, stereo})
         return;
-    if (!readyAffine_ && (affineWorkerBusy.test(std::memory_order_relaxed) ||
+    if (!readyAffine_ && (affineWorker().test(std::memory_order_relaxed) ||
             (*apvts_.getRawParameterValue("solve_quality") <= 0.5f && requestedAffineKey_ &&
              requestedAffineKey_->generation == engineGeneration_)))
         return;
@@ -1148,7 +1155,7 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
         }
         if (requestedAffineKey_ == key)
             return;
-        if (affineWorkerBusy.test(std::memory_order_relaxed))
+        if (affineWorker().test(std::memory_order_relaxed))
             return;
         const auto input = static_cast<size_t>(inSourceIndex_);
         leftSetup = leftEngine_->captureMixedAffineSetup(input);
@@ -1161,15 +1168,15 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
     }
     // Sessions can load several instances together. Give audio priority by
     // allowing one calibration at a time across plugin instances.
-    if (affineWorkerBusy.test_and_set(std::memory_order_acquire))
+    if (affineWorker().test_and_set(std::memory_order_acquire))
         return;
     // The worker owns only snapshots. The timer checks the engine revision
     // again before it publishes the resulting plans.
     try {
         affineJob_ = std::async(std::launch::async,
             [work = AffineResult{key, std::move(*leftSetup), std::move(rightSetup)},
-             document = cacheDocument_, file = currentFile_, grid = attemptedGridCurrent_]() mutable {
-                const AffineWorkerSlot slot;
+             document = cacheDocument_, file = currentFile_, grid = attemptedGridCurrent_, &busy = affineWorker()]() mutable {
+                const AffineWorkerSlot slot{busy};
                 const auto cacheFile = file.isAChildOf(FactorySchematics::folder()) ? juce::File{} : file;
                 buildCachedAffineSetup(work.left, work.right ? &*work.right : nullptr,
                                        *document, cacheFile, grid);
@@ -1179,7 +1186,7 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
             affineJob_.wait();
         requestedAffineKey_ = key;
     } catch (const std::exception&) {
-        affineWorkerBusy.clear(std::memory_order_release);
+        affineWorker().clear(std::memory_order_release);
         // Leave the current solver active if the worker cannot start.
     }
 }
