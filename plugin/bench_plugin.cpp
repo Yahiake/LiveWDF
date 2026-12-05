@@ -3280,9 +3280,9 @@ bool checkSwapUncut(const juce::File& a, const juce::File& b) {
     return switched && swapBlocks > 0 && swapCuts == 0;
 }
 
-// One block of an all-Lite gate + comp + amp + modulation chain runs slow, as in the chip's slow windows: the gate takes
-// three times what it is due (spun after it, as units have no slowdown hook). The comp would still meet its normal
-// cutoff; seeing the block slow, it sheds most of it, and the next block plays it uncut.
+// One block of an all-Lite gate + comp + amp + modulation chain runs slow, as in the chip's slow windows: the gate runs
+// to 60 % of the comp's cutoff, many times what it is due (spun after it, as units have no slowdown hook). The comp
+// would still meet its normal cutoff; seeing the block slow, it sheds most of it, and the next block plays it uncut.
 bool checkSlowdownShed(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
     constexpr int blocks = 60, slowBlock = 50, size = 512;
     LiveWDFPluginProcessor processor(false);
@@ -3300,10 +3300,11 @@ bool checkSlowdownShed(const juce::File& amp, const juce::File& gate, const juce
             return false;
     int at = 0;
     std::array<double, 2> due{};
+    double share = 0.;
     auto start = std::chrono::steady_clock::now();
     processor.unitTap_ = [&](int place, const juce::AudioBuffer<float>&) {
         while (at == slowBlock && processor.order_[static_cast<size_t>(place)] == 3
-               && std::chrono::steady_clock::now() < start + std::chrono::duration<double>(3. * due[0])) {}
+               && std::chrono::steady_clock::now() < start + std::chrono::duration<double>(.6 * share)) {}
     };
     std::array<long long, 3> cuts{};
     for (; at < blocks; ++at) {
@@ -3311,13 +3312,14 @@ bool checkSlowdownShed(const juce::File& amp, const juce::File& gate, const juce
             for (int ch = 0; ch < 2; ++ch)
                 block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * 220.f * static_cast<float>(at * size + i) / 48000.f));
         due = {};
-        processor.slot(0).unitCutoffShare(size, false, &due);
+        share = processor.slot(0).unitCutoffShare(size, false, &due);
         start = std::chrono::steady_clock::now();
         processor.processBlock(block, midi);
         if (at >= slowBlock - 1 && at <= slowBlock + 1)
             cuts[static_cast<size_t>(at - slowBlock + 1)] = processor.slot(0).cutSamples_;
     }
-    std::printf("comp cut samples: before the slow block %lld, in it +%lld, next block +%lld\n", cuts[0], cuts[1] - cuts[0], cuts[2] - cuts[1]);
+    std::printf("comp cutoff %.0f us, gate due %.0f us; comp cut samples: before the slow block %lld, in it +%lld, next block +%lld\n", share * 1e6,
+                due[0] * 1e6, cuts[0], cuts[1] - cuts[0], cuts[2] - cuts[1]);
     return cuts[1] - cuts[0] >= size * 3 / 4 && cuts[2] == cuts[1];
 }
 
