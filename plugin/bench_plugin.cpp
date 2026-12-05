@@ -189,7 +189,7 @@ struct SlotCosts {
                     : c.powerAmpProfileActive_ || c.litePlaying() ? " (plays Lite)"
                     : *standIn == 'n' ? c.currentOversamplingFactor_ != 1 ? " (no stand-in: oversampled)" : " (no stand-in loaded)"
                     : *c.apvts_.getRawParameterValue("stereo") > .5f ? " (stereo)" : c.host_ && c.hostBlock_ <= 0 ? " (outside host block)" : " (not Preview or deadline off)";
-                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks\n", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u]);
+                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks, cut %lld samples\n", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u], c.cutSamples_);
             }
         for (int w = 1; w < p.cpuMeter().active.load(); ++w)
             std::printf("helper %d: audio thread took over %d blocks\n", w, p.cpuMeter().thread[static_cast<size_t>(w)].misses.load());
@@ -3199,6 +3199,167 @@ bool checkLiteReplan(const juce::File& amp, const juce::File& drive) {
     return !processor.litePlan_.pipelined;
 }
 
+// --check-swap-uncut <rig a> <rig b>: two paced rig switches; counts the pedal samples cut while a swap fades.
+bool checkSwapUncut(const juce::File& a, const juce::File& b) {
+    LiveWDFPluginProcessor processor(false);
+    selectMode(processor, BenchMode::CompiledPreview);
+    processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
+    processor.prepareToPlay(kSampleRate, 128);
+    processor.assignQuickRig(0, a);
+    processor.assignQuickRig(1, b);
+    const auto cuts = [](LiveWDFPluginProcessor* rig) {
+        long long n = 0;
+        for (size_t u = 0; rig && u < rig->slots_.size(); ++u)
+            n += rig->slots_[u] ? rig->slots_[u]->cutSamples_ : 0;
+        return n;
+    };
+    std::atomic<bool> done{false};
+    long long swapBlocks = 0, swapCuts = 0, otherCuts = 0;
+    std::thread audio([&] {
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        const auto start = std::chrono::steady_clock::now();
+        for (int n = 0; !done; ++n) {
+            std::this_thread::sleep_until(start + std::chrono::microseconds(n * 128 * 1'000'000LL / 48'000));
+            for (int i = 0; i < 128; ++i)
+                block.setSample(0, i, .2f * std::sin(.0288f * static_cast<float>(n * 128 + i))), block.setSample(1, i, block.getSample(0, i));
+            // Committing plays the outgoing rig alone, as a normal block; the fades play both.
+            const auto swap = processor.swap_.load();
+            const bool swapping = swap == LiveWDFPluginProcessor::Swap::toStandIn || swap == LiveWDFPluginProcessor::Swap::toHost;
+            const long long before = cuts(&processor) + cuts(processor.standIn_) + cuts(processor.from_);
+            processor.processBlock(block, midi);
+            const long long cut = cuts(&processor) + cuts(processor.standIn_) + cuts(processor.from_) - before;
+            swapBlocks += swapping, (swapping ? swapCuts : otherCuts) += cut;
+        }
+    });
+    int asked = -1;
+    bool switched = false;
+    for (int t = 0; t < 6000 && !switched; ++t) {
+        processor.timerCallback();
+        if (processor.swap_.load() == LiveWDFPluginProcessor::Swap::idle && processor.activeQuickRig() == asked) {
+            switched = asked == 1;
+            if (asked < 1 && processor.quickRigReady(processor.quickRigs_[static_cast<size_t>(asked + 1)]))
+                processor.selectQuickRig(++asked);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    done = true;
+    audio.join();
+    std::printf("switches %s: %lld swap blocks, pedal samples cut during swaps %lld, outside %lld\n", switched ? "finished" : "stuck",
+                swapBlocks, swapCuts, otherCuts);
+    return switched && swapBlocks > 0 && swapCuts == 0;
+}
+
+// A gate + comp + amp + modulation chain whose pedals are cut mid-block plays their inputs from there with no step on
+// either channel, never cuts the amp, plays them again the next block, and is unchanged up to the cut: all Lite, and
+// Full at 2x oversampling. A compressor cut from its first sample passes its input. At 16 samples and 96 kHz a unit
+// still gets a cutoff.
+bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
+    constexpr int blocks = 60, cutBlock = 50, cutAt = 32;
+    enum Chain { lite, full2x };
+    const auto render = [&](Chain chain, bool cut, std::array<long long, 3>& cutSamples) {
+        LiveWDFPluginProcessor processor(false);
+        selectMode(processor, BenchMode::CompiledPreview);
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(chain == lite || std::string_view(id) == "lite_preamp"
+                                                                         || std::string_view(id) == "lite_power_amp" ? 1.f : 0.f);
+        processor.getAPVTS().getParameter("oversampling")->setValueNotifyingHost(chain == lite ? 0.f : 1.f);
+        processor.prepareToPlay(48000., 128);
+        std::vector<float> out;
+        if (!processor.loadCircuitFromFile(amp) || !processor.slot(3).loadCircuitFromFile(gate) || !processor.slot(0).loadCircuitFromFile(comp)
+            || !processor.slot(5).loadCircuitFromFile(modulation))
+            return out;
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        if (!waitForBenchmarkPlan(processor, block, midi, true))
+            return out;
+        for (const int unit : {3, 0, 5})
+            if (!waitForBenchmarkPlan(processor.slot(unit), block, midi, true))
+                return out;
+        int at = 0;
+        for (const int unit : {3, 0, 5})
+            processor.slot(unit).forcedAbort_ = [&](int sample) { return cut && at == cutBlock && sample >= cutAt; };
+        for (; at < blocks; ++at) {
+            for (int i = 0; i < 128; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * (220.f + 110.f * ch) * static_cast<float>(at * 128 + i) / 48000.f));
+            processor.processBlock(block, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                out.insert(out.end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
+        }
+        for (size_t k = 0; const int unit : {3, 0, 5})
+            cutSamples[k++] = processor.slot(unit).cutSamples_;
+        return out;
+    };
+    const size_t cutSample = cutBlock * 256u + cutAt;
+    // Blocks are stored as 128 left samples then 128 right ones.
+    const auto maxStep = [](const std::vector<float>& v, size_t ch) {
+        const auto sample = [&](size_t n) { return v[n / 128 * 256 + ch * 128 + n % 128]; };
+        float step = 0.f;
+        for (size_t n = (cutBlock - 2) * 128u; n < (cutBlock + 3) * 128u; ++n)
+            step = std::max(step, std::abs(sample(n) - sample(n - 1)));
+        return step;
+    };
+    bool passed = true;
+    for (const Chain chain : {lite, full2x}) {
+        std::array<long long, 3> none{}, cuts{};
+        const auto plain = render(chain, false, none), cut = render(chain, true, cuts);
+        const bool rendered = plain.size() == blocks * 256u && cut.size() == plain.size();
+        const float plainStep = rendered ? std::max(maxStep(plain, 0), maxStep(plain, 1)) : 0.f, cutStep = rendered ? std::max(maxStep(cut, 0), maxStep(cut, 1)) : 0.f;
+        std::printf("chain %d: cut samples gate %lld comp %lld mod %lld (none %lld %lld %lld); max step %.4f cut vs %.4f plain\n", chain, cuts[0],
+                    cuts[1], cuts[2], none[0], none[1], none[2], cutStep, plainStep);
+        const long long expected = 128 - cutAt;
+        const bool same = std::equal(plain.begin(), plain.begin() + static_cast<std::ptrdiff_t>(cutSample), cut.begin());
+        std::printf("chain %d: %s up to the cut\n", chain, same ? "same" : "different");
+        // Full plans install on a worker, so two Full renders differ before any cut.
+        passed &= rendered && (chain != lite || same)
+            && none == std::array<long long, 3>{} && cutStep <= 2.f * plainStep
+            // On Full a pedal whose later units cannot be budgeted stays uncut.
+            && (chain == lite ? cuts == std::array{expected, expected, expected}
+                              : std::ranges::all_of(cuts, [&](long long n) { return n == 0 || n == expected; }) && std::ranges::count(cuts, expected) > 0);
+    }
+    {
+        LiveWDFPluginProcessor processor(false);
+        selectMode(processor, BenchMode::CompiledPreview);
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+        processor.prepareToPlay(48000., 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        if (!processor.loadCircuitFromFile(amp) || !processor.slot(0).loadCircuitFromFile(comp) || !waitForBenchmarkPlan(processor, block, midi, true)
+            || !waitForBenchmarkPlan(processor.slot(0), block, midi, true))
+            return false;
+        const auto place = std::ranges::find(processor.order_, 0) - processor.order_.begin();
+        float compIn = 0.f, compOut = 0.f;
+        processor.unitTap_ = [&](int at, const juce::AudioBuffer<float>& tap) {
+            if (at == place - 1)
+                compIn = tap.getRMSLevel(0, 0, 128);
+            if (at == place)
+                compOut = tap.getRMSLevel(0, 0, 128);
+        };
+        processor.slot(0).forcedAbort_ = [](int) { return true; };
+        for (int i = 0; i < 128; ++i)
+            block.setSample(0, i, .2f * std::sin(.0288f * static_cast<float>(i))), block.setSample(1, i, block.getSample(0, i));
+        processor.processBlock(block, midi);
+        std::printf("compressor cut from its first sample: in %.4f out %.4f rms\n", compIn, compOut);
+        passed &= compIn > 0.f && std::abs(compOut / compIn - 1.f) < .01f;
+    }
+    LiveWDFPluginProcessor processor(false);
+    selectMode(processor, BenchMode::CompiledPreview);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+    processor.prepareToPlay(96000., 16);
+    juce::AudioBuffer<float> block(2, 16);
+    juce::MidiBuffer midi;
+    if (!processor.loadCircuitFromFile(amp) || !processor.slot(3).loadCircuitFromFile(gate) || !waitForBenchmarkPlan(processor, block, midi, true))
+        return false;
+    for (int at = 0; at < 200; ++at)
+        processor.processBlock(block, midi);
+    const double share = processor.slot(3).unitCutoffShare(16, false);
+    std::printf("16 samples at 96 kHz: cutoff %.0f us of %.0f\n", share * 1e6, 16 / 96000. * 1e6);
+    return passed && share > 0.;
+}
+
 } // namespace livewdf
 
 // A drive pedal with a fitted profile plays the profile on Lite, following its knob, and its circuit on Full.
@@ -4109,6 +4270,10 @@ int main(int argc, char** argv) {
 
     if ((argc == 5 || argc == 6) && std::string(argv[2]) == "--check-chain-takeover")
         return livewdf::checkChainTakeover(file, juce::File(argv[3]), juce::File(argv[4]), argc == 6 ? juce::File(argv[5]) : juce::File()) ? 0 : 1;
+    if (argc == 4 && std::string(argv[2]) == "--check-swap-uncut")
+        return livewdf::checkSwapUncut(file, juce::File(argv[3])) ? 0 : 1;
+    if (argc == 6 && std::string(argv[2]) == "--check-lite-chain-cut")
+        return livewdf::checkLiteChainCut(file, juce::File(argv[3]), juce::File(argv[4]), juce::File(argv[5])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-replan")
         return livewdf::checkLiteReplan(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-amp-only-session")

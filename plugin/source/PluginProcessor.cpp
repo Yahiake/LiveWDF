@@ -359,6 +359,8 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     profileFallback_.setSize(3, dryBuffer_.getNumSamples() + kFallbackCheck, false, false, true);
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     standbyTap_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
+    cutInput_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
+    cutFor_ = ~0ull;
     deferred_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
     replay_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
     fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
