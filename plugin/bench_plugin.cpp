@@ -48,6 +48,7 @@
 #include <thread>
 #include <vector>
 #if JUCE_MAC
+#include <mach/mach.h>
 #include <mach/mach_time.h>
 #elif JUCE_WINDOWS
 #pragma comment(lib, "avrt")
