@@ -50,6 +50,9 @@ public:
         return {aborts, leftEngine_ ? leftEngine_->stateRejectCount() : 0, leftEngine_ ? leftEngine_->recoveryCount() : 0,
                 helperCuts_, liteChainBlocks_};
     }
+    std::array<const wdf::Engine*, 4> engines() const noexcept {
+        return {leftEngine_.get(), rightEngine_.get(), standbyEngine_.get(), lfoEngine_.get()};
+    }
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
     /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
     std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }

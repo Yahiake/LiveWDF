@@ -253,6 +253,10 @@ public:
                !fineBlockSolver_;
     }
     long long triodePreviewHits() const noexcept { return triodePreviewHits_; }
+    /// Steps, Newton iterations and steps with none, over the engine's life (the last step included).
+    std::array<long long, 3> solveTotals() const noexcept {
+        return {steps_, newtonTotal_ + newtonIters_, newtonFreeSteps_ + (steps_ > 0 && newtonIters_ == 0)};
+    }
     bool circuitPlanPrepared() const noexcept { return circuitPlanRevision_ == linearRebuilds(); }
     bool hasLinearDrivePlan() const noexcept {
         return circuitPlanRevision_ == linearRebuilds() && !driveCoefficients_.empty();
@@ -449,6 +453,7 @@ protected:
     bool tryTriodePreview() noexcept;
     int triodePreviewCooldown_ = 0;
     long long triodePreviewHits_ = 0;
+    long long steps_ = 0, newtonTotal_ = 0, newtonFreeSteps_ = 0;
 
     bool buildAffineNodePreview();
     void swapAffineNodePreview(EngineStep& prepared) noexcept;

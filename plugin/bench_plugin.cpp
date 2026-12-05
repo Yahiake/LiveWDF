@@ -383,12 +383,19 @@ bool selectGridCurrent(livewdf::LiveWDFPluginProcessor& processor, bool gridCurr
     return true;
 }
 
+// One linear knob move of --wav --ramp; ramps play one after another from the first block.
+struct Ramp {
+    juce::String id;
+    float from, to;
+    double seconds;
+};
+
 // Plays a WAV through processBlock() one callback at a time and reports the
 // spread of callback cost against the block's real-time budget (--wav).
 int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gridCurrent, BenchMode mode,
            std::optional<float> peakDb, bool dimed, bool powerProfile, const std::vector<std::pair<int, juce::File>>& slots,
            const std::vector<std::pair<juce::String, float>>& settings, const juce::String& seriesPath, bool timedFallback, bool timer, bool paced, bool likeApp, bool slotCosts,
-           const juce::String& expectPath) {
+           const juce::String& expectPath, const std::vector<Ramp>& ramps) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -431,6 +438,13 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     for (int index = 0; dimed && index < static_cast<int>(livewdf::chain::circuitSlots.size()); ++index)
         for (int i = 0; i < livewdf::LiveWDFPluginProcessor::kMaxPotKnobs; ++i)
             processor.getAPVTS().getParameter(processor.slot(index).potParameterId(i))->setValueNotifyingHost(1.f);
+    const auto setParameter = [&](const juce::String& id, float value) {
+        auto* parameter = processor.getAPVTS().getParameter(id);
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+    };
+    // Backwards, so each knob starts settled where its first ramp begins.
+    for (auto ramp = ramps.rbegin(); ramp != ramps.rend(); ++ramp)
+        setParameter(ramp->id, ramp->from);
     juce::AudioBuffer<float> buffer(2, blockSize);
     juce::MidiBuffer midi;
     // Before the first block: a worker settles once whether it may take jobs, by the priority of the first caller.
@@ -463,6 +477,25 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::optional<livewdf::SlotCosts> costs;
     if (slotCosts)
         costs.emplace();
+    // Solver totals of every engine in the run: steps, Newton iterations, Newton-free steps, linear rebuilds, plan hits.
+    const auto solverTotals = [&] {
+        std::array<long long, 5> sum{};
+        std::vector<const livewdf::LiveWDFPluginProcessor*> units{&processor};
+        for (const auto& [index, slotFile] : slots)
+            units.push_back(&processor.slot(index));
+        for (const auto* unit : units)
+            for (const auto* engine : unit->engines())
+                if (engine) {
+                    const auto [steps, iterations, free] = engine->solveTotals();
+                    const std::array<long long, 5> work{steps, iterations, free, engine->linearRebuilds(),
+                        engine->circuitPlanHits() + engine->affineNodePreviewHits() + engine->triodePreviewHits()};
+                    for (size_t i = 0; i < sum.size(); ++i)
+                        sum[i] += work[i];
+                }
+        return sum;
+    };
+    struct RampBlock { std::array<long long, 5> work; double wallUs; bool moving; };
+    std::vector<RampBlock> rampBlocks;
     const auto began = std::chrono::steady_clock::now();
     for (int start = 0; start <= frames - blockSize; start += blockSize) {
         // --paced: callbacks at the audio rate, as a host makes them, so a worker that falls behind shows.
@@ -474,10 +507,27 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             ((juce::Timer&) processor).timerCallback(); // a C-style cast reaches the private Timer base
         buffer.copyFrom(0, 0, input, 0, start, blockSize);
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
+        bool moving = false;
+        for (double t = start / fs, rampStart = 0.; const auto& ramp : ramps) {
+            if (t >= rampStart && t < rampStart + ramp.seconds) {
+                moving = true;
+                setParameter(ramp.id, ramp.from + static_cast<float>((t - rampStart) / ramp.seconds) * (ramp.to - ramp.from));
+                break;
+            }
+            rampStart += ramp.seconds;
+        }
+        const auto solverBefore = ramps.empty() ? std::array<long long, 5>{} : solverTotals();
         const auto workBefore = processor.engineWork();
         const auto helperBefore = processor.helperJobTimes();
         const auto cost = measureBlock(processor, buffer, midi);
         const auto returned = std::chrono::steady_clock::now();
+        if (!ramps.empty()) {
+            const auto solverAfter = solverTotals();
+            RampBlock block{{}, cost.wallNs / 1e3, moving};
+            for (size_t i = 0; i < block.work.size(); ++i)  // a reloaded engine restarts its totals
+                block.work[i] = solverAfter[i] >= solverBefore[i] ? solverAfter[i] - solverBefore[i] : solverAfter[i];
+            rampBlocks.push_back(block);
+        }
         if (ticking)
             ticking->rendered = start + blockSize;
         missed.count(cost, budgetNs);
@@ -555,6 +605,28 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         std::printf("power amp profile covered %lld spans\n", spans);
     if (costs)
         costs->print(processor, budgetNs / 1e3);
+    for (const auto* part : {"all", "moving", "rest"}) {
+        std::array<long long, 5> sum{};
+        std::vector<double> perStep, wallUs;
+        for (const auto& block : rampBlocks)
+            if (part[0] == 'a' || block.moving == (part[0] == 'm')) {
+                for (size_t i = 0; i < sum.size(); ++i)
+                    sum[i] += block.work[i];
+                perStep.push_back(static_cast<double>(block.work[1]) / std::max(1LL, block.work[0]));
+                wallUs.push_back(block.wallUs);
+            }
+        if (perStep.empty())
+            continue;
+        std::ranges::sort(perStep);
+        std::ranges::sort(wallUs);
+        const auto at = [](const std::vector<double>& v, double q) { return v[static_cast<size_t>(q * static_cast<double>(v.size() - 1))]; };
+        const double steps = static_cast<double>(std::max(1LL, sum[0]));
+        std::printf("ramp %s: %zu blocks, %.2f engine steps per sample, Newton iterations per step mean %.3f p99.9 %.3f, "
+                    "Newton-free %.1f%%, plan hits %.1f%%, linear rebuilds %.1f/s, wall p50 %.1f us p99.9 %.1f us max %.1f us\n",
+                    part, wallUs.size(), sum[0] / (static_cast<double>(wallUs.size()) * blockSize), sum[1] / steps,
+                    at(perStep, .999), 100. * sum[2] / steps, 100. * sum[4] / steps,
+                    sum[3] / (static_cast<double>(wallUs.size()) * blockSize / fs), at(wallUs, .5), at(wallUs, .999), wallUs.back());
+    }
     juce::MemoryBlock rendered, expected;
     if (output && expectPath.isNotEmpty() && (output.reset(), !juce::File(seriesPath + ".f32").loadFileAsData(rendered)
                                               || !juce::File(expectPath).loadFileAsData(expected) || rendered != expected)) {
@@ -4292,7 +4364,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--series <csv> [--expect <f32>]] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--no-adapt] [--adapt-all] [--like-app] [--slot-costs] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--ramp <parameter> <from> <to> <seconds>]... [--series <csv> [--expect <f32>]] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--no-adapt] [--adapt-all] [--like-app] [--slot-costs] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -4446,6 +4518,7 @@ int main(int argc, char** argv) {
     bool wavPowerProfile = true, wavFallback = true, wavTimer = false, wavPaced = false, wavLikeApp = false, wavSlotCosts = false;
     std::vector<std::pair<int, juce::File>> slots;
     std::vector<std::pair<juce::String, float>> settings;
+    std::vector<Ramp> ramps;
     juce::String seriesPath, expectPath;
     bool gridCurrent = true;
     double probeRate = kSampleRate;
@@ -4524,6 +4597,11 @@ int main(int argc, char** argv) {
             const juce::String id = argv[++i];
             settings.emplace_back(id, std::stof(argv[++i]));
         }
+        else if (arg == "--ramp" && i + 4 < argc) {
+            const juce::String id = argv[++i];
+            const float from = std::stof(argv[++i]), to = std::stof(argv[++i]);
+            ramps.push_back({id, from, to, std::stod(argv[++i])});
+        }
         else if (arg == "--no-power-profile")
             wavPowerProfile = false;
         else if (arg == "--slot" && i + 2 < argc) {
@@ -4552,7 +4630,7 @@ int main(int argc, char** argv) {
         return runPluginProbe(file, pluginProbeCsv, probeDrive, probeFreq);
     if (!wavPath.empty())
         return runWav(file, juce::File(wavPath), wavBlock, gridCurrent, mode.value_or(BenchMode::FastLive),
-                      wavPeakDb, dimed, wavPowerProfile, slots, settings, seriesPath, wavFallback, wavTimer, wavPaced, wavLikeApp, wavSlotCosts, expectPath);
+                      wavPeakDb, dimed, wavPowerProfile, slots, settings, seriesPath, wavFallback, wavTimer, wavPaced, wavLikeApp, wavSlotCosts, expectPath, ramps);
 
     livewdf::LiveWDFPluginProcessor processor;
     if (!selectGridCurrent(processor, gridCurrent))

@@ -79,6 +79,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // keeps the path from oscillating on alternating samples.
     const bool previousCostly =
         jointLastIters_ + jointLastTrials_ >= 8;
+    newtonTotal_ += newtonIters_;
+    newtonFreeSteps_ += steps_ > 0 && newtonIters_ == 0;
+    ++steps_;
     newtonIters_ = 0;
     deviceEvals_ = 0;
     lineTrials_ = 0;
