@@ -3071,6 +3071,8 @@ bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::Fil
                 return;
             }
             LiveWDFPluginProcessor processor(false);
+            // Accurate here checks that the threads play the offline render exactly, so no wall-clock cut may change it.
+            processor.timedFallback_ = preview;
             auto& parameters = processor.getAPVTS();
             parameters.getParameter("solve_quality")->setValueNotifyingHost(preview ? 1.f : 0.f);
             parameters.getParameter("compiled_preview")->setValueNotifyingHost(preview ? 1.f : 0.f);
@@ -3503,7 +3505,7 @@ bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav) {
 }
 
 // A drive pedal, or an amp its Vibrato's lamp keeps on one core, hands a late block on Full to its Lite and back smoothly.
-bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
+bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -3514,7 +3516,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     const auto render = [&](bool misses) {
         livewdf::LiveWDFPluginProcessor processor;
         for (const auto* id : {"solve_quality", "compiled_preview"})
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(accurate ? 0.f : 1.f);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
         int at = 0;
@@ -3531,7 +3533,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
         if (const auto vibrato = std::ranges::find(groups, "Vibrato", &wdf::LiveControlGroup::name); vibrato != groups.end())
             processor.setSwitchGroupPosition(static_cast<int>(vibrato - groups.begin()), 1);
         processor.applyPendingCircuitOptions();
-        for (ready = ready && livewdf::waitForBenchmarkPlan(processor, block, midi, true); ready && at < clip.getNumSamples(); at += 128) {
+        for (ready = ready && (accurate || livewdf::waitForBenchmarkPlan(processor, block, midi, true)); ready && at < clip.getNumSamples(); at += 128) {
             for (int ch = 0; ch < 2; ++ch)
                 block.copyFrom(ch, 0, clip, 0, at, 128);
             // The clock reads one block as late.
@@ -3760,6 +3762,7 @@ static bool checkKnobCurveLength() {
 // A session from before the chain restores as the amp alone, even over a chain that held a pedal.
 static bool checkAmpOnlySession(const juce::File& amp, const juce::File& pedal) {
     const auto render = [](livewdf::LiveWDFPluginProcessor& processor) {
+        processor.timedFallback_ = false;
         processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
         processor.prepareToPlay(48000., 128);
         juce::AudioBuffer<float> result(2, 9600);
@@ -4391,8 +4394,8 @@ int main(int argc, char** argv) {
         return checkLiteRate(file) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-no-adapt")
         return livewdf::checkLiteNoAdapt(file, juce::File(argv[3])) ? 0 : 1;
-    if (argc == 4 && std::string(argv[2]) == "--check-device-fallback")
-        return livewdf::checkDeviceFallback(file, juce::File(argv[3])) ? 0 : 1;
+    if ((argc == 4 || (argc == 5 && std::string(argv[4]) == "--accurate")) && std::string(argv[2]) == "--check-device-fallback")
+        return livewdf::checkDeviceFallback(file, juce::File(argv[3]), argc == 5) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-failed-move") return checkEqLiteFailedMove(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
         return checkEqLiteClip(file) ? 0 : 1;
