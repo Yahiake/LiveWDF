@@ -141,6 +141,33 @@ struct LikeApp {
             return;
         }
         Calibration::noteAudioCpu(true);
+        // LIVEWDF_DIAG_IDLECORE (reference arm R0): move once to the core whose sibling was least busy over 200 ms.
+        if (std::getenv("LIVEWDF_DIAG_IDLECORE")) {
+            const auto busy = [] {
+                std::vector<long long> out;
+                std::ifstream f("/proc/stat");
+                for (std::string line; std::getline(f, line);)
+                    if (line.rfind("cpu", 0) == 0 && std::isdigit(static_cast<unsigned char>(line[3]))) {
+                        std::istringstream in(line.substr(line.find(' ')));
+                        long long v, sum = 0;
+                        for (int i = 0; in >> v; ++i)
+                            sum += i == 3 || i == 4 ? 0 : v;
+                        out.push_back(sum);
+                    }
+                return out;
+            };
+            const auto before = busy();
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            const auto after = busy();
+            int pick = -1;
+            for (int c = 0; c < static_cast<int>(after.size()); ++c)
+                if (const int sib = diagSibling(c); sib > c
+                    && (pick < 0 || after[sib] - before[sib] < after[diagSibling(pick)] - before[diagSibling(pick)]))
+                    pick = c;
+            std::printf("idle-core: audio moves to cpu %d (sibling busy %lld jiffies over 200 ms): %d\n", pick,
+                        pick >= 0 ? after[diagSibling(pick)] - before[diagSibling(pick)] : -1LL, pick >= 0 && Calibration::pin(pthread_self(), pick));
+            Calibration::noteAudioCpu(false);
+        }
         diagAudioCpu = sched_getcpu();
         // LIVEWDF_DIAG_CORESCHED: the audio thread alone in its core-scheduling cookie, so its sibling idles while it runs.
         if (std::getenv("LIVEWDF_DIAG_CORESCHED")) {
