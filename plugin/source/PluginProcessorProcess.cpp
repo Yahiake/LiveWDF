@@ -1779,10 +1779,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             for (const auto& [sample, scale] : replay_)
                 lateStage(*leftEngine_, svLeft_, sample, scale);
             handOff([&] { rightWorker_.join(); });
+            pastCutoff_.replayed += static_cast<int>(replay_.size());
             replay_.clear();
             pastCutoff_.replay += (clk::now() - replayFrom).count();
             ++pastCutoff_.backlog;
-            pastCutoff_.replayed += static_cast<int>(replay_.size());
             missed |= missedHere;
             lastTap = std::chrono::steady_clock::now();
         }
