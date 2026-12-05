@@ -2691,7 +2691,8 @@ bool checkPowerAmp(const juce::File& file) {
         const auto& names = preampSection->switches;
         for (size_t count = 1; !variant && drawnPreamp != doc.profileSections.end() && count <= std::min<size_t>(2, names.size()); ++count) {
             LiveWDFPluginProcessor fresh;
-            fresh.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+            fresh.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
+            fresh.getAPVTS().getParameter("compiled_preview")->setValueNotifyingHost(1.f);
             fresh.getAPVTS().getParameter("lite_preamp")->setValueNotifyingHost(1.f);
             fresh.getAPVTS().getParameter("lite_power_amp")->setValueNotifyingHost(1.f);
             fresh.setPlayConfigDetails(2, 2, kSampleRate, 128);
@@ -2766,6 +2767,8 @@ bool checkPowerAmp(const juce::File& file) {
     for (auto* child : legacy->getChildIterator())
         if (child->getStringAttribute("id") == "power_amp")
             child->setAttribute("value", 1.0);
+        else if (child->getStringAttribute("id") == "compiled_preview")
+            child->setAttribute("value", 0.0); // Accurate: the dropped switches come back Auto, which plays the Lite in Preview.
     for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
         legacy->removeChildElement(legacy->getChildByAttribute("id", id), true);
     auto* profile = legacy->createNewChildElement("PARAM");
