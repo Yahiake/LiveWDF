@@ -593,7 +593,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             ((juce::Timer&) processor).timerCallback(); // a C-style cast reaches the private Timer base
         buffer.copyFrom(0, 0, input, 0, start, blockSize);
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
-        diagAudioCpu.store(sched_getcpu(), std::memory_order_relaxed);
+        livewdf::diagAudioCpu.store(sched_getcpu(), std::memory_order_relaxed);
         const auto workBefore = processor.engineWork();
         const auto helperBefore = processor.helperJobTimes();
         const auto cost = measureBlock(processor, buffer, midi);
