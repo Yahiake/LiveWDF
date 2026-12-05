@@ -30,6 +30,15 @@ double deadlineShare(double standard) {
     return share;
 }
 
+// DIAG (diag/slowdown-ab, never merged): LIVEWDF_DIAG_SHED=off disables the slowdown shedding, a number sets its threshold.
+double diagShed() {
+    static const double shed = [] {
+        const char* v = std::getenv("LIVEWDF_DIAG_SHED");
+        return v == nullptr ? 2. : std::string_view(v) == "off" ? 1e9 : std::atof(v);
+    }();
+    return shed;
+}
+
 // LIVEWDF_CHAIN_TAKEOVER=chunk: the audio thread takes over any stage a chunk late, as before the take-over rule.
 bool waitClaimedStages() {
     static const bool wait = [] {
@@ -1337,7 +1346,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const double due = expected[0] + expected[1] * (blockDone + sample) / blockSamples, block = blockSamples / sampleRate_;
         if (due >= kSlowdownMinDue)
             slowdown = std::max(slowdown, std::clamp(std::chrono::duration<double>(now - blockStart).count() / due, 1., kSlowdownMax));
-        return slowdown < kSlowdownShed || cutoff == std::chrono::steady_clock::time_point::max() ? cutoff : std::min(cutoff, blockStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+        return slowdown < diagShed() || cutoff == std::chrono::steady_clock::time_point::max() ? cutoff : std::min(cutoff, blockStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                                                                          std::chrono::duration<double>(block - slowdown * (block - share))));
     };
     const auto pastCutoff = [&](int sample) {
@@ -1939,7 +1948,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
 
     blockSlowdown_ = slowdown;
-    slowBlocks_ += slowdown >= kSlowdownShed;
+    slowBlocks_ += slowdown >= diagShed();
     if (unitCut) {
         // The rest of a cut block plays the unit's input, times the gain it last applied for a compressor or gate, eased in
         // from its last played sample over one chunk. Its circuit skipped those samples, so it fades back in over the
@@ -1972,7 +1981,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
         cutFade_ = at < numSamples ? fade : cutFade_;
         cutSamples_ += numSamples - at;
-        slowCutSamples_ += slowdown >= kSlowdownShed ? numSamples - at : 0;
+        slowCutSamples_ += slowdown >= diagShed() ? numSamples - at : 0;
     }
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
         playUnits(buffer, ampAt_ + 1, cabAt_);
