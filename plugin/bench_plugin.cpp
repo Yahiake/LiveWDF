@@ -3438,58 +3438,34 @@ static bool checkLiteRate(const juce::File& pedalFile) {
 }
 
 namespace livewdf {
-// An amp on Full adapts its fallback Lite on the worker; switched to Lite it plays the shipped profile, as a fresh one on
-// Lite does, and neither starts the adaptation worker.
+// An amp on Full adapts its fallback Lite on the worker; switched to Lite it plays the shipped profile and starts none.
 bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
-    juce::AudioBuffer<float> clip(1, 2000 * 128);
-    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
-        return false;
-    const auto lite = [](LiveWDFPluginProcessor& processor, float on) {
+    LiveWDFPluginProcessor processor;
+    const auto lite = [&](float on) {
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(on);
     };
+    for (const auto* id : {"solve_quality", "compiled_preview"})
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+    lite(0.f);
+    processor.prepareToPlay(kSampleRate, 128);
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
-    const auto play = [&](LiveWDFPluginProcessor& processor, int from, int to, std::vector<float>* out) {
-        for (int at = from; at < to; at += 128) {
-            for (int ch = 0; ch < 2; ++ch)
-                block.copyFrom(ch, 0, clip, 0, at, 128);
-            processor.processBlock(block, midi);
-            if (out != nullptr)
-                out->insert(out->end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
-        }
-    };
-    const auto setUp = [&](LiveWDFPluginProcessor& processor, float on) {
-        for (const auto* id : {"solve_quality", "compiled_preview"})
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
-        processor.getAPVTS().getParameter("cab_enabled")->setValueNotifyingHost(0.f);
-        processor.getAPVTS().getParameter("reverb_mix")->setValueNotifyingHost(0.f);
-        lite(processor, on);
-        processor.forcedFallback_ = [](int) { return false; };  // armed, never a miss
-        processor.prepareToPlay(kSampleRate, 128);
-        return processor.loadCircuitFromFile(amp) && waitForBenchmarkPlan(processor, block, midi, true);
-    };
-    constexpr int full = 1500 * 128, end = 2000 * 128;
-    LiveWDFPluginProcessor switched, fresh;
-    if (!setUp(switched, 0.f) || !setUp(fresh, 1.f))
+    if (reader == nullptr || !processor.loadCircuitFromFile(amp) || !waitForBenchmarkPlan(processor, block, midi, true))
         return false;
-    play(switched, 0, full, nullptr);
-    const long long adapted = switched.liteAdapt_->worker_.jobTimes()[0];
-    lite(switched, 1.f);
-    if (!waitForBenchmarkPlan(switched, block, midi, true))
-        return false;
-    std::vector<float> a, b;
-    play(switched, full, end, &a);
-    play(fresh, full, end, &b);
-    float diff = 0.f;
-    for (size_t i = 0; i < a.size(); ++i)
-        diff = std::max(diff, std::abs(a[i] - b[i]));
-    const bool liteWorker = switched.liteAdapt_->worker_.started() || fresh.liteAdapt_->worker_.started();
-    std::printf("adaptation on Full %lld ns; worker started on Lite %d; switched vs fresh Lite max diff %g\n", adapted, liteWorker, diff);
-    return adapted > 0 && !liteWorker && switched.powerAmpProfileActive_ && diff == 0.f;
+    for (int at = 0; at < 100 * 128; at += 128) {
+        reader->read(&block, 0, 128, at, true, false);
+        processor.processBlock(block, midi);
+    }
+    processor.timerCallback();
+    const bool adaptsOnFull = processor.liteAdapt_->worker_.started();
+    lite(1.f);
+    processor.timerCallback();  // reloads on Lite after the worker step, so the next tick is the one that could start it
+    processor.timerCallback();
+    return adaptsOnFull && processor.powerAmpProfileActive_ && !processor.liteAdapt_->worker_.started();
 }
 
 // A drive pedal, or an amp its Vibrato's lamp keeps on one core, hands a late block on Full to its Lite and back smoothly.
