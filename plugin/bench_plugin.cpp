@@ -55,6 +55,10 @@ struct ThreadUsage {
 
 #ifdef __GLIBC__
 #include <sys/resource.h>
+#include <sys/prctl.h>
+#include <pthread.h>
+#include <sched.h>
+#include <cerrno>
 #include <time.h>
 
 // Defining malloc here interposes it for the whole process, so JUCE's
@@ -86,6 +90,21 @@ static ThreadUsage threadUsage() { return {}; }
 namespace livewdf {
 
 bool appTimerThread = false; // the plan waits leave the timers to it
+std::atomic<int> diagAudioCpu{-1}; // the paced loop's cpu, for the sibling guard
+
+// Diagnostic (round 4): the logical cpu sharing cpu's physical core, from sysfs.
+int diagSibling(int cpu) {
+    std::ifstream f("/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/topology/thread_siblings_list");
+    std::string list;
+    std::getline(f, list);
+    for (size_t at = 0; at < list.size();) {
+        const size_t end = list.find_first_of(",-", at);
+        const int c = std::stoi(list.substr(at, end - at));
+        if (c != cpu) return c;
+        at = end == std::string::npos ? list.size() : end + 1;
+    }
+    return -1;
+}
 
 // --like-app plays as the app does: the 10 Hz timers of the processor and its slots tick on a thread of their own, as the
 // message thread ticks them (paced by the wall clock, offline by the audio rendered); the stored core speeds are loaded;
@@ -93,7 +112,7 @@ bool appTimerThread = false; // the plan waits leave the timers to it
 struct LikeApp {
     std::atomic<long long> rendered{0}, ticks{0};
     std::atomic<bool> run{true};
-    std::thread thread;
+    std::thread thread, guard;
     bool ok = false;
     LikeApp(LiveWDFPluginProcessor& processor, double rate, bool paced) {
         Calibration::start();
@@ -122,6 +141,32 @@ struct LikeApp {
             return;
         }
         Calibration::noteAudioCpu(true);
+        diagAudioCpu = sched_getcpu();
+        // LIVEWDF_DIAG_CORESCHED: the audio thread alone in its core-scheduling cookie, so its sibling idles while it runs.
+        if (std::getenv("LIVEWDF_DIAG_CORESCHED")) {
+            const int made = prctl(PR_SCHED_CORE, PR_SCHED_CORE_CREATE, 0, PR_SCHED_CORE_SCOPE_THREAD, 0), error = made ? errno : 0;
+            unsigned long long cookie = 0;
+            const int got = prctl(PR_SCHED_CORE, PR_SCHED_CORE_GET, 0, PR_SCHED_CORE_SCOPE_THREAD, &cookie);
+            std::printf("core-sched: create %d errno %d, get %d cookie %llx\n", made, error, got, cookie);
+        }
+        // LIVEWDF_DIAG_GUARD: a SCHED_FIFO 1 pause loop on the audio cpu's sibling, re-pinned when the audio thread moves.
+        if (std::getenv("LIVEWDF_DIAG_GUARD"))
+            guard = std::thread([this] {
+                pthread_setname_np(pthread_self(), "lwdf-guard");
+                const sched_param low{1};
+                std::printf("guard: fifo %d\n", pthread_setschedparam(pthread_self(), SCHED_FIFO, &low));
+                for (int audio = -1; run;) {
+                    if (const int now = diagAudioCpu.load(std::memory_order_relaxed); now != audio && now >= 0) {
+                        audio = now;
+                        cpu_set_t set;
+                        CPU_ZERO(&set);
+                        CPU_SET(diagSibling(now), &set);
+                        std::printf("guard: audio cpu %d, guard on %d (%d)\n", now, diagSibling(now), pthread_setaffinity_np(pthread_self(), sizeof set, &set));
+                    }
+                    for (int i = 0; i < 64; ++i)
+                        __builtin_ia32_pause();
+                }
+            });
         juce::String helpers;
         for (int i = 0; Calibration::helperCpu(i) >= 0; ++i)
             helpers << " " << Calibration::helperCpu(i);
@@ -132,6 +177,8 @@ struct LikeApp {
     ~LikeApp() {
         run = false;
         thread.join();
+        if (guard.joinable())
+            guard.join();
         appTimerThread = false;
         std::fprintf(stderr, "like-app: %lld timer ticks\n", ticks.load());
     }
@@ -519,6 +566,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             ((juce::Timer&) processor).timerCallback(); // a C-style cast reaches the private Timer base
         buffer.copyFrom(0, 0, input, 0, start, blockSize);
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
+        diagAudioCpu.store(sched_getcpu(), std::memory_order_relaxed);
         const auto workBefore = processor.engineWork();
         const auto helperBefore = processor.helperJobTimes();
         const auto cost = measureBlock(processor, buffer, midi);
