@@ -3331,6 +3331,7 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
             processor.processBlock(block, midi);
             for (int ch = 0; ch < 2; ++ch)
                 out.insert(out.end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
+            std::printf("DIAG chain %d cut %d block %d pipelined %d units %u blocks %d\n", chain, cut, at, processor.litePlan_.pipelined, processor.litePlan_.units, processor.litePlan_.blocks);
         }
         for (size_t k = 0; const int unit : {3, 0, 5})
             cutSamples[k++] = processor.slot(unit).cutSamples_;
@@ -3356,6 +3357,9 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         const long long expected = 128 - cutAt;
         const bool same = std::equal(plain.begin(), plain.begin() + static_cast<std::ptrdiff_t>(cutSample), cut.begin());
         std::printf("chain %d: %s up to the cut\n", chain, same ? "same" : "different");
+        for (size_t n = 0, shown = 0; rendered && n < cutSample && shown < 12; ++n)
+            if (plain[n] != cut[n])
+                std::printf("DIAG chain %d first diffs: block %zu ch %zu sample %zu plain %.9g cut %.9g\n", chain, n / 256, n / 128 % 2, n % 128, plain[n], cut[n]), ++shown;
         // Full plans install on a worker, so two Full renders differ before any cut.
         passed &= rendered && (chain != lite || same)
             && none == std::array<long long, 3>{} && cutStep <= 2.f * plainStep
