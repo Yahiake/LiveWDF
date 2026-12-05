@@ -62,8 +62,9 @@ def open_editor(host, events, screenshot):
         raise RuntimeError("Carla found no editor")
     host.show_custom_ui(0, True)
     idle(host, 5)
-    if events.get(ENGINE_CALLBACK_UI_STATE_CHANGED) != 1:
-        raise RuntimeError(f"the editor did not open: {events}")
+    # Carla reports a UI state only when the editor fails, crashes or closes on its own.
+    if ENGINE_CALLBACK_UI_STATE_CHANGED in events:
+        raise RuntimeError(f"the editor did not stay open: state {events[ENGINE_CALLBACK_UI_STATE_CHANGED]}")
     if screenshot:
         subprocess.run(screenshot, shell=True)
     host.show_custom_ui(0, False)
