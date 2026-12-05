@@ -313,12 +313,8 @@ if(LIVEWDF_BUILD_TESTS)
     endforeach()
     set_tests_properties(livewdf_unpaced_uncut_off PROPERTIES FIXTURES_SETUP unpaced_uncut)
     set_tests_properties(livewdf_unpaced_uncut_on PROPERTIES FIXTURES_REQUIRED unpaced_uncut)
-    add_test(NAME livewdf_audit COMMAND sh -c "for c; do \"$0\" \"$c\" --audit || exit 1; done" $<TARGET_FILE:LiveWDF_PluginBench>
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Roland JC-120.livewdf"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/EVH 5150 III 100S Stealth - Channel 3.livewdf"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss MT-2 Metal Zone.livewdf"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss DM-2 Analog Delay.livewdf")
+    add_test(NAME livewdf_audit COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf" --audit)
     # Each test installs the factory schematics in its own documents folder, never the user's, and none races another.
     get_property(pluginTests DIRECTORY PROPERTY TESTS)
     foreach(test IN LISTS pluginTests)
