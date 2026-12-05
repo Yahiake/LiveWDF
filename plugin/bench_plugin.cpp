@@ -3283,8 +3283,12 @@ bool checkSwapUncut(const juce::File& a, const juce::File& b) {
 // One block of an all-Lite gate + comp + amp + modulation chain runs slow, as in the chip's slow windows: the gate runs
 // to 60 % of the comp's cutoff, many times what it is due (spun after it, as units have no slowdown hook). The comp
 // would still meet its normal cutoff; seeing the block slow, it sheds most of it, and the next block plays it uncut.
+// Costs are judged at this machine's stored core speeds, as in the app.
 bool checkSlowdownShed(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
     constexpr int blocks = 60, slowBlock = 50, size = 512;
+    Calibration::start();
+    while (Calibration::running())
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
     LiveWDFPluginProcessor processor(false);
     selectMode(processor, BenchMode::CompiledPreview);
     for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
