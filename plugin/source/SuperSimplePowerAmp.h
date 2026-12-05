@@ -16,6 +16,8 @@ public:
     bool loaded() const noexcept { return loaded_; }
     int knobIndex(const std::string& name) const noexcept;
     void setKnob(int index, float position) noexcept;
+    // A profile fitted at another full scale than the document plays plays at the document's level.
+    void followFullScale(double volts) noexcept { gainScale_ *= fitFullScaleVolts_ > 0.f ? static_cast<float>(fitFullScaleVolts_ / volts) : 1.f; }
 
 private:
     friend class LiteAdapt;
@@ -104,7 +106,7 @@ private:
     bool knobPairs_ = false, knobWarp_ = false;
     std::array<bool, maxKnobs> zeroKnobs_{};
     float zeroFade_ = 1.f;
-    float gainScale_ = 1.f;
+    float gainScale_ = 1.f, fitFullScaleVolts_ = 0.f;
     // skip: an FIR of the input, newest sample first, added after the layers, its gain a curve over one knob.
     int skipKnob_ = -1, skipSize_ = 0, skipPoints_ = 0;
     float skipGain_ = 0.f;

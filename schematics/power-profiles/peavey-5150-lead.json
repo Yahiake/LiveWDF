@@ -10,7 +10,8 @@
   "fir",
   "clip"
  ],
- "gain_scale": 1.1651654386701447,
+ "gain_scale": 1.0,
+ "fit_full_scale_volts": 321.74819,
  "control": {
   "low_input_gain": 2.6033523082733154,
   "low_alpha": 0.9916660189628601,
