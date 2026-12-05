@@ -36,10 +36,27 @@ SOURCES = {
     'bend': ('pf300-high-bends', (1., 7.2, 12.5)),
     'picked': ('sire-t7-performance-11', (0., 2.4, 5.6)),
 }
+DI_CLIPS = sorted(p for p in (ROOT / 'tests/fixtures').glob('*-di/*') if p.suffix in ('.flac', '.wav'))
 
 
 def db(amplitude):
     return 20 * math.log10(max(float(amplitude), 1e-14))
+
+
+def decode(source):
+    audio = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(source), '-ac', '1', '-ar', str(FS),
+                                     '-f', 'f32le', 'pipe:1'])
+    return np.frombuffer(audio, dtype='<f4')
+
+
+def lufs(y):
+    """ITU-R BS.1770 integrated loudness: 400 ms blocks every 100 ms, -70 LUFS absolute and -10 LU relative gates."""
+    energy = np.concatenate([[0.], np.cumsum(sosfilt(K_FILTER, y)**2)])
+    n = FS * 4 // 10
+    z = (energy[n::FS // 10] - energy[:-n:FS // 10]) / n
+    z = z[z > 10**((-70 + .691) / 10)]
+    z = z[z > z.mean() / 10]
+    return -.691 + 10 * math.log10(z.mean())
 
 
 def family(path, doc):
@@ -62,12 +79,7 @@ def family(path, doc):
 def program(profile, take):
     if profile in SOURCES:
         stem, starts = SOURCES[profile]
-        source = ROOT / 'tests/fixtures/guitar-techs-di' / (stem + '.flac')
-        audio = subprocess.check_output([
-            'ffmpeg', '-v', 'error', '-i', str(source), '-ac', '1', '-ar', str(FS),
-            '-f', 'f32le', 'pipe:1',
-        ])
-        x = np.frombuffer(audio, dtype='<f4')
+        x = decode(ROOT / 'tests/fixtures/guitar-techs-di' / (stem + '.flac'))
         i = int(starts[take] * FS)
         x = np.array(x[i:i + PROGRAM], dtype=float)
     else:
@@ -175,9 +187,13 @@ def run():
     parser.add_argument('--filter', default='')
     parser.add_argument('--amp-di', action='store_true',
                         help='fit with palm mutes and strummed chords, then verify with picked notes')
+    parser.add_argument('--loudness', action='store_true',
+                        help='measure the presets as saved in Preview on every DI clip at its recorded level and fit '
+                             'each divisor to the median of their mean integrated loudness')
     args = parser.parse_args()
     if (args.fast_live or args.live_preview) and not args.verify:
         parser.error('--fast-live and --live-preview are verification modes; fit once in Accurate')
+    args.verify |= args.loudness
     bench = args.bench.resolve()
     catalog = args.catalog.resolve()
     paths = [p for p in sorted(catalog.rglob('*.livewdf')) if args.filter.lower() in p.stem.lower()]
@@ -186,17 +202,17 @@ def run():
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         profiles = ('amp',) if args.amp_di else (*SOURCES, 'bus', 'voice')
-        inputs = {p: fixture(p) for p in profiles}
+        inputs = {p.stem: decode(p) for p in DI_CLIPS} if args.loudness else {p: fixture(p) for p in profiles}
         for key, values in inputs.items():
             values.tofile(work / (key + '.f32'))
 
         def render(pair):
             i, path = pair
-            row = {'schematic_path': str(Path('schematics') / path.relative_to(catalog))}
+            row = {'schematic_path': str(path.relative_to(ROOT) if ROOT in path.parents else path)}
             try:
                 doc = json.loads(path.read_text())
                 profile, gate = family(path, doc)
-                if args.amp_di:
+                if args.amp_di or args.loudness:
                     profile = 'amp'
                 vin = next(c for c in doc['components'] if c['type'] == 'in')['values']['referenceMillivoltsRms'] / 89.01946956877224
                 if args.preamp_only:
@@ -217,7 +233,20 @@ def run():
                     load.write_text(json.dumps(doc))
                 volts = float(out[scale])
                 dest = work / f'{i}.f32'
-                mode = [*(['--fast-live'] if args.fast_live else []), *(['--live-preview'] if args.live_preview else [])]
+                mode = [*(['--fast-live'] if args.fast_live else []),
+                        *(['--live-preview'] if args.live_preview or args.loudness else [])]
+                if args.loudness:
+                    peaks = {}
+                    for clip in inputs:
+                        subprocess.run([str(bench), str(load), '--calibration-render', str(work / (clip + '.f32')),
+                                        str(dest), *mode], capture_output=True, timeout=300, check=True)
+                        y = np.fromfile(dest, dtype='=f4')
+                        if len(y) != len(inputs[clip]) or not np.all(np.isfinite(y)):
+                            raise ValueError(f'invalid render of {clip}')
+                        row[clip + '_LUFS'], peaks[clip] = lufs(y), db(np.max(np.abs(y)))
+                    clip = max(peaks, key=peaks.get)
+                    return {**row, 'status': 'measured', 'measured_output_divisor_V': volts, 'max_output_peak_dBFS': peaks[clip],
+                            'loudest_peak_clip': clip, 'mean_LUFS': np.mean([row[c + '_LUFS'] for c in inputs])}
                 source = work / (profile + '.f32')
                 stages = [['--preamp-only'] if args.preamp_only else []]
                 if args.power_amp_chain:
@@ -247,11 +276,22 @@ def run():
                 'match_error_minus12_dB', 'match_error_minus9_dB', 'match_error_minus6_dB',
                 'median_match_error_dB', 'holdout_minus9_dB', 'max_output_peak_dBFS',
                 'settled_silence_dc_V', 'startup_peak_dBFS', 'recommended_trim', 'error']
+        if args.loudness:
+            keys = [*keys[:6], 'target_LUFS', 'mean_LUFS', *(c + '_LUFS' for c in inputs), 'max_output_peak_dBFS',
+                    'loudest_peak_clip', 'error']
         bad = 0
         with args.report.open('w', newline='') as target, ThreadPoolExecutor(args.jobs) as pool:
             writer = csv.DictWriter(target, keys)
             writer.writeheader()
-            for row in pool.map(render, enumerate(paths)):
+            rows = list(pool.map(render, enumerate(paths)))
+            if args.loudness:
+                # The median keeps the bank's overall level where it was.
+                goal = float(np.median([r['mean_LUFS'] for r in rows if 'mean_LUFS' in r]))
+                for r in rows:
+                    if 'mean_LUFS' in r:
+                        r.update(target_LUFS=goal, recommended_output_divisor_V=r['measured_output_divisor_V'] *
+                                 10**((r['mean_LUFS'] - goal) / 20))
+            for row in rows:
                 writer.writerow({k: f'{v:.8g}' if isinstance(v, float) else v for k, v in row.items()})
                 target.flush()
                 print(row['status'], row['schematic_path'], file=sys.stderr, flush=True)
