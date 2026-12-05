@@ -27,7 +27,7 @@ public:
 
     void setModels(const Models& models, int selected);
     /// A circuit's live share of a block, its peak and its budget, drawn along the bottom of its block.
-    struct Load { float level = 0, peak = 0, budget = 0; };
+    struct Load { float level = 0, peak = 0, budget = 0; bool operator==(const Load&) const = default; };
     void setLoads(const std::array<Load, slotCount>& loads);
     /// Why an empty slot cannot take anything now; its "+" greys out and says so.
     void setFull(const std::array<juce::String, slotCount>& reasons);

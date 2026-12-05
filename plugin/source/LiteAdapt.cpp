@@ -23,6 +23,10 @@ double sigmoid(double z) noexcept {
     return 1. / (1. + std::exp(-z));
 }
 
+// Inlined, MSVC 19.52 reads the last bin of frameLoss's band loop through a register it never set: a null read.
+#if defined(_MSC_VER)
+__declspec(noinline)
+#endif
 double power(std::span<const float> spectrum, int bin) noexcept {
     const auto at = static_cast<size_t>(2 * bin);
     return static_cast<double>(spectrum[at]) * spectrum[at] + static_cast<double>(spectrum[at + 1]) * spectrum[at + 1];
@@ -268,7 +272,7 @@ void LiteAdapt::adapt(bool alone, bool offline) noexcept {
         sectionsFrom(lite_, baseSections_);
         lite_.control_.knobs = played_.control_.knobs;
         lite_.knobPositions_ = played_.knobPositions_;
-        for (int index = first_; index <= last_; ++index)
+        for (int index = std::max(first_, 0); index <= last_; ++index)
             if (lite_.layers_[static_cast<size_t>(index)].knobbed)
                 lite_.layers_[static_cast<size_t>(index)].follow(lite_.control_.knobs, lite_.knobPositions_);
     }

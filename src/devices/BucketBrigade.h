@@ -152,26 +152,28 @@ public:
         phase_ = std::max(0.0, nextPhase - clockEdges);
 
         const double cutoff = 2.0 * std::numbers::pi * 0.35 / samplePeriod;
-        const double retained = std::pow(10.0, -0.05 * model_.slowClockLossDb * std::sqrt(1.0e3 * period));
         // Edges already in the line are known up to stages/2 periods ahead.
         const double ahead = std::min(groupDelay_ / cutoff + kInputDelay * samplePeriod,
                                       (ring_.size() - 1.0) * period);
         filterTime_ -= samplePeriod;
         const double until = std::max(filterTime_, ahead);
-        std::array<std::complex<double>, kPoles> spacing;
-        for (std::size_t k = 0; k < kPoles; ++k)
-            spacing[k] = std::exp(poles_[k] * (cutoff * period));
+        const auto firstEvent = filtered_;
         for (;; ++filtered_) {
             const double at = (1.0 - phase_ + (double(filtered_) - double(written_))) * period;
             if (at > until || filtered_ >= written_ + ring_.size())
                 break;
-            advance(std::max(at, filterTime_), cutoff, spacing, period);
+            advance(std::max(at, filterTime_), cutoff, period, tickSpan_);
             double charge = 0.0;
             for (std::size_t k = 0; k < taps_.size(); ++k)
                 charge += taps_[k] * stored(filtered_ - k);
-            level_ = restingOutput_ + retained * (charge - restingOutput_);
+            if (period != retainedPeriod_) {
+                retainedPeriod_ = period;
+                retained_ = std::pow(10.0, -0.05 * model_.slowClockLossDb * std::sqrt(1.0e3 * period));
+            }
+            level_ = restingOutput_ + retained_ * (charge - restingOutput_);
         }
-        advance(until, cutoff, spacing, period);
+        // A sample without a clock event repeats the last such span, so it costs no exponentials.
+        advance(until, cutoff, period, filtered_ == firstEvent ? idleSpan_ : tickSpan_);
         output_ = 0.0;
         for (const auto& s : state_)
             output_ += 2.0 * std::real(s);
@@ -233,16 +235,25 @@ private:
         return edge < written_ ? history_[edge % history_.size()] : ring_[edge % ring_.size()];
     }
 
-    void advance(double to, double cutoff, const std::array<std::complex<double>, kPoles>& spacing,
-                 double period) noexcept {
+    // exp(p x) for the last x asked: x changes with the clock period or a tick's span.
+    struct Decays {
+        double x = std::numeric_limits<double>::quiet_NaN();
+        std::array<std::complex<double>, kPoles> e{};
+    };
+
+    void advance(double to, double cutoff, double period, Decays& fractional) noexcept {
         const double span = to - filterTime_;
         if (!(span > 0.0))
             return;
         const bool onePeriod = std::abs(span - period) <= 1e-9 * period;
-        for (std::size_t k = 0; k < kPoles; ++k) {
-            const auto decay = onePeriod ? spacing[k] : std::exp(poles_[k] * (cutoff * span));
-            state_[k] = decay * (state_[k] + weights_[k] * level_) - weights_[k] * level_;
+        auto& d = onePeriod ? onePeriod_ : fractional;
+        if (const double x = cutoff * (onePeriod ? period : span); x != d.x) {
+            d.x = x;
+            for (std::size_t k = 0; k < kPoles; ++k)
+                d.e[k] = std::exp(poles_[k] * x);
         }
+        for (std::size_t k = 0; k < kPoles; ++k)
+            state_[k] = d.e[k] * (state_[k] + weights_[k] * level_) - weights_[k] * level_;
         filterTime_ = to;
     }
 
@@ -259,6 +270,8 @@ private:
     double phase_ = 0.0, filterTime_ = 0.0;
     double output_ = 0.0, level_ = 0.0;
     double restingOutput_ = 0.0;
+    Decays onePeriod_, tickSpan_, idleSpan_;
+    double retainedPeriod_ = std::numeric_limits<double>::quiet_NaN(), retained_ = 0.0;
 };
 
 } // namespace wdf

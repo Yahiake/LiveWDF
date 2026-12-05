@@ -13,6 +13,10 @@
 #if !JUCE_WINDOWS
 #include <pthread.h>
 #endif
+#if JUCE_LINUX
+#include <sys/prctl.h>
+#include <unistd.h>
+#endif
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
 #include <immintrin.h>
 #endif
@@ -87,6 +91,10 @@ public:
     bool canPost() noexcept {
         if (!started_.load(std::memory_order_acquire))
             return false;
+#if JUCE_LINUX
+        if (tid_.load(std::memory_order_acquire) < 0)
+            return false;
+#endif
         if (!priorityMatched_) {
             priorityMatched_ = true;
             realtime_ = matchCallerPriority();
@@ -97,6 +105,7 @@ public:
     // Audio thread: a chain helper's rank among the playing helpers, heaviest first; its next job moves it to that core.
     void place(int rank) noexcept { rank_.store(rank, std::memory_order_relaxed); }
 
+    bool started() const noexcept { return started_.load(std::memory_order_acquire); }
     bool claimed() const noexcept { return state_.load(std::memory_order_acquire) != posted; }
     bool finished() const noexcept { return state_.load(std::memory_order_acquire) == done; }
 
@@ -132,6 +141,10 @@ private:
             (policy == SCHED_FIFO || policy == SCHED_RR) &&
             param.sched_priority > sched_get_priority_min(policy)) {
             --param.sched_priority;
+#if JUCE_LINUX && defined(PR_SCHED_CORE_SCOPE_THREAD)
+            // Pushed, as the worker started before the audio thread made its cookie and so did not inherit it.
+            prctl(PR_SCHED_CORE, PR_SCHED_CORE_SHARE_TO, tid_.load(std::memory_order_acquire), PR_SCHED_CORE_SCOPE_THREAD, 0);
+#endif
             return pthread_setschedparam(thread_.native_handle(), policy, &param) == 0;
         }
 #endif
@@ -161,6 +174,9 @@ private:
     }
 
     void loop() noexcept {
+#if JUCE_LINUX
+        tid_.store(gettid(), std::memory_order_release);
+#endif
         juce::ScopedNoDenormals noDenormals;
         for (int state = state_.load(std::memory_order_acquire); state != stopping;
              state = state_.load(std::memory_order_acquire)) {
@@ -188,7 +204,7 @@ private:
     std::atomic<long long> jobWallNs_{0}, jobCpuNs_{0};
     std::atomic<bool> started_{false};
     bool priorityMatched_ = false, realtime_ = false;
-    std::atomic<int> rank_{-1};
+    std::atomic<int> rank_{-1}, tid_{-1};
     int placedRank_ = -1, placedAudio_ = -1;
     void (*job_)(void*) = nullptr;
     void* context_ = nullptr;
