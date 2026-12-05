@@ -1782,6 +1782,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             replay_.clear();
             pastCutoff_.replay += (clk::now() - replayFrom).count();
             ++pastCutoff_.backlog;
+            pastCutoff_.replayed += static_cast<int>(replay_.size());
             missed |= missedHere;
             lastTap = std::chrono::steady_clock::now();
         }
@@ -1950,6 +1951,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             const float mix = .5f - .5f * std::cos(juce::MathConstants<float>::pi * fallbackPhase_);
             out[i] = exact[i] + mix * (lite[i] - exact[i]) + standInOffset_;
             standInSamples_ += mix > 0.f;
+            coverSamples_ += mix > 0.f && flag[i] > 0.f;
             standInOffset_ *= offsetDecay;
         }
         lastOut_ = out[numSamples - 1];
