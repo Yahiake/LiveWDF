@@ -812,7 +812,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (standbyEngine_)
         standbyWorker_.start();
     // Only an amp playing Full adapts its fallback Lite; one playing its Lite plays the shipped profile as it is.
-    if ((profileLoaded_ && !powerAmpProfileActive_) || diagOldPlan())
+    if ((profileLoaded_ && !powerAmpProfileActive_) || chain::diagOldPlan())
         liteAdapt_->start();
     for (int i = 0; i < static_cast<int>(chainWorkers_.size()); ++i)
         if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
