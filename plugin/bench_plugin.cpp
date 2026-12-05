@@ -3258,10 +3258,9 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         const float plainStep = rendered ? std::max(maxStep(plain, 0), maxStep(plain, 1)) : 0.f, cutStep = rendered ? std::max(maxStep(cut, 0), maxStep(cut, 1)) : 0.f;
         std::printf("chain %d: cut samples gate %lld comp %lld mod %lld (none %lld %lld %lld); max step %.4f cut vs %.4f plain\n", chain, cuts[0],
                     cuts[1], cuts[2], none[0], none[1], none[2], cutStep, plainStep);
-        // On Full the comp and the modulation have stand-ins of their own and fall back instead.
-        const std::array<long long, 3> expected{chain == stereo2x ? 0 : 128 - cutAt, chain == lite ? 128 - cutAt : 0, chain == lite ? 128 - cutAt : cuts[2]};
+        const long long expected = chain == stereo2x ? 0 : 128 - cutAt;
         passed &= rendered && std::equal(plain.begin(), plain.begin() + static_cast<std::ptrdiff_t>(cutSample), cut.begin())
-            && none == std::array<long long, 3>{} && cuts == expected && cutStep <= 2.f * plainStep && (chain != stereo2x || cut == plain);
+            && none == std::array<long long, 3>{} && cuts == std::array{expected, expected, expected} && cutStep <= 2.f * plainStep && (chain != stereo2x || cut == plain);
     }
     LiveWDFPluginProcessor processor(false);
     selectMode(processor, BenchMode::CompiledPreview);
