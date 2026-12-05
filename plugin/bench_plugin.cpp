@@ -2595,7 +2595,9 @@ bool checkPowerAmp(const juce::File& file) {
     LiveWDFPluginProcessor processor;
     if (processor.getCurrentDocument().name != "Marshall JCM800 2203 - High Input")
         return false;
-    processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    // The Lite switches act in Preview only.
+    processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
+    processor.getAPVTS().getParameter("compiled_preview")->setValueNotifyingHost(1.f);
     processor.getAPVTS().getParameter("lite_preamp")->setValueNotifyingHost(1.f);
     processor.getAPVTS().getParameter("lite_power_amp")->setValueNotifyingHost(1.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
@@ -3577,6 +3579,7 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
         livewdf::LiveWDFPluginProcessor eq;
         const auto set = [&](const char* id, float value) { auto* p = eq.getAPVTS().getParameter(id); p->setValueNotifyingHost(p->convertTo0to1(value)); };
         eq.setNonRealtime(true), set("lite_eqs", lite), set("export_4x", 0.f), set("oversampling", 0.f);
+        set("accurate_export", 0.f), set("solve_quality", 1.f), set("compiled_preview", 1.f);
         eq.prepareToPlay(kSampleRate, 128);
         eq.loadCircuitFromFile(eqFile);
         set("pot_0", 1.f), set("pot_2", 1.f), set("pot_1", 0.f);
