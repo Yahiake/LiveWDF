@@ -1897,26 +1897,27 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     if (unitCut) {
         // The rest of a cut block plays the unit's input, times the gain it last applied for a dynamics unit, eased in
-        // from its last played sample over one chunk; the next block plays the unit again, eased in from the stand-in.
-        const int at = cutStep < 0 ? numSamples : lightOnly ? cutStep : cutStep / stepsPerSample;
+        // from its last played sample over one chunk. Its circuit skipped those samples, so it fades back in over the
+        // fallback's fade-out while its state catches up on the real signal.
+        const int at = cutStep < 0 ? numSamples : lightOnly ? cutStep : cutStep / stepsPerSample, fade = static_cast<int>(kFallbackFadeOut * sampleRate_);
         float* out = buffer.getWritePointer(0);
         const float* in = cutInput_.getReadPointer(0);
-        const bool back = std::exchange(cutLast_, at < numSamples);
-        const float jump = back && at > 0 ? cutEnd_ - out[0] : 0.f;
-        for (int i = 0; jump != 0.f && i < std::min(at, kFallbackCheck); ++i)
-            out[i] += jump * (1.f - static_cast<float>(i) / kFallbackCheck);
-        if (dynamicsControl_ >= 0 || dynamicsWhole_) {
+        const bool dynamics = dynamicsControl_ >= 0 || dynamicsWhole_, touched = at < numSamples || cutFade_ > 0;
+        if (dynamics && cutFade_ == 0) {
             double inOut = 0., inIn = 0.;
             for (int i = std::max(0, at - kFallbackCheck); i < at; ++i)
                 inOut += in[i] * out[i], inIn += in[i] * in[i];
             cutGain_ = inIn > 1e-12 ? inOut / inIn : cutGain_;
         }
-        const float gain = dynamicsControl_ >= 0 || dynamicsWhole_ ? static_cast<float>(cutGain_) : 1.f;
+        const float gain = dynamics ? static_cast<float>(cutGain_) : 1.f;
+        for (int i = 0; i < at && cutFade_ > 0; ++i, --cutFade_)
+            out[i] += static_cast<float>(cutFade_) / fade * (gain * in[i] - out[i]);
         const float offset = at > 0 ? out[at - 1] - gain * in[at - 1] : cutEnd_ - gain * in[0];
         for (int i = at; i < numSamples; ++i)
             out[i] = gain * in[i] + offset * std::max(0.f, 1.f - static_cast<float>(i - at + 1) / kFallbackCheck);
+        cutFade_ = at < numSamples ? fade : cutFade_;
         cutEnd_ = out[numSamples - 1];
-        for (int ch = 1; (back || cutLast_) && ch < numChannels; ++ch)
+        for (int ch = 1; touched && ch < numChannels; ++ch)
             buffer.copyFrom(ch, 0, buffer, 0, 0, numSamples);
         cutSamples_ += numSamples - at;
     }

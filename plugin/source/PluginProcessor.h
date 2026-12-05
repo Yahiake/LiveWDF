@@ -707,7 +707,7 @@ private:
     juce::AudioBuffer<float> cutInput_;
     double cutGain_ = 1.;
     float cutEnd_ = 0.f;
-    bool cutLast_ = false;
+    int cutFade_ = 0;
     long long cutSamples_ = 0;
 
     /// Live controls, grouped by label. Built when a document is loaded and
