@@ -235,7 +235,6 @@ struct ProfileSection {
     std::vector<Port> ports;
     std::vector<std::string> held;  // rails frozen across the cut
     std::string modelFile, modelInline, fingerprint;
-    std::map<std::string, int> when{};  // switch label -> throw the model was fitted at; none: the drawn throws
     // Found at load, never saved: members when no part names the section, the ungated switches
     // inside (fitted per position, each a discrete knob), and why a Lite buys little or was refused.
     std::vector<std::string> parts{}, switches{};
@@ -681,8 +680,7 @@ struct LiveWDFDocument {
     bool partEnabled(const SchematicComponent& part) const;
     /// A fitted section stands for its parts as they were switched: every switch-gated part outside the power amp
     /// must be in the section exactly while it is switched in (a vibrato switched on plays Full), and every ungated
-    /// switch inside must be at the throw it was drawn with, which is the one the shipped profiles were fitted at, or at the
-    /// throw the section's `when` names.
+    /// switch inside must be at the throw it was drawn with, which is the one the shipped profiles were fitted at.
     bool sectionSwitchedAsFitted(const ProfileSection& section) const;
     /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
     std::string sectionFingerprint(const ProfileSection& section) const;

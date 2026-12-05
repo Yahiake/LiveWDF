@@ -101,7 +101,6 @@ public:
                                                     "lite_modulation"};
     bool liteRequested(const char* liteSwitch) const;
     bool playsLite() const { return liteRequested(liteSwitch_); }
-    bool litePlaying() const;
     int preampLiteChoice() const;
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
@@ -417,6 +416,7 @@ private:
     std::atomic<int> costUs_{0}, powerUs_{0}, liteUs_{0};
     // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};
+    bool litePlaying() const;
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
     void setCost(std::string_view name) noexcept;
@@ -858,7 +858,7 @@ private:
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);
-    struct EqDerivation { std::optional<EqLight::Model> model; std::string error; };
+    struct EqDerivation { std::unique_ptr<EqLight::Model> model; std::string error; };
     std::future<EqDerivation> eqJob_;
     EqLight eqLeft_, eqRight_;
     bool eqLight_ = false, eqDerived_ = false;

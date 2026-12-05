@@ -2597,7 +2597,7 @@ std::vector<double> LiveWDFPluginProcessor::controlMoves(std::vector<std::pair<i
 // An EQ on Light derives its layers again whenever a control moves; offline renders wait for them.
 void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     const auto take = [&](const EqDerivation& result) {
-        eqDerived_ = result.model.has_value();
+        eqDerived_ = result.model != nullptr;
         if (!result.model) {
             lastError_ = "The EQ plays Full: " + result.error;
             eqLeft_.drop();

@@ -34,7 +34,7 @@ public:
 
     /// The op-amps every path from the input to the output crosses, in signal order.
     static std::vector<std::string> seriesOpAmps(const wdf::LiveWDFDocument& doc);
-    static std::optional<Model> derive(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
+    static std::unique_ptr<Model> derive(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
                                        const Moves& resistors, const std::vector<double>& sources, size_t input,
                                        int output, const std::vector<std::string>& series, std::string& error);
 
