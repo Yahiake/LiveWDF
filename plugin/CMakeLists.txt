@@ -223,11 +223,17 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_device_fallback COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf" --check-device-fallback
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
+    add_test(NAME livewdf_device_fallback_accurate COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf" --check-device-fallback
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav" --accurate)
     add_test(NAME livewdf_bbd_standin_fallback COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Carbon Copy Analog Delay.livewdf" --check-device-fallback
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     add_test(NAME livewdf_unsplit_amp_fallback COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Deluxe Reverb AB763.livewdf" --check-device-fallback
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
+    add_test(NAME livewdf_lite_no_adapt COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf" --check-lite-no-adapt
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     add_test(NAME livewdf_factory_rigs_load COMMAND LiveWDF_PluginBench
         --check-rigs-load-on-phone-stack "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/rigs")

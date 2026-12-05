@@ -98,6 +98,7 @@ public:
     // Audio thread: a chain helper's rank among the playing helpers, heaviest first; its next job moves it to that core.
     void place(int rank) noexcept { rank_.store(rank, std::memory_order_relaxed); }
 
+    bool started() const noexcept { return started_.load(std::memory_order_acquire); }
     bool claimed() const noexcept { return state_.load(std::memory_order_acquire) != posted; }
     bool finished() const noexcept { return state_.load(std::memory_order_acquire) == done; }
 
