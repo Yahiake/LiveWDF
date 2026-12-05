@@ -625,12 +625,6 @@ bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     return choice == 2 || (choice == 1 && ((compiledPreviewRequested() && !imprecise) || (!isNonRealtime() && overBudgetFor(liteSwitch))));
 }
 
-bool LiveWDFPluginProcessor::fixedOnLite() const {
-    const auto lite = [this](const char* id) { return std::lround(apvts_.getRawParameterValue(id)->load(std::memory_order_relaxed)) == 2; };
-    return dsp_.load(std::memory_order_relaxed) != Dsp::none
-        || (costLite_.load(std::memory_order_relaxed) && lite(liteSwitch_) && (liteSwitch_ != liteSwitches[1] || lite(liteSwitches[0])));
-}
-
 // 2 when the player chose the preamp Lite: it then plays before an exact power amp too, where Auto keeps it Full.
 int LiveWDFPluginProcessor::preampLiteChoice() const {
     const bool chosen = std::lround(apvts_.getRawParameterValue(liteSwitches[0])->load(std::memory_order_relaxed)) == 2;
