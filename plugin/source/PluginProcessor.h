@@ -59,6 +59,9 @@ public:
     };
     const PastCutoff& pastCutoff() const noexcept { return pastCutoff_; }
     // Deferred samples now, and the samples the stand-in has played so far, of them while the exact amp was missing.
+    // Waits past the cutoff by site, ns so far: joins at the miss, the time-out, the replay, the chunk end and the standby,
+    // the take-over of a claimed chain stage, a chain helper's spin between chunks, and the other hand-offs.
+    std::array<std::atomic<long long>, 8> waitNs_{};
     std::array<long long, 3> standInLog() const noexcept { return {static_cast<long long>(deferred_.size()), standInSamples_, coverSamples_}; }
     /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
     std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }

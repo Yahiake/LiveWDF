@@ -673,14 +673,18 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         chainNext_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
         chainReady_[static_cast<size_t>(k)].store(0, std::memory_order_relaxed);
     }
+    const auto cutoff = std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
+        + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples)));
     const auto work = [&](int lo, int hi, long long& busyNs) {
         for (int from = 0, to; from < numSamples && lo <= hi; from = to) {
             to = std::min(numSamples, from + PIPELINE_CHUNK);
+            const auto spun = std::chrono::steady_clock::now();
             while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
                 if (chainNext_[static_cast<size_t>(lo)].load(std::memory_order_relaxed) != from)
                     return;
                 cpuRelax();
             }
+            waitNs_[6].fetch_add(std::max(0LL, static_cast<long long>((std::chrono::steady_clock::now() - std::max(spun, cutoff)).count())), std::memory_order_relaxed);
             if (chainStall_)
                 chainStall_(lo, from);
             for (int k = lo; k <= hi; ++k) {
@@ -727,8 +731,6 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         jobs[static_cast<size_t>(w)].worker->post(jobs[static_cast<size_t>(w)]);
     }
     const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
-    const auto cutoff = std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
-        + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples)));
     bool tookUnclaimed = false, tookLate = false;
     const int outputPiece = waitingOutputPiece();
     int outputDone = 0;
@@ -771,8 +773,10 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             (claimed ? tookLate : tookUnclaimed) = true;
             const int taken = chainNext_[static_cast<size_t>(lo - 1)].exchange(numSamples, std::memory_order_relaxed);
             // Acquire: the stage's thread finishes the chunk it holds and then never touches it again.
+            const auto takeOver = std::chrono::steady_clock::now();
             while (chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < taken)
                 cpuRelax();
+            waitNs_[5].fetch_add(std::max(0LL, static_cast<long long>((std::chrono::steady_clock::now() - std::max(takeOver, cutoff)).count())), std::memory_order_relaxed);
             --lo;
             deadline = std::chrono::steady_clock::now() + lateLimit;
         }
@@ -1377,10 +1381,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             p.pastCutoff_.ampDone = end;
         }
     } pastCutoffEnd{*this, cutoff};
-    const auto handOff = [&](auto&& wait) {
+    const auto handOff = [&](size_t site, auto&& wait) {
         const auto from = clk::now();
         wait();
-        pastCutoff_.handoff += past(from, clk::now());
+        const auto ns = past(from, clk::now());
+        pastCutoff_.handoff += ns;
+        waitNs_[site].fetch_add(ns, std::memory_order_relaxed);
     };
 
     juce::dsp::AudioBlock<float> processed = block;
@@ -1674,7 +1680,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const auto deferRest = [&](double sample, double scale) {
             if (!late) {
                 pipeAbort_.store(true, std::memory_order_relaxed);
-                handOff([&] { rightWorker_.join(); });
+                handOff(0, [&] { rightWorker_.join(); });
                 pipeAbort_.store(false, std::memory_order_relaxed);
                 late = true;
             }
@@ -1687,12 +1693,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             const long long n = lateStep++;
             bool inTime = true;
             if (!late)
-                handOff([&] { inTime = arrived(pipeEarlyDone_, n + 1); });
+                handOff(7, [&] { inTime = arrived(pipeEarlyDone_, n + 1); });
             if (!inTime) {
                 late = true;
                 ++pipeTimeouts_;
                 pipeAbort_.store(true, std::memory_order_relaxed);
-                handOff([&] { rightWorker_.join(); });
+                handOff(1, [&] { rightWorker_.join(); });
                 pipeAbort_.store(false, std::memory_order_relaxed);
             }
             // Without the worker this thread solves stage 1 too, so the result never depends on its timing.
@@ -1754,14 +1760,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 return false;
             ++pastCutoff_.handoffs;
             const auto deadline = std::chrono::steady_clock::now() + spinLimit;
-            handOff([&] {
+            handOff(7, [&] {
                 while (rightWorker_.realtime() && !rightWorker_.claimed() && std::chrono::steady_clock::now() < deadline)
                     cpuRelax();
             });
             if (!rightWorker_.takeBack())
                 return true;
             ++pipeUnclaimed_;
-            handOff([&] { rightWorker_.join(); });
+            handOff(2, [&] { rightWorker_.join(); });
             return false;
         };
         if (pipelined && from == 0 && blockDone == 0 && !deferred_.empty()) {
@@ -1778,7 +1784,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             late = !pipePosted(replayRight);
             for (const auto& [sample, scale] : replay_)
                 lateStage(*leftEngine_, svLeft_, sample, scale);
-            handOff([&] { rightWorker_.join(); });
+            handOff(7, [&] { rightWorker_.join(); });
             pastCutoff_.replayed += static_cast<int>(replay_.size());
             replay_.clear();
             pastCutoff_.replay += (clk::now() - replayFrom).count();
@@ -1791,7 +1797,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         } else {
             late = (missed && deferMisses) || !pipePosted(runRightBlock);
             runLeft(from, to);
-            handOff([&] { rightWorker_.join(); });
+            handOff(3, [&] { rightWorker_.join(); });
         }
         pipeStep_ = lateStep;
         maxAbsOut = std::max({maxAbsOut, leftPeak, pipelined ? 0.0f : rightPeak});
@@ -1805,7 +1811,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         pastCutoff_.standby += past(standbyFrom, clk::now());
     }
     if (standbyPosted)
-        handOff([&] { standbyWorker_.join(); });
+        handOff(4, [&] { standbyWorker_.join(); });
     pastCutoffEnd.lite = clk::now();
     for (auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyTap ? standbyEngine_.get() : nullptr, lfoEngine_.get()})
         if (engine)

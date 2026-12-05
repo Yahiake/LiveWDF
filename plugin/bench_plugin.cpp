@@ -455,7 +455,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         juce::File(seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath + ".f32"));
-        *series << "cpu_us,wall_us,spans,cut,replayed,deferred,standin,cover\n";
+        *series << "cpu_us,wall_us,spans,cut,replayed,deferred,standin,cover,w1677,w1695,w1764,w1794,w1808,w774,w680,wother\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -518,7 +518,11 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
                     << juce::String(processor.profileFallbacks()) << "," << int(aborted) << "," << split.replayed << ","
                     << juce::String(processor.standInLog()[0]) << "," << juce::String(processor.standInLog()[1]) << ","
-                    << juce::String(processor.standInLog()[2]) << "\n";
+                    << juce::String(processor.standInLog()[2]);
+        for (size_t site = 0; series && site < processor.waitNs_.size(); ++site)
+            *series << "," << juce::String(processor.waitNs_[site].load(std::memory_order_relaxed));
+        if (series)
+            *series << "\n";
         if (output)
             output->write(buffer.getReadPointer(0), static_cast<size_t>(blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
