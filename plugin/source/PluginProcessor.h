@@ -725,8 +725,8 @@ private:
     juce::AudioBuffer<float> dryBuffer_;
     juce::AudioBuffer<float> cutInput_;
     double cutGain_ = 0.;
-    std::array<float, 2> cutEnd_{};
-    int cutFade_ = 0;
+    std::array<float, 2> cutEnd_{}, cutOffset_{};
+    int cutFade_ = 0, cutEased_ = 0;
     unsigned long long cutFor_ = ~0ull;
     long long cutSamples_ = 0;
 
