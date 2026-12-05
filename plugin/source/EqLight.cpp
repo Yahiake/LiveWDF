@@ -352,7 +352,7 @@ std::vector<std::string> EqLight::seriesOpAmps(const wdf::LiveWDFDocument& doc) 
     return ids;
 }
 
-std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, double rate, const Moves& pots,
+std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, double rate, const Moves& pots,
                                                const Moves& varRes, const Moves& resistors,
                                                const std::vector<double>& sources, size_t input, int output,
                                                const std::vector<std::string>& series, std::string& error) try {
@@ -360,7 +360,7 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     for (auto* engine : {&base, &probe}) {
         if (!engine->setParametersByIndex(pots, varRes, resistors)) {
             error = "the knob settings did not apply";
-            return std::nullopt;
+            return nullptr;
         }
         engine->reset();
     }
@@ -368,10 +368,10 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     constexpr int iterations = 100;
     constexpr double tolerance = 1e-13, delta = 1e-6;
     const auto outputIndex = static_cast<size_t>(output);
-    Model model;
-    model.inputDc = sources[input];
-    model.outputDc = base.step(sources, iterations, tolerance)[outputIndex];
-    model.fadeSamples = std::max(1, static_cast<int>(std::lround(.01 * rate)));
+    auto model = std::make_unique<Model>();
+    model->inputDc = sources[input];
+    model->outputDc = base.step(sources, iterations, tolerance)[outputIndex];
+    model->fadeSamples = std::max(1, static_cast<int>(std::lround(.01 * rate)));
 
     // The step's Jacobian around the operating point: states are capacitor and inductor waves and op-amp poles.
     const size_t caps = base.capState_.size(), inductors = base.indState_.size();
@@ -396,7 +396,7 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
             }
             if (probe.lastStateRejected()) {
                 error = "the circuit did not solve around its operating point";
-                return std::nullopt;
+                return nullptr;
             }
             for (size_t row = 0; row < m; ++row) {
                 const double value = row < n ? state(probe, row) : out;
@@ -443,7 +443,7 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     auto poles = eigenvalues(a, static_cast<int>(n));
     if (poles.empty()) {
         error = "the eigenvalue solve did not converge";
-        return std::nullopt;
+        return nullptr;
     }
     Roots from = structural(std::move(poles));
     const Complex z0 = std::polar(1., 2. * std::numbers::pi * 1000. / rate);
@@ -477,7 +477,7 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
         if (!layer || std::abs(gain.imag()) > 1e-4 * std::abs(gain)) {
             if (last) {
                 error = "the output does not split into stable layers";
-                return std::nullopt;
+                return nullptr;
             }
             continue;  // this op-amp's clamp goes, its layer joins the next
         }
@@ -514,7 +514,7 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
         if (std::abs(cascade - exact) > 1e-4 * std::abs(exact) + 1e-9) {
             error = "the derived layers miss the circuit by " + std::to_string(20. * std::log10(std::abs(cascade - exact) / std::abs(exact)))
                 + " dB at " + std::to_string(static_cast<int>(hz)) + " Hz";
-            return std::nullopt;
+            return nullptr;
         }
     }
     // How much sooner the worst op-amp off the series path rails than the first series one, over the band.
@@ -524,7 +524,7 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
         double first = 0.;
         for (size_t t = 0; t + 1 < taps.size(); ++t) first = std::max(first, drive(taps[t]));
         for (const auto& tap : others)
-            if (first > 0.) model.gyratorRatio = std::max(model.gyratorRatio, drive(tap) / first);
+            if (first > 0.) model->gyratorRatio = std::max(model->gyratorRatio, drive(tap) / first);
     }
 
     wdf::json::Value root(wdf::json::Type::Object);
@@ -532,14 +532,14 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     root["kernel_size"] = 1;
     root["num_layers"] = static_cast<int>(layers.arrVal.size());
     root["layers"] = std::move(layers);
-    if (!model.layers.load(root.serialize())) {
+    if (!model->layers.load(root.serialize())) {
         error = "the derived layers did not load";
-        return std::nullopt;
+        return nullptr;
     }
     return model;
 } catch (const std::exception& e) {
     error = e.what();
-    return std::nullopt;
+    return nullptr;
 }
 
 void EqLight::offer(const Model& model) {
