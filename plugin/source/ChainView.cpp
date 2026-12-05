@@ -422,7 +422,10 @@ void ChainView::paint(juce::Graphics& g) {
         if (clearable(slot)) {
             g.setColour(juce::Colour(0xFFEDF3F6));
             g.setFont(editor::Fonts::bold(touch ? 16.0f : 14.0f));
-            g.drawText(juce::String::charToString(0x00D7), clearBounds(block), juce::Justification::centred, false);
+            // A short card's cross can sit in a sliver narrower than the glyph, which JUCE would drop or turn into "...".
+            const auto cross = clearBounds(block);
+            g.drawText(juce::String::charToString(0x00D7), cross.withSizeKeepingCentre(std::max(cross.getWidth(), 20.0f), cross.getHeight()),
+                       juce::Justification::centred);
         }
     }
     paintCables(g);
