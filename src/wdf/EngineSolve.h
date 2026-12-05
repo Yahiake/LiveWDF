@@ -220,8 +220,8 @@ protected:
     /// other side's port currents come in from the other clone. Stage 1 reads them as
     /// lagged couplings, stage 2 folds them in as solved predecessors.
     struct PipelineStage {
-        int stage = 0;
-        bool lagView = false, paused = true;
+        int stage = 0, count = 0;
+        bool lagView = false, paused = true, stale = false;
         long long revision = -1;
         std::vector<NewtonBlock> blocks;
         std::vector<int> order, ownPorts, inPorts, gridInputs;
@@ -801,6 +801,11 @@ protected:
             const DiodeModel& m = comp_.diode[dev.compIndex].second;
             grpDiode_[static_cast<size_t>(q)] = m.withSeriesResistance(Z_[static_cast<size_t>(dev.portBase) * K_ + dev.portBase] + m.rs);
         }
+    }
+
+    void refreshPipelineBlocks() {
+        solver::RootGroups::refreshBlockZValues(pipe_.blocks, pipe_.count, rootDevices_.data(), Z_.data(), K_);
+        pipe_.stale = false;
     }
 
     /// Build the runtime partition. This changes only which devices are grouped

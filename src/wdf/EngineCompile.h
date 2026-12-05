@@ -164,6 +164,10 @@ public:
                 return false;
             compileZred();
             refreshBlockZValues();
+            // Stage 1 of the two-core split solves from its own copy; a paused one catches up when it resumes.
+            pipe_.stale = pipe_.stage == 1 && pipe_.revision == linearRebuilds_;
+            if (pipe_.stale && !pipe_.paused)
+                refreshPipelineBlocks();
             ++liveControlRevision_;
             return true;
         };

@@ -206,6 +206,8 @@ public:
     /// Solve the whole circuit again; `resumePipeline` restarts from this clone's own state.
     void pausePipeline() noexcept { pipe_.paused = true; }
     void resumePipeline() noexcept {
+        if (pipe_.stale)
+            refreshPipelineBlocks();
         const size_t n = pipe_.inPorts.size();
         for (size_t k = 0; k < n; ++k) {
             pipe_.input[k] = ii_[static_cast<size_t>(pipe_.inPorts[k])];

@@ -482,7 +482,9 @@ bool EngineStep::preparePipelineStage(int stage) {
     pipe_.lagView = lagView;
     pipe_.revision = linearRebuilds();
     pipe_.stage = stage;
+    pipe_.count = nb;
     pipe_.paused = true;
+    pipe_.stale = false;
     return true;
 }
 

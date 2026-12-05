@@ -1047,7 +1047,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool twoCores = !processStereo && numChannels > 1 && compiledPreview && rightEngine_ && !useHalfBand_ && pipeSteps <= 2 &&
         leftEngine_->pentodeCount() > 0 && kAmpTwoCores && !lightOnly;
     const bool secondEngine = processStereo || twoCores;
-    rightIdle_ = knobSkipIdle_ && !(processStereo || (lfoEngine_ && wantStereo));
+    rightIdle_ = knobSkipIdle_ && !(processStereo || (twoCores && knobKeepSplit_) || (lfoEngine_ && wantStereo));
     if (rightStale_ && (!rightIdle_ || !potsMoving_))
         applyLiveControlsToEngines(true, false);
 
@@ -1463,9 +1463,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         return peak;
     };
 
-    // A moving control runs on one core: stage 1's copied blocks hold the settled transfer.
-    // The split comes back once the settled rebuild is installed and stage 1 is re-copied from stage 2.
-    const bool split = twoCores && !potsMoving_ && !leftEngine_->hasAdjustedLiveTransfer();
+    // Unless kept through the move, a moving control runs on one core and the split comes back once the settled
+    // rebuild is installed and stage 1 is re-copied from stage 2.
+    const bool split = twoCores && (knobKeepSplit_ || (!potsMoving_ && !leftEngine_->hasAdjustedLiveTransfer()));
     if (split && !(leftEngine_->pipelinePrepared() && rightEngine_->pipelinePrepared()) &&
         pipeTried_ != leftEngine_->linearRebuilds()) {
         pipeTried_ = leftEngine_->linearRebuilds();
@@ -1632,6 +1632,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 pipeAbort_.store(true, std::memory_order_relaxed);
                 rightWorker_.join();
                 pipeAbort_.store(false, std::memory_order_relaxed);
+                // The worker took the chunk's later knob rows; stage 1 goes back to this sample's.
+                if (potRows > 0)
+                    rightEngine_->setLiveControls(potMoves_, varResMoves_);
             }
             // Without the worker this thread solves stage 1 too, so the result never depends on its timing.
             if (late && pipeEarlyDone_.load(std::memory_order_relaxed) <= n) {
@@ -1671,7 +1674,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 return pipelined ? lateStage(e, src, x, sc) : solve(e, src, x, sc);
             };
             leftPeak = std::max(leftPeak, runChannel(*leftEngine_, svLeft_, halfBandOversamplerL_, leftData, a, b, acSampleCounter_, &lastLeft,
-                                  [&](int s, double& scale, double& gainMakeup) { replay(*leftEngine_, potMoves_, varResMoves_, s, scale, gainMakeup); }, step));
+                                  [&](int s, double& scale, double& gainMakeup) {
+                replay(*leftEngine_, potMoves_, varResMoves_, s, scale, gainMakeup);
+                // Late, this thread solves stage 1 too, so it takes the knob row at the same sample.
+                if (pipelined && late && controlLog_[static_cast<size_t>(s - from)].potRow >= 0)
+                    rightEngine_->setLiveControls(potMoves_, varResMoves_);
+            }, step));
         };
         const auto runRight = [&](int a, int b) {
             const auto step = [&](wdf::Engine& e, std::vector<double>& src, double x, double sc) {

@@ -747,8 +747,8 @@ private:
     int potControlCount_ = 0;
     int samplesUntilPotUpdate_ = 0;
     bool potsMoving_ = false;
-    // Knob-move experiments, read at prepare: LIVEWDF_KNOB_SKIP_IDLE, LIVEWDF_KNOB_INTERVAL.
-    bool knobSkipIdle_ = false, rightIdle_ = false, rightStale_ = false;
+    // Knob-move experiments, read at prepare: LIVEWDF_KNOB_SKIP_IDLE, LIVEWDF_KNOB_KEEP_SPLIT, LIVEWDF_KNOB_INTERVAL.
+    bool knobSkipIdle_ = false, knobKeepSplit_ = false, rightIdle_ = false, rightStale_ = false;
     int potInterval_ = 8;
     std::atomic<bool> liveControlUpdateFailed_{false};
     std::atomic<bool> gatedSwitchChanged_{false};

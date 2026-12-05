@@ -320,6 +320,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     samplesPerBlock_ = samplesPerBlock;
     const auto flag = [](const char* name) { const char* value = std::getenv(name); return value && std::string_view(value) != "0"; };
     knobSkipIdle_ = flag("LIVEWDF_KNOB_SKIP_IDLE");
+    knobKeepSplit_ = flag("LIVEWDF_KNOB_KEEP_SPLIT");
     const char* interval = std::getenv("LIVEWDF_KNOB_INTERVAL");
     potInterval_ = interval ? std::max(1, std::atoi(interval)) : 8;
     chainChanged_ = true;
