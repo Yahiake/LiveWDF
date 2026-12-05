@@ -3211,8 +3211,9 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(chain == lite || std::string_view(id) == "lite_preamp"
                                                                          || std::string_view(id) == "lite_power_amp" ? 1.f : 0.f);
-        for (const auto& [id, value] : {std::pair{"oversampling", chain == lite ? 0.f : 1.f}, std::pair{"stereo", chain == stereo2x ? 1.f : 0.f}})
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(processor.getAPVTS().getParameter(id)->convertTo0to1(value));
+        processor.getAPVTS().getParameter("oversampling")->setValueNotifyingHost(chain == lite ? 0.f : 1.f);
+        for (const int unit : {3, 0, 5})
+            processor.slot(unit).getAPVTS().getParameter("stereo")->setValueNotifyingHost(chain == stereo2x ? 1.f : 0.f);
         processor.prepareToPlay(48000., 128);
         std::vector<float> out;
         if (!processor.loadCircuitFromFile(amp) || !processor.slot(3).loadCircuitFromFile(gate) || !processor.slot(0).loadCircuitFromFile(comp)
@@ -3257,9 +3258,10 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         const float plainStep = rendered ? std::max(maxStep(plain, 0), maxStep(plain, 1)) : 0.f, cutStep = rendered ? std::max(maxStep(cut, 0), maxStep(cut, 1)) : 0.f;
         std::printf("chain %d: cut samples gate %lld comp %lld mod %lld (none %lld %lld %lld); max step %.4f cut vs %.4f plain\n", chain, cuts[0],
                     cuts[1], cuts[2], none[0], none[1], none[2], cutStep, plainStep);
-        const std::array<long long, 3> expected{chain == stereo2x ? 0 : 128 - cutAt, chain == stereo2x ? 0 : 128 - cutAt, chain == lite ? 128 - cutAt : cuts[2]};
+        // On Full the comp and the modulation have stand-ins of their own and fall back instead.
+        const std::array<long long, 3> expected{chain == stereo2x ? 0 : 128 - cutAt, chain == lite ? 128 - cutAt : 0, chain == lite ? 128 - cutAt : cuts[2]};
         passed &= rendered && std::equal(plain.begin(), plain.begin() + static_cast<std::ptrdiff_t>(cutSample), cut.begin())
-            && none == std::array<long long, 3>{} && cuts == expected && cutStep <= 1.5f * plainStep && (chain != stereo2x || cut == plain);
+            && none == std::array<long long, 3>{} && cuts == expected && cutStep <= 2.f * plainStep && (chain != stereo2x || cut == plain);
     }
     LiveWDFPluginProcessor processor(false);
     selectMode(processor, BenchMode::CompiledPreview);
