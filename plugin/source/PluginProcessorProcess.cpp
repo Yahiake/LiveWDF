@@ -1893,6 +1893,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
         lastOut_ = out[numSamples - 1];
         lastLite_ = lite[numSamples - 1];
+        if (fallbackPhase_ > 0.f)
+            (host_ ? host_->cpu_ : cpu_).cut();
         followRail(out, numSamples);
         for (int ch = 0; !standIn && ch < 3; ++ch) {
             float* line = profileFallback_.getWritePointer(ch);
@@ -1962,6 +1964,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
         cutFade_ = at < numSamples ? fade : cutFade_;
         cutSamples_ += numSamples - at;
+        if (at < numSamples)
+            (host_ ? host_->cpu_ : cpu_).cut();
     }
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
         playUnits(buffer, ampAt_ + 1, cabAt_);

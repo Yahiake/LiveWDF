@@ -126,10 +126,10 @@ private:
             g.setColour(juce::Colour(0xFFE77870));
             g.fillRect(10.0f, 0.0f, static_cast<float>(getWidth() - 20), 1.5f);
             g.setFont(editor::Fonts::monoSemiBold(8.0f));
-            g.drawText("Too heavy: use Preview", getLocalBounds().withTrimmedTop(1), juce::Justification::centred);
+            g.drawText("Switch to Preview", getLocalBounds().withTrimmedTop(1), juce::Justification::centred);
         }
     } tooHeavy_;
-    std::deque<std::pair<juce::uint32, int>> lateHistory_; // the editor's ticks: when, late blocks so far
+    std::deque<std::pair<juce::uint32, int>> lateHistory_; // the editor's ticks: when, late and cut blocks so far
     juce::uint32 heavyUntil_ = 0;
     juce::TextButton routingBtn_; // shows the selected device's jacks, named for what they route
     VintageKnob mixKnob_ { "MIX", " %" };

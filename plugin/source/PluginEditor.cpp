@@ -1541,9 +1541,9 @@ void LiveWDFPluginEditor::timerCallback() {
             resized();
         }
     }
-    // Late blocks in over 15 % of the last two seconds outside Preview; the warning holds ten seconds so it does not blink.
+    // Late or cut blocks in over 15 % of the last two seconds outside Preview; the warning holds ten seconds so it does not blink.
     const auto now = juce::Time::getMillisecondCounter();
-    int late = 0;
+    int late = processor_.cpuMeter().cuts.load(std::memory_order_relaxed);
     for (const auto& thread : processor_.cpuMeter().thread)
         late += thread.misses.load(std::memory_order_relaxed);
     lateHistory_.emplace_back(now, late);
