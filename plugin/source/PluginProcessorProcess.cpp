@@ -46,9 +46,10 @@ long long threadCpuNs() noexcept {
 #endif
 }
 
-// LIVEWDF_NOWAIT: the audio thread does not wait past the cutoff for a job a helper is still running.
+// The audio thread does not wait past the cutoff for a job a helper is still running; LIVEWDF_NOWAIT=0 makes it wait.
 bool neverWait() {
-    static const bool on = std::getenv("LIVEWDF_NOWAIT") != nullptr;
+    static const char* const flag = std::getenv("LIVEWDF_NOWAIT");
+    static const bool on = flag == nullptr || std::string_view(flag) != "0";
     return on;
 }
 
