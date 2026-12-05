@@ -4158,7 +4158,6 @@ int heldSound(const juce::File& amp, const juce::File& wav, const char* out, con
         processor.standbyStall_ = [] { standby = pthread_self(); haveStandby = true; };
         int heldBlock = -1;
         if (mode == "forced") processor.forcedFallback_ = [&](int s) { return heldBlock >= 0 && s >= signalUs; };
-        else processor.forcedFallback_ = [](int) { return false; };
         const long long period = 128LL * 1'000'000'000LL / static_cast<long long>(kSampleRate), t0 = nowNs() + 20'000'000;
         for (int b = 0; b < blocks; ++b) {
             for (int ch = 0; ch < 2; ++ch) block.copyFrom(ch, 0, clip, 0, b * 128, 128);
