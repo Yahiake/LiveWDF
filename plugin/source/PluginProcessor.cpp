@@ -65,6 +65,7 @@ float halfBandLatency(wdf::OversamplingFactor factor) {
 std::atomic_flag affineWorkerBusy;
 // LIVEWDF_TICK_SYNC (the bench's repeatable --like-app): a timer tick waits for the jobs it starts.
 const bool tickSync = std::getenv("LIVEWDF_TICK_SYNC") != nullptr;
+const bool autoGreedy = std::getenv("LIVEWDF_AUTO_GREEDY") != nullptr;
 
 void nameLegacyAmp(wdf::LiveWDFDocument& doc, const juce::File& file) {
     if (!doc.name.empty() && doc.name != "Untitled Circuit")
@@ -602,7 +603,7 @@ int LiveWDFPluginProcessor::helperThreads() noexcept {
 }
 
 // With a loop the amp's power section is a stage of its own before the cab.
-std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads(int slot, const juce::String* name, bool full) {
+std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads(int slot, const juce::String* name, bool full, unsigned liteUnits) {
     const bool split = loopHas(chainOrder(), false);
     std::vector<std::pair<int, double>> units;
     unsigned alone = 0;
@@ -613,7 +614,8 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
         if (unit == chain::cabUnit && split && power > 0)
             units.emplace_back(unit, power);
         else if (unit < chain::cabUnit && (candidate || (unit != slot && this->slot(unit).hasCircuit())))
-            units.emplace_back(unit, (candidate ? chain::worstUs(slot, name->toStdString()) : this->slot(unit).costUs())
+            units.emplace_back(unit, (candidate ? chain::worstUs(slot, name->toStdString())
+                                      : liteUnits >> unit & 1 && this->slot(unit).liteUs_ > 0 ? this->slot(unit).liteUs_.load() : this->slot(unit).costUs())
                 + (unit == chain::ampSlot && !split ? power : 0));
     }
     std::vector<Thread> threads;
@@ -658,9 +660,10 @@ void LiveWDFPluginProcessor::forcePhoneSettings() {
 // plays; Fast and Accurate play every block Full and only borrow its Lite for a late block.
 bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     const bool preamp = std::string_view(liteSwitch) == liteSwitches[0];
-    const auto choice = preamp || std::string_view(liteSwitch) == liteSwitch_ ? blockLite(preamp)
-        : std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
-    return choice >= 1 && compiledPreviewRequested();
+    const bool own = preamp || std::string_view(liteSwitch) == liteSwitch_;
+    const auto choice = own ? blockLite(preamp) : std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
+    const bool autoFull = own && (autoFull_.load(std::memory_order_relaxed) >> int(preamp) & 1);
+    return choice >= 1 + int(autoFull) && compiledPreviewRequested();
 }
 
 long LiveWDFPluginProcessor::blockLite(bool preamp) const {
@@ -715,6 +718,39 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
     auto& circuit = slot(heaviest);
     const auto measuredUs = static_cast<int>(std::lround(circuit.recentPeak_.load(std::memory_order_relaxed) * blockMicros() / Calibration::factor()));
     circuit.learnedUs_.store(std::max({1, measuredUs, circuit.costUs_.load(std::memory_order_relaxed)}), std::memory_order_relaxed);
+}
+
+// LIVEWDF_AUTO_GREEDY: Auto blocks start on Lite and take Full in turn while the table's estimate of the chain still fits:
+// pedals in chain order, then the amp's preamp, then its power amp, the reverse of the old over-budget step-down. No
+// shipped profile records how far its Lite is from Full, so that order stands in for "worst Lite first". A bypassed
+// block keeps its Lite and is counted at its Lite cost, so a stomp never moves another block.
+void LiveWDFPluginProcessor::planAutoFull(bool chainChanged) {
+    long choices = 0;
+    for (int unit = 0; unit < chain::cabUnit; ++unit)
+        choices = choices * 9 + (slot(unit).hasCircuit() ? slot(unit).blockLite(false) * 3 + slot(unit).blockLite(true) : 0);
+    if (!autoGreedy || (std::exchange(autoChoices_, choices) == choices && !chainChanged))
+        return;
+    const auto fitted = [&](int unit, int bit) { return slot(unit).hasCircuit() && slot(unit).liteFitted() >> bit & 1; };
+    const unsigned amp = 1u << chain::ampSlot;
+    const bool powerAuto = fitted(chain::ampSlot, 0) && blockLite(false) == 1;
+    bool power = !fitted(chain::ampSlot, 0) || blockLite(false) == 0;
+    unsigned lite = fitted(chain::ampSlot, 1) && (blockLite(true) == 2 || (blockLite(true) == 1 && !power)) ? amp : 0u;
+    for (int unit = 0; unit < chain::cabUnit; ++unit)
+        lite |= unit != chain::ampSlot && fitted(unit, 0) && slot(unit).blockLite(false) >= 1 ? 1u << unit : 0u;
+    const auto promote = [&](unsigned bit) {
+        lite &= ~bit;
+        const bool fit = overloaded(chainThreads(-1, nullptr, power, lite)).isEmpty();
+        lite |= fit ? 0u : bit;
+        return fit;
+    };
+    for (const int unit : chainOrder())
+        if (unit < chain::cabUnit && unit != chain::ampSlot)
+            slot(unit).autoFull_.store(slotPlaying(unit) && lite >> unit & 1 && slot(unit).blockLite(false) == 1 && promote(1u << unit),
+                                       std::memory_order_relaxed);
+    const bool preampFull = slotPlaying(chain::ampSlot) && lite & amp && blockLite(true) == 1 && promote(amp);
+    if (slotPlaying(chain::ampSlot) && powerAuto && !(lite & amp && blockLite(true) == 1))
+        power = overloaded(chainThreads(-1, nullptr, true, lite)).isEmpty();
+    autoFull_.store(int(powerAuto && power) | int(preampFull) << 1, std::memory_order_relaxed);
 }
 
 void LiveWDFPluginProcessor::arrangeChain() noexcept {
@@ -871,8 +907,11 @@ void LiveWDFPluginProcessor::timerCallback() {
     storeLitePlaying();
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
-    if (chain::rig && !host_ && chainChanged_.exchange(false)) {
-        liteReplan_.store(true, std::memory_order_relaxed);
+    if (chain::rig && !host_) {
+        const bool changed = chainChanged_.exchange(false);
+        if (changed)
+            liteReplan_.store(true, std::memory_order_relaxed);
+        planAutoFull(changed);
     }
     if (chain::rig && !host_ && !isNonRealtime())
         splitOverloadedThread();

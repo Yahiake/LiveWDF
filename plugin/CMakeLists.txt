@@ -212,6 +212,9 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Roland JC-120.livewdf" --check-power-amp)
     add_test(NAME livewdf_lite_replan COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
         --check-lite-replan "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
+    add_test(NAME livewdf_auto_greedy COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
+        --check-auto-greedy "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
+    set_tests_properties(livewdf_auto_greedy PROPERTIES ENVIRONMENT "LIVEWDF_AUTO_GREEDY=1")
     add_test(NAME livewdf_lite_chain_cut COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
         --check-lite-chain-cut "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Teletronix-LA-2A.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Phase 90 Script.livewdf")

@@ -3673,6 +3673,22 @@ bool checkLiteReplan(const juce::File& amp, const juce::File& drive) {
     return !processor.litePlan_.pipelined;
 }
 
+// With LIVEWDF_AUTO_GREEDY an all-Auto rig whose estimate fits plays every block Full in Preview, its switches still on Auto.
+bool checkAutoGreedy(const juce::File& amp, const juce::File& drive) {
+    LiveWDFPluginProcessor processor(false);
+    for (const auto* id : {"solve_quality", "compiled_preview"})
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+    processor.prepareToPlay(kSampleRate, 128);
+    if (!processor.loadCircuitFromFile(amp) || !processor.slot(1).loadCircuitFromFile(drive))
+        return false;
+    const auto full = [&] { return !processor.powerAmpProfileActive_ && !processor.slot(1).litePlaying(); };
+    for (int tick = 0; tick < 50 && !full(); ++tick) {
+        processor.timerCallback();
+        processor.slot(1).timerCallback();
+    }
+    return full() && processor.blockLite(false) == 1 && processor.slot(1).blockLite(false) == 1;
+}
+
 // --check-swap-uncut <rig a> <rig b>: two paced rig switches; counts the pedal samples cut while a swap fades.
 bool checkSwapUncut(const juce::File& a, const juce::File& b) {
     LiveWDFPluginProcessor processor(false);
@@ -4966,6 +4982,8 @@ int main(int argc, char** argv) {
         return livewdf::checkSwapUncut(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 6 && std::string(argv[2]) == "--check-lite-chain-cut")
         return livewdf::checkLiteChainCut(file, juce::File(argv[3]), juce::File(argv[4]), juce::File(argv[5])) ? 0 : 1;
+    if (argc == 4 && std::string(argv[2]) == "--check-auto-greedy")
+        return livewdf::checkAutoGreedy(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-replan")
         return livewdf::checkLiteReplan(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-amp-only-session")

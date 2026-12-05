@@ -104,7 +104,7 @@ public:
         /// Table microseconds on this thread's core, in its share of a block: every CPU bar and the fit test.
         float load(double tableUs) const { return static_cast<float>(tableUs * factor / budgetUs); }
     };
-    std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
+    std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full, unsigned liteUnits = 0);
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
     /// One Lite switch per kind of device, each Full, Auto or Lite.
@@ -364,6 +364,7 @@ private:
     friend bool checkPowerAmp(const juce::File& file);
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
+    friend bool checkAutoGreedy(const juce::File& amp, const juce::File& drive);
     friend bool checkSwapUncut(const juce::File& a, const juce::File& b);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate);
@@ -467,6 +468,10 @@ private:
     unsigned overUnits_ = 0;
     int overTicks_ = 0;
     void splitOverloadedThread();
+    // Bit 0: Auto plays this block (an amp's power amp) Full in Preview; bit 1: an amp's preamp.
+    std::atomic<int> autoFull_{0};
+    long autoChoices_ = -1;
+    void planAutoFull(bool chainChanged);
     long long busyNs_ = 0, tailBusyNs_ = 0;
     std::atomic<long long> rightBusyNs_{0};
     // A circuit's busy share of a block in the mode it plays: a running typical value and a p95-like high, which the
