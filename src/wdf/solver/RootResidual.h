@@ -205,6 +205,11 @@ public:
                 ++deviceEvals;
                 const double outputVoltage = oa.outputVoltageWeight() * vData[o];
                 iData[o] = oa.outputCurrent(outputVoltage - vSource, gOut);
+                // A saturated class-AB branch has no slope, which leaves Newton nothing to
+                // follow on this row. The stage's idle conductance is the slope it has around
+                // the operating point; only the Jacobian takes it, the current stays exact.
+                if (oa.hasClassABOutput())
+                    gOut = std::max(gOut, 1.0 / oa.outputImpedance);
                 iData[o + 1] = 0.0;
                 iData[o + 2] = 0.0;
                 if (jData) {

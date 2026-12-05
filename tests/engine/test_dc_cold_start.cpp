@@ -97,6 +97,18 @@ TEST_CASE("The cold search on class-AB stages finds the operating point of a BBD
     REQUIRE(engine.stateRejectCount() == 0);
 }
 
+TEST_CASE("A class-AB pedal holds under noise without the gate", "[dc][classab][noise]") {
+    // A saturated class-AB branch has no slope, so the joint Newton had nothing to follow on
+    // that row and the sample was rejected: on the main branch most of these pedals rejected
+    // the better part of 24000 samples at this level.
+    const auto* path = GENERATE("schematics/pedals_fx/Ibanez TS_808.livewdf",
+                                "schematics/pedals_fx/Nobels ODR-1 Natural Overdrive.livewdf",
+                                "schematics/pedals_fx/Boss SD-1 Super OverDrive.livewdf");
+    Pedal pedal(path);
+    wdf::Engine engine(pedal.circuit, kFs);
+    requireHoldsUnderNoise(pedal, engine);
+}
+
 TEST_CASE("Through the class-AB gate, a BBD pedal holds under noise", "[dc][classab][noise]") {
     // The plugin's recipe: Accurate keeps the class-AB stages where a burst holds, elsewhere the
     // linear law. Either way the pedal plays, and at half full scale of white noise every sample
