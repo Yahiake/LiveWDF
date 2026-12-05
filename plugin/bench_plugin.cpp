@@ -1255,6 +1255,7 @@ AuditStats runOne(const juce::File& file, int blockSize, const AuditCase& testCa
     pluginOut.assign(kAuditSamples, 0.0f);
 
     livewdf::LiveWDFPluginProcessor processor;
+    processor.timedFallback_ = false;
     setOversampling(processor, 0);
     // The direct reference steps with the engine's Accurate tolerance.
     auto* quality = processor.getAPVTS().getParameter("solve_quality");
