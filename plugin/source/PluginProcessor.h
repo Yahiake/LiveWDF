@@ -367,7 +367,7 @@ private:
     void processOutputEffects(juce::AudioBuffer<float>&) noexcept;
     void finishOutput(juce::AudioBuffer<float>&, int from) noexcept;
     double cutoffShare(int blockSamples) const noexcept;
-    double unitCutoffShare(int blockSamples, bool liteStandIn) noexcept;
+    double unitCutoffShare(int blockSamples, bool liteStandIn, std::array<double, 2>* expected = nullptr) noexcept;
 
     LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
     LiveWDFPluginProcessor* host_ = nullptr;
@@ -559,6 +559,7 @@ private:
     static constexpr double kOutputReserve = 150e-6; // the output effects' slow blocks over their running mean
     static constexpr double kFallbackBudget = .75, kFallbackFadeIn = .005, kFallbackHold = .05, kFallbackFadeOut = .01;
     static constexpr double kCutGainMax = 4.; // +12 dB: a compressor's makeup, never a burst from a near-silent fit
+    static constexpr double kSlowdownShed = 2., kSlowdownMax = 6., kSlowdownMinDue = 40e-6;
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
     // The preamp alone with its stand-in load, as the profile learned it: it feeds the profile while the
@@ -711,7 +712,8 @@ private:
     std::array<float, 2> cutEnd_{};
     int cutFade_ = 0;
     unsigned long long cutFor_ = ~0ull;
-    long long cutSamples_ = 0;
+    long long cutSamples_ = 0, slowBlocks_ = 0, slowCutSamples_ = 0;
+    double blockSlowdown_ = 1.; // the bench reads each block's estimate
 
     /// Live controls, grouped by label. Built when a document is loaded and
     /// read while the engine lock is held.

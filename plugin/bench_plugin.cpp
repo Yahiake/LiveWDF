@@ -140,11 +140,11 @@ struct LikeApp {
 // thread's wait on helpers is its callback minus the circuits it played itself.
 struct SlotCosts {
     static constexpr size_t n = std::tuple_size_v<decltype(LiveWDFPluginProcessor::slots_)>;
-    std::array<std::vector<double>, n> us;
+    std::array<std::vector<double>, n> us, slow;
     std::array<std::array<int, chain::circuitSlots.size() + 3>, n> rings{};
     std::array<int, n> lite{}, fellBack{}, armed{}, fitted{};
     std::array<long long, n> slotSpans{}, firstCut{};
-    std::vector<double> wait, output, slack;
+    std::vector<double> wait, output, slack, walls;
     long long spans = 0;
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
         const auto& meter = p.cpuMeter();
@@ -154,6 +154,7 @@ struct SlotCosts {
                 continue;
             auto& c = p.slot(static_cast<int>(u));
             us[u].push_back(c.liveLoad_.load() * periodUs);
+            slow[u].push_back(c.blockSlowdown_);
             int ring = 0;
             for (int w = 1; w < meter.active.load(); ++w)
                 ring = meter.thread[static_cast<size_t>(w)].budget.load() > 0.f && meter.thread[static_cast<size_t>(w)].units.load() >> u & 1 ? w : ring;
@@ -168,6 +169,7 @@ struct SlotCosts {
             firstCut[u] = us[u].size() == 1 ? c.cutSamples_ : firstCut[u];
         }
         spans = p.profileFallbacks_;
+        walls.push_back(wallNs / 1e3);
         wait.push_back(std::max(0., wallNs / 1e3 - own));
         const auto [outputUs, doneUs, keptUs] = p.outputTimes();
         output.push_back(outputUs);
@@ -190,7 +192,19 @@ struct SlotCosts {
                     : c.powerAmpProfileActive_ || c.litePlaying() ? " (plays Lite)"
                     : *standIn == 'n' ? c.currentOversamplingFactor_ != 1 ? " (no stand-in: oversampled)" : " (no stand-in loaded)"
                     : *c.apvts_.getRawParameterValue("stereo") > .5f ? " (stereo)" : c.host_ && c.hostBlock_ <= 0 ? " (outside host block)" : " (not Preview or deadline off)";
-                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks, cut %lld samples (by the first block %lld)\n", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u], c.cutSamples_, firstCut[u]);
+                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks, cut %lld samples (by the first block %lld)", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u], c.cutSamples_, firstCut[u]);
+                auto sorted = slow[u];
+                std::ranges::sort(sorted);
+                std::printf(", slowdown p99.9 %.2f max %.2f, over 1.5 in %td blocks, shed in %lld blocks cutting %lld samples\n", sorted[static_cast<size_t>(.999 * static_cast<double>(sorted.size() - 1))],
+                            sorted.back(), sorted.end() - std::ranges::lower_bound(sorted, 1.5), c.slowBlocks_, c.slowCutSamples_);
+            }
+        for (size_t b = 0; b < walls.size(); ++b)
+            if (walls[b] > periodUs) {
+                std::printf("late block %zu: %.0f us;", b, walls[b]);
+                for (size_t u = 0; u < n; ++u)
+                    if (b < us[u].size())
+                        std::printf(" %s %.0f us s %.2f", chain::circuitSlots[u].title, us[u][b], slow[u][b]);
+                std::printf("\n");
             }
         for (int w = 1; w < p.cpuMeter().active.load(); ++w)
             std::printf("helper %d: audio thread took over %d blocks\n", w, p.cpuMeter().thread[static_cast<size_t>(w)].misses.load());
@@ -3259,6 +3273,49 @@ bool checkSwapUncut(const juce::File& a, const juce::File& b) {
     return switched && swapBlocks > 0 && swapCuts == 0;
 }
 
+// One block of an all-Lite gate + comp + amp + modulation chain runs 4x slower, as in the chip's slow windows: each unit's
+// time is spun three more times after it (the amp's at the next unit's tap, as the amp itself has no tap). The comp, whose
+// normal cutoff it would still meet, sheds most of that block, and the next block plays uncut.
+bool checkSlowdownShed(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
+    constexpr int blocks = 60, slowBlock = 50;
+    LiveWDFPluginProcessor processor(false);
+    selectMode(processor, BenchMode::CompiledPreview);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+    processor.prepareToPlay(48000., 128);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    if (!processor.loadCircuitFromFile(amp) || !processor.slot(3).loadCircuitFromFile(gate) || !processor.slot(0).loadCircuitFromFile(comp)
+        || !processor.slot(5).loadCircuitFromFile(modulation) || !waitForBenchmarkPlan(processor, block, midi, true))
+        return false;
+    for (const int unit : {3, 0, 5})
+        if (!waitForBenchmarkPlan(processor.slot(unit), block, midi, true))
+            return false;
+    int at = 0;
+    auto last = std::chrono::steady_clock::now();
+    processor.unitTap_ = [&](int place, const juce::AudioBuffer<float>&) {
+        const auto now = std::chrono::steady_clock::now();
+        if (at == slowBlock && processor.order_[static_cast<size_t>(place)] < chain::cabUnit)
+            while (std::chrono::steady_clock::now() < now + 3 * (now - last)) {}
+        last = std::chrono::steady_clock::now();
+    };
+    std::array<long long, 2> before{}, slow{}, after{};
+    bool finite = true;
+    for (; at < blocks; ++at) {
+        for (int i = 0; i < 128; ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * 220.f * static_cast<float>(at * 128 + i) / 48000.f));
+        last = std::chrono::steady_clock::now();
+        processor.processBlock(block, midi);
+        finite &= std::isfinite(block.getMagnitude(0, 128));
+        if (at >= slowBlock - 1 && at <= slowBlock + 1)
+            (at < slowBlock ? before : at == slowBlock ? slow : after) = {processor.slot(0).cutSamples_, processor.slot(5).cutSamples_};
+    }
+    std::printf("cut samples comp / mod: before %lld / %lld, slow block +%lld / +%lld, next block +%lld / +%lld; comp shed in %lld blocks\n", before[0], before[1],
+                slow[0] - before[0], slow[1] - before[1], after[0] - slow[0], after[1] - slow[1], processor.slot(0).slowBlocks_);
+    return finite && slow[0] - before[0] >= 96 && slow[1] - before[1] >= 96 && after == slow;
+}
+
 // A gate + comp + amp + modulation chain whose pedals are cut mid-block plays their inputs from there with no step on
 // either channel, never cuts the amp, plays them again the next block, and is unchanged up to the cut: all Lite, and
 // Full at 2x oversampling. A compressor cut from its first sample passes its input. At 16 samples and 96 kHz a unit
@@ -4283,6 +4340,8 @@ int main(int argc, char** argv) {
         return livewdf::checkSwapUncut(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 6 && std::string(argv[2]) == "--check-lite-chain-cut")
         return livewdf::checkLiteChainCut(file, juce::File(argv[3]), juce::File(argv[4]), juce::File(argv[5])) ? 0 : 1;
+    if (argc == 6 && std::string(argv[2]) == "--check-slowdown-shed")
+        return livewdf::checkSlowdownShed(file, juce::File(argv[3]), juce::File(argv[4]), juce::File(argv[5])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-replan")
         return livewdf::checkLiteReplan(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-amp-only-session")
