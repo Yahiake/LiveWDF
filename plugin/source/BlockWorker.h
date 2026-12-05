@@ -65,6 +65,9 @@ public:
         if (thread_.joinable()) return;
         thread_ = std::thread([this, joined] {
             ownRealtime_ = joined && RealtimeHint::beginHelper();
+#if JUCE_LINUX
+            tid_.store(gettid(), std::memory_order_relaxed);
+#endif
             started_.store(true, std::memory_order_release);
             loop();
             if (ownRealtime_) RealtimeHint::endHelper();
@@ -109,10 +112,6 @@ public:
     bool canPost() noexcept {
         if (!started_.load(std::memory_order_acquire))
             return false;
-#if JUCE_LINUX
-        if (tid_.load(std::memory_order_acquire) < 0)
-            return false;
-#endif
         if (!priorityMatched_) {
             priorityMatched_ = true;
             realtime_ = matchCallerPriority();
@@ -208,9 +207,6 @@ private:
     }
 
     void loop() noexcept {
-#if JUCE_LINUX
-        tid_.store(gettid(), std::memory_order_release);
-#endif
         juce::ScopedNoDenormals noDenormals;
 #if JUCE_MAC
         juce::AudioWorkgroup joined;
