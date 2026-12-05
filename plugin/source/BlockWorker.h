@@ -20,14 +20,12 @@
 #if defined(_M_ARM64)
 #include <intrin.h>
 #endif
-#if defined(__APPLE__)
-#include <Availability.h>
-#endif
-// std::atomic wait/notify needs macOS 11; a build that targets an older macOS runs without the worker.
-#if defined(__APPLE__) && __MAC_OS_X_VERSION_MIN_REQUIRED < 110000
-#define LIVEWDF_BLOCK_WORKER 0
-#else
-#define LIVEWDF_BLOCK_WORKER 1
+#if JUCE_MAC
+#include <mach/mach.h>
+// std::atomic wait/notify is unavailable to a build targeting macOS 10.15; these are the calls libc++ makes for it on 11+.
+extern "C" int __ulock_wait(uint32_t operation, void* address, uint64_t value, uint32_t timeoutUs);
+extern "C" int __ulock_wake(uint32_t operation, void* address, uint64_t value);
+constexpr uint32_t UL_COMPARE_AND_WAIT = 1;
 #endif
 
 namespace livewdf {
@@ -57,7 +55,9 @@ public:
 
     // Message thread only. A worker that only gets jobs nobody joins stays at normal priority.
     void start(bool joined = true) {
-#if LIVEWDF_BLOCK_WORKER
+#if JUCE_MAC
+        if (__builtin_available(macOS 11, *)) {} else return;
+#endif
         if (thread_.joinable()) return;
         thread_ = std::thread([this, joined] {
             ownRealtime_ = joined && RealtimeHint::beginHelper();
@@ -65,7 +65,12 @@ public:
             loop();
             if (ownRealtime_) RealtimeHint::endHelper();
         });
-#endif
+    }
+
+    // Audio thread: the workgroup of the device or host context it renders in; macOS only.
+    static juce::AudioWorkgroup& callerWorkgroup() noexcept {
+        thread_local juce::AudioWorkgroup workgroup;
+        return workgroup;
     }
 
     template <class Mine, class Theirs>
@@ -87,6 +92,9 @@ public:
     bool post(Job& job, bool joined = true) noexcept {
         if (joined ? !canPost() : !started_.load(std::memory_order_acquire))
             return false;
+#if JUCE_MAC
+        if (joined && workgroup_ != callerWorkgroup()) workgroup_ = callerWorkgroup();
+#endif
         job_ = [](void* context) { (*static_cast<Job*>(context))(); };
         context_ = &job;
         state_.store(posted, std::memory_order_release);
@@ -139,6 +147,16 @@ private:
 #if JUCE_WINDOWS
         return ownRealtime_;
 #else
+#if JUCE_MAC
+        thread_time_constraint_policy_data_t policy{};
+        mach_msg_type_number_t count = THREAD_TIME_CONSTRAINT_POLICY_COUNT;
+        boolean_t callerDefault = false;
+        if (thread_policy_get(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY,
+                              reinterpret_cast<thread_policy_t>(&policy), &count, &callerDefault) == KERN_SUCCESS
+            && !callerDefault)
+            return thread_policy_set(pthread_mach_thread_np(thread_.native_handle()), THREAD_TIME_CONSTRAINT_POLICY,
+                                     reinterpret_cast<thread_policy_t>(&policy), THREAD_TIME_CONSTRAINT_POLICY_COUNT) == KERN_SUCCESS;
+#endif
         int policy = 0;
         sched_param param{};
         if (pthread_getschedparam(pthread_self(), &policy, &param) == 0 &&
@@ -163,21 +181,37 @@ private:
     }
 
     void wake() noexcept {
-#if LIVEWDF_BLOCK_WORKER
+#if JUCE_MAC
+        __ulock_wake(UL_COMPARE_AND_WAIT, &state_, 0);
+#else
         state_.notify_one();
 #endif
     }
-    void sleepWhile([[maybe_unused]] int state) noexcept {
-#if LIVEWDF_BLOCK_WORKER
+    void sleepWhile(int state) noexcept {
+#if JUCE_MAC
+        __ulock_wait(UL_COMPARE_AND_WAIT, &state_, static_cast<uint32_t>(state), 0);
+#else
         state_.wait(state, std::memory_order_acquire);
 #endif
     }
 
     void loop() noexcept {
         juce::ScopedNoDenormals noDenormals;
+#if JUCE_MAC
+        juce::AudioWorkgroup joined;
+        juce::WorkgroupToken token;
+#endif
         for (int state = state_.load(std::memory_order_acquire); state != stopping;
              state = state_.load(std::memory_order_acquire)) {
             if (state == posted && state_.compare_exchange_strong(state, running, std::memory_order_acquire)) {
+#if JUCE_MAC
+                if (workgroup_ != joined) {
+                    token.reset();
+                    joined = workgroup_;
+                    joined.join(token);
+                    callerWorkgroup() = joined;
+                }
+#endif
 #if !JUCE_WINDOWS
                 // Here rather than in canPost, so the audio thread does not read the cpu topology or make the syscall.
                 if (const int rank = rank_.load(std::memory_order_relaxed), audio = Calibration::audioCpu();
@@ -207,6 +241,9 @@ private:
     int placedRank_ = -1, placedAudio_ = -1;
     void (*job_)(void*) = nullptr;
     void* context_ = nullptr;
+#if JUCE_MAC
+    juce::AudioWorkgroup workgroup_;
+#endif
     std::thread thread_;
 };
 
