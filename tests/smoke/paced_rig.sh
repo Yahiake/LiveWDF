@@ -44,6 +44,7 @@ peak = max(map(abs, samples), default=0.0)
 print(f"{20 * math.log10(peak) if peak > 0 else -999:.1f}", int(all(map(math.isfinite, samples))))
 EOF
     )
+    finite=${finite%$'\r'} # Windows' Python ends its lines with CR LF
     verdict=ok
     if ((status != 0)); then verdict="bench exited $status"
     elif [[ ${finite:-0} != 1 ]]; then verdict="output not finite"
