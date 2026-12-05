@@ -590,6 +590,9 @@ private:
     int fallbackHold_ = 0;
     std::atomic<bool> fallbackDelayed_{false};
     float calibrationFade_ = 1.f;
+    void prepare(double sampleRate, int samplesPerBlock);
+    std::optional<std::pair<double, int>> pendingPrepare_;
+    std::atomic<bool> preparing_{false};
     std::atomic<bool> tunerOpen_{false};
     float tunerGain_ = 1.f;
     ScopeAudioBuffer tunerInput_;
