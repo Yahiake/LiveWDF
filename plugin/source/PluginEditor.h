@@ -118,6 +118,7 @@ private:
     juce::Rectangle<int> grMeterBounds_;
     juce::ToggleButton previewPadBtn_{"Pad hack"};
     juce::ToggleButton slotMakeupBtn_{"Level match"};
+    std::array<juce::ComboBox, 2> blockLite_; // the shown block's Full / Auto / Lite, then an amp's preamp's
     juce::TextButton routingBtn_; // shows the selected device's jacks, named for what they route
     VintageKnob mixKnob_ { "MIX", " %" };
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
@@ -145,6 +146,7 @@ private:
     std::unique_ptr<RigPresetPanel> rigPresetPage_; // the phone's rig presets, a page of their own
     void closeBrowser();
     void refreshChain();
+    juce::String blockName(int slot);
     void selectSlot(int slot);
 
     bool detailOpen_ = false;

@@ -160,7 +160,7 @@ struct SlotCosts {
             ++rings[u][static_cast<size_t>(ring)];
             own += ring == 0 ? us[u].back() : 0.;
             lite[u] += u == static_cast<size_t>(chain::ampSlot) ? p.powerAmpProfileActive_ || p.profileFallbacks_ > spans
-                                           : c.dsp_.load() == LiveWDFPluginProcessor::Dsp::none && p.liteRequested(c.liteSwitch_);
+                                           : c.dsp_.load() == LiveWDFPluginProcessor::Dsp::none && c.liteRequested(c.liteSwitch_);
             // profileFallbacks_ only counts fade-in onsets, so a held stand-in counts by its fade phase.
             fellBack[u] += std::exchange(slotSpans[u], c.profileFallbacks_) < c.profileFallbacks_ || c.fallbackPhase_ > 0.f;
             armed[u] += c.lastCutoff_ != std::chrono::steady_clock::time_point::max() && c.lastCutoff_ != std::chrono::steady_clock::time_point{};
@@ -421,8 +421,12 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         std::printf("load failed: %s\n", processor.lastError().c_str());
         return 1;
     }
-    for (const auto& [id, value] : settings)
-        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(processor.getAPVTS().getParameter(id)->convertTo0to1(value));
+    // <slot>:<id> sets a parameter of that slot's own, such as its lite_block.
+    for (const auto& [id, value] : settings) {
+        auto* parameter = id.containsChar(':') ? processor.slot(id.getIntValue()).getAPVTS().getParameter(id.fromFirstOccurrenceOf(":", false, false))
+                                               : processor.getAPVTS().getParameter(id);
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+    }
     for (const auto& [index, slotFile] : slots)
         if (!processor.slot(index).loadCircuitFromFile(slotFile)) {
             std::printf("slot load failed: %s\n", processor.slot(index).lastError().c_str());

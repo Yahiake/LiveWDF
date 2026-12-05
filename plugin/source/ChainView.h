@@ -27,7 +27,8 @@ public:
 
     void setModels(const Models& models, int selected);
     /// A circuit's live share of a block, its peak and its budget, drawn along the bottom of its block.
-    struct Load { float level = 0, peak = 0, budget = 0; bool operator==(const Load&) const = default; };
+    /// `lite`: bit 0 the device or power amp plays Lite, bit 1 the preamp, bit 2 an amp shows both; -1 shows nothing.
+    struct Load { float level = 0, peak = 0, budget = 0; int lite = -1; bool operator==(const Load&) const = default; };
     void setLoads(const std::array<Load, slotCount>& loads);
     /// Why an empty slot cannot take anything now; its "+" greys out and says so.
     void setFull(const std::array<juce::String, slotCount>& reasons);
@@ -94,6 +95,7 @@ private:
     juce::Rectangle<float> clearBounds(juce::Rectangle<float> block) const;
     static bool shortCard(juce::Rectangle<float> block) { return block.getHeight() < 120.0f; }
     static juce::Rectangle<float> cpuRingBounds(juce::Rectangle<float> block) { return {block.getX() + 4.0f, block.getBottom() - 22.0f, 18.0f, 18.0f}; }
+    static juce::Rectangle<float> liteBounds(juce::Rectangle<float> block) { return cpuRingBounds(block).translated(21.0f, 0.0f).withWidth(52.0f); }
     bool clearable(int slot) const { return slot < cab && slot != amp && models_[static_cast<size_t>(slot)].isNotEmpty(); }
     bool bypassed(int slot) const;
     void toggleBypass(int slot);

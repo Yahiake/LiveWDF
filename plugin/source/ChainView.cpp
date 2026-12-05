@@ -100,9 +100,9 @@ void ChainView::setLoads(const std::array<Load, slotCount>& loads) {
     for (int at = 0; at < slotCount; ++at) {
         const auto i = static_cast<size_t>(shown_[static_cast<size_t>(at)]);
         // The peak holds and falls back slowly, so a single late block stays readable.
-        const Load next{loads[i].level, std::max(loads[i].peak, loads_[i].peak * .97f), loads[i].budget};
+        const Load next{loads[i].level, std::max(loads[i].peak, loads_[i].peak * .97f), loads[i].budget, loads[i].lite};
         if (std::exchange(loads_[i], next) != next)
-            repaint(cpuRingBounds(blockBounds(at, shown_)).getSmallestIntegerContainer());
+            repaint(cpuRingBounds(blockBounds(at, shown_)).getUnion(liteBounds(blockBounds(at, shown_))).getSmallestIntegerContainer());
     }
 }
 
@@ -398,6 +398,13 @@ void ChainView::paint(juce::Graphics& g) {
         // On touch an idle ring reads as broken, and the detail page shows the load anyway.
         if (const auto& load = loads_[index]; !touch && !empty && slot < cab)
             glow::drawCpuRing(g, cpuRingBounds(block), load.level, load.peak, load.budget);
+        if (const auto& load = loads_[index]; !empty && slot < cab && load.lite >= 0) {
+            const auto word = [](int lite) { return lite != 0 ? "LITE" : "FULL"; };
+            g.setColour(muted);
+            g.setFont(editor::Fonts::bold(9.0f));
+            g.drawFittedText(load.lite & 4 ? juce::String("PRE ") + word(load.lite & 2) + "\nPWR " + word(load.lite & 1) : word(load.lite & 1),
+                             (touch ? liteBounds(block).translated(-21.0f, 0.0f) : liteBounds(block)).toNearestInt(), juce::Justification::centredLeft, 2);
+        }
         g.endTransparencyLayer();
         // Outside the dimmed layer: removing a device is how a greyed chain gets back within budget.
         if (clearable(slot)) {
