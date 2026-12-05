@@ -1541,7 +1541,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     std::unique_ptr<wdf::Engine> newLfo;
     std::vector<double> lfoSources;
     std::vector<AcSource> lfoAc;
-    int lfoOut = -1;
+    int lfoOut = -1, lfoFullOut = -1;
     std::vector<std::pair<size_t, size_t>> lfoCaps, lfoOpAmps;
     // The fit holds without oversampling and a Color switch, if it has one, with the fitted throws; anything else plays Full.
     if (fitted && lightSection->type == "modulation" && factor == 1 && (bbd || newModulation.load(lightJson, sampleRate_))
@@ -1570,8 +1570,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             const auto colon = lfoOutput.find(':');
             if (const auto output = std::ranges::find(lfoDoc.components, lfoOutput.substr(0, colon), &wdf::SchematicComponent::id);
                 newLfo && output != lfoDoc.components.end())
-                if (const auto pin = output->pins.find(lfoOutput.substr(colon + 1)); pin != output->pins.end())
+                if (const auto pin = output->pins.find(lfoOutput.substr(colon + 1)); pin != output->pins.end()) {
                     lfoOut = newLfo->nodeIndex(pin->second);
+                    lfoFullOut = newLeft->nodeIndex(pin->second);
+                }
             const auto full = playbackDoc.toCircuit();
             const auto pairs = [](const auto& from, const auto& to, auto& out) {
                 for (size_t i = 0; i < from.size(); ++i)
@@ -1588,7 +1590,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     newModulation.bindKnob(member.id, knobParameters().getRawParameterValue(potParameterId(group)));
                 }
         }
-        if (lfoOut < 0)
+        if (lfoOut < 0 || lfoFullOut < 0)
             newLfo.reset();
     }
     std::array<int, kJacks> jackSources{inSrcIdx, -1, -1};
@@ -1707,6 +1709,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         lfoBaseSources_ = lfoSources_;
         lfoAc_ = std::move(lfoAc);
         lfoOut_ = lfoOut;
+        lfoFullOut_ = lfoFullOut;
         lfoCaps_ = std::move(lfoCaps);
         lfoOpAmps_ = std::move(lfoOpAmps);
         modulationMix_ = lfoEngine_ && attemptedPowerAmpProfile_ ? 1. : 0.;
