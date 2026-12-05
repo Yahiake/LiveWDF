@@ -364,9 +364,10 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
         }
         engine->reset();
     }
-    // Tight enough that the central differences below carry the solve's error far under -84 dB.
+    // The solve's error over the step stays far under -84 dB of the central differences below, and the
+    // tolerance stays above the residual floor: a near-shorted pot leg left 1e-13 uncertifiable.
     constexpr int iterations = 100;
-    constexpr double tolerance = 1e-13, delta = 1e-6;
+    constexpr double tolerance = 1e-9, delta = 1e-4;
     const auto outputIndex = static_cast<size_t>(output);
     Model model;
     model.inputDc = sources[input];
@@ -387,6 +388,11 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
             auto values = sources;
             (column < n ? state(probe, column) : values[input]) += side * delta;
             const double out = probe.step(values, iterations, tolerance)[outputIndex];
+            // A rejected step holds an earlier sample, which is no derivative.
+            if (probe.lastStateRejected()) {
+                error = "the circuit did not solve around its operating point";
+                return std::nullopt;
+            }
             for (size_t row = 0; row < m; ++row) {
                 const double value = row < n ? state(probe, row) : out;
                 if (side > 0.) plus[row] = value;
