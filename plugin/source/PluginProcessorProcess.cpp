@@ -801,7 +801,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         sidechain_ = nullptr;
         return;
     }
-    // Calibration times the cores on a quiet machine, then the sound fades back in.
+    // Calibration times the cores on a quiet machine, and the standalone prepares off the audio thread; then the sound fades back in.
     const bool top = !host_ && !pipelineChunk_;
     if (top)
         KeepAwake::block();
@@ -822,7 +822,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             buffer.applyGainRamp(0, buffer.getNumSamples(), from, *gain);
         }
     } tunerMute{buffer, top && !inSwap_ ? &tunerGain_ : nullptr, tuning, static_cast<float>(1. / (.01 * sampleRate_))};
-    if (top && Calibration::running()) {
+    if (top && (Calibration::running() || preparing_.load(std::memory_order_acquire))) {
         buffer.clear();
         calibrationFade_ = 0.f;
         return;
