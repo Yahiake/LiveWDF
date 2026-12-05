@@ -66,6 +66,18 @@ TEST_CASE("An eq section's fingerprint follows its network and nothing outside i
     CHECK(doc.sectionFingerprint(eq) != before);
 }
 
+TEST_CASE("A section fitted at a moved switch plays in place of the drawn one", "[format][sections]") {
+    auto doc = load("schematics/amps/Mesa Boogie Dual Rectifier.livewdf");
+    for (auto& part : doc.components)
+        if (const auto label = part.properties.find("label"); label != part.properties.end() && label->second == "RED")
+            part.properties["select"] = "1", part.properties["drawnSelect"] = "0";
+    const auto sections = doc.sections();
+    const auto preamp = std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
+    CHECK(preamp->modelFile == "mesa-boogie-dual-rectifier-red-1-preamp.json");
+    CHECK(doc.sectionSwitchedAsFitted(*preamp));
+    CHECK_FALSE(doc.sectionSwitchedAsFitted(*std::ranges::find(sections, "power-amp", &wdf::ProfileSection::type)));
+}
+
 TEST_CASE("The LA-2A sidechain is found as the pilot cut it", "[format][sections]") {
     const auto doc = load("schematics/studio/dynamics/Teletronix-LA-2A.livewdf");
     const auto dynamics = found(doc.sections(), "dynamics");

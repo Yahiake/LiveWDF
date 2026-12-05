@@ -28,7 +28,7 @@ namespace {
 /// character, and the text character is what the layout produced.
 juce::KeyPress press(char letter, bool withCommand = false) {
     const auto code = static_cast<int>(static_cast<juce::juce_wchar>(letter));
-    const auto mods = withCommand ? juce::ModifierKeys::ctrlModifier
+    const auto mods = withCommand ? juce::ModifierKeys::commandModifier
                                    : juce::ModifierKeys();
 
     return juce::KeyPress(code, mods, static_cast<juce::juce_wchar>(letter));

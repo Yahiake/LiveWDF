@@ -9,6 +9,9 @@ namespace livewdf::RealtimeHint {
 void report(long long workNs, long long periodNs) noexcept;
 // Message thread: sets up what the audio thread reports into.
 void refresh() noexcept;
+// A helper thread sharing the audio thread's deadline, on itself: true when the OS made it real-time.
+bool beginHelper() noexcept;
+void endHelper() noexcept;
 
 // Reports the outermost processBlock on its thread only, so nested slot and rig processors are part of its time.
 class Block {

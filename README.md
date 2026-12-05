@@ -85,6 +85,12 @@ For now, the simulation core is the part you can build and test reliably.
 - CMake 3.22 or newer
 - Git
 
+On Debian or Ubuntu:
+
+```bash
+sudo apt install git cmake g++ pkg-config libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev
+```
+
 ### Clone the repository
 
 ```bash
@@ -120,6 +126,13 @@ cmake -S . -B build/core -DLIVEWDF_BUILD_EDITOR=OFF -DLIVEWDF_BUILD_PLUGIN=OFF -
 cmake --build build/core
 
 ctest --test-dir build/core --output-on-failure
+```
+
+To build Rig, the plugin and the editor the way the nightly does:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF
+cmake --build build --config Release --parallel 4 --target LiveWDF_Plugin_VST3 LiveWDF_Plugin_Standalone LiveWDF_Rig_VST3 LiveWDF_Rig_Standalone LiveWDF_Editor
 ```
 
 The first build may take several minutes. The [circuit regression suite](tests/regression/README.md) requires Python 3.8 or newer and compares saved waveforms, control motion, and ngspice responses. Tests that run ngspice directly are skipped when it is unavailable.

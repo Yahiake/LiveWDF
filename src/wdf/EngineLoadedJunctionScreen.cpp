@@ -134,7 +134,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     loadedJunction_.revision = linearRebuilds();
     loadedJunction_.controlRevision = liveControlRevision();
     return valid && preview.loadedJunctionHits() > blocks*frames*3/5 &&
-           ratios[blocks/2] < .92 && ratios[blocks*3/4] < 1.0;
+           (fixedPlanScreen ? fixedPlanScreen == 1 : ratios[blocks/2] < .92 && ratios[blocks*3/4] < 1.0);
 }
 
 std::string keepClassABWhereItHolds(Circuit& circuit, size_t input, double fs) {
