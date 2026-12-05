@@ -591,7 +591,7 @@ private:
     std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
     float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;
-    std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
+    std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>(), preampAdapt_ = std::make_unique<LiteAdapt>();
     float fallbackPhase_ = 0.f, standInOffset_ = 0.f, lastOut_ = 0.f, lastLite_ = 0.f;
     int fallbackHold_ = 0;
     std::atomic<bool> fallbackDelayed_{false};

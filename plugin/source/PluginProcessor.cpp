@@ -345,6 +345,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     lightRight_.reset();
     liteAdapt_->load(lightLeft_.layers(), adaptLayers_);
     preampLeft_.reset();
+    preampAdapt_->load(preampLeft_.loaded() ? &preampLeft_ : nullptr, adaptLayers_);
     preampRight_.reset();
     const juce::dsp::ProcessSpec spec{sampleRate, static_cast<juce::uint32>(samplesPerBlock), 2};
     halfBandPadding_.prepare(spec);
@@ -358,7 +359,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     dryBuffer_.setSize(2, std::max(samplesPerBlock, 4096), false, false, true);
     profileFallback_.setSize(3, dryBuffer_.getNumSamples() + kFallbackCheck, false, false, true);
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
-    standbyTap_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
+    standbyTap_.setSize(3, dryBuffer_.getNumSamples(), false, false, true);
     cutInput_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     cutFor_ = ~0ull;
     deferred_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
@@ -809,6 +810,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (standbyEngine_)
         standbyWorker_.start();
     liteAdapt_->start();
+    preampAdapt_->start();
     for (int i = 0; i < static_cast<int>(chainWorkers_.size()); ++i)
         if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
             chainWorkers_[static_cast<size_t>(i)].start();
@@ -1655,8 +1657,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
 
     // Wait for the workers and copy here, and destroy what the swap retires after the locks, so audio skips no block.
     eqJob_ = {};
-    auto adapt = std::make_unique<LiteAdapt>();
+    auto adapt = std::make_unique<LiteAdapt>(), preampAdapt = std::make_unique<LiteAdapt>();
     adapt->load(newLight.layers(), adaptLayers_);
+    preampAdapt->load(preampLoaded ? &newPreamp : nullptr, adaptLayers_);
     auto playedDoc = doc;
     {
         std::lock_guard<std::mutex> lock(engineMutex_);
@@ -1671,6 +1674,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         lightLeft_ = newLight;
         lightRight_ = std::move(newLight);
         liteAdapt_.swap(adapt);
+        preampAdapt_.swap(preampAdapt);
         powerAmpProfileActive_ = attemptedProfileActive_ = profileActive;
         loopSplit_ = loopSplit;
         loopAtPreamp_ = section != AmpSection::powerAmp && (loopSplit || profileActive || !hasPowerAmp || section == AmpSection::preamp);

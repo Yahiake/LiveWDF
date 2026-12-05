@@ -143,7 +143,7 @@ struct SlotCosts {
     std::array<std::vector<double>, n> us;
     std::array<std::array<int, chain::circuitSlots.size() + 3>, n> rings{};
     std::array<int, n> lite{}, fellBack{}, armed{}, fitted{};
-    std::array<long long, n> slotSpans{}, firstCut{};
+    std::array<long long, n> slotSpans{}, firstCut{}, standInBefore{};
     std::vector<double> wait, output, slack;
     long long spans = 0;
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
@@ -166,6 +166,7 @@ struct SlotCosts {
             armed[u] += c.lastCutoff_ != std::chrono::steady_clock::time_point::max() && c.lastCutoff_ != std::chrono::steady_clock::time_point{};
             fitted[u] += c.litePlaying();
             firstCut[u] = us[u].size() == 1 ? c.cutSamples_ : firstCut[u];
+            standInBefore[u] = us[u].size() == 1 ? c.standInSamples_ + c.cutSamples_ : standInBefore[u];
         }
         spans = p.profileFallbacks_;
         wait.push_back(std::max(0., wallNs / 1e3 - own));
@@ -191,7 +192,7 @@ struct SlotCosts {
                     : *standIn == 'n' ? c.currentOversamplingFactor_ != 1 ? " (no stand-in: oversampled)" : " (no stand-in loaded)"
                     : *c.apvts_.getRawParameterValue("stereo") > .5f ? " (stereo)" : c.host_ && c.hostBlock_ <= 0 ? " (outside host block)" : " (not Preview or deadline off)";
                 std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks, cut %lld samples (by the first block %lld), stand-in share %.3f%%\n", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u], c.cutSamples_, firstCut[u],
-                            100. * static_cast<double>(c.standInSamples_ + c.cutSamples_) / static_cast<double>(us[u].size() * static_cast<size_t>(std::max(p.hostBlock_, 1))));
+                            100. * static_cast<double>(c.standInSamples_ + c.cutSamples_ - standInBefore[u]) / static_cast<double>(std::max<size_t>(us[u].size() - 1, 1) * static_cast<size_t>(std::max(p.hostBlock_, 1))));
             }
         for (int w = 1; w < p.cpuMeter().active.load(); ++w)
             std::printf("helper %d: audio thread took over %d blocks\n", w, p.cpuMeter().thread[static_cast<size_t>(w)].misses.load());

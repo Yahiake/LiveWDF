@@ -1417,12 +1417,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool liteOnly = standbyLiteOnly() && preampLeft_.loaded();
     juce::AudioBuffer<float> standbyLite(standbyTap_.getArrayOfWritePointers() + 1, 1, numSamples);
     auto solveStandby = [&, standbyScale, standbyInScale] {
-        // The preamp Lite plays every block ahead of the standby, so it is in step when the standby runs out of time.
-        if (preampLeft_.loaded()) {
-            standbyLite.applyGain(static_cast<float>(inputScale / presetInput));
-            playLayers(preampLeft_, preampRight_, preampKnobs_, standbyLite, false);
-            standbyLite.applyGain(static_cast<float>(standbyScale * powerAmpCutVolts_[0] / standbyTapGain_));
-        }
         if (liteOnly) {
             standbyDone = 0;
             return;
@@ -1810,7 +1804,28 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (engine)
             engine->setDeadline(std::chrono::steady_clock::time_point::max());
     helperCuts_ += earlyCut.load(std::memory_order_relaxed) || (standbyDone < numSamples && !liteOnly);
+    // The fallback's copies learn only from blocks in which Full alone is heard.
+    const bool alone = fallback && fallbackPhase_ <= 0.f && fallbackHold_ == 0
+        && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
+    // The preamp Lite's fallback copy plays `samples` in place in its own units and learns from `exact`, the exact preamp.
+    const auto playPreampAdapted = [&](float* samples, const float* exact) {
+        preampAdapt_->adapt(alone, !timed);
+        if (moved || targetMoved)
+            preampAdapt_->restore();
+        for (const auto& [knob, position] : preampKnobs_)
+            preampAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
+        preampAdapt_->process(samples, numSamples);
+        preampAdapt_->learn(exact, numSamples, alone);
+    };
     if (standbyTap && preampLeft_.loaded()) {
+        // Every block, so the preamp Lite is in step when the standby runs out of time; it learns from the exact preamp's tap.
+        const auto liteGain = static_cast<float>(standbyScale * powerAmpCutVolts_[0] / standbyTapGain_);
+        float* exactTap = standbyTap_.getWritePointer(2);
+        for (int i = 0; i < numSamples; ++i)
+            exactTap[i] = fallbackTap[i] / liteGain;
+        standbyLite.applyGain(static_cast<float>(inputScale / presetInput));
+        playPreampAdapted(standbyLite.getWritePointer(0), exactTap);
+        standbyLite.applyGain(liteGain);
         // A standby that runs out of time hands the power Lite's input to the preamp Lite, switch positions or not, as a
         // late exact amp hands its output over: faded, held while the standby catches up unheard, faded back.
         const int fadeIn = std::min(standbyDone, static_cast<int>(kFallbackFadeIn * sampleRate_));
@@ -1867,8 +1882,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (preampLight_) {
         playInTime([&](auto& part) { playPreampLite(part, wantStereo); });
     } else if (fallback && preampStandIn_) {
-        juce::AudioBuffer<float> lite(&fallbackTap, 1, numSamples);
-        playPreampLite(lite, false);
+        const float inGain = static_cast<float>(inputScale / presetInput), outGain = static_cast<float>(engineOutputFullScaleVolts_) * outputScale;
+        float* exactOut = standbyTap_.getWritePointer(2);
+        for (int i = 0; i < numSamples; ++i)
+            exactOut[i] = buffer.getSample(0, i) / outGain, fallbackTap[i] *= inGain;
+        playPreampAdapted(fallbackTap, exactOut);
+        juce::FloatVectorOperations::multiply(fallbackTap, outGain, numSamples);
     }
     // The loop runs at line level, as an amp's effects send does; a split amp's power section takes the
     // preamp's level-matched return at its own input calibration. A coupled amp that has not split yet plays it after its output instead.
@@ -1901,9 +1920,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         float* out = buffer.getWritePointer(0);
         if (!standIn) {
             // Only the standby tap lines up with the exact output; the recorded one has not been through the down-sampler.
-            const bool alone = standbyTap && fallbackPhase_ <= 0.f && fallbackHold_ == 0
-                && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
-            liteAdapt_->adapt(alone, !timed);
+            liteAdapt_->adapt(alone && standbyTap, !timed);
             if (moved || targetMoved)
                 liteAdapt_->restore();
             for (const auto& [knob, position] : lightKnobs_)
@@ -1912,7 +1929,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             if (standbyTap)
                 std::copy_n(standbyTap, preampLeft_.loaded() ? numSamples : standbyDone, fallbackTap);
             liteAdapt_->process(fallbackTap, numSamples);
-            liteAdapt_->learn(out, numSamples, alone);
+            liteAdapt_->learn(out, numSamples, alone && standbyTap);
         }
         // A stand-in hands over its whole block at once, so it fades in place over its own solved samples, with no delay.
         const int delay = standIn ? 0 : kFallbackCheck;
@@ -1963,6 +1980,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
     } else {
         liteAdapt_->interrupt();
+        preampAdapt_->interrupt();
         fallbackDelayed_.store(false, std::memory_order_relaxed);
         standInOffset_ = 0.f;
     }
