@@ -32,6 +32,7 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -4092,6 +4093,103 @@ int checkHeldHelper(const juce::File& amp, const juce::File& wav) {
                 heldRender.twoCores, handOvers, fullStep);
     return stalls > 0 && heldRender.heldMs < 20. && heldStandIn > 0 && backOnFull && heldRender.twoCores && handOvers <= fullStep ? 0 : 1;
 }
+// Probe: renders `wav` through the amp on Full in Preview, paced like a host, holding a helper in chosen blocks
+// (mode stall | preempt | standby | forced | plain); writes both channels planar to `out` and a per-block log beside it.
+namespace heldprobe {
+std::atomic<long long> releaseAt{0}, fireAt{0};
+std::atomic<pthread_t> early{}, standby{};
+std::atomic<bool> stallArmed{false}, haveEarly{false}, haveStandby{false};
+long long nowNs() { timespec t{}; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1'000'000'000LL + t.tv_nsec; }
+void hold() {
+    while (nowNs() < releaseAt.load()) { timespec d{0, 50'000}; nanosleep(&d, nullptr); }
+}
+void onSignal(int) { hold(); }
+}
+
+int heldSound(const juce::File& amp, const juce::File& wav, const char* out, const std::string& mode, int signalUs, int releaseUs, int every) {
+    using namespace heldprobe;
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    if (reader == nullptr) return 1;
+    const int blocks = static_cast<int>(reader->lengthInSamples / 128), first = 375;
+    juce::AudioBuffer<float> clip(1, blocks * 128);
+    reader->read(&clip, 0, clip.getNumSamples(), 0, true, false);
+    struct sigaction action{};
+    action.sa_handler = onSignal;
+    action.sa_flags = SA_RESTART;
+    sigaction(SIGUSR1, &action, nullptr);
+    std::vector<float> left, right;
+    std::string log;
+    bool realtime = true;
+    std::atomic<bool> stop{false};
+    std::thread firer([&] {
+        sched_param priority{};
+        priority.sched_priority = 20;
+        pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority);
+        while (!stop) {
+            const long long at = fireAt.load();
+            if (at == 0 || nowNs() < at) { timespec d{0, 20'000}; nanosleep(&d, nullptr); continue; }
+            fireAt = 0;
+            if (mode == "preempt" && haveEarly) pthread_kill(early.load(), SIGUSR1);
+            if (mode == "standby" && haveStandby) pthread_kill(standby.load(), SIGUSR1);
+        }
+    });
+    std::thread([&] {
+        sched_param priority{};
+        priority.sched_priority = 10;
+        if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority) != 0) { realtime = false; return; }
+        LiveWDFPluginProcessor processor;
+        for (const auto* id : {"solve_quality", "compiled_preview"})
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+        for (const auto* id : {"cab_enabled", "reverb_mix"})
+            if (auto* parameter = processor.getAPVTS().getParameter(id)) parameter->setValueNotifyingHost(0.f);
+        processor.prepareToPlay(kSampleRate, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        if (!processor.loadCircuitFromFile(amp) || !waitForBenchmarkPlan(processor, block, midi, true)) return;
+        processor.timerCallback();
+        processor.earlyStall_ = [] {
+            early = pthread_self(); haveEarly = true;
+            if (stallArmed.exchange(false)) hold();
+        };
+        processor.standbyStall_ = [] { standby = pthread_self(); haveStandby = true; };
+        int heldBlock = -1;
+        if (mode == "forced") processor.forcedFallback_ = [&](int s) { return heldBlock >= 0 && s >= signalUs; };
+        else processor.forcedFallback_ = [](int) { return false; };
+        const long long period = 128LL * 1'000'000'000LL / static_cast<long long>(kSampleRate), t0 = nowNs() + 20'000'000;
+        for (int b = 0; b < blocks; ++b) {
+            for (int ch = 0; ch < 2; ++ch) block.copyFrom(ch, 0, clip, 0, b * 128, 128);
+            const long long start = t0 + b * period;
+            while (nowNs() < start) { timespec d{0, 20'000}; nanosleep(&d, nullptr); }
+            const bool held = mode != "plain" && b >= first && (b - first) % every == 0;
+            heldBlock = held ? b : -1;
+            if (held) {
+                releaseAt = start + releaseUs * 1000LL;
+                if (mode == "stall") stallArmed = true;
+                if (mode == "preempt" || mode == "standby") fireAt = start + signalUs * 1000LL;
+            }
+            processor.processBlock(block, midi);
+            stallArmed = false;
+            const auto in = processor.standInLog();
+            log += std::to_string(b) + " " + std::to_string(held) + " " + std::to_string(processor.rightBusy_) + " " + std::to_string(processor.standbyBusy_) + " "
+                + std::to_string(in[0]) + " " + std::to_string(in[1]) + " " + std::to_string((nowNs() - start) / 1000) + "\n";
+            left.insert(left.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+            right.insert(right.end(), block.getReadPointer(1), block.getReadPointer(1) + 128);
+        }
+    }).join();
+    stop = true;
+    firer.join();
+    if (!realtime) { std::printf("no realtime priority\n"); return 77; }
+    std::ofstream o(out, std::ios::binary);
+    o.write(reinterpret_cast<const char*>(left.data()), static_cast<std::streamsize>(left.size() * sizeof(float)));
+    o.write(reinterpret_cast<const char*>(right.data()), static_cast<std::streamsize>(right.size() * sizeof(float)));
+    std::ofstream(std::string(out) + ".log") << log;
+    std::printf("%zu samples, stage 1 thread %d standby thread %d\n", left.size(), haveEarly.load(), haveStandby.load());
+    return 0;
+}
 } // namespace livewdf
 
 // A drive pedal plays Full, its stand-in and its Lite at the same latency in every oversampling setting.
@@ -4976,6 +5074,8 @@ int main(int argc, char** argv) {
         return checkLiteRate(file) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-no-adapt")
         return livewdf::checkLiteNoAdapt(file, juce::File(argv[3])) ? 0 : 1;
+    if (argc == 9 && std::string(argv[2]) == "--held-sound")
+        return livewdf::heldSound(file, juce::File(argv[3]), argv[4], argv[5], std::atoi(argv[6]), std::atoi(argv[7]), std::atoi(argv[8]));
     if (argc == 4 && std::string(argv[2]) == "--check-held-helper")
         return livewdf::checkHeldHelper(file, juce::File(argv[3]));
     if ((argc == 4 || (argc == 5 && std::string(argv[4]) == "--accurate")) && std::string(argv[2]) == "--check-device-fallback")

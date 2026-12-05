@@ -368,6 +368,7 @@ private:
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate);
     friend int checkHeldHelper(const juce::File& amp, const juce::File& wav);
+    friend int heldSound(const juce::File&, const juce::File&, const char*, const std::string&, int, int, int);
     friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav);
     friend bool checkModulationLite(const juce::File& pedalFile);
     friend bool checkBbdHandover(const juce::File& pedalFile);
@@ -885,6 +886,7 @@ private:
     int hostBlock_ = 0;
     void (*chainStall_)(int stage, int from) = nullptr; // the takeover check delays workers with it
     void (*earlyStall_)() = nullptr; // the held-helper check holds the amp's stage 1 on its worker with it
+    void (*standbyStall_)() = nullptr;
     bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, float inputGain) noexcept;
     /// Two-core Preview of one amp: the right engine is stage 1 (before the power
     /// tubes) on the worker, the left engine stage 2. Each publishes its port

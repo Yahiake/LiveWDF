@@ -2070,6 +2070,8 @@ std::map<std::string, double> LiveWDFPluginProcessor::getLiveProbeVoltages() con
 
 void LiveWDFPluginProcessor::runStandby() noexcept {
     const auto& job = standbyJob_;
+    if (standbyStall_)
+        standbyStall_();
     if (job.moved)
         standbyEngine_->setLiveControls(standbyPotValues_, standbyVarResValues_);
     const float* in = standbyTap_.getReadPointer(2);
