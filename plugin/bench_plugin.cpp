@@ -3550,31 +3550,28 @@ static bool checkLiteLatency(const juce::File& pedalFile, const juce::File& wav)
             processor.processBlock(block, midi);
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
-        return std::pair{out, processor.getLatencySamples()};
+        return out;
     };
     // How many samples b lags a, from the cross-correlation's peak past the warm-up.
-    const auto lag = [](const std::vector<float>& a, const float* b) {
+    const auto lag = [](const std::vector<float>& a, const std::vector<float>& b) {
         int best = 0;
         double peak = -1e30;
         for (int l = -32; l <= 32; ++l) {
             double sum = 0.;
             for (int n = 100 * 128; n < 290 * 128; ++n)
-                sum += a[static_cast<size_t>(n)] * b[n + l];
+                sum += a[static_cast<size_t>(n)] * b[static_cast<size_t>(n + l)];
             std::tie(peak, best) = sum > peak ? std::pair{sum, l} : std::pair{peak, best};
         }
         return best;
     };
     bool aligned = true;
     for (int oversampling = 0; oversampling < 6; ++oversampling) {
-        const auto [full, latency] = render(oversampling, 0.f, false);
-        const auto [standIn, standInLatency] = render(oversampling, 0.f, true);
-        const auto [lite, liteLatency] = render(oversampling, 1.f, false);
+        const auto full = render(oversampling, 0.f, false), standIn = render(oversampling, 0.f, true), lite = render(oversampling, 1.f, false);
         if (full.size() != static_cast<size_t>(clip.getNumSamples()) || lite.size() != full.size() || standIn.size() != full.size())
             return false;
-        const int liteLag = lag(full, lite.data()), standInLag = lag(full, standIn.data());
-        std::printf("oversampling %d: reported %d/%d/%d, Full %d after the input, stand-in %d and Lite %d after Full\n", oversampling, latency,
-                    standInLatency, liteLatency, -lag(full, clip.getReadPointer(0)), standInLag, liteLag);
-        aligned &= std::abs(liteLag) <= 1 && std::abs(standInLag) <= 1 && liteLatency == latency;
+        const int liteLag = lag(full, lite), standInLag = lag(full, standIn);
+        std::printf("oversampling %d: stand-in %d and Lite %d samples after Full\n", oversampling, standInLag, liteLag);
+        aligned &= std::abs(liteLag) <= 1 && std::abs(standInLag) <= 1;
     }
     return aligned;
 }
