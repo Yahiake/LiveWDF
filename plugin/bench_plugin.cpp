@@ -3543,14 +3543,13 @@ static bool checkLiteLatency(const juce::File& pedalFile, const juce::File& wav)
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         std::vector<float> out;
-        bool ready = processor.loadCircuitFromFile(pedalFile) && (lite > 0.f || livewdf::waitForBenchmarkPlan(processor, block, midi, true));
+        bool ready = processor.loadCircuitFromFile(pedalFile) && livewdf::waitForBenchmarkPlan(processor, block, midi, true);
         for (int at = 0; ready && at < clip.getNumSamples(); at += 128) {
             for (int ch = 0; ch < 2; ++ch)
                 block.copyFrom(ch, 0, clip, 0, at, 128);
             processor.processBlock(block, midi);
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
-        processor.timerCallback();
         return std::pair{out, processor.getLatencySamples()};
     };
     // How many samples b lags a, from the cross-correlation's peak past the warm-up.
