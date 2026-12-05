@@ -199,6 +199,12 @@ void EngineStep::linDiagCommit() {
 }
 
 void EngineStep::linDiagReport() {
+    // The caller declares its reads after the first build; fold them in.
+    for (int e : linDiag_.external)
+        if (e >= 0 && e < N_ && !std::binary_search(linDiag_.reads.begin(), linDiag_.reads.end(), e)) {
+            linDiagBuild();
+            break;
+        }
     const auto& d = linDiag_;
     // Rows the existing Xe/Xr products must still produce if restricted to what is read.
     std::set<int> rows(d.reads.begin(), d.reads.end());
