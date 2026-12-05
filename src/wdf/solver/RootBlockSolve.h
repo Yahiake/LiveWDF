@@ -1,5 +1,6 @@
 #pragma once
 
+#include <bitset>
 #include <vector>
 #include <cmath>
 #include <algorithm>
@@ -106,6 +107,12 @@ struct BlockSolveContext {
     bool spent() const noexcept { return deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline; }
 };
 
+/// Root devices whose `ii` already holds their law at `vv`, so the verify pass skips them.
+struct SettledDevices {
+    std::bitset<128> device;
+    bool accepted = false;  ///< a block Newton accepted, settled or not
+};
+
 class RootBlockSolve {
     // A diode on a loud pick stalls or runs out of steps just above the strict
     // tolerance; Preview keeps that answer instead of the joint Newton fallback.
@@ -197,7 +204,7 @@ public:
         bool relaxed,
         BlockSolveContext& ctx,
         const NewtonBlock* reducedPlan = nullptr,
-        bool* acceptedDeviceCurrents = nullptr) noexcept
+        SettledDevices* settled = nullptr) noexcept
     {
         const NewtonBlock& block = Reduced && reducedPlan ? *reducedPlan : (*view.blocks)[static_cast<size_t>(b)];
         const auto& devices = Reduced ? block.reducedDevices : block.devices;
@@ -295,6 +302,8 @@ public:
 
         bool converged = false;
         bool curValid = false;
+        // Whether blockI is the verify pass's law at blockV; with the Jacobian a Reefman pentode takes another code path.
+        bool lawAtV = false, withJ = false;
         int fullDescent = 0;
         double maxF = 0.0;
         double prevF = 0.0;
@@ -318,6 +327,7 @@ public:
                         ctx.opAmpMaxDv.data(), ctx.staticMode, ctx.triodeDomainPin.data(), ctx.Z.data(),
                         ctx.K, ctx.blockV.data(), ctx.blockI.data(), ctx.blockJ.data(), ctx.deviceEvals);
                 }
+                lawAtV = withJ = true;
                 if (ctx.prof)
                     tock(ctx.prof->device);
 
@@ -375,6 +385,7 @@ public:
                             ctx.opAmpMaxDv.data(), ctx.staticMode, ctx.triodeDomainPin.data(), ctx.Z.data(),
                             ctx.K, ctx.blockV.data(), ctx.blockI.data(), ctx.blockJ.data(), ctx.deviceEvals);
                     }
+                    lawAtV = withJ = true;
                     if (ctx.prof)
                         tock(ctx.prof->device);
                 }
@@ -516,11 +527,13 @@ public:
                         ctx.blockV[static_cast<size_t>(r)] += ctx.blockDv[static_cast<size_t>(r)];
                 }
                 converged = true;
+                lawAtV = false;
                 break;
             }
 
             if (n < 3) {
                 fullDescent = 0;
+                lawAtV = false;
                 double maxStep = 0.0, maxV = 0.0;
                 for (int di : devices) {
                     const RootDevice& dev = ctx.rootDevices[di];
@@ -654,6 +667,8 @@ public:
                             ctx.opAmpMaxDv.data(), ctx.staticMode, ctx.triodeDomainPin.data(), ctx.Z.data(),
                             ctx.K, ctx.blockV.data(), ctx.blockI.data(), nullptr, ctx.deviceEvals);
                     }
+                    lawAtV = true;
+                    withJ = false;
 
                     ftNorm = blockResidual<Reduced>(block, ctx, n);
 
@@ -714,8 +729,13 @@ public:
             }
         }
 
-        if (acceptedDeviceCurrents)
-            *acceptedDeviceCurrents = true;
+        if (settled) {
+            settled->accepted = true;
+            const bool law = lawAtV && !(withJ && block.hasPentode);
+            for (int di : devices)
+                if (static_cast<size_t>(di) < settled->device.size())
+                    settled->device[static_cast<size_t>(di)] = law;
+        }
         return true;
     }
 
@@ -1146,7 +1166,7 @@ public:
         BlockSolveContext& ctx) noexcept
     {
         const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
-        if (!isScalarBlock(block, ctx.rootDevices.data()))
+        if (!block.scalar)
             return false;
         const int g = block.devices[0];
         switch (ctx.rootDevices[static_cast<size_t>(g)].kind) {
@@ -1198,11 +1218,11 @@ public:
     /// Solve block `b` at position `s` by its kind; false when its solve failed.
     static inline bool solveBlock(
         const BlockView& view, int b, int s, int maxIter, double tol, bool relaxed,
-        BlockSolveContext& ctx, bool* acceptedDeviceCurrents = nullptr) noexcept
+        BlockSolveContext& ctx, SettledDevices* settled = nullptr) noexcept
     {
         const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
         // Later stages amplify an error left in a block without a pentode, so only power tubes get the loose Preview tolerance.
-        if (std::ranges::none_of(block.devices, [&](int d) { return ctx.rootDevices[static_cast<size_t>(d)].kind == DeviceKind::Pentode; }))
+        if (!block.hasPentode)
             tol = std::min(tol, ctx.modeTol);
         if (hasDirectSingleton(block, ctx.rootDevices, ctx.comp, ctx.opAmps, ctx.Z, ctx.K))
             return solveScalarBlock(view, b, s, relaxed, ctx);
@@ -1211,16 +1231,16 @@ public:
             return true;
         if (block.linearReduction && ctx.reductions)
             return solveReducedBlock(view, b, s, tol, relaxed, ctx) ||
-                   solveBlockNewton(view, b, s, maxIter, tol, relaxed, ctx, nullptr, acceptedDeviceCurrents);
+                   solveBlockNewton(view, b, s, maxIter, tol, relaxed, ctx, nullptr, settled);
         if (block.isAntiParallelDiodePair) {
             RootClosedForms::solveAntiParallelDiodeGroup(
                 view, b, s, relaxed, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
                 ctx.vv.data(), ctx.rootDevices.data(), ctx.K);
             return true;
         }
-        if (isScalarBlock(block, ctx.rootDevices.data()))
+        if (block.scalar)
             return solveScalarBlock(view, b, s, relaxed, ctx);
-        return solveBlockNewton(view, b, s, maxIter, tol, relaxed, ctx, nullptr, acceptedDeviceCurrents);
+        return solveBlockNewton(view, b, s, maxIter, tol, relaxed, ctx, nullptr, settled);
     }
 
     /// Solve the root in block order, using the scalar closed form for a
@@ -1249,18 +1269,15 @@ public:
         ctx.keptBest = false;
 
         bool failed = false;
-        bool acceptedDeviceCurrents = false;
-        bool* saveDeviceCurrentStatus = view.count == 1 && ctx.gridLag.empty()
-            ? &acceptedDeviceCurrents : nullptr;
+        SettledDevices settled;
         for (int s = 0; s < view.count && !failed; ++s)
-            failed = !solveBlock(view, (*view.order)[static_cast<size_t>(s)], s, maxIter, tol, false, ctx,
-                                 saveDeviceCurrentStatus);
+            failed = !solveBlock(view, (*view.order)[static_cast<size_t>(s)], s, maxIter, tol, false, ctx, &settled);
 
         // A predicted grid current can warm-start later blocks and be resolved
         // by resolveMissedGrids. Regardless of prediction, the full system residual
         // must ALWAYS be evaluated to verify convergence.
         if (!failed && relaxSweeps == 0 && !ctx.gridLag.empty() && !ctx.spent())
-            resolveMissedGrids(ctx, view, maxIter, tol, failed);
+            resolveMissedGrids(ctx, view, maxIter, tol, failed, &settled);
 
         if (!failed && !std::isfinite(ctx.lastBlockResidual)) {
             // A later block re-solve can move the voltage of an earlier block.
@@ -1268,12 +1285,19 @@ public:
             // residual check: `ii` must describe the returned `vv`, not a
             // pre-resolve iterate that happens to leave a small stale residual.
             // A single Newton block already evaluated all device currents at
-            // its accepted voltage. Still check the full residual.
+            // its accepted voltage, and so did a settled block. Still check the full residual.
             // Frozen ports keep the currents they were given; F is scratch until the residual.
             for (int r = 0; view.frozen && r < ctx.K; ++r)
                 ctx.F[static_cast<size_t>(r)] = ctx.ii[static_cast<size_t>(r)];
-            if (!acceptedDeviceCurrents)
-                RootNewton::currentsOnlyInto(newtonCtx, ctx.vv, ctx.ii);
+            const bool sameDevices = &newtonCtx.rootDevices == &ctx.rootDevices;
+            if (!(settled.accepted && view.count == 1 && ctx.gridLag.empty()))
+                RootNewton::currentsOnlyInto(newtonCtx, ctx.vv, ctx.ii, [&](size_t d) {
+                    const RootDevice& dev = newtonCtx.rootDevices[d];
+                    bool frozen = view.frozen != nullptr;
+                    for (int r = dev.portBase; frozen && r < dev.portBase + dev.numPorts; ++r)
+                        frozen = view.frozen[r];
+                    return frozen || (sameDevices && d < settled.device.size() && settled.device[d]);
+                });
             for (int r = 0; view.frozen && r < ctx.K; ++r)
                 if (view.frozen[r])
                     ctx.ii[static_cast<size_t>(r)] = ctx.F[static_cast<size_t>(r)];
@@ -1287,12 +1311,9 @@ public:
         }
 
         const double effTol = ctx.looseAccepted ? kPreviewAccept : std::max(tol, 1e-9);
-        const bool dearPushPull = ctx.dearJointFallback &&
-            std::ranges::any_of(*view.blocks, [&](const NewtonBlock& block) {
-                return isPushPullPentodeBlock(block, ctx);
-            });
         const bool resweepWorthwhile = ctx.previewMode && view.count > 1 &&
-            (ctx.K >= kCostlyJointRootPorts || dearPushPull);
+            (ctx.K >= kCostlyJointRootPorts ||
+             (ctx.dearJointFallback && std::ranges::any_of(*view.blocks, &NewtonBlock::pushPullPentodes)));
 
         // Generalized fine blocks are a Gauss-Seidel splitting of a single
         // strongly-coupled SCC. The first pass is the usual forward sweep with
@@ -1580,7 +1601,8 @@ public:
     /// Solve once more each block whose grid prediction missed or whose
     /// inputs moved. Returns whether a grid conducted.
     static inline bool resolveMissedGrids(
-        BlockSolveContext& ctx, const BlockView& view, int maxIter, double tol, bool& failed) noexcept
+        BlockSolveContext& ctx, const BlockView& view, int maxIter, double tol, bool& failed,
+        SettledDevices* settled = nullptr) noexcept
     {
         const int K = ctx.K;
         double* ii = ctx.ii.data();
@@ -1601,7 +1623,10 @@ public:
                 for (const auto& d : block.predFold[r])
                     redo |= ii[d.col] != lag[2 * K + d.col];
             if (redo) {
-                failed |= !solveBlock(view, (*view.order)[static_cast<size_t>(s)], s, maxIter, tol, false, ctx);
+                for (int d : block.devices)
+                    if (settled && static_cast<size_t>(d) < settled->device.size())
+                        settled->device.reset(static_cast<size_t>(d));
+                failed |= !solveBlock(view, (*view.order)[static_cast<size_t>(s)], s, maxIter, tol, false, ctx, settled);
                 moved = true;
             }
         }

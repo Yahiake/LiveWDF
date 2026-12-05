@@ -702,6 +702,13 @@ public:
         const uint8_t* lag = nullptr,
         int groups = 0) noexcept
     {
+        // Every entry, used or not: the push-pull check reads the whole block list.
+        for (NewtonBlock& block : blocks) {
+            const auto pentodes = std::ranges::count_if(block.devices, [&](int d) { return rootDevices[d].kind == DeviceKind::Pentode; });
+            block.hasPentode = pentodes > 0;
+            block.pushPullPentodes = pentodes == 2;
+            block.scalar = isScalarBlock(block, rootDevices);
+        }
         for (int b = 0; b < nb; ++b) {
             NewtonBlock& block = blocks[static_cast<size_t>(b)];
             int totalDevPorts = 0;
