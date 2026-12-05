@@ -153,7 +153,7 @@ struct SlotCosts {
     std::array<std::vector<double>, n> us;
     std::array<std::array<int, chain::circuitSlots.size() + 3>, n> rings{};
     std::array<int, n> lite{}, fellBack{}, armed{}, fitted{};
-    std::array<long long, n> slotSpans{}, firstCut{};
+    std::array<long long, n> slotSpans{}, firstCut{}, standInBefore{};
     std::vector<double> wait, output, slack;
     long long spans = 0;
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
@@ -176,6 +176,7 @@ struct SlotCosts {
             armed[u] += c.lastCutoff_ != std::chrono::steady_clock::time_point::max() && c.lastCutoff_ != std::chrono::steady_clock::time_point{};
             fitted[u] += c.litePlaying();
             firstCut[u] = us[u].size() == 1 ? c.cutSamples_ : firstCut[u];
+            standInBefore[u] = us[u].size() == 1 ? c.standInSamples_ + c.cutSamples_ : standInBefore[u];
         }
         spans = p.profileFallbacks_;
         wait.push_back(std::max(0., wallNs / 1e3 - own));
@@ -200,7 +201,8 @@ struct SlotCosts {
                     : c.powerAmpProfileActive_ || c.litePlaying() ? " (plays Lite)"
                     : *standIn == 'n' ? c.currentOversamplingFactor_ != 1 ? " (no stand-in: oversampled)" : " (no stand-in loaded)"
                     : *c.apvts_.getRawParameterValue("stereo") > .5f ? " (stereo)" : c.host_ && c.hostBlock_ <= 0 ? " (outside host block)" : " (not Preview or deadline off)";
-                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks, cut %lld samples (by the first block %lld)\n", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u], c.cutSamples_, firstCut[u]);
+                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks, cut %lld samples (by the first block %lld), stand-in share %.3f%%\n", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u], c.cutSamples_, firstCut[u],
+                            100. * static_cast<double>(c.standInSamples_ + c.cutSamples_ - standInBefore[u]) / static_cast<double>(std::max<size_t>(us[u].size() - 1, 1) * static_cast<size_t>(std::max(p.hostBlock_, 1))));
             }
         for (int w = 1; w < p.cpuMeter().active.load(); ++w)
             std::printf("helper %d: audio thread took over %d blocks\n", w, p.cpuMeter().thread[static_cast<size_t>(w)].misses.load());
@@ -468,13 +470,18 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         juce::File(seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath + ".f32"));
-        *series << "cpu_us,wall_us,spans,reverb_dropped\n";
+        *series << "cpu_us,wall_us,spans,cut,replayed,deferred,standin,cover,w1677,w1695,w1764,w1794,w1808,w774,w680,wother,reverb_dropped\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
     long long allocs = 0, allocBlocks = 0, faults = 0, faultBlocks = 0, abortBlocks = 0, late = 0, lateAborted = 0,
               lateComputing = 0, lateDescheduled = 0;
     std::vector<double> afterCutoff;
+    // Late cut blocks split by where the time past the amp's cutoff went, us: total, the amp's own part, after the amp,
+    // and of the amp's part solving, standby inline, hand-offs, Lite work, off its core; then replay, wake-up, hand-off count.
+    std::vector<std::array<double, 11>> lateSplit;
+    long long backlogBlocks = 0;
+    double replayUs = 0.;
     std::optional<livewdf::SlotCosts> costs;
     if (slotCosts)
         costs.emplace();
@@ -502,6 +509,16 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         abortBlocks += aborted;
         if (aborted && processor.lastCutoff() != std::chrono::steady_clock::time_point::max())
             afterCutoff.push_back(std::chrono::duration<double, std::micro>(returned - processor.lastCutoff()).count());
+        const auto& split = processor.pastCutoff();
+        backlogBlocks += split.backlog > 0;
+        replayUs += split.replay / 1e3;
+        if (aborted && cost.wallNs > budgetNs && processor.lastCutoff() != std::chrono::steady_clock::time_point::max()) {
+            const auto cut = processor.lastCutoff();
+            const auto us = [](auto d) { return std::max(0., std::chrono::duration<double, std::micro>(d).count()); };
+            lateSplit.push_back({us(returned - cut), us(split.ampDone - cut), us(returned - std::max(split.ampDone, cut)), split.solve / 1e3,
+                                 split.standby / 1e3, split.handoff / 1e3, split.lite / 1e3, split.offCpu / 1e3, split.replay / 1e3, split.wake / 1e3,
+                                 static_cast<double>(split.handoffs)});
+        }
         // A late block without a cut: the audio thread computed past the period, or it waited on a helper that was off its core.
         if (cost.wallNs > budgetNs) {
             ++late;
@@ -514,7 +531,13 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             costs->add(processor, cost.wallNs, budgetNs / 1e3);
         if (series)
             *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
-                    << juce::String(processor.profileFallbacks()) << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << "\n";
+                    << juce::String(processor.profileFallbacks()) << "," << int(aborted) << "," << split.replayed << ","
+                    << juce::String(processor.standInLog()[0]) << "," << juce::String(processor.standInLog()[1]) << ","
+                    << juce::String(processor.standInLog()[2]);
+        for (size_t site = 0; series && site < processor.waitNs_.size(); ++site)
+            *series << "," << juce::String(processor.waitNs_[site].load(std::memory_order_relaxed));
+        if (series)
+            *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << "\n";
         if (output)
             output->write(buffer.getReadPointer(0), static_cast<size_t>(blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
@@ -555,6 +578,18 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         std::printf("cutoff to return on %zu cut blocks: p50 %.0f us  p99.9 %.0f us  max %.0f us (period %.0f us)\n",
                     afterCutoff.size(), at(0.5), at(0.999), afterCutoff.back(), budgetNs / 1e3);
     }
+    if (!lateSplit.empty()) {
+        std::array<double, 11> sum{}, top{};
+        for (const auto& row : lateSplit)
+            for (size_t k = 0; k < row.size(); ++k)
+                sum[k] += row[k], top[k] = std::max(top[k], row[k]);
+        const char* names[] = {"past cutoff", "amp", "after amp", "solve", "standby", "hand-offs", "Lite", "off cpu", "replay", "wake", "hand-off count"};
+        std::printf("late cut blocks %zu, mean / max us:", lateSplit.size());
+        for (size_t k = 0; k < sum.size(); ++k)
+            std::printf(" %s %.0f / %.0f%s", names[k], sum[k] / static_cast<double>(lateSplit.size()), top[k], k + 1 < sum.size() ? "," : "\n");
+    }
+    std::printf("backlog: %lld blocks start with a deferred rest, %.0f us replayed\n", backlogBlocks, replayUs);
+    std::printf("standby still running at block start: %lld blocks\n", processor.standbyBusyBlocks());
     for (size_t i = 0; i < processor.cpuMeter().thread.size(); ++i) {
         const auto& thread = processor.cpuMeter().thread[i];
         juce::StringArray units;
@@ -3966,6 +4001,97 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
     std::printf("largest step full %g, at the hand-overs %g, Full's LFO node vs the shadow's %g V\n", step(full), handOvers, lfoGap);
     return fell != full && handOvers <= step(full) && lfoGap < 1e-3;
 }
+
+// The audio thread never waits past the cutoff for the amp's stage 1: with its worker held for over two blocks, the block
+// still returns, the Lite plays its rest, and once released the amp is back on two cores without a larger step than Full
+// takes. 77 (skipped) without realtime priority, as then no worker takes stage 1.
+int checkHeldHelper(const juce::File& amp, const juce::File& wav) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    constexpr int blocks = 300, held = 200;
+    juce::AudioBuffer<float> clip(1, blocks * 128);
+    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
+        return 1;
+    static std::atomic<bool> hold{false};
+    static std::atomic<int> stalls{0};
+    struct Render {
+        std::vector<float> out;
+        std::vector<long long> standIn;
+        double heldMs = 0.;
+        bool realtime = true, twoCores = false;
+    };
+    const auto render = [&](bool holding) {
+        Render r;
+        std::thread([&] {
+            sched_param priority{};
+            priority.sched_priority = 10;
+            if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority) != 0) {
+                r.realtime = false;
+                return;
+            }
+            LiveWDFPluginProcessor processor;
+            for (const auto* id : {"solve_quality", "compiled_preview"})
+                processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+            for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+                processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+            processor.prepareToPlay(kSampleRate, 128);
+            juce::AudioBuffer<float> block(2, 128);
+            juce::MidiBuffer midi;
+            if (!processor.loadCircuitFromFile(amp) || !waitForBenchmarkPlan(processor, block, midi, true))
+                return;
+            processor.timerCallback();
+            // Held until released, or for 50 ms, so a waiting audio thread comes back too.
+            processor.earlyStall_ = [] {
+                const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
+                for (bool counted = false; hold.load() && std::chrono::steady_clock::now() < until; counted = true) {
+                    stalls += !counted;
+                    std::this_thread::sleep_for(std::chrono::microseconds(200));
+                }
+            };
+            for (int b = 0; b < blocks; ++b) {
+                for (int ch = 0; ch < 2; ++ch)
+                    block.copyFrom(ch, 0, clip, 0, b * 128, 128);
+                hold = holding && b == held;
+                const auto start = std::chrono::steady_clock::now();
+                processor.processBlock(block, midi);
+                if (b == held) {
+                    r.heldMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+                    std::this_thread::sleep_for(std::chrono::microseconds(6000));
+                    hold = false;
+                }
+                r.out.insert(r.out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+                r.standIn.push_back(processor.standInLog()[1]);
+            }
+            r.twoCores = !processor.rightBusy_ && !processor.leftEngine_->pipelinePaused();
+        }).join();
+        return r;
+    };
+    const auto step = [](const float* from, const float* to) {
+        float largest = 0.f;
+        for (const float* x = from + 1; x < to; ++x)
+            largest = std::max(largest, std::abs(*x - x[-1]));
+        return largest;
+    };
+    const auto full = render(false), heldRender = render(true);
+    if (!full.realtime || !heldRender.realtime) {
+        std::printf("no realtime priority, so no worker takes stage 1\n");
+        return 77;
+    }
+    if (full.out.size() != static_cast<size_t>(clip.getNumSamples()) || heldRender.out.size() != full.out.size())
+        return 1;
+    const auto& in = heldRender.standIn;
+    const long long heldStandIn = in[held] - in[held - 1];
+    bool backOnFull = false;
+    for (int b = held + 40; b < blocks; ++b)
+        backOnFull |= in[static_cast<size_t>(b)] == in[static_cast<size_t>(b - 1)];
+    const float handOvers = step(heldRender.out.data() + (held - 1) * 128, heldRender.out.data() + (held + 40) * 128);
+    const float fullStep = step(full.out.data(), full.out.data() + full.out.size());
+    std::printf("held stage 1 %d times, held block %.2f ms, its stand-in samples %lld, back on Full %d on two cores %d, "
+                "largest step at the hand-overs %g, in Full %g\n", stalls.load(), heldRender.heldMs, heldStandIn, backOnFull,
+                heldRender.twoCores, handOvers, fullStep);
+    return stalls > 0 && heldRender.heldMs < 20. && heldStandIn > 0 && backOnFull && heldRender.twoCores && handOvers <= fullStep ? 0 : 1;
+}
 } // namespace livewdf
 
 // A drive pedal plays Full, its stand-in and its Lite at the same latency in every oversampling setting.
@@ -4846,6 +4972,8 @@ int main(int argc, char** argv) {
         return checkLiteRate(file) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-no-adapt")
         return livewdf::checkLiteNoAdapt(file, juce::File(argv[3])) ? 0 : 1;
+    if (argc == 4 && std::string(argv[2]) == "--check-held-helper")
+        return livewdf::checkHeldHelper(file, juce::File(argv[3]));
     if ((argc == 4 || (argc == 5 && std::string(argv[4]) == "--accurate")) && std::string(argv[2]) == "--check-device-fallback")
         return livewdf::checkDeviceFallback(file, juce::File(argv[3]), argc == 5) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-latency")

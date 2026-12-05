@@ -83,6 +83,7 @@ public:
             return false;
         job_ = [](void* context) { (*static_cast<Job*>(context))(); };
         context_ = &job;
+        postedNs_ = nowNs();
         state_.store(posted, std::memory_order_release);
         wake();
         return true;
@@ -108,6 +109,7 @@ public:
     bool started() const noexcept { return started_.load(std::memory_order_acquire); }
     bool claimed() const noexcept { return state_.load(std::memory_order_acquire) != posted; }
     bool finished() const noexcept { return state_.load(std::memory_order_acquire) == done; }
+    bool busy() const noexcept { return state_.load(std::memory_order_acquire) == running; }
 
     // True when the worker had not started the job: the caller runs it.
     bool takeBack() noexcept {
@@ -124,6 +126,8 @@ public:
 
     // The worker runs at realtime priority just below the audio thread.
     bool realtime() const noexcept { return realtime_; }
+    // Summed time from posting a job to a worker starting it.
+    long long wakeNs() const noexcept { return wakeNs_.load(std::memory_order_relaxed); }
     // Wall and thread cpu time spent in jobs so far, so a bench can tell a descheduled worker from a busy one.
     std::array<long long, 2> jobTimes() const noexcept {
         return {jobWallNs_.load(std::memory_order_relaxed), jobCpuNs_.load(std::memory_order_relaxed)};
@@ -189,6 +193,7 @@ private:
                     placedAudio_ = audio;
                 }
                 const long long wall = nowNs(), cpu = threadCpuNs();
+                wakeNs_.fetch_add(wall - postedNs_, std::memory_order_relaxed);
                 job_(context_);
                 jobWallNs_.fetch_add(nowNs() - wall, std::memory_order_relaxed);
                 jobCpuNs_.fetch_add(threadCpuNs() - cpu, std::memory_order_relaxed);
@@ -201,7 +206,8 @@ private:
     }
 
     std::atomic<int> state_{idle};
-    std::atomic<long long> jobWallNs_{0}, jobCpuNs_{0};
+    std::atomic<long long> jobWallNs_{0}, jobCpuNs_{0}, wakeNs_{0};
+    long long postedNs_ = 0;
     std::atomic<bool> started_{false};
     bool priorityMatched_ = false, realtime_ = false;
     std::atomic<int> rank_{-1}, tid_{-1};
