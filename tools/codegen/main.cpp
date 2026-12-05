@@ -4,7 +4,7 @@
 #include "wdf/Engine.h"
 
 #include <algorithm>
-#include <charconv>
+#include <cstdlib>
 #include <cmath>
 #include <iostream>
 #include <sstream>
@@ -17,10 +17,10 @@ int main(int argc, char** argv) {
         return 2;
     }
     try {
-        const std::string_view rateArg = argv[2];
-        double rate = 0;
-        auto [end, ec] = std::from_chars(rateArg.data(), rateArg.data() + rateArg.size(), rate);
-        if (ec != std::errc{} || end != rateArg.data() + rateArg.size() || !std::isfinite(rate) || rate <= 0)
+        // Apple's libc++ has no floating-point from_chars.
+        char* end = nullptr;
+        const double rate = std::strtod(argv[2], &end);
+        if (end == argv[2] || *end != '\0' || !std::isfinite(rate) || rate <= 0)
             throw std::invalid_argument("expected a positive finite sample rate");
         const std::string_view mode = argc == 4 ? argv[3] : "";
         const bool reverse = mode == "--delayed-reverse";
