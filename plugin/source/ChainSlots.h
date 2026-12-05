@@ -144,10 +144,10 @@ inline constexpr Option modulations[] = {
     {"EHX Electric Mistress 9V", 1370, 0, 580}, // Lite: laptop paced p99.9 / 0.861
     {"EHX Small Clone MN3007", 933, 0, 626}, // Lite: laptop paced p99.9 / 0.861
     {"Boss CE-2 Chorus", 980, 0, 567},
-    {"Boss TR-2 Tremolo", 1645},
+    {"Boss TR-2 Tremolo", 1645, 0, 1051},
     {"MXR Phase 90 Script", 1635, 0, 268},
     {"MXR M234 Analog Chorus", 2253},
-    {"Shin-ei Univox Uni-Vibe 915", 3094},
+    {"Shin-ei Univox Uni-Vibe 915", 3094, 0, 1479},
     {"EHX Small Stone Issue J", 6428, 0, 428},
 };
 inline constexpr Option eqs[] = {
@@ -288,6 +288,50 @@ inline int powerUs(std::string_view name) {
 inline constexpr double helperShare = .8, audioShare = .6;
 /// An all-Lite chain within this share of a block plays on the audio thread alone.
 inline constexpr double liteShare = .4;
+
+/// Under the block bound an all-Lite chain plays on the audio thread until its blocks there, over the last 32 or so, add up
+/// to a whole block beyond 60 % of each, a block counting at most 40 %: the table overestimates Lites, and a spike or a
+/// few blocks just over 60 % are no reason to pay for a helper's hand-overs; a chain that does not fit goes after three
+/// past the warm-up, and one the table puts over a whole block starts there. It comes back once the helpers' busy time
+/// stays under 45 % of the block, or else blindly after 2000 blocks; once back it gets no second return until the audio
+/// thread has held it for 2000 blocks, since the helpers' sum leaves out the audio thread's other work and could flap.
+struct LitePlan {
+    unsigned units = 0;
+    int blocks = 0;
+    bool pipelined = false, retried = false;
+    float over = 0.f, busy = 0.f, late = 0.f;
+    // Seconds of overload past 60 % of a block, leaking over a few seconds, that move a serial chain to the helpers: one
+    // above about 65 % sustained goes in about a third of a second, while slow stretches of the chip (milliseconds) drain.
+    static constexpr float kOverLeak = 2.7f, kOverMove = .133f;
+    /// After a block of `seconds`: the chain's busy share of it, measured on the audio thread alone or summed over the
+    /// helpers. The first 43 ms on the audio thread do not count: right after a load the clock is cold, and helpers
+    /// taking their first jobs then stalled for tens of milliseconds.
+    void played(float share, bool onHelpers, float seconds) noexcept {
+        blocks = std::min(blocks + 1, 2000);
+        if (onHelpers)
+            busy = busy * 31.f / 32.f + (share > .45f ? 1.f : 0.f);
+        else if (static_cast<float>(blocks) * seconds > .043f) {
+            over = over * (1.f - seconds / kOverLeak) + std::clamp(share - .6f, 0.f, .4f) * seconds;
+            // Late blocks in a row for longer than a slow stretch of the chip (~3.5 ms) move the chain at once.
+            late = share > 1.f ? late + seconds : 0.f;
+        }
+        retried = retried && (onHelpers || blocks < 2000);
+    }
+    /// Before a block of the chain whose playing units are `chain`, 0 when not all Lite: whether helpers play it. A new
+    /// chain starts on the audio thread whatever its table cost, which is a p99.9 figure: only measured blocks move it.
+    bool helpers(unsigned chain) noexcept {
+        if (std::exchange(units, chain) != chain)
+            *this = {chain};
+        const bool back = pipelined && !retried && ((blocks >= 64 && busy < .5f) || blocks >= 2000);
+        if (back || (!pipelined && (over > kOverMove || late > .01f))) {
+            retried = retried || back;
+            pipelined = !pipelined;
+            blocks = 0;
+            over = busy = late = 0.f;
+        }
+        return pipelined;
+    }
+};
 
 /// One pipeline thread: the units it plays, in the chain's order, and their table cost.
 struct Group {

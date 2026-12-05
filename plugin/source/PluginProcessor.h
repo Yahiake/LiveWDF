@@ -327,7 +327,7 @@ public:
 
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts_; }
     std::function<void(int place, const juce::AudioBuffer<float>&)> unitTap_; // the chain levels bench reads each place's output
-    bool timedFallback_ = true; // an offline render turns it off so a wall-clock miss never decides what it hears
+    bool timedFallback_ = true; // an offline or unpaced render turns it off so no wall-clock limit decides what it hears
     std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
     std::function<bool(int sample)> forcedAbort_; // a test aborts the exact amp's solve at the host block's samples it returns true for
     LiteAdapt::Layers adaptLayers_ = LiteAdapt::fromEnvironment(); // a test sets it before loading
@@ -341,7 +341,11 @@ private:
     friend struct SlotCosts;
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
+    friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
+    friend bool checkSwapUncut(const juce::File& a, const juce::File& b);
+    friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav);
+    friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav);
     friend bool checkModulationLite(const juce::File& pedalFile);
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
@@ -365,6 +369,7 @@ private:
     void processOutputEffects(juce::AudioBuffer<float>&) noexcept;
     void finishOutput(juce::AudioBuffer<float>&, int from) noexcept;
     double cutoffShare(int blockSamples) const noexcept;
+    double unitCutoffShare(int blockSamples, bool liteStandIn) noexcept;
 
     LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
     LiveWDFPluginProcessor* host_ = nullptr;
@@ -458,6 +463,8 @@ private:
     std::array<long long, 8> planThreadBlocks_{};
     long long planChanges_ = 0;
     bool pipelinedBlock_ = false;
+    chain::LitePlan litePlan_;
+    std::atomic<bool> liteReplan_{false};
     void publishLoads(long long callbackNs) noexcept;
     int publishRightWorker(int ring) noexcept;
     // On two cores a loop's circuits get their own stages between the amp's head (to the cut) and its tail (power on).
@@ -552,6 +559,7 @@ private:
     static constexpr int kFallbackCheck = 16;
     static constexpr double kOutputReserve = 150e-6; // the output effects' slow blocks over their running mean
     static constexpr double kFallbackBudget = .75, kFallbackFadeIn = .005, kFallbackHold = .05, kFallbackFadeOut = .01;
+    static constexpr double kCutGainMax = 4.; // +12 dB: a compressor's makeup, never a burst from a near-silent fit
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
     // The preamp alone with its stand-in load, as the profile learned it: it feeds the profile while the
@@ -699,6 +707,12 @@ private:
     std::vector<double> svLeft_;
     std::vector<double> svRight_;
     juce::AudioBuffer<float> dryBuffer_;
+    juce::AudioBuffer<float> cutInput_;
+    double cutGain_ = 0.;
+    std::array<float, 2> cutEnd_{};
+    int cutFade_ = 0;
+    unsigned long long cutFor_ = ~0ull;
+    long long cutSamples_ = 0;
 
     /// Live controls, grouped by label. Built when a document is loaded and
     /// read while the engine lock is held.

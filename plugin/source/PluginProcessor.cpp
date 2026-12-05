@@ -359,6 +359,8 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     profileFallback_.setSize(3, dryBuffer_.getNumSamples() + kFallbackCheck, false, false, true);
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     standbyTap_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
+    cutInput_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
+    cutFor_ = ~0ull;
     deferred_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
     replay_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
     fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
@@ -486,6 +488,7 @@ void LiveWDFPluginProcessor::updateReportedLatency() {
 
 void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
     AudioProcessor::setNonRealtime(nonRealtime);
+    liteReplan_.store(true, std::memory_order_relaxed);
     for (auto& slot : slots_)
         if (slot)
             slot->setNonRealtime(nonRealtime);
@@ -805,7 +808,9 @@ void LiveWDFPluginProcessor::timerCallback() {
         rightWorker_.start();
     if (standbyEngine_)
         standbyWorker_.start();
-    liteAdapt_->start();
+    // Only an amp playing Full adapts its fallback Lite; one playing its Lite plays the shipped profile as it is.
+    if (profileLoaded_ && !powerAmpProfileActive_)
+        liteAdapt_->start();
     for (int i = 0; i < static_cast<int>(chainWorkers_.size()); ++i)
         if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
             chainWorkers_[static_cast<size_t>(i)].start();
@@ -818,9 +823,11 @@ void LiveWDFPluginProcessor::timerCallback() {
     costLite_.store(litePlaying(), std::memory_order_relaxed);
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
-    if (chain::rig && !host_ && chainChanged_.exchange(false))
+    if (chain::rig && !host_ && chainChanged_.exchange(false)) {
+        liteReplan_.store(true, std::memory_order_relaxed);
         overBudget_.store(overloaded(chainThreads(-1, nullptr, true)).isEmpty() ? 0
                           : overloaded(chainThreads(-1, nullptr, false)).isEmpty() ? 1 : 2, std::memory_order_relaxed);
+    }
     if (chain::rig && !host_ && !isNonRealtime())
         splitOverloadedThread();
     if (chain::rig && !host_)
@@ -1575,9 +1582,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             pairs(lfo.opamp, full.opamp, lfoOpAmps);
             if (!bbd)
                 newModulation.prepare(effectiveFs);
-            for (int group = 0; bbd && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
-                for (const auto& member : groups[static_cast<size_t>(group)].members)
+            for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
+                for (const auto& member : groups[static_cast<size_t>(group)].members) {
                     newBbd.bindKnob(member.id, knobParameters().getRawParameterValue(potParameterId(group)));
+                    newModulation.bindKnob(member.id, knobParameters().getRawParameterValue(potParameterId(group)));
+                }
         }
         if (lfoOut < 0)
             newLfo.reset();
