@@ -408,10 +408,11 @@ void ChainView::paint(juce::Graphics& g) {
         // On touch an idle ring reads as broken, and the detail page shows the load anyway.
         if (const auto& load = loads_[index]; !touch && !empty && slot < cab)
             glow::drawCpuRing(g, cpuRingBounds(block), load.level, load.peak, load.budget);
-        if (const auto& load = loads_[index]; !empty && slot < cab && load.lite >= 0) {
+        // A phone's short cards have no room beside the name; its detail page shows the switch.
+        if (const auto& load = loads_[index]; !touch && !empty && slot < cab && load.lite >= 0) {
             g.setColour(muted);
             g.setFont(editor::Fonts::bold(8.0f));
-            const auto area = (touch ? liteBounds(block).translated(-21.0f, 0.0f) : liteBounds(block)).withRight(bypassBounds(block).getCentreX() - 7.0f);
+            const auto area = liteBounds(block).withRight(bypassBounds(block).getCentreX() - 7.0f);
             g.drawFittedText(liteText(load.lite, false), area.toNearestInt(), juce::Justification::centredLeft, 2);
         }
         g.endTransparencyLayer();
