@@ -50,6 +50,7 @@ struct ThreadUsage {
     long long allocs = 0;
     long long faults = 0;
     long long preemptions = 0;
+    double sysNs = 0.0;
 };
 
 #ifdef __GLIBC__
@@ -75,7 +76,8 @@ static ThreadUsage threadUsage() {
     clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
     rusage ru{};
     getrusage(RUSAGE_THREAD, &ru);
-    return {ts.tv_sec * 1e9 + static_cast<double>(ts.tv_nsec), tAllocs, ru.ru_minflt + ru.ru_majflt, ru.ru_nivcsw};
+    return {ts.tv_sec * 1e9 + static_cast<double>(ts.tv_nsec), tAllocs, ru.ru_minflt + ru.ru_majflt, ru.ru_nivcsw,
+            ru.ru_stime.tv_sec * 1e9 + ru.ru_stime.tv_usec * 1e3};
 }
 #else
 static ThreadUsage threadUsage() { return {}; }
@@ -294,6 +296,7 @@ const char* selectMode(livewdf::LiveWDFPluginProcessor& processor, BenchMode mod
 struct CallbackCost {
     double wallNs, cpuNs;
     long long allocs, faults, preemptions;
+    double sysNs, startNs;
 };
 
 CallbackCost measureBlock(livewdf::LiveWDFPluginProcessor& processor,
@@ -305,7 +308,7 @@ CallbackCost measureBlock(livewdf::LiveWDFPluginProcessor& processor,
     const auto u1 = threadUsage();
     return {std::chrono::duration<double, std::nano>(w1 - w0).count(),
             u1.cpuNs - u0.cpuNs, u1.allocs - u0.allocs, u1.faults - u0.faults,
-            u1.preemptions - u0.preemptions};
+            u1.preemptions - u0.preemptions, u1.sysNs - u0.sysNs, static_cast<double>(w0.time_since_epoch().count())};
 }
 
 struct DeadlineMisses {
@@ -495,7 +498,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         juce::File(seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath + ".f32"));
-        *series << "cpu_us,wall_us,spans\n";
+        *series << "cpu_us,wall_us,spans,start_ns,sys_us,faults\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -541,7 +544,8 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             costs->add(processor, cost.wallNs, budgetNs / 1e3);
         if (series)
             *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
-                    << juce::String(processor.profileFallbacks()) << "\n";
+                    << juce::String(processor.profileFallbacks()) << "," << juce::String(static_cast<juce::int64>(cost.startNs)) << ","
+                    << juce::String(cost.sysNs / 1e3, 0) << "," << juce::String(cost.faults) << "\n";
         if (output)
             output->write(buffer.getReadPointer(0), static_cast<size_t>(blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
