@@ -415,8 +415,8 @@ double LiveWDFPluginProcessor::cutoffShare(int blockSamples) const noexcept {
 }
 
 // A unit's own cutoff under the bound: besides the output effects, what the audio thread still plays after it comes off
-// the block's end too: its own stand-in for the whole block and each later unit, at its stand-in's cost when it has a Lite.
-double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples) noexcept {
+// the block's end too: its own Lite stand-in for the whole block and each later unit, at its stand-in's cost when it has a Lite.
+double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandIn) noexcept {
     auto* top = host_ ? host_ : this;
     if (!wdf::blockBound() || chunkedOutput())
         return cutoffShare(blockSamples);
@@ -430,7 +430,7 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples) noexcept {
     };
     // On a helper this unit runs a chunk ahead of the stages after it, so only their last chunk is left at its end.
     const double overlap = helpers >> slotIndex_ & 1u ? static_cast<double>(PIPELINE_CHUNK) / blockSamples : 1.;
-    double after = liteUs_.load(std::memory_order_relaxed) * us;
+    double after = liteStandIn ? liteUs_.load(std::memory_order_relaxed) * us : 0.;
     for (bool later = false; const int unit : top->order_) {
         if (later && unit < chain::cabUnit && !(helpers >> unit & 1u) && (unit == chain::ampSlot || top->slotPlaying(unit)))
             after += cost(top->slot(unit)) * overlap;
@@ -1246,7 +1246,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const int blockSamples = chunked ? hostBlock_ : numSamples, blockDone = pipelineChunk_ ? tailChunkEnd - numSamples : host_ ? blockAt_ : 0;
     const auto blockStart = chunked || wdf::blockBound() ? std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(
         (host_ ? host_ : this)->blockStartNs_.load(std::memory_order_relaxed))) : solveStart;
-    const auto fallbackBudget = std::chrono::duration<double>(fallback && wdf::blockBound() ? unitCutoffShare(blockSamples) : kFallbackBudget * blockSamples / sampleRate_);
+    const auto fallbackBudget = std::chrono::duration<double>(fallback && wdf::blockBound() ? unitCutoffShare(blockSamples, true) : kFallbackBudget * blockSamples / sampleRate_);
     double tapVolts = 0., tapSum = 0., shadowVolts = 0.;
     int tapSteps = 0;
     bool rejected = false;
@@ -1304,7 +1304,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // The exact amp stops solving at the fallback budget, so a slow sample hands the rest of the block to the Lite.
     const bool unitCut = unitBound && !fallback;
     const auto cutoff = ((fallback && timedFallback_) || unitCut) && deadlineShare(kFallbackBudget) > 0. ? blockStart
-        + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(unitCutoffShare(blockSamples)))
+        + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(unitCutoffShare(blockSamples, fallback)))
         : std::chrono::steady_clock::time_point::max();
     int unitSteps = 0, cutStep = -1;
     const int stepsPerSample = useHalfBand_ ? 2 : activeOversampler ? currentOversamplingFactor_ : 1;

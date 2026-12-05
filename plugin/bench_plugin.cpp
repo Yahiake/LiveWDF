@@ -189,7 +189,7 @@ struct SlotCosts {
                     : c.powerAmpProfileActive_ || c.litePlaying() ? " (plays Lite)"
                     : *standIn == 'n' ? c.currentOversamplingFactor_ != 1 ? " (no stand-in: oversampled)" : " (no stand-in loaded)"
                     : *c.apvts_.getRawParameterValue("stereo") > .5f ? " (stereo)" : c.host_ && c.hostBlock_ <= 0 ? " (outside host block)" : " (not Preview or deadline off)";
-                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks\n", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u]);
+                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks, cut %lld samples\n", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u], c.cutSamples_);
             }
         for (int w = 1; w < p.cpuMeter().active.load(); ++w)
             std::printf("helper %d: audio thread took over %d blocks\n", w, p.cpuMeter().thread[static_cast<size_t>(w)].misses.load());

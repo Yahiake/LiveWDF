@@ -366,7 +366,7 @@ private:
     void processOutputEffects(juce::AudioBuffer<float>&) noexcept;
     void finishOutput(juce::AudioBuffer<float>&, int from) noexcept;
     double cutoffShare(int blockSamples) const noexcept;
-    double unitCutoffShare(int blockSamples) noexcept;
+    double unitCutoffShare(int blockSamples, bool liteStandIn) noexcept;
 
     LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
     LiveWDFPluginProcessor* host_ = nullptr;
