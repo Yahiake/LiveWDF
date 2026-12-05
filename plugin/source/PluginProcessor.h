@@ -335,7 +335,7 @@ public:
 
 private:
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,
-                                     juce::MidiBuffer&, bool preview);
+                                     juce::MidiBuffer&, bool preview, bool report);
     friend struct LikeApp;
     friend struct SlotCosts;
     friend bool checkLivePreviewCapture(const juce::File& file);
