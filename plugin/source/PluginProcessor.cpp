@@ -1733,6 +1733,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto adapt = std::make_unique<LiteAdapt>();
     adapt->load(newLight.layers(), adaptLayers_);
     auto playedDoc = doc;
+    // A gated reload takes the lock as an audio block releases it, so the swap lands in the gap before the next block.
+    for (int wait = 0; readyBeforeSwap && wait < 200 && engineMutex_.try_lock(); ++wait) {
+        engineMutex_.unlock();
+        std::this_thread::sleep_for(std::chrono::microseconds(50));
+    }
     {
         std::lock_guard<std::mutex> lock(engineMutex_);
         captureState_.store(CaptureState::idle, std::memory_order_release);
