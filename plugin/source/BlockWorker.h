@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <thread>
+#include <cstdlib>
 #include <ctime>
 #include <type_traits>
 #if !JUCE_WINDOWS
@@ -62,7 +63,7 @@ public:
 #if JUCE_MAC
         if (__builtin_available(macOS 11, *)) {} else return;
 #endif
-        if (thread_.joinable()) return;
+        if (thread_.joinable() || std::getenv("LIVEWDF_NO_HELPERS")) return;
         thread_ = std::thread([this, joined] {
             ownRealtime_ = joined && RealtimeHint::beginHelper();
             started_.store(true, std::memory_order_release);

@@ -22,10 +22,11 @@ cd "$here/../.."
 echo "| OS | rig | late blocks | waiting no abort (helper off core) | cut blocks | p50 | p99.9 | helper jobs | helpers real-time / started | audio thread | verdict |"
 echo "|---|---|---|---|---|---|---|---|---|---|---|"
 failed=0
-for rig in all-lite amp-full; do
+for rig in all-lite amp-full amp-full-no-helpers; do
     full=()
-    [[ $rig == amp-full ]] && full=(--set lite_preamp 0 --set lite_power_amp 0)
+    [[ $rig == amp-full* ]] && full=(--set lite_preamp 0 --set lite_power_amp 0)
     log="$out/$rig.log"
+    [[ $rig == *no-helpers ]] && export LIVEWDF_NO_HELPERS=1
     "$bench" "schematics/amps/Marshall JCM800 2203 - High Input.livewdf" --slot 1 "schematics/pedals_fx/Ibanez TS_808.livewdf" \
         --live-preview --paced --like-app --slot-costs --wav "$take" --series "$out/$rig.csv" ${full[@]+"${full[@]}"} > "$log" 2>&1
     status=$?
