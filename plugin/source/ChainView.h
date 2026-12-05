@@ -96,6 +96,7 @@ private:
     static bool shortCard(juce::Rectangle<float> block) { return block.getHeight() < 120.0f; }
     static juce::Rectangle<float> cpuRingBounds(juce::Rectangle<float> block) { return {block.getX() + 4.0f, block.getBottom() - 22.0f, 18.0f, 18.0f}; }
     static juce::Rectangle<float> liteBounds(juce::Rectangle<float> block) { return cpuRingBounds(block).translated(21.0f, 0.0f).withWidth(52.0f); }
+    static juce::String liteText(int lite, bool words);
     bool clearable(int slot) const { return slot < cab && slot != amp && models_[static_cast<size_t>(slot)].isNotEmpty(); }
     bool bypassed(int slot) const;
     void toggleBypass(int slot);

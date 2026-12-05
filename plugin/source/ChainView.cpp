@@ -85,11 +85,21 @@ void ChainView::setFull(const std::array<juce::String, slotCount>& reasons) {
     }
 }
 
+// An amp whose preamp and power amp play differently shows both, the preamp first.
+juce::String ChainView::liteText(int lite, bool words) {
+    const auto word = [words](int on) { return juce::String(on != 0 ? words ? "Lite" : "LITE" : words ? "Full" : "FULL"); };
+    if (!(lite & 4) || (lite & 1) == (lite >> 1 & 1))
+        return word(lite & 1);
+    return words ? "preamp " + word(lite & 2) + ", power amp " + word(lite & 1) : word(lite & 2) + "\n" + word(lite & 1);
+}
+
 juce::String ChainView::getTooltip() {
     const auto mouse = getMouseXYRelative().toFloat();
     for (int at = 0; at < slotCount; ++at)
         if (const auto block = blockBounds(at, order_); block.contains(mouse)) {
             const auto& full = full_[static_cast<size_t>(order_[static_cast<size_t>(at)])];
+            if (const int lite = loads_[static_cast<size_t>(order_[static_cast<size_t>(at)])].lite; full.isEmpty() && lite >= 0 && liteBounds(block).contains(mouse))
+                return "Plays now: " + liteText(lite, true);
             return full.isNotEmpty() || !cpuRingBounds(block).contains(mouse) ? full : "CPU: how much of this core's audio time the device needs";
         }
     return {};
@@ -399,11 +409,10 @@ void ChainView::paint(juce::Graphics& g) {
         if (const auto& load = loads_[index]; !touch && !empty && slot < cab)
             glow::drawCpuRing(g, cpuRingBounds(block), load.level, load.peak, load.budget);
         if (const auto& load = loads_[index]; !empty && slot < cab && load.lite >= 0) {
-            const auto word = [](int lite) { return lite != 0 ? "LITE" : "FULL"; };
             g.setColour(muted);
             g.setFont(editor::Fonts::bold(9.0f));
-            g.drawFittedText(load.lite & 4 ? juce::String("PRE ") + word(load.lite & 2) + "\nPWR " + word(load.lite & 1) : word(load.lite & 1),
-                             (touch ? liteBounds(block).translated(-21.0f, 0.0f) : liteBounds(block)).toNearestInt(), juce::Justification::centredLeft, 2);
+            const auto area = (touch ? liteBounds(block).translated(-21.0f, 0.0f) : liteBounds(block)).withRight(bypassBounds(block).getX());
+            g.drawFittedText(liteText(load.lite, false), area.toNearestInt(), juce::Justification::centredLeft, 2);
         }
         g.endTransparencyLayer();
         // Outside the dimmed layer: removing a device is how a greyed chain gets back within budget.
