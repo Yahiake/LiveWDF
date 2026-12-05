@@ -45,11 +45,12 @@ start() {
     echo "ok   $app ($run)"
 }
 
-failed=0 found=0
+failed=0 found=0 depth=6
+[[ $OSTYPE == darwin* ]] && depth=8 # inside the bundle: X.app/Contents/MacOS/X
 while IFS= read -r -d '' app; do
     found=1
     home=$(mktemp -d -p "$sandbox")
     start "$app" "$home" "first start" && start "$app" "$home" "start on its saved state" || failed=1
-done < <(find "$dir" -maxdepth 6 -type f -perm -u+x \( -path '*/Standalone/*' -o -path '*/Editor/*' -o -path '*/LiveWDF_Editor_artefacts/Release/*' \) -print0)
+done < <(find "$dir" -maxdepth "$depth" -type f -perm -u+x \( -path '*/Standalone/*' -o -path '*/Editor/*' -o -path '*/LiveWDF_Editor_artefacts/Release/*' \) -print0)
 ((found)) || { echo "No apps under $dir" >&2; exit 1; }
 exit "$failed"
