@@ -26,6 +26,10 @@
 
 namespace wdf {
 
+// 1 (pool renders, or LIVEWDF_PLAN_SCREEN=first) takes a faster plan whenever it plays as the exact one does, 2 (=second)
+// never; 0 races them on CPU time, which load can swing, so two renders of a piece may play different plans. Per thread.
+extern thread_local int fixedPlanScreen;
+
 class Engine : public EngineStep {
     static constexpr size_t planLimit = 5;
 public:
@@ -118,7 +122,7 @@ public:
         void build(size_t inputSource, bool prepareAffine, bool prepareLag = false);
         void prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
                                     double requestedPeak = 1.2, bool allowPad = false,
-                                    const Engine* lampSource = nullptr);
+                                    const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
         /// Prepare both channels. True means they share a qualification and own separate playback state.
         bool prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource, int outputNode,
                                         bool allowOutputOnly, double requestedPeak, bool allowPad);
@@ -148,7 +152,7 @@ public:
     bool captureLiveTransferSetup(LiveTransferSetup& setup, bool planOnly = false) const noexcept;
     void prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
                                 double requestedPeak = 1.2, bool allowPad = false, bool quickLamp = false,
-                                const Engine* lampSource = nullptr);
+                                const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
     bool canInstallLiveTransferSetup(const LiveTransferSetup& setup) const noexcept;
     bool installLiveTransferSetup(LiveTransferSetup& setup) noexcept;
 

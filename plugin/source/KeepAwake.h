@@ -19,9 +19,15 @@ public:
     void prepare() {
         static const bool enabled = [] { const char* e = std::getenv("LIVEWDF_KEEP_AWAKE"); return !e || std::strcmp(e, "off") != 0; }();
         std::lock_guard lock(mutex_);
-        if (held_ || !enabled) return;
-        held_ = true;
-        if (users_++ == 0) thread_ = std::thread(loop);
+        if (!enabled) return;
+        // Awake for a second from here, so the first blocks do not start on a cold clock; on the last audio core if known.
+        last_ = std::chrono::steady_clock::now().time_since_epoch().count() + 1'000'000'000;
+        if (const int cpu = Calibration::audioCpu(); cpu >= 0) cpu_.store(cpu, std::memory_order_relaxed);
+        if (!held_) {
+            held_ = true;
+            if (users_++ == 0) thread_ = std::thread(loop);
+        }
+        wake();
     }
     static void block() noexcept {
         if (users_.load(std::memory_order_relaxed) == 0) return;

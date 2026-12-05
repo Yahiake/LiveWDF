@@ -19,6 +19,9 @@
 #include <pthread.h>
 #include <sched.h>
 #endif
+#if JUCE_LINUX
+#include <sys/prctl.h>
+#endif
 
 namespace livewdf {
 
@@ -190,6 +193,12 @@ void Calibration::noteAudioCpu(bool ownApp) noexcept {
     if (ownApp && pin(selfHandle(), best))
         cpu = best;
     audioCpu_.store(cpu, std::memory_order_relaxed);
+#if JUCE_LINUX && defined(PR_SCHED_CORE_SCOPE_THREAD)
+    // Other programs on this core's hyperthread sibling slow the audio thread; a cookie of its own keeps them off while
+    // it runs. Thread scope, so our UI and loaders still share the sibling; helpers get the cookie on their first job.
+    if (ownApp)
+        prctl(PR_SCHED_CORE, PR_SCHED_CORE_CREATE, 0, PR_SCHED_CORE_SCOPE_THREAD, 0);
+#endif
 }
 
 void Calibration::start(bool again) {

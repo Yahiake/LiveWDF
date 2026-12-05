@@ -637,7 +637,7 @@ void Engine::qualifyBipolarPreviewRange(size_t source, int output, double peak, 
         }
         std::sort(times.begin(), times.end());
         const size_t mid = times.size()/2, q3 = 3*times.size()/4;
-        return times[mid] < .8 * physicalTimes[mid] && times[q3] < .95 * physicalTimes[q3] &&
+        return (fixedPlanScreen ? fixedPlanScreen == 1 : times[mid] < .8 * physicalTimes[mid] && times[q3] < .95 * physicalTimes[q3]) &&
                engine::bipolarPreviewWaveformMatches(expected, rendered) &&
                stimulus.matchesColor(expected, rendered);
     };
