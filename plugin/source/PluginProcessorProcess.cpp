@@ -1897,10 +1897,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     if (unitCut) {
         // The rest of a cut block plays the unit's input, times the gain it last applied for a dynamics unit, eased in
-        // from its last played sample over one chunk; the next block plays the unit again.
+        // from its last played sample over one chunk; the next block plays the unit again, eased in from the stand-in.
         const int at = cutStep < 0 ? numSamples : lightOnly ? cutStep : cutStep / stepsPerSample;
         float* out = buffer.getWritePointer(0);
         const float* in = cutInput_.getReadPointer(0);
+        const bool back = std::exchange(cutLast_, at < numSamples);
+        const float jump = back && at > 0 ? cutEnd_ - out[0] : 0.f;
+        for (int i = 0; jump != 0.f && i < std::min(at, kFallbackCheck); ++i)
+            out[i] += jump * (1.f - static_cast<float>(i) / kFallbackCheck);
         if (dynamicsControl_ >= 0 || dynamicsWhole_) {
             double inOut = 0., inIn = 0.;
             for (int i = std::max(0, at - kFallbackCheck); i < at; ++i)
@@ -1908,11 +1912,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             cutGain_ = inIn > 1e-12 ? inOut / inIn : cutGain_;
         }
         const float gain = dynamicsControl_ >= 0 || dynamicsWhole_ ? static_cast<float>(cutGain_) : 1.f;
-        const float offset = at > 0 && at < numSamples ? out[at - 1] - gain * in[at - 1] : 0.f;
+        const float offset = at > 0 ? out[at - 1] - gain * in[at - 1] : cutEnd_ - gain * in[0];
         for (int i = at; i < numSamples; ++i)
             out[i] = gain * in[i] + offset * std::max(0.f, 1.f - static_cast<float>(i - at + 1) / kFallbackCheck);
-        for (int ch = 1; at < numSamples && ch < numChannels; ++ch)
-            buffer.copyFrom(ch, at, buffer, 0, at, numSamples - at);
+        cutEnd_ = out[numSamples - 1];
+        for (int ch = 1; (back || cutLast_) && ch < numChannels; ++ch)
+            buffer.copyFrom(ch, 0, buffer, 0, 0, numSamples);
         cutSamples_ += numSamples - at;
     }
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
