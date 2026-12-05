@@ -3262,7 +3262,10 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         std::printf("chain %d: %s up to the cut\n", chain, same ? "same" : "different");
         // Full plans install on a worker, so two Full renders differ before any cut.
         passed &= rendered && (chain != lite || same)
-            && none == std::array<long long, 3>{} && cuts == std::array{expected, expected, expected} && cutStep <= 2.f * plainStep;
+            && none == std::array<long long, 3>{} && cutStep <= 2.f * plainStep
+            // On Full a pedal whose later units cannot be budgeted stays uncut.
+            && (chain == lite ? cuts == std::array{expected, expected, expected}
+                              : std::ranges::all_of(cuts, [&](long long n) { return n == 0 || n == expected; }) && std::ranges::count(cuts, expected) > 0);
     }
     {
         LiveWDFPluginProcessor processor(false);
