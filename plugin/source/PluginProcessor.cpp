@@ -12,6 +12,7 @@
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
 #include <algorithm>
+#include <cstdarg>
 #include <bit>
 #include <atomic>
 #include <chrono>
@@ -20,6 +21,23 @@
 #include <thread>
 
 namespace livewdf {
+
+std::atomic<long long> traceAt{-1};
+bool diagEnv(const char* name, const char* token) {
+    const char* value = std::getenv(name);
+    return value != nullptr && (token == nullptr || std::string_view(value).find(token) != std::string_view::npos);
+}
+void diagTrace(const char* format, ...) {
+    static const bool on = diagEnv("LIVEWDF_TRACE");
+    if (!on)
+        return;
+    char line[512];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(line, sizeof line, format, args);
+    va_end(args);
+    std::fprintf(stderr, "TRACE %lld %s\n", traceAt.load(), line);
+}
 
 namespace {
 
@@ -798,19 +816,23 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
+    diagTrace("tick");
+    if (tickSkip("all"))
+        return;
     RealtimeHint::refresh();
     syncSlotSettings();
     // The audio thread arms and disarms the amp's fallback delay; the host hears of it here.
     if (host_ == nullptr)
         updateReportedLatency();
     outputEffects_.reclaim();
-    if (*apvts_.getRawParameterValue("stereo") > 0.5f || kAmpTwoCores)
+    if ((*apvts_.getRawParameterValue("stereo") > 0.5f || kAmpTwoCores) && !tickSkip("workers"))
         rightWorker_.start();
     if (standbyEngine_)
         standbyWorker_.start();
-    liteAdapt_->start();
+    if (!tickSkip("adapt"))
+        liteAdapt_->start();
     for (int i = 0; i < static_cast<int>(chainWorkers_.size()); ++i)
-        if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
+        if (!tickSkip("workers") && slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
             chainWorkers_[static_cast<size_t>(i)].start();
     if (!isNonRealtime()) {
         outputEffects_.applyReverbSize(reverbSize_->load(std::memory_order_relaxed) * 0.01f, false);
@@ -821,7 +843,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     costLite_.store(litePlaying(), std::memory_order_relaxed);
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
-    if (chain::rig && !host_ && chainChanged_.exchange(false)) {
+    if (chain::rig && !host_ && !tickSkip("replan") && chainChanged_.exchange(false)) {
         liteReplan_.store(true, std::memory_order_relaxed);
         overBudget_.store(overloaded(chainThreads(-1, nullptr, true)).isEmpty() ? 0
                           : overloaded(chainThreads(-1, nullptr, false)).isEmpty() ? 1 : 2, std::memory_order_relaxed);
@@ -833,13 +855,14 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (liveControlUpdateFailed_.exchange(false, std::memory_order_relaxed))
         lastError_ = "Could not apply a live control setting";
     // During a switch the knobs hold the stand-in's rig, which the commit compiles anyway.
-    if (auto& top = host_ ? *host_ : *this; &top.shown() == &top)
+    if (auto& top = host_ ? *host_ : *this; &top.shown() == &top && !tickSkip("options"))
         applyPendingCircuitOptions();
-    measureStaticGain();
-    if (!isNonRealtime())
+    if (!tickSkip("gain"))
+        measureStaticGain();
+    if (!isNonRealtime() && !tickSkip("eq"))
         deriveEqLight(false);
     // A DSP device or a failed load has no engine to inspect, and its audio needs the same lock.
-    if (!isNonRealtime() && !currentDoc_.components.empty() && leftEngine_) {
+    if (!isNonRealtime() && !currentDoc_.components.empty() && leftEngine_ && !tickSkip("transfer")) {
         const auto audioRevision = audioTransferRevision_.exchange(noAudioSinceTick, std::memory_order_relaxed);
         prepareSettledLiveTransfer(audioRevision != noAudioSinceTick);
         if (!settledTransferJob_.valid() && !settledTransferPublished_ &&
@@ -886,6 +909,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         || attemptedLoopSplit_ != loopHas(chainOrder(), false)
         || gatedSwitchChanged_.exchange(false)) {
         const juce::File circuitFile = currentFile_;
+        diagTrace("reload options");
         if (!loadCircuitDocument(currentDoc_, false)) {
             if (portTopologyChanged)
                 rejectedPortRequest_ = requestedPorts;
@@ -931,6 +955,7 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
         try {
             auto result = std::make_unique<SettledTransfer>(settledTransferJob_.get());
             if (result->generation == engineGeneration_) {
+                diagTrace("settled publish preview=%d", result->compilePreview);
                 pendingSettledTransfer_.store(result.release(), std::memory_order_release);
                 settledTransferPublished_ = true;
             }
@@ -990,6 +1015,9 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
                     work.left.prepareCompiledPreviewPair(work.right, input, output, allowOutputOnly, peak, allowPad);
                 return std::move(work);
             });
+        diagTrace("settled job lin=%lld ctl=%lld", revision[0], revision[1]);
+        if (diagEnv("LIVEWDF_TICK_SYNC"))
+            settledTransferJob_.wait();
         preparedTransferRevision_ = revision;
         initialTransferPending_ = false;
     } catch (const std::exception&) {
@@ -1045,6 +1073,7 @@ void LiveWDFPluginProcessor::applySettledLiveTransfer(bool stereo) noexcept {
     if (!potsMoving_ && rightEngine_ && ready->generation == engineGeneration_ &&
         leftEngine_->canInstallLiveTransferSetup(ready->left) &&
         rightEngine_->canInstallLiveTransferSetup(ready->right)) {
+        diagTrace("settled install preview=%d", ready->compilePreview);
         const bool refineLamp = ready->left.needsLampRefinement();
         leftEngine_->installLiveTransferSetup(ready->left);
         rightEngine_->installLiveTransferSetup(ready->right);
@@ -1100,6 +1129,7 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
         if (readyAffine_) {
             completed.swap(readyAffine_);
             if (completed->key == key) {
+                diagTrace("affine install");
                 leftEngine_->installMixedAffineSetup(completed->left);
                 if (completed->right)
                     rightEngine_->installMixedAffineSetup(*completed->right);
@@ -1144,6 +1174,9 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
                                        *document, cacheFile, grid);
                 return std::move(work);
             });
+        diagTrace("affine job");
+        if (diagEnv("LIVEWDF_TICK_SYNC"))
+            affineJob_.wait();
         requestedAffineKey_ = key;
     } catch (const std::exception&) {
         affineWorkerBusy.clear(std::memory_order_release);

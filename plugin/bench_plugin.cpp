@@ -90,19 +90,25 @@ bool appTimerThread = false; // the plan waits leave the timers to it
 // message thread ticks them (paced by the wall clock, offline by the audio rendered); the stored core speeds are loaded;
 // the audio thread runs SCHED_FIFO at the priority PipeWire gives a JACK client and pins itself, so helpers pin beside it.
 struct LikeApp {
-    std::atomic<long long> rendered{0}, ticks{0};
+    std::atomic<long long> rendered{0}, ticks{0}, early{0};
+    double rate = 0.;
+    // LIVEWDF_TICK_SYNC: the audio thread waits for every tick its rendering made due, so ticks land at fixed blocks.
+    void sync() const {
+        while (diagEnv("LIVEWDF_TICK_SYNC") && run && ticks < early + rendered / static_cast<long long>(rate * .1))
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
+    }
     std::atomic<bool> run{true};
     std::thread thread;
     bool ok = false;
-    LikeApp(LiveWDFPluginProcessor& processor, double rate, bool paced) {
+    LikeApp(LiveWDFPluginProcessor& processor, double rate_, bool paced) : rate(rate_) {
         Calibration::start();
         while (Calibration::running())
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         // Started before the audio thread turns realtime, so it inherits normal priority as the message thread has.
-        thread = std::thread([this, &processor, rate, paced] {
+        thread = std::thread([this, &processor, paced] {
             const auto began = std::chrono::steady_clock::now();
             // Before the first block the clock ticks offline too, so the plans install from this thread as in the app.
-            for (long long tick = 1, early = 0; run; ++tick) {
+            for (long long tick = 1; run; ++tick) {
                 while (run && (paced || rendered == 0 ? std::chrono::steady_clock::now() < began + tick * std::chrono::milliseconds(100)
                                                       : rendered < static_cast<long long>(rate * .1 * static_cast<double>(tick - early))))
                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -957,9 +963,12 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             }
         if (fastLive && !likeApp)
             juce::Timer::callPendingTimersSynchronously();
+        livewdf::traceAt = position - frames;
         processor.processBlock(wet, midi);
-        if (ticking)
+        if (ticking) {
             ticking->rendered = position;
+            ticking->sync();
+        }
         dest.write(reinterpret_cast<const char*>(wet.getReadPointer(0)), frames * sizeof(float));
     }
     dest.close();

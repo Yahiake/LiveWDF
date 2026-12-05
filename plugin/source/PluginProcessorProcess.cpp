@@ -1102,6 +1102,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         rightEngine_->usePlainBjts(fastLive);
         rightEngine_->useSlowLag(fastLive);
     }
+    if (traceAt.load() >= 0) {
+        static thread_local std::array<long long, 9> lastSignature{-9};
+        const std::array<long long, 9> signature{tryBipolar, previewPrepared_, leftEngine_->linearRebuilds(), leftEngine_->liveControlRevision(),
+            leftEngine_->mixedAffineRevision(), leftEngine_->hasAdjustedLiveTransfer(), leftEngine_->circuitPlanPrepared(), twoCores, potsMoving_};
+        if (std::exchange(lastSignature, signature) != signature)
+            diagTrace("block bipolar=%lld prepared=%lld lin=%lld ctl=%lld affine=%lld adjusted=%lld plan=%lld twoCores=%lld pots=%lld",
+                      signature[0], signature[1], signature[2], signature[3], signature[4], signature[5], signature[6], signature[7], signature[8]);
+    }
 
     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svLeft_.begin());
     if (secondEngine)
@@ -1166,8 +1174,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             return {handOver(volts), nullptr};
         const auto& nodes = engine.step(sources, maxIterations, solveTolerance);
         if (engine.lastStateRejected() && !engine.lastAborted() && classABHeld_.load(std::memory_order_relaxed)
-            && !classABRejected_.exchange(true))
+            && !classABRejected_.exchange(true)) {
+            diagTrace("classAB rejected");
             gatedSwitchChanged_.store(true, std::memory_order_relaxed);
+        }
         if (dynamicsControl_ >= 0)
             light->sense = nodes[static_cast<size_t>(dynamicsSense_)];
         return {handOver(nodes[static_cast<size_t>(outIdx)]), &nodes};

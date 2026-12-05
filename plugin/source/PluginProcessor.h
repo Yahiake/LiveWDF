@@ -34,6 +34,12 @@
 
 namespace livewdf {
 
+// diag/like-app-repeat: the bench's block start (-1 outside a take), LIVEWDF_TRACE events, LIVEWDF_TICK_SKIP / LIVEWDF_TICK_SYNC arms.
+extern std::atomic<long long> traceAt;
+bool diagEnv(const char* name, const char* token = nullptr);
+void diagTrace(const char* format, ...);
+inline bool tickSkip(const char* token) { return traceAt.load() > 0 && diagEnv("LIVEWDF_TICK_SKIP", token); }
+
 class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
     enum class AmpSection { preamp, powerAmp, both };
