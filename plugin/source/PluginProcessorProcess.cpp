@@ -1478,7 +1478,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     // A moving control runs on one core: stage 1's copied blocks hold the settled transfer.
     // The split comes back once the settled rebuild is installed and stage 1 is re-copied from stage 2.
-    const bool split = twoCores && !potsMoving_ && !leftEngine_->hasAdjustedLiveTransfer();
+    static const bool noSplit = diagEnv("LIVEWDF_NO_SPLIT");
+    const bool split = twoCores && !noSplit && !potsMoving_ && !leftEngine_->hasAdjustedLiveTransfer();
+    if (static thread_local int lastSplit = -1; traceAt.load() >= 0 && std::exchange(lastSplit, split) != split)
+        diagTrace("split %d", split);
     if (split && !(leftEngine_->pipelinePrepared() && rightEngine_->pipelinePrepared()) &&
         pipeTried_ != leftEngine_->linearRebuilds()) {
         pipeTried_ = leftEngine_->linearRebuilds();
