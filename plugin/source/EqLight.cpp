@@ -383,10 +383,21 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     std::vector<double> jacobian(m * m), plus(m);
     for (size_t column = 0; column < m; ++column)
         for (const double side : {1., -1.}) {
-            probe.copyStateFrom(base);
-            auto values = sources;
-            (column < n ? state(probe, column) : values[input]) += side * delta;
-            const double out = probe.step(values, iterations, tolerance)[outputIndex];
+            double out = 0.;
+            // A near-shorted pot leg can put the tolerance under the solver's residual floor, and a rejected step
+            // holds an earlier sample, so that probe solves again looser.
+            for (const double looseness : {1., 1e4}) {
+                probe.copyStateFrom(base);
+                auto values = sources;
+                (column < n ? state(probe, column) : values[input]) += side * delta;
+                out = probe.step(values, iterations, looseness * tolerance)[outputIndex];
+                if (!probe.lastStateRejected())
+                    break;
+            }
+            if (probe.lastStateRejected()) {
+                error = "the circuit did not solve around its operating point";
+                return std::nullopt;
+            }
             for (size_t row = 0; row < m; ++row) {
                 const double value = row < n ? state(probe, row) : out;
                 if (side > 0.) plus[row] = value;
