@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -295,6 +296,11 @@ inline constexpr double liteShare = .4;
 /// past the warm-up, and one the table puts over a whole block starts there. It comes back once the helpers' busy time
 /// stays under 45 % of the block, or else blindly after 2000 blocks; once back it gets no second return until the audio
 /// thread has held it for 2000 blocks, since the helpers' sum leaves out the audio thread's other work and could flap.
+// diag/lite-serial-ab: LIVEWDF_DIAG_SERIAL=off plays e3c29b91's plan (table seed in the caller, 1/32 leak, move at 1).
+inline bool diagOldPlan() {
+    static const bool old = [] { const char* v = std::getenv("LIVEWDF_DIAG_SERIAL"); return v && std::string_view(v) == "off"; }();
+    return old;
+}
 struct LitePlan {
     unsigned units = 0;
     int blocks = 0;
@@ -311,7 +317,8 @@ struct LitePlan {
         if (onHelpers)
             busy = busy * 31.f / 32.f + (share > .45f ? 1.f : 0.f);
         else if (static_cast<float>(blocks) * seconds > .043f)
-            over = over * (1.f - seconds / kOverLeak) + std::clamp(share - .6f, 0.f, .4f) * seconds;
+            over = diagOldPlan() ? over * 31.f / 32.f + std::clamp(share - .6f, 0.f, .4f) * kOverMove
+                                 : over * (1.f - seconds / kOverLeak) + std::clamp(share - .6f, 0.f, .4f) * seconds;
         retried = retried && (onHelpers || blocks < 2000);
     }
     /// Before a block of the chain whose playing units are `chain`, 0 when not all Lite: whether helpers play it. A new
