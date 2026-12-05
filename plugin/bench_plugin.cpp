@@ -3438,6 +3438,36 @@ static bool checkLiteRate(const juce::File& pedalFile) {
 }
 
 namespace livewdf {
+// An amp on Full adapts its fallback Lite on the worker; switched to Lite it plays the shipped profile and starts none.
+bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    LiveWDFPluginProcessor processor;
+    const auto lite = [&](float on) {
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(on);
+    };
+    for (const auto* id : {"solve_quality", "compiled_preview"})
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+    lite(0.f);
+    processor.prepareToPlay(kSampleRate, 128);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    if (reader == nullptr || !processor.loadCircuitFromFile(amp) || !waitForBenchmarkPlan(processor, block, midi, true))
+        return false;
+    for (int at = 0; at < 100 * 128; at += 128) {
+        reader->read(&block, 0, 128, at, true, false);
+        processor.processBlock(block, midi);
+    }
+    processor.timerCallback();
+    const bool adaptsOnFull = processor.liteAdapt_->worker_.started();
+    lite(1.f);
+    processor.timerCallback();  // reloads on Lite after the worker step, so the next tick is the one that could start it
+    processor.timerCallback();
+    return adaptsOnFull && processor.powerAmpProfileActive_ && !processor.liteAdapt_->worker_.started();
+}
+
 // A drive pedal, or an amp its Vibrato's lamp keeps on one core, hands a late block on Full to its Lite and back smoothly.
 bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     juce::AudioFormatManager formats;
@@ -4291,6 +4321,8 @@ int main(int argc, char** argv) {
         return checkDeviceLite(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-lite-rate")
         return checkLiteRate(file) ? 0 : 1;
+    if (argc == 4 && std::string(argv[2]) == "--check-lite-no-adapt")
+        return livewdf::checkLiteNoAdapt(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-device-fallback")
         return livewdf::checkDeviceFallback(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-failed-move") return checkEqLiteFailedMove(file) ? 0 : 1;
