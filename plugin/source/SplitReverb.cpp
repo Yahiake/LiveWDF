@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -264,6 +266,9 @@ public:
 
     ~LateReverb()
     {
+        if (std::getenv("LIVEWDF_TRACE"))
+            std::fprintf(stderr, "REVERB late chunks dropped %llu of %llu\n", static_cast<unsigned long long>(dropped_),
+                         static_cast<unsigned long long>(position_ / static_cast<uint64_t>(chunk_)));
         stopping_.store(true, std::memory_order_release);
         worker_.join();
     }
@@ -301,6 +306,7 @@ public:
             // complete result for this chunk or drop it, even if it arrives later.
             const auto* candidate = output_.front();
             read_ = candidate != nullptr && candidate->first == position_ ? candidate : nullptr;
+            dropped_ += read_ == nullptr && position_ >= static_cast<uint64_t>(split_);
         }
         if (write_ != nullptr) {
             for (int channel = 0; channel < channels_; ++channel)
@@ -392,7 +398,7 @@ private:
     ChunkQueue input_, output_;
     juce::AudioBuffer<float> discard_;
     juce::dsp::Convolution convolver_;
-    uint64_t position_ = 0, expected_ = 0;
+    uint64_t position_ = 0, expected_ = 0, dropped_ = 0;
     int offset_ = 0;
     bool offline_ = false;
     ChunkQueue::Frame* write_ = nullptr;
@@ -450,7 +456,9 @@ void SplitReverb::process(Block wet, bool offline) noexcept
         impl_->early.process(wet);
         return;
     }
-    if (late != nullptr) late->setOffline(offline);
+    // diag/like-app-repeat: LIVEWDF_REVERB_WAIT=1 waits for the late tail as offline processing does.
+    static const bool waitForTail = std::getenv("LIVEWDF_REVERB_WAIT") != nullptr;
+    if (late != nullptr) late->setOffline(offline || waitForTail);
     const auto samples = wet.getNumSamples();
     for (size_t first = 0; first < samples;) {
         auto count = late != nullptr ? late->contiguous(samples - first) : partitions->contiguous(samples - first);
