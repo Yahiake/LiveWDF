@@ -45,12 +45,25 @@ public:
     /// blocks the preamp Lite fed the power Lite, read between callbacks.
     std::array<long long, 5> engineWork() const noexcept {
         long long aborts = 0;
-        for (const auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyEngine_.get()})
+        for (const auto* engine : {leftEngine_.get(), rightBusy_ ? nullptr : rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get()})
             aborts += engine ? engine->abortCount() : 0;
         return {aborts, leftEngine_ ? leftEngine_->stateRejectCount() : 0, leftEngine_ ? leftEngine_->recoveryCount() : 0,
                 helperCuts_, liteChainBlocks_};
     }
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
+    /// Where the amp's last block spent its time past the cutoff, ns; offCpu only with LIVEWDF_DIAG_CUTOFF. Read between callbacks.
+    struct PastCutoff {
+        long long solve = 0, standby = 0, handoff = 0, lite = 0, offCpu = 0, replay = 0, wake = 0;
+        int handoffs = 0, backlog = 0, replayed = 0;
+        std::chrono::steady_clock::time_point ampDone{};
+    };
+    const PastCutoff& pastCutoff() const noexcept { return pastCutoff_; }
+    // Deferred samples now, and the samples the stand-in has played so far, of them while the exact amp was missing.
+    // Waits past the cutoff by site, ns so far: joins at the miss, the time-out, the replay, the chunk end and the standby,
+    // the take-over of a claimed chain stage, a chain helper's spin between chunks, and the other hand-offs.
+    std::array<std::atomic<long long>, 8> waitNs_{};
+    long long standbyBusyBlocks() const noexcept { return standbyBusyBlocks_; }
+    std::array<long long, 3> standInLog() const noexcept { return {static_cast<long long>(deferred_.size()), standInSamples_, coverSamples_}; }
     /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
     std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }
     /// Pipelined blocks per thread count, and how often the measured plan changed.
@@ -354,6 +367,7 @@ private:
     friend bool checkSwapUncut(const juce::File& a, const juce::File& b);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate);
+    friend int checkHeldHelper(const juce::File& amp, const juce::File& wav);
     friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav);
     friend bool checkModulationLite(const juce::File& pedalFile);
     friend bool checkBbdHandover(const juce::File& pedalFile);
@@ -453,7 +467,8 @@ private:
     unsigned overUnits_ = 0;
     int overTicks_ = 0;
     void splitOverloadedThread();
-    long long busyNs_ = 0, tailBusyNs_ = 0, rightBusyNs_ = 0;
+    long long busyNs_ = 0, tailBusyNs_ = 0;
+    std::atomic<long long> rightBusyNs_{0};
     // A circuit's busy share of a block in the mode it plays: a running typical value and a p95-like high, which the
     // chain plan reads. `key` names the table figure it started from, so a load or a Lite/Full switch starts it over.
     struct MeasuredLoad {
@@ -613,6 +628,9 @@ private:
     std::atomic<double> outputSampleCost_{0.}; // helpers read it for their cutoff
     long long outputBlockNs_ = 0, chainDoneNs_ = 0;
     std::chrono::steady_clock::time_point lastCutoff_{};
+    PastCutoff pastCutoff_;
+    double liteReserve_ = 0.; // seconds of Lite work past the cutoff in a block, decaying peak
+    long long standInSamples_ = 0, coverSamples_ = 0;
     bool fallbackMissed_ = false;
     std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block
     std::vector<std::pair<double, double>> replay_; // deferred_ frozen while it is replayed
@@ -793,6 +811,67 @@ private:
     std::array<std::array<double, kMaxPotKnobs + numPorts>, kControlChunk / 8 + 2> potLog_;
     std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_;
     BlockWorker rightWorker_;
+    struct OutputSample {
+        double volts;
+        const std::vector<double>* nodes;
+    };
+    struct StepSettings { int in, out; bool bipolar; double tolerance; };
+    OutputSample exactStep(wdf::Engine& engine, std::vector<double>& sources, double input, const StepSettings& settings) noexcept;
+    void replayStep(wdf::Engine& engine, std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
+                    const ControlStep& step, const decltype(potLog_)& log) noexcept;
+    // Stage 1 of a two-core amp, owned here so a step still running past the cutoff finishes on its own: it plays its own
+    // copy of the input (`in` channel 0, the cables after it) and of the control steps, or a deferred rest's samples.
+    struct EarlyJob {
+        LiveWDFPluginProcessor* p = nullptr;
+        StepSettings settings{};
+        int first = 0, last = 0, total = 0, steps = 1; // engine steps [first, last) of the block's total, steps per host sample
+        long long step = 0, acSample = 0;
+        size_t cables = 0, rails = 0;
+        std::array<size_t, kJacks> cableSources{};
+        std::vector<std::pair<double, double>> railEnds, replay;
+        std::array<ControlStep, kControlChunk> controls;
+        decltype(potLog_) potLog;
+        juce::AudioBuffer<float> in;
+        void operator()() noexcept { p->runEarly(); }
+    } earlyJob_{this};
+    std::atomic<bool> earlyCut_{false};
+    void runEarly() noexcept;
+    void earlyStep(double sample, double scale) noexcept;
+    // Stage 1 the audio thread did not wait for: until it finishes the amp plays on one core and leaves the right engine alone.
+    bool rightBusy_ = false;
+    void waitRight() noexcept {
+        if (std::exchange(rightBusy_, false)) {
+            rightWorker_.join();
+            pipeAbort_.store(false, std::memory_order_relaxed);
+            rightEngine_->setDeadline(std::chrono::steady_clock::time_point::max());
+        }
+    }
+    // Every other holder of engineMutex_ waits for a helper the audio thread left finishing past the cutoff.
+    std::unique_lock<std::mutex> lockEngines() noexcept {
+        std::unique_lock lock(engineMutex_);
+        waitStandby();
+        waitRight();
+        return lock;
+    }
+    // The standby preamp's block, owned here so a step still running past the cutoff finishes on its own: it reads
+    // standbyTap_ channel 2, writes channel 3 and counts the samples it has published.
+    struct StandbyJob {
+        LiveWDFPluginProcessor* p = nullptr;
+        double scale = 0., inScale = 0., tolerance = 0.;
+        int samples = 0;
+        bool moved = false;
+        std::vector<std::pair<double, double>> rails; // each followed rail's start and end over the block
+        std::atomic<int> done{0};
+        void operator()() noexcept { p->runStandby(); }
+    } standbyJob_{this};
+    void runStandby() noexcept;
+    // A standby the audio thread did not wait for, and blocks it was still running at their start.
+    bool standbyBusy_ = false;
+    long long standbyBusyBlocks_ = 0;
+    void waitStandby() noexcept {
+        if (std::exchange(standbyBusy_, false))
+            standbyWorker_.join();
+    }
     // Solves the standby preamp from the block's input beside the main solve.
     BlockWorker standbyWorker_;
     static constexpr int PIPELINE_CHUNK = 16;
@@ -805,6 +884,7 @@ private:
     void lockMissed() noexcept { (host_ ? host_->cpu_ : cpu_).miss(0); }
     int hostBlock_ = 0;
     void (*chainStall_)(int stage, int from) = nullptr; // the takeover check delays workers with it
+    void (*earlyStall_)() = nullptr; // the held-helper check holds the amp's stage 1 on its worker with it
     bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, float inputGain) noexcept;
     /// Two-core Preview of one amp: the right engine is stage 1 (before the power
     /// tubes) on the worker, the left engine stage 2. Each publishes its port
