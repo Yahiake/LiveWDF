@@ -1048,8 +1048,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         leftEngine_->pentodeCount() > 0 && kAmpTwoCores && !lightOnly;
     const bool secondEngine = processStereo || twoCores;
     rightIdle_ = knobSkipIdle_ && !(processStereo || (twoCores && knobKeepSplit_) || (lfoEngine_ && wantStereo));
-    if (rightStale_ && (!rightIdle_ || !potsMoving_))
-        applyLiveControlsToEngines(true, false);
+    if (rightStale_ && rightEngine_ && (!rightIdle_ || !potsMoving_)) {
+        rightStale_ = false;
+        rightEngine_->setLiveControls(potMoves_, varResMoves_);
+    }
 
     // In Fast Live, finish a gesture in the callback that first receives it.
     // Measure the ramp in host frames for every oversampling setting.
