@@ -438,6 +438,12 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
         const double table = unit.litePlaying() ? lite : unit.costUs() * us;
         return table > 0. ? std::min(measured, table) : measured;
     };
+    // What a unit is due to take, to judge this block's speed by: its last block or its table at this block's size,
+    // whichever is more, so a table that is short on this machine never reads as a slow block.
+    const auto due = [&](LiveWDFPluginProcessor& unit) {
+        const double table = (unit.litePlaying() ? unit.liteUs_.load(std::memory_order_relaxed) : unit.costUs()) * us * blockSamples / 128.;
+        return std::max(unit.liveLoad_.load(std::memory_order_relaxed) * block, table);
+    };
     // On a helper this unit runs a chunk ahead of the stages after it, so only their last chunk is left at its end.
     const double overlap = helpers >> slotIndex_ & 1u ? static_cast<double>(PIPELINE_CHUNK) / blockSamples : 1.;
     double after = liteStandIn ? liteUs_.load(std::memory_order_relaxed) * us : 0.;
@@ -446,11 +452,11 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
         if (later && counts)
             after += cost(top->slot(unit)) * overlap;
         else if (expected && counts && unit != slotIndex_)
-            (*expected)[0] += cost(top->slot(unit));
+            (*expected)[0] += due(top->slot(unit));
         later |= unit == slotIndex_;
     }
     if (expected)
-        (*expected)[1] = cost(*this);
+        (*expected)[1] = due(*this);
     // With the loop at the preamp the power section plays after the loop's units, though it comes before them in order_.
     const auto at = [&](int unit) { return std::ranges::find(top->order_, unit) - top->order_.begin(); };
     if ((top->loopSplit_ || (top->loopAtPreamp_ && top->loopHas(top->order_, true))) && at(slotIndex_) > at(chain::ampSlot))
