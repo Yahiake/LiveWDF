@@ -1,14 +1,20 @@
 import argparse
+import math
+import subprocess
+import time
 from pathlib import Path
 
 from carla_backend import (
     BINARY_NATIVE,
+    ENGINE_CALLBACK_ERROR,
+    ENGINE_CALLBACK_UI_STATE_CHANGED,
     ENGINE_OPTION_OSC_ENABLED,
     ENGINE_OPTION_PATH_BINARIES,
     ENGINE_OPTION_PROCESS_MODE,
     ENGINE_OPTION_TRANSPORT_MODE,
     ENGINE_PROCESS_MODE_CONTINUOUS_RACK,
     ENGINE_TRANSPORT_MODE_INTERNAL,
+    PLUGIN_HAS_CUSTOM_UI,
     PLUGIN_OPTIONS_NULL,
     PLUGIN_VST3,
     CarlaHostDLL,
@@ -21,12 +27,10 @@ def check_parameters(host):
         name = host.get_parameter_info(0, index)["name"]
         if not name.startswith("Pot "):
             continue
+        # Only the default: the current value is the loaded circuit's saved position.
         default = host.get_default_parameter_value(0, index)
-        current = host.get_current_parameter_value(0, index)
-        if default != 0.5 or current != default:
-            raise RuntimeError(
-                f"{name} expected 0.5, got default {default:g} and current {current:g}"
-            )
+        if default != 0.5:
+            raise RuntimeError(f"{name} expected default 0.5, got {default:g}")
         pot_indexes[name] = index
 
     if "Pot 1" not in pot_indexes:
@@ -41,15 +45,40 @@ def check_parameters(host):
     print(f"Carla exposed {len(pot_indexes)} pots at 0.5 and accepted both endpoints.")
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Check LiveWDF VST3 knob defaults in Carla.")
-    parser.add_argument("carla_library", type=Path)
-    parser.add_argument("vst3_bundle", type=Path)
-    args = parser.parse_args()
-    library = args.carla_library.resolve(strict=True)
-    bundle = args.vst3_bundle.resolve(strict=True)
+def idle(host, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        host.engine_idle()
+        time.sleep(0.02)
+    if not host.is_engine_running():
+        raise RuntimeError("Carla's engine stopped")
+    for left in (True, False):
+        if not math.isfinite(host.get_output_peak_value(0, left)):
+            raise RuntimeError("non-finite output")
 
-    host = CarlaHostDLL(str(library), False)
+
+def open_editor(host, events, screenshot):
+    if not host.get_plugin_info(0)["hints"] & PLUGIN_HAS_CUSTOM_UI:
+        raise RuntimeError("Carla found no editor")
+    host.show_custom_ui(0, True)
+    idle(host, 5)
+    if events.get(ENGINE_CALLBACK_UI_STATE_CHANGED) != 1:
+        raise RuntimeError(f"the editor did not open: {events}")
+    if screenshot:
+        subprocess.run(screenshot, shell=True)
+    host.show_custom_ui(0, False)
+    idle(host, 1)
+
+
+def check_bundle(host, library, bundle, screenshot):
+    events = {}
+
+    def callback(handle, action, plugin, value1, value2, value3, valuef, text):
+        if action == ENGINE_CALLBACK_ERROR:
+            print(f"Carla error: {text.decode(errors='replace') if text else ''}")
+        events[action] = value1
+
+    host.set_engine_callback(callback)
     host.set_engine_option(ENGINE_OPTION_PATH_BINARIES, 0, str(library.parent))
     host.set_engine_option(ENGINE_OPTION_PROCESS_MODE, ENGINE_PROCESS_MODE_CONTINUOUS_RACK, "")
     host.set_engine_option(ENGINE_OPTION_TRANSPORT_MODE, ENGINE_TRANSPORT_MODE_INTERNAL, "")
@@ -61,9 +90,29 @@ def main():
             BINARY_NATIVE, PLUGIN_VST3, str(bundle), None, None, 0, None, PLUGIN_OPTIONS_NULL
         ):
             raise RuntimeError(host.get_last_error())
+        host.set_active(0, True)
+        idle(host, 2)
         check_parameters(host)
+        open_editor(host, events, screenshot)
     finally:
         host.engine_close()
+    if ENGINE_CALLBACK_ERROR in events:
+        raise RuntimeError(f"Carla reported an engine error with {bundle.name}")
+    print(f"{bundle.name}: loaded, processed audio and opened and closed its editor.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Load each LiveWDF VST3 in Carla, check its knobs and open its editor.")
+    parser.add_argument("carla_library", type=Path)
+    parser.add_argument("vst3_bundles", type=Path, nargs="+")
+    parser.add_argument("--screenshot", help="shell command run while the editor is open; {name} is the bundle name")
+    args = parser.parse_args()
+    library = args.carla_library.resolve(strict=True)
+    host = CarlaHostDLL(str(library), False)
+    for bundle in args.vst3_bundles:
+        bundle = bundle.resolve(strict=True)
+        screenshot = args.screenshot and args.screenshot.format(name=bundle.stem.replace(" ", "-"))
+        check_bundle(host, library, bundle, screenshot)
 
 
 if __name__ == "__main__":
