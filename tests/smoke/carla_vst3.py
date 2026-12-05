@@ -125,6 +125,8 @@ def main():
     host = CarlaHostDLL(str(library), False)
     for bundle in args.vst3_bundles:
         bundle = bundle.resolve(strict=True)
+        if sys.platform == "win32":  # Carla 2.5.10 on Windows finds no plugin in the bundle folder itself
+            bundle = next((bundle / "Contents" / "x86_64-win").glob("*.vst3"))
         screenshot = args.screenshot and args.screenshot.format(name=bundle.stem.replace(" ", "-"))
         check_bundle(host, library, bundle, screenshot)
 
