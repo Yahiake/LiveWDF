@@ -56,6 +56,7 @@ struct ThreadUsage {
 #ifdef __GLIBC__
 #include <sys/resource.h>
 #include <sys/prctl.h>
+#include <immintrin.h>
 #include <pthread.h>
 #include <sched.h>
 #include <cerrno>
@@ -95,6 +96,18 @@ std::atomic<int> diagAudioCpu{-1}; // the paced loop's cpu, for the sibling guar
 std::atomic<int> diagCallbackCpu{0};
 bool diagCallbackGuard = false, diagFollowGuard = false;
 double diagPeriodNs = 0.;
+
+// Round 7: LIVEWDF_DIAG_GUARD=tpause / umwait parks the guard's hyperthread in C0.2 between checks instead of spinning on
+// PAUSE (WAITPKG cpus); the OS caps each wait at IA32_UMWAIT_CONTROL, then the loop re-arms.
+__attribute__((target("waitpkg"))) void diagGuardWait(int how) {
+    alignas(64) static char line[64];
+    if (how == 1)
+        _tpause(0, __rdtsc() + 100000);
+    else {
+        _umonitor(line);
+        _umwait(0, __rdtsc() + 100000);
+    }
+}
 
 // Diagnostic (round 4): the logical cpu sharing cpu's physical core, from sysfs.
 int diagSibling(int cpu) {
@@ -227,8 +240,9 @@ struct LikeApp {
             });
         diagFollowGuard = std::getenv("LIVEWDF_DIAG_GUARD") != nullptr;
         if (diagFollowGuard)
-            guard = std::thread([this] {
+            guard = std::thread([this, how = std::string_view(std::getenv("LIVEWDF_DIAG_GUARD")) == "tpause" ? 1 : std::string_view(std::getenv("LIVEWDF_DIAG_GUARD")) == "umwait" ? 2 : 0] {
                 pthread_setname_np(pthread_self(), "lwdf-guard");
+                std::printf("guard: wait %s\n", how == 1 ? "tpause C0.2" : how == 2 ? "umwait C0.2" : "pause");
                 const sched_param low{1};
                 std::printf("guard: fifo %d\n", pthread_setschedparam(pthread_self(), SCHED_FIFO, &low));
                 for (int audio = -1; run;) {
@@ -239,8 +253,11 @@ struct LikeApp {
                         CPU_SET(diagSibling(now), &set);
                         std::printf("guard: audio cpu %d, guard on %d (%d)\n", now, diagSibling(now), pthread_setaffinity_np(pthread_self(), sizeof set, &set));
                     }
-                    for (int i = 0; i < 64; ++i)
-                        __builtin_ia32_pause();
+                    if (how)
+                        diagGuardWait(how);
+                    else
+                        for (int i = 0; i < 64; ++i)
+                            __builtin_ia32_pause();
                 }
             });
         juce::String helpers;
