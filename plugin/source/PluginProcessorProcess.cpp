@@ -1558,7 +1558,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     } else {
         leftEngine_->pausePipeline();
         if (rightEngine_ && !rightBusy) rightEngine_->pausePipeline();
-        deferred_.clear();
+        if (!rightBusy)
+            deferred_.clear();
         if (!twoCores) pipeTried_ = -1;
     }
     const auto solveFrom = clk::now();
@@ -1570,6 +1571,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (pipelined)
         rightEngine_->setDeadline(cutoff);
     if (!processStereo && !pipelined && !lightOnly) {
+        // Stage 1 still on its helper: the left engine solves the late rest first, the whole circuit from its own state,
+        // and defers what does not fit to the next block after it, so the amp never skips a sample.
+        const bool carry = rightBusy && deferMisses;
         // The Lite stands in for the rest of a late block, so the exact circuit holds its state until the next one.
         const auto solveInTime = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
             const bool shadow = fallback && modulationStandIn;
@@ -1592,9 +1596,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 for (auto* aborted : {&engine, lfoEngine_.get()})
                     if (aborted)
                         aborted->setDeadline(std::chrono::steady_clock::time_point::min());
-            if ((missed && (standIn || standbyTap)) || cutStep >= 0)
+            if ((missed && (standIn || standbyTap)) || cutStep >= 0) {
+                if (missed && carry && deferred_.size() < deferred_.capacity())
+                    deferred_.emplace_back(sample, scale);
                 return OutputSample{lastLeft.volts, nullptr};
+            }
             const auto result = solve(engine, sources, sample, scale);
+            if (carry && result.nodes && engine.lastAborted() && deferred_.size() < deferred_.capacity())
+                missed = true, deferred_.emplace_back(sample, scale);
             if (shadow) {
                 // An aborted step keeps Full's previous state, so the shadow takes over from it on this very sample.
                 const bool read = result.nodes && !engine.lastAborted();
@@ -1608,6 +1617,16 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 cutStep = unitSteps - 1;
             return result;
         };
+        if (carry) {
+            replay_.swap(deferred_);
+            for (const auto& [sample, scale] : replay_) {
+                missed |= clk::now() - blockStart + std::chrono::duration<double>(fallbackSampleCost_ * kFallbackCheck) > fallbackBudget;
+                if (missed || (solve(*leftEngine_, svLeft_, sample, scale).nodes && leftEngine_->lastAborted()))
+                    missed = true, deferred_.emplace_back(sample, scale);
+            }
+            replay_.clear();
+            lastTap = clk::now();
+        }
         maxAbsOut = runChannel(*leftEngine_, svLeft_, halfBandOversamplerL_, leftData, 0, numSamples, acSampleCounter_,
                                &lastLeft, [&](int, double& scale, double& gainMakeup) {
             advanceControls(true);

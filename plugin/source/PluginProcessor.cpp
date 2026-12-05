@@ -392,8 +392,8 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     earlyJob_.in.setSize(1 + kJacks, 2 * kControlChunk, false, false, true);
     cutInput_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     cutFor_ = ~0ull;
-    deferred_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
-    replay_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
+    deferred_.reserve(2 * static_cast<size_t>(dryBuffer_.getNumSamples())); // a late rest and the block it carries into
+    replay_.reserve(2 * static_cast<size_t>(dryBuffer_.getNumSamples()));
     earlyJob_.replay.reserve(replay_.capacity());
     fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
     outputEffects_.prepare({sampleRate, static_cast<juce::uint32>(std::max(1, samplesPerBlock)),
