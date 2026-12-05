@@ -278,6 +278,8 @@ def view(pool, kind, work):
     ctl = json.load(open(f"{pool}/controls.json")); pos = np.load(f"{pool}/positions.npy")
     level = [j for j, c in enumerate(ctl) if c.get("level")][:1] if kind in ("drive", "eq") else []
     order = level + [j for j in range(len(ctl)) if j not in level]
+    if kind == "eq":  # a switch the pool holds still carries nothing, and the player takes at most 12 knobs
+        order = [j for j in order if not ctl[j].get("switch") or pos[:, j].min() < pos[:, j].max()]
     os.makedirs(f"{work}/pool", exist_ok=True)
     json.dump([ctl[j] for j in order], open(f"{work}/pool/controls.json", "w"), indent=1)
     np.save(f"{work}/pool/positions.npy", pos[:, order])
