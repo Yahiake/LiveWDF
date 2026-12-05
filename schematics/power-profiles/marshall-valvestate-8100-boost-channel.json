@@ -10,7 +10,7 @@
     "fir",
     "clip"
   ],
-  "gain_scale": 0.9914957284927368,
+  "gain_scale": 1.0923907713844225,
   "control": {
     "low_input_gain": 3.8626835346221924,
     "low_alpha": 0.9996486306190491,
