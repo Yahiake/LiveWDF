@@ -1502,17 +1502,21 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (!processStereo && !pipelined && !lightOnly) {
         // The Lite stands in for the rest of a late block, so the exact circuit holds its state until the next one.
         const auto solveInTime = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
-            if (fallback && modulationStandIn) {
-                // One LFO and one delay line: the shadow takes Full's line when it starts and follows Full's LFO, carries both
-                // through a miss and hands them back, so neither the sweep nor the echoes jump.
+            const bool shadow = fallback && modulationStandIn;
+            if (shadow) {
+                // One LFO and one delay line: the shadow takes Full's line when it starts, reads Full's LFO while Full is in
+                // time, steps its own LFO from Full's state through a miss and hands both back, so neither the sweep nor the
+                // echoes jump.
                 if (!std::exchange(shadowStarted_, true))
                     bbd_.exchange(engine, true);
-                if (std::exchange(fullPaused_, missed) && !missed)
+                const bool paused = std::exchange(fullPaused_, missed);
+                if (paused && !missed)
                     handBack(engine);
-                else if (!missed)
-                    followFull(engine);
-                const double control = stepLfo();
-                shadowVolts = playModulationLite(sample * scale / presetInput, control);
+                if (missed) {
+                    if (!paused)
+                        followFull(engine);
+                    shadowVolts = playModulationLite(sample * scale / presetInput, stepLfo());
+                }
             }
             if (const int step = unitSteps++; unitCut && forcedAbort_ && forcedAbort_(blockDone + step / stepsPerSample))
                 for (auto* aborted : {&engine, lfoEngine_.get()})
@@ -1521,6 +1525,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             if ((missed && (standIn || standbyTap)) || cutStep >= 0)
                 return OutputSample{lastLeft.volts, nullptr};
             const auto result = solve(engine, sources, sample, scale);
+            if (shadow) {
+                // An aborted step keeps Full's previous state, so the shadow takes over from it on this very sample.
+                const bool read = result.nodes && !engine.lastAborted();
+                if (!read)
+                    followFull(engine);
+                fullPaused_ = engine.lastAborted();
+                shadowVolts = playModulationLite(sample * scale / presetInput,
+                                                 read ? (*result.nodes)[static_cast<size_t>(lfoFullOut_)] : stepLfo());
+            }
             if (unitCut && ((result.nodes && engine.lastAborted()) || (lfoEngine_ && lfoEngine_->lastAborted())))
                 cutStep = unitSteps - 1;
             return result;

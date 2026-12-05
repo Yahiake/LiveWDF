@@ -3476,6 +3476,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     juce::AudioBuffer<float> clip(1, 750 * 128);
     if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
         return false;
+    double lfoGap = 0.;
     const auto render = [&](bool misses) {
         livewdf::LiveWDFPluginProcessor processor;
         for (const auto* id : {"solve_quality", "compiled_preview"})
@@ -3505,6 +3506,18 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
             processor.processBlock(block, midi);
             out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
+        // The stand-in reads Full's LFO node while Full is in time and steps the shadow LFO from Full's state after a cut,
+        // so one step of each from the same state has to make the same control.
+        if (auto& lfo = processor.lfoEngine_; !misses && lfo) {
+            auto& full = *processor.leftEngine_;
+            for (const auto& [shadow, at] : processor.lfoCaps_)
+                lfo->setCapacitorState(shadow, full.getCapacitorState(at));
+            for (const auto& [shadow, at] : processor.lfoOpAmps_)
+                lfo->opAmpPole(shadow) = full.opAmpPole(at);
+            const double tolerance = processor.previewTolerance_.load();
+            lfoGap = std::abs(full.step(processor.svLeft_, wdf::Engine::kDefaultMaxIterations, tolerance)[static_cast<size_t>(processor.lfoFullOut_)]
+                              - lfo->step(processor.lfoSources_, wdf::Engine::kDefaultMaxIterations, tolerance)[static_cast<size_t>(processor.lfoOut_)]);
+        }
         return out;
     };
     const auto step = [](const std::vector<float>& x) {
@@ -3517,8 +3530,8 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav) {
     // Only the fades around block 300's stretch: the Lite alone between them is steeper than Full in places.
     const auto fades = [&](int from, int to) { return step(std::vector<float>(fell.begin() + from * 128, fell.begin() + to * 128)); };
     const float handOvers = std::max(fades(299, 301), fades(320, 324));
-    std::printf("largest step full %g, at the hand-overs %g\n", step(full), handOvers);
-    return fell != full && handOvers <= step(full);
+    std::printf("largest step full %g, at the hand-overs %g, Full's LFO node vs the shadow's %g V\n", step(full), handOvers, lfoGap);
+    return fell != full && handOvers <= step(full) && lfoGap < 1e-3;
 }
 } // namespace livewdf
 
