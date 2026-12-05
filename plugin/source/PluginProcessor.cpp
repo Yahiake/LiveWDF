@@ -626,15 +626,13 @@ void LiveWDFPluginProcessor::forcePhoneSettings() {
             parameter->setValueNotifyingHost(value);
 }
 
-// Auto plays Lite in Preview, which the phone always plays, unless the profile is imprecise; and while playing over
-// the CPU budget the power amp, then the preamp. A switch set to Full or Lite plays as set.
+// The block choices are the Preview configuration: Auto and Lite play the Lite in Preview, which the phone always
+// plays; Fast and Accurate play every block Full and only borrow its Lite for a late block.
 bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     const bool preamp = std::string_view(liteSwitch) == liteSwitches[0];
     const auto choice = preamp || std::string_view(liteSwitch) == liteSwitch_ ? blockLite(preamp)
         : std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
-    const bool imprecise = std::string_view(liteSwitch) == liteSwitch_ ? liteImprecise_
-        : std::string_view(liteSwitch) == liteSwitches[0] && preampImprecise_;
-    return choice == 2 || (choice == 1 && ((compiledPreviewRequested() && !imprecise) || (!isNonRealtime() && overBudgetFor(liteSwitch))));
+    return choice >= 1 && compiledPreviewRequested();
 }
 
 long LiveWDFPluginProcessor::blockLite(bool preamp) const {
@@ -649,12 +647,8 @@ void LiveWDFPluginProcessor::setBlockLite(bool preamp, int choice) {
 
 // 2 when the player chose the preamp Lite: it then plays before an exact power amp too, where Auto keeps it Full.
 int LiveWDFPluginProcessor::preampLiteChoice() const {
-    const bool chosen = blockLite(true) == 2;
+    const bool chosen = blockLite(true) == 2 && compiledPreviewRequested();
     return liteSwitch_ != liteSwitches[1] ? 0 : chosen ? 2 : liteRequested(liteSwitches[0]);
-}
-
-bool LiveWDFPluginProcessor::overBudgetFor(std::string_view liteSwitch) const noexcept {
-    return overBudget_.load(std::memory_order_relaxed) >= (liteSwitch == liteSwitches[1] ? 1 : liteSwitch == liteSwitches[0] ? 2 : 3);
 }
 
 // A thread that stays over its share for half a second with more than one circuit gives its heaviest a thread of its
@@ -847,8 +841,6 @@ void LiveWDFPluginProcessor::timerCallback() {
         chainChanged_ = true;
     if (chain::rig && !host_ && chainChanged_.exchange(false)) {
         liteReplan_.store(true, std::memory_order_relaxed);
-        overBudget_.store(overloaded(chainThreads(-1, nullptr, true)).isEmpty() ? 0
-                          : overloaded(chainThreads(-1, nullptr, false)).isEmpty() ? 1 : 2, std::memory_order_relaxed);
     }
     if (chain::rig && !host_ && !isNonRealtime())
         splitOverloadedThread();
@@ -1424,8 +1416,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     };
     const auto lightJson = modelJson(lightSection);
     const auto preampJson = modelJson(preampSection == sections.end() ? nullptr : &*preampSection);
-    liteImprecise_ = SectionModel::imprecise(lightJson);
-    preampImprecise_ = SectionModel::imprecise(preampJson);
     liteSwitch_ = liteSwitches[lightSection == nullptr ? 1 : lightSection->type == "eq" ? 2
                                : lightSection->type == "dynamics" ? 3 : lightSection->type == "drive" ? 4
                                : lightSection->type == "modulation" ? 5 : 1];

@@ -17,14 +17,6 @@ namespace livewdf {
 /// section drives its control rail from its sense pin.
 class SectionModel {
 public:
-    /// A profile measured further from its circuit than this is left on Full by Auto while Full fits.
-    static constexpr double maxMelP50 = .30, maxLevelDb = 2.0;
-    static bool imprecise(const std::string& json) {
-        wdf::json::Value root;
-        std::string error;
-        const auto& precision = wdf::json::Value::parse(json, root, error) ? std::as_const(root)["precision"] : root;
-        return precision["mel_p50"].asDouble() > maxMelP50 || std::abs(precision["level_db"].asDouble()) > maxLevelDb;
-    }
     bool load(const std::string& type, const std::string& json, double rate) {
         if (type == "dynamics")
             return loadAs<DynamicsLight>(json, rate);

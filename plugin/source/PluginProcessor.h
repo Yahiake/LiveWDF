@@ -94,8 +94,6 @@ public:
     std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
-    /// The chain only fits with this switch's sections on Lite: the power amp first, then the preamp too.
-    bool overBudgetFor(std::string_view liteSwitch) const noexcept;
     /// One Lite switch per kind of device, each Full, Auto or Lite.
     static constexpr const char* liteSwitches[] = {"lite_preamp", "lite_power_amp", "lite_eqs", "lite_dynamics", "lite_drives",
                                                     "lite_modulation"};
@@ -426,7 +424,6 @@ private:
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
     void setCost(std::string_view name) noexcept;
-    std::atomic<int> overBudget_{0}; // amp sections that must play Lite for the chain to fit
     // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
     bool calibrating_ = false;
@@ -524,7 +521,6 @@ private:
     bool attemptedGridCurrent_ = true;
     bool attemptedPowerAmpProfile_ = true;
     int attemptedPreampLite_ = 1;
-    bool liteImprecise_ = false, preampImprecise_ = false;
     const char* liteSwitch_ = liteSwitches[1];
     std::optional<AmpSection> ampSection_;
     std::optional<bool> previewPentodePairs_;

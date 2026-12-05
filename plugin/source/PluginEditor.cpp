@@ -524,10 +524,11 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         slotMakeupBtn_.setTooltip("Play this device at its level-matched loudness instead of its raw volume");
         for (int i = 0; i < 2; ++i) {
             blockLite_[i].addItemList({"Full", "Auto", "Lite"}, 1);
-            blockLite_[i].setTooltip("Lite uses a fitted copy: far less CPU, slightly less detail. Auto is Lite in Preview or over the CPU budget.");
+            blockLite_[i].setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Fast and Accurate play Full.");
             blockLite_[i].onChange = [this, i] { processor_.slot(circuitSlot_).setBlockLite(i == 1, blockLite_[i].getSelectedId() - 1); };
             addChildComponent(blockLite_[i]);
         }
+        addChildComponent(blockLiteCaption_);
         addChildComponent(routingBtn_);
         editor::UiLookAndFeel::setLevel(routingBtn_, editor::UiLookAndFeel::ButtonLevel::device);
         routingBtn_.setClickingTogglesState(true);
@@ -977,7 +978,7 @@ void LiveWDFPluginEditor::showSettings() {
                 {"accurate_export", "Accurate when the host renders offline"},
                 {"export_4x", "4x Polyphase when the host renders offline"},
                 {"report_latency", "Report oversampling delay to the host"}};
-            liteTitle.setText("Lite", juce::dontSendNotification);
+            liteTitle.setText("Preview configuration", juce::dontSendNotification);
             addAndMakeVisible(liteTitle);
             // The blocks in chain order, an amp's preamp and power amp apart, under one row that sets them all.
             lite.emplace_back(-1, false);
@@ -992,7 +993,7 @@ void LiveWDFPluginEditor::showSettings() {
                 const bool amp = row.slot >= 0 && processor.slot(row.slot).liteFitted() & 2;
                 row.kind.setText(amp ? name + (row.preamp ? " preamp" : " power amp") : name, juce::dontSendNotification);
                 row.choice.addItemList({"Full", "Auto", "Lite"}, 1);
-                row.choice.setTooltip("Lite uses a fitted copy: far less CPU, slightly less detail. Auto is Lite in Preview or over the CPU budget.");
+                row.choice.setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Fast and Accurate play Full.");
                 row.choice.onChange = [this, &row] {
                     for (auto& target : lite)
                         if (target.slot >= 0 && (row.slot < 0 || &target == &row) && fitted(target))
@@ -1535,6 +1536,7 @@ void LiveWDFPluginEditor::timerCallback() {
         blockLite_[i].setSelectedId(fitted ? static_cast<int>(circuit.blockLite(i == 1)) + 1 : 1, juce::dontSendNotification);
         if (const bool shown = circuit.hasCircuit() && (i == 0 || amp); shown != blockLite_[i].isVisible()) {
             blockLite_[i].setVisible(shown);
+            blockLiteCaption_.setVisible(blockLite_[0].isVisible());
             resized();
         }
     }
@@ -1747,6 +1749,7 @@ void LiveWDFPluginEditor::resized() {
     routingBtn_.setBounds(routes.removeFromLeft(140).reduced(5, 0));
     for (auto& choice : blockLite_)
         choice.setBounds(routes.removeFromRight(140).reduced(5, 0));
+    blockLiteCaption_.setBounds(routes.removeFromRight(80));
 
     if (chain::rig)
         slotTrimKnob_.setBounds(knobStrip.removeFromLeft(fixedKnobWidth));
@@ -1893,6 +1896,8 @@ void LiveWDFPluginEditor::resizedMobile() {
     for (auto& choice : blockLite_)
         if (choice.isVisible())
             choice.setBounds(title.removeFromRight(fitted(choice.getText())).withTrimmedRight(Ui::gap));
+    if (blockLiteCaption_.isVisible())
+        blockLiteCaption_.setBounds(title.removeFromRight(fitted(blockLiteCaption_.getText()) - Ui::deviceButton / 2));
     circuitLabel_.setBounds(title);
     bounds.removeFromTop(Ui::gap);
     auto selector = bounds.removeFromTop(Ui::deviceButton);
