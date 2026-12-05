@@ -1200,6 +1200,11 @@ protected:
     // True while `solveDc` runs: reactive device states are at their operating
     // point. The op-amp uses its full open-loop DC gain with no slew clamp.
     mutable bool staticMode_ = false;
+    // The cold DC search plays the class-AB output stages on their linear law
+    // (`DenseDc::solveDcCold`): their steering law has no slope where the
+    // open-circuit start saturates an output. Solver-only copies; the cards stay in `opAmps_`.
+    mutable std::vector<OpAmpModel> linearOpAmps_;
+    mutable bool linearOpAmpsActive_ = false;
     std::vector<BjtModel> bjts_;
     // Fast and Preview play plain Ebers-Moll cards, scaled to the full card at the bias point of their revision.
     std::vector<BjtModel> plainBjts_;

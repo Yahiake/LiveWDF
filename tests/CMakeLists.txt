@@ -37,6 +37,7 @@ add_executable(livewdf_tests
     engine/test_block_solve.cpp
     engine/test_circuit_plan.cpp
     engine/test_core_contracts.cpp
+    engine/test_dc_cold_start.cpp
     engine/test_nan_sentinel.cpp
     engine/test_elements_l_i.cpp
     engine/test_newton_solver.cpp

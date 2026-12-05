@@ -21,9 +21,16 @@ public:
         prepareHeldRails();
         resetPreviewState();
         std::vector<double> node, rootV;
-        const bool haveDc =
-            solveDc(node, rootV) && node.size() >= static_cast<size_t>(N_) &&
-            rootV.size() >= static_cast<size_t>(K_);
+        // The cold search that finds no operating point for a network is the same search
+        // every time, so a reset on an unchanged network does not run it again: the
+        // per-sample recovery would otherwise pay it every eight rejected samples.
+        const auto revision = std::pair(linearRebuilds(), liveControlRevision());
+        const bool searchDc = dcPointMissingRevision_ != revision;
+        const bool haveDc = searchDc &&
+                            solveDc(node, rootV) && node.size() >= static_cast<size_t>(N_) &&
+                            rootV.size() >= static_cast<size_t>(K_);
+        if (searchDc)
+            dcPointMissingRevision_ = haveDc ? std::pair<long long, long long>(-1, -1) : revision;
         if (haveDc && (!photoresistors_.empty() || !vcas_.empty() || !otas_.empty())) {
             // Seed the controllers from their DC operating point, then settle
             // the signal path at those initial control settings.
@@ -395,6 +402,8 @@ protected:
         recovery_.hasRoot = hasRoot;
         recovery_.valid = true;
     }
+
+    std::pair<long long, long long> dcPointMissingRevision_{-1, -1};
 
     void recoverOperatingPoint() {
         if (!loadedJunctionEnabled_ || !hasRecoveryState()) {

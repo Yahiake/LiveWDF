@@ -58,6 +58,25 @@ public:
                 g = 1.0 / kIndDcR;
             elements.push_back({eng.net_.epA[j], eng.net_.epB[j], g});
         }
+        // A class-AB output stage carries no conductance of its own, and the engine
+        // leaves its resistance out of the passive network, so an output whose DC
+        // paths all run through roots leaves the network singular. Move the card's
+        // idle conductance into the transfer for every such stage. Subtracting the
+        // same term in the device currents leaves the circuit equations unchanged;
+        // what changes is that Newton has a transfer to follow.
+        std::vector<std::pair<int, double>> embeddedConductances;
+        for (const auto& dev : eng.rootLayout_.devices) {
+            if (dev.kind != RootKind::OpAmp)
+                continue;
+            const auto& model = eng.opAmps_[static_cast<size_t>(dev.compIndex)];
+            if (model.outputResistanceEmbedded || !model.hasClassABOutput() ||
+                !(model.outputImpedance > 0.0) || !std::isfinite(model.outputImpedance))
+                continue;
+            const double g = 1.0 / model.outputImpedance;
+            const auto& port = eng.net_.rp[static_cast<size_t>(dev.portBase)];
+            elements.push_back({port[0], port[1], g});
+            embeddedConductances.emplace_back(dev.portBase, g);
+        }
         DirectTransfer local, &transfer = direct ? *direct : local;
         if (!transfer.built) {
             transfer.ok = rootTransfer(elements, eng.net_.allRoots, eng.N_, transfer.Xe, transfer.Xr,
@@ -70,18 +89,17 @@ public:
             std::fprintf(stderr, "solveDcAt scale %.6g gmin %.3g directTransfer %d\n",
                          sourceScale, gminOverride, directTransfer ? 1 : 0);
 
-        // Move the op-amp's output conductance to the transfer matrix if
-        // an unloaded output makes the passive system singular or the direct
-        // nonlinear pass failed. Subtracting the same term in the device
-        // currents leaves the circuit equations unchanged.
-        std::vector<std::pair<int, double>> embeddedConductances;
+        // A linear card the engine left out of its own transfer moves in when an
+        // unloaded output makes the passive system singular or the gmin rungs
+        // need the leaky network.
+        const size_t embeddedBefore = embeddedConductances.size();
         if (!directTransfer || gminOverride > 0.0) {
             for (const auto& dev : eng.rootLayout_.devices) {
                 if (dev.kind != RootKind::OpAmp)
                     continue;
                 const auto& model = eng.opAmps_[static_cast<size_t>(dev.compIndex)];
-                if (model.outputResistanceEmbedded || !(model.outputImpedance > 0.0) ||
-                    !std::isfinite(model.outputImpedance))
+                if (model.outputResistanceEmbedded || model.hasClassABOutput() ||
+                    !(model.outputImpedance > 0.0) || !std::isfinite(model.outputImpedance))
                     continue;
                 const double g = 1.0 / model.outputImpedance;
                 const auto& port = eng.net_.rp[static_cast<size_t>(dev.portBase)];
@@ -90,7 +108,7 @@ public:
             }
         }
         const bool stabilizedTransfer =
-            !directTransfer && gminOverride == 0.0 && !embeddedConductances.empty() &&
+            embeddedConductances.size() > embeddedBefore && !directTransfer && gminOverride == 0.0 &&
             rootTransfer(elements, eng.net_.allRoots, eng.N_, Xe, Xr, eng.net_.mutualPairs, eng.net_.vcvsList);
         if ((!directTransfer && !stabilizedTransfer) || gminOverride > 0.0) {
             std::vector<ElemPort> leaky = elements;
@@ -142,7 +160,7 @@ public:
 
             // With nothing added the direct transfer stands, and after the first
             // cold full-scale rung every later one replays it exactly.
-            const bool sameAsDirect = directTransfer && embeddedConductances.empty() &&
+            const bool sameAsDirect = directTransfer && embeddedConductances.size() == embeddedBefore &&
                                       leaky.size() == elements.size();
             if (sameAsDirect && sourceScale == 1.0 && warmStart == nullptr) {
                 if (transfer.replayed)
@@ -286,8 +304,11 @@ public:
                 maxStep = std::max(maxStep, std::fabs(rhs[static_cast<size_t>(r)]));
                 maxV = std::max(maxV, std::fabs(v[static_cast<size_t>(r)]));
             }
-            if (eng.nOpAmp_ > 0 && maxStep <= 1e-9 * maxV &&
-                base < std::max(tol, 1e-7 * maxV)) {
+            // The relative bound follows the voltages only up to the largest an
+            // accepted node may carry: a runaway iterate must not loosen its own test.
+            const double relV = std::min(maxV, eng.lim_.maxNodeVolts);
+            if (eng.nOpAmp_ > 0 && maxStep <= 1e-9 * relV &&
+                base < std::max(tol, 1e-7 * relV)) {
                 converged = true;
                 break;
             }
@@ -511,6 +532,39 @@ public:
         return true;
     }
 
+    // A class-AB output stage has no slope wherever the open-circuit start saturates
+    // it, so Newton has nothing to follow from there. The stage's linear card has a
+    // slope everywhere and nearly the same currents near the operating point: solve
+    // on the linear cards, then polish the real law from that answer, which starts
+    // every output inside its band.
+    template <typename EngineType>
+    static bool solveDcFromLinearStages(const EngineType& eng, std::vector<double>& node,
+                                        std::vector<double>& rootV,
+                                        const std::vector<double>* currentOverrides,
+                                        DirectTransfer& direct) {
+        bool classAb = false;
+        for (const auto& dev : eng.rootLayout_.devices)
+            classAb = classAb || (dev.kind == RootKind::OpAmp &&
+                                  eng.opAmps_[static_cast<size_t>(dev.compIndex)].hasClassABOutput());
+        if (!classAb)
+            return false;
+        struct LinearLaws {
+            const EngineType& eng;
+            ~LinearLaws() { eng.linearOpAmpsActive_ = false; }
+        } laws{eng};
+        eng.linearOpAmps_ = eng.opAmps_;
+        for (auto& model : eng.linearOpAmps_)
+            if (model.hasClassABOutput())
+                model = model.linearOutput();
+        eng.linearOpAmpsActive_ = true;
+        std::vector<double> nodeLinear(static_cast<size_t>(eng.N_)), rootLinear(static_cast<size_t>(eng.K_));
+        const bool found = solveDcAt(eng, nodeLinear, rootLinear, 1.0, 0.0, 1e-10, nullptr,
+                                     currentOverrides, 0.0, nullptr, &direct);
+        eng.linearOpAmpsActive_ = false;
+        return found && solveDcAt(eng, node, rootV, 1.0, 0.0, 1e-14, &rootLinear, currentOverrides,
+                                  0.0, nullptr, &direct);
+    }
+
     template <typename EngineType>
     static bool solveDcCold(const EngineType& eng, std::vector<double>& node,
                             std::vector<double>& rootV,
@@ -519,6 +573,8 @@ public:
         usedGmin = 0.0;
         usedTol = 1e-14;
         if (solveDcAt(eng, node, rootV, 1.0, 0.0, 1e-14, nullptr, currentOverrides, 0.0, nullptr, &direct))
+            return true;
+        if (solveDcFromLinearStages(eng, node, rootV, currentOverrides, direct))
             return true;
 
         std::vector<double> nodeTry(static_cast<size_t>(eng.N_));

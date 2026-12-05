@@ -70,9 +70,12 @@ public:
                            double* iData, double* jData) const {
         solver::RootResidual::currentsForDevice(
             dev, comp_, ctrlResValues_.data(), pentodes_.data(), solveBjts().data(),
-            opAmps_.data(), opAmpVp_.data(), opAmpAlpha_.data(), opAmpMaxDv_.data(),
+            solveOpAmps().data(), opAmpVp_.data(), opAmpAlpha_.data(), opAmpMaxDv_.data(),
             staticMode_, triodeDomainPin_.data(), Z_.data(), K_, vData, iData, jData, deviceEvals_);
     }
+
+    /// The op-amp cards the root laws read: the linear copies while the DC search plays them.
+    const std::vector<OpAmpModel>& solveOpAmps() const noexcept { return linearOpAmpsActive_ ? linearOpAmps_ : opAmps_; }
 
     const std::vector<BjtModel>& solveBjts() const noexcept { return plainBjtsActive_ ? plainBjts_ : bjts_; }
 
