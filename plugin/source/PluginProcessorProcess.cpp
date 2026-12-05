@@ -448,10 +448,11 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
     const double overlap = helpers >> slotIndex_ & 1u ? static_cast<double>(PIPELINE_CHUNK) / blockSamples : 1.;
     double after = liteStandIn ? liteUs_.load(std::memory_order_relaxed) * us : 0.;
     for (bool later = false; const int unit : top->order_) {
-        const bool counts = unit < chain::cabUnit && !(helpers >> unit & 1u) && (unit == chain::ampSlot || top->slotPlaying(unit));
-        if (later && counts)
+        const bool plays = unit < chain::cabUnit && (unit == chain::ampSlot || top->slotPlaying(unit));
+        if (later && plays && !(helpers >> unit & 1u))
             after += cost(top->slot(unit)) * overlap;
-        else if (expected && counts && unit != slotIndex_)
+        // Units on a helper count too: the audio thread waits for them before this one plays.
+        else if (expected && plays && !later && unit != slotIndex_)
             (*expected)[0] += due(top->slot(unit));
         later |= unit == slotIndex_;
     }
@@ -1352,8 +1353,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const double due = expected[0] + expected[1] * (blockDone + sample) / blockSamples, block = blockSamples / sampleRate_;
         if (due >= kSlowdownMinDue)
             slowdown = std::max(slowdown, std::clamp(std::chrono::duration<double>(now - blockStart).count() / due, 1., kSlowdownMax));
-        return slowdown < diagShed() || cutoff == std::chrono::steady_clock::time_point::max() ? cutoff : std::min(cutoff, blockStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                                                                         std::chrono::duration<double>(block - slowdown * (block - share))));
+        if (slowdown < diagShed() || cutoff == std::chrono::steady_clock::time_point::max())
+            return cutoff;
+        return std::min(cutoff, blockStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                                 std::chrono::duration<double>(block - slowdown * (block - share))));
     };
     const auto pastCutoff = [&](int sample) {
         if (!unitCut || cutStep >= 0)
