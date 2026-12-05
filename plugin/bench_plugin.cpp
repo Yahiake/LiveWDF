@@ -143,9 +143,9 @@ struct SlotCosts {
     std::array<std::vector<double>, n> us;
     std::array<std::array<int, chain::circuitSlots.size() + 3>, n> rings{};
     std::array<int, n> lite{}, fellBack{}, armed{}, fitted{};
-    std::array<long long, n> slotSpans{};
+    std::array<long long, n> slotSpans{}, cutSeen{};
     std::vector<double> wait, output, slack;
-    long long spans = 0;
+    long long spans = 0, cut = 0;
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
         const auto& meter = p.cpuMeter();
         double own = 0;
@@ -165,6 +165,7 @@ struct SlotCosts {
             fellBack[u] += std::exchange(slotSpans[u], c.profileFallbacks_) < c.profileFallbacks_ || c.fallbackPhase_ > 0.f;
             armed[u] += c.lastCutoff_ != std::chrono::steady_clock::time_point::max() && c.lastCutoff_ != std::chrono::steady_clock::time_point{};
             fitted[u] += c.litePlaying();
+            cut += c.cutSamples_ - std::exchange(cutSeen[u], c.cutSamples_);
         }
         spans = p.profileFallbacks_;
         wait.push_back(std::max(0., wallNs / 1e3 - own));
@@ -450,7 +451,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         juce::File(seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(seriesPath + ".f32"));
-        *series << "cpu_us,wall_us,spans\n";
+        *series << "cpu_us,wall_us,spans,cut_samples\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -496,7 +497,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             costs->add(processor, cost.wallNs, budgetNs / 1e3);
         if (series)
             *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
-                    << juce::String(processor.profileFallbacks()) << "\n";
+                    << juce::String(processor.profileFallbacks()) << "," << juce::String(costs ? std::exchange(costs->cut, 0) : 0) << "\n";
         if (output)
             output->write(buffer.getReadPointer(0), static_cast<size_t>(blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
