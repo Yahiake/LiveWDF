@@ -754,6 +754,7 @@ private:
     int potControlCount_ = 0;
     int samplesUntilPotUpdate_ = 0;
     bool potsMoving_ = false;
+    bool rightIdle_ = false, rightStale_ = false;
     std::atomic<bool> liveControlUpdateFailed_{false};
     std::atomic<bool> gatedSwitchChanged_{false};
     // A circuit whose cards differ per mode rebuilds on a mode switch. Accurate's class-AB stages

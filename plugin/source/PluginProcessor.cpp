@@ -2537,8 +2537,13 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
         }
     };
     apply(*leftEngine_, potMoves_, varResMoves_, resistorMoves_);
-    if (rightEngine_)
+    // An idle right engine skips a moving knob's updates and catches up once with the values it then needs.
+    if (rightEngine_ && rightIdle_ && potsMoving_ && !switches) {
+        rightStale_ = true;
+    } else if (rightEngine_) {
         apply(*rightEngine_, potMoves_, varResMoves_, resistorMoves_);
+        rightStale_ &= !pots;
+    }
     if (!lfoEngine_)
         return;
     lfoPotMoves_.clear();
