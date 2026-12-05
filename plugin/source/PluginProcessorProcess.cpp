@@ -249,7 +249,7 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
             for (const auto& [knob, position] : lightKnobs_)
                 liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
             liteAdapt_->process(light, numSamples);
-            const bool live = !isNonRealtime() && !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
+            const bool live = !isNonRealtime() && timedFallback_ && !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
             const auto elapsed = std::chrono::steady_clock::now().time_since_epoch()
                 - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
             // The tail's first chunk waits for every stage before it, so pacing it against the block would read the
@@ -961,8 +961,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Host bypass can then return the delayed original input immediately.
     const bool dryAvailable = canProcess && wetMix < 0.999f && dryBuffer_.getNumSamples() >= numSamples;
     // Under the bound a pedal past its cutoff plays its input for the rest of the block, so keep the input as it came in.
-    // During a rig swap both rigs time against the swap's start, so their pedals play unbounded as before.
-    const bool unitBound = wdf::blockBound() && host_ && slotIndex_ != chain::ampSlot && hostBlock_ > 0 && compiledPreview && !isNonRealtime() && swapStartNs == 0
+    // During a rig swap both rigs time against the swap's start, so their pedals play unbounded as before; a unit played
+    // outside its host's block (a bench's plan wait) would time against the last block's start.
+    const bool unitBound = wdf::blockBound() && host_ && slotIndex_ != chain::ampSlot && blockAt_ < hostBlock_ && compiledPreview && !isNonRealtime()
+        && host_->timedFallback_ && swapStartNs == 0
         && cutInput_.getNumSamples() >= numSamples;
     if (unitBound)
         for (int ch = 0; ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch)
@@ -1237,7 +1239,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool modulationStandIn = lfoEngine_ && !modulationLite && modulationMix_ == 0.;
     const bool standIn = preampStandIn_ || modulationStandIn;
     // A device in a rig times against the host's block, so one played outside any host block never falls back.
-    const bool fallback = compiledPreview && !isNonRealtime() && (timedFallback_ || forcedFallback_) && !powerAmpProfileActive_
+    const bool timed = (host_ ? host_ : this)->timedFallback_;
+    const bool fallback = compiledPreview && !isNonRealtime() && (timed || forcedFallback_) && !powerAmpProfileActive_
         && (!host_ || hostBlock_ > 0)
         && (powerAmpTapIndex_ >= 0 || standIn) && !processStereo && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     shadowStarted_ = shadowStarted_ && fallback && modulationStandIn;
@@ -1312,10 +1315,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             missed |= finish > fallbackBudget;
     };
     // The exact amp stops solving at the fallback budget, so a slow sample hands the rest of the block to the Lite.
-    const double share = (fallback && timedFallback_) || unitBound ? unitCutoffShare(blockSamples, fallback) : 0.;
+    const double share = (fallback && timed) || unitBound ? unitCutoffShare(blockSamples, fallback) : 0.;
     // A stereo unit runs both engines outside the cut's path, so it plays uncut as before the bound.
     const bool unitCut = unitBound && !fallback && !processStereo && share > 0.;
-    const auto cutoff = ((fallback && timedFallback_) || unitCut) && deadlineShare(kFallbackBudget) > 0. ? blockStart
+    const auto cutoff = ((fallback && timed) || unitCut) && deadlineShare(kFallbackBudget) > 0. ? blockStart
         + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(share))
         : std::chrono::steady_clock::time_point::max();
     int unitSteps = 0, cutStep = -1;
@@ -1824,7 +1827,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             // Only the standby tap lines up with the exact output; the recorded one has not been through the down-sampler.
             const bool alone = standbyTap && fallbackPhase_ <= 0.f && fallbackHold_ == 0
                 && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
-            liteAdapt_->adapt(alone, !timedFallback_);
+            liteAdapt_->adapt(alone, !timed);
             if (moved || targetMoved)
                 liteAdapt_->restore();
             for (const auto& [knob, position] : lightKnobs_)

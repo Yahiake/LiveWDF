@@ -283,4 +283,14 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_bench_preview_wav COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Micro Amp.livewdf"
         --live-preview --wav "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
+    # An unpaced all-Lite render with the bound and its deadlines on cuts nothing and matches the bound-off render.
+    foreach(bound off on)
+        add_test(NAME livewdf_unpaced_uncut_${bound} COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
+            --slot 1 "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --live-preview --slot-costs
+            --wav "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav" --series "${CMAKE_CURRENT_BINARY_DIR}/unpaced-uncut-${bound}.csv"
+            $<$<STREQUAL:${bound},on>:--expect> $<$<STREQUAL:${bound},on>:${CMAKE_CURRENT_BINARY_DIR}/unpaced-uncut-off.csv.f32>)
+        set_tests_properties(livewdf_unpaced_uncut_${bound} PROPERTIES ENVIRONMENT LIVEWDF_BLOCK_BOUND=${bound} FAIL_REGULAR_EXPRESSION "cut [1-9]")
+    endforeach()
+    set_tests_properties(livewdf_unpaced_uncut_off PROPERTIES FIXTURES_SETUP unpaced_uncut)
+    set_tests_properties(livewdf_unpaced_uncut_on PROPERTIES FIXTURES_REQUIRED unpaced_uncut)
 endif()
