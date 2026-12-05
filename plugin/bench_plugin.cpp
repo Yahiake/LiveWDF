@@ -3280,8 +3280,8 @@ bool checkSwapUncut(const juce::File& a, const juce::File& b) {
     return switched && swapBlocks > 0 && swapCuts == 0;
 }
 
-// One block of an all-Lite gate + comp + amp + modulation chain runs slow, as in the chip's slow windows: the gate runs
-// to 60 % of the comp's cutoff, many times what it is due (spun after it, as units have no slowdown hook). The comp
+// One block of an all-Lite gate + comp + amp + modulation chain runs slow, as in the chip's slow windows: the gate takes
+// 2.2 times what it is due (spun after it, as units have no slowdown hook). The comp
 // would still meet its normal cutoff; seeing the block slow, it sheds most of it, and the next block plays it uncut.
 // Costs are judged at this machine's stored core speeds, as in the app.
 bool checkSlowdownShed(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
@@ -3308,7 +3308,7 @@ bool checkSlowdownShed(const juce::File& amp, const juce::File& gate, const juce
     auto start = std::chrono::steady_clock::now();
     processor.unitTap_ = [&](int place, const juce::AudioBuffer<float>&) {
         while (at == slowBlock && processor.order_[static_cast<size_t>(place)] == 3
-               && std::chrono::steady_clock::now() < start + std::chrono::duration<double>(.6 * share)) {}
+               && std::chrono::steady_clock::now() < start + std::chrono::duration<double>(2.2 * due[0])) {}
     };
     std::array<long long, 3> cuts{};
     for (; at < blocks; ++at) {
@@ -3322,8 +3322,8 @@ bool checkSlowdownShed(const juce::File& amp, const juce::File& gate, const juce
         if (at >= slowBlock - 1 && at <= slowBlock + 1)
             cuts[static_cast<size_t>(at - slowBlock + 1)] = processor.slot(0).cutSamples_;
     }
-    std::printf("comp cutoff %.0f us, gate due %.0f us; comp cut samples: before the slow block %lld, in it +%lld, next block +%lld\n", share * 1e6,
-                due[0] * 1e6, cuts[0], cuts[1] - cuts[0], cuts[2] - cuts[1]);
+    std::printf("comp cutoff %.0f us, gate due %.0f us, comp due %.0f us; comp cut samples: before the slow block %lld, in it +%lld, next block +%lld\n", share * 1e6,
+                due[0] * 1e6, due[1] * 1e6, cuts[0], cuts[1] - cuts[0], cuts[2] - cuts[1]);
     return cuts[1] - cuts[0] >= size * 3 / 4 && cuts[2] == cuts[1];
 }
 
