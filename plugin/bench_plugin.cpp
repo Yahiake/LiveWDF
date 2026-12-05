@@ -3704,7 +3704,7 @@ bool checkAutoMeasured(const juce::File& amp, const juce::File& modulation) {
         return !pedal.playsLite();
     };
     const bool planned = ticks(3);
-    pedal.cutBlocks_ = 2;
+    pedal.cuts_ = 2;
     const bool demoted = !ticks(1) && pedal.blockLite(false) == 1;
     const bool waits = !ticks(15);
     return planned && demoted && waits && ticks(10);

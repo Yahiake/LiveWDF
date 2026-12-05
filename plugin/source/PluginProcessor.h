@@ -473,18 +473,17 @@ private:
     std::atomic<int> autoFull_{0};
     long autoChoices_ = -1;
     void planAutoFull(bool chainChanged);
-    // LIVEWDF_AUTO_MEASURED, in timer ticks: what the plan gives, and a block the measurement sent back to Lite.
+    // LIVEWDF_AUTO_MEASURED, in timer ticks: the plan's bits, and those the measurement sent back to Lite.
     struct AutoMeasure {
-        int plan = 0;
-        bool demoted = false;
+        int plan = 0, demoted = 0;
         long ready = 0, lastCut = -100, fullSince = 0;
         double wait = 2;
         float worstFull = 0;
     } autoMeasure_;
-    std::atomic<int> cutBlocks_{0};
+    std::atomic<int> cuts_{0}; // cut blocks and fallbacks since the timer last took them
     std::atomic<float> callbackPeak_{0};
-    std::atomic<int> callbacksOver_{0};
-    long autoTick_ = 0, calmSince_ = 0;
+    std::atomic<int> callbacksOver_{0}, callbacksLate_{0};
+    long autoTick_ = 0, calmSince_ = 0, lastLate_ = -1000;
     void measureAutoFull();
     long long busyNs_ = 0, tailBusyNs_ = 0;
     std::atomic<long long> rightBusyNs_{0};

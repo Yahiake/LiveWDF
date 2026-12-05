@@ -337,6 +337,7 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
     const auto callbackShare = static_cast<float>(callbackNs / blockNs);
     callbackPeak_.store(std::max(callbackPeak_.load(std::memory_order_relaxed), callbackShare), std::memory_order_relaxed);
     callbacksOver_.fetch_add(callbackShare > .9f, std::memory_order_relaxed);
+    callbacksLate_.fetch_add(callbackShare > 1.f, std::memory_order_relaxed);
     long long circuitsNs = 0;
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
         if (i != chain::ampSlot && slots_[static_cast<size_t>(i)])
@@ -1947,6 +1948,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const bool jump = standIn && firstFlag < fadeIn && firstFlag < unplayed && fallbackPhase_ <= 0.f;
         const float handedOver = firstFlag > 0 ? out[firstFlag - 1] - lite[firstFlag - 1] : lastOut_ - lastLite_;
         const auto offsetDecay = static_cast<float>(std::exp(-4. / fadeIn));
+        const long long fallbacks = profileFallbacks_;
         for (int i = 0; i < numSamples; ++i) {
             if (jump && i == firstFlag)
                 standInOffset_ = handedOver;
@@ -1967,6 +1969,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         lastLite_ = lite[numSamples - 1];
         if (fallbackPhase_ > 0.f)
             (host_ ? host_->cpu_ : cpu_).cut();
+        cuts_.fetch_add(static_cast<int>(profileFallbacks_ - fallbacks), std::memory_order_relaxed);
         followRail(out, numSamples);
         for (int ch = 0; !standIn && ch < 3; ++ch) {
             float* line = profileFallback_.getWritePointer(ch);
@@ -2037,7 +2040,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         cutFade_ = at < numSamples ? fade : cutFade_;
         cutSamples_ += numSamples - at;
         if (at < numSamples)
-            (host_ ? host_->cpu_ : cpu_).cut(), cutBlocks_.fetch_add(1, std::memory_order_relaxed);
+            (host_ ? host_->cpu_ : cpu_).cut(), cuts_.fetch_add(1, std::memory_order_relaxed);
     }
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
         playUnits(buffer, ampAt_ + 1, cabAt_);
