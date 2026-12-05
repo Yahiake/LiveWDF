@@ -424,9 +424,10 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
     unsigned helpers = 0;
     for (int ring = 1; ring < top->cpu_.active.load(std::memory_order_relaxed); ++ring)
         helpers |= top->cpu_.thread[static_cast<size_t>(ring)].units.load(std::memory_order_relaxed);
-    const auto cost = [&](LiveWDFPluginProcessor& unit) {
-        const double measured = unit.liveLoad_.load(std::memory_order_relaxed) * block, lite = unit.liteUs_.load(std::memory_order_relaxed) * us;
-        const double table = unit.litePlaying() ? lite : unit.costUs() * us;
+    // Table figures are per 128 samples; what a unit is due to take this block counts them at the block's size.
+    const auto cost = [&](LiveWDFPluginProcessor& unit, double perBlock = 1.) {
+        const double measured = unit.liveLoad_.load(std::memory_order_relaxed) * block, lite = unit.liteUs_.load(std::memory_order_relaxed) * us * perBlock;
+        const double table = unit.litePlaying() ? lite : unit.costUs() * us * perBlock;
         return table > 0. ? std::min(measured, table) : measured;
     };
     // On a helper this unit runs a chunk ahead of the stages after it, so only their last chunk is left at its end.
@@ -437,11 +438,11 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
         if (later && counts)
             after += cost(top->slot(unit)) * overlap;
         else if (expected && counts && unit != slotIndex_)
-            (*expected)[0] += cost(top->slot(unit));
+            (*expected)[0] += cost(top->slot(unit), blockSamples / 128.);
         later |= unit == slotIndex_;
     }
     if (expected)
-        (*expected)[1] = cost(*this);
+        (*expected)[1] = cost(*this, blockSamples / 128.);
     // With the loop at the preamp the power section plays after the loop's units, though it comes before them in order_.
     const auto at = [&](int unit) { return std::ranges::find(top->order_, unit) - top->order_.begin(); };
     if ((top->loopSplit_ || (top->loopAtPreamp_ && top->loopHas(top->order_, true))) && at(slotIndex_) > at(chain::ampSlot))
