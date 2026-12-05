@@ -4126,10 +4126,10 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
             juce::AudioBuffer<float> block(2, 128);
             juce::MidiBuffer midi;
             auto& lite = *processor.slot(1).getAPVTS().getParameter("lite_block");
+            lite.setValueNotifyingHost(lite.convertTo0to1(3.f));
             if (!processor.loadCircuitFromFile(amp) || !processor.slot(1).loadCircuitFromFile(drive)
                 || !waitForBenchmarkPlan(processor, block, midi, true) || !waitForBenchmarkPlan(processor.slot(1), block, midi, true))
                 return;
-            lite.setValueNotifyingHost(lite.convertTo0to1(3.f));
             processor.timerCallback();
             processor.chainStall_ = [](int, int, bool claimed) {
                 const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
