@@ -16,7 +16,7 @@ public:
     bool loaded() const noexcept { return loaded_; }
     int knobIndex(const std::string& name) const noexcept;
     void setKnob(int index, float position) noexcept;
-    // A profile fitted at another full scale than the document plays plays at the document's level.
+    // Rigs saved before a full-scale change keep their old value, so the Lite follows the document.
     void followFullScale(double volts) noexcept { gainScale_ *= fitFullScaleVolts_ > 0.f ? static_cast<float>(fitFullScaleVolts_ / volts) : 1.f; }
 
 private:
