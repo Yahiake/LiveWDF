@@ -62,6 +62,12 @@ jobs:
       - name: Unit tests
         run: ctest --test-dir build --output-on-failure
 
+      # Chain helpers only take work from a real-time caller, as the audio thread is in the app.
+      - name: Helper tests with a real-time caller
+        run: |
+          sudo prlimit --pid $$ --rtprio=99
+          chrt -f 20 ctest --test-dir build -R 'livewdf_lite_chain_cut|livewdf_block_worker' --output-on-failure
+
       - name: Test CPU dispatch under QEMU
         run: |
           LIVEWDF_TEST_EXPECT_AVX2=0 qemu-x86_64 -cpu SandyBridge build/tests/livewdf_tests '[cpu-kernels]'
