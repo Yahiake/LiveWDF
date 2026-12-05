@@ -3037,6 +3037,8 @@ bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::Fil
                 return;
             }
             LiveWDFPluginProcessor processor(false);
+            // Accurate here checks that the threads play the offline render exactly, so no wall-clock cut may change it.
+            processor.timedFallback_ = preview;
             auto& parameters = processor.getAPVTS();
             parameters.getParameter("solve_quality")->setValueNotifyingHost(preview ? 1.f : 0.f);
             parameters.getParameter("compiled_preview")->setValueNotifyingHost(preview ? 1.f : 0.f);
@@ -3692,6 +3694,7 @@ static bool checkKnobCurveLength() {
 // A session from before the chain restores as the amp alone, even over a chain that held a pedal.
 static bool checkAmpOnlySession(const juce::File& amp, const juce::File& pedal) {
     const auto render = [](livewdf::LiveWDFPluginProcessor& processor) {
+        processor.timedFallback_ = false;
         processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
         processor.prepareToPlay(48000., 128);
         juce::AudioBuffer<float> result(2, 9600);
