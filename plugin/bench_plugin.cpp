@@ -210,6 +210,7 @@ struct SlotCosts {
 };
 
 // Pump the same capture, worker and callback installation used when playing.
+int diagWarmBlocks = 0;
 bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<float>& block,
                           juce::MidiBuffer& midi, bool preview) {
     const char* mode = preview ? "Compiled Preview" : "Fast Live";
@@ -222,6 +223,7 @@ bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<f
         if (processor.pendingSettledTransfer_.load(std::memory_order_acquire)) {
             block.clear();
             processor.processBlock(block, midi);
+            std::printf("DIAG warm block on slot %d\n", processor.slotIndex_), ++diagWarmBlocks;
         }
         const bool installed = preview ? processor.previewPrepared_ :
             processor.leftEngine_->circuitPlanPrepared() && processor.rightEngine_->circuitPlanPrepared();
@@ -3321,6 +3323,7 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         for (const int unit : {3, 0, 5})
             if (!waitForBenchmarkPlan(processor.slot(unit), block, midi, true))
                 return out;
+        std::printf("DIAG chain %d cut %d warm blocks %d\n", chain, cut, std::exchange(diagWarmBlocks, 0));
         int at = 0;
         processor.unitTap_ = [&](int place, const juce::AudioBuffer<float>& tap) {
             if (at == 0)
