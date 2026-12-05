@@ -14,6 +14,8 @@
 #include <unistd.h>
 #elif defined(_WIN32)
 #include <windows.h>
+#include <avrt.h>
+#pragma comment(lib, "avrt.lib")
 #endif
 
 namespace livewdf::RealtimeHint {
@@ -66,6 +68,13 @@ std::atomic<bool> reporting{false};
         && self == GetModuleHandleW(nullptr)
         && SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &fast, sizeof fast);
 }();
+
+bool threadFast() noexcept {
+    THREAD_POWER_THROTTLING_STATE fast{THREAD_POWER_THROTTLING_CURRENT_VERSION, THREAD_POWER_THROTTLING_EXECUTION_SPEED, 0};
+    return SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, &fast, sizeof fast) != 0;
+}
+
+thread_local HANDLE helperTask = nullptr;
 #endif
 
 } // namespace
@@ -81,10 +90,7 @@ void report([[maybe_unused]] long long workNs, [[maybe_unused]] long long period
     if (void* current = session.load()) api.report(current, workNs);
     reporting.store(false, std::memory_order_release);
 #elif defined(_WIN32)
-    [[maybe_unused]] thread_local const bool threadFast = [] {
-        THREAD_POWER_THROTTLING_STATE fast{THREAD_POWER_THROTTLING_CURRENT_VERSION, THREAD_POWER_THROTTLING_EXECUTION_SPEED, 0};
-        return SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, &fast, sizeof fast) != 0;
-    }();
+    [[maybe_unused]] thread_local const bool fast = threadFast();
 #endif
 }
 
@@ -109,6 +115,26 @@ void refresh() noexcept {
     tid = nowTid;
     periodNs = nowPeriodNs;
     session.store(current);
+#endif
+}
+
+bool beginHelper() noexcept {
+    if (!enabled) return false;
+#if defined(_WIN32)
+    DWORD task = 0;
+    helperTask = AvSetMmThreadCharacteristicsW(L"Pro Audio", &task);
+    if (helperTask == nullptr) return false;
+    AvSetMmThreadPriority(helperTask, AVRT_PRIORITY_NORMAL);
+    threadFast();
+    return true;
+#else
+    return false;
+#endif
+}
+
+void endHelper() noexcept {
+#if defined(_WIN32)
+    AvRevertMmThreadCharacteristics(helperTask);
 #endif
 }
 

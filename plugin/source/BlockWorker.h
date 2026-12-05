@@ -3,6 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include "Calibration.h"
+#include "RealtimeHint.h"
 
 #include <array>
 #include <atomic>
@@ -15,6 +16,9 @@
 #endif
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
 #include <immintrin.h>
+#endif
+#if defined(_M_ARM64)
+#include <intrin.h>
 #endif
 #if defined(__APPLE__)
 #include <Availability.h>
@@ -33,6 +37,8 @@ inline void cpuRelax() noexcept {
     _mm_pause();
 #elif defined(__aarch64__)
     asm volatile("yield");
+#elif defined(_M_ARM64)
+    __yield();
 #endif
 }
 
@@ -49,12 +55,16 @@ public:
         thread_.join();
     }
 
-    // Message thread only.
-    void start() {
+    // Message thread only. A worker that only gets jobs nobody joins stays at normal priority.
+    void start(bool joined = true) {
 #if LIVEWDF_BLOCK_WORKER
-        if (started_.load(std::memory_order_relaxed)) return;
-        thread_ = std::thread([this] { loop(); });
-        started_.store(true, std::memory_order_release);
+        if (thread_.joinable()) return;
+        thread_ = std::thread([this, joined] {
+            ownRealtime_ = joined && RealtimeHint::beginHelper();
+            started_.store(true, std::memory_order_release);
+            loop();
+            if (ownRealtime_) RealtimeHint::endHelper();
+        });
 #endif
     }
 
@@ -124,9 +134,11 @@ public:
 private:
     enum : int { idle, posted, running, callerRuns, done, stopping };
 
-    // Just below the audio thread when it is realtime and the system allows it.
+    // Just below the audio thread when it is realtime and the system allows it; Windows helpers register themselves.
     bool matchCallerPriority() noexcept {
-#if !JUCE_WINDOWS
+#if JUCE_WINDOWS
+        return ownRealtime_;
+#else
         int policy = 0;
         sched_param param{};
         if (pthread_getschedparam(pthread_self(), &policy, &param) == 0 &&
@@ -135,8 +147,8 @@ private:
             --param.sched_priority;
             return pthread_setschedparam(thread_.native_handle(), policy, &param) == 0;
         }
-#endif
         return false;
+#endif
     }
 
     static long long nowNs() noexcept { return std::chrono::steady_clock::now().time_since_epoch().count(); }
@@ -166,6 +178,7 @@ private:
         for (int state = state_.load(std::memory_order_acquire); state != stopping;
              state = state_.load(std::memory_order_acquire)) {
             if (state == posted && state_.compare_exchange_strong(state, running, std::memory_order_acquire)) {
+#if !JUCE_WINDOWS
                 // Here rather than in canPost, so the audio thread does not read the cpu topology or make the syscall.
                 if (const int rank = rank_.load(std::memory_order_relaxed), audio = Calibration::audioCpu();
                     rank >= 0 && audio >= 0 && (rank != placedRank_ || audio != placedAudio_)) {
@@ -173,6 +186,7 @@ private:
                     placedRank_ = rank;
                     placedAudio_ = audio;
                 }
+#endif
                 const long long wall = nowNs(), cpu = threadCpuNs();
                 job_(context_);
                 jobWallNs_.fetch_add(nowNs() - wall, std::memory_order_relaxed);
@@ -188,7 +202,7 @@ private:
     std::atomic<int> state_{idle};
     std::atomic<long long> jobWallNs_{0}, jobCpuNs_{0};
     std::atomic<bool> started_{false};
-    bool priorityMatched_ = false, realtime_ = false;
+    bool priorityMatched_ = false, realtime_ = false, ownRealtime_ = false;
     std::atomic<int> rank_{-1};
     int placedRank_ = -1, placedAudio_ = -1;
     void (*job_)(void*) = nullptr;
