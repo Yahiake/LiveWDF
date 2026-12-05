@@ -1749,6 +1749,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         for (const auto& part : playbackDoc.components)
             if (part.type == "scope" && part.properties.contains("jack"))
                 sendNode_ = leftEngine_->nodeIndex(playbackDoc.probeNetFor(part.id));
+        for (auto* engine : {leftEngine_.get(), rightEngine_.get()})
+            if (engine) engine->diagExternalReads({outIdx, sendNode_, dynamicsSense_, powerAmpTapIndex_});
+        if (standbyEngine_) standbyEngine_->diagExternalReads({standbyOut_});
+        if (lfoEngine_) lfoEngine_->diagExternalReads({lfoOut_});
         sendDc_ = std::numeric_limits<double>::quiet_NaN();
         engineOutputFullScaleVolts_ = playbackDoc.outputFullScaleVolts();
         const auto* out = playbackDoc.terminal("out");

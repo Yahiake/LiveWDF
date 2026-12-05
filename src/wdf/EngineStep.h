@@ -282,7 +282,26 @@ public:
                                     int maxIter = kDefaultMaxIterations,
                                     double tol = kDefaultTolerance);
 
+    /// Diag only (LIVEWDF_LINEAR_DIMS=1): nodes the caller reads after each step.
+    void diagExternalReads(std::initializer_list<int> nodes) { linDiag_.external.assign(nodes); }
+
 protected:
+    struct LinearDimsDiag {
+        bool init = false, on = false, haveInputs = false;
+        int id = 0, width = 0;
+        long long revision = -1, samples = 0, rebuilds = 0, variants[7] = {}, compared = 0, boundPass = 0;
+        std::vector<int> external, reads;
+        std::vector<double> nodeMap, vocMap, stateMap, x, colMax;
+        double errVoc = 0, errState = 0, errRead = 0, errNode = 0, magVoc = 0, magState = 0, magRead = 0;
+        double maxBoundRatio = 0, maxNode = 0;
+        long long nnzVoc = 0, nnzState = 0, nnzRead = 0, nnzVocTiny = 0, nnzStateTiny = 0, nnzReadTiny = 0;
+    } linDiag_;
+    void linDiagBuild();
+    void linDiagInputs(const double* sources, size_t count, int variant);
+    void linDiagVoc();
+    void linDiagCommit();
+    void linDiagReport();
+
     // A held capacitor's current is what the elements at its `a` node and the other held capacitors there carry into
     // that node; the explicit step is stable because T/RC stays far below one on supply filter chains.
     struct HeldRail {

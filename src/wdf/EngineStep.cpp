@@ -200,9 +200,11 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         for (const auto& rms : rmsDetectors_)
             isCur_[rms.outputCurrentIndex] = rms.detector.outputCurrent();
     }
+    linDiagInputs(sourceValues, sourceCount, -1);
 
     if (loadedJunctionEnabled_ && affineNodes_.revision == linearRebuilds() &&
         tryAffineNodes(sourceValues, sourceCount, tol)) {
+        linDiagInputs(sourceValues, sourceCount, 4);
         tock(prof_.solve);
         return finishStep(sourceValues, sourceCount, tPhase);
     }
@@ -210,6 +212,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const bool compiled = circuitPlanEnabled_ && circuitPlanRevision_ == linearRebuilds() && !adjustedTransfer;
     double* LIVEWDF_RESTRICT uData = u_.data();
     if (compiled && !driveCoefficients_.empty() && applyCompiledDrive(sourceValues, sourceCount)) {
+        linDiagInputs(sourceValues, sourceCount, 0);
         tock(prof_.offsets);
     } else {
         // Direct assembly of live columns into w_, completely bypassing intermediate b_ vector.
@@ -232,6 +235,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         std::memset(uData, 0, (static_cast<size_t>(N_) + 1) * sizeof(double));
         if (networkFactors_.active) {
             networkFactors_.apply(wData, uData);
+            linDiagInputs(sourceValues, sourceCount, 1);
         } else {
             for (const auto& e : xeRows1_) {
                 uData[e.node] = e.val * wData[e.col];
@@ -240,6 +244,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
                 uData[e.node] = e.val0 * wData[e.col0] + e.val1 * wData[e.col1];
             }
             const bool packed = loadedJunctionEnabled_ && hasPackedDrivePlan();
+            linDiagInputs(sourceValues, sourceCount, packed ? 2 : 3);
             if (packed)
                 detail::assignDrivePanels(packedDrive_.panels.data(), packedDrive_.panels.size(),
                     packedDrive_.nodes.data(), packedDrive_.values.data(), xeCols_.data(), wData, uData);
@@ -268,6 +273,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         const auto& rp = rootPortInfo_[static_cast<size_t>(r)];
         vOcData[r] = (uData[rp.a] - uData[rp.b]) + roffData[r];
     }
+    linDiagVoc();
     tock(prof_.network);
     const bool folded = lampFolded();
     if (folded) {
@@ -468,6 +474,8 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
             ++stateRejections_;
             ++consecutiveStateRejects_;
         }
+        linDiag_.haveInputs = false;
+        linDiagInputs(nullptr, 0, 6);
         tock(prof_.post);
         return node_;
     }
@@ -579,6 +587,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         const double vPort = eoffData[u.portIdx];
         indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
     }
+    linDiagCommit();
     tock(prof_.post);
     consecutiveStateRejects_ = 0;
     return node_;
