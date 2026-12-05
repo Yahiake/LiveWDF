@@ -1946,16 +1946,20 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const bool dynamics = kind == "compressor" || kind == "gate";
         // Before any gain is measured a gate stays closed and a compressor passes its input.
         if (std::exchange(cutFor_, engineGeneration_) != engineGeneration_)
-            cutGain_ = kind == "gate" ? 0. : 1., cutFade_ = 0, cutEnd_ = {};
+            cutGain_ = kind == "gate" ? 0. : 1., cutPeak_ = std::numeric_limits<float>::infinity(), cutFade_ = 0, cutEnd_ = {};
         if (dynamics && cutFade_ == 0) {
             const float* in = cutInput_.getReadPointer(0);
             const float* out = buffer.getReadPointer(0);
             double inOut = 0., inIn = 0.;
+            float peak = 0.f;
             for (int i = std::max(0, at - kFallbackCheck); i < at; ++i)
-                inOut += in[i] * out[i], inIn += in[i] * in[i];
-            cutGain_ = inIn > 1e-12 ? std::clamp(inOut / inIn, 0., kCutGainMax) : cutGain_;
+                inOut += in[i] * out[i], inIn += in[i] * in[i], peak = std::max(peak, std::abs(out[i]));
+            if (inIn > 1e-12)
+                cutGain_ = std::max(inOut / inIn, 0.), cutPeak_ = peak;
         }
-        const float gain = dynamics ? static_cast<float>(cutGain_) : 1.f;
+        // A gain fitted on a quiet window may meet a loud input during the cut, so the stand-in stays near the unit's own level.
+        const float gain = dynamics ? static_cast<float>(cutGain_) : 1.f, bound = dynamics ? 2.f * cutPeak_ : std::numeric_limits<float>::infinity();
+        const auto standIn = [&](float x) { return std::clamp(gain * x, -bound, bound); };
         // A pipelined chain plays the block in chunks: one that starts inside the cut carries on the ease, not a new one.
         const bool carried = at == 0 && cutFade_ == fade;
         const int eased = carried ? cutEased_ : 0;
@@ -1964,12 +1968,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             const float* in = cutInput_.getReadPointer(ch);
             cutFade_ = fading;
             for (int i = 0; i < at && cutFade_ > 0; ++i, --cutFade_)
-                out[i] += static_cast<float>(cutFade_) / fade * (gain * in[i] - out[i]);
+                out[i] += static_cast<float>(cutFade_) / fade * (standIn(in[i]) - out[i]);
             auto& offset = cutOffset_[static_cast<size_t>(ch)];
             if (!carried)
-                offset = at > 0 ? out[at - 1] - gain * in[at - 1] : cutEnd_[static_cast<size_t>(ch)] - gain * in[0];
+                offset = at > 0 ? out[at - 1] - standIn(in[at - 1]) : cutEnd_[static_cast<size_t>(ch)] - standIn(in[0]);
             for (int i = at; i < numSamples; ++i)
-                out[i] = gain * in[i] + offset * std::max(0.f, 1.f - static_cast<float>(eased + i - at + 1) / kFallbackCheck);
+                out[i] = standIn(in[i]) + offset * std::max(0.f, 1.f - static_cast<float>(eased + i - at + 1) / kFallbackCheck);
             cutEnd_[static_cast<size_t>(ch)] = out[numSamples - 1];
         }
         cutEased_ = std::min(eased + numSamples - at, kFallbackCheck);
