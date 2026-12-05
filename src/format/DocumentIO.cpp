@@ -57,8 +57,6 @@ std::string LiveWDFDocument::toJson() const {
                     entry["model"]["inline"] = section.modelInline;
                 if (!section.fingerprint.empty())
                     entry["fingerprint"] = section.fingerprint;
-                for (const auto& [name, position] : section.when)
-                    entry["when"][name] = position;
                 sectionsJson.arrVal.push_back(std::move(entry));
             }
             root["profileSections"] = std::move(sectionsJson);
@@ -354,8 +352,6 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             section.modelFile = entry["model"]["file"].asString();
             section.modelInline = entry["model"]["inline"].asString();
             section.fingerprint = entry["fingerprint"].asString();
-            for (const auto& [name, position] : entry["when"].objVal)
-                section.when[name] = position.asInt();
             if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics" && section.type != "drive" && section.type != "modulation")) {
                 error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq, dynamics, drive or modulation";
                 return false;
@@ -464,15 +460,7 @@ const SchematicComponent* LiveWDFDocument::preampTap() const {
 }
 
 std::vector<ProfileSection> LiveWDFDocument::sections() const {
-    // A section fitted at other switch throws plays in place of the drawn one while its switches sit there.
-    std::vector<ProfileSection> result;
-    for (const auto& drawn : profileSections)
-        if (drawn.when.empty()) {
-            const auto variant = std::ranges::find_if(profileSections, [&](const ProfileSection& section) {
-                return !section.when.empty() && section.type == drawn.type && sectionSwitchedAsFitted(section);
-            });
-            result.push_back(variant != profileSections.end() ? *variant : drawn);
-        }
+    auto result = profileSections;
     const auto* tap = preampTap();
     if (result.empty() && !powerAmpProfile.empty()) {
         // A dynamics device names its fitted sidechain in powerAmpProfile too, and has no tap.
@@ -549,27 +537,12 @@ bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
 }
 
 bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) const {
-    const auto fittedAt = [&](const SchematicComponent& part) {
-        const auto label = part.properties.find("label");
-        return section.when.find(label != part.properties.end() && !label->second.empty() ? label->second : part.id);
-    };
-    // The parts a `when` switch gates were fitted as its throw switches them.
-    const auto gatedByWhen = [&](const SchematicComponent& part) {
-        const auto gate = part.properties.find("enabledBy");
-        if (gate == part.properties.end())
-            return false;
-        const auto sw = std::ranges::find(components, gate->second.substr(gate->second.starts_with('!')), &SchematicComponent::id);
-        return sw != components.end() && fittedAt(*sw) != section.when.end();
-    };
     return std::ranges::all_of(components, [&](const SchematicComponent& part) {
-        if (const auto fitted = fittedAt(part); part.type == "switch_res" && fitted != section.when.end())
-            return fitted->second == switchResPosition(part);
-        if (part.type == "switch_res"
-            && (gatedByWhen(part) ? partEnabled(part) : !part.properties.contains("enabledBy") && inSection(part, section))) {
+        if (part.type == "switch_res" && !part.properties.contains("enabledBy") && inSection(part, section)) {
             const auto drawn = part.properties.find("drawnSelect");
             return drawn == part.properties.end() || drawn->second == std::to_string(switchResPosition(part));
         }
-        return section.type == "power-amp" || !part.properties.contains("enabledBy") || isPowerAmpPart(part) || gatedByWhen(part)
+        return section.type == "power-amp" || !part.properties.contains("enabledBy") || isPowerAmpPart(part)
             || partEnabled(part) == inSection(part, section);
     });
 }
