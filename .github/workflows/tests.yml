@@ -110,11 +110,13 @@ jobs:
           - os: windows-x64
             runner: windows-2025
             cmake: -A x64
-            cxxflags: /MP
+            cxxflags: -MP
             # One test per line, "name: reason"; what cannot run on this OS yet.
             skip: ""
+          # Built for the runner's macOS, not the shipped 10.15: test code uses std::barrier and floating-point from_chars.
           - os: macos-arm64
             runner: macos-15
+            build: -- -k
             skip: ""
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -123,7 +125,6 @@ jobs:
         shell: bash
     env:
       CXXFLAGS: ${{ matrix.cxxflags }}
-      MACOSX_DEPLOYMENT_TARGET: "10.15"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -134,7 +135,7 @@ jobs:
 
       - name: Build
         id: build
-        run: cmake --build build --config Release --parallel 4
+        run: cmake --build build --config Release --parallel 4 ${{ matrix.build }}
 
       - name: Unit tests
         env:
