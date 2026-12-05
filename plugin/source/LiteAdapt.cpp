@@ -268,7 +268,7 @@ void LiteAdapt::adapt(bool alone, bool offline) noexcept {
         sectionsFrom(lite_, baseSections_);
         lite_.control_.knobs = played_.control_.knobs;
         lite_.knobPositions_ = played_.knobPositions_;
-        for (int index = first_; index <= last_; ++index)
+        for (int index = std::max(first_, 0); index <= last_; ++index)
             if (lite_.layers_[static_cast<size_t>(index)].knobbed)
                 lite_.layers_[static_cast<size_t>(index)].follow(lite_.control_.knobs, lite_.knobPositions_);
     }
