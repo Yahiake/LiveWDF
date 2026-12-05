@@ -1343,8 +1343,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const double due = expected[0] + expected[1] * (blockDone + sample) / blockSamples, block = blockSamples / sampleRate_;
         if (due >= kSlowdownMinDue)
             slowdown = std::max(slowdown, std::clamp(std::chrono::duration<double>(now - blockStart).count() / due, 1., kSlowdownMax));
-        return slowdown < kSlowdownShed || cutoff == std::chrono::steady_clock::time_point::max() ? cutoff : std::min(cutoff, blockStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                                                                         std::chrono::duration<double>(block - slowdown * (block - share))));
+        if (slowdown < kSlowdownShed || cutoff == std::chrono::steady_clock::time_point::max())
+            return cutoff;
+        return std::min(cutoff, blockStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                                 std::chrono::duration<double>(block - slowdown * (block - share))));
     };
     const auto pastCutoff = [&](int sample) {
         if (!unitCut || cutStep >= 0)
