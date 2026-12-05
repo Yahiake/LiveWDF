@@ -747,6 +747,8 @@ private:
     int potControlCount_ = 0;
     int samplesUntilPotUpdate_ = 0;
     bool potsMoving_ = false;
+    // Knob-move experiment, read at prepare: LIVEWDF_KNOB_INTERVAL.
+    int potInterval_ = 8;
     std::atomic<bool> liveControlUpdateFailed_{false};
     std::atomic<bool> gatedSwitchChanged_{false};
     // A circuit whose cards differ per mode rebuilds on a mode switch. Accurate's class-AB stages

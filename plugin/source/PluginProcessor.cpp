@@ -318,6 +318,8 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     std::unique_lock<std::mutex> engineLock(engineMutex_);
     sampleRate_ = sampleRate;
     samplesPerBlock_ = samplesPerBlock;
+    const char* interval = std::getenv("LIVEWDF_KNOB_INTERVAL");
+    potInterval_ = interval ? std::max(1, std::atoi(interval)) : 8;
     chainChanged_ = true;
     wdf::blockBound();
     if (!host_)
@@ -2390,7 +2392,6 @@ bool LiveWDFPluginProcessor::advanceLivePots() {
 
     // Use a host-sample interval so oversampling and block boundaries have
     // no effect on the control curve. Batch ganged and simultaneous changes.
-    constexpr int interval = 8;
     potsMoving_ = false;
     for (int i = 0; i < potControlCount_; ++i) {
         auto& position = potControls_[static_cast<size_t>(i)].position;
@@ -2402,7 +2403,7 @@ bool LiveWDFPluginProcessor::advanceLivePots() {
         return false;
     }
 
-    samplesUntilPotUpdate_ = interval - 1;
+    samplesUntilPotUpdate_ = potInterval_ - 1;
     if (!potsMoving_)
         samplesUntilPotUpdate_ = 0;
     return true;
