@@ -148,14 +148,14 @@ private:
         return ownRealtime_;
 #else
 #if JUCE_MAC
-        thread_time_constraint_policy_data_t policy{};
+        thread_time_constraint_policy_data_t constraint{};
         mach_msg_type_number_t count = THREAD_TIME_CONSTRAINT_POLICY_COUNT;
         boolean_t callerDefault = false;
         if (thread_policy_get(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY,
-                              reinterpret_cast<thread_policy_t>(&policy), &count, &callerDefault) == KERN_SUCCESS
+                              reinterpret_cast<thread_policy_t>(&constraint), &count, &callerDefault) == KERN_SUCCESS
             && !callerDefault)
             return thread_policy_set(pthread_mach_thread_np(thread_.native_handle()), THREAD_TIME_CONSTRAINT_POLICY,
-                                     reinterpret_cast<thread_policy_t>(&policy), THREAD_TIME_CONSTRAINT_POLICY_COUNT) == KERN_SUCCESS;
+                                     reinterpret_cast<thread_policy_t>(&constraint), THREAD_TIME_CONSTRAINT_POLICY_COUNT) == KERN_SUCCESS;
 #endif
         int policy = 0;
         sched_param param{};

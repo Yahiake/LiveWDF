@@ -1,6 +1,9 @@
 #include "../source/BlockWorker.h"
 
 #include <cstdio>
+#if JUCE_MAC
+#include <mach/mach_time.h>
+#endif
 
 // The worker pins itself through Calibration, which pulls in the whole engine; the test runs unpinned.
 int livewdf::Calibration::helperCpu(int) noexcept { return -1; }
