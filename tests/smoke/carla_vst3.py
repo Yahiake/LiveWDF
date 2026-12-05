@@ -1,6 +1,8 @@
 import argparse
+import ctypes
 import math
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -45,11 +47,22 @@ def check_parameters(host):
     print(f"Carla exposed {len(pot_indexes)} pots at 0.5 and accepted both endpoints.")
 
 
+if sys.platform == "darwin":  # macOS only draws the plugin window from a running main run loop
+    cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    cf.CFRunLoopRunInMode.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_bool]
+    mode = ctypes.c_void_p.in_dll(cf, "kCFRunLoopDefaultMode")
+
+    def wait(seconds):
+        cf.CFRunLoopRunInMode(mode, seconds, False)
+else:
+    wait = time.sleep
+
+
 def idle(host, seconds):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         host.engine_idle()
-        time.sleep(0.02)
+        wait(0.02)
     if not host.is_engine_running():
         raise RuntimeError("Carla's engine stopped")
     for left in (True, False):
