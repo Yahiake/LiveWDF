@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "Calibration.h"
+#include "StartupDiag.h"
 
 #include "format/AcSource.h"
 
@@ -786,6 +787,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // deadline -- which is exactly why this belongs to the plugin and not to
     // the engine. Cathodyne's processBlock opens with the same guard.
     juce::ScopedNoDenormals noDenormals;
+    struct DiagBlock {
+        int at = -1;
+        DiagBlock(bool top) { if (top && startupdiag::on && startupdiag::blocks < static_cast<int>(startupdiag::enter.size())) startupdiag::enter[static_cast<size_t>(at = startupdiag::blocks++)] = startupdiag::now(); }
+        ~DiagBlock() { if (at >= 0) startupdiag::leave[static_cast<size_t>(at)] = startupdiag::now(); }
+    } diagBlock{!host_ && !pipelineChunk_ && !quickRig_ && !inSwap_};
     const RealtimeHint::Block realtimeHint{buffer.getNumSamples() * 1e9 / sampleRate_};
     // The sidechain bus only feeds cables; the chain plays the main bus.
     if (!host_ && !pipelineChunk_ && buffer.getNumChannels() > getMainBusNumOutputChannels()) {

@@ -4,6 +4,7 @@
 #include "FactorySchematics.h"
 #include "FastLiveCache.h"
 #include "Calibration.h"
+#include "StartupDiag.h"
 
 #include "format/AcSource.h"
 #include "format/MainsSupply.h"
@@ -314,6 +315,8 @@ bool LiveWDFPluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) 
 }
 
 void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    startupdiag::event(host_ ? 'p' : quickRig_ ? 'q' : 'P', samplesPerBlock);
+    struct DiagEnd { bool main; ~DiagEnd() { startupdiag::event(main ? 'E' : 'e'); } } diagEnd{!host_ && !quickRig_};
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     std::unique_lock<std::mutex> engineLock(engineMutex_);
     sampleRate_ = sampleRate;
@@ -852,6 +855,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     updateReportedLatency();
     if (chain::rig && !host_ && !quickRig_)
         serviceQuickRigs();
+    if (!host_ && !quickRig_)
+        startupdiag::dumpOnce();
     // JUCE saves standalone state only on quit, so a crash lost it; the settings file writes changed values a few seconds later.
     if (!host_ && !quickRig_ && wrapperType == wrapperType_Standalone && ++autosaveTicks_ % 20 == 0)
         if (auto* standalone = juce::StandalonePluginHolder::getInstance())
@@ -2647,6 +2652,8 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
 }
 
 void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInBytes) {
+    startupdiag::event(host_ ? 's' : 'S');
+    struct DiagEnd { ~DiagEnd() { startupdiag::event('T'); } } diagEnd;
     std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
     if (xmlState != nullptr && xmlState->hasTagName(apvts_.state.getType())) {
         std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
