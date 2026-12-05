@@ -143,7 +143,7 @@ struct SlotCosts {
     std::array<std::vector<double>, n> us;
     std::array<std::array<int, chain::circuitSlots.size() + 3>, n> rings{};
     std::array<int, n> lite{}, fellBack{}, armed{}, fitted{};
-    std::array<long long, n> slotSpans{};
+    std::array<long long, n> slotSpans{}, firstCut{};
     std::vector<double> wait, output, slack;
     long long spans = 0;
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
@@ -165,6 +165,7 @@ struct SlotCosts {
             fellBack[u] += std::exchange(slotSpans[u], c.profileFallbacks_) < c.profileFallbacks_ || c.fallbackPhase_ > 0.f;
             armed[u] += c.lastCutoff_ != std::chrono::steady_clock::time_point::max() && c.lastCutoff_ != std::chrono::steady_clock::time_point{};
             fitted[u] += c.litePlaying();
+            firstCut[u] = us[u].size() == 1 ? c.cutSamples_ : firstCut[u];
         }
         spans = p.profileFallbacks_;
         wait.push_back(std::max(0., wallNs / 1e3 - own));
@@ -189,7 +190,7 @@ struct SlotCosts {
                     : c.powerAmpProfileActive_ || c.litePlaying() ? " (plays Lite)"
                     : *standIn == 'n' ? c.currentOversamplingFactor_ != 1 ? " (no stand-in: oversampled)" : " (no stand-in loaded)"
                     : *c.apvts_.getRawParameterValue("stereo") > .5f ? " (stereo)" : c.host_ && c.hostBlock_ <= 0 ? " (outside host block)" : " (not Preview or deadline off)";
-                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks, cut %lld samples\n", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u], c.cutSamples_);
+                std::printf(", fallback %d blocks, armed %d/%zu%s, stand-in %s, fitted Lite %d blocks, cut %lld samples (by the first block %lld)\n", fellBack[u], armed[u], us[u].size(), why, standIn, fitted[u], c.cutSamples_, firstCut[u]);
             }
         for (int w = 1; w < p.cpuMeter().active.load(); ++w)
             std::printf("helper %d: audio thread took over %d blocks\n", w, p.cpuMeter().thread[static_cast<size_t>(w)].misses.load());
