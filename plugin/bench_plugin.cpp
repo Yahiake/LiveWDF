@@ -3339,6 +3339,14 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
             processor.processBlock(block, midi);
             for (int ch = 0; ch < 2; ++ch)
                 out.insert(out.end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
+            if (at == 0 || at == 59)
+                for (const int unit : {3, 0, 5}) {
+                    auto& u = processor.slot(unit);
+                    std::printf("DIAG eng chain %d cut %d block %d unit %d prepared %d linRev %lld/%lld ctlRev %lld/%lld adjusted %d plan %d pending %d published %d initial %d\n", chain, cut, at, unit,
+                                (int) u.previewPrepared_, (long long) u.previewLinearRevision_, (long long) u.leftEngine_->linearRebuilds(), (long long) u.previewControlRevision_,
+                                (long long) u.leftEngine_->liveControlRevision(), (int) u.leftEngine_->hasAdjustedLiveTransfer(), (int) u.leftEngine_->circuitPlanPrepared(),
+                                u.pendingSettledTransfer_.load() != nullptr, (int) u.settledTransferPublished_, (int) u.initialTransferPending_);
+                }
             std::printf("DIAG chain %d cut %d block %d pipelined %d units %u blocks %d\n", chain, cut, at, processor.litePlan_.pipelined, processor.litePlan_.units, processor.litePlan_.blocks);
         }
         for (size_t k = 0; const int unit : {3, 0, 5})
