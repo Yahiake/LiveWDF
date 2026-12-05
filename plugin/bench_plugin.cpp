@@ -3199,7 +3199,7 @@ bool checkLiteReplan(const juce::File& amp, const juce::File& drive) {
     return !processor.litePlan_.pipelined;
 }
 
-// --check-swap-uncut <rig a> <rig b>: two paced rig switches; counts the pedal samples cut while a swap plays.
+// --check-swap-uncut <rig a> <rig b>: two paced rig switches; counts the pedal samples cut while a swap fades.
 bool checkSwapUncut(const juce::File& a, const juce::File& b) {
     LiveWDFPluginProcessor processor(false);
     selectMode(processor, BenchMode::CompiledPreview);
@@ -3223,7 +3223,9 @@ bool checkSwapUncut(const juce::File& a, const juce::File& b) {
             std::this_thread::sleep_until(start + std::chrono::microseconds(n * 128 * 1'000'000LL / 48'000));
             for (int i = 0; i < 128; ++i)
                 block.setSample(0, i, .2f * std::sin(.0288f * static_cast<float>(n * 128 + i))), block.setSample(1, i, block.getSample(0, i));
-            const bool swapping = processor.swap_.load() != LiveWDFPluginProcessor::Swap::idle;
+            // Committing plays the outgoing rig alone, as a normal block; the fades play both.
+            const auto swap = processor.swap_.load();
+            const bool swapping = swap == LiveWDFPluginProcessor::Swap::toStandIn || swap == LiveWDFPluginProcessor::Swap::toHost;
             const long long before = cuts(&processor) + cuts(processor.standIn_) + cuts(processor.from_);
             processor.processBlock(block, midi);
             const long long cut = cuts(&processor) + cuts(processor.standIn_) + cuts(processor.from_) - before;
