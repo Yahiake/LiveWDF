@@ -477,7 +477,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::optional<livewdf::SlotCosts> costs;
     if (slotCosts)
         costs.emplace();
-    // Solver totals of every engine in the run: steps, Newton iterations, Newton-free steps, linear rebuilds, plan hits.
+    // Solver totals of every engine in the run: steps, Newton iterations, Newton-free steps, transfer updates (rebuilds and live moves), plan hits.
     const auto solverTotals = [&] {
         std::array<long long, 5> sum{};
         std::vector<const livewdf::LiveWDFPluginProcessor*> units{&processor};
@@ -487,7 +487,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             for (const auto* engine : unit->engines())
                 if (engine) {
                     const auto [steps, iterations, free] = engine->solveTotals();
-                    const std::array<long long, 5> work{steps, iterations, free, engine->linearRebuilds(),
+                    const std::array<long long, 5> work{steps, iterations, free, engine->linearRebuilds() + engine->liveControlRevision(),
                         engine->circuitPlanHits() + engine->affineNodePreviewHits() + engine->triodePreviewHits()};
                     for (size_t i = 0; i < sum.size(); ++i)
                         sum[i] += work[i];
@@ -607,25 +607,24 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         costs->print(processor, budgetNs / 1e3);
     for (const auto* part : {"all", "moving", "rest"}) {
         std::array<long long, 5> sum{};
-        std::vector<double> perStep, wallUs;
+        std::vector<double> perSample, wallUs;
         for (const auto& block : rampBlocks)
             if (part[0] == 'a' || block.moving == (part[0] == 'm')) {
                 for (size_t i = 0; i < sum.size(); ++i)
                     sum[i] += block.work[i];
-                perStep.push_back(static_cast<double>(block.work[1]) / std::max(1LL, block.work[0]));
+                perSample.push_back(static_cast<double>(block.work[1]) / blockSize);
                 wallUs.push_back(block.wallUs);
             }
-        if (perStep.empty())
+        if (perSample.empty())
             continue;
-        std::ranges::sort(perStep);
+        std::ranges::sort(perSample);
         std::ranges::sort(wallUs);
         const auto at = [](const std::vector<double>& v, double q) { return v[static_cast<size_t>(q * static_cast<double>(v.size() - 1))]; };
-        const double steps = static_cast<double>(std::max(1LL, sum[0]));
-        std::printf("ramp %s: %zu blocks, %.2f engine steps per sample, Newton iterations per step mean %.3f p99.9 %.3f, "
-                    "Newton-free %.1f%%, plan hits %.1f%%, linear rebuilds %.1f/s, wall p50 %.1f us p99.9 %.1f us max %.1f us\n",
-                    part, wallUs.size(), sum[0] / (static_cast<double>(wallUs.size()) * blockSize), sum[1] / steps,
-                    at(perStep, .999), 100. * sum[2] / steps, 100. * sum[4] / steps,
-                    sum[3] / (static_cast<double>(wallUs.size()) * blockSize / fs), at(wallUs, .5), at(wallUs, .999), wallUs.back());
+        const double steps = static_cast<double>(std::max(1LL, sum[0])), samples = static_cast<double>(wallUs.size()) * blockSize;
+        std::printf("ramp %s: %zu blocks, %.2f engine steps per sample, Newton iterations per sample mean %.3f p99.9 %.3f, "
+                    "Newton-free steps %.1f%%, plan hits %.1f%%, transfer updates %.1f/s, wall p50 %.1f us p99.9 %.1f us max %.1f us\n",
+                    part, wallUs.size(), sum[0] / samples, sum[1] / samples, at(perSample, .999), 100. * sum[2] / steps, 100. * sum[4] / steps,
+                    sum[3] / (samples / fs), at(wallUs, .5), at(wallUs, .999), wallUs.back());
     }
     juce::MemoryBlock rendered, expected;
     if (output && expectPath.isNotEmpty() && (output.reset(), !juce::File(seriesPath + ".f32").loadFileAsData(rendered)
