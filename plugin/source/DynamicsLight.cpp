@@ -1,3 +1,5 @@
+#include <cstdio>
+#include <cstdlib>
 #include "DynamicsLight.h"
 
 #include "format/Json.h"
@@ -228,6 +230,8 @@ double DynamicsLight::process(double input) noexcept {
     if (!settled_ && input != 0.) {
         peak_.settle(highPass_.settle(input));
         settled_ = true;
+        if (std::getenv("LIVEWDF_DIAG_DC"))
+            std::fprintf(stderr, "DIAGSETTLE input %.17g\n", input);
     }
     const double driven = gain_ * peak_.process(highPass_.process(input));
     const double clipped = clip_ * std::tanh(driven / clip_);
