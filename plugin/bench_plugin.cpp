@@ -91,6 +91,10 @@ namespace livewdf {
 
 bool appTimerThread = false; // the plan waits leave the timers to it
 std::atomic<int> diagAudioCpu{-1}; // the paced loop's cpu, for the sibling guard
+// R3: the audio thread's cpu + 1 while its callback runs, 0 between callbacks; the callback guard holds the sibling meanwhile.
+std::atomic<int> diagCallbackCpu{0};
+bool diagCallbackGuard = false, diagFollowGuard = false;
+double diagPeriodNs = 0.;
 
 // Diagnostic (round 4): the logical cpu sharing cpu's physical core, from sysfs.
 int diagSibling(int cpu) {
@@ -170,14 +174,59 @@ struct LikeApp {
         }
         diagAudioCpu = sched_getcpu();
         // LIVEWDF_DIAG_CORESCHED: the audio thread alone in its core-scheduling cookie, so its sibling idles while it runs.
-        if (std::getenv("LIVEWDF_DIAG_CORESCHED")) {
+        if (const char* cs = std::getenv("LIVEWDF_DIAG_CORESCHED"); !cs || std::string_view(cs) != "off") {
             const int made = prctl(PR_SCHED_CORE, PR_SCHED_CORE_CREATE, 0, PR_SCHED_CORE_SCOPE_THREAD, 0), error = made ? errno : 0;
             unsigned long long cookie = 0;
             const int got = prctl(PR_SCHED_CORE, PR_SCHED_CORE_GET, 0, PR_SCHED_CORE_SCOPE_THREAD, &cookie);
             std::printf("core-sched: create %d errno %d, get %d cookie %llx\n", made, error, got, cookie);
         }
         // LIVEWDF_DIAG_GUARD: a SCHED_FIFO 1 pause loop on the audio cpu's sibling, re-pinned when the audio thread moves.
-        if (std::getenv("LIVEWDF_DIAG_GUARD"))
+        // LIVEWDF_DIAG_CBGUARD (R3): one thread, SCHED_FIFO just below the audio thread, on the audio cpu's sibling only while
+        // a callback runs. It sleeps until a lead time before the expected next block start (phased to the callbacks it
+        // saw), pause-spins until the audio thread's start store, holds until its end store, then sleeps again.
+        diagCallbackGuard = paced && std::getenv("LIVEWDF_DIAG_CBGUARD") && diagPeriodNs > 0. && diagSibling(sched_getcpu()) >= 0;
+        if (diagCallbackGuard)
+            guard = std::thread([this, lead = std::chrono::nanoseconds(static_cast<long long>(1e3 * std::atof(std::getenv("LIVEWDF_DIAG_CBGUARD_LEAD_US") ? std::getenv("LIVEWDF_DIAG_CBGUARD_LEAD_US") : "200")))] {
+                pthread_setname_np(pthread_self(), "lwdf-guard");
+                const sched_param below{82};
+                const int fifo = pthread_setschedparam(pthread_self(), SCHED_FIFO, &below);
+                const auto period = std::chrono::nanoseconds(static_cast<long long>(diagPeriodNs));
+                const auto pinTo = [](int audio) {
+                    cpu_set_t set;
+                    CPU_ZERO(&set);
+                    CPU_SET(diagSibling(audio), &set);
+                    return pthread_setaffinity_np(pthread_self(), sizeof set, &set);
+                };
+                int audio = diagAudioCpu.load();
+                std::printf("cbguard: fifo %d, audio cpu %d, guard on %d (%d), lead %lld us\n", fifo, audio, diagSibling(audio), pinTo(audio),
+                            static_cast<long long>(lead.count() / 1000));
+                long long held = 0, missed = 0, late = 0;
+                for (auto next = std::chrono::steady_clock::now(); run;) {
+                    std::this_thread::sleep_until(next - lead);
+                    const auto woke = std::chrono::steady_clock::now();
+                    int cpu = diagCallbackCpu.load(std::memory_order_acquire);
+                    late += cpu != 0;
+                    while (cpu == 0 && run && std::chrono::steady_clock::now() < woke + period + lead) {
+                        __builtin_ia32_pause();
+                        cpu = diagCallbackCpu.load(std::memory_order_acquire);
+                    }
+                    const auto start = std::chrono::steady_clock::now();
+                    if (cpu == 0) {
+                        ++missed;
+                        next = start + period;
+                        continue;
+                    }
+                    if (cpu - 1 != audio)
+                        pinTo(audio = cpu - 1);
+                    while (diagCallbackCpu.load(std::memory_order_acquire) != 0 && run)
+                        __builtin_ia32_pause();
+                    ++held;
+                    next = start + period;
+                }
+                std::printf("cbguard: held %lld callbacks, woke after the start %lld, no callback within a period %lld\n", held, late, missed);
+            });
+        diagFollowGuard = std::getenv("LIVEWDF_DIAG_GUARD") != nullptr;
+        if (diagFollowGuard)
             guard = std::thread([this] {
                 pthread_setname_np(pthread_self(), "lwdf-guard");
                 const sched_param low{1};
@@ -554,6 +603,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     juce::MidiBuffer midi;
     // Before the first block: a worker settles once whether it may take jobs, by the priority of the first caller.
     std::optional<livewdf::LikeApp> ticking;
+    livewdf::diagPeriodNs = 1e9 * blockSize / fs;
     if (likeApp && !ticking.emplace(processor, fs, paced).ok)
         return 1;
     if (mode != BenchMode::Accurate &&
@@ -593,10 +643,15 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             ((juce::Timer&) processor).timerCallback(); // a C-style cast reaches the private Timer base
         buffer.copyFrom(0, 0, input, 0, start, blockSize);
         buffer.copyFrom(1, 0, input, 0, start, blockSize);
-        livewdf::diagAudioCpu.store(sched_getcpu(), std::memory_order_relaxed);
+        if (livewdf::diagFollowGuard)
+            livewdf::diagAudioCpu.store(sched_getcpu(), std::memory_order_relaxed);
         const auto workBefore = processor.engineWork();
         const auto helperBefore = processor.helperJobTimes();
+        if (livewdf::diagCallbackGuard)
+            livewdf::diagCallbackCpu.store(sched_getcpu() + 1, std::memory_order_release);
         const auto cost = measureBlock(processor, buffer, midi);
+        if (livewdf::diagCallbackGuard)
+            livewdf::diagCallbackCpu.store(0, std::memory_order_release);
         const auto returned = std::chrono::steady_clock::now();
         if (ticking)
             ticking->rendered = start + blockSize;
