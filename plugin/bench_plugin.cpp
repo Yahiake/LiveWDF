@@ -3620,6 +3620,27 @@ bool checkModulationLite(const juce::File& pedalFile) {
     std::printf("modulation Lite vs Full: %.1f dB in Lite, %.1f dB back in Full; stereo plays Full\n", inLite, back);
     return inLite < -10. && inLite > -80. && back < -30.;
 }
+
+// The Small Stone's bypass is inside its fitted Lite and plays Full while moved; Color is conditioned and stays Lite.
+bool checkLiteSwitchMoves(const juce::File& pedalFile) {
+    livewdf::LiveWDFPluginProcessor pedal(false);
+    pedal.getAPVTS().getParameter("lite_modulation")->setValueNotifyingHost(1.f);
+    pedal.prepareToPlay(kSampleRate, 128);
+    if (!pedal.loadCircuitFromFile(pedalFile))
+        return false;
+    const auto groups = pedal.getSwitchGroups();
+    const auto liteWhileMoved = [&](const std::string& name) {
+        const int index = static_cast<int>(std::ranges::find(groups, name, &wdf::LiveControlGroup::name) - groups.begin());
+        const int drawn = pedal.getSwitchGroupPosition(index);
+        pedal.setSwitchGroupPosition(index, 1 - drawn);
+        pedal.applyPendingCircuitOptions();
+        const bool lite = pedal.litePlaying();
+        pedal.setSwitchGroupPosition(index, drawn);
+        pedal.applyPendingCircuitOptions();
+        return lite && pedal.litePlaying();
+    };
+    return pedal.litePlaying() && !liteWhileMoved("Effect / Bypass") && liteWhileMoved("Color") && pedal.litePlaying();
+}
 } // namespace livewdf
 
 // A delay's first echo of a burst played on Full still comes when it switches to Lite before the echo is due.
@@ -4330,6 +4351,8 @@ int main(int argc, char** argv) {
         return checkEqLiteClip(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-modulation-lite")
         return livewdf::checkModulationLite(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-lite-switch-moves")
+        return livewdf::checkLiteSwitchMoves(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-bbd-handover")
         return livewdf::checkBbdHandover(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
