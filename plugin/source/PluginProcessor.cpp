@@ -307,6 +307,7 @@ LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     stopTimer();
     if (loading_.valid())
         loading_.wait();
+    lockEngines();
     delete pendingSettledTransfer_.exchange(nullptr);
     delete retiredSettledTransfer_.exchange(nullptr);
 }
@@ -339,7 +340,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
 
 void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
-    std::unique_lock<std::mutex> engineLock(engineMutex_);
+    auto engineLock = lockEngines();
     sampleRate_ = sampleRate;
     samplesPerBlock_ = samplesPerBlock;
     chainChanged_ = true;
@@ -383,12 +384,13 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     dryBuffer_.setSize(2, std::max(samplesPerBlock, 4096), false, false, true);
     profileFallback_.setSize(3, dryBuffer_.getNumSamples() + kFallbackCheck, false, false, true);
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
-    waitStandby();
     standbyTap_.setSize(4, dryBuffer_.getNumSamples(), false, false, true);
+    earlyJob_.in.setSize(1 + kJacks, 2 * kControlChunk, false, false, true);
     cutInput_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     cutFor_ = ~0ull;
     deferred_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
     replay_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
+    earlyJob_.replay.reserve(replay_.capacity());
     fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
     outputEffects_.prepare({sampleRate, static_cast<juce::uint32>(std::max(1, samplesPerBlock)),
                             static_cast<juce::uint32>(std::max(1, getMainBusNumOutputChannels()))},
@@ -418,7 +420,7 @@ void LiveWDFPluginProcessor::releaseResources() {
         if (slot)
             slot->releaseResources();
     outputEffects_.release();
-    std::lock_guard<std::mutex> lock(engineMutex_);
+    const auto lock = lockEngines();
     oversampler2x_->reset();
     oversampler4x_->reset();
     oversampler8x_->reset();
@@ -777,7 +779,7 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
 
 void LiveWDFPluginProcessor::clearCircuit() {
     const std::lock_guard loadLock(loadMutex_);
-    const std::lock_guard engineLock(engineMutex_);
+    const auto engineLock = lockEngines();
     const std::lock_guard controlLock(controlMutex_);
     hasCircuit_.store(false, std::memory_order_release);
     dsp_.store(Dsp::none, std::memory_order_relaxed);
@@ -920,7 +922,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         const juce::File circuitFile = currentFile_;
         if (!loadCircuitDocument(currentDoc_, false, gatedSwitchChanged)) {
             if (gatedSwitchChanged) {
-                const std::lock_guard lock(engineMutex_);
+                const auto lock = lockEngines();
                 applyLiveControlsToEngines(false, true);
             }
             if (portTopologyChanged)
@@ -934,7 +936,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     // A headless export can start before the UI timer has prepared a live plan.
     // Only offline processing may perform setup here.
     if (isNonRealtime() && compiledPreviewRequested()) {
-        const std::lock_guard lock(engineMutex_);
+        const auto lock = lockEngines();
         if (leftEngine_ && rightEngine_ && inSourceIndex_ >= 0 && outNodeIndex_ >= 0 &&
             !potsMoving_ && !leftEngine_->hasAdjustedLiveTransfer() && (!previewPrepared_ ||
                 previewLinearRevision_ != leftEngine_->linearRebuilds() ||
@@ -1037,7 +1039,7 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
 }
 
 void LiveWDFPluginProcessor::captureSettledTransferIfRequested() noexcept {
-    if (captureState_.load(std::memory_order_acquire) != CaptureState::requested)
+    if (captureState_.load(std::memory_order_acquire) != CaptureState::requested || rightBusy_)
         return;
 
     if (leftEngine_ && rightEngine_ && inSourceIndex_ >= 0) {
@@ -1078,7 +1080,7 @@ void LiveWDFPluginProcessor::captureSettledTransferIfRequested() noexcept {
 void LiveWDFPluginProcessor::applySettledLiveTransfer(bool stereo) noexcept {
     // Hold the result through a knob move: a knob outside the solved circuit changes no revision, so a
     // result dropped here would never be rebuilt.
-    if (potsMoving_ || !pendingSettledTransfer_.load(std::memory_order_relaxed))
+    if (potsMoving_ || rightBusy_ || !pendingSettledTransfer_.load(std::memory_order_relaxed))
         return;
     auto* ready = pendingSettledTransfer_.exchange(nullptr, std::memory_order_acquire);
     if (!ready)
@@ -1127,7 +1129,7 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
     AffineKey key;
     {
         std::unique_lock<std::mutex> lock(engineMutex_, std::try_to_lock);
-        if (!lock.owns_lock() || !leftEngine_ || !rightEngine_ || inSourceIndex_ < 0)
+        if (!lock.owns_lock() || !leftEngine_ || !rightEngine_ || rightBusy_ || inSourceIndex_ < 0)
             return;
         if (potsMoving_ || leftEngine_->hasAdjustedLiveTransfer() ||
             (stereo && rightEngine_->hasAdjustedLiveTransfer())) {
@@ -1389,7 +1391,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                          : Dsp::none; dsp != Dsp::none) {
         auto groups = wdf::potControlGroups(doc);
         {
-            const std::lock_guard engineLock(engineMutex_);
+            const auto engineLock = lockEngines();
             const std::lock_guard controlLock(controlMutex_);
             leslie_.prepare(sampleRate_);
             noiseGate_.prepare(sampleRate_);
@@ -1764,7 +1766,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto lightRight = std::make_unique<SectionModel>(newLight);
     auto preampRight = std::make_unique<SuperSimplePowerAmp>(newPreamp);
     {
-        std::lock_guard<std::mutex> lock(engineMutex_);
+        const auto lock = lockEngines();
         captureState_.store(CaptureState::idle, std::memory_order_release);
         capture_.work.reset();
         observedTransferRevision_.reset();
@@ -1819,7 +1821,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit
             ? leftEngine_->nodeIndex(tap->pins.at(tap->properties.at("preampTap"))) : -1;
-        waitStandby();
         standbyEngine_.swap(newStandby);
         svStandby_ = std::move(standbySources);
         standbyIn_ = standbyIn;
@@ -1827,6 +1828,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         standbyDc_ = std::numeric_limits<double>::quiet_NaN();
         railFollow_ = std::move(railFollow);
         standbyJob_.rails.resize(railFollow_.size());
+        earlyJob_.railEnds.resize(railFollow_.size());
         railSum_ = 0.;
         railCount_ = 0;
         if (cutReady) {
@@ -2423,7 +2425,7 @@ void LiveWDFPluginProcessor::setSwitchGroupB(int index, bool throwB) {
 
 void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
-    std::lock_guard<std::mutex> lock(engineMutex_);
+    const auto lock = lockEngines();
 
     if (index < 0 || index >= static_cast<int>(switchGroupsInCircuit_.size())
         || index >= static_cast<int>(switchGroupStates_.size()))
@@ -2546,7 +2548,7 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
     };
     apply(*leftEngine_, potMoves_, varResMoves_, resistorMoves_);
     // An idle right engine skips a moving knob's updates and catches up once with the values it then needs.
-    if (rightEngine_ && rightIdle_ && potsMoving_ && !switches) {
+    if (rightEngine_ && (rightBusy_ || (rightIdle_ && potsMoving_ && !switches))) {
         rightStale_ = true;
     } else if (rightEngine_) {
         apply(*rightEngine_, potMoves_, varResMoves_, resistorMoves_);

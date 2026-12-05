@@ -3991,6 +3991,97 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
     std::printf("largest step full %g, at the hand-overs %g, Full's LFO node vs the shadow's %g V\n", step(full), handOvers, lfoGap);
     return fell != full && handOvers <= step(full) && lfoGap < 1e-3;
 }
+
+// The audio thread never waits past the cutoff for the amp's stage 1: with its worker held for over two blocks, the block
+// still returns, the Lite plays its rest, and once released the amp is back on two cores without a larger step than Full
+// takes. 77 (skipped) without realtime priority, as then no worker takes stage 1.
+int checkHeldHelper(const juce::File& amp, const juce::File& wav) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    constexpr int blocks = 300, held = 200;
+    juce::AudioBuffer<float> clip(1, blocks * 128);
+    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
+        return 1;
+    static std::atomic<bool> hold{false};
+    static std::atomic<int> stalls{0};
+    struct Render {
+        std::vector<float> out;
+        std::vector<long long> standIn;
+        double heldMs = 0.;
+        bool realtime = true, twoCores = false;
+    };
+    const auto render = [&](bool holding) {
+        Render r;
+        std::thread([&] {
+            sched_param priority{};
+            priority.sched_priority = 10;
+            if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority) != 0) {
+                r.realtime = false;
+                return;
+            }
+            LiveWDFPluginProcessor processor;
+            for (const auto* id : {"solve_quality", "compiled_preview"})
+                processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+            for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+                processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+            processor.prepareToPlay(kSampleRate, 128);
+            juce::AudioBuffer<float> block(2, 128);
+            juce::MidiBuffer midi;
+            if (!processor.loadCircuitFromFile(amp) || !waitForBenchmarkPlan(processor, block, midi, true))
+                return;
+            processor.timerCallback();
+            // Held until released, or for 50 ms, so a waiting audio thread comes back too.
+            processor.earlyStall_ = [] {
+                const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
+                for (bool counted = false; hold.load() && std::chrono::steady_clock::now() < until; counted = true) {
+                    stalls += !counted;
+                    std::this_thread::sleep_for(std::chrono::microseconds(200));
+                }
+            };
+            for (int b = 0; b < blocks; ++b) {
+                for (int ch = 0; ch < 2; ++ch)
+                    block.copyFrom(ch, 0, clip, 0, b * 128, 128);
+                hold = holding && b == held;
+                const auto start = std::chrono::steady_clock::now();
+                processor.processBlock(block, midi);
+                if (b == held) {
+                    r.heldMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+                    std::this_thread::sleep_for(std::chrono::microseconds(6000));
+                    hold = false;
+                }
+                r.out.insert(r.out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+                r.standIn.push_back(processor.standInLog()[1]);
+            }
+            r.twoCores = !processor.rightBusy_ && !processor.leftEngine_->pipelinePaused();
+        }).join();
+        return r;
+    };
+    const auto step = [](const float* from, const float* to) {
+        float largest = 0.f;
+        for (const float* x = from + 1; x < to; ++x)
+            largest = std::max(largest, std::abs(*x - x[-1]));
+        return largest;
+    };
+    const auto full = render(false), heldRender = render(true);
+    if (!full.realtime || !heldRender.realtime) {
+        std::printf("no realtime priority, so no worker takes stage 1\n");
+        return 77;
+    }
+    if (full.out.size() != static_cast<size_t>(clip.getNumSamples()) || heldRender.out.size() != full.out.size())
+        return 1;
+    const auto& in = heldRender.standIn;
+    const long long heldStandIn = in[held] - in[held - 1];
+    bool backOnFull = false;
+    for (int b = held + 40; b < blocks; ++b)
+        backOnFull |= in[static_cast<size_t>(b)] == in[static_cast<size_t>(b - 1)];
+    const float handOvers = step(heldRender.out.data() + (held - 1) * 128, heldRender.out.data() + (held + 40) * 128);
+    const float fullStep = step(full.out.data(), full.out.data() + full.out.size());
+    std::printf("held stage 1 %d times, held block %.2f ms, its stand-in samples %lld, back on Full %d on two cores %d, "
+                "largest step at the hand-overs %g, in Full %g\n", stalls.load(), heldRender.heldMs, heldStandIn, backOnFull,
+                heldRender.twoCores, handOvers, fullStep);
+    return stalls > 0 && heldRender.heldMs < 20. && heldStandIn > 0 && backOnFull && heldRender.twoCores && handOvers <= fullStep ? 0 : 1;
+}
 } // namespace livewdf
 
 // A drive pedal plays Full, its stand-in and its Lite at the same latency in every oversampling setting.
@@ -4870,6 +4961,8 @@ int main(int argc, char** argv) {
         return checkLiteRate(file) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-no-adapt")
         return livewdf::checkLiteNoAdapt(file, juce::File(argv[3])) ? 0 : 1;
+    if (argc == 4 && std::string(argv[2]) == "--check-held-helper")
+        return livewdf::checkHeldHelper(file, juce::File(argv[3]));
     if ((argc == 4 || (argc == 5 && std::string(argv[4]) == "--accurate")) && std::string(argv[2]) == "--check-device-fallback")
         return livewdf::checkDeviceFallback(file, juce::File(argv[3]), argc == 5) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-latency")

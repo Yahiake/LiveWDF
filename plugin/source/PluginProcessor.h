@@ -45,7 +45,7 @@ public:
     /// blocks the preamp Lite fed the power Lite, read between callbacks.
     std::array<long long, 5> engineWork() const noexcept {
         long long aborts = 0;
-        for (const auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get()})
+        for (const auto* engine : {leftEngine_.get(), rightBusy_ ? nullptr : rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get()})
             aborts += engine ? engine->abortCount() : 0;
         return {aborts, leftEngine_ ? leftEngine_->stateRejectCount() : 0, leftEngine_ ? leftEngine_->recoveryCount() : 0,
                 helperCuts_, liteChainBlocks_};
@@ -362,6 +362,7 @@ private:
     friend bool checkSwapUncut(const juce::File& a, const juce::File& b);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate);
+    friend int checkHeldHelper(const juce::File& amp, const juce::File& wav);
     friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav);
     friend bool checkModulationLite(const juce::File& pedalFile);
     friend bool checkBbdHandover(const juce::File& pedalFile);
@@ -460,7 +461,8 @@ private:
     unsigned overUnits_ = 0;
     int overTicks_ = 0;
     void splitOverloadedThread();
-    long long busyNs_ = 0, tailBusyNs_ = 0, rightBusyNs_ = 0;
+    long long busyNs_ = 0, tailBusyNs_ = 0;
+    std::atomic<long long> rightBusyNs_{0};
     // A circuit's busy share of a block in the mode it plays: a running typical value and a p95-like high, which the
     // chain plan reads. `key` names the table figure it started from, so a load or a Lite/Full switch starts it over.
     struct MeasuredLoad {
@@ -804,6 +806,48 @@ private:
     std::array<std::array<double, kMaxPotKnobs + numPorts>, kControlChunk / 8 + 2> potLog_;
     std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_;
     BlockWorker rightWorker_;
+    struct OutputSample {
+        double volts;
+        const std::vector<double>* nodes;
+    };
+    struct StepSettings { int in, out; bool bipolar; double tolerance; };
+    OutputSample exactStep(wdf::Engine& engine, std::vector<double>& sources, double input, const StepSettings& settings) noexcept;
+    void replayStep(wdf::Engine& engine, std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
+                    const ControlStep& step, const decltype(potLog_)& log) noexcept;
+    // Stage 1 of a two-core amp, owned here so a step still running past the cutoff finishes on its own: it plays its own
+    // copy of the input (`in` channel 0, the cables after it) and of the control steps, or a deferred rest's samples.
+    struct EarlyJob {
+        LiveWDFPluginProcessor* p = nullptr;
+        StepSettings settings{};
+        int first = 0, last = 0, total = 0, steps = 1; // engine steps [first, last) of the block's total, steps per host sample
+        long long step = 0, acSample = 0;
+        size_t cables = 0, rails = 0;
+        std::array<size_t, kJacks> cableSources{};
+        std::vector<std::pair<double, double>> railEnds, replay;
+        std::array<ControlStep, kControlChunk> controls;
+        decltype(potLog_) potLog;
+        juce::AudioBuffer<float> in;
+        void operator()() noexcept { p->runEarly(); }
+    } earlyJob_{this};
+    std::atomic<bool> earlyCut_{false};
+    void runEarly() noexcept;
+    void earlyStep(double sample, double scale) noexcept;
+    // Stage 1 the audio thread did not wait for: until it finishes the amp plays on one core and leaves the right engine alone.
+    bool rightBusy_ = false;
+    void waitRight() noexcept {
+        if (std::exchange(rightBusy_, false)) {
+            rightWorker_.join();
+            pipeAbort_.store(false, std::memory_order_relaxed);
+            rightEngine_->setDeadline(std::chrono::steady_clock::time_point::max());
+        }
+    }
+    // Every other holder of engineMutex_ waits for a helper the audio thread left finishing past the cutoff.
+    std::unique_lock<std::mutex> lockEngines() noexcept {
+        std::unique_lock lock(engineMutex_);
+        waitStandby();
+        waitRight();
+        return lock;
+    }
     // The standby preamp's block, owned here so a step still running past the cutoff finishes on its own: it reads
     // standbyTap_ channel 2, writes channel 3 and counts the samples it has published.
     struct StandbyJob {
@@ -835,6 +879,7 @@ private:
     void lockMissed() noexcept { (host_ ? host_->cpu_ : cpu_).miss(0); }
     int hostBlock_ = 0;
     void (*chainStall_)(int stage, int from) = nullptr; // the takeover check delays workers with it
+    void (*earlyStall_)() = nullptr; // the held-helper check holds the amp's stage 1 on its worker with it
     bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, float inputGain) noexcept;
     /// Two-core Preview of one amp: the right engine is stage 1 (before the power
     /// tubes) on the worker, the left engine stage 2. Each publishes its port
