@@ -7,11 +7,18 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <__msvc_int128.hpp>
+#endif
 #include <utility>
 
 namespace livewdf {
 
+#if defined(_MSC_VER) && !defined(__clang__)
+using Uint128 = std::_Unsigned128; // MSVC has no __int128
+#else
 __extension__ using Uint128 = unsigned __int128;
+#endif
 
 class NumpyRandom {
 public:
