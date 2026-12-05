@@ -3098,7 +3098,9 @@ bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::Fil
                 realtime = false;
                 return;
             }
-            LiveWDFPluginProcessor processor(false);
+            // On the heap: a processor outgrows the 512 KB macOS gives a thread's stack.
+            const auto owned = std::make_unique<LiveWDFPluginProcessor>(false);
+            auto& processor = *owned;
             // Accurate here checks that the threads play the offline render exactly, so no wall-clock cut may change it.
             processor.timedFallback_ = preview;
             auto& parameters = processor.getAPVTS();
@@ -3194,7 +3196,8 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
                 ok = false;
                 return;
             }
-            LiveWDFPluginProcessor processor(false);
+            const auto owned = std::make_unique<LiveWDFPluginProcessor>(false);
+            auto& processor = *owned;
             processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
             processor.getAPVTS().getParameter("reverb_mix")->setValueNotifyingHost(.3f);
             // Modes 4-7 play everything Full, so an amp's loop plays after its output rather than at its cut.
