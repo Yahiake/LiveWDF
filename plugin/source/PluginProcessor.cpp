@@ -729,7 +729,7 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
                 std::copy_n(buffer.getReadPointer(0), samples, circuit->send_);
         }
         if (unit >= chain::cabUnit)
-            outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), isNonRealtime(),
+            outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), waitsForTails(),
                                    1 << (unit - chain::cabUnit));
         // A bypassed echo plays silent, so it comes back without its old repeats.
         else if (circuit && (slotPlaying(unit) || circuit->echoDevice())) {
