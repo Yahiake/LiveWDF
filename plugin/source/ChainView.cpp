@@ -410,8 +410,8 @@ void ChainView::paint(juce::Graphics& g) {
             glow::drawCpuRing(g, cpuRingBounds(block), load.level, load.peak, load.budget);
         if (const auto& load = loads_[index]; !empty && slot < cab && load.lite >= 0) {
             g.setColour(muted);
-            g.setFont(editor::Fonts::bold(9.0f));
-            const auto area = (touch ? liteBounds(block).translated(-21.0f, 0.0f) : liteBounds(block)).withRight(bypassBounds(block).getX());
+            g.setFont(editor::Fonts::bold(8.0f));
+            const auto area = (touch ? liteBounds(block).translated(-21.0f, 0.0f) : liteBounds(block)).withRight(bypassBounds(block).getCentreX() - 7.0f);
             g.drawFittedText(liteText(load.lite, false), area.toNearestInt(), juce::Justification::centredLeft, 2);
         }
         g.endTransparencyLayer();

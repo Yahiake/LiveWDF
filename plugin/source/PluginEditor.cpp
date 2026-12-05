@@ -1908,13 +1908,17 @@ void LiveWDFPluginEditor::resizedMobile() {
         slotMakeupBtn_.setBounds(title.removeFromRight(fitted(slotMakeupBtn_.getButtonText())));
     if (routingBtn_.isVisible())
         routingBtn_.setBounds(title.removeFromRight(fitted(routingBtn_.getButtonText())).withTrimmedRight(Ui::gap));
-    for (auto& choice : blockLite_)
-        if (choice.isVisible())
-            choice.setBounds(title.removeFromRight(fitted(choice.getText())).withTrimmedRight(Ui::gap));
-    if (blockLiteCaption_.isVisible())
-        blockLiteCaption_.setBounds(title.removeFromRight(fitted(blockLiteCaption_.getText()) - Ui::deviceButton / 2));
     circuitLabel_.setBounds(title);
     bounds.removeFromTop(Ui::gap);
+    if (blockLiteCaption_.isVisible()) {
+        auto row = bounds.removeFromTop(Ui::deviceButton);
+        blockLiteCaption_.setBounds(row.removeFromLeft(fitted(blockLiteCaption_.getText()) - Ui::deviceButton / 2));
+        const int each = row.getWidth() / (blockLite_[1].isVisible() ? 2 : 1);
+        for (auto& choice : blockLite_)
+            if (choice.isVisible())
+                choice.setBounds(row.removeFromRight(each).withTrimmedLeft(Ui::gap));
+        bounds.removeFromTop(Ui::gap);
+    }
     auto selector = bounds.removeFromTop(Ui::deviceButton);
     moreBtn_.setBounds(selector.removeFromRight(Ui::deviceButton));
     selector.removeFromRight(Ui::gap);
