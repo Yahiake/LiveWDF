@@ -311,10 +311,11 @@ struct LitePlan {
             over = over * 31.f / 32.f + std::clamp(share - .6f, 0.f, .4f);
         retried = retried && (onHelpers || blocks < 2000);
     }
-    /// Before a block of the chain whose playing units are `chain`, 0 when not all Lite: whether helpers play it.
-    bool helpers(unsigned chain, bool tableOver) noexcept {
+    /// Before a block of the chain whose playing units are `chain`, 0 when not all Lite: whether helpers play it. A new
+    /// chain starts on the audio thread whatever its table cost, which is a p99.9 figure: only measured blocks move it.
+    bool helpers(unsigned chain) noexcept {
         if (std::exchange(units, chain) != chain)
-            *this = {chain, 0, chain != 0 && tableOver};
+            *this = {chain};
         const bool back = pipelined && !retried && ((blocks >= 64 && busy < .5f) || blocks >= 2000);
         if (back || (!pipelined && over > 1.f)) {
             retried = retried || back;

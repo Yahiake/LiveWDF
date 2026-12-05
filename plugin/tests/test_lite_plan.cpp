@@ -7,7 +7,7 @@ int main() {
     const auto serialBlocks = [&](float alone, float helpers, int blocks, int spikeEvery = 0) {
         int serial = 0;
         for (int i = 0; i < blocks; ++i) {
-            const bool onHelpers = plan.helpers(chain, false);
+            const bool onHelpers = plan.helpers(chain);
             plan.played(onHelpers ? helpers : spikeEvery && i % spikeEvery == 0 ? 3.f : alone, onHelpers, 16);
             serial += !onHelpers;
         }
@@ -19,6 +19,8 @@ int main() {
     const bool measuredBack = serialBlocks(1.2f, .4f, 25) < 25 && serialBlocks(.35f, .4f, 10000, 300) > 9900;
     chain = 0b11;
     const bool flapsOnce = serialBlocks(.65f, .3f, 20000) < 100 && serialBlocks(.65f, .3f, 10000) == 0;
-    const bool tableOverStartsOnHelpers = plan.helpers(0b1, true);
-    return spikesStay && heavyMovesOnce && measuredBack && flapsOnce && tableOverStartsOnHelpers ? 0 : 1;
+    // A chain whose table says it is over a block but which fits when played starts serial and stays so through a stretch.
+    chain = 0b1001;
+    const bool startsSerial = serialBlocks(.45f, .6f, 2000, 1000) == 2000;
+    return spikesStay && heavyMovesOnce && measuredBack && flapsOnce && startsSerial ? 0 : 1;
 }

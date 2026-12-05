@@ -591,7 +591,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             }
         if (liteReplan_.exchange(false, std::memory_order_relaxed))
             litePlan_ = {};
-        if (wdf::blockBound() ? !litePlan_.helpers(allLite ? units : 0u, liteUs * Calibration::factor() > blockMicros()) && allLite
+        if (wdf::blockBound() ? !litePlan_.helpers(allLite ? units : 0u) && allLite
                               : allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
             return false;
         // Neighbours share a thread until they outweigh its chunk hand-offs, a heavy stage gets its own; a cheap tail joins the stage before.
