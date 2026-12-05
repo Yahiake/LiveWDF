@@ -208,7 +208,7 @@ def run():
 
         def render(pair):
             i, path = pair
-            row = {'schematic_path': str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path)}
+            row = {'schematic_path': str(path.relative_to(ROOT) if ROOT in path.parents else path)}
             try:
                 doc = json.loads(path.read_text())
                 profile, gate = family(path, doc)
