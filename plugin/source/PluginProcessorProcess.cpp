@@ -795,7 +795,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         sidechain_ = nullptr;
         return;
     }
-    // Calibration times the cores on a quiet machine, then the sound fades back in.
+    // Calibration times the cores on a quiet machine, and the standalone prepares off the audio thread; then the sound fades back in.
     const bool top = !host_ && !pipelineChunk_;
     if (top)
         KeepAwake::block();
@@ -816,7 +816,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             buffer.applyGainRamp(0, buffer.getNumSamples(), from, *gain);
         }
     } tunerMute{buffer, top && !inSwap_ ? &tunerGain_ : nullptr, tuning, static_cast<float>(1. / (.01 * sampleRate_))};
-    if (top && Calibration::running()) {
+    if (top && (Calibration::running() || preparing_.load(std::memory_order_acquire))) {
         buffer.clear();
         calibrationFade_ = 0.f;
         return;
@@ -960,15 +960,17 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Keep untrimmed separate channels in the history, including at Mix 100%.
     // Host bypass can then return the delayed original input immediately.
     const bool dryAvailable = canProcess && wetMix < 0.999f && dryBuffer_.getNumSamples() >= numSamples;
-    // Under the bound a pedal past its cutoff plays its input for the rest of the block, so keep the input as it came in.
+    // Under the bound a pedal past its cutoff plays its input for the rest of the block, so keep it as late as its output.
     // During a rig swap both rigs time against the swap's start, so their pedals play unbounded as before; a unit played
     // outside its host's block (a bench's plan wait) would time against the last block's start.
     const bool unitBound = wdf::blockBound() && host_ && slotIndex_ != chain::ampSlot && blockAt_ < hostBlock_ && !isNonRealtime()
         && host_->timedFallback_ && swapStartNs == 0
         && cutInput_.getNumSamples() >= numSamples;
-    if (unitBound)
-        for (int ch = 0; ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch)
-            cutInput_.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+    for (int ch = 0; unitBound && ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch)
+        for (int i = 0; i < numSamples; ++i) {
+            cutDelay_.pushSample(ch, buffer.getSample(ch, i));
+            cutInput_.setSample(ch, i, cutDelay_.popSample(ch));
+        }
     if (latency == 0)
         conditionInput(block, inputGain, !wantStereo);
     if (dryAvailable) {
@@ -1786,7 +1788,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         activeOversampler->processSamplesDown(block);
     } else if (useHalfBand_) {
         juce::dsp::ProcessContextReplacing<float> context(block);
-        halfBandPadding_.process(context);
+        // A Lite alone never went through the half-band filters, so it waits their whole latency.
+        (lightOnly ? standInDelay_ : halfBandPadding_).process(context);
     }
     // Fitted on the device's calibrated input to the cut in volts, so the engine output's scale carries it on.
     const auto playPreampLite = [&](juce::AudioBuffer<float>& lite, bool stereo) {

@@ -106,6 +106,7 @@ public:
     int liteFitted() const noexcept { return liteFitted_.load(std::memory_order_relaxed); }
     /// Bit 0: the device, or an amp's power amp, plays its Lite now; bit 1: an amp's preamp does.
     int playingLite() const noexcept { return playingLite_.load(std::memory_order_relaxed); }
+    bool litePlaying() const;
     int preampLiteChoice() const;
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
@@ -419,7 +420,6 @@ private:
     // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};
     std::atomic<int> liteFitted_{0}, playingLite_{0};
-    bool litePlaying() const;
     void storeLitePlaying();
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
@@ -532,6 +532,7 @@ private:
     wdf::HalfBandOversampler halfBandOversamplerR_{wdf::OversamplingFactor::X1};
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Thiran> halfBandPadding_{2};
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Thiran> standInDelay_{64};
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Thiran> cutDelay_{64};
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> dryDelay_{32};
     std::atomic<int> processingLatencySamples_{0};
     int dryDelaySamples_ = 0;
@@ -596,6 +597,9 @@ private:
     int fallbackHold_ = 0;
     std::atomic<bool> fallbackDelayed_{false};
     float calibrationFade_ = 1.f;
+    void prepare(double sampleRate, int samplesPerBlock);
+    std::optional<std::pair<double, int>> pendingPrepare_;
+    std::atomic<bool> preparing_{false};
     std::atomic<bool> tunerOpen_{false};
     float tunerGain_ = 1.f;
     ScopeAudioBuffer tunerInput_;

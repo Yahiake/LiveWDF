@@ -2673,14 +2673,48 @@ bool checkPowerAmp(const juce::File& file) {
         const auto switches = processor.getSwitchGroups();
         const int index = static_cast<int>(std::ranges::find(switches, preampSection->switches.front(), &wdf::LiveControlGroup::name) - switches.begin());
         const int drawn = processor.getSwitchGroupPosition(index);
+        const bool variant = std::ranges::any_of(doc.profileSections, [&](const wdf::ProfileSection& section) {
+            const auto fitted = section.when.find(preampSection->switches.front());
+            return section.type == "preamp" && fitted != section.when.end() && fitted->second == 1 - drawn;
+        });
         const auto preampLiteAt = [&](int position) {
             processor.setSwitchGroupPosition(index, position);
             processor.applyPendingCircuitOptions();
             return processor.preampLight_;
         };
-        if (!processor.preampLight_ || preampLiteAt(1 - drawn) || !preampLiteAt(drawn)) {
-            std::fprintf(stderr, "The preamp Lite plays off the throw it was fitted at\n");
+        if (!processor.preampLight_ || preampLiteAt(1 - drawn) != variant || !preampLiteAt(drawn)) {
+            std::fprintf(stderr, "The preamp Lite plays off the throws it was fitted at\n");
             return false;
+        }
+        // The drawn model as a placeholder variant fitted "at" one, then two moved switches, the parts they gate included.
+        const auto drawnPreamp = std::ranges::find(doc.profileSections, "preamp", &wdf::ProfileSection::type);
+        const auto& names = preampSection->switches;
+        for (size_t count = 1; !variant && drawnPreamp != doc.profileSections.end() && count <= std::min<size_t>(2, names.size()); ++count) {
+            LiveWDFPluginProcessor fresh;
+            fresh.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+            fresh.getAPVTS().getParameter("lite_preamp")->setValueNotifyingHost(1.f);
+            fresh.getAPVTS().getParameter("lite_power_amp")->setValueNotifyingHost(1.f);
+            fresh.setPlayConfigDetails(2, 2, kSampleRate, 128);
+            fresh.prepareToPlay(kSampleRate, 128);
+            auto placeholder = *drawnPreamp;
+            std::vector<int> at;
+            for (size_t i = 0; i < count; ++i) {
+                at.push_back(static_cast<int>(std::ranges::find(switches, names[i], &wdf::LiveControlGroup::name) - switches.begin()));
+                placeholder.when[names[i]] = 1 - processor.getSwitchGroupPosition(at.back());
+            }
+            auto withVariant = doc;
+            withVariant.profileSections.push_back(placeholder);
+            const auto variantPlaysAt = [&](bool moved) {
+                for (size_t i = 0; i < count; ++i)
+                    fresh.setSwitchGroupPosition(at[i], moved ? placeholder.when[names[i]] : 1 - placeholder.when[names[i]]);
+                fresh.applyPendingCircuitOptions();
+                const auto played = fresh.getCurrentDocument().sections();
+                return fresh.preampLight_ && !std::ranges::find(played, "preamp", &wdf::ProfileSection::type)->when.empty();
+            };
+            if (!fresh.loadCircuitDocument(withVariant) || !variantPlaysAt(true) || variantPlaysAt(false)) {
+                std::fprintf(stderr, "A variant fitted at %zu moved switches is not the one played exactly there\n", count);
+                return false;
+            }
         }
     }
 
@@ -3543,6 +3577,60 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
 }
 } // namespace livewdf
 
+// A drive pedal plays Full, its stand-in and its Lite at the same latency in every oversampling setting.
+static bool checkLiteLatency(const juce::File& pedalFile, const juce::File& wav) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    juce::AudioBuffer<float> clip(1, 300 * 128);
+    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
+        return false;
+    const auto render = [&](int oversampling, float lite, bool standIn) {
+        livewdf::LiveWDFPluginProcessor processor;
+        for (const auto* id : {"solve_quality", "compiled_preview"})
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+        for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(lite);
+        setOversampling(processor, oversampling);
+        processor.timedFallback_ = false;
+        processor.forcedFallback_ = [standIn](int) { return standIn; };
+        processor.prepareToPlay(kSampleRate, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        std::vector<float> out;
+        bool ready = processor.loadCircuitFromFile(pedalFile) && livewdf::waitForBenchmarkPlan(processor, block, midi, true);
+        for (int at = 0; ready && at < clip.getNumSamples(); at += 128) {
+            for (int ch = 0; ch < 2; ++ch)
+                block.copyFrom(ch, 0, clip, 0, at, 128);
+            processor.processBlock(block, midi);
+            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+        }
+        return out;
+    };
+    // How many samples b lags a, from the cross-correlation's peak past the warm-up.
+    const auto lag = [](const std::vector<float>& a, const std::vector<float>& b) {
+        int best = 0;
+        double peak = -1e30;
+        for (int l = -32; l <= 32; ++l) {
+            double sum = 0.;
+            for (int n = 100 * 128; n < 290 * 128; ++n)
+                sum += a[static_cast<size_t>(n)] * b[static_cast<size_t>(n + l)];
+            std::tie(peak, best) = sum > peak ? std::pair{sum, l} : std::pair{peak, best};
+        }
+        return best;
+    };
+    bool aligned = true;
+    for (int oversampling = 0; oversampling < 6; ++oversampling) {
+        const auto full = render(oversampling, 0.f, false), standIn = render(oversampling, 0.f, true), lite = render(oversampling, 1.f, false);
+        if (full.size() != static_cast<size_t>(clip.getNumSamples()) || lite.size() != full.size() || standIn.size() != full.size())
+            return false;
+        const int liteLag = lag(full, lite), standInLag = lag(full, standIn);
+        std::printf("oversampling %d: stand-in %d and Lite %d samples after Full\n", oversampling, standInLag, liteLag);
+        aligned &= std::abs(liteLag) <= 1 && std::abs(standInLag) <= 1;
+    }
+    return aligned;
+}
+
 // An EQ's output stage behind a switch's open throw is still in series: on Lite it clips there, as loud as Full at max boost.
 static bool checkEqLiteClip(const juce::File& eqFile) {
     const auto play = [&](float lite) {
@@ -4369,6 +4457,8 @@ int main(int argc, char** argv) {
         return livewdf::checkLiteNoAdapt(file, juce::File(argv[3])) ? 0 : 1;
     if ((argc == 4 || (argc == 5 && std::string(argv[4]) == "--accurate")) && std::string(argv[2]) == "--check-device-fallback")
         return livewdf::checkDeviceFallback(file, juce::File(argv[3]), argc == 5) ? 0 : 1;
+    if (argc == 4 && std::string(argv[2]) == "--check-lite-latency")
+        return checkLiteLatency(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-failed-move") return checkEqLiteFailedMove(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
         return checkEqLiteClip(file) ? 0 : 1;
