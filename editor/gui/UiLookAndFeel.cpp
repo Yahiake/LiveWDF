@@ -263,7 +263,8 @@ void UiLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, bool 
     chevron.lineTo(arrowRight, arrowY + 2.5f);
     chevron.lineTo(arrowRight + arrowW, arrowY - 2.0f);
 
-    g.setColour(hovered ? glow::getColourAccent() : glow::getColourTextSecondary());
+    g.setColour(!box.isEnabled() ? glow::getColourTextSecondary().withAlpha(0.5f)
+                : hovered ? glow::getColourAccent() : glow::getColourTextSecondary());
     g.strokePath(chevron, juce::PathStrokeType(1.4f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
 }
 

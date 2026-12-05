@@ -447,7 +447,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     solveQualityCombo_.addItem("Accurate", 1);
     solveQualityCombo_.addItem("Fast", 2);
     solveQualityCombo_.addItem("Preview", 3);
-    solveQualityCombo_.setTooltip("Preview uses compiled circuit approximations when available.");
+    solveQualityCombo_.setTooltip("Sets how devices on Full are simulated. Devices on Lite are not affected.\n"
+                                  "Preview: for playing; borrows the Lite for a block that would be late.\n"
+                                  "Fast, Accurate: never play the Lite for a device on Full.");
     addAndMakeVisible(solveQualityCombo_);
     auto& parameters = processor_.getAPVTS();
     const auto refreshQuality = [this](float) { refreshSolveQuality(); };
@@ -1487,6 +1489,11 @@ void LiveWDFPluginEditor::timerCallback() {
             ? "The power amp drives a speaker, so the output is always level matched. Choose Preamp to send to the next LiveWDF."
             : "Raw volume sends the circuit's output voltage, for chaining into the next LiveWDF. Level matched applies the preset's fixed listening gain.");
     }
+    bool canPlayFull = false;
+    for (int slot = 0; slot < ChainView::cab; ++slot)
+        canPlayFull = canPlayFull || ((chain::rig || slot == chain::ampSlot) && processor_.slot(slot).hasCircuit()
+                                      && !processor_.slot(slot).fixedOnLite());
+    solveQualityCombo_.setEnabled(canPlayFull);
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
 

@@ -101,6 +101,8 @@ public:
                                                     "lite_modulation"};
     bool liteRequested(const char* liteSwitch) const;
     bool playsLite() const { return liteRequested(liteSwitch_); }
+    /// Set to Lite and playing it, or a DSP device, so the solve quality does not reach it; Auto can still play Full.
+    bool fixedOnLite() const;
     int preampLiteChoice() const;
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
