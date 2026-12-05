@@ -76,6 +76,24 @@ public:
         const auto right = rightWorker_.jobTimes(), standby = standbyWorker_.jobTimes();
         return {right[0] + standby[0], right[1] + standby[1]};
     }
+    /// Jobs the helper threads of this processor and its slots took, the helpers started, and those that run real-time.
+    std::array<long long, 3> helperJobs() const noexcept {
+        std::array<long long, 3> sum{};
+        const auto add = [&sum](const BlockWorker& worker) {
+            sum[0] += worker.jobs();
+            sum[1] += worker.started();
+            sum[2] += worker.realtime();
+        };
+        add(rightWorker_);
+        add(standbyWorker_);
+        for (const auto& worker : chainWorkers_)
+            add(worker);
+        for (const auto& slot : slots_)
+            if (slot)
+                for (size_t i = 0; i < sum.size(); ++i)
+                    sum[i] += slot->helperJobs()[i];
+        return sum;
+    }
     CpuMeter& cpuMeter() noexcept { return cpu_; }
     /// This circuit's live share of a block, the worst since the last read, and its budget from the table.
     struct Load { float level, peak, budget; };

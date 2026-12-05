@@ -149,6 +149,7 @@ public:
     std::array<long long, 2> jobTimes() const noexcept {
         return {jobWallNs_.load(std::memory_order_relaxed), jobCpuNs_.load(std::memory_order_relaxed)};
     }
+    long long jobs() const noexcept { return jobs_.load(std::memory_order_relaxed); }
 
 private:
     enum : int { idle, posted, running, callerRuns, done, stopping };
@@ -241,6 +242,7 @@ private:
                 job_(context_);
                 jobWallNs_.fetch_add(nowNs() - wall, std::memory_order_relaxed);
                 jobCpuNs_.fetch_add(threadCpuNs() - cpu, std::memory_order_relaxed);
+                jobs_.fetch_add(1, std::memory_order_relaxed);
                 state_.store(done, std::memory_order_release);
                 wake();
             } else {
@@ -250,7 +252,7 @@ private:
     }
 
     std::atomic<int> state_{idle};
-    std::atomic<long long> jobWallNs_{0}, jobCpuNs_{0}, wakeNs_{0};
+    std::atomic<long long> jobWallNs_{0}, jobCpuNs_{0}, wakeNs_{0}, jobs_{0};
     long long postedNs_ = 0;
     std::atomic<bool> started_{false};
     bool priorityMatched_ = false, realtime_ = false, ownRealtime_ = false;

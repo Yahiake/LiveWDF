@@ -195,6 +195,10 @@ target_link_libraries(LiveWDF_PluginBench PRIVATE
     juce::juce_gui_basics
     juce::juce_gui_extra
 )
+# Processors live on its threads' stacks, so it gets the 8 MB Linux gives instead of Windows' 1 MB.
+if(MSVC)
+    target_link_options(LiveWDF_PluginBench PRIVATE /STACK:8388608)
+endif()
 
 if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_output_effects_state COMMAND LiveWDF_PluginBench --check-output-effects-state)

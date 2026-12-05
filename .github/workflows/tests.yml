@@ -185,3 +185,72 @@ jobs:
           path: shots
           if-no-files-found: error
           retention-days: 3
+
+  every-os:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    name: unit ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-x64, runner: windows-2025, cmake: -A x64, cxxflags: -MP -Zi, ldflags: -DEBUG }
+          - { os: windows-arm64, runner: windows-11-arm, cmake: -A ARM64, cxxflags: -MP -Zi, ldflags: -DEBUG }
+          # Built for the runner's macOS, not the shipped 10.15, which has no std::barrier for the bench.
+          - { os: macos-arm64, runner: macos-15, build: -- -k }
+          - { os: macos-x64, runner: macos-15-intel, build: -- -k }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      CXXFLAGS: ${{ matrix.cxxflags }}
+      LDFLAGS: ${{ matrix.ldflags }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake }}
+
+      - name: Build
+        id: build
+        run: cmake --build build --config Release --parallel 4 ${{ matrix.build }}
+
+      - name: Unit tests
+        run: |
+          ctest=(ctest --test-dir build -C Release --output-on-failure --timeout 1200)
+          # Parallel for time; a test that passes only when run alone is reported, so a timing flake stays visible.
+          "${ctest[@]}" --parallel 4 && exit
+          alone=$(cut -d: -f2 build/Testing/Temporary/LastTestsFailed.log | paste -sd' ' -)
+          "${ctest[@]}" --rerun-failed
+          echo "::warning::passed only when run alone: $alone"
+
+      - name: Paced rigs
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          bench=$(find build/plugin/LiveWDF_PluginBench_artefacts -type f -perm -u+x -name 'LiveWDF*Bench*' | head -1)
+          tests/smoke/paced_rig.sh "$bench" paced ${{ matrix.os }} | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Show the crashes
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          bench=$(find build/plugin/LiveWDF_PluginBench_artefacts -type f -perm -u+x -name 'LiveWDF*Bench*' | head -1)
+          if [[ $RUNNER_OS == Windows ]]; then
+            cdb() { "/c/Program Files (x86)/Windows Kits/10/Debuggers/${RUNNER_ARCH,,}/cdb.exe" -g -G -o -y "$(dirname "$bench")" -c ".lastevent; kn 30; q" "$bench" "$@" | grep -v "ModLoad\|NatVis" | tail -40; }
+            cdb "schematics/amps/Fender Deluxe Reverb AB763.livewdf" --check-device-fallback tests/fixtures/guitarjam-di/strat-neck-middle-di.wav
+            cdb "schematics/amps/Marshall JCM800 2203 - High Input.livewdf" --slot 1 "schematics/pedals_fx/Ibanez TS_808.livewdf" \
+              --live-preview --paced --like-app --wav tests/fixtures/guitarjam-di/strat-neck-middle-di.wav --set lite_preamp 0 --set lite_power_amp 0
+          else
+            lldb --batch -o run -k "bt 40" -k quit -- "$bench" "schematics/amps/Marshall JCM800 2203 - High Input.livewdf" --slot 1 "schematics/pedals_fx/Ibanez TS_808.livewdf" \
+              --live-preview --paced --like-app --wav tests/fixtures/guitarjam-di/strat-neck-middle-di.wav --set lite_preamp 0 --set lite_power_amp 0 | tail -60
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: paced-${{ matrix.os }}
+          path: paced
+          retention-days: 7
