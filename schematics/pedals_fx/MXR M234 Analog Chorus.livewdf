@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "model": {
+        "file": "mxr-m234-analog-chorus.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Modulation",
   "components": [
