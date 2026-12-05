@@ -349,6 +349,7 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     const juce::dsp::ProcessSpec spec{sampleRate, static_cast<juce::uint32>(samplesPerBlock), 2};
     halfBandPadding_.prepare(spec);
     standInDelay_.prepare(spec);
+    cutDelay_.prepare(spec);
     dryDelay_.prepare(spec);
     dryDelaySamples_ = 0;
     engineLock.unlock();
@@ -1821,6 +1822,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         const auto* polyphase = activePolyphaseOversampler();
         standInDelay_.reset();
         standInDelay_.setDelay(polyphase ? polyphase->getLatencyInSamples() : static_cast<float>(latency));
+        cutDelay_.reset();
+        cutDelay_.setDelay(standInDelay_.getDelay());
 
         // **One control per label.** The editor writes a grouped value to the
         // whole group; the plugin builds a group from the same document and

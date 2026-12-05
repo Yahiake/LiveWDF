@@ -960,15 +960,17 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Keep untrimmed separate channels in the history, including at Mix 100%.
     // Host bypass can then return the delayed original input immediately.
     const bool dryAvailable = canProcess && wetMix < 0.999f && dryBuffer_.getNumSamples() >= numSamples;
-    // Under the bound a pedal past its cutoff plays its input for the rest of the block, so keep the input as it came in.
+    // Under the bound a pedal past its cutoff plays its input for the rest of the block, so keep it as late as its output.
     // During a rig swap both rigs time against the swap's start, so their pedals play unbounded as before; a unit played
     // outside its host's block (a bench's plan wait) would time against the last block's start.
     const bool unitBound = wdf::blockBound() && host_ && slotIndex_ != chain::ampSlot && blockAt_ < hostBlock_ && compiledPreview && !isNonRealtime()
         && host_->timedFallback_ && swapStartNs == 0
         && cutInput_.getNumSamples() >= numSamples;
-    if (unitBound)
-        for (int ch = 0; ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch)
-            cutInput_.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+    for (int ch = 0; unitBound && ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch)
+        for (int i = 0; i < numSamples; ++i) {
+            cutDelay_.pushSample(ch, buffer.getSample(ch, i));
+            cutInput_.setSample(ch, i, cutDelay_.popSample(ch));
+        }
     if (latency == 0)
         conditionInput(block, inputGain, !wantStereo);
     if (dryAvailable) {
