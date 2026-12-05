@@ -470,7 +470,7 @@ private:
     int overTicks_ = 0;
     void splitOverloadedThread();
     // Bit 0: Auto plays this block (an amp's power amp) Full in Preview; bit 1: an amp's preamp.
-    std::atomic<int> autoFull_{0};
+    std::atomic<int> autoFull_{0}, liteForSetting_{0}; // bits as autoFull_: a Lite exists for the switches as they stand
     long autoChoices_ = -1;
     void planAutoFull(bool chainChanged);
     // LIVEWDF_AUTO_MEASURED, in timer ticks: the plan's bits, and those the measurement sent back to Lite.

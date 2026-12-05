@@ -724,7 +724,8 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
 // LIVEWDF_AUTO_GREEDY: Auto blocks start on Lite and take Full in turn while the table's estimate of the chain still fits:
 // pedals in chain order, then the amp's preamp, then its power amp, the reverse of the old over-budget step-down. No
 // shipped profile records how far its Lite is from Full, so that order stands in for "worst Lite first". A bypassed
-// block keeps its Lite and is counted at its Lite cost, so a stomp never moves another block.
+// block keeps its Lite and is counted at its Lite cost, so a stomp never moves another block. A setting without a Lite
+// (a channel the Lite was not fitted on) plays Full and counts at its Full cost.
 void LiveWDFPluginProcessor::planAutoFull(bool chainChanged) {
     long choices = 0;
     for (int unit = 0; unit < chain::cabUnit; ++unit)
@@ -734,7 +735,7 @@ void LiveWDFPluginProcessor::planAutoFull(bool chainChanged) {
         slot(unit).autoMeasure_.demoted = 0;
     if (!autoGreedy || (!touched && !chainChanged))
         return;
-    const auto fitted = [&](int unit, int bit) { return slot(unit).hasCircuit() && slot(unit).liteFitted() >> bit & 1; };
+    const auto fitted = [&](int unit, int bit) { return slot(unit).hasCircuit() && slot(unit).liteForSetting_.load(std::memory_order_relaxed) >> bit & 1; };
     const unsigned amp = 1u << chain::ampSlot;
     const bool powerAuto = fitted(chain::ampSlot, 0) && blockLite(false) == 1;
     bool power = !fitted(chain::ampSlot, 0) || blockLite(false) == 0;
@@ -1565,6 +1566,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool fitted = lightSection != nullptr
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection));
     liteFitted_.store((fitted ? 1 : 0) | (liteSwitch_ == liteSwitches[1] && preampSection != sections.end() ? 2 : 0));
+    liteForSetting_.store(int(fitted && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection)))
+                          | int(liteSwitch_ == liteSwitches[1] && preampSection != sections.end() && doc.sectionSwitchedAsFitted(*preampSection)) << 1);
     const bool lightLoaded = fitted && !device && lightSection->type != "eq" && lightSection->type != "modulation"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection))
