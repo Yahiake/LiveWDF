@@ -51,6 +51,13 @@ public:
                 helperCuts_, liteChainBlocks_};
     }
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
+    /// Where the amp's last block spent its time past the cutoff, ns; offCpu only with LIVEWDF_DIAG_CUTOFF. Read between callbacks.
+    struct PastCutoff {
+        long long solve = 0, standby = 0, handoff = 0, lite = 0, offCpu = 0, replay = 0, wake = 0;
+        int handoffs = 0, backlog = 0;
+        std::chrono::steady_clock::time_point ampDone{};
+    };
+    const PastCutoff& pastCutoff() const noexcept { return pastCutoff_; }
     /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
     std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }
     /// Pipelined blocks per thread count, and how often the measured plan changed.
@@ -598,6 +605,9 @@ private:
     std::atomic<double> outputSampleCost_{0.}; // helpers read it for their cutoff
     long long outputBlockNs_ = 0, chainDoneNs_ = 0;
     std::chrono::steady_clock::time_point lastCutoff_{};
+    PastCutoff pastCutoff_;
+    double liteReserve_ = 0.; // seconds of Lite work past the cutoff in a block, decaying peak
+    long long standInSamples_ = 0;
     bool fallbackMissed_ = false;
     std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block
     std::vector<std::pair<double, double>> replay_; // deferred_ frozen while it is replayed
