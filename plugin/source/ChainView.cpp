@@ -379,7 +379,9 @@ void ChainView::paint(juce::Graphics& g) {
         else if (low && !empty)
             title.setRight(bypassBounds(block).getX() + 6.0f);
         g.setColour(muted);
-        editor::DevicePicture::drawName(g, titles[index], title, touch ? editor::Ui::smallFont : titleSize, 1, juce::Justification::centredLeft);
+        // A short card's title row can be too narrow for the kind's name at the smallest size; no title then, not "...".
+        if (juce::GlyphArrangement::getStringWidth(editor::Fonts::semiBold(9.0f), titles[index]) <= title.getWidth())
+            editor::DevicePicture::drawName(g, titles[index], title, touch ? editor::Ui::smallFont : titleSize, 1, juce::Justification::centredLeft);
         // Routing mode names the jacks in rows above the bottom row, so the name and picture sit above them.
         if (const int labels = labelRows(slot); !low || labels > 0)
             content.removeFromBottom(20.0f + 14.0f * static_cast<float>(labels));
@@ -420,7 +422,7 @@ void ChainView::paint(juce::Graphics& g) {
         if (clearable(slot)) {
             g.setColour(juce::Colour(0xFFEDF3F6));
             g.setFont(editor::Fonts::bold(touch ? 16.0f : 14.0f));
-            g.drawText(juce::String::charToString(0x00D7), clearBounds(block), juce::Justification::centred);
+            g.drawText(juce::String::charToString(0x00D7), clearBounds(block), juce::Justification::centred, false);
         }
     }
     paintCables(g);
