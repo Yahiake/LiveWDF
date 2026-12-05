@@ -3689,6 +3689,27 @@ bool checkAutoGreedy(const juce::File& amp, const juce::File& drive) {
     return full() && processor.blockLite(false) == 1 && processor.slot(1).blockLite(false) == 1;
 }
 
+// With LIVEWDF_AUTO_MEASURED a planned Full modulation cut twice in a second plays Lite, still on Auto, and comes back after its wait.
+bool checkAutoMeasured(const juce::File& amp, const juce::File& modulation) {
+    LiveWDFPluginProcessor processor(false);
+    for (const auto* id : {"solve_quality", "compiled_preview"})
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+    processor.prepareToPlay(kSampleRate, 128);
+    auto& pedal = processor.slot(5);
+    if (!processor.loadCircuitFromFile(amp) || !pedal.loadCircuitFromFile(modulation))
+        return false;
+    const auto ticks = [&](int n) {
+        for (int tick = 0; tick < n; ++tick)
+            processor.timerCallback(), pedal.timerCallback();
+        return !pedal.playsLite();
+    };
+    const bool planned = ticks(3);
+    pedal.cutBlocks_ = 2;
+    const bool demoted = !ticks(1) && pedal.blockLite(false) == 1;
+    const bool waits = !ticks(15);
+    return planned && demoted && waits && ticks(10);
+}
+
 // --check-swap-uncut <rig a> <rig b>: two paced rig switches; counts the pedal samples cut while a swap fades.
 bool checkSwapUncut(const juce::File& a, const juce::File& b) {
     LiveWDFPluginProcessor processor(false);
@@ -4982,6 +5003,8 @@ int main(int argc, char** argv) {
         return livewdf::checkSwapUncut(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 6 && std::string(argv[2]) == "--check-lite-chain-cut")
         return livewdf::checkLiteChainCut(file, juce::File(argv[3]), juce::File(argv[4]), juce::File(argv[5])) ? 0 : 1;
+    if (argc == 4 && std::string(argv[2]) == "--check-auto-measured")
+        return livewdf::checkAutoMeasured(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-auto-greedy")
         return livewdf::checkAutoGreedy(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-replan")

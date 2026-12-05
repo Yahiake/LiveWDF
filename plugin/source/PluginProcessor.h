@@ -365,6 +365,7 @@ private:
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkAutoGreedy(const juce::File& amp, const juce::File& drive);
+    friend bool checkAutoMeasured(const juce::File& amp, const juce::File& modulation);
     friend bool checkSwapUncut(const juce::File& a, const juce::File& b);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate);
@@ -472,6 +473,19 @@ private:
     std::atomic<int> autoFull_{0};
     long autoChoices_ = -1;
     void planAutoFull(bool chainChanged);
+    // LIVEWDF_AUTO_MEASURED, in timer ticks: what the plan gives, and a block the measurement sent back to Lite.
+    struct AutoMeasure {
+        int plan = 0;
+        bool demoted = false;
+        long ready = 0, lastCut = -100, fullSince = 0;
+        double wait = 2;
+        float worstFull = 0;
+    } autoMeasure_;
+    std::atomic<int> cutBlocks_{0};
+    std::atomic<float> callbackPeak_{0};
+    std::atomic<int> callbacksOver_{0};
+    long autoTick_ = 0, calmSince_ = 0;
+    void measureAutoFull();
     long long busyNs_ = 0, tailBusyNs_ = 0;
     std::atomic<long long> rightBusyNs_{0};
     // A circuit's busy share of a block in the mode it plays: a running typical value and a p95-like high, which the

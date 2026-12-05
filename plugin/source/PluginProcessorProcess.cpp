@@ -334,6 +334,9 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
     const auto perUs = static_cast<float>(Calibration::factor() / blockMicros());
     if (measuredPlan())
         outputLoad_.add(static_cast<float>(outputBlockNs_ / blockNs), {0, static_cast<float>(kOutputReserve * 1e6 / blockMicros())});
+    const auto callbackShare = static_cast<float>(callbackNs / blockNs);
+    callbackPeak_.store(std::max(callbackPeak_.load(std::memory_order_relaxed), callbackShare), std::memory_order_relaxed);
+    callbacksOver_.fetch_add(callbackShare > .9f, std::memory_order_relaxed);
     long long circuitsNs = 0;
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
         if (i != chain::ampSlot && slots_[static_cast<size_t>(i)])
@@ -2034,7 +2037,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         cutFade_ = at < numSamples ? fade : cutFade_;
         cutSamples_ += numSamples - at;
         if (at < numSamples)
-            (host_ ? host_->cpu_ : cpu_).cut();
+            (host_ ? host_->cpu_ : cpu_).cut(), cutBlocks_.fetch_add(1, std::memory_order_relaxed);
     }
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
         playUnits(buffer, ampAt_ + 1, cabAt_);

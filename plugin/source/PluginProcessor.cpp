@@ -66,6 +66,7 @@ std::atomic_flag affineWorkerBusy;
 // LIVEWDF_TICK_SYNC (the bench's repeatable --like-app): a timer tick waits for the jobs it starts.
 const bool tickSync = std::getenv("LIVEWDF_TICK_SYNC") != nullptr;
 const bool autoGreedy = std::getenv("LIVEWDF_AUTO_GREEDY") != nullptr;
+const bool autoMeasured = std::getenv("LIVEWDF_AUTO_MEASURED") != nullptr;
 
 void nameLegacyAmp(wdf::LiveWDFDocument& doc, const juce::File& file) {
     if (!doc.name.empty() && doc.name != "Untitled Circuit")
@@ -745,12 +746,50 @@ void LiveWDFPluginProcessor::planAutoFull(bool chainChanged) {
     };
     for (const int unit : chainOrder())
         if (unit < chain::cabUnit && unit != chain::ampSlot)
-            slot(unit).autoFull_.store(slotPlaying(unit) && lite >> unit & 1 && slot(unit).blockLite(false) == 1 && promote(1u << unit),
-                                       std::memory_order_relaxed);
+            slot(unit).autoFull_.store(slot(unit).autoMeasure_.plan = slotPlaying(unit) && lite >> unit & 1
+                                       && slot(unit).blockLite(false) == 1 && promote(1u << unit), std::memory_order_relaxed);
     const bool preampFull = slotPlaying(chain::ampSlot) && lite & amp && blockLite(true) == 1 && promote(amp);
     if (slotPlaying(chain::ampSlot) && powerAuto && !(lite & amp && blockLite(true) == 1))
         power = overloaded(chainThreads(-1, nullptr, true, lite)).isEmpty();
     autoFull_.store(int(powerAuto && power) | int(preampFull) << 1, std::memory_order_relaxed);
+}
+
+// LIVEWDF_AUTO_MEASURED, after the plan, for modulation and EQ, whose switch to Full is clean: a planned Full block cut
+// twice in a second, or the last one in the chain when two callbacks ran over 90 %, plays Lite and waits 2 s, doubling up
+// to 60 s and back to 2 s after a minute on Full without a cut; it comes back after three 64-callback windows under 70 %
+// with room under 85 % for the worst it cost on Full. The other kinds switch with a click from a cold Full, so they keep
+// the plan. Times are in 10 Hz timer ticks.
+void LiveWDFPluginProcessor::measureAutoFull() {
+    const float peak = callbackPeak_.exchange(0.f, std::memory_order_relaxed);
+    bool shed = callbacksOver_.exchange(0, std::memory_order_relaxed) >= 2;
+    const auto ticks = [](double seconds) { return static_cast<long>(seconds * 10); };
+    ++autoTick_;
+    calmSince_ = peak < .7f ? calmSince_ : autoTick_;
+    const bool calm = autoTick_ - calmSince_ >= ticks(3 * 64 * hostBlock_ / sampleRate_);
+    const auto order = chainOrder();
+    for (auto unit = order.rbegin(); unit != order.rend(); ++unit) {
+        if (*unit >= chain::cabUnit || *unit == chain::ampSlot || !slotPlaying(*unit)
+            || (slot(*unit).liteSwitch_ != liteSwitches[2] && slot(*unit).liteSwitch_ != liteSwitches[5]))
+            continue;
+        auto& circuit = slot(*unit);
+        auto& m = circuit.autoMeasure_;
+        const int cuts = circuit.cutBlocks_.exchange(0, std::memory_order_relaxed);
+        if (m.plan && !m.demoted) {
+            m.worstFull = std::max(m.worstFull, circuit.recentPeak_.load(std::memory_order_relaxed));
+            m.wait = autoTick_ - m.fullSince >= ticks(60) ? 2 : m.wait;
+            m.fullSince = cuts > 0 ? autoTick_ : m.fullSince;
+            if (cuts >= 2 || (cuts > 0 && autoTick_ - std::exchange(m.lastCut, autoTick_) <= ticks(1)) || std::exchange(shed, false)) {
+                m.demoted = true;
+                m.ready = autoTick_ + ticks(m.wait);
+                m.wait = std::min(2 * m.wait, 60.);
+            }
+        } else if (m.plan && autoTick_ >= m.ready && calm
+                   && peak + (m.worstFull > 0 ? m.worstFull : circuit.costUs() * Calibration::factor() / blockMicros()) < .85) {
+            m.demoted = false;
+            m.fullSince = calmSince_ = autoTick_;
+        }
+        circuit.autoFull_.store(m.plan && !m.demoted, std::memory_order_relaxed);
+    }
 }
 
 void LiveWDFPluginProcessor::arrangeChain() noexcept {
@@ -912,6 +951,8 @@ void LiveWDFPluginProcessor::timerCallback() {
         if (changed)
             liteReplan_.store(true, std::memory_order_relaxed);
         planAutoFull(changed);
+        if (autoGreedy && autoMeasured)
+            measureAutoFull();
     }
     if (chain::rig && !host_ && !isNonRealtime())
         splitOverloadedThread();
