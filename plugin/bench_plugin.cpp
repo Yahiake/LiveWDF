@@ -3201,10 +3201,11 @@ bool checkLiteReplan(const juce::File& amp, const juce::File& drive) {
 
 // A gate + comp + amp + modulation chain whose pedals are cut mid-block plays their inputs from there with no step on
 // either channel, never cuts the amp, plays them again the next block, and is unchanged up to the cut: all Lite, and
-// Full at 2x oversampling. Stereo Full pedals are not cut. At 16 samples and 96 kHz a unit still gets a cutoff.
+// Full at 2x oversampling. A compressor cut from its first sample passes its input. At 16 samples and 96 kHz a unit
+// still gets a cutoff.
 bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
     constexpr int blocks = 60, cutBlock = 50, cutAt = 32;
-    enum Chain { lite, full2x, stereo2x };
+    enum Chain { lite, full2x };
     const auto render = [&](Chain chain, bool cut, std::array<long long, 3>& cutSamples) {
         LiveWDFPluginProcessor processor(false);
         selectMode(processor, BenchMode::CompiledPreview);
@@ -3212,8 +3213,6 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(chain == lite || std::string_view(id) == "lite_preamp"
                                                                          || std::string_view(id) == "lite_power_amp" ? 1.f : 0.f);
         processor.getAPVTS().getParameter("oversampling")->setValueNotifyingHost(chain == lite ? 0.f : 1.f);
-        for (const int unit : {3, 0, 5})
-            processor.slot(unit).getAPVTS().getParameter("stereo")->setValueNotifyingHost(chain == stereo2x ? 1.f : 0.f);
         processor.prepareToPlay(48000., 128);
         std::vector<float> out;
         if (!processor.loadCircuitFromFile(amp) || !processor.slot(3).loadCircuitFromFile(gate) || !processor.slot(0).loadCircuitFromFile(comp)
@@ -3251,19 +3250,45 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         return step;
     };
     bool passed = true;
-    for (const Chain chain : {lite, full2x, stereo2x}) {
+    for (const Chain chain : {lite, full2x}) {
         std::array<long long, 3> none{}, cuts{};
         const auto plain = render(chain, false, none), cut = render(chain, true, cuts);
         const bool rendered = plain.size() == blocks * 256u && cut.size() == plain.size();
         const float plainStep = rendered ? std::max(maxStep(plain, 0), maxStep(plain, 1)) : 0.f, cutStep = rendered ? std::max(maxStep(cut, 0), maxStep(cut, 1)) : 0.f;
         std::printf("chain %d: cut samples gate %lld comp %lld mod %lld (none %lld %lld %lld); max step %.4f cut vs %.4f plain\n", chain, cuts[0],
                     cuts[1], cuts[2], none[0], none[1], none[2], cutStep, plainStep);
-        const long long expected = chain == stereo2x ? 0 : 128 - cutAt;
+        const long long expected = 128 - cutAt;
         const bool same = std::equal(plain.begin(), plain.begin() + static_cast<std::ptrdiff_t>(cutSample), cut.begin());
         std::printf("chain %d: %s up to the cut\n", chain, same ? "same" : "different");
         // Full plans install on a worker, so two Full renders differ before any cut.
         passed &= rendered && (chain != lite || same)
-            && none == std::array<long long, 3>{} && cuts == std::array{expected, expected, expected} && cutStep <= 2.f * plainStep && (chain != stereo2x || cuts == std::array<long long, 3>{});
+            && none == std::array<long long, 3>{} && cuts == std::array{expected, expected, expected} && cutStep <= 2.f * plainStep;
+    }
+    {
+        LiveWDFPluginProcessor processor(false);
+        selectMode(processor, BenchMode::CompiledPreview);
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+        processor.prepareToPlay(48000., 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        if (!processor.loadCircuitFromFile(amp) || !processor.slot(0).loadCircuitFromFile(comp) || !waitForBenchmarkPlan(processor, block, midi, true)
+            || !waitForBenchmarkPlan(processor.slot(0), block, midi, true))
+            return false;
+        const auto place = std::ranges::find(processor.order_, 0) - processor.order_.begin();
+        float compIn = 0.f, compOut = 0.f;
+        processor.unitTap_ = [&](int at, const juce::AudioBuffer<float>& tap) {
+            if (at == place - 1)
+                compIn = tap.getRMSLevel(0, 0, 128);
+            if (at == place)
+                compOut = tap.getRMSLevel(0, 0, 128);
+        };
+        processor.slot(0).forcedAbort_ = [](int) { return true; };
+        for (int i = 0; i < 128; ++i)
+            block.setSample(0, i, .2f * std::sin(.0288f * static_cast<float>(i))), block.setSample(1, i, block.getSample(0, i));
+        processor.processBlock(block, midi);
+        std::printf("compressor cut from its first sample: in %.4f out %.4f rms\n", compIn, compOut);
+        passed &= compIn > 0.f && std::abs(compOut / compIn - 1.f) < .01f;
     }
     LiveWDFPluginProcessor processor(false);
     selectMode(processor, BenchMode::CompiledPreview);

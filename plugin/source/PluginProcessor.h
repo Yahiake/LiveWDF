@@ -557,6 +557,7 @@ private:
     static constexpr int kFallbackCheck = 16;
     static constexpr double kOutputReserve = 150e-6; // the output effects' slow blocks over their running mean
     static constexpr double kFallbackBudget = .75, kFallbackFadeIn = .005, kFallbackHold = .05, kFallbackFadeOut = .01;
+    static constexpr double kCutGainMax = 4.; // +12 dB: a compressor's makeup, never a burst from a near-silent fit
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
     // The preamp alone with its stand-in load, as the profile learned it: it feeds the profile while the
@@ -708,7 +709,7 @@ private:
     double cutGain_ = 0.;
     std::array<float, 2> cutEnd_{};
     int cutFade_ = 0;
-    const void* cutFor_ = nullptr;
+    unsigned long long cutFor_ = ~0ull;
     long long cutSamples_ = 0;
 
     /// Live controls, grouped by label. Built when a document is loaded and

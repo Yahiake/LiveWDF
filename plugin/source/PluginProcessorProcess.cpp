@@ -418,7 +418,7 @@ double LiveWDFPluginProcessor::cutoffShare(int blockSamples) const noexcept {
 // the block's end too: its own Lite stand-in for the whole block and each later unit, at its stand-in's cost when it has a Lite.
 double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandIn) noexcept {
     auto* top = host_ ? host_ : this;
-    if (!wdf::blockBound() || chunkedOutput())
+    if (!wdf::blockBound() || chunkedOutput() || swapStartNs != 0)
         return cutoffShare(blockSamples);
     const double block = blockSamples / sampleRate_, us = 1e-6 * Calibration::factor();
     unsigned helpers = 0;
@@ -426,7 +426,7 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
         helpers |= top->cpu_.thread[static_cast<size_t>(ring)].units.load(std::memory_order_relaxed);
     const auto cost = [&](LiveWDFPluginProcessor& unit) {
         const double measured = unit.liveLoad_.load(std::memory_order_relaxed) * block, lite = unit.liteUs_.load(std::memory_order_relaxed) * us;
-        const double table = lite > 0. ? lite : unit.costUs() * us;
+        const double table = unit.litePlaying() ? lite : unit.costUs() * us;
         return table > 0. ? std::min(measured, table) : measured;
     };
     // On a helper this unit runs a chunk ahead of the stages after it, so only their last chunk is left at its end.
@@ -441,10 +441,10 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
     const auto at = [&](int unit) { return std::ranges::find(top->order_, unit) - top->order_.begin(); };
     if ((top->loopSplit_ || (top->loopAtPreamp_ && top->loopHas(top->order_, true))) && at(slotIndex_) > at(chain::ampSlot))
         after += cost(top->slot(chain::ampSlot)) * overlap;
-    // A chain that cannot be budgeted leaves its units uncut, and a Lite stand-in to the usual cutoff.
+    // A chain that cannot be budgeted leaves its pedals uncut; a unit with a Lite stand-in takes it from the block start.
     const double share = std::min(cutoffShare(blockSamples), block - top->outputSampleCost_.load(std::memory_order_relaxed) * blockSamples
                                                              - std::min(kOutputReserve, .25 * block) - after);
-    return share > 0. ? share : liteStandIn ? cutoffShare(blockSamples) : 0.;
+    return share > 0. || liteStandIn ? share : 0.;
 }
 
 // Every playing circuit runs on its own worker one chunk behind the circuit before it; this thread plays the last
@@ -961,7 +961,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Host bypass can then return the delayed original input immediately.
     const bool dryAvailable = canProcess && wetMix < 0.999f && dryBuffer_.getNumSamples() >= numSamples;
     // Under the bound a pedal past its cutoff plays its input for the rest of the block, so keep the input as it came in.
-    const bool unitBound = wdf::blockBound() && host_ && slotIndex_ != chain::ampSlot && hostBlock_ > 0 && compiledPreview && !isNonRealtime()
+    // During a rig swap both rigs time against the swap's start, so their pedals play unbounded as before.
+    const bool unitBound = wdf::blockBound() && host_ && slotIndex_ != chain::ampSlot && hostBlock_ > 0 && compiledPreview && !isNonRealtime() && swapStartNs == 0
         && cutInput_.getNumSamples() >= numSamples;
     if (unitBound)
         for (int ch = 0; ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch)
@@ -1915,17 +1916,18 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         // from its last played sample over one chunk. Its circuit skipped those samples, so it fades back in over the
         // fallback's fade-out while its state catches up on the real signal.
         const int at = cutStep < 0 ? numSamples : lightOnly ? cutStep : cutStep / stepsPerSample, fade = static_cast<int>(kFallbackFadeOut * sampleRate_);
-        if (std::exchange(cutFor_, leftEngine_.get()) != leftEngine_.get())
-            cutGain_ = 0., cutFade_ = 0, cutEnd_ = {};
         const std::string_view kind = chain::circuitSlots[static_cast<size_t>(slotIndex_)].id;
         const bool dynamics = kind == "compressor" || kind == "gate";
+        // Before any gain is measured a gate stays closed and a compressor passes its input.
+        if (std::exchange(cutFor_, engineGeneration_) != engineGeneration_)
+            cutGain_ = kind == "gate" ? 0. : 1., cutFade_ = 0, cutEnd_ = {};
         if (dynamics && cutFade_ == 0) {
             const float* in = cutInput_.getReadPointer(0);
             const float* out = buffer.getReadPointer(0);
             double inOut = 0., inIn = 0.;
             for (int i = std::max(0, at - kFallbackCheck); i < at; ++i)
                 inOut += in[i] * out[i], inIn += in[i] * in[i];
-            cutGain_ = inIn > 1e-12 ? inOut / inIn : cutGain_;
+            cutGain_ = inIn > 1e-12 ? std::clamp(inOut / inIn, 0., kCutGainMax) : cutGain_;
         }
         const float gain = dynamics ? static_cast<float>(cutGain_) : 1.f;
         for (int ch = 0, fading = cutFade_; ch < std::min(numChannels, cutInput_.getNumChannels()); ++ch) {
