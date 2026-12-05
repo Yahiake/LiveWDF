@@ -352,11 +352,11 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     oversampler8x_->reset();
     halfBandOversamplerL_.reset();
     halfBandOversamplerR_.reset();
-    lightLeft_.reset();
-    lightRight_.reset();
-    liteAdapt_->load(lightLeft_.layers(), adaptLayers_);
-    preampLeft_.reset();
-    preampRight_.reset();
+    lightLeft_->reset();
+    lightRight_->reset();
+    liteAdapt_->load(lightLeft_->layers(), adaptLayers_);
+    preampLeft_->reset();
+    preampRight_->reset();
     const juce::dsp::ProcessSpec spec{sampleRate, static_cast<juce::uint32>(samplesPerBlock), 2};
     halfBandPadding_.prepare(spec);
     standInDelay_.prepare(spec);
@@ -409,10 +409,10 @@ void LiveWDFPluginProcessor::releaseResources() {
     oversampler8x_->reset();
     halfBandOversamplerL_.reset();
     halfBandOversamplerR_.reset();
-    lightLeft_.reset();
-    lightRight_.reset();
-    preampLeft_.reset();
-    preampRight_.reset();
+    lightLeft_->reset();
+    lightRight_->reset();
+    preampLeft_->reset();
+    preampRight_->reset();
     halfBandPadding_.reset();
     dryDelay_.reset();
 }
@@ -1360,6 +1360,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if (const auto dsp = doc.name == chain::leslie ? Dsp::leslie : doc.name == chain::noiseGate ? Dsp::gate
                          : doc.name == chain::digitalEcho ? Dsp::digitalEcho : doc.name == chain::tapeEcho ? Dsp::tapeEcho
                          : Dsp::none; dsp != Dsp::none) {
+        auto groups = wdf::potControlGroups(doc);
         {
             const std::lock_guard engineLock(engineMutex_);
             const std::lock_guard controlLock(controlMutex_);
@@ -1368,7 +1369,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             leftEngine_.reset();
             rightEngine_.reset();
             lfoEngine_.reset();
-            potGroupsInCircuit_ = wdf::potControlGroups(doc);
+            potGroupsInCircuit_.swap(groups);
             switchGroupsInCircuit_.clear();
             switchGroupStates_.clear();
             potTargets_.clear();
@@ -1400,7 +1401,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if (mainsSupply_)
         mainsSupply_ = mainsSupplyRequested();
     // A model prepared for other parts or values is stale, and the device plays Full.
-    const auto light = std::make_unique<SectionModel>();
+    auto light = std::make_unique<SectionModel>();
     auto& newLight = *light;
     // Detected sections have no prepared model yet.
     auto sections = doc.sections();
@@ -1433,7 +1434,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool profileAvailable = attemptedPowerAmpProfile_ && profileLoaded;
     std::vector<std::pair<int, float>> profileControlDefaults;
     std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs;
-    const auto groups = wdf::potControlGroups(doc);
+    auto groups = wdf::potControlGroups(doc);
     for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group) {
         for (const auto& member : groups[static_cast<size_t>(group)].members) {
             const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
@@ -1453,7 +1454,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             return value != nullptr && std::abs(value->load(std::memory_order_relaxed) - control.second)
                 <= wdf::kLivePotStep * .5f;
         }));
-    const auto preamp = std::make_unique<SuperSimplePowerAmp>();
+    auto preamp = std::make_unique<SuperSimplePowerAmp>();
     auto& newPreamp = *preamp;
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs;
     // A preamp Lite the player chose plays before the exact power amp, split at the cut as a loop splits it.
@@ -1489,7 +1490,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // A dynamics device on Light drops its heavy sidechain circuit, and DynamicsLight drives the rail it leaves.
     constexpr auto dynamicsRail = "LIGHT_CONTROL";
     // A dynamics or modulation Lite stands in for some parts only: switches among them must sit at the fitted throws.
-    const auto switchGroups = wdf::switchControlGroups(doc);
+    auto switchGroups = wdf::switchControlGroups(doc);
     std::vector<std::string> coveredSwitches;
     const auto switchedAsFitted = [&](std::vector<std::string> parts) {
         auto covered = *lightSection;
@@ -1733,6 +1734,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto adapt = std::make_unique<LiteAdapt>();
     adapt->load(newLight.layers(), adaptLayers_);
     auto playedDoc = doc;
+    auto lightRight = std::make_unique<SectionModel>(newLight);
+    auto preampRight = std::make_unique<SuperSimplePowerAmp>(newPreamp);
     {
         std::lock_guard<std::mutex> lock(engineMutex_);
         captureState_.store(CaptureState::idle, std::memory_order_release);
@@ -1743,8 +1746,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         leftEngine_.swap(newLeft);
         rightEngine_.swap(newRight);
         const std::lock_guard tailLock(tailMutex_);
-        lightLeft_ = newLight;
-        lightRight_ = std::move(newLight);
+        lightLeft_.swap(light);
+        lightRight_.swap(lightRight);
         liteAdapt_.swap(adapt);
         powerAmpProfileActive_ = attemptedProfileActive_ = profileActive;
         loopSplit_ = loopSplit;
@@ -1758,8 +1761,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         if (preampSection != sections.end() && (standIn || (device ? attemptedPowerAmpProfile_ : attemptedPreampLite_)))
             liteSectionSwitches_.insert(liteSectionSwitches_.end(), preampSection->switches.begin(), preampSection->switches.end());
         lightKnobs_ = std::move(lightKnobs);
-        preampLeft_ = newPreamp;
-        preampRight_ = std::move(newPreamp);
+        preampLeft_.swap(preamp);
+        preampRight_.swap(preampRight);
         preampLight_ = preampLight;
         preampStandIn_ = preampLoaded && standIn && !preampLight;
         preampKnobs_ = std::move(preampKnobs);
@@ -1908,8 +1911,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         {
             std::lock_guard<std::mutex> controlLock(controlMutex_);
 
-            potGroupsInCircuit_ = wdf::potControlGroups(doc);
-            switchGroupsInCircuit_ = wdf::switchControlGroups(doc);
+            potGroupsInCircuit_.swap(groups);
+            switchGroupsInCircuit_.swap(switchGroups);
 
             // The switch's starting throw is the one in the file. If a
             // hand-edited file has members of one group disagreeing, the first
