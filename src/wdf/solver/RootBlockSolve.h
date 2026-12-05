@@ -310,6 +310,7 @@ public:
                     break;
             }
             ++ctx.newtonIters;
+            mech::relabel(mech::BnResidual);
             if (!curValid) {
                 for (int di : devices) {
                     RootResidual::currentsForDevice(
@@ -338,6 +339,7 @@ public:
             const bool canReuse = (n >= 3) && (n <= 64) && luValid && (landing || ((luReuseCount < 2) && (kappa < 0.4) && (maxF < 0.05)));
 
             bool solveOk = false;
+            mech::relabel(mech::BnJacobian);
             if (canReuse) {
                 std::fill_n(ctx.blockRhs.data(), static_cast<size_t>(n), 0.0);
                 int row = 0;
@@ -361,6 +363,7 @@ public:
                 if (ctx.prof)
                     tock(ctx.prof->jacobian);
 
+                mech::relabel(mech::BnLuReused);
                 detail::solveLUData(ctx.blockM.data(), piv, ctx.blockRhs.data(), n);
                 solveOk = true;
                 if (ctx.prof)
@@ -427,6 +430,7 @@ public:
                 if (ctx.prof)
                     tock(ctx.prof->jacobian);
 
+                mech::relabel(mech::BnLu);
                 if (n < 3 || n > 64) {
                     solveOk = detail::solveData(ctx.blockM.data(), ctx.blockRhs.data(), n);
                 } else {
@@ -442,6 +446,7 @@ public:
                 if (ctx.prof)
                     tock(ctx.prof->lu);
             }
+            mech::relabel(mech::BnStep);
             if (!solveOk)
                 return false;
 
@@ -519,6 +524,7 @@ public:
                 break;
             }
 
+            mech::relabel(mech::BnLimit);
             if (n < 3) {
                 fullDescent = 0;
                 double maxStep = 0.0, maxV = 0.0;
@@ -647,6 +653,7 @@ public:
                         }
                     }
 
+                    mech::relabel(mech::BnResidual);
                     for (int di : devices) {
                         RootResidual::currentsForDevice(
                             ctx.rootDevices[di], ctx.comp, ctx.ctrlResValues.data(), ctx.pentodes.data(),
@@ -660,7 +667,9 @@ public:
                     if (ftNorm <= baseF || h == maxLineTrials - 1 || ctx.spent())
                         break;
                     stepSize *= 0.5;
+                    mech::relabel(mech::BnLimit);
                 }
+                mech::relabel(mech::BnStep);
                 if (ctx.prof)
                     tock(ctx.prof->linesearch);
 
@@ -1149,6 +1158,7 @@ public:
         if (!isScalarBlock(block, ctx.rootDevices.data()))
             return false;
         const int g = block.devices[0];
+        const mech::Scope mechScope(mech::CfTriode + std::array{0, 1, 3, 0, 4, 5, 0, 6}[static_cast<size_t>(ctx.rootDevices[static_cast<size_t>(g)].kind)]);
         switch (ctx.rootDevices[static_cast<size_t>(g)].kind) {
         case DeviceKind::Triode:
             RootClosedForms::solveTriodeGroup(
@@ -1206,13 +1216,19 @@ public:
             tol = std::min(tol, ctx.modeTol);
         if (hasDirectSingleton(block, ctx.rootDevices, ctx.comp, ctx.opAmps, ctx.Z, ctx.K))
             return solveScalarBlock(view, b, s, relaxed, ctx);
-        if (ctx.mixedEnabled && !block.alternateLinearSlopes.empty() &&
-            solveMixedReducedBlock(view, b, s, maxIter, tol, relaxed, ctx))
-            return true;
-        if (block.linearReduction && ctx.reductions)
-            return solveReducedBlock(view, b, s, tol, relaxed, ctx) ||
-                   solveBlockNewton(view, b, s, maxIter, tol, relaxed, ctx, nullptr, acceptedDeviceCurrents);
+        if (ctx.mixedEnabled && !block.alternateLinearSlopes.empty()) {
+            const mech::Scope mechScope(mech::Reduced);
+            if (solveMixedReducedBlock(view, b, s, maxIter, tol, relaxed, ctx))
+                return true;
+        }
+        if (block.linearReduction && ctx.reductions) {
+            if (const mech::Scope mechScope(mech::Reduced); solveReducedBlock(view, b, s, tol, relaxed, ctx))
+                return true;
+            const mech::Scope mechScope(mech::BlockNewton);
+            return solveBlockNewton(view, b, s, maxIter, tol, relaxed, ctx, nullptr, acceptedDeviceCurrents);
+        }
         if (block.isAntiParallelDiodePair) {
+            const mech::Scope mechScope(mech::CfDiodePair);
             RootClosedForms::solveAntiParallelDiodeGroup(
                 view, b, s, relaxed, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
                 ctx.vv.data(), ctx.rootDevices.data(), ctx.K);
@@ -1220,6 +1236,7 @@ public:
         }
         if (isScalarBlock(block, ctx.rootDevices.data()))
             return solveScalarBlock(view, b, s, relaxed, ctx);
+        const mech::Scope mechScope(mech::BlockNewton);
         return solveBlockNewton(view, b, s, maxIter, tol, relaxed, ctx, nullptr, acceptedDeviceCurrents);
     }
 
@@ -1233,6 +1250,7 @@ public:
         double tol,
         int relaxSweeps = 0) noexcept
     {
+        const mech::Scope mechScope(mech::Pin);
         if (!ctx.gridLag.empty())
             predictLaterGrids(ctx, view.frozen);
         laggedIntoOpenCircuit(ctx, view, -1.0);
@@ -1248,6 +1266,7 @@ public:
         ctx.deviceEvals = 0;
         ctx.keptBest = false;
 
+        mech::relabel(mech::SolveGlue);
         bool failed = false;
         bool acceptedDeviceCurrents = false;
         bool* saveDeviceCurrentStatus = view.count == 1 && ctx.gridLag.empty()
@@ -1259,9 +1278,11 @@ public:
         // A predicted grid current can warm-start later blocks and be resolved
         // by resolveMissedGrids. Regardless of prediction, the full system residual
         // must ALWAYS be evaluated to verify convergence.
+        mech::relabel(mech::Resweep);
         if (!failed && relaxSweeps == 0 && !ctx.gridLag.empty() && !ctx.spent())
             resolveMissedGrids(ctx, view, maxIter, tol, failed);
 
+        mech::relabel(mech::Verify);
         if (!failed && !std::isfinite(ctx.lastBlockResidual)) {
             // A later block re-solve can move the voltage of an earlier block.
             // Re-evaluate every root law at the final voltages before the
@@ -1286,6 +1307,7 @@ public:
             ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
         }
 
+        mech::relabel(mech::Resweep);
         const double effTol = ctx.looseAccepted ? kPreviewAccept : std::max(tol, 1e-9);
         const bool dearPushPull = ctx.dearJointFallback &&
             std::ranges::any_of(*view.blocks, [&](const NewtonBlock& block) {
@@ -1387,6 +1409,7 @@ public:
 
         // The pin above is the previous sample's, so a block Newton may have
         // solved a triode in the wrong domain; the joint Newton re-decides it.
+        mech::relabel(mech::Pin);
         laggedIntoOpenCircuit(ctx, view, 1.0);
         const bool pinChanged = RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),

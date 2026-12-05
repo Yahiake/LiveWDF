@@ -12,6 +12,7 @@
 #include "devices/Pentode.h"
 #include "devices/Bjt.h"
 #include "devices/OpAmp.h"
+#include "wdf/MechProfile.h"
 
 #if defined(_MSC_VER)
 #define LIVEWDF_RESTRICT __restrict
@@ -45,6 +46,7 @@ public:
         double* jData,
         long long& deviceEvals) noexcept
     {
+        const mech::Scope mechScope(mech::DevTriode + static_cast<int>(dev.kind));
         const int np = dev.numPorts;
         const int o = dev.portBase;
         if (jData) {
