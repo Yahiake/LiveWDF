@@ -44,6 +44,9 @@
 #include <string>
 #include <thread>
 #include <vector>
+#if JUCE_MAC
+#include <mach/mach_time.h>
+#endif
 
 struct ThreadUsage {
     double cpuNs = 0.0;
