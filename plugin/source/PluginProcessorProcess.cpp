@@ -249,7 +249,7 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
             for (const auto& [knob, position] : lightKnobs_)
                 liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
             liteAdapt_->process(light, numSamples);
-            const bool live = !isNonRealtime() && timedFallback_ && !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
+            const bool live = !isNonRealtime() && timedFallback_;
             const auto elapsed = std::chrono::steady_clock::now().time_since_epoch()
                 - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
             // The tail's first chunk waits for every stage before it, so pacing it against the block would read the
@@ -963,7 +963,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Under the bound a pedal past its cutoff plays its input for the rest of the block, so keep the input as it came in.
     // During a rig swap both rigs time against the swap's start, so their pedals play unbounded as before; a unit played
     // outside its host's block (a bench's plan wait) would time against the last block's start.
-    const bool unitBound = wdf::blockBound() && host_ && slotIndex_ != chain::ampSlot && blockAt_ < hostBlock_ && compiledPreview && !isNonRealtime()
+    const bool unitBound = wdf::blockBound() && host_ && slotIndex_ != chain::ampSlot && blockAt_ < hostBlock_ && !isNonRealtime()
         && host_->timedFallback_ && swapStartNs == 0
         && cutInput_.getNumSamples() >= numSamples;
     if (unitBound)
@@ -1233,14 +1233,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     float maxAbsOut = 0.0f;
     bool pipelined = false;
 
-    // Only a live Preview solve may hand a late span to the profile; Fast, Accurate and exports stay exact.
+    // Any live solve hands a late span to the profile, so no mode plays a late block; exports stay exact.
     // A drive pedal or a preamp alone on Full falls back to its own Lite, played on the block's input.
     // A modulation device on Full runs its Lite alongside, so a miss hands over mid-sweep.
     const bool modulationStandIn = lfoEngine_ && !modulationLite && modulationMix_ == 0.;
     const bool standIn = preampStandIn_ || modulationStandIn;
     // A device in a rig times against the host's block, so one played outside any host block never falls back.
     const bool timed = (host_ ? host_ : this)->timedFallback_;
-    const bool fallback = compiledPreview && !isNonRealtime() && (timed || forcedFallback_) && !powerAmpProfileActive_
+    const bool fallback = !isNonRealtime() && (timed || forcedFallback_) && !powerAmpProfileActive_
         && (!host_ || hostBlock_ > 0)
         && (powerAmpTapIndex_ >= 0 || standIn) && !processStereo && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     shadowStarted_ = shadowStarted_ && fallback && modulationStandIn;
