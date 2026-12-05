@@ -965,19 +965,19 @@ void LiveWDFPluginEditor::showSettings() {
     // the app's USB audio settings, About.
     struct Sheet final : juce::Component, juce::Timer {
         explicit Sheet(LiveWDFPluginEditor& owner) {
-            static constexpr const char* kinds[] = {"Preamp", "Power amp", "EQs", "Dynamics", "Drives", "Modulation and delay"};
+            static constexpr const char* kinds[] = {"Preamp", "Power amp", "EQs", "Dynamics", "Drives", "Modulation"};
             static constexpr std::pair<const char*, const char*> exports[] = {
                 {"accurate_export", "Accurate when the host renders offline"},
                 {"export_4x", "4x Polyphase when the host renders offline"},
                 {"report_latency", "Report oversampling delay to the host"}};
-            liteTitle.setText("Preview configuration", juce::dontSendNotification);
+            liteTitle.setText("Lite", juce::dontSendNotification);
             addAndMakeVisible(liteTitle);
             for (size_t i = 0; i < lite.size(); ++i) {
                 lite[i].kind.setText(kinds[i], juce::dontSendNotification);
                 lite[i].choice.addItemList({"Full", "Auto", "Lite"}, 1);
                 lite[i].choice.setTooltip(owner.processor_.overBudgetFor(LiveWDFPluginProcessor::liteSwitches[i])
                     ? "Over the CPU budget on Full, so Auto plays Lite here"
-                    : "In Preview this kind plays its Lite: far less CPU, slightly less detail.");
+                    : "Lite uses a fitted copy: far less CPU, slightly less detail. Auto is Lite in Preview.");
                 lite[i].attachment = std::make_unique<ComboBoxAttachment>(owner.processor_.getAPVTS(),
                     LiveWDFPluginProcessor::liteSwitches[i], lite[i].choice);
                 addAndMakeVisible(lite[i].kind);

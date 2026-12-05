@@ -106,12 +106,6 @@ constexpr double kStaticGainTestLevel = 1e-3;
 // -18 dBFS: a gate's reference is its open gain, above its threshold.
 constexpr double kOpenGateTestLevel = .125;
 
-// LIVEWDF_LITE_SCOPE=all: a switch on Lite plays it in every mode, as before the switches became the Preview configuration.
-bool liteInEveryMode() {
-    static const bool all = [] { const char* scope = std::getenv("LIVEWDF_LITE_SCOPE"); return scope != nullptr && std::string_view(scope) == "all"; }();
-    return all;
-}
-
 }  // namespace
 
 // ==============================================================================
@@ -623,20 +617,17 @@ void LiveWDFPluginProcessor::forcePhoneSettings() {
 }
 
 // Auto plays Lite in Preview, which the phone always plays, unless the profile is imprecise; and while playing over
-// the CPU budget the power amp, then the preamp. Full plays as set; Lite plays as set in Preview and as Auto elsewhere.
+// the CPU budget the power amp, then the preamp. A switch set to Full or Lite plays as set.
 bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     const auto choice = std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
     const bool imprecise = std::string_view(liteSwitch) == liteSwitch_ ? liteImprecise_
         : std::string_view(liteSwitch) == liteSwitches[0] && preampImprecise_;
-    const bool preview = compiledPreviewRequested();
-    return (choice == 2 && (preview || liteInEveryMode()))
-        || (choice >= 1 && ((preview && !imprecise) || (!isNonRealtime() && overBudgetFor(liteSwitch))));
+    return choice == 2 || (choice == 1 && ((compiledPreviewRequested() && !imprecise) || (!isNonRealtime() && overBudgetFor(liteSwitch))));
 }
 
 // 2 when the player chose the preamp Lite: it then plays before an exact power amp too, where Auto keeps it Full.
 int LiveWDFPluginProcessor::preampLiteChoice() const {
-    const bool chosen = std::lround(apvts_.getRawParameterValue(liteSwitches[0])->load(std::memory_order_relaxed)) == 2
-        && (compiledPreviewRequested() || liteInEveryMode());
+    const bool chosen = std::lround(apvts_.getRawParameterValue(liteSwitches[0])->load(std::memory_order_relaxed)) == 2;
     return liteSwitch_ != liteSwitches[1] ? 0 : chosen ? 2 : liteRequested(liteSwitches[0]);
 }
 
