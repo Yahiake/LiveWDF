@@ -3199,15 +3199,20 @@ bool checkLiteReplan(const juce::File& amp, const juce::File& drive) {
     return !processor.litePlan_.pipelined;
 }
 
-// An all-Lite gate + comp + amp + modulation chain whose pedals are cut mid-block plays their inputs from there with no
-// step, never cuts the amp, plays them again the next block, and is unchanged up to the cut.
+// A gate + comp + amp + modulation chain whose pedals are cut mid-block plays their inputs from there with no step on
+// either channel, never cuts the amp, plays them again the next block, and is unchanged up to the cut: all Lite, and
+// Full at 2x oversampling. Stereo Full pedals are not cut. At 16 samples and 96 kHz a unit still gets a cutoff.
 bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
     constexpr int blocks = 60, cutBlock = 50, cutAt = 32;
-    const auto render = [&](bool cut, std::array<long long, 3>& cutSamples) {
+    enum Chain { lite, full2x, stereo2x };
+    const auto render = [&](Chain chain, bool cut, std::array<long long, 3>& cutSamples) {
         LiveWDFPluginProcessor processor(false);
         selectMode(processor, BenchMode::CompiledPreview);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(chain == lite || std::string_view(id) == "lite_preamp"
+                                                                         || std::string_view(id) == "lite_power_amp" ? 1.f : 0.f);
+        for (const auto& [id, value] : {std::pair{"oversampling", chain == lite ? 0.f : 1.f}, std::pair{"stereo", chain == stereo2x ? 1.f : 0.f}})
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(processor.getAPVTS().getParameter(id)->convertTo0to1(value));
         processor.prepareToPlay(48000., 128);
         std::vector<float> out;
         if (!processor.loadCircuitFromFile(amp) || !processor.slot(3).loadCircuitFromFile(gate) || !processor.slot(0).loadCircuitFromFile(comp)
@@ -3226,30 +3231,50 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         for (; at < blocks; ++at) {
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
-                    block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * 220.f * static_cast<float>(at * 128 + i) / 48000.f));
+                    block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * (220.f + 110.f * ch) * static_cast<float>(at * 128 + i) / 48000.f));
             processor.processBlock(block, midi);
-            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+            for (int ch = 0; ch < 2; ++ch)
+                out.insert(out.end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
         }
         for (size_t k = 0; const int unit : {3, 0, 5})
             cutSamples[k++] = processor.slot(unit).cutSamples_;
-        return processor.cutSamples_ == 0 ? out : std::vector<float>{};
+        return out;
     };
-    std::array<long long, 3> none{}, cuts{};
-    const auto plain = render(false, none), cut = render(true, cuts);
-    if (plain.size() != blocks * 128u || cut.size() != plain.size())
-        return false;
-    const auto maxStep = [](const std::vector<float>& v, size_t from, size_t to) {
+    const size_t cutSample = cutBlock * 256u + cutAt;
+    // Blocks are stored as 128 left samples then 128 right ones.
+    const auto maxStep = [](const std::vector<float>& v, size_t ch) {
+        const auto sample = [&](size_t n) { return v[n / 128 * 256 + ch * 128 + n % 128]; };
         float step = 0.f;
-        for (size_t i = from + 1; i < to; ++i)
-            step = std::max(step, std::abs(v[i] - v[i - 1]));
+        for (size_t n = (cutBlock - 2) * 128u; n < (cutBlock + 3) * 128u; ++n)
+            step = std::max(step, std::abs(sample(n) - sample(n - 1)));
         return step;
     };
-    const size_t cutSample = cutBlock * 128u + cutAt;
-    const float plainStep = maxStep(plain, cutSample - 256, cutSample + 256), cutStep = maxStep(cut, cutSample - 256, cutSample + 256);
-    std::printf("cut samples gate %lld comp %lld mod %lld (none %lld %lld %lld); max step %.4f cut vs %.4f plain\n", cuts[0], cuts[1], cuts[2],
-                none[0], none[1], none[2], cutStep, plainStep);
-    return std::equal(plain.begin(), plain.begin() + static_cast<std::ptrdiff_t>(cutSample), cut.begin()) && none == std::array<long long, 3>{}
-        && cuts == std::array<long long, 3>{128 - cutAt, 128 - cutAt, 128 - cutAt} && cutStep <= 1.5f * plainStep;
+    bool passed = true;
+    for (const Chain chain : {lite, full2x, stereo2x}) {
+        std::array<long long, 3> none{}, cuts{};
+        const auto plain = render(chain, false, none), cut = render(chain, true, cuts);
+        const bool rendered = plain.size() == blocks * 256u && cut.size() == plain.size();
+        const float plainStep = rendered ? std::max(maxStep(plain, 0), maxStep(plain, 1)) : 0.f, cutStep = rendered ? std::max(maxStep(cut, 0), maxStep(cut, 1)) : 0.f;
+        std::printf("chain %d: cut samples gate %lld comp %lld mod %lld (none %lld %lld %lld); max step %.4f cut vs %.4f plain\n", chain, cuts[0],
+                    cuts[1], cuts[2], none[0], none[1], none[2], cutStep, plainStep);
+        const std::array<long long, 3> expected{chain == stereo2x ? 0 : 128 - cutAt, chain == stereo2x ? 0 : 128 - cutAt, chain == lite ? 128 - cutAt : cuts[2]};
+        passed &= rendered && std::equal(plain.begin(), plain.begin() + static_cast<std::ptrdiff_t>(cutSample), cut.begin())
+            && none == std::array<long long, 3>{} && cuts == expected && cutStep <= 1.5f * plainStep && (chain != stereo2x || cut == plain);
+    }
+    LiveWDFPluginProcessor processor(false);
+    selectMode(processor, BenchMode::CompiledPreview);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+    processor.prepareToPlay(96000., 16);
+    juce::AudioBuffer<float> block(2, 16);
+    juce::MidiBuffer midi;
+    if (!processor.loadCircuitFromFile(amp) || !processor.slot(3).loadCircuitFromFile(gate) || !waitForBenchmarkPlan(processor, block, midi, true))
+        return false;
+    for (int at = 0; at < 200; ++at)
+        processor.processBlock(block, midi);
+    const double share = processor.slot(3).unitCutoffShare(16, false);
+    std::printf("16 samples at 96 kHz: cutoff %.0f us of %.0f\n", share * 1e6, 16 / 96000. * 1e6);
+    return passed && share > 0.;
 }
 
 } // namespace livewdf

@@ -705,9 +705,10 @@ private:
     std::vector<double> svRight_;
     juce::AudioBuffer<float> dryBuffer_;
     juce::AudioBuffer<float> cutInput_;
-    double cutGain_ = 1.;
-    float cutEnd_ = 0.f;
+    double cutGain_ = 0.;
+    std::array<float, 2> cutEnd_{};
     int cutFade_ = 0;
+    const void* cutFor_ = nullptr;
     long long cutSamples_ = 0;
 
     /// Live controls, grouped by label. Built when a document is loaded and
