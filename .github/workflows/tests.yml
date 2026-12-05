@@ -133,11 +133,17 @@ jobs:
           submodules: true
 
       - name: Install ccache
-        if: matrix.os == 'macos-arm64'
-        run: brew install ccache
+        if: matrix.os == 'macos-arm64' || matrix.os == 'windows-x64'
+        run: |
+          if [[ "${{ matrix.os }}" == windows-x64 ]]; then
+            command -v ccache >/dev/null || choco install ccache -y --no-progress
+            powershell -NoProfile -Command '$tools = Join-Path $env:ChocolateyInstall "lib\ccache\tools"; $real = Get-ChildItem $tools -Filter ccache.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1; $source = if ($null -eq $real) { (Get-Command ccache).Source } else { $real.FullName }; New-Item -ItemType Directory -Force (Join-Path $env:GITHUB_WORKSPACE "build") | Out-Null; Copy-Item $source (Join-Path $env:GITHUB_WORKSPACE "build\cl.exe")'
+          else
+            brew install ccache
+          fi
 
       - uses: actions/cache/restore@v6
-        if: matrix.os == 'macos-arm64'
+        if: matrix.os == 'macos-arm64' || matrix.os == 'windows-x64'
         with:
           path: .ccache
           key: ccache-${{ runner.os }}-${{ github.sha }}
@@ -146,12 +152,16 @@ jobs:
       - name: Build
         id: build
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF ${{ matrix.cmake }} ${{ matrix.os == 'macos-arm64' && '-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache' || '' }}
-          cmake --build build --config Release --parallel 4 --target LiveWDF_Editor LiveWDF_Plugin_Standalone LiveWDF_Rig_Standalone LiveWDF_Plugin_VST3 LiveWDF_Rig_VST3
-          if [[ "${{ matrix.os }}" == macos-arm64 ]]; then ccache -s; fi
+          if [[ "${{ matrix.os }}" == windows-x64 ]]; then
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF ${{ matrix.cmake }} -DCMAKE_VS_GLOBALS="CLToolExe=cl.exe;CLToolPath=${{ github.workspace }}/build;UseMultiToolTask=true"
+          else
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF ${{ matrix.cmake }} -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          fi
+          cmake --build build --config Release --parallel 4 --target LiveWDF_Editor LiveWDF_Plugin_Standalone LiveWDF_Rig_Standalone LiveWDF_Plugin_VST3 LiveWDF_Rig_VST3 ${{ matrix.os == 'windows-x64' && '--verbose' || '' }}
+          ccache -s
 
       - uses: actions/cache/save@v6
-        if: ${{ !cancelled() && matrix.os == 'macos-arm64' }}
+        if: ${{ !cancelled() && (matrix.os == 'macos-arm64' || matrix.os == 'windows-x64') }}
         with:
           path: .ccache
           key: ccache-${{ runner.os }}-${{ github.sha }}
