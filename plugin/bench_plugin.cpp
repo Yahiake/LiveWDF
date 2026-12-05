@@ -3322,6 +3322,11 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
             if (!waitForBenchmarkPlan(processor.slot(unit), block, midi, true))
                 return out;
         int at = 0;
+        processor.unitTap_ = [&](int place, const juce::AudioBuffer<float>& tap) {
+            if (at == 0)
+                std::printf("DIAG tap chain %d cut %d place %d unit %d s20 %.9g s21 %.9g s22 %.9g s127 %.9g\n", chain, cut, place, processor.order_[static_cast<size_t>(place)],
+                            tap.getSample(0, 20), tap.getSample(0, 21), tap.getSample(0, 22), tap.getSample(0, 127));
+        };
         for (const int unit : {3, 0, 5})
             processor.slot(unit).forcedAbort_ = [&](int sample) { return cut && at == cutBlock && sample >= cutAt; };
         for (; at < blocks; ++at) {
