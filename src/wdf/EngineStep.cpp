@@ -133,7 +133,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         std::memcpy(vvSafe_.data(), vv_.data(), static_cast<size_t>(K_) * sizeof(double));
         std::memcpy(iiSafe_.data(), ii_.data(), static_cast<size_t>(K_) * sizeof(double));
     }
-    std::memcpy(nodeSafe_.data(), node_.data(), static_cast<size_t>(N_) * sizeof(double));
+    const bool direct = directMapsMode() == 1 && !hasAdjustedLiveTransfer() && refreshDirectMaps();
+    directStep_ = false;
+    if (direct)
+        for (int n : directMaps_.reads)
+            nodeSafe_[n] = node_[n];
+    else
+        std::memcpy(nodeSafe_.data(), node_.data(), static_cast<size_t>(N_) * sizeof(double));
 
     using clk = std::chrono::steady_clock;
     clk::time_point tPhase{};
@@ -209,7 +215,12 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const bool adjustedTransfer = hasAdjustedLiveTransfer();
     const bool compiled = circuitPlanEnabled_ && circuitPlanRevision_ == linearRebuilds() && !adjustedTransfer;
     double* LIVEWDF_RESTRICT uData = u_.data();
-    if (compiled && !driveCoefficients_.empty() && applyCompiledDrive(sourceValues, sourceCount)) {
+    if (direct) {
+        loadDirectInputs(sourceValues, sourceCount);
+        for (int r = 0; r < K_; ++r)
+            vOc_[r] = directRow(r);
+        tock(prof_.offsets);
+    } else if (compiled && !driveCoefficients_.empty() && applyCompiledDrive(sourceValues, sourceCount)) {
         tock(prof_.offsets);
     } else {
         // Direct assembly of live columns into w_, completely bypassing intermediate b_ vector.
@@ -256,18 +267,21 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             }
         }
     }
-    for (const auto& e : isrcRows_)
-        uData[e.node] -= e.val * isCur_[static_cast<size_t>(e.src)];
+    if (!direct)
+        for (const auto& e : isrcRows_)
+            uData[e.node] -= e.val * isCur_[static_cast<size_t>(e.src)];
 
     // Live knob changes correct the same base Xe transfer after evaluating it.
     if (adjustedTransfer)
         adjustableTransfer_.correctOpenCircuit(eoffData, uData);
 
     double* LIVEWDF_RESTRICT vOcData = vOc_.data();
-    for (int r = 0; r < K_; ++r) {
+    for (int r = 0; r < K_ && !direct; ++r) {
         const auto& rp = rootPortInfo_[static_cast<size_t>(r)];
         vOcData[r] = (uData[rp.a] - uData[rp.b]) + roffData[r];
     }
+    if (directMapsMode() == 2)
+        checkDirectMaps(sourceValues, sourceCount);
     tock(prof_.network);
     const bool folded = lampFolded();
     if (folded) {
@@ -381,6 +395,15 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // to be written straight into the capacitor/inductor state, so the next
     // sample started from it and never recovered. Reject it, restore the
     // last accepted state, and let the next sample solve again from there.
+    if (direct) {
+        auto& m = directMaps_;
+        std::copy(ii_.begin(), ii_.end(), m.x.begin() + m.roots);
+        const size_t first = size_t(K_ + nCaps_ + nInds_);
+        for (size_t i = 0; i < m.reads.size(); ++i)
+            node_[m.reads[i]] = directRow(first + i);
+        directStep_ = true;
+        return finishStep(sourceValues, sourceCount, tPhase);
+    }
     double* LIVEWDF_RESTRICT nodeData = node_.data();
     std::memcpy(nodeData, uData, static_cast<size_t>(N_) * sizeof(double));
     if (K_ > 0) {
@@ -423,7 +446,9 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     lastAborted_ = deadline_ == deadline_.min() ||
         (!lastConverged_ && deadline_ != deadline_.max() && std::chrono::steady_clock::now() >= deadline_);
     bool stateOk = !lastAborted_ && stateAcceptable();
-    if (stateOk) {
+    if (stateOk && directStep_) {
+        stateOk = directStatesAcceptable();
+    } else if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;
         const double maxLimit = lim_.maxNodeVolts;
@@ -542,6 +567,13 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         rms.detector.step(rms.input.voltage(node_, sourceValues, sourceCount));
 
     stepHeldRails();
+    if (directStep_) {
+        std::copy_n(directMaps_.next.begin(), nCaps_, capState_.begin());
+        std::copy(directMaps_.next.begin() + nCaps_, directMaps_.next.end(), indState_.begin());
+        tock(prof_.post);
+        consecutiveStateRejects_ = 0;
+        return node_;
+    }
     // Incident waves, then store the reactive states for the next sample.
     // Direct pre-compiled updates avoid acrossPort indirections and branch checks.
     double* LIVEWDF_RESTRICT capStateData = capState_.data();
@@ -581,7 +613,39 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     }
     tock(prof_.post);
     consecutiveStateRejects_ = 0;
+    if (directMapsMode() == 2)
+        checkDirectMaps(nullptr, 0);
     return node_;
+}
+
+// The committed state instead of every node: each read node, and each reactive port's
+// voltage, which the old and next state give exactly (cap (next + old) / 2, inductor (next - old) / 2).
+bool EngineStep::directStatesAcceptable() noexcept {
+    auto& m = directMaps_;
+    const int S = nCaps_ + nInds_;
+    double maxVolts = 0.0;
+    int maxIndex = -1;
+    const auto check = [&](double v, int node) {
+        if (std::abs(v) > maxVolts) {
+            maxVolts = std::abs(v);
+            maxIndex = node;
+        }
+        if (std::abs(v) <= lim_.maxNodeVolts)
+            return true;
+        lastRejectNodeIndex_ = node;
+        lastRejectNodeVolts_ = v;
+        return false;
+    };
+    bool ok = true;
+    for (size_t i = 0; ok && i < m.reads.size(); ++i)
+        ok = check(node_[m.reads[i]], m.reads[i]);
+    for (int s = 0; ok && s < S; ++s) {
+        m.next[s] = directRow(size_t(K_ + s));
+        ok = check(0.5 * (m.next[s] + (s < nCaps_ ? m.x[s] : -m.x[s])), -1);
+    }
+    lastMaxNodeVolts_ = maxVolts;
+    lastMaxNodeIndex_ = maxIndex;
+    return ok;
 }
 
 }  // namespace wdf

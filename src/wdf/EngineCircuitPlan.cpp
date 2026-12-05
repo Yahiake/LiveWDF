@@ -121,6 +121,162 @@ void EngineStep::preparePackedDrive() {
     plan.revision = linearRebuilds();
 }
 
+int EngineStep::directMapsMode() noexcept {
+    static const int mode = [] {
+        const char* env = std::getenv("LIVEWDF_DIRECT_MAPS");
+        return !env ? 0 : std::string_view(env) == "check" ? 2 : *env == '1' ? 1 : 0;
+    }();
+    return mode;
+}
+
+// Compose Xe, the source offsets, the current-source rows and Xr into rows
+// over x, then the root-port, state-update and read rows from those.
+bool EngineStep::refreshDirectMaps() {
+    auto& m = directMaps_;
+    if (m.revision == linearRebuilds() && m.watchRevision == watchRevision_)
+        return m.valid;
+    const int S = nCaps_ + nInds_, one = S + nsrc_;
+    m.roots = one + 1 + nIsrc_;
+    const int W = m.roots + K_;
+    m.x.assign(W, 0.0);
+    m.x[one] = 1.0;
+    m.next.resize(S);
+    // Rows: N nodes, ground, one scratch row, S states.
+    m.nodes.assign(size_t(N_ + 2 + S) * W, 0.0);
+    const auto offset = [&](double* row, const AffineOffset& off, double gain) {
+        row[one] += gain * off.c0;
+        for (const auto& [source, factor] : off.coef)
+            if (source < nsrc_)
+                row[S + source] += gain * factor;
+    };
+    const auto node = [&](int n) { return m.nodes.data() + size_t(n < 0 ? N_ : n) * W; };
+    double* row = node(N_ + 1);
+    for (int n = 0; n < N_; ++n) {
+        double* u = node(n);
+        for (int j = xeRowOffsets_[n]; j < xeRowOffsets_[n + 1]; ++j) {
+            const int port = net_.liveCols[xeCols_[j]];
+            if (net_.capOf[port] >= 0) u[net_.capOf[port]] += xeVals_[j];
+            if (net_.indOf[port] >= 0) u[nCaps_ + net_.indOf[port]] -= xeVals_[j];
+            offset(u, net_.eoffAff[port], -xeVals_[j]);
+        }
+        for (int j = xrRowOffsets_[n]; j < xrRowOffsets_[n + 1]; ++j)
+            u[m.roots + xrCols_[j]] -= xrVals_[j];
+    }
+    for (const auto& e : isrcRows_)
+        node(e.node)[one + 1 + e.src] -= e.val;
+
+    m.start.assign(1, 0);
+    m.col.clear();
+    m.val.clear();
+    const auto emit = [&] {
+        for (int j = 0; j < W; ++j)
+            if (row[j] != 0.0) {
+                m.col.push_back(j);
+                m.val.push_back(row[j]);
+            }
+        m.start.push_back(int(m.col.size()));
+    };
+    for (int r = 0; r < K_; ++r) {
+        const double *a = node(rootPortInfo_[r].a), *b = node(rootPortInfo_[r].b);
+        std::fill(row, row + W, 0.0);
+        for (int j = 0; j < m.roots; ++j)
+            row[j] = a[j] - b[j];
+        offset(row, net_.roffAff[r], 1.0);
+        emit();
+    }
+    // The commit's incident waves: cap 2 v - state, inductor 2 v + state.
+    for (int s = 0; s < S; ++s)
+        node(N_ + 2 + s)[s] = 1.0;
+    const auto state = [&](int s, int a, int b, int port) {
+        double* next = node(N_ + 2 + s);
+        for (int j = 0; j < W; ++j)
+            next[j] = 2.0 * (node(a)[j] - node(b)[j]);
+        offset(next, net_.eoffAff[port], 2.0);
+        next[s] += s < nCaps_ ? -1.0 : 1.0;
+    };
+    for (const auto& u : capBoth_) state(u.capIdx, u.epA, u.epB, u.portIdx);
+    for (const auto& u : capToGnd_) state(u.capIdx, u.ep, -1, u.portIdx);
+    for (const auto& u : capFromGnd_) state(u.capIdx, -1, u.ep, u.portIdx);
+    for (const auto& u : capZero_) state(u.capIdx, -1, -1, u.portIdx);
+    for (const auto& u : indBoth_) state(nCaps_ + u.indIdx, u.epA, u.epB, u.portIdx);
+    for (const auto& u : indToGnd_) state(nCaps_ + u.indIdx, u.ep, -1, u.portIdx);
+    for (const auto& u : indFromGnd_) state(nCaps_ + u.indIdx, -1, u.ep, u.portIdx);
+    for (const auto& u : indZero_) state(nCaps_ + u.indIdx, -1, -1, u.portIdx);
+    for (int s = 0; s < S; ++s) {
+        std::copy_n(node(N_ + 2 + s), W, row);
+        emit();
+    }
+
+    m.reads.clear();
+    if (watchRevision_ == 0) {
+        for (int n = 0; n < N_; ++n)
+            m.reads.push_back(n);
+    } else {
+        const auto read = [&](int n) { if (n >= 0 && n < N_) m.reads.push_back(n); };
+        for (int n : watchedNodes_) read(n);
+        for (const auto& p : photoresistors_) { read(p.sensePos); read(p.senseNeg); }
+        for (const auto& v : vcas_) { read(v.control); read(v.reference); }
+        for (const auto& o : otas_) { read(o.bias.pos); read(o.bias.neg); }
+        for (const auto& d : dbx200Biases_) { read(d.bases.pos); read(d.bases.neg); }
+        for (const auto& b : bucketBrigades_) { read(b.input.pos); read(b.input.neg); read(b.clock.pos); read(b.clock.neg); }
+        for (const auto& r : rmsDetectors_) { read(r.input.pos); read(r.input.neg); }
+        for (const auto& h : heldRails_)
+            for (const auto& [j, sign] : h.ports) { read(net_.epA[j]); read(net_.epB[j]); }
+        std::ranges::sort(m.reads);
+        m.reads.erase(std::unique(m.reads.begin(), m.reads.end()), m.reads.end());
+    }
+    for (int n : m.reads) {
+        std::copy_n(node(n), W, row);
+        emit();
+    }
+    m.revision = linearRebuilds();
+    m.watchRevision = watchRevision_;
+    return m.valid = std::all_of(m.val.begin(), m.val.end(), [](double v) { return std::isfinite(v); });
+}
+
+double EngineStep::directRow(size_t r) const noexcept {
+    const auto& m = directMaps_;
+    double s = 0.0;
+    for (int j = m.start[r]; j < m.start[r + 1]; ++j)
+        s += m.val[j] * m.x[m.col[j]];
+    return s;
+}
+
+void EngineStep::loadDirectInputs(const double* sources, size_t count) noexcept {
+    auto& m = directMaps_;
+    auto x = std::copy(capState_.begin(), capState_.end(), m.x.begin());
+    x = std::copy(indState_.begin(), indState_.end(), x);
+    for (int s = 0; s < nsrc_; ++s)
+        *x++ = size_t(s) < count ? sources[s] : 0.0;
+    std::copy(isCur_.begin(), isCur_.end(), x + 1);
+}
+
+// LIVEWDF_DIRECT_MAPS=check: the old route plays, the maps are compared against it.
+void EngineStep::checkDirectMaps(const double* sources, size_t count) {
+    auto& m = directMaps_;
+    if (sources) {
+        m.pending = watchRevision_ == 0 && !hasAdjustedLiveTransfer() && refreshDirectMaps();
+        if (!m.pending)
+            return;
+        loadDirectInputs(sources, count);
+        for (int r = 0; r < K_; ++r)
+            m.vOcErr = std::max(m.vOcErr, std::abs(directRow(r) - vOc_[r]));
+        return;
+    }
+    if (!std::exchange(m.pending, false))
+        return;
+    ++m.checked;
+    const int S = nCaps_ + nInds_;
+    std::copy(ii_.begin(), ii_.end(), m.x.begin() + m.roots);
+    for (int s = 0; s < S; ++s)
+        m.stateErr = std::max(m.stateErr, std::abs(directRow(K_ + s) - (s < nCaps_ ? capState_[s] : indState_[s - nCaps_])));
+    for (int n = 0; n < N_; ++n)
+        m.nodeErr = std::max(m.nodeErr, std::abs(directRow(K_ + S + n) - node_[n]));
+    if (m.checked % 48000 == 0)
+        std::fprintf(stderr, "direct maps check: N %d K %d states %d after %lld samples max |diff| vOc %.3g state %.3g node %.3g\n",
+                     N_, K_, S, m.checked, m.vOcErr, m.stateErr, m.nodeErr);
+}
+
 void EngineStep::prepareCircuitPlan() {
     circuitPlanRevision_ = linearRebuilds();
     circuitPlanCooldown_ = 0;
