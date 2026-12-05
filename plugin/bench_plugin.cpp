@@ -197,6 +197,13 @@ struct SlotCosts {
                 std::ranges::sort(sorted);
                 std::printf(", slowdown p99.9 %.2f max %.2f, over 1.5 in %td blocks, shed in %lld blocks cutting %lld samples\n", sorted[static_cast<size_t>(.999 * static_cast<double>(sorted.size() - 1))],
                             sorted.back(), sorted.end() - std::ranges::lower_bound(sorted, 1.5), c.slowBlocks_, c.slowCutSamples_);
+                int episodes = 0, longest = 0;
+                for (size_t b = 0, run = 0; b < slow[u].size(); ++b) {
+                    run = slow[u][b] >= LiveWDFPluginProcessor::kSlowdownShed ? run + 1 : 0;
+                    episodes += run == 1;
+                    longest = std::max(longest, static_cast<int>(run));
+                }
+                std::printf("%-12s slowdown over %.0f: %d episodes, longest %d blocks\n", chain::circuitSlots[u].title, LiveWDFPluginProcessor::kSlowdownShed, episodes, longest);
             }
         for (size_t b = 0; b < walls.size(); ++b)
             if (walls[b] > periodUs) {
