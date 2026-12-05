@@ -550,6 +550,8 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::printf("\n");
     missed.print(wall.size());
     std::printf("profile fallbacks: %lld\n", processor.profileFallbacks());
+    const auto [helperJobs, helpersStarted, helpersRealtime] = processor.helperJobs();
+    std::printf("helpers: %lld jobs taken, %lld started, %lld real-time\n", helperJobs, helpersStarted, helpersRealtime);
     std::printf("latency: %d samples\n", processor.getLatencySamples());
     for (const auto& [index, slotFile] : slots)
         std::printf("slot %d: profile fallbacks %lld, aborted %lld samples\n", index, processor.slot(index).profileFallbacks(),
