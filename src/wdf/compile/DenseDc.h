@@ -15,6 +15,9 @@
 #include "spice/Net.h"
 #include "spice/RootTransfer.h"
 #include "wdf/compile/DcStarts.h"
+#include <cstdio>
+#include <cstdlib>
+#include <thread>
 #include "wdf/DenseTopology.h"
 
 namespace wdf::engine {
@@ -504,6 +507,9 @@ public:
                                     currentOverrides, 0.0, nullptr, &direct);
         if (!warm && !solveDcCold(eng, node, rootV, currentOverrides, direct, start.gmin, start.tol))
             return false;
+        if (std::getenv("LIVEWDF_DIAG_DC"))
+            std::fprintf(stderr, "DIAGDC key %016llx shared %d found %d warm %d K %d root0 %.17g thread %zu\n", static_cast<unsigned long long>(key), shared, found, warm, eng.K_,
+                         rootV.empty() ? 0. : rootV[0], std::hash<std::thread::id>{}(std::this_thread::get_id()) % 100000);
         start.rootV = rootV;
         if (shared)
             keepDcStart(key, start);
