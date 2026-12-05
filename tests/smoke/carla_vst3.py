@@ -70,21 +70,24 @@ def idle(host, seconds):
             raise RuntimeError("non-finite output")
 
 
-def open_editor(host, events, screenshot):
+def open_editor(host, events, screenshot, windows):
     if not host.get_plugin_info(0)["hints"] & PLUGIN_HAS_CUSTOM_UI:
         raise RuntimeError("Carla found no editor")
     host.show_custom_ui(0, True)
     idle(host, 5)
+    title = host.get_plugin_info(0)["name"] + " (GUI)"
+    if title not in subprocess.run(windows, shell=True, check=True, capture_output=True, text=True).stdout:
+        raise RuntimeError(f"no window named {title} on the desktop")
     # Carla reports a UI state only when the editor fails, crashes or closes on its own.
     if ENGINE_CALLBACK_UI_STATE_CHANGED in events:
         raise RuntimeError(f"the editor did not stay open: state {events[ENGINE_CALLBACK_UI_STATE_CHANGED]}")
     if screenshot:
-        subprocess.run(screenshot, shell=True)
+        subprocess.run(screenshot, shell=True, check=True)
     host.show_custom_ui(0, False)
     idle(host, 1)
 
 
-def check_bundle(host, library, bundle, screenshot):
+def check_bundle(host, library, bundle, screenshot, windows):
     events = {}
 
     def callback(handle, action, plugin, value1, value2, value3, valuef, text):
@@ -105,20 +108,24 @@ def check_bundle(host, library, bundle, screenshot):
         ):
             raise RuntimeError(host.get_last_error())
         host.set_active(0, True)
+        host.transport_play()
         idle(host, 2)
+        if host.get_current_transport_frame() == 0:
+            raise RuntimeError("Carla's audio thread did not run")
         check_parameters(host)
-        open_editor(host, events, screenshot)
+        open_editor(host, events, screenshot, windows)
     finally:
         host.engine_close()
     if ENGINE_CALLBACK_ERROR in events:
         raise RuntimeError(f"Carla reported an engine error with {bundle.name}")
-    print(f"{bundle.name}: loaded, processed audio and opened and closed its editor.")
+    print(f"{bundle.name}: loaded, ran in Carla's audio thread and opened and closed its editor.")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Load each LiveWDF VST3 in Carla, check its knobs and open its editor.")
     parser.add_argument("carla_library", type=Path)
     parser.add_argument("vst3_bundles", type=Path, nargs="+")
+    parser.add_argument("--windows", required=True, help="shell command that lists the desktop's window titles")
     parser.add_argument("--screenshot", help="shell command run while the editor is open; {name} is the bundle name")
     args = parser.parse_args()
     library = args.carla_library.resolve(strict=True)
@@ -128,7 +135,7 @@ def main():
         if sys.platform == "win32":  # Carla 2.5.10 on Windows finds no plugin in the bundle folder itself
             bundle = next((bundle / "Contents" / "x86_64-win").glob("*.vst3"))
         screenshot = args.screenshot and args.screenshot.format(name=bundle.stem.replace(" ", "-"))
-        check_bundle(host, library, bundle, screenshot)
+        check_bundle(host, library, bundle, screenshot, args.windows)
 
 
 if __name__ == "__main__":

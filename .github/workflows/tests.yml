@@ -103,10 +103,11 @@ jobs:
       - name: Open the VST3 editors in Carla
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y carla fluxbox
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y carla fluxbox x11-utils
           # Carla's X11 plugin window needs a window manager, or the editor dies on a BadAtom.
           HOME=$(mktemp -d) PYTHONPATH=/usr/share/carla xvfb-run -a -s '-screen 0 1600x1000x24' \
-            sh -c 'fluxbox & sleep 2; exec python3 tests/smoke/carla_vst3.py "$@"' sh /usr/lib/carla/libcarla_standalone2.so \
+            sh -c 'fluxbox & for i in $(seq 50); do xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id" && break; sleep 0.2; done
+              exec python3 tests/smoke/carla_vst3.py "$@"' sh /usr/lib/carla/libcarla_standalone2.so --windows 'xwininfo -root -tree' \
             build/plugin/LiveWDF_Plugin_artefacts/Release/VST3/LiveWDF.vst3 "build/plugin/LiveWDF_Rig_artefacts/Release/VST3/LiveWDF Rig.vst3"
 
   desktop:
@@ -155,4 +156,5 @@ jobs:
         with:
           name: carla-editor-${{ matrix.os }}
           path: shots
+          if-no-files-found: error
           retention-days: 3

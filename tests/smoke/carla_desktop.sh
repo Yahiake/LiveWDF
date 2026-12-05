@@ -9,10 +9,12 @@ if [[ $RUNNER_OS == Windows ]]; then
     carla=Carla-2.5.10-win64.zip sum=56264cd860b3e6e7b29221fb1e46d7d8a288fb001500f830bcd739ec7b115650 check=sha256sum python=python
     lib=Carla-2.5.10-win64/Carla/libcarla_standalone2.dll
     shot='powershell -NoProfile -ExecutionPolicy Bypass -File carla/shot.ps1 shots/{name}.png'
+    windows='powershell -NoProfile -Command "Get-Process | ForEach-Object MainWindowTitle"'
 else
     carla=Carla-2.5.10-macOS-universal.dmg sum=a30e98409974493ade18f598566628369fee67f179a84e1c2cc3ae46a71808b1 check='shasum -a 256' python=python3
     lib=Carla.app/Contents/MacOS/libcarla_standalone2.dylib
     shot='screencapture -x shots/{name}.png'
+    windows=$'osascript -l JavaScript -e \'ObjC.import("CoreGraphics"); ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(0, 0))).map(w => w.kCGWindowName).join("\\n")\''
 fi
 
 mkdir -p carla-download carla shots
@@ -31,5 +33,5 @@ else
     hdiutil attach -nobrowse -readonly -mountpoint dmg "../carla-download/$carla" && cp -R dmg/Carla.app . && hdiutil detach dmg
 fi
 cd ..
-PYTHONPATH=carla $python tests/smoke/carla_vst3.py --screenshot "$shot" "carla/$lib" \
+PYTHONPATH=carla $python tests/smoke/carla_vst3.py --screenshot "$shot" --windows "$windows" "carla/$lib" \
     "$build/plugin/LiveWDF_Plugin_artefacts/Release/VST3/LiveWDF.vst3" "$build/plugin/LiveWDF_Rig_artefacts/Release/VST3/LiveWDF Rig.vst3"
