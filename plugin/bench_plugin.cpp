@@ -2680,6 +2680,31 @@ bool checkPowerAmp(const juce::File& file) {
             std::fprintf(stderr, "The preamp Lite plays off the throws it was fitted at\n");
             return false;
         }
+        // The drawn model as a placeholder variant fitted "at" one, then two moved switches, the parts they gate included.
+        const auto original = doc;
+        const auto drawnPreamp = std::ranges::find(original.profileSections, "preamp", &wdf::ProfileSection::type);
+        const auto& names = preampSection->switches;
+        for (size_t count = 1; !variant && drawnPreamp != original.profileSections.end() && count <= std::min<size_t>(2, names.size()); ++count) {
+            auto placeholder = *drawnPreamp;
+            std::vector<int> at;
+            for (size_t i = 0; i < count; ++i) {
+                at.push_back(static_cast<int>(std::ranges::find(switches, names[i], &wdf::LiveControlGroup::name) - switches.begin()));
+                placeholder.when[names[i]] = 1 - processor.getSwitchGroupPosition(at.back());
+            }
+            auto withVariant = original;
+            withVariant.profileSections.push_back(placeholder);
+            const auto variantPlaysAt = [&](bool moved) {
+                for (size_t i = 0; i < count; ++i)
+                    processor.setSwitchGroupPosition(at[i], moved ? placeholder.when[names[i]] : 1 - placeholder.when[names[i]]);
+                processor.applyPendingCircuitOptions();
+                const auto played = processor.getCurrentDocument().sections();
+                return processor.preampLight_ && !std::ranges::find(played, "preamp", &wdf::ProfileSection::type)->when.empty();
+            };
+            if (!processor.loadCircuitDocument(withVariant) || !variantPlaysAt(true) || variantPlaysAt(false)) {
+                std::fprintf(stderr, "A variant fitted at %zu moved switches is not the one played exactly there\n", count);
+                return false;
+            }
+        }
     }
 
     auto& parameters = processor.getAPVTS();

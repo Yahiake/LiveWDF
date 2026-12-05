@@ -549,16 +549,27 @@ bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
 }
 
 bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) const {
-    return std::ranges::all_of(components, [&](const SchematicComponent& part) {
+    const auto fittedAt = [&](const SchematicComponent& part) {
         const auto label = part.properties.find("label");
-        if (const auto fitted = section.when.find(label != part.properties.end() && !label->second.empty() ? label->second : part.id);
-            part.type == "switch_res" && fitted != section.when.end())
+        return section.when.find(label != part.properties.end() && !label->second.empty() ? label->second : part.id);
+    };
+    // The parts a `when` switch gates were fitted as its throw switches them.
+    const auto gatedByWhen = [&](const SchematicComponent& part) {
+        const auto gate = part.properties.find("enabledBy");
+        if (gate == part.properties.end())
+            return false;
+        const auto sw = std::ranges::find(components, gate->second.substr(gate->second.starts_with('!')), &SchematicComponent::id);
+        return sw != components.end() && fittedAt(*sw) != section.when.end();
+    };
+    return std::ranges::all_of(components, [&](const SchematicComponent& part) {
+        if (const auto fitted = fittedAt(part); part.type == "switch_res" && fitted != section.when.end())
             return fitted->second == switchResPosition(part);
-        if (part.type == "switch_res" && !part.properties.contains("enabledBy") && inSection(part, section)) {
+        if (part.type == "switch_res"
+            && (gatedByWhen(part) ? partEnabled(part) : !part.properties.contains("enabledBy") && inSection(part, section))) {
             const auto drawn = part.properties.find("drawnSelect");
             return drawn == part.properties.end() || drawn->second == std::to_string(switchResPosition(part));
         }
-        return section.type == "power-amp" || !part.properties.contains("enabledBy") || isPowerAmpPart(part)
+        return section.type == "power-amp" || !part.properties.contains("enabledBy") || isPowerAmpPart(part) || gatedByWhen(part)
             || partEnabled(part) == inSection(part, section);
     });
 }
