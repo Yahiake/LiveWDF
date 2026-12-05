@@ -3391,6 +3391,8 @@ bool checkGainReduction(const juce::File& file) {
 // trim leaves too quiet to open it: the Decimator's Guitar In, while the chain plays its Device In, or the DS201's Key.
 bool checkKeyedGate(const juce::File& file) {
     LiveWDFPluginProcessor processor(false);
+    // A loaded machine would cut the gate at its wall-clock cutoff, so the levels would measure the cut, not the key.
+    processor.timedFallback_ = false;
     auto& apvts = processor.getAPVTS();
     apvts.getParameter("solve_quality")->setValueNotifyingHost(0.f);
     apvts.getParameter("input_trim")->setValueNotifyingHost(0.f);
@@ -3790,6 +3792,9 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         return false;
     for (int at = 0; at < 200; ++at)
         processor.processBlock(block, midi);
+    // Measured costs swing with the test machine's load; fixed ones that the old unscaled reserve could not fit keep it a check of the reserve.
+    processor.outputSampleCost_ = 1e-6;
+    processor.liveLoad_ = .15f;
     const double share = processor.slot(3).unitCutoffShare(16, false);
     std::printf("16 samples at 96 kHz: cutoff %.0f us of %.0f\n", share * 1e6, 16 / 96000. * 1e6);
     return passed && share > 0.;

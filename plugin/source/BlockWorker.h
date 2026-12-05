@@ -91,6 +91,10 @@ public:
     bool canPost() noexcept {
         if (!started_.load(std::memory_order_acquire))
             return false;
+#if JUCE_LINUX
+        if (tid_.load(std::memory_order_acquire) < 0)
+            return false;
+#endif
         if (!priorityMatched_) {
             priorityMatched_ = true;
             realtime_ = matchCallerPriority();
