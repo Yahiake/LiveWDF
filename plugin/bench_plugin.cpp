@@ -3326,6 +3326,9 @@ bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce
         std::printf("DIAG chain %d cut %d warm blocks %d\n", chain, cut, std::exchange(diagWarmBlocks, 0));
         int at = 0;
         processor.unitTap_ = [&](int place, const juce::AudioBuffer<float>& tap) {
+            if (at == 0 && place == 0)
+                for (int i = 0; i < 128; ++i)
+                    std::printf("DIAGG %d %d %d %.9g\n", chain, cut, i, tap.getSample(0, i));
             if (at == 0)
                 std::printf("DIAG tap chain %d cut %d place %d unit %d s20 %.9g s21 %.9g s22 %.9g s127 %.9g\n", chain, cut, place, processor.order_[static_cast<size_t>(place)],
                             tap.getSample(0, 20), tap.getSample(0, 21), tap.getSample(0, 22), tap.getSample(0, 127));
