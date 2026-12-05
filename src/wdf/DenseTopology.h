@@ -115,6 +115,9 @@ struct NewtonBlock {
     std::vector<std::vector<PredecessorPort>> allFold;  ///< Per local device port: non-zero couplings from all other blocks
     std::vector<int> laterGrid;           ///< Grid columns of later blocks that `predFold` reads
     std::vector<std::pair<int, PredecessorPort>> lagged; ///< (row, later column) couplings read one sample late
+    bool hasPentode = false;              ///< set with `blockZ`, like the two below
+    bool pushPullPentodes = false;
+    bool scalar = false;                  ///< `isScalarBlock`
 
     // ---- General linear/nonlinear decomposition -------------------------
     //

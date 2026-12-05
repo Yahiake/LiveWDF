@@ -7,6 +7,7 @@
 #include <limits>
 #include <cstddef>
 #include <cstring>
+#include <type_traits>
 
 #include "wdf/DenseTopology.h"
 #include "wdf/solver/RootResidual.h"
@@ -120,11 +121,21 @@ public:
         }
     }
 
+    /// `skip(d)` keeps device d's current in `i`.
+    template<class Skip = std::nullptr_t>
     static inline void currentsOnlyInto(NewtonContext& ctx, const std::vector<double>& v,
-                                        std::vector<double>& i) noexcept {
+                                        std::vector<double>& i, Skip skip = nullptr) noexcept {
         const double* LIVEWDF_RESTRICT vData = v.data();
         double* LIVEWDF_RESTRICT iData = i.data();
-        for (const auto& dev : ctx.rootDevices) {
+        for (size_t d = 0; d < ctx.rootDevices.size(); ++d) {
+            const RootDevice& dev = ctx.rootDevices[d];
+            if constexpr (!std::is_null_pointer_v<Skip>) {
+                if (skip(d)) {
+                    // Still counted: the Fast mixed-affine calibration compares these counts.
+                    ++ctx.deviceEvals;
+                    continue;
+                }
+            }
             RootResidual::currentsForDevice(
                 dev, ctx.comp, ctx.ctrlResValues.data(), ctx.pentodes.data(), ctx.bjts.data(),
                 ctx.opAmps.data(), ctx.opAmpVp.data(), ctx.opAmpAlpha.data(), ctx.opAmpMaxDv.data(),
