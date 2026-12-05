@@ -1951,12 +1951,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             const float* in = cutInput_.getReadPointer(0);
             const float* out = buffer.getReadPointer(0);
             double inOut = 0., inIn = 0.;
-            float peak = 0.f;
             for (int i = std::max(0, at - kFallbackCheck); i < at; ++i)
-                inOut += in[i] * out[i], inIn += in[i] * in[i], peak = std::max(peak, std::abs(out[i]));
+                inOut += in[i] * out[i], inIn += in[i] * in[i];
             if (inIn > 1e-12)
-                cutGain_ = std::max(inOut / inIn, 0.), cutPeak_ = peak;
+                cutGain_ = std::max(inOut / inIn, 0.), cutPeak_ = std::isinf(cutPeak_) ? 0.f : cutPeak_;
         }
+        // The unit's played output, followed over about a cycle of a low E and held through a cut.
+        const float release = std::exp(-1.f / (.02f * static_cast<float>(sampleRate_)));
+        for (int i = 0; dynamics && i < at; ++i)
+            cutPeak_ = std::max(std::abs(buffer.getSample(0, i)), cutPeak_ * release);
         // A gain fitted on a quiet window may meet a loud input during the cut, so the stand-in stays near the unit's own level.
         const float gain = dynamics ? static_cast<float>(cutGain_) : 1.f, bound = dynamics ? 2.f * cutPeak_ : std::numeric_limits<float>::infinity();
         const auto standIn = [&](float x) { return std::clamp(gain * x, -bound, bound); };
