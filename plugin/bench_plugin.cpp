@@ -148,6 +148,7 @@ struct SlotCosts {
     std::array<std::vector<LiveWDFPluginProcessor::Trace>, n> traces;
     std::array<std::vector<int>, n> unitRings;
     std::vector<char> pipelined;
+    std::array<std::vector<double>, 2> outputUnits;
     long long spans = 0;
     void add(LiveWDFPluginProcessor& p, double wallNs, double periodUs) {
         const auto& meter = p.cpuMeter();
@@ -174,6 +175,8 @@ struct SlotCosts {
         }
         spans = p.profileFallbacks_;
         walls.push_back(wallNs / 1e3);
+        for (size_t o = 0; o < 2; ++o)
+            outputUnits[o].push_back(static_cast<double>(std::exchange(p.outputUnitNs_[o], 0)) / 1e3);
         pipelined.push_back(p.litePlan_.pipelined);
         wait.push_back(std::max(0., wallNs / 1e3 - own));
         const auto [outputUs, doneUs, keptUs] = p.outputTimes();
@@ -214,6 +217,10 @@ struct SlotCosts {
         for (size_t b = 0; b < pipelined.size(); ++b) {
             pipelinedBlocks += pipelined[b];
             firstSerial = firstSerial < 0 && !pipelined[b] ? static_cast<long long>(b) : firstSerial;
+        }
+        for (size_t o = 0; o < 2; ++o) {
+            spread(outputUnits[o], o ? "reverb" : "cab");
+            std::printf("\n");
         }
         std::printf("trace plan: pipelined %lld of %zu blocks, first serial block %lld\n", pipelinedBlocks, pipelined.size(), firstSerial);
         for (size_t b = 0; b < walls.size(); ++b)

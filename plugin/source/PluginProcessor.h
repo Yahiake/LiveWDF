@@ -713,6 +713,7 @@ private:
     unsigned long long cutFor_ = ~0ull;
     long long cutSamples_ = 0;
     // diag/lite-serial-trace: this block's start offset, cutoff share, longest indivisible stretch and cut sample.
+    std::array<long long, 2> outputUnitNs_{}; // diag: cab, reverb per block
     struct Trace { long long startNs = -1, shareNs = 0, maxGapNs = 0, endNs = 0; int cutAt = -1, calls = 0; bool bound = false, cut = false; } trace_;
 
     /// Live controls, grouped by label. Built when a document is loaded and

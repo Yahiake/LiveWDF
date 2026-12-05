@@ -591,6 +591,12 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             }
         if (liteReplan_.exchange(false, std::memory_order_relaxed))
             litePlan_ = {};
+        // diag/lite-serial-ab: LIVEWDF_DIAG_SERIAL=off seeds a new all-Lite chain on helpers when its table is over a block, as before.
+        static const bool tableSeed = [] { const char* v = std::getenv("LIVEWDF_DIAG_SERIAL"); return v && std::string_view(v) == "off"; }();
+        if (tableSeed && allLite && litePlan_.units != units && liteUs * Calibration::factor() > blockMicros()) {
+            litePlan_.helpers(units);
+            litePlan_.pipelined = true;
+        }
         if (wdf::blockBound() ? !litePlan_.helpers(allLite ? units : 0u) && allLite
                               : allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
             return false;
