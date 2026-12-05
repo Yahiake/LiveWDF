@@ -600,7 +600,6 @@ void setCalibrationLevels(livewdf::LiveWDFPluginProcessor& processor, bool chain
     set("chain_input", chainInput ? 1.f : 0.f);
 }
 
-// Reloading builds the engines from their saved DC start at these knobs, so a piece plays as if rendered alone.
 bool reloadAtKnobs(livewdf::LiveWDFPluginProcessor& processor, wdf::LiveWDFDocument doc, const std::vector<std::string>& ids,
                    const std::vector<double>& row) {
     for (size_t k = 0; k < ids.size(); ++k) {
@@ -1055,7 +1054,8 @@ int preparePool(const juce::File& file, const juce::File& out, int threads, int 
     out.getChildFile("README.txt").replaceWithText(juce::String::formatted("device pool of %s, %zu x %d samples. Rules: tools/lite_pool/POOL-SPEC.md.\n",
                                                                            file.getFullPathName().toRawUTF8(), n, pool::piece)
         + "Rendered in process by LiveWDF_PluginBench --prepare-pool (the pieces, knobs and starts of gen_pool.py device for the same seeds)\n"
-        + "Command: " + command + "\nNo effect in this section: " + deadList + "\n" + timing);
+        + "Command: " + command + "\nNo effect in this section: " + deadList + "\n"
+        + "DC starts: the workers share this process's start cache, read and written under $HOME/.config/LiveWDF\n" + timing);
     std::printf("%s%s %zu pieces, %zu controls\n", timing.toRawUTF8(), out.getFullPathName().toRawUTF8(), n, k);
     return 0;
 }
