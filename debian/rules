@@ -1,0 +1,21 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@ --buildsystem=cmake
+
+override_dh_auto_configure:
+	dh_auto_configure -- -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF -DLIVEWDF_VERSION=$(shell dpkg-parsechangelog -S Version | sed 's/-[0-9][0-9]*$$//;s/~.*//')
+
+override_dh_auto_build:
+	dh_auto_build -- LiveWDF_Plugin_VST3 LiveWDF_Plugin_Standalone LiveWDF_Rig_VST3 LiveWDF_Rig_Standalone LiveWDF_Editor
+
+override_dh_auto_install:
+	builddir=$$(find . -maxdepth 1 -type d -name 'obj-*' -print -quit); \
+	stage=$$(mktemp -d); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	mkdir -p "$$stage/VST3" "$$stage/Standalone" "$$stage/Editor"; \
+	cp -R "$$builddir/plugin/LiveWDF_Plugin_artefacts/Release/VST3/LiveWDF.vst3" "$$stage/VST3/"; \
+	cp "$$builddir/plugin/LiveWDF_Plugin_artefacts/Release/Standalone/LiveWDF" "$$stage/Standalone/"; \
+	cp "$$builddir/editor/LiveWDF_Editor_artefacts/Release/LiveWDF Editor" "$$stage/Editor/"; \
+	(cd "$$stage" && LIVEWDF_SOURCE_DIR=$$stage LIVEWDF_PREFIX=/usr LIVEWDF_VST3DIR=/usr/lib/vst3 LIVEWDF_DESTDIR=$(CURDIR)/debian/livewdf sh $(CURDIR)/packaging/linux/install.sh); \
+	install -Dm644 LICENSE debian/livewdf/usr/share/doc/livewdf/copyright

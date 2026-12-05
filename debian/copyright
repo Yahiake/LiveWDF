@@ -1,0 +1,18 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: LiveWDF
+Source: https://github.com/Yahiake/LiveWDF
+
+Files: *
+Copyright: LiveWDF contributors
+License: AGPL-3.0-only
+ See LICENSE in the source package.
+
+Files: modules/JUCE/*
+Copyright: JUCE contributors
+License: AGPL-3.0-only
+ See modules/JUCE/LICENSE.md in the source package.
+
+Files: third_party/catch2/catch2.hpp
+Copyright: Catch2 contributors
+License: BSL-1.0
+ See THIRD-PARTY-NOTICES.md in the source package.
