@@ -364,10 +364,9 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
         }
         engine->reset();
     }
-    // The solve's error over the step stays far under -84 dB of the central differences below, and the
-    // tolerance stays above the residual floor: a near-shorted pot leg left 1e-13 uncertifiable.
+    // Tight enough that the central differences below carry the solve's error far under -84 dB.
     constexpr int iterations = 100;
-    constexpr double tolerance = 1e-9, delta = 1e-4;
+    constexpr double tolerance = 1e-13, delta = 1e-6;
     const auto outputIndex = static_cast<size_t>(output);
     Model model;
     model.inputDc = sources[input];
@@ -384,11 +383,17 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     std::vector<double> jacobian(m * m), plus(m);
     for (size_t column = 0; column < m; ++column)
         for (const double side : {1., -1.}) {
-            probe.copyStateFrom(base);
-            auto values = sources;
-            (column < n ? state(probe, column) : values[input]) += side * delta;
-            const double out = probe.step(values, iterations, tolerance)[outputIndex];
-            // A rejected step holds an earlier sample, which is no derivative.
+            double out = 0.;
+            // A near-shorted pot leg can put the tolerance under the solver's residual floor, and a rejected step
+            // holds an earlier sample, so that probe solves again looser.
+            for (const double looseness : {1., 1e4}) {
+                probe.copyStateFrom(base);
+                auto values = sources;
+                (column < n ? state(probe, column) : values[input]) += side * delta;
+                out = probe.step(values, iterations, looseness * tolerance)[outputIndex];
+                if (!probe.lastStateRejected())
+                    break;
+            }
             if (probe.lastStateRejected()) {
                 error = "the circuit did not solve around its operating point";
                 return std::nullopt;
