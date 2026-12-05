@@ -282,6 +282,12 @@ public:
                                     int maxIter = kDefaultMaxIterations,
                                     double tol = kDefaultTolerance);
 
+    /// Nodes the caller reads after each step. Until a caller declares them, step() fills every node.
+    void watchNodes(std::vector<int> nodes) {
+        watchedNodes_ = std::move(nodes);
+        ++watchRevision_;
+    }
+
 protected:
     // A held capacitor's current is what the elements at its `a` node and the other held capacitors there carry into
     // that node; the explicit step is stable because T/RC stays far below one on supply filter chains.
@@ -446,6 +452,26 @@ protected:
     };
     AffineNodePlan affineNodes_;
     long long affineNodeHits_ = 0;
+    // DK state-space form of the linear network over x = [caps, inductors, sources, 1, current sources, ii]:
+    // CSR rows give the K open-circuit root voltages, the next reactive states and the nodes anything reads.
+    struct DirectMaps {
+        long long revision = -1, watchRevision = -1;
+        int roots = 0;
+        std::vector<int> start, col, reads;
+        std::vector<double> val, x, next, nodes;
+        double vOcErr = 0, stateErr = 0, nodeErr = 0;
+        long long checked = 0;
+        bool pending = false, valid = false;
+    } directMaps_;
+    std::vector<int> watchedNodes_;
+    long long watchRevision_ = 0;
+    bool directStep_ = false;
+    static int directMapsMode() noexcept;
+    bool refreshDirectMaps();
+    double directRow(size_t row) const noexcept;
+    void loadDirectInputs(const double* sources, size_t count) noexcept;
+    void checkDirectMaps(const double* sources, size_t count);
+    bool directStatesAcceptable() noexcept;
     bool tryTriodePreview() noexcept;
     int triodePreviewCooldown_ = 0;
     long long triodePreviewHits_ = 0;
