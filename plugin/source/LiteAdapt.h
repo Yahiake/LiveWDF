@@ -31,7 +31,7 @@ public:
     LiteAdapt();
     ~LiteAdapt();
     void load(const SuperSimplePowerAmp* base, Layers layers);
-    void start() { worker_.start(); }
+    void start() { worker_.start(false); }
     void setKnob(int index, float position) noexcept { played_.setKnob(index, position); }
     void process(float* samples, int frames) noexcept;
     void learn(const float* exact, int frames, bool alone) noexcept;
