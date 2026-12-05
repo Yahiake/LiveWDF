@@ -318,6 +318,8 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     std::unique_lock<std::mutex> engineLock(engineMutex_);
     sampleRate_ = sampleRate;
     samplesPerBlock_ = samplesPerBlock;
+    const auto flag = [](const char* name) { const char* value = std::getenv(name); return value && std::string_view(value) != "0"; };
+    knobSkipIdle_ = flag("LIVEWDF_KNOB_SKIP_IDLE");
     const char* interval = std::getenv("LIVEWDF_KNOB_INTERVAL");
     potInterval_ = interval ? std::max(1, std::atoi(interval)) : 8;
     chainChanged_ = true;
@@ -2435,8 +2437,13 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
         }
     };
     apply(*leftEngine_, potMoves_, varResMoves_, resistorMoves_);
-    if (rightEngine_)
+    // An idle right engine skips a moving knob's updates and catches up once with the values it then needs.
+    if (rightEngine_ && rightIdle_ && potsMoving_ && !switches) {
+        rightStale_ = true;
+    } else if (rightEngine_) {
         apply(*rightEngine_, potMoves_, varResMoves_, resistorMoves_);
+        rightStale_ &= !pots;
+    }
     if (!lfoEngine_)
         return;
     lfoPotMoves_.clear();
