@@ -4068,9 +4068,13 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
             for (int i = 0; i < 256; ++i) block.setSample(i / 128, i % 128, static_cast<float>(.2 * (std::sin(.013 * (128 * at + i % 128)) + std::sin(.13 * (128 * at + i % 128)))));
             eq.processBlock(block, midi);
         }
-        return eq.lastError().empty() == (moveAt == 0) ? juce::Decibels::gainToDecibels(block.getRMSLevel(0, 0, 128)) : -200.f;
+        return std::pair{eq.lastError().empty(), juce::Decibels::gainToDecibels(block.getRMSLevel(0, 0, 128))};
     };
-    return std::abs(play(2.f, 375) - play(0.f, 0)) < 1.f;
+    // Whether this setting derives is a rounding edge (it fails on x86-64, not on arm64), so the move must end where a start
+    // there ends: on Full with the failure reported, or on that same Lite.
+    const auto [movedLite, moved] = play(2.f, 375);
+    const auto [freshLite, fresh] = play(2.f, 0);
+    return movedLite == freshLite && std::abs(moved - (movedLite ? fresh : play(0.f, 0).second)) < 1.f;
 }
 
 // A modulation pedal switched to Lite mid-play takes over without a reload, follows the Rate turned just before, and comes
