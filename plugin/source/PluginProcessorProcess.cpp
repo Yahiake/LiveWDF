@@ -439,10 +439,11 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
     const double overlap = helpers >> slotIndex_ & 1u ? static_cast<double>(PIPELINE_CHUNK) / blockSamples : 1.;
     double after = liteStandIn ? liteUs_.load(std::memory_order_relaxed) * us : 0.;
     for (bool later = false; const int unit : top->order_) {
-        const bool counts = unit < chain::cabUnit && !(helpers >> unit & 1u) && (unit == chain::ampSlot || top->slotPlaying(unit));
-        if (later && counts)
+        const bool plays = unit < chain::cabUnit && (unit == chain::ampSlot || top->slotPlaying(unit));
+        if (later && plays && !(helpers >> unit & 1u))
             after += cost(top->slot(unit)) * overlap;
-        else if (expected && counts && unit != slotIndex_)
+        // Units on a helper count too: the audio thread waits for them before this one plays.
+        else if (expected && plays && !later && unit != slotIndex_)
             (*expected)[0] += due(top->slot(unit));
         later |= unit == slotIndex_;
     }
