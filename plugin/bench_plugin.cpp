@@ -3571,6 +3571,60 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
 }
 } // namespace livewdf
 
+// A drive pedal plays Full, its stand-in and its Lite at the same latency in every oversampling setting.
+static bool checkLiteLatency(const juce::File& pedalFile, const juce::File& wav) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    juce::AudioBuffer<float> clip(1, 300 * 128);
+    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
+        return false;
+    const auto render = [&](int oversampling, float lite, bool standIn) {
+        livewdf::LiveWDFPluginProcessor processor;
+        for (const auto* id : {"solve_quality", "compiled_preview"})
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+        for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(lite);
+        setOversampling(processor, oversampling);
+        processor.timedFallback_ = false;
+        processor.forcedFallback_ = [standIn](int) { return standIn; };
+        processor.prepareToPlay(kSampleRate, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        std::vector<float> out;
+        bool ready = processor.loadCircuitFromFile(pedalFile) && livewdf::waitForBenchmarkPlan(processor, block, midi, true);
+        for (int at = 0; ready && at < clip.getNumSamples(); at += 128) {
+            for (int ch = 0; ch < 2; ++ch)
+                block.copyFrom(ch, 0, clip, 0, at, 128);
+            processor.processBlock(block, midi);
+            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+        }
+        return out;
+    };
+    // How many samples b lags a, from the cross-correlation's peak past the warm-up.
+    const auto lag = [](const std::vector<float>& a, const std::vector<float>& b) {
+        int best = 0;
+        double peak = -1e30;
+        for (int l = -32; l <= 32; ++l) {
+            double sum = 0.;
+            for (int n = 100 * 128; n < 290 * 128; ++n)
+                sum += a[static_cast<size_t>(n)] * b[static_cast<size_t>(n + l)];
+            std::tie(peak, best) = sum > peak ? std::pair{sum, l} : std::pair{peak, best};
+        }
+        return best;
+    };
+    bool aligned = true;
+    for (int oversampling = 0; oversampling < 6; ++oversampling) {
+        const auto full = render(oversampling, 0.f, false), standIn = render(oversampling, 0.f, true), lite = render(oversampling, 1.f, false);
+        if (full.size() != static_cast<size_t>(clip.getNumSamples()) || lite.size() != full.size() || standIn.size() != full.size())
+            return false;
+        const int liteLag = lag(full, lite), standInLag = lag(full, standIn);
+        std::printf("oversampling %d: stand-in %d and Lite %d samples after Full\n", oversampling, standInLag, liteLag);
+        aligned &= std::abs(liteLag) <= 1 && std::abs(standInLag) <= 1;
+    }
+    return aligned;
+}
+
 // An EQ's output stage behind a switch's open throw is still in series: on Lite it clips there, as loud as Full at max boost.
 static bool checkEqLiteClip(const juce::File& eqFile) {
     const auto play = [&](float lite) {
@@ -4396,6 +4450,8 @@ int main(int argc, char** argv) {
         return livewdf::checkLiteNoAdapt(file, juce::File(argv[3])) ? 0 : 1;
     if ((argc == 4 || (argc == 5 && std::string(argv[4]) == "--accurate")) && std::string(argv[2]) == "--check-device-fallback")
         return livewdf::checkDeviceFallback(file, juce::File(argv[3]), argc == 5) ? 0 : 1;
+    if (argc == 4 && std::string(argv[2]) == "--check-lite-latency")
+        return checkLiteLatency(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-failed-move") return checkEqLiteFailedMove(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-clip")
         return checkEqLiteClip(file) ? 0 : 1;
