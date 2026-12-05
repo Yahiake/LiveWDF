@@ -858,7 +858,7 @@ private:
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);
-    struct EqDerivation { std::optional<EqLight::Model> model; std::string error; };
+    struct EqDerivation { std::unique_ptr<EqLight::Model> model; std::string error; };
     std::future<EqDerivation> eqJob_;
     EqLight eqLeft_, eqRight_;
     bool eqLight_ = false, eqDerived_ = false;
