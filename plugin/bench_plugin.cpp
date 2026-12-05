@@ -3282,65 +3282,43 @@ bool checkSwapUncut(const juce::File& a, const juce::File& b) {
 
 // One block of an all-Lite gate + comp + amp + modulation chain runs slow, as in the chip's slow windows: the gate takes
 // three times what it is due (spun after it, as units have no slowdown hook). The comp would still meet its normal
-// cutoff; seeing the block slow, it sheds most of it, and the next block plays it uncut. Core speeds are stored from a
-// first run, so the costs the slowdown is judged against fit this machine, as the app's calibration makes them.
+// cutoff; seeing the block slow, it sheds most of it, and the next block plays it uncut.
 bool checkSlowdownShed(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation) {
     constexpr int blocks = 60, slowBlock = 50, size = 512;
-    const auto run = [&](bool slowed, double& ratio, std::array<long long, 3>& cuts) {
-        LiveWDFPluginProcessor processor(false);
-        selectMode(processor, BenchMode::CompiledPreview);
-        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
-        processor.prepareToPlay(48000., size);
-        juce::AudioBuffer<float> block(2, size);
-        juce::MidiBuffer midi;
-        if (!processor.loadCircuitFromFile(amp) || !processor.slot(3).loadCircuitFromFile(gate) || !processor.slot(0).loadCircuitFromFile(comp)
-            || !processor.slot(5).loadCircuitFromFile(modulation) || !waitForBenchmarkPlan(processor, block, midi, true))
-            return false;
-        for (const int unit : {3, 0, 5})
-            if (!waitForBenchmarkPlan(processor.slot(unit), block, midi, true))
-                return false;
-        int at = 0;
-        std::array<double, 2> due{};
-        auto start = std::chrono::steady_clock::now();
-        processor.unitTap_ = [&](int place, const juce::AudioBuffer<float>&) {
-            if (processor.order_[static_cast<size_t>(place)] != 3)
-                return;
-            if (!slowed && at > 4 && due[0] > 0.)
-                ratio = std::max(ratio, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() / due[0]);
-            while (slowed && at == slowBlock && std::chrono::steady_clock::now() < start + std::chrono::duration<double>(3. * due[0])) {}
-        };
-        for (; at < blocks; ++at) {
-            for (int i = 0; i < size; ++i)
-                for (int ch = 0; ch < 2; ++ch)
-                    block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * 220.f * static_cast<float>(at * size + i) / 48000.f));
-            due = {};
-            processor.slot(0).unitCutoffShare(size, false, &due);
-            start = std::chrono::steady_clock::now();
-            processor.processBlock(block, midi);
-            if (at >= slowBlock - 1 && at <= slowBlock + 1)
-                cuts[static_cast<size_t>(at - slowBlock + 1)] = processor.slot(0).cutSamples_;
-        }
-        return true;
-    };
-    // The first run finds how much slower than its table the gate plays here; that, doubled, is stored as every core's speed.
-    double slower = 0., unused = 0.;
-    std::array<long long, 3> cuts{};
-    if (!run(false, slower, cuts))
+    LiveWDFPluginProcessor processor(false);
+    selectMode(processor, BenchMode::CompiledPreview);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+    processor.prepareToPlay(48000., size);
+    juce::AudioBuffer<float> block(2, size);
+    juce::MidiBuffer midi;
+    if (!processor.loadCircuitFromFile(amp) || !processor.slot(3).loadCircuitFromFile(gate) || !processor.slot(0).loadCircuitFromFile(comp)
+        || !processor.slot(5).loadCircuitFromFile(modulation) || !waitForBenchmarkPlan(processor, block, midi, true))
         return false;
-    const auto home = juce::File::createTempFile("slowdown-home");
-    setenv("HOME", home.getFullPathName().toRawUTF8(), 1);
-    juce::String speeds("258");
-    for (int cpu = 0; cpu < 64; ++cpu)
-        speeds << " " << 2. * std::max(1., slower);
-    const auto store = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF").getChildFile("core-speeds.txt");
-    const bool stored = store.create() && store.replaceWithText(speeds);
-    Calibration::start();
-    const bool ran = stored && run(true, unused, cuts);
-    home.deleteRecursively();
-    std::printf("gate plays %.2fx its table here; comp cut samples: before the slow block %lld, in it +%lld, next block +%lld\n", slower, cuts[0],
-                cuts[1] - cuts[0], cuts[2] - cuts[1]);
-    return ran && cuts[1] - cuts[0] >= size * 3 / 4 && cuts[2] == cuts[1];
+    for (const int unit : {3, 0, 5})
+        if (!waitForBenchmarkPlan(processor.slot(unit), block, midi, true))
+            return false;
+    int at = 0;
+    std::array<double, 2> due{};
+    auto start = std::chrono::steady_clock::now();
+    processor.unitTap_ = [&](int place, const juce::AudioBuffer<float>&) {
+        while (at == slowBlock && processor.order_[static_cast<size_t>(place)] == 3
+               && std::chrono::steady_clock::now() < start + std::chrono::duration<double>(3. * due[0])) {}
+    };
+    std::array<long long, 3> cuts{};
+    for (; at < blocks; ++at) {
+        for (int i = 0; i < size; ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * 220.f * static_cast<float>(at * size + i) / 48000.f));
+        due = {};
+        processor.slot(0).unitCutoffShare(size, false, &due);
+        start = std::chrono::steady_clock::now();
+        processor.processBlock(block, midi);
+        if (at >= slowBlock - 1 && at <= slowBlock + 1)
+            cuts[static_cast<size_t>(at - slowBlock + 1)] = processor.slot(0).cutSamples_;
+    }
+    std::printf("comp cut samples: before the slow block %lld, in it +%lld, next block +%lld\n", cuts[0], cuts[1] - cuts[0], cuts[2] - cuts[1]);
+    return cuts[1] - cuts[0] >= size * 3 / 4 && cuts[2] == cuts[1];
 }
 
 // A gate + comp + amp + modulation chain whose pedals are cut mid-block plays their inputs from there with no step on
