@@ -1474,7 +1474,22 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto eqSeries = eqLight ? EqLight::seriesOpAmps(doc) : std::vector<std::string>{};
     // A dynamics device on Light drops its heavy sidechain circuit, and DynamicsLight drives the rail it leaves.
     constexpr auto dynamicsRail = "LIGHT_CONTROL";
-    auto* newDynamics = lightLoaded ? newLight.sidechain() : nullptr;
+    // A dynamics or modulation Lite stands in for some parts only: switches among them must sit at the fitted throws.
+    const auto switchGroups = wdf::switchControlGroups(doc);
+    std::vector<std::string> coveredSwitches;
+    const auto switchedAsFitted = [&](std::vector<std::string> parts) {
+        auto covered = *lightSection;
+        covered.parts = std::move(parts);
+        for (const auto& group : switchGroups)
+            if (std::ranges::any_of(group.members, [&](const auto& member) {
+                    const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
+                    return part != doc.components.end() && doc.inSection(*part, covered);
+                }))
+                coveredSwitches.push_back(group.name);
+        return doc.sectionSwitchedAsFitted(covered);
+    };
+    auto* newDynamics = lightLoaded && newLight.sidechain() != nullptr
+        && switchedAsFitted(newLight.sidechain()->whole() ? lightSection->parts : newLight.sidechain()->removed) ? newLight.sidechain() : nullptr;
     const bool dynamicsWhole = newDynamics != nullptr && newDynamics->whole();
     const bool dynamicsLight = newDynamics != nullptr && !dynamicsWhole
         && doc.makeDynamicsLightDocument(newDynamics->removed, newDynamics->controlPart, newDynamics->controlPin,
@@ -1550,7 +1565,18 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
            })
         && (newModulation.colorSwitch.empty() || std::ranges::any_of(playbackDoc.components, [&](const auto& part) {
                return part.id == newModulation.colorSwitch && wdf::switchResThrowCount(part) == ModulationLite::colors;
-           }))) {
+           }))
+        && switchedAsFitted([&] {
+               const auto color = std::ranges::find_if(switchGroups, [&](const auto& group) {
+                   return std::ranges::find(group.members, newModulation.colorSwitch, &wdf::LiveControlMember::id) != group.members.end();
+               });
+               std::vector<std::string> modulated;
+               for (const auto& part : doc.components)
+                   if (std::ranges::find(lfoParts, part.id) == lfoParts.end()
+                       && (color == switchGroups.end() || std::ranges::find(color->members, part.id, &wdf::LiveControlMember::id) == color->members.end()))
+                       modulated.push_back(part.id);
+               return modulated;
+           }())) {
         auto cut = playbackDoc;
         std::erase_if(cut.components, [&](const auto& part) {
             return std::ranges::find(lfoParts, part.id) == lfoParts.end();
@@ -1679,7 +1705,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         powerAmpProfileAvailable_ = profileAvailable;
         profileLoaded_ = profileLoaded;
         powerAmpProfileControlDefaults_ = std::move(profileControlDefaults);
-        liteSectionSwitches_.clear();
+        liteSectionSwitches_ = attemptedPowerAmpProfile_ ? std::move(coveredSwitches) : std::vector<std::string>{};
         if (lightSection != nullptr && lightSection->type == "power-amp" && attemptedPowerAmpProfile_)
             liteSectionSwitches_ = lightSection->switches;
         if (preampSection != sections.end() && (standIn || (device ? attemptedPowerAmpProfile_ : attemptedPreampLite_)))
