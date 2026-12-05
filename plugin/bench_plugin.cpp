@@ -789,9 +789,10 @@ struct PoolWorker {
     wdf::LiveWDFDocument doc;
     juce::AudioBuffer<float> wet{2, pool::block};
     juce::MidiBuffer midi;
-    double settleSeconds = 0, renderSeconds = 0;
+    double reloadSeconds = 0, planSeconds = 0, renderSeconds = 0;
 
     bool load(const wdf::LiveWDFDocument& circuit) {
+        processor.ownAffineWorker_ = true;
         prepareCalibrationProcessor(processor, true, true, 2.f, false, pool::block);
         if (!processor.loadCircuitDocument(circuit))
             return false;
@@ -802,7 +803,10 @@ struct PoolWorker {
 
     bool render(const std::vector<std::string>& ids, const std::vector<double>& row, const float* in, float* out, int samples) {
         const auto start = std::chrono::steady_clock::now();
-        if (!reloadAtKnobs(processor, doc, ids, row) || !livewdf::waitForBenchmarkPlan(processor, wet, midi, true, false))
+        if (!reloadAtKnobs(processor, doc, ids, row))
+            return false;
+        const auto reloaded = std::chrono::steady_clock::now();
+        if (!livewdf::waitForBenchmarkPlan(processor, wet, midi, true, false))
             return false;
         const auto settled = std::chrono::steady_clock::now();
         for (int at = 0; at < samples; at += pool::block) {
@@ -813,7 +817,8 @@ struct PoolWorker {
             processor.processBlock(wet, midi);
             std::copy_n(wet.getReadPointer(0), frames, out + at);
         }
-        settleSeconds += std::chrono::duration<double>(settled - start).count();
+        reloadSeconds += std::chrono::duration<double>(reloaded - start).count();
+        planSeconds += std::chrono::duration<double>(settled - reloaded).count();
         renderSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - settled).count();
         return true;
     }
@@ -871,7 +876,8 @@ int preparePool(const juce::File& file, const juce::File& out, int threads, int 
     doc.powerAmpProfile.clear();
     doc.profileSections.clear();
     auto controls = poolControls(doc);
-    std::unique_ptr<juce::AudioFormatReader> reader(juce::WavAudioFormat().createReaderFor(signalFile.createInputStream().release(), true));
+    auto stream = signalFile.createInputStream();
+    std::unique_ptr<juce::AudioFormatReader> reader(stream ? juce::WavAudioFormat().createReaderFor(stream.release(), true) : nullptr);
     if (!reader || !out.createDirectory()) {
         std::fprintf(stderr, "cannot read %s or create %s\n", signalFile.getFullPathName().toRawUTF8(), out.getFullPathName().toRawUTF8());
         return 1;
@@ -880,6 +886,7 @@ int preparePool(const juce::File& file, const juce::File& out, int threads, int 
     float* channel = signal.data();
     reader->read(&channel, 1, 0, static_cast<int>(signal.size()));
 
+    livewdf::FactorySchematics::ensureInstalled();
     std::vector<std::unique_ptr<PoolWorker>> workers(static_cast<size_t>(threads));
     std::atomic<bool> loaded{true};
     std::vector<std::thread> starting;
@@ -1011,7 +1018,7 @@ int preparePool(const juce::File& file, const juce::File& out, int threads, int 
     }
     began = Clock::now();
     for (auto& worker : workers)
-        worker->settleSeconds = worker->renderSeconds = 0;
+        worker->reloadSeconds = worker->planSeconds = worker->renderSeconds = 0;
     std::vector<float> y;
     if (!render(positions, x, y, pool::piece) || !std::ranges::all_of(y, [](float v) { return std::isfinite(v); }))
         return 1;
@@ -1037,13 +1044,14 @@ int preparePool(const juce::File& file, const juce::File& out, int threads, int 
         json += "\n  ],\n  \"default\": " + pythonFloat(c.defaultValue) + (c.isSwitch ? ",\n  \"switch\": true" : c.level ? ",\n  \"level\": true" : ",\n  \"level\": false") + "\n }";
     }
     out.getChildFile("controls.json").replaceWithText(json + "\n]");
-    double settle = 0, play = 0;
+    double reload = 0, plan = 0, play = 0;
     for (const auto& worker : workers) {
-        settle += worker->settleSeconds;
+        reload += worker->reloadSeconds;
+        plan += worker->planSeconds;
         play += worker->renderSeconds;
     }
-    const auto timing = juce::String::formatted("Wall seconds on %d threads: setup %.1f, probe %.1f, pieces %.1f (thread seconds: settle %.1f, render %.1f), write %.1f\n",
-                                                threads, setup, probed, rendered, settle, play, seconds(began));
+    const auto timing = juce::String::formatted("Wall seconds on %d threads: setup %.1f, probe %.1f, pieces %.1f (thread seconds: settle %.1f = reload %.1f + plan %.1f, render %.1f), write %.1f\n",
+                                                threads, setup, probed, rendered, reload + plan, reload, plan, play, seconds(began));
     out.getChildFile("README.txt").replaceWithText(juce::String::formatted("device pool of %s, %zu x %d samples. Rules: tools/lite_pool/POOL-SPEC.md.\n",
                                                                            file.getFullPathName().toRawUTF8(), n, pool::piece)
         + "Rendered in process by LiveWDF_PluginBench --prepare-pool (the pieces, knobs and starts of gen_pool.py device for the same seeds)\n"
