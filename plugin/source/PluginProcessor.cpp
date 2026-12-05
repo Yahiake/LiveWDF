@@ -1570,10 +1570,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             const auto colon = lfoOutput.find(':');
             if (const auto output = std::ranges::find(lfoDoc.components, lfoOutput.substr(0, colon), &wdf::SchematicComponent::id);
                 newLfo && output != lfoDoc.components.end())
-                if (const auto pin = output->pins.find(lfoOutput.substr(colon + 1)); pin != output->pins.end()) {
+                if (const auto pin = output->pins.find(lfoOutput.substr(colon + 1)); pin != output->pins.end())
                     lfoOut = newLfo->nodeIndex(pin->second);
+            // The cut's round trip renames its nets, so Full's node comes from the playback document.
+            if (const auto output = std::ranges::find(playbackDoc.components, lfoOutput.substr(0, colon), &wdf::SchematicComponent::id);
+                output != playbackDoc.components.end())
+                if (const auto pin = output->pins.find(lfoOutput.substr(colon + 1)); pin != output->pins.end())
                     lfoFullOut = newLeft->nodeIndex(pin->second);
-                }
             const auto full = playbackDoc.toCircuit();
             const auto pairs = [](const auto& from, const auto& to, auto& out) {
                 for (size_t i = 0; i < from.size(); ++i)
