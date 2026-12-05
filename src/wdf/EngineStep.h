@@ -295,6 +295,9 @@ protected:
         double errVoc = 0, errState = 0, errRead = 0, errNode = 0, magVoc = 0, magState = 0, magRead = 0;
         double maxBoundRatio = 0, maxNode = 0;
         long long nnzVoc = 0, nnzState = 0, nnzRead = 0, nnzVocTiny = 0, nnzStateTiny = 0, nnzReadTiny = 0;
+        std::vector<double> xPrev;
+        double incBound = -1;
+        long long incPass = 0;
     } linDiag_;
     void linDiagBuild();
     void linDiagInputs(const double* sources, size_t count, int variant);

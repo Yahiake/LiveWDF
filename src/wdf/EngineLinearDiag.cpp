@@ -179,6 +179,16 @@ void EngineStep::linDiagCommit() {
         for (int j = 0; j < W; ++j)
             bound += d.colMax[j] * std::abs(d.x[j]);
         d.boundPass += bound <= lim_.maxNodeVolts;
+        // Incremental bound: exact max at each 128-sample reset, then grow by the input change.
+        if (d.incBound >= 0 && d.xPrev.size() == size_t(W) && d.compared % 128 != 0) {
+            for (int j = 0; j < W; ++j)
+                d.incBound += d.colMax[j] * std::abs(d.x[j] - d.xPrev[j]);
+            d.incPass += d.incBound <= lim_.maxNodeVolts;
+        } else {
+            d.incBound = maxNode;
+            ++d.incPass;
+        }
+        d.xPrev = d.x;
         d.maxBoundRatio = std::max(d.maxBoundRatio, bound / lim_.maxNodeVolts);
         d.maxNode = std::max(d.maxNode, maxNode);
         ++d.compared;
@@ -231,7 +241,7 @@ void EngineStep::linDiagReport() {
         "reads=%lld ext=%zu commitPorts=%lld ops_pre[compiled,sparse,factors]=%lld,%lld,%lld ops_post=%lld "
         "maps_dense=%lld maps_sparse=%lld nnz[voc,state,read]=%lld,%lld,%lld pruned=%lld,%lld,%lld "
         "err[voc,state,read,allnodes]=%.3g,%.3g,%.3g,%.3g mag[voc,state,read]=%.3g,%.3g,%.3g "
-        "bound pass=%lld/%lld maxRatio=%.3g maxNode=%.4g\n",
+        "bound pass=%lld/%lld maxRatio=%.3g maxNode=%.4g incPass=%lld\n",
         d.id, d.samples, d.rebuilds, N_, K_, nCaps_, nInds_, nsrc_, nIsrc_, nLive_, xe, xr,
         isrcRows_.size(), networkFactors_.operations(), int(networkFactors_.active), int(hasPackedDrivePlan()),
         int(hasLinearDrivePlan()), int(affineNodes_.revision == linearRebuilds()),
@@ -239,7 +249,7 @@ void EngineStep::linDiagReport() {
         R, d.external.size(), S, preCompiled, preSparse, preFactors, post, denseMaps, sparseMaps,
         d.nnzVoc, d.nnzState, d.nnzRead, d.nnzVocTiny, d.nnzStateTiny, d.nnzReadTiny,
         d.errVoc, d.errState, d.errRead, d.errNode, d.magVoc, d.magState, d.magRead,
-        d.boundPass, d.compared, d.maxBoundRatio, d.maxNode);
+        d.boundPass, d.compared, d.maxBoundRatio, d.maxNode, d.incPass);
 }
 
 }  // namespace wdf
