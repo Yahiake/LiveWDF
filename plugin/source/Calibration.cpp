@@ -7,6 +7,7 @@
 #include "wdf/Engine.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -187,7 +188,7 @@ void Calibration::noteAudioCpu(bool ownApp) noexcept {
     for (int own = 0; own < static_cast<int>(factors_.size()); ++own)
         if (factors_[static_cast<size_t>(own)].load(std::memory_order_relaxed) > 0. && (best < 0 || before(own, best)))
             best = own;
-    if (ownApp && pin(selfHandle(), best))
+    if (ownApp && std::getenv("LIVEWDF_DIAG_PIN") == nullptr && pin(selfHandle(), best)) // DIAG: any value leaves the audio thread unpinned
         cpu = best;
     audioCpu_.store(cpu, std::memory_order_relaxed);
 }
