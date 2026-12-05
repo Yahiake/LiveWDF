@@ -432,7 +432,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         for (size_t i = 0; i < m.reads.size(); ++i)
             node_[m.reads[i]] = directRow(first + i);
         directStep_ = true;
-        return finishStep(sourceValues, sourceCount, tPhase);
+        return census(path, blockFallbacks_ > fallbacksBefore, finishStep(sourceValues, sourceCount, tPhase));
     }
     double* LIVEWDF_RESTRICT nodeData = node_.data();
     std::memcpy(nodeData, uData, static_cast<size_t>(N_) * sizeof(double));

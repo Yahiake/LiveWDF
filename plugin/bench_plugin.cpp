@@ -832,6 +832,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
 
     livewdf::LiveWDFPluginProcessor processor;
     auto set = [&](const char* id, float value) {
+        if (std::string_view(id).starts_with("switch_"))
+            return processor.setSwitchGroupPosition(std::atoi(id + 7), int(value));
         auto* p = processor.getAPVTS().getParameter(id);
         if (!p) throw std::runtime_error(id);
         p->setValueNotifyingHost(p->convertTo0to1(value));
