@@ -494,7 +494,8 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
         json["layer_mode"] = tap.clamp ? "rail" : "biquad";
         json["branch_gain"] = std::vector<wdf::json::Value>{0.};
         json["branch_bias"] = std::vector<wdf::json::Value>{0.};
-        json["fir_taps"] = std::vector<wdf::json::Value>{std::vector<wdf::json::Value>{0.}};
+        // The inner Value spelled out: braced from a lone vector, Apple clang and MSVC copy it and drop the nesting.
+        json["fir_taps"] = std::vector<wdf::json::Value>{wdf::json::Value(std::vector<wdf::json::Value>{0.})};
         json["biquad_sections"] = std::move(biquads);
         json["output_gain"] = gain.real();
         json["rail_low"] = static_cast<double>(tap.low);
