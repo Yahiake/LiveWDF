@@ -149,6 +149,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_executable(livewdf_lite_plan_test tests/test_lite_plan.cpp)
     add_test(NAME livewdf_lite_plan COMMAND livewdf_lite_plan_test)
 
+    add_executable(livewdf_auto_quality_test tests/test_auto_quality.cpp)
+    add_test(NAME livewdf_auto_quality COMMAND livewdf_auto_quality_test)
+
     add_executable(livewdf_split_reverb_test tests/test_split_reverb.cpp source/SplitReverb.cpp)
     target_compile_definitions(livewdf_split_reverb_test PRIVATE JUCE_USE_CURL=0)
     target_link_libraries(livewdf_split_reverb_test PRIVATE livewdf_options juce::juce_dsp)
