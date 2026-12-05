@@ -47,6 +47,12 @@
 #include <string>
 #include <thread>
 #include <vector>
+#if JUCE_MAC
+#include <mach/mach_time.h>
+#elif JUCE_WINDOWS
+#pragma comment(lib, "avrt")
+extern "C" __declspec(dllimport) void* __stdcall AvSetMmThreadCharacteristicsW(const wchar_t*, unsigned long*);
+#endif
 
 struct ThreadUsage {
     double cpuNs = 0.0;
@@ -86,6 +92,43 @@ static ThreadUsage threadUsage() { return {}; }
 
 namespace livewdf {
 
+// The calling thread as the audio device's own: SCHED_FIFO at `priority` on Linux, CoreAudio's time constraint of one
+// period on macOS, MMCSS Pro Audio as JUCE's WASAPI thread registers on Windows. False where the system refuses.
+static bool audioThreadRealtime([[maybe_unused]] int priority, [[maybe_unused]] double periodSeconds) {
+#if JUCE_WINDOWS
+    unsigned long task = 0;
+    return AvSetMmThreadCharacteristicsW(L"Pro Audio", &task) != nullptr;
+#elif JUCE_MAC
+    mach_timebase_info_data_t timebase{};
+    mach_timebase_info(&timebase);
+    const auto period = static_cast<uint32_t>(periodSeconds * 1e9 * timebase.denom / timebase.numer);
+    thread_time_constraint_policy_data_t policy{period, period / 2, period, true};
+    return thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY,
+                             reinterpret_cast<thread_policy_t>(&policy), THREAD_TIME_CONSTRAINT_POLICY_COUNT) == KERN_SUCCESS;
+#else
+    const sched_param param{priority};
+    return pthread_setschedparam(pthread_self(), SCHED_FIFO, &param) == 0;
+#endif
+}
+#if JUCE_WINDOWS
+constexpr const char* audioPolicy = "MMCSS Pro Audio";
+#elif JUCE_MAC
+constexpr const char* audioPolicy = "time constraint";
+#else
+constexpr const char* audioPolicy = "SCHED_FIFO 83";
+#endif
+
+// A thread with the 8 MB stack Linux gives every thread: the 512 KB of a macOS thread is too little for a processor.
+class BigThread : juce::Thread {
+public:
+    explicit BigThread(std::function<void()> body) : juce::Thread("bench", 8 << 20), body_(std::move(body)) { startThread(); }
+    void join() { waitForThreadToExit(-1); }
+
+private:
+    void run() override { body_(); }
+    std::function<void()> body_;
+};
+
 bool appTimerThread = false; // the plan waits leave the timers to it
 
 // --like-app plays as the app does: the 10 Hz timers of the processor and its slots tick on a thread of their own, as the
@@ -94,7 +137,7 @@ bool appTimerThread = false; // the plan waits leave the timers to it
 struct LikeApp {
     std::atomic<long long> rendered{0}, ticks{0}, early{0};
     std::atomic<bool> run{true};
-    std::thread thread;
+    std::optional<BigThread> thread;
     bool ok = false;
     const double rate;
     // LIVEWDF_TICK_SYNC: the audio thread waits for every tick its rendering made due, so ticks land at fixed blocks.
@@ -103,12 +146,12 @@ struct LikeApp {
             std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
     static auto generation(const LiveWDFPluginProcessor& processor) { return processor.engineGeneration_; }
-    LikeApp(LiveWDFPluginProcessor& processor, double rate_, bool paced) : rate(rate_) {
+    LikeApp(LiveWDFPluginProcessor& processor, double rate_, int blockSize, bool paced) : rate(rate_) {
         Calibration::start();
         while (Calibration::running())
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         // Started before the audio thread turns realtime, so it inherits normal priority as the message thread has.
-        thread = std::thread([this, &processor, paced] {
+        thread.emplace([this, &processor, paced] {
             const auto began = std::chrono::steady_clock::now();
             // Before the first block the clock ticks offline too, so the plans install from this thread as in the app.
             for (long long tick = 1; run; ++tick) {
@@ -125,7 +168,7 @@ struct LikeApp {
                 ++ticks;
             }
         });
-        if (const sched_param param{83}; pthread_setschedparam(pthread_self(), SCHED_FIFO, &param) != 0) {
+        if (!audioThreadRealtime(83, blockSize / rate)) {
             std::fprintf(stderr, "--like-app needs real-time priority: start the bench under chrt -f 83\n");
             return;
         }
@@ -134,12 +177,12 @@ struct LikeApp {
         for (int i = 0; Calibration::helperCpu(i) >= 0; ++i)
             helpers << " " << Calibration::helperCpu(i);
         appTimerThread = true;
-        std::printf("like-app: SCHED_FIFO 83, audio cpu %d, helper cpus%s\n", Calibration::audioCpu(), helpers.toRawUTF8());
+        std::printf("like-app: %s, audio cpu %d, helper cpus%s\n", audioPolicy, Calibration::audioCpu(), helpers.toRawUTF8());
         ok = true;
     }
     ~LikeApp() {
         run = false;
-        thread.join();
+        thread->join();
         appTimerThread = false;
         std::fprintf(stderr, "like-app: %lld timer ticks\n", ticks.load());
     }
@@ -446,7 +489,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     juce::MidiBuffer midi;
     // Before the first block: a worker settles once whether it may take jobs, by the priority of the first caller.
     std::optional<livewdf::LikeApp> ticking;
-    if (likeApp && !ticking.emplace(processor, fs, paced).ok)
+    if (likeApp && !ticking.emplace(processor, fs, blockSize, paced).ok)
         return 1;
     if (mode != BenchMode::Accurate &&
         !waitForBenchmarkPlan(processor, buffer, midi, mode == BenchMode::CompiledPreview))
@@ -536,6 +579,8 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::printf("\n");
     missed.print(wall.size());
     std::printf("profile fallbacks: %lld\n", processor.profileFallbacks());
+    const auto [helperJobs, helpersStarted, helpersRealtime] = processor.helperJobs();
+    std::printf("helpers: %lld jobs taken, %lld started, %lld real-time\n", helperJobs, helpersStarted, helpersRealtime);
     std::printf("latency: %d samples\n", processor.getLatencySamples());
     for (const auto& [index, slotFile] : slots)
         std::printf("slot %d: profile fallbacks %lld, aborted %lld samples\n", index, processor.slot(index).profileFallbacks(),
@@ -686,7 +731,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     juce::AudioBuffer<float> wet(2, blockSize), bypass(2, blockSize);
     std::vector<float> in(static_cast<size_t>(blockSize));
     std::optional<livewdf::LikeApp> ticking;
-    if (likeApp && !ticking.emplace(processor, calibrationRate, paced).ok)
+    if (likeApp && !ticking.emplace(processor, calibrationRate, blockSize, paced).ok)
         return 1;
     // Install the worker's plan before the take instead of pacing it at real time, so its wall-clock arrival never decides what plays.
     if (fastLive && !waitForBenchmarkPlan(processor, wet, midi, livePreview))
@@ -3411,10 +3456,8 @@ bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::Fil
     // Setup 0 plays without cables, 1 with the contract's cables, 2 the cabled device on its own thread.
     const auto render = [&](Run run, bool preview, int setup) {
         std::vector<float> out;
-        std::thread([&] {
-            sched_param priority{};
-            priority.sched_priority = 10;
-            if (run == Run::pipelined && pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority) != 0) {
+        BigThread([&] {
+            if (run == Run::pipelined && !audioThreadRealtime(10, 128 / 48000.)) {
                 realtime = false;
                 return;
             }
@@ -3508,10 +3551,8 @@ bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const ju
     const auto render = [&](bool pipelined) {
         juce::AudioBuffer<float> result(2, 64 * 128);
         bool ok = true;
-        std::thread([&] {
-            sched_param priority{};
-            priority.sched_priority = 10;
-            if (pipelined && pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority) != 0) {
+        BigThread([&] {
+            if (pipelined && !audioThreadRealtime(10, 128 / 48000.)) {
                 std::fprintf(stderr, "no realtime priority for the pipeline\n");
                 ok = false;
                 return;
