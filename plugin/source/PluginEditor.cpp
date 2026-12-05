@@ -523,7 +523,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         addAndMakeVisible(slotTrimKnob_);
         addChildComponent(slotMakeupBtn_);
         slotMakeupBtn_.setTooltip("Play this device at its level-matched loudness instead of its raw volume");
-        for (int i = 0; i < 2; ++i) {
+        for (size_t i = 0; i < blockLite_.size(); ++i) {
             blockLite_[i].addItemList({"Full", "Auto", "Lite"}, 1);
             blockLite_[i].setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Fast and Accurate play Full.");
             blockLite_[i].onChange = [this, i] { processor_.slot(circuitSlot_).setBlockLite(i == 1, blockLite_[i].getSelectedId() - 1); };
@@ -1046,7 +1046,6 @@ void LiveWDFPluginEditor::showSettings() {
             else
                 lite.front().choice.setText(values.empty() ? "" : "Mixed", juce::dontSendNotification);
         }
-        bool fitted(const LiteRow& row) const { return processor.slot(row.slot).liteFitted() & (row.preamp ? 2 : 1); }
         void resized() override {
             auto area = getLocalBounds().reduced(Ui::gap);
             const auto next = [&area] { area.removeFromTop(Ui::gap); return area.removeFromTop(Ui::globalButton); };
@@ -1084,6 +1083,7 @@ void LiveWDFPluginEditor::showSettings() {
             juce::ComboBox choice;
         };
         std::deque<LiteRow> lite;
+        bool fitted(const LiteRow& row) const { return processor.slot(row.slot).liteFitted() & (row.preamp ? 2 : 1); }
         juce::Viewport blocks;
         juce::Component list;
         struct ExportChoice { juce::ToggleButton button; std::unique_ptr<ButtonAttachment> attachment; };
@@ -1528,11 +1528,11 @@ void LiveWDFPluginEditor::timerCallback() {
     // in the constructor is not enough: the scope's timebase is in samples.
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
     tuner_.setSampleRate(processor_.getHostSampleRate());
-    for (int i = 0; chain::rig && i < 2; ++i) {
+    for (size_t i = 0; chain::rig && i < blockLite_.size(); ++i) {
         auto& circuit = processor_.slot(circuitSlot_);
         const bool amp = circuit.liteFitted() & 2, fitted = circuit.liteFitted() & (i == 1 ? 2 : 1);
-        for (int choice = 0; choice < 3; ++choice)
-            blockLite_[i].changeItemText(choice + 1, (amp ? i == 1 ? "Preamp " : "Power amp " : "") + juce::String(std::array{"Full", "Auto", "Lite"}[choice]));
+        for (size_t choice = 0; choice < 3; ++choice)
+            blockLite_[i].changeItemText(static_cast<int>(choice) + 1, (amp ? i == 1 ? "Preamp " : "Power amp " : "") + juce::String(std::array{"Full", "Auto", "Lite"}[choice]));
         blockLite_[i].setEnabled(fitted);
         blockLite_[i].setSelectedId(fitted ? static_cast<int>(circuit.blockLite(i == 1)) + 1 : 1, juce::dontSendNotification);
         if (const bool shown = circuit.hasCircuit() && (i == 0 || amp); shown != blockLite_[i].isVisible()) {
