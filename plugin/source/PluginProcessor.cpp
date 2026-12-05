@@ -358,7 +358,8 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     dryBuffer_.setSize(2, std::max(samplesPerBlock, 4096), false, false, true);
     profileFallback_.setSize(3, dryBuffer_.getNumSamples() + kFallbackCheck, false, false, true);
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
-    standbyTap_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
+    waitStandby();
+    standbyTap_.setSize(4, dryBuffer_.getNumSamples(), false, false, true);
     cutInput_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     cutFor_ = ~0ull;
     deferred_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
@@ -1715,12 +1716,14 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit
             ? leftEngine_->nodeIndex(tap->pins.at(tap->properties.at("preampTap"))) : -1;
+        waitStandby();
         standbyEngine_.swap(newStandby);
         svStandby_ = std::move(standbySources);
         standbyIn_ = standbyIn;
         standbyOut_ = standbyOut;
         standbyDc_ = std::numeric_limits<double>::quiet_NaN();
         railFollow_ = std::move(railFollow);
+        standbyJob_.rails.resize(railFollow_.size());
         railSum_ = 0.;
         railCount_ = 0;
         if (cutReady) {

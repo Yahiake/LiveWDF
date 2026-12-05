@@ -574,6 +574,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
             std::printf(" %s %.0f / %.0f%s", names[k], sum[k] / static_cast<double>(lateSplit.size()), top[k], k + 1 < sum.size() ? "," : "\n");
     }
     std::printf("backlog: %lld blocks start with a deferred rest, %.0f us replayed\n", backlogBlocks, replayUs);
+    std::printf("standby still running at block start: %lld blocks\n", processor.standbyBusyBlocks());
     for (size_t i = 0; i < processor.cpuMeter().thread.size(); ++i) {
         const auto& thread = processor.cpuMeter().thread[i];
         juce::StringArray units;

@@ -45,7 +45,7 @@ public:
     /// blocks the preamp Lite fed the power Lite, read between callbacks.
     std::array<long long, 5> engineWork() const noexcept {
         long long aborts = 0;
-        for (const auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyEngine_.get()})
+        for (const auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get()})
             aborts += engine ? engine->abortCount() : 0;
         return {aborts, leftEngine_ ? leftEngine_->stateRejectCount() : 0, leftEngine_ ? leftEngine_->recoveryCount() : 0,
                 helperCuts_, liteChainBlocks_};
@@ -62,6 +62,7 @@ public:
     // Waits past the cutoff by site, ns so far: joins at the miss, the time-out, the replay, the chunk end and the standby,
     // the take-over of a claimed chain stage, a chain helper's spin between chunks, and the other hand-offs.
     std::array<std::atomic<long long>, 8> waitNs_{};
+    long long standbyBusyBlocks() const noexcept { return standbyBusyBlocks_; }
     std::array<long long, 3> standInLog() const noexcept { return {static_cast<long long>(deferred_.size()), standInSamples_, coverSamples_}; }
     /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
     std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }
@@ -791,6 +792,25 @@ private:
     std::array<std::array<double, kMaxPotKnobs + numPorts>, kControlChunk / 8 + 2> potLog_;
     std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_;
     BlockWorker rightWorker_;
+    // The standby preamp's block, owned here so a step still running past the cutoff finishes on its own: it reads
+    // standbyTap_ channel 2, writes channel 3 and counts the samples it has published.
+    struct StandbyJob {
+        LiveWDFPluginProcessor* p = nullptr;
+        double scale = 0., inScale = 0., tolerance = 0.;
+        int samples = 0;
+        bool moved = false;
+        std::vector<std::pair<double, double>> rails; // each followed rail's start and end over the block
+        std::atomic<int> done{0};
+        void operator()() noexcept { p->runStandby(); }
+    } standbyJob_{this};
+    void runStandby() noexcept;
+    // A standby the audio thread did not wait for, and blocks it was still running at their start.
+    bool standbyBusy_ = false;
+    long long standbyBusyBlocks_ = 0;
+    void waitStandby() noexcept {
+        if (std::exchange(standbyBusy_, false))
+            standbyWorker_.join();
+    }
     // Solves the standby preamp from the block's input beside the main solve.
     BlockWorker standbyWorker_;
     static constexpr int PIPELINE_CHUNK = 16;

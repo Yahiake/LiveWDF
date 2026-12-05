@@ -46,6 +46,12 @@ long long threadCpuNs() noexcept {
 #endif
 }
 
+// LIVEWDF_NOWAIT: the audio thread does not wait for a standby preamp a helper is still solving past the cutoff.
+bool neverWait() {
+    static const bool on = std::getenv("LIVEWDF_NOWAIT") != nullptr;
+    return on;
+}
+
 // LIVEWDF_STANDBY=lite: an amp with a preamp Lite feeds its power Lite from the preamp Lite alone, no exact standby preamp.
 bool standbyLiteOnly() {
     static const bool lite = [] {
@@ -1403,13 +1409,22 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             values[k].second = position;
         }
     };
+    // A standby still finishing an earlier step keeps its engine, knobs and buffers; this block the preamp Lite stands in.
+    const bool standbyBusy = standbyBusy_ && !standbyWorker_.finished();
+    if (!standbyBusy)
+        waitStandby();
+    standbyBusyBlocks_ += standbyBusy && standbyTap;
     if (standbyTap) {
         std::copy_n(leftData, numSamples, standbyTap);
         if (preampLeft_.loaded())
             std::copy_n(leftData, numSamples, standbyTap_.getWritePointer(1));
+        if (!standbyBusy)
+            std::copy_n(leftData, numSamples, standbyTap_.getWritePointer(2));
         // The standby follows the knobs once a block; it only plays while the exact amp is late.
-        follow(standbyPots_, standbyPotValues_);
-        follow(standbyVarRes_, standbyVarResValues_);
+        if (!standbyBusy) {
+            follow(standbyPots_, standbyPotValues_);
+            follow(standbyVarRes_, standbyVarResValues_);
+        }
     }
     // A rail stepping once a block would click through the plate loads, so it ramps to the newest estimate over the block.
     const auto railsAt = [this](std::vector<double>& sources, double at) {
@@ -1422,38 +1437,26 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     int standbyDone = numSamples;
     const bool liteOnly = standbyLiteOnly() && preampLeft_.loaded();
     juce::AudioBuffer<float> standbyLite(standbyTap_.getArrayOfWritePointers() + 1, 1, numSamples);
-    auto solveStandby = [&, standbyScale, standbyInScale] {
-        // The preamp Lite plays every block ahead of the standby, so it is in step when the standby runs out of time.
-        if (preampLeft_.loaded()) {
-            standbyLite.applyGain(static_cast<float>(inputScale / presetInput));
-            playLayers(preampLeft_, preampRight_, preampKnobs_, standbyLite, false);
-            standbyLite.applyGain(static_cast<float>(standbyScale * powerAmpCutVolts_[0] / standbyTapGain_));
-        }
-        if (liteOnly) {
-            standbyDone = 0;
-            return;
-        }
-        if (moved)
-            standbyEngine_->setLiveControls(standbyPotValues_, standbyVarResValues_);
-        const double dcAlpha = 10. * juce::MathConstants<double>::pi / sampleRate_;
-        for (int i = 0; i < numSamples; ++i) {
-            if (standbyIn_ >= 0)
-                svStandby_[static_cast<size_t>(standbyIn_)] = standbyTap[i] * standbyInScale;
-            railsAt(svStandby_, (i + 1.) / numSamples);
-            const double volts = standbyEngine_->step(svStandby_, wdf::Engine::kDefaultMaxIterations, solveTolerance)[static_cast<size_t>(standbyOut_)];
-            if (standbyEngine_->lastAborted()) {
-                standbyDone = i;
-                break;
-            }
-            if (std::isnan(standbyDc_))
-                standbyDc_ = volts;
-            standbyDc_ += dcAlpha * (volts - standbyDc_);
-            standbyTap[i] = static_cast<float>((volts - standbyDc_) * standbyScale);
-        }
-    };
-    if (standbyTap)
+    // The preamp Lite plays every block ahead of the standby, so it is in step when the standby runs out of time.
+    if (standbyTap && preampLeft_.loaded()) {
+        standbyLite.applyGain(static_cast<float>(inputScale / presetInput));
+        playLayers(preampLeft_, preampRight_, preampKnobs_, standbyLite, false);
+        standbyLite.applyGain(static_cast<float>(standbyScale * powerAmpCutVolts_[0] / standbyTapGain_));
+    }
+    const bool standbyRuns = standbyTap && !liteOnly && !standbyBusy;
+    if (standbyRuns) {
+        standbyJob_.scale = standbyScale;
+        standbyJob_.inScale = standbyInScale;
+        standbyJob_.tolerance = solveTolerance;
+        standbyJob_.samples = numSamples;
+        standbyJob_.moved = moved;
+        for (size_t r = 0; r < railFollow_.size(); ++r)
+            standbyJob_.rails[r] = {railFollow_[r].from, railFollow_[r].volts};
+        standbyJob_.done.store(0, std::memory_order_relaxed);
+    }
+    if (standbyTap && !standbyBusy)
         standbyEngine_->setDeadline(forcedAbort_ && forcedAbort_(blockDone) ? std::chrono::steady_clock::time_point::min() : cutoff);
-    const bool standbyPosted = standbyTap && !liteOnly && standbyWorker_.post(solveStandby);
+    const bool standbyPosted = standbyRuns && standbyWorker_.post(standbyJob_);
     pastCutoff_.handoffs += standbyPosted;
     const int oversampling = !useHalfBand_ && activeOversampler ? currentOversamplingFactor_ : 1;
 
@@ -1805,15 +1808,23 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (pipelined && rightData)
         std::copy(leftData, leftData + processed.getNumSamples(), rightData);
     pastCutoff_.solve += past(solveFrom, clk::now()) - (pastCutoff_.handoff - handoffBefore);
-    if (standbyTap && (!standbyPosted || standbyWorker_.takeBack())) {
+    const bool standbyInline = standbyRuns && (!standbyPosted || standbyWorker_.takeBack());
+    if (standbyInline) {
         const auto standbyFrom = clk::now();
-        solveStandby();
+        runStandby();
         pastCutoff_.standby += past(standbyFrom, clk::now());
     }
-    if (standbyPosted)
+    // With LIVEWDF_NOWAIT a claimed standby finishes on its own: this block takes the samples it has published.
+    if (standbyPosted && !standbyInline && neverWait() && !standbyWorker_.finished())
+        standbyBusy_ = true;
+    else if (standbyPosted)
         handOff(4, [&] { standbyWorker_.join(); });
+    if (standbyTap) {
+        standbyDone = standbyRuns ? standbyJob_.done.load(std::memory_order_acquire) : 0;
+        std::copy_n(standbyTap_.getReadPointer(3), standbyDone, standbyTap);
+    }
     pastCutoffEnd.lite = clk::now();
-    for (auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyTap ? standbyEngine_.get() : nullptr, lfoEngine_.get()})
+    for (auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyTap && !standbyBusy_ ? standbyEngine_.get() : nullptr, lfoEngine_.get()})
         if (engine)
             engine->setDeadline(std::chrono::steady_clock::time_point::max());
     helperCuts_ += earlyCut.load(std::memory_order_relaxed) || (standbyDone < numSamples && !liteOnly);
@@ -2043,6 +2054,30 @@ std::map<std::string, double> LiveWDFPluginProcessor::getLiveProbeVoltages() con
     for (size_t i = 0; i < probeNodes_.size(); ++i)
         voltages[probeNodes_[i].first] = probeVoltages_[i];
     return voltages;
+}
+
+void LiveWDFPluginProcessor::runStandby() noexcept {
+    const auto& job = standbyJob_;
+    if (job.moved)
+        standbyEngine_->setLiveControls(standbyPotValues_, standbyVarResValues_);
+    const float* in = standbyTap_.getReadPointer(2);
+    float* out = standbyTap_.getWritePointer(3);
+    const double dcAlpha = 10. * juce::MathConstants<double>::pi / sampleRate_;
+    for (int i = 0; i < job.samples; ++i) {
+        if (standbyIn_ >= 0)
+            svStandby_[static_cast<size_t>(standbyIn_)] = in[i] * job.inScale;
+        const double at = (i + 1.) / job.samples;
+        for (size_t r = 0; r < job.rails.size(); ++r)
+            svStandby_[railFollow_[r].source] = job.rails[r].first + (job.rails[r].second - job.rails[r].first) * at;
+        const double volts = standbyEngine_->step(svStandby_, wdf::Engine::kDefaultMaxIterations, job.tolerance)[static_cast<size_t>(standbyOut_)];
+        if (standbyEngine_->lastAborted())
+            return;
+        if (std::isnan(standbyDc_))
+            standbyDc_ = volts;
+        standbyDc_ += dcAlpha * (volts - standbyDc_);
+        out[i] = static_cast<float>((volts - standbyDc_) * job.scale);
+        standbyJob_.done.store(i + 1, std::memory_order_release);
+    }
 }
 
 } // namespace livewdf
