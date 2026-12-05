@@ -1,3 +1,6 @@
+#include <cstdlib>
+#include <cstdio>
+#include <string_view>
 #include "wdf/Engine.h"
 
 #include <chrono>
@@ -27,6 +30,10 @@ bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int 
                         bool testOverload = false) {
     constexpr size_t frames = 128;
     using Clock = std::chrono::steady_clock;
+    // diag/like-app-repeat: LIVEWDF_PLAN_PICK=candidate|reference replaces the timed parts of the race by a fixed pick.
+    static const char* pick = std::getenv("LIVEWDF_PLAN_PICK");
+    if (pick != nullptr)
+        stop = Clock::time_point::max();
     std::array<std::array<double, blocks>, 2> elapsed{};
     std::array<std::array<double, frames>, 2> audio{};
     std::array<double, frames> drive{};
@@ -102,8 +109,11 @@ bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int 
     // Require a clear median win without buying it with worse callback tails. The tail is the slowest
     // quarter's total, since one block's time swings past 10% with machine load and flipped the choice.
     const auto tail = [](const auto& times) { return std::accumulate(times.end() - blocks / 4, times.end(), 0.0); };
-    return elapsed[1][blocks / 2] < .90 * elapsed[0][blocks / 2] && tail(elapsed[1]) <= 1.05 * tail(elapsed[0]) &&
-           misses[1] <= misses[0];
+    const bool wins = pick != nullptr ? std::string_view(pick) == "candidate"
+        : elapsed[1][blocks / 2] < .90 * elapsed[0][blocks / 2] && tail(elapsed[1]) <= 1.05 * tail(elapsed[0]) && misses[1] <= misses[0];
+    if (std::getenv("LIVEWDF_TRACE"))
+        std::fprintf(stderr, "PLANSCREEN blocks=%zu wins=%d median %.3g vs %.3g\n", blocks, wins, elapsed[1][blocks / 2], elapsed[0][blocks / 2]);
+    return wins;
 }
 } // namespace
 
