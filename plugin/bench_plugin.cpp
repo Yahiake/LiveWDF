@@ -170,7 +170,7 @@ struct SlotCosts {
             ++rings[u][static_cast<size_t>(ring)];
             own += ring == 0 ? us[u].back() : 0.;
             lite[u] += u == static_cast<size_t>(chain::ampSlot) ? p.powerAmpProfileActive_ || p.profileFallbacks_ > spans
-                                           : c.dsp_.load() == LiveWDFPluginProcessor::Dsp::none && p.liteRequested(c.liteSwitch_);
+                                           : c.dsp_.load() == LiveWDFPluginProcessor::Dsp::none && c.liteRequested(c.liteSwitch_);
             // profileFallbacks_ only counts fade-in onsets, so a held stand-in counts by its fade phase.
             fellBack[u] += std::exchange(slotSpans[u], c.profileFallbacks_) < c.profileFallbacks_ || c.fallbackPhase_ > 0.f;
             armed[u] += c.lastCutoff_ != std::chrono::steady_clock::time_point::max() && c.lastCutoff_ != std::chrono::steady_clock::time_point{};
@@ -432,8 +432,12 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         std::printf("load failed: %s\n", processor.lastError().c_str());
         return 1;
     }
-    for (const auto& [id, value] : settings)
-        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(processor.getAPVTS().getParameter(id)->convertTo0to1(value));
+    // <slot>:<id> sets a parameter of that slot's own, such as its lite_block.
+    for (const auto& [id, value] : settings) {
+        auto* parameter = id.containsChar(':') ? processor.slot(id.getIntValue()).getAPVTS().getParameter(id.fromFirstOccurrenceOf(":", false, false))
+                                               : processor.getAPVTS().getParameter(id);
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+    }
     for (const auto& [index, slotFile] : slots)
         if (!processor.slot(index).loadCircuitFromFile(slotFile)) {
             std::printf("slot load failed: %s\n", processor.slot(index).lastError().c_str());
@@ -2955,7 +2959,9 @@ bool checkPowerAmp(const juce::File& file) {
     LiveWDFPluginProcessor processor;
     if (processor.getCurrentDocument().name != "Marshall JCM800 2203 - High Input")
         return false;
-    processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    // The Lite switches act in Preview only.
+    processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
+    processor.getAPVTS().getParameter("compiled_preview")->setValueNotifyingHost(1.f);
     processor.getAPVTS().getParameter("lite_preamp")->setValueNotifyingHost(1.f);
     processor.getAPVTS().getParameter("lite_power_amp")->setValueNotifyingHost(1.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
@@ -3049,7 +3055,8 @@ bool checkPowerAmp(const juce::File& file) {
         const auto& names = preampSection->switches;
         for (size_t count = 1; !variant && drawnPreamp != doc.profileSections.end() && count <= std::min<size_t>(2, names.size()); ++count) {
             LiveWDFPluginProcessor fresh;
-            fresh.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+            fresh.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
+            fresh.getAPVTS().getParameter("compiled_preview")->setValueNotifyingHost(1.f);
             fresh.getAPVTS().getParameter("lite_preamp")->setValueNotifyingHost(1.f);
             fresh.getAPVTS().getParameter("lite_power_amp")->setValueNotifyingHost(1.f);
             fresh.setPlayConfigDetails(2, 2, kSampleRate, 128);
@@ -3124,6 +3131,8 @@ bool checkPowerAmp(const juce::File& file) {
     for (auto* child : legacy->getChildIterator())
         if (child->getStringAttribute("id") == "power_amp")
             child->setAttribute("value", 1.0);
+        else if (child->getStringAttribute("id") == "compiled_preview")
+            child->setAttribute("value", 0.0); // Accurate: the dropped switches come back Auto, which plays the Lite in Preview.
     for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
         legacy->removeChildElement(legacy->getChildByAttribute("id", id), true);
     auto* profile = legacy->createNewChildElement("PARAM");
@@ -4048,6 +4057,7 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
         livewdf::LiveWDFPluginProcessor eq;
         const auto set = [&](const char* id, float value) { auto* p = eq.getAPVTS().getParameter(id); p->setValueNotifyingHost(p->convertTo0to1(value)); };
         eq.setNonRealtime(true), set("lite_eqs", lite), set("export_4x", 0.f), set("oversampling", 0.f);
+        set("accurate_export", 0.f), set("solve_quality", 1.f), set("compiled_preview", 1.f);
         eq.prepareToPlay(kSampleRate, 128);
         eq.loadCircuitFromFile(eqFile);
         set("pot_0", 1.f), set("pot_2", 1.f), set("pot_1", 0.f);

@@ -85,11 +85,21 @@ void ChainView::setFull(const std::array<juce::String, slotCount>& reasons) {
     }
 }
 
+// An amp whose preamp and power amp play differently shows both, the preamp first.
+juce::String ChainView::liteText(int lite, bool words) {
+    const auto word = [words](int on) { return juce::String(on != 0 ? words ? "Lite" : "LITE" : words ? "Full" : "FULL"); };
+    if (!(lite & 4) || (lite & 1) == (lite >> 1 & 1))
+        return word(lite & 1);
+    return words ? "preamp " + word(lite & 2) + ", power amp " + word(lite & 1) : word(lite & 2) + "\n" + word(lite & 1);
+}
+
 juce::String ChainView::getTooltip() {
     const auto mouse = getMouseXYRelative().toFloat();
     for (int at = 0; at < slotCount; ++at)
         if (const auto block = blockBounds(at, order_); block.contains(mouse)) {
             const auto& full = full_[static_cast<size_t>(order_[static_cast<size_t>(at)])];
+            if (const int lite = loads_[static_cast<size_t>(order_[static_cast<size_t>(at)])].lite; full.isEmpty() && lite >= 0 && liteBounds(block).contains(mouse))
+                return "Plays now: " + liteText(lite, true);
             return full.isNotEmpty() || !cpuRingBounds(block).contains(mouse) ? full : "CPU: how much of this core's audio time the device needs";
         }
     return {};
@@ -100,9 +110,9 @@ void ChainView::setLoads(const std::array<Load, slotCount>& loads) {
     for (int at = 0; at < slotCount; ++at) {
         const auto i = static_cast<size_t>(shown_[static_cast<size_t>(at)]);
         // The peak holds and falls back slowly, so a single late block stays readable.
-        const Load next{loads[i].level, std::max(loads[i].peak, loads_[i].peak * .97f), loads[i].budget};
+        const Load next{loads[i].level, std::max(loads[i].peak, loads_[i].peak * .97f), loads[i].budget, loads[i].lite};
         if (std::exchange(loads_[i], next) != next)
-            repaint(cpuRingBounds(blockBounds(at, shown_)).getSmallestIntegerContainer());
+            repaint(cpuRingBounds(blockBounds(at, shown_)).getUnion(liteBounds(blockBounds(at, shown_))).getSmallestIntegerContainer());
     }
 }
 
@@ -398,6 +408,13 @@ void ChainView::paint(juce::Graphics& g) {
         // On touch an idle ring reads as broken, and the detail page shows the load anyway.
         if (const auto& load = loads_[index]; !touch && !empty && slot < cab)
             glow::drawCpuRing(g, cpuRingBounds(block), load.level, load.peak, load.budget);
+        // A phone's short cards have no room beside the name; its detail page shows the switch.
+        if (const auto& load = loads_[index]; !touch && !empty && slot < cab && load.lite >= 0) {
+            g.setColour(muted);
+            g.setFont(editor::Fonts::bold(8.0f));
+            const auto area = liteBounds(block).withRight(bypassBounds(block).getCentreX() - 7.0f);
+            g.drawFittedText(liteText(load.lite, false), area.toNearestInt(), juce::Justification::centredLeft, 2);
+        }
         g.endTransparencyLayer();
         // Outside the dimmed layer: removing a device is how a greyed chain gets back within budget.
         if (clearable(slot)) {

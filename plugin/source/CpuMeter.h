@@ -19,6 +19,7 @@ struct CpuMeter {
     };
     std::array<Thread, chain::circuitSlots.size() + 3> thread; // the callback, one per worker, the amp's right engine
     std::atomic<int> active{1};
+    std::atomic<int> cuts{0}; // blocks a unit was cut short or played its stand-in in
 
     void publish(int i, double busyNs, double budgetNs, unsigned units = 0) noexcept {
         auto& t = thread[static_cast<size_t>(i)];
@@ -30,6 +31,7 @@ struct CpuMeter {
             t.units.store(units, std::memory_order_relaxed);
     }
     void miss(int i) noexcept { thread[static_cast<size_t>(i)].misses.fetch_add(1, std::memory_order_relaxed); }
+    void cut() noexcept { cuts.fetch_add(1, std::memory_order_relaxed); }
 
     // The whole callback; a late finish is a miss.
     struct Scope {

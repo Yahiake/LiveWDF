@@ -14,6 +14,7 @@
 #include "UiLookAndFeel.h"
 
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <vector>
 #include <memory>
@@ -118,6 +119,18 @@ private:
     juce::Rectangle<int> grMeterBounds_;
     juce::ToggleButton previewPadBtn_{"Pad hack"};
     juce::ToggleButton slotMakeupBtn_{"Level match"};
+    std::array<juce::ComboBox, 2> blockLite_; // the shown block's Full / Auto / Lite, then an amp's preamp's
+    juce::Label blockLiteCaption_{{}, "In Preview"};
+    struct TooHeavy final : juce::Component {
+        void paint(juce::Graphics& g) override {
+            g.setColour(juce::Colour(0xFFE77870));
+            g.fillRect(10.0f, 0.0f, static_cast<float>(getWidth() - 20), 1.5f);
+            g.setFont(editor::Fonts::monoSemiBold(8.0f));
+            g.drawText("Switch to Preview", getLocalBounds().withTrimmedTop(1), juce::Justification::centred);
+        }
+    } tooHeavy_;
+    std::deque<std::pair<juce::uint32, int>> lateHistory_; // the editor's ticks: when, late and cut blocks so far
+    juce::uint32 heavyUntil_ = 0;
     juce::TextButton routingBtn_; // shows the selected device's jacks, named for what they route
     VintageKnob mixKnob_ { "MIX", " %" };
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
@@ -145,6 +158,7 @@ private:
     std::unique_ptr<RigPresetPanel> rigPresetPage_; // the phone's rig presets, a page of their own
     void closeBrowser();
     void refreshChain();
+    juce::String blockName(int slot);
     void selectSlot(int slot);
 
     bool detailOpen_ = false;
