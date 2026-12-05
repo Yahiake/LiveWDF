@@ -517,8 +517,8 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         if (series)
             *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
                     << juce::String(processor.profileFallbacks()) << "," << int(aborted) << "," << split.replayed << ","
-                    << juce::String(static_cast<juce::int64>(processor.deferred_.size())) << "," << juce::String(processor.standInSamples_) << ","
-                    << juce::String(processor.coverSamples_) << "\n";
+                    << juce::String(processor.standInLog()[0]) << "," << juce::String(processor.standInLog()[1]) << ","
+                    << juce::String(processor.standInLog()[2]) << "\n";
         if (output)
             output->write(buffer.getReadPointer(0), static_cast<size_t>(blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);

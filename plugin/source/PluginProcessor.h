@@ -58,6 +58,8 @@ public:
         std::chrono::steady_clock::time_point ampDone{};
     };
     const PastCutoff& pastCutoff() const noexcept { return pastCutoff_; }
+    // Deferred samples now, and the samples the stand-in has played so far, of them while the exact amp was missing.
+    std::array<long long, 3> standInLog() const noexcept { return {static_cast<long long>(deferred_.size()), standInSamples_, coverSamples_}; }
     /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
     std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }
     /// Pipelined blocks per thread count, and how often the measured plan changed.
