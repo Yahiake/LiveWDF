@@ -993,6 +993,7 @@ void LiveWDFPluginEditor::showSettings() {
                 const auto name = row.slot < 0 ? juce::String("All blocks") : owner.blockName(row.slot);
                 const bool amp = row.slot >= 0 && processor.slot(row.slot).liteFitted() & 2;
                 row.kind.setText(amp ? name + (row.preamp ? " preamp" : " power amp") : name, juce::dontSendNotification);
+                row.kind.setMinimumHorizontalScale(1.0f);
                 row.choice.addItemList({"Full", "Auto", "Lite"}, 1);
                 row.choice.setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Fast and Accurate play Full.");
                 row.choice.onChange = [this, &row] {
