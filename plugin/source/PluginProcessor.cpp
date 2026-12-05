@@ -313,7 +313,19 @@ bool LiveWDFPluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) 
     return sidechain.isDisabled() || sidechain == juce::AudioChannelSet::mono() || sidechain == juce::AudioChannelSet::stereo();
 }
 
+// JUCE's standalone player holds the audio callback's lock through prepareToPlay, so the audio thread would wait for every
+// engine to build; it plays silence until the timer prepares, then fades in.
 void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    if (wrapperType == wrapperType_Standalone && !host_ && !quickRig_ && !isNonRealtime()
+        && juce::MessageManager::existsAndIsCurrentThread()) {
+        preparing_.store(true, std::memory_order_release);
+        pendingPrepare_.emplace(sampleRate, samplesPerBlock);
+        return;
+    }
+    prepare(sampleRate, samplesPerBlock);
+}
+
+void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     std::unique_lock<std::mutex> engineLock(engineMutex_);
     sampleRate_ = sampleRate;
@@ -799,6 +811,10 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
+    if (const auto pending = std::exchange(pendingPrepare_, std::nullopt)) {
+        prepare(pending->first, pending->second);
+        preparing_.store(false, std::memory_order_release);
+    }
     RealtimeHint::refresh();
     syncSlotSettings();
     // The audio thread arms and disarms the amp's fallback delay; the host hears of it here.
