@@ -8,14 +8,13 @@
 #include <numeric>
 
 namespace wdf {
-namespace {
 
-// LIVEWDF_PLAN_SCREEN=first takes a candidate plan that plays as the reference does without timing the two, =second never takes
-// one; unset races them on CPU time, which load can swing, so renders of the same piece may pick differently.
-const int fixedPlanScreen = [] {
+extern const int fixedPlanScreen = [] {
     const char* choice = std::getenv("LIVEWDF_PLAN_SCREEN");
     return !choice ? 0 : !std::strcmp(choice, "first") ? 1 : !std::strcmp(choice, "second") ? 2 : 0;
 }();
+
+namespace {
 
 double profileSeconds() noexcept {
 #if defined(CLOCK_THREAD_CPUTIME_ID)

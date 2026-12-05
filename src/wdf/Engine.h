@@ -26,6 +26,10 @@
 
 namespace wdf {
 
+// LIVEWDF_PLAN_SCREEN=first takes a faster plan whenever it plays as the exact one does, =second never; unset (0) they race
+// on CPU time, which load can swing, so two renders of a piece may play different plans.
+extern const int fixedPlanScreen;
+
 class Engine : public EngineStep {
     static constexpr size_t planLimit = 5;
 public:
