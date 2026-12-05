@@ -300,15 +300,18 @@ struct LitePlan {
     int blocks = 0;
     bool pipelined = false, retried = false;
     float over = 0.f, busy = 0.f;
-    /// After a block: the chain's busy share of it, measured on the audio thread alone or summed over the helpers. The
-    /// first `warm` blocks on the audio thread do not count: right after a load the clock is cold, and helpers taking
-    /// their first jobs then stalled for tens of milliseconds.
-    void played(float share, bool onHelpers, int warm) noexcept {
+    // Seconds of overload past 60 % of a block, leaking over a few seconds, that move a serial chain to the helpers: a
+    // chain that does not fit goes in about a third of a second, while slow stretches of the chip (milliseconds) drain.
+    static constexpr float kOverLeak = 2.7f, kOverMove = .133f;
+    /// After a block of `seconds`: the chain's busy share of it, measured on the audio thread alone or summed over the
+    /// helpers. The first 43 ms on the audio thread do not count: right after a load the clock is cold, and helpers
+    /// taking their first jobs then stalled for tens of milliseconds.
+    void played(float share, bool onHelpers, float seconds) noexcept {
         blocks = std::min(blocks + 1, 2000);
         if (onHelpers)
             busy = busy * 31.f / 32.f + (share > .45f ? 1.f : 0.f);
-        else if (blocks > warm)
-            over = over * 31.f / 32.f + std::clamp(share - .6f, 0.f, .4f);
+        else if (static_cast<float>(blocks) * seconds > .043f)
+            over = over * (1.f - seconds / kOverLeak) + std::clamp(share - .6f, 0.f, .4f) * seconds;
         retried = retried && (onHelpers || blocks < 2000);
     }
     /// Before a block of the chain whose playing units are `chain`, 0 when not all Lite: whether helpers play it. A new
@@ -317,7 +320,7 @@ struct LitePlan {
         if (std::exchange(units, chain) != chain)
             *this = {chain};
         const bool back = pipelined && !retried && ((blocks >= 64 && busy < .5f) || blocks >= 2000);
-        if (back || (!pipelined && over > 1.f)) {
+        if (back || (!pipelined && over > kOverMove)) {
             retried = retried || back;
             pipelined = !pipelined;
             blocks = 0;
