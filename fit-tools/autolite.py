@@ -7,7 +7,7 @@ the time each step took. Results under ~/Documents/livewdf-power-profile-data/au
 RESULTS.md there. Run with the torch python; scratch goes to $AUTOLITE_SCRATCH.
   autolite.py '<document path in the repo, e.g. schematics/pedals_fx/Ibanez TS_808.livewdf>'
   autolite.py --classify-all        the type rule over every factory document, and how often it falls back to ChainSlots.h"""
-import sqlite3, importlib, os, re, sys, json, csv, time, glob, fcntl, shutil, hashlib, subprocess, threading, collections
+import sqlite3, importlib.util, os, re, sys, json, csv, time, glob, fcntl, shutil, hashlib, subprocess, threading, collections
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
@@ -56,6 +56,7 @@ TONE = (("treble", "high"), ("bass", "low"), ("mid",), ("contour", "tone"))
 GAINWORD = re.compile(r"gain|drive|dist|fuzz|sustain|attack|boost", re.I)
 SWITCH = {"drive": ["lite_drives"], "preamp": ["lite_preamp", "lite_power_amp"], "power": ["lite_preamp", "lite_power_amp"]}
 SETTLE, NOISE = 4800, dict(joint=1.0, worst=0.5)
+TIE_DB = 40  # the pool generator's level bar (gen_pool LEVEL_DB): a tone knob this far below the strongest one is not playing
 MEL_UNIT, LEFT_UNIT = 1.0, 1.0  # the joint figure: one mel point trades against one dB of difference left
 # An EQ is also scored with every boost knob up on the hot take, where Full clips: a Lite louder than Full there by more than HOT_BAR dB loses.
 NOT_BOOST, HOT, HOT_BAR = re.compile(r"freq|width|bandwidth|\bq$|cut|trim|volume|level|output", re.I), "take-143950", 1.0
@@ -290,7 +291,9 @@ def candidates(kind, ctl, start):
     level = [j for j in knobs if ctl[j].get("level")]
     if kind == "preamp":
         rank = lambda c: next((i for i, g in enumerate(TONE) if any(w in c["name"].lower() for w in g)), None)
-        tone = [j for j in knobs if rank(ctl[j]) is not None and j not in level][:2]
+        tone = [j for j in knobs if rank(ctl[j]) is not None and j not in level]
+        top = max((ctl[j].get("effect", 0.0) for j in tone), default=0.0)
+        tone = sorted(tone, key=lambda j: ctl[j].get("effect", 0.0) < top - TIE_DB)[:2]
         env = dict(RECIPE["preamp"], KFIR_KNOBS=",".join(map(str, tone)) or "0")
         # A default inside the first step of the 17-point curve cannot be placed by it: warp the curve, let level knobs fade out.
         if any(0 < ctl[j]["default"] < 1 / (int(env["CURVE_POINTS"]) - 1) for j in knobs):
@@ -316,6 +319,24 @@ def candidates(kind, ctl, start):
             return [("finetune", dict(RECIPE["power"], START="start.json"), FINETUNE, "finetune.py", "from the existing profile")]
         return [("scratch", dict(RECIPE["power"], POOL_PICK="256", POOL_ITERS="50"), FITTER, "poolfit.py", SHAPES["power"])]
     return []
+
+
+def effects(doc, ctl, bnch):
+    """Each knob's effect in ctl["effect"], the pool generator's probe measure: dB of the change at 0 or 1 against the default,
+    relative to the default, on the signal's loudest second, at the document's switch positions."""
+    spec = importlib.util.spec_from_file_location("gen_pool", f"{tools()}/gen_pool.py"); G = importlib.util.module_from_spec(spec); spec.loader.exec_module(G)
+    d = {k: v for k, v in doc.items() if k not in ("powerAmpProfile", "profileSections")}
+    w = f"{SCR}/effect-{hashlib.sha1(json.dumps(d, sort_keys=True).encode()).hexdigest()[:12]}"
+    os.makedirs(w, exist_ok=True); json.dump(d, open(f"{w}/doc.livewdf", "w"))
+    sig = G.signal(); e = np.concatenate([[0], np.cumsum(sig.astype(np.float64) ** 2)]); s = int(np.argmax(e[G.PROBE:] - e[:-G.PROBE]))
+    default, knobs = np.array([c["default"] for c in ctl]), [j for j, c in enumerate(ctl) if not c.get("switch")]
+    rows = [default] + [np.where(np.arange(len(ctl)) == j, v, default) for j in knobs for v in (0.0, 1.0)]
+    with Slots("local", 1):
+        y, = G.render(bnch, f"{w}/doc.livewdf", ctl, np.tile(sig[s:s + G.PROBE], len(rows)), rows, [("--preamp-only",)], f"{w}/r", G.PROBE)
+    shutil.rmtree(w)
+    y, db = y.reshape(len(rows), G.PROBE)[:, G.LEAD_IN:].astype(np.float64), lambda v: 10 * np.log10((v ** 2).mean() + 1e-30)
+    for k, j in enumerate(knobs):
+        ctl[j]["effect"] = max(db(y[1 + 2 * k + v] - y[0]) for v in (0, 1)) - db(y[0])
 
 
 def awake(t0, t1):
@@ -560,6 +581,8 @@ def section(slug, stem, doc, sid, kind, shipped_file, log, timing):
     work = f"{SCR}/fit/view-{slug}-{sid}"
     shutil.rmtree(work, ignore_errors=True)
     ctl = view(pool, kind, work); shutil.rmtree(work)
+    if kind == "preamp":
+        effects(doc, ctl, bench(REF))
     cands = candidates(kind, ctl, shipped if kind == "power" else None)
     log(f"[{sid}] {kind}: pool {pool_note}; candidates " + ", ".join(c[0] for c in cands) + (" + shipped" if shipped else ""))
     names = [c["name"] for c in ctl if not c.get("switch")]
