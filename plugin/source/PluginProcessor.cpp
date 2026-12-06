@@ -669,8 +669,9 @@ long LiveWDFPluginProcessor::blockLite(bool preamp) const {
 }
 
 // What has a Lite at the switches as they sit: 1 the device or power amp, 2 an amp's preamp row, 4 that preamp. An amp,
-// preamp or drive section switched off its fitted throws plays Full whatever the block's choice.
-void LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc) {
+// preamp or drive section switched off its fitted throws plays Full whatever the block's choice. True when a section now picks
+// another Lite, or none, than at the last call: the loaded ones were fitted at other throws.
+bool LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc) {
     auto sections = doc.sections();
     std::erase_if(sections, [](const wdf::ProfileSection& found) { return found.detected; });
     const auto fitted = [&](const wdf::ProfileSection& section) {
@@ -680,6 +681,10 @@ void LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc) {
     const auto preamp = std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
     const bool amp = liteSwitch_ == liteSwitches[1] && preamp != sections.end();
     liteFitted_.store((!sections.empty() && fitted(sections.front()) ? 1 : 0) | (amp ? 2 | (fitted(*preamp) ? 4 : 0) : 0));
+    std::string pick;
+    for (const auto& section : sections)
+        pick += section.modelFile + section.modelInline + (fitted(section) ? '1' : '0');
+    return std::exchange(litePick_, pick) != pick;
 }
 
 void LiveWDFPluginProcessor::setBlockLite(bool preamp, int choice) {
@@ -2490,8 +2495,7 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
             }));
     if (changed && eqLight_)
         eqSeries_ = EqLight::seriesOpAmps(currentDoc_);
-    if (changed)
-        storeLiteFitted(currentDoc_);
+    reload = (changed && storeLiteFitted(currentDoc_)) || reload;
 
     // A move the reload brings keeps the playing circuit as it is until the reload swaps in the new one.
     if (reload)
