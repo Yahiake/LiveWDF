@@ -34,7 +34,7 @@ const char* pedalEffect(std::string_view name) {
                           "Sola Sound Tone Bender Professional Mk II", "ZVEX Fuzz Factory",
                           "Jordan Boss Tone - Version 1", "Jordan Boss Tone - Version 2", "Jordan Boss Tone - Version 3",
                           "UMI Buzz Tone & Volume Expander", "K-AD1 Azusa Driver", "K-MD1 Mio Driver",
-                          "K-YD1 Yui Driver"}},
+                          "K-YD1 Yui Driver", "MSA Pedal Steel Fuzz"}},
         {"Delay", {"Boss DM-2 Analog Delay", "EHX Deluxe Memory Man", "MXR Carbon Copy Analog Delay",
                    "Digital Echo (DSP)", "Tape Echo (DSP)"}},
         {"Modulation", {"Boss CE-2 Chorus", "EHX Small Clone MN3007", "MXR M234 Analog Chorus",
