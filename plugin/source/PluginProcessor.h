@@ -783,8 +783,11 @@ private:
     bool rightIdle_ = false, rightStale_ = false;
     std::atomic<bool> liveControlUpdateFailed_{false};
     std::atomic<bool> gatedSwitchChanged_{false};
-    // A circuit whose cards differ per mode rebuilds on a mode switch.
+    // A circuit whose cards differ per mode rebuilds on a mode switch. A class-AB output stage
+    // that rejected a sample goes linear until the next rebuild: the document's `outputStage`
+    // is where the law starts, and this is the net under a setting the document did not foresee.
     bool modeTerms_ = false;
+    std::atomic<bool> classABHeld_{false}, classABRejected_{false};
     std::vector<PotTarget> potTargets_;
     std::vector<SwitchTarget> switchTargets_;
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;
