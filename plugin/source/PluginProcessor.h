@@ -479,12 +479,11 @@ private:
     void splitOverloadedThread();
     // Bit 0: Auto plays this block (an amp's power amp) Full in Preview; bit 1: an amp's preamp.
     std::atomic<int> autoFull_{0};
-    long autoChoices_ = -1;
     void planAutoFull();
     // LIVEWDF_AUTO_MEASURED, in timer ticks: the plan's bits, and those the measurement sent back to Lite.
     struct AutoMeasure {
         int plan = 0, demoted = 0;
-        long ready = 0, lastCut = -100, fullSince = 0;
+        long ready = 0, lastCut = -100, fullSince = 0, choice = -2;
         double wait = 2;
         float worstFull = 0;
     } autoMeasure_;

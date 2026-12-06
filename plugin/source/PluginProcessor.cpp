@@ -751,12 +751,6 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
 // block keeps its Lite and is counted at its Lite cost, so a stomp never moves another block. A setting without a Lite
 // (a channel the Lite was not fitted on) plays Full and counts at its Full cost.
 void LiveWDFPluginProcessor::planAutoFull() {
-    long choices = 0;
-    for (int unit = 0; unit < chain::cabUnit; ++unit)
-        choices = choices * 9 + (slot(unit).hasCircuit() ? slot(unit).blockLite(false) * 3 + slot(unit).blockLite(true) : 0);
-    const bool touched = std::exchange(autoChoices_, choices) != choices;
-    for (int unit = 0; touched && unit < chain::cabUnit; ++unit)
-        slot(unit).autoMeasure_.demoted = 0;
     ++autoTick_;
     if (!autoGreedy)
         return;
@@ -803,9 +797,9 @@ void LiveWDFPluginProcessor::planAutoFull() {
         return want;
     };
     const auto keep = plan(1.f), take = plan(1.15f);
-    // A touch of a switch takes the whole plan at once; the timer drops what no longer fits at once and adds one block per
-    // settle time, worst Lite first, when its switch is quiet or its output is silent.
-    const bool whole = touched;
+    // A block whose switch was touched takes its plan at once and starts its history over; for the others the timer drops
+    // what no longer fits at once and adds one block per settle time, worst Lite first, when its switch is quiet or its
+    // output is silent. A bypassed block keeps what it played, so switching it back on changes nothing.
     bool promoted = autoTick_ < settledAt_;
     auto order = chainOrder();
     std::ranges::stable_partition(order, [](int unit) { return unit != chain::ampSlot; });
@@ -814,6 +808,11 @@ void LiveWDFPluginProcessor::planAutoFull() {
             continue;
         auto& circuit = slot(unit);
         auto& m = circuit.autoMeasure_;
+        const long choice = circuit.hasCircuit() ? circuit.blockLite(false) * 3 + circuit.blockLite(true) : -1;
+        const bool whole = std::exchange(m.choice, choice) != choice;
+        m.demoted = whole ? 0 : m.demoted;
+        if (!whole && !slotPlaying(unit))
+            continue;
         const int held = keep[static_cast<size_t>(unit)], fresh = take[static_cast<size_t>(unit)] & ~m.plan;
         if (m.plan & ~held && !whole)
             m.ready = autoTick_ + ticks(m.wait), m.wait = std::min(2 * m.wait, 60.);
