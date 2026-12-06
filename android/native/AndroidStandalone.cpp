@@ -295,8 +295,9 @@ private:
 
     void refreshUsbDiagnostics() {
         const auto counters = directUsb.statistics();
-        const auto yes = [](bool realtime) { return juce::String(realtime ? "yes" : "no"); };
-        usbPriority.setText("Realtime USB " + yes(counters.usbRealtime) + " · DSP " + yes(counters.dspRealtime)
+        const auto yes = [](bool realtime, int error) { return realtime ? juce::String("yes") : "no (error " + juce::String(error) + ")"; };
+        usbPriority.setText("Realtime USB " + yes(counters.usbRealtime, counters.usbRealtimeError)
+                            + " · DSP " + yes(counters.dspRealtime, counters.dspRealtimeError)
                             + " · Nice " + juce::String(counters.usbNice) + " / " + juce::String(counters.dspNice),
                             juce::dontSendNotification);
         const auto timing = "Play gaps " + juce::String(counters.playbackRecoveries)
@@ -427,7 +428,8 @@ private:
             const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
             return juce::String(static_cast<double>(now - static_cast<std::int64_t>(event.nanos)) / 1e9, 1) + " s ago · "
                    + kinds[static_cast<size_t>(event.kind)] + " · frames " + juce::String(event.frames) + " · fill "
-                   + juce::String(event.fill) + " · DSP " + juce::String(event.dspMicros / 1000.0, 2) + " ms";
+                   + juce::String(event.fill) + " · DSP " + juce::String(event.dspMicros / 1000.0, 2) + " ms · wake "
+                   + juce::String(event.wakeMicros / 1000.0, 2) + " ms";
         }
         int getNumRows() override { return static_cast<int>(events.size()); }
         void paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool) override {
