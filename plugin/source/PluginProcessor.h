@@ -33,6 +33,7 @@
 #include <string>
 
 namespace livewdf {
+namespace litefit { struct PoolWorker; }
 
 class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
@@ -361,6 +362,7 @@ private:
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,
                                      juce::MidiBuffer&, bool preview, bool report);
     friend struct LikeApp;
+    friend struct litefit::PoolWorker;
     friend struct SlotCosts;
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);

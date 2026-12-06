@@ -1,11 +1,21 @@
-// The drive recipe of fit-tools/autolite.py, ported unchanged from its fitter (loss-balance-grid-2026-12-03/fitter/iir:
-// fastfit.py's model and objective, poolfit.py's stages): pool view and flatten, drive_start, polarity, prune masks, L-BFGS
-// with torch's strong-Wolfe search on 256 pieces, the knob FIR untied, Adam with a cosine rate on batches of 16.
+// fit-tools/autolite.py's recipes ported unchanged from their fitters: drive and eq from loss-balance-grid-2026-12-03/fitter/iir,
+// preamp from preamp-K-grid-2026-12-03/fitter (17-point curves, knob warp, level knobs fading out), power from
+// fit-records-2026-12-03/autofit/iir finetune.py (Adam from the shipped profile, band loss, FIR late-tap penalty). fastfit.py's
+// model and objective, poolfit.py's stages: pool view and flatten, drive_start, polarity, prune masks, L-BFGS with torch's
+// strong-Wolfe search, the knob FIR untied, Adam with a cosine rate on batches of 16.
 // The gradient is hand-written: pieces sit in the lanes of a 4-wide vector, one thread runs a pack of four through the
 // forward pass (every intermediate kept, float like the fitter), the loss and its gradient, then the reverse-time adjoints.
 // Random draws use torch's CPU generator (mt19937), so a fit picks the pieces and batches the reference picks.
 // The recipe's symmetry break is not here: drive_start replaces the model it touched, so it never reaches the fit.
 #include "LiteFit.h"
+
+#if defined(_WIN32)
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <pthread.h>
+#endif
 
 #include <juce_dsp/juce_dsp.h>
 
@@ -23,22 +33,31 @@
 namespace livewdf::litefit {
 namespace {
 
-// autolite RECIPE["drive"] and the fitter's defaults it leaves in place
-constexpr int skip = 8192, lbfgsPieces = 256, lbfgsIterations = 50, lbfgsHistory = 30, adamSteps = 1000, adamBatch = 16, flattenPerBin = 200;
-constexpr double adamRate = .01, lowVolumeWeight = .05;
-constexpr double wMse = .2, wEdge = .04, wEsr = 1, wMel = .05, satWave = 2, satEdge = 4, satThr = 1.5, satSoft = .25, wLevel = .002, wDc = 1,
-                 balanceFloor = 1e-6;
-constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, curvePoints = 5, eqLayer = 5;
-constexpr int fftOrder = 13, nfft = 1 << fftOrder, hop = 2048, frames = chunk / hop + 1, bins = nfft / 2 + 1, mels = 256;
-constexpr int maxKnobs = 12, maxCorners = 8, clipValues = 11 + 5 * (signals + maxKnobs), lanes = 4, layers = 6;
+constexpr int skip = 8192, lbfgsHistory = 30, adamSteps = 1000, adamBatch = 16, flattenPerBin = 200;
+constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satWave = 2, satEdge = 4, satThr = 1.5, satSoft = .25, wLevel = .002,
+                 wDc = 1, wLateTap = .005;
+constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, mels = 256, bandCount = 5;
+constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, clipValues = 11 + 5 * (signals + maxKnobs), lanes = 4, maxLayers = 7;
 constexpr double sampleRate = 48000, ln10 = 2.302585092994046, pi = 3.14159265358979323846;
-enum Kind { biquad, clip, kfir };
-constexpr Kind pattern[layers] = {biquad, clip, biquad, kfir, clip, biquad};
-constexpr const char* patternName[] = {"biquad", "clip", "kfir"};
+enum Mode { biquad, clip, kfir, fir };
+constexpr const char* modeName[] = {"biquad", "clip", "kfir", "fir"};
 constexpr double sectionLo[] = {20, 40, 150, 150, 150}, sectionHi[] = {120, 1200, 6000, 20000, 20000};
 constexpr double sectionFreq[] = {35, 180, 250, 500, 900}, sectionQ[] = {.707, .75, .9, .9, .9};
 constexpr int sectionKind[] = {0, 1, 2, 2, 2};
 constexpr const char* sectionType[] = {"low_cut", "low_shelf", "peak"};
+constexpr double bandEdges[] = {0, 300, 2000, 6000, 12000, 24000};
+
+// autolite RECIPE per kind with the fitter defaults it leaves in place (lbfgsPieces 0: no L-BFGS, the fit starts from a profile)
+struct Recipe {
+    int lbfgsPieces, lbfgsIterations, curvePoints, eqLayer;
+    double esr, balanceFloor, bands, rate;
+    bool waveLog, lowVolume;
+};
+Recipe recipe(Kind kind) {
+    return kind == Kind::preamp ? Recipe{512, 100, 17, 2, 1, 1e-6, 0, .01, true, true}
+        : kind == Kind::power   ? Recipe{0, 0, 5, -1, .03, .003, 1e-4, .003, false, false}
+                                : Recipe{256, 50, 5, 5, 1, 1e-6, 0, .01, true, true};
+}
 
 struct Cancelled {};
 
@@ -137,15 +156,18 @@ template <typename F> V gather(F f) { V r; for (int i = 0; i < lanes; ++i) r.a[i
 
 // ---------------------------------------------------------------- per evaluation and per piece derived values
 struct Shared {
-    const DriveModel* m;
-    int nk, nkf;
+    const Model* m;
+    Recipe r;
+    int L, nk, nkf;
     double lg, la, fa, sa, dlg, dla, dfa, dsa;
-    double og[layers], dog[layers], p[layers][clipValues], dp[layers][11];
+    double og[maxLayers], dog[maxLayers], bg[maxLayers], p[maxLayers][clipValues], dp[maxLayers][11];
 };
 
-Shared derive(const DriveModel& m) {
+Shared derive(const Model& m, const Recipe& r) {
     Shared s{};
     s.m = &m;
+    s.r = r;
+    s.L = static_cast<int>(m.pattern.size());
     s.nk = static_cast<int>(m.knobs.size());
     s.nkf = static_cast<int>(m.kfirKnobs.size());
     const double* c = m.theta.data() + m.control;
@@ -154,14 +176,15 @@ Shared derive(const DriveModel& m) {
     s.fa = bounded(c[2], .2, .99); s.dfa = boundedSlope(c[2], .2, .99);
     s.sa = bounded(c[3], .9, .99995); s.dsa = boundedSlope(c[3], .9, .99995);
     const int nc = signals + s.nk;
-    for (int l = 0; l < layers; l++) {
+    for (int l = 0; l < s.L; l++) {
         const auto& at = m.layer[static_cast<size_t>(l)];
-        const double r = m.theta[static_cast<size_t>(at.out)], rc = std::clamp(r, std::log(1e-3), std::log(1e3));
-        s.og[l] = std::exp(rc); s.dog[l] = r == rc ? s.og[l] : 0;
-        if (pattern[l] != clip)
+        const auto th = [&](int i) { return m.theta[static_cast<size_t>(i)]; };
+        const double r0 = th(at.out), rc = std::clamp(r0, std::log(1e-3), std::log(1e3));
+        s.og[l] = std::exp(rc); s.dog[l] = r0 == rc ? s.og[l] : 0;
+        s.bg[l] = at.branch >= 0 ? th(at.branch) : 1;
+        if (m.pattern[static_cast<size_t>(l)] != clip)
             continue;
         double *p = s.p[l], *d = s.dp[l];
-        const auto th = [&](int i) { return m.theta[static_cast<size_t>(i)]; };
         const double ri = th(at.in), ric = std::clamp(ri, std::log(.1), std::log(64.0));
         p[0] = std::exp(ric); d[0] = ri == ric ? p[0] : 0;
         const double ob = sigmoid(th(at.over));
@@ -174,39 +197,44 @@ Shared derive(const DriveModel& m) {
         p[7] = s.lg; p[8] = s.la; p[9] = s.og[l]; d[9] = s.dog[l];
         const double tb = std::tanh(th(at.bias));
         p[10] = 1.5 * tb; d[10] = 1.5 * (1 - tb * tb);
-        for (int j = 0; j < 5; j++)
+        for (int j = 0; j < 5; j++)  // row 4 moves the bias only with the bias_env feature
             for (int k = 0; k < nc; k++)
-                p[11 + j * nc + k] = 2 * std::tanh(th(at.mix + j * nc + k));
+                p[11 + j * nc + k] = j == 4 && !m.biasEnv ? 0 : 2 * std::tanh(th(at.mix + j * nc + k));
     }
     return s;
 }
 
 struct Lane {
-    double k[maxKnobs];
+    double k[maxKnobs], outScale;  // polarity times the fade of the LEVEL_ZERO knobs
     int ki[maxKnobs], kd[maxKnobs];
     double kf[maxKnobs], kdf[maxKnobs];  // knob curve index and fraction at the position and at the default
-    double coef[layers][sections][5], dcoef[layers][sections][5][5], lev[layers];
-    double w[maxCorners], taps[kernelSize], base[layers][5];
-    double gcoef[layers][sections][5], glev[layers], gog[layers], gtaps[kernelSize], gk[maxKnobs], gp[layers][clipValues];
+    double coef[maxLayers][sections][5], dcoef[maxLayers][sections][5][5], lev[maxLayers];
+    double w[maxCorners], taps[kernelSize], base[maxLayers][5];
+    double gcoef[maxLayers][sections][5], glev[maxLayers], gog[maxLayers], gbr[maxLayers], gtaps[kernelSize], gk[maxKnobs], gp[maxLayers][clipValues];
 };
 
 void deriveLane(Lane& ln, const Shared& s, const float* pos) {
-    const DriveModel& m = *s.m;
+    const Model& m = *s.m;
+    const int points = m.curvePoints;
     const double* curve = m.theta.data() + m.curve;
     for (int j = 0; j < s.nk; j++) {
         const auto at = [&](double p, int& i, double& f) {
-            const double x = std::clamp(p, 0.0, 1.0) * (curvePoints - 1);
-            i = std::min(static_cast<int>(std::floor(x)), curvePoints - 2);
+            const double c = std::clamp(p, 0.0, 1.0), x = (m.knobWarp ? std::sqrt(c) : c) * (points - 1);
+            i = std::min(static_cast<int>(std::floor(x)), points - 2);
             f = x - i;
-            const double* c = curve + j * curvePoints;
-            return c[i] + (c[i + 1] - c[i]) * f;
+            const double* v = curve + j * points;
+            return v[i] + (v[i + 1] - v[i]) * f;
         };
         ln.k[j] = at(pos[j], ln.ki[j], ln.kf[j]) - at(m.knobs[static_cast<size_t>(j)].defaultValue, ln.kd[j], ln.kdf[j]);
     }
-    for (int l = 0; l < layers; l++) {
+    ln.outScale = m.polarity;
+    for (const int z : m.zeroKnobs)
+        ln.outScale *= std::clamp(static_cast<double>(pos[z]) * (points - 1), 0.0, 1.0);
+    for (int l = 0; l < s.L; l++) {
         const auto& at = m.layer[static_cast<size_t>(l)];
         const double* th = m.theta.data();
-        if (pattern[l] == biquad) {
+        const int mode = m.pattern[static_cast<size_t>(l)];
+        if (mode == biquad) {
             const double *eq = th + at.eq, *lm = th + at.level;
             for (int sec = 0; sec < sections; sec++) {
                 double mg = 0, mf = 0;
@@ -220,7 +248,7 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
             for (int j = 0; j < s.nk; j++)
                 e += lm[j] * ln.k[j];
             ln.lev[l] = std::pow(10.0, e);  // LEVEL_DB / 20 = 1
-        } else if (pattern[l] == kfir) {
+        } else if (mode == kfir) {
             const int nc = 1 << s.nkf;
             for (int c = 0; c < nc; c++) {
                 double w = 1;
@@ -236,6 +264,8 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
                     sum += ln.w[c] * th[at.taps + (m.tied ? 0 : c) * kernelSize + j];
                 ln.taps[j] = sum;
             }
+        } else if (mode == fir) {
+            std::copy_n(th + at.taps, kernelSize, ln.taps);
         } else {
             const int nc = signals + s.nk;
             const double* mix = s.p[l] + 11;
@@ -248,14 +278,69 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
         }
     }
     std::memset(ln.gcoef, 0, sizeof ln.gcoef); std::memset(ln.glev, 0, sizeof ln.glev); std::memset(ln.gog, 0, sizeof ln.gog);
-    std::memset(ln.gtaps, 0, sizeof ln.gtaps); std::memset(ln.gk, 0, sizeof ln.gk); std::memset(ln.gp, 0, sizeof ln.gp);
+    std::memset(ln.gbr, 0, sizeof ln.gbr); std::memset(ln.gtaps, 0, sizeof ln.gtaps); std::memset(ln.gk, 0, sizeof ln.gk);
+    std::memset(ln.gp, 0, sizeof ln.gp);
 }
 
-// ---------------------------------------------------------------- the mel term: 8192-point frames, hop 2048, 256 HTK bands
+// ---------------------------------------------------------------- spectra: torch.stft (centre, reflect, periodic Hann) and its adjoint
+struct Stft {
+    int n, hop, length, frames, bins;
+    juce::dsp::FFT fft;
+    std::vector<double> hann, pad, kept;
+    std::vector<float> spectrum;
+    Stft(int order, int hop_, int length_)
+        : n(1 << order), hop(hop_), length(length_), frames(length_ / hop_ + 1), bins(n / 2 + 1), fft(order), hann(static_cast<size_t>(n)),
+          pad(static_cast<size_t>(length_ + n)), kept(static_cast<size_t>(frames * bins * 2)), spectrum(static_cast<size_t>(2 * n)) {
+        for (int i = 0; i < n; i++)
+            hann[static_cast<size_t>(i)] = .5 - .5 * std::cos(2 * pi * i / n);
+    }
+    int reflect(int j) const { return j < 0 ? -j : j >= length ? 2 * (length - 1) - j : j; }
+    // |X|^2 per [frame][bin]; with keep the spectra stay for the adjoint
+    void power(const double* audio, double* out, bool keep) {
+        for (int i = 0; i < length + n; i++)
+            pad[static_cast<size_t>(i)] = audio[reflect(i - n / 2)];
+        for (int f = 0; f < frames; f++) {
+            for (int i = 0; i < n; i++)
+                spectrum[static_cast<size_t>(i)] = static_cast<float>(pad[static_cast<size_t>(f * hop + i)] * hann[static_cast<size_t>(i)]);
+            fft.performRealOnlyForwardTransform(spectrum.data(), true);
+            for (int k = 0; k < bins; k++) {
+                const double re = spectrum[static_cast<size_t>(2 * k)], im = spectrum[static_cast<size_t>(2 * k + 1)];
+                out[f * bins + k] = re * re + im * im;
+                if (keep) {
+                    kept[static_cast<size_t>((f * bins + k) * 2)] = re;
+                    kept[static_cast<size_t>((f * bins + k) * 2 + 1)] = im;
+                }
+            }
+        }
+    }
+    // the gradient by power [frame][bin] of the kept spectra, added onto gAudio
+    void adjoint(const double* gPower, double* gAudio) {
+        std::fill(pad.begin(), pad.end(), 0.0);
+        for (int f = 0; f < frames; f++) {
+            const double* X = kept.data() + static_cast<size_t>(f) * static_cast<size_t>(bins) * 2;
+            for (int k = 0; k < bins; k++) {
+                spectrum[static_cast<size_t>(2 * k)] = static_cast<float>(gPower[f * bins + k] * X[2 * k]);
+                spectrum[static_cast<size_t>(2 * k + 1)] = static_cast<float>(gPower[f * bins + k] * X[2 * k + 1]);
+            }
+            spectrum[0] *= 2;  // DC and Nyquist appear once in the inverse sum, twice in d|X|^2/dx
+            spectrum[1] = 0;
+            spectrum[static_cast<size_t>(2 * (bins - 1))] *= 2;
+            spectrum[static_cast<size_t>(2 * (bins - 1) + 1)] = 0;
+            fft.performRealOnlyInverseTransform(spectrum.data());
+            for (int i = 0; i < n; i++)
+                pad[static_cast<size_t>(f * hop + i)] += spectrum[static_cast<size_t>(i)] * double(n) * hann[static_cast<size_t>(i)];
+        }
+        for (int i = 0; i < length + n; i++)
+            gAudio[reflect(i - n / 2)] += pad[static_cast<size_t>(i)];
+    }
+};
+
+// the mel term: 8192-point frames, hop 2048, 256 HTK bands from 10 Hz to 24 kHz
 struct MelBank {
+    static constexpr int bins = chunk / 2 + 1;
     std::vector<int> k0, k1;
-    std::vector<double> w, hann;
-    MelBank() : k0(mels, bins), k1(mels, 0), w(static_cast<size_t>(mels) * bins), hann(nfft) {
+    std::vector<double> w;
+    MelBank() : k0(mels, bins), k1(mels, 0), w(static_cast<size_t>(mels) * bins) {
         const auto hz2mel = [](double f) { return 2595.0 * std::log10(1.0 + f / 700.0); };
         const auto mel2hz = [](double m) { return 700.0 * (std::pow(10.0, m / 2595.0) - 1.0); };
         const double m0 = hz2mel(10.0), m1 = hz2mel(24000.0);
@@ -277,70 +362,78 @@ struct MelBank {
         for (int b = 0; b < mels; b++)
             if (k1[static_cast<size_t>(b)] <= k0[static_cast<size_t>(b)])
                 k0[static_cast<size_t>(b)] = k1[static_cast<size_t>(b)] = 0;
-        for (int n = 0; n < nfft; n++)
-            hann[static_cast<size_t>(n)] = .5 - .5 * std::cos(2 * pi * n / nfft);
     }
 };
 const MelBank& melBank() {
     static const MelBank bank;
     return bank;
 }
-int reflect(int j) { return j < 0 ? -j : j >= chunk ? 2 * (chunk - 1) - j : j; }
+int band(int k, int n) {  // fastfit.GAP_BANDS: the band of bin k of an n-point spectrum, -1 for none
+    const double f = sampleRate * k / n;
+    for (int b = 0; b < bandCount; b++)
+        if (f >= bandEdges[b] && f < bandEdges[b + 1])
+            return b;
+    return -1;
+}
 
 // ---------------------------------------------------------------- one thread's buffers, [time][lane]
 struct Work {
     int n = 0;
-    std::vector<float> x, out, f3, g, y, gate, c[signals], gc[signals], s[layers][sections + 1], d[layers], r[layers];
-    juce::dsp::FFT fft{fftOrder};
-    std::vector<float> spectrum = std::vector<float>(2 * nfft);
-    std::vector<double> pad = std::vector<double>(chunk + nfft), gpad = std::vector<double>(chunk + nfft), frame = std::vector<double>(chunk),
-                        lm = std::vector<double>(mels * frames), kept = std::vector<double>(static_cast<size_t>(frames) * bins * 2);
-    void resize(int samples) {
-        if (n == samples)
+    std::vector<int> pattern;
+    std::vector<float> x, out, g, y, gate, c[signals], gc[signals], s[maxLayers][sections + 1], d[maxLayers], r[maxLayers];
+    Stft mel{13, 2048, chunk}, bands{10, 512, chunk};
+    std::vector<double> frame = std::vector<double>(chunk), gframe = std::vector<double>(chunk), melPower = std::vector<double>(static_cast<size_t>(mel.frames * mel.bins)),
+                        bandPower = std::vector<double>(static_cast<size_t>(bands.frames * bands.bins)), lm = std::vector<double>(static_cast<size_t>(mels * mel.frames));
+    void resize(int samples, const std::vector<int>& shape) {
+        if (n == samples && pattern == shape)
             return;
         n = samples;
+        pattern = shape;
         const size_t size = static_cast<size_t>(samples) * lanes;
-        for (auto* v : {&x, &out, &f3, &g, &y, &gate})
+        for (auto* v : {&x, &out, &g, &y, &gate})
             v->assign(size, 0);
         for (int i = 0; i < signals; i++) {
             c[i].assign(size, 0);
             gc[i].assign(size, 0);
         }
-        for (int l = 0; l < layers; l++) {
-            for (int j = 0; j < (pattern[l] == biquad ? sections + 1 : 1); j++)
+        for (size_t l = 0; l < shape.size(); l++) {
+            for (int j = 0; j < (shape[l] == biquad ? sections + 1 : 1); j++)
                 s[l][j].assign(size, 0);
-            if (pattern[l] == clip) {
+            if (shape[l] != biquad)
                 d[l].assign(size, 0);
+            if (shape[l] == clip)
                 r[l].assign(size, 0);
-            }
         }
     }
-    // log-mel of one chunk into lm [mels][frames]; the spectra stay in kept for the adjoint
+    // log-mel of one chunk into `into` [mels][frames]
     void logMel(const double* audio, double* into, bool keep) {
         const MelBank& mb = melBank();
-        for (int i = 0; i < chunk + nfft; i++)
-            pad[static_cast<size_t>(i)] = audio[reflect(i - nfft / 2)];
-        for (int f = 0; f < frames; f++) {
-            for (int i = 0; i < nfft; i++)
-                spectrum[static_cast<size_t>(i)] = static_cast<float>(pad[static_cast<size_t>(f * hop + i)] * mb.hann[static_cast<size_t>(i)]);
-            fft.performRealOnlyForwardTransform(spectrum.data(), true);
-            double power[bins];
-            for (int k = 0; k < bins; k++) {
-                const double re = spectrum[static_cast<size_t>(2 * k)], im = spectrum[static_cast<size_t>(2 * k + 1)];
-                power[k] = re * re + im * im;
-                if (keep) {
-                    kept[static_cast<size_t>((f * bins + k) * 2)] = re;
-                    kept[static_cast<size_t>((f * bins + k) * 2 + 1)] = im;
-                }
-            }
+        mel.power(audio, melPower.data(), keep);
+        for (int f = 0; f < mel.frames; f++)
             for (int b = 0; b < mels; b++) {
                 double sum = 0;
-                const double* wb = mb.w.data() + static_cast<size_t>(b) * bins;
+                const double *wb = mb.w.data() + static_cast<size_t>(b) * MelBank::bins, *power = melPower.data() + f * mel.bins;
                 for (int k = mb.k0[static_cast<size_t>(b)]; k < mb.k1[static_cast<size_t>(b)]; k++)
                     sum += wb[k] * power[k];
-                into[b * frames + f] = std::log1p(sum);
+                into[b * mel.frames + f] = std::log1p(sum);
             }
+    }
+    // fastfit.band_db before the floor: power per [frame][band] of one chunk, and the most any frame holds over all bins
+    double bandPowers(const double* audio, double* into, bool keep) {
+        bands.power(audio, bandPower.data(), keep);
+        double loudest = 0;
+        for (int f = 0; f < bands.frames; f++) {
+            double total = 0;
+            std::fill(into + f * bandCount, into + (f + 1) * bandCount, 0.0);
+            for (int k = 0; k < bands.bins; k++) {
+                const double v = bandPower[static_cast<size_t>(f * bands.bins + k)];
+                total += v;
+                if (const int b = band(k, bands.n); b >= 0)
+                    into[f * bandCount + b] += v;
+            }
+            loudest = std::max(loudest, total);
         }
+        return loudest;
     }
 };
 
@@ -349,6 +442,7 @@ struct Target {
     std::vector<float> gate;  // per scored sample
     std::vector<double> power, mean, gatedPower, levelDb;  // per chunk
     std::vector<double> mel;  // per chunk [mels][frames]
+    std::vector<double> bands, floor;  // per chunk [frames][bands] in dB, and the floor under it
 };
 struct Row {
     double a, b, c, d, z, weight, den;  // wave weight a + b gate, edge weight c + d gate gate', z, row weight, dc denominator
@@ -367,12 +461,13 @@ const float* scored(const Pool& pool, const Batch& b, size_t slot) {
 // ---------------------------------------------------------------- one pack of four pieces
 struct Acc {
     std::vector<double> g;
-    double gctl[4] = {}, gp[layers][clipValues] = {}, gog[layers] = {};
+    double gctl[4] = {}, gp[maxLayers][clipValues] = {}, gog[maxLayers] = {}, gbr[maxLayers] = {};
     void reset(size_t size) {
         g.assign(size, 0);
         std::fill(std::begin(gctl), std::end(gctl), 0);
         std::memset(gp, 0, sizeof gp);
         std::fill(std::begin(gog), std::end(gog), 0);
+        std::fill(std::begin(gbr), std::end(gbr), 0);
     }
 };
 
@@ -395,7 +490,7 @@ struct Pack {
             store(at(w.c[0], t), s0); store(at(w.c[1], t), s1); store(at(w.c[2], t), s2);
         }
     }
-    V scale(int l) const { return gather([&](int i) { return ln[i].lev[l] * s.og[l] * (l == layers - 1 ? s.m->polarity : 1.0); }); }
+    V scale(int l) const { return gather([&](int i) { return ln[i].lev[l] * s.og[l]; }); }
     V coef(int l, int sec, int c) const { return gather([&](int i) { return ln[i].coef[l][sec][c]; }); }
     void biquadForward(int l, std::vector<float>& out) {
         for (int sec = 0; sec < sections; sec++) {
@@ -411,17 +506,18 @@ struct Pack {
         for (int t = 0; t < N; t++)
             store(at(out, t), load(at(w.s[l][sections], t)) * sc);
     }
-    void kfirForward(int l, std::vector<float>& out) {
+    // kfir and fir: the causal 32-tap convolution (into w.d), times the branch and output gains
+    void convForward(int l, std::vector<float>& out) {
         V tp[kernelSize];
         for (int j = 0; j < kernelSize; j++)
             tp[j] = gather([&](int i) { return ln[i].taps[j]; });
-        const double og = s.og[l];
+        const double gain = s.og[l] * s.bg[l];
         for (int t = 0; t < N; t++) {
             V a;
             for (int j = std::max(0, kernelSize - 1 - t); j < kernelSize; j++)
                 a += tp[j] * load(at(w.s[l][0], t - (kernelSize - 1) + j));
-            store(at(w.f3, t), a);
-            store(at(out, t), a * og);
+            store(at(w.d[l], t), a);
+            store(at(out, t), a * gain);
         }
     }
     V base(int l, int j) const { return gather([&](int i) { return ln[i].base[l][j]; }); }
@@ -462,10 +558,9 @@ struct Pack {
                 acc += gv * load(at(w.s[l][sections], t));
                 store(at(w.g, t), gv * sc);
             }
-            const double pl = l == layers - 1 ? s.m->polarity : 1.0;
             for (int i = 0; i < lanes; i++) {
-                ln[i].glev[l] += acc.a[i] * s.og[l] * pl;
-                ln[i].gog[l] += acc.a[i] * ln[i].lev[l] * pl;
+                ln[i].glev[l] += acc.a[i] * s.og[l];
+                ln[i].gog[l] += acc.a[i] * ln[i].lev[l];
             }
         }
         for (int sec = sections - 1; sec >= 0; sec--) {
@@ -496,15 +591,15 @@ struct Pack {
             }
         }
     }
-    void kfirBackward(int l) {
+    void convBackward(int l) {
         V tp[kernelSize], gt[kernelSize], ga;
         for (int j = 0; j < kernelSize; j++)
             tp[j] = gather([&](int i) { return ln[i].taps[j]; });
-        const double og = s.og[l];
+        const double gain = s.og[l] * s.bg[l];
         for (int t = 0; t < N; t++) {
             const V gv = load(at(w.g, t));
-            ga += gv * load(at(w.f3, t));
-            const V gf = gv * og;
+            ga += gv * load(at(w.d[l], t));
+            const V gf = gv * gain;
             for (int j = std::max(0, kernelSize - 1 - t); j < kernelSize; j++)
                 gt[j] += gf * load(at(w.s[l][0], t - (kernelSize - 1) + j));
         }
@@ -512,10 +607,11 @@ struct Pack {
             V a;
             for (int j = std::max(0, t + (kernelSize - 1) - (N - 1)); j < kernelSize; j++)
                 a += tp[j] * load(at(w.g, t + (kernelSize - 1) - j));
-            store(at(w.g, t), a * og);
+            store(at(w.g, t), a * gain);
         }
         for (int i = 0; i < lanes; i++) {
-            ln[i].gog[l] += ga.a[i];
+            ln[i].gog[l] += ga.a[i] * s.bg[l];
+            ln[i].gbr[l] += ga.a[i] * s.og[l];
             for (int j = 0; j < kernelSize; j++)
                 ln[i].gtaps[j] += gt[j].a[i];
         }
@@ -638,6 +734,7 @@ struct Pack {
         std::fill(w.g.begin(), w.g.begin() + static_cast<std::ptrdiff_t>(lead) * lanes, 0.0f);
         double total = 0;
         const MelBank& mb = melBank();
+        const int frames = w.mel.frames, bandFrames = w.bands.frames;
         for (int c = 0; c < nch; c++) {
             const int o = lead + c * chunk, oy = c * chunk;
             const auto row = [&](int i) -> const Row& { return rows[i * nch + c]; };
@@ -660,8 +757,8 @@ struct Pack {
                 const Row& r = row(i);
                 const Target& T = tg[i];
                 const double wv = wave.a[i], z = r.z;
-                total += r.weight * z * std::log1p(wv / z) + r.weight * edge.a[i];
-                cw.a[i] = r.weight * z / (z + wv);
+                total += (s.r.waveLog ? r.weight * z * std::log1p(wv / z) : r.weight * wv) + r.weight * edge.a[i];
+                cw.a[i] = s.r.waveLog ? r.weight * z / (z + wv) : r.weight;
                 const double ml = m2.a[i] / chunk, lv = 10 * std::log10(ml + 1e-10) - T.levelDb[static_cast<size_t>(c)];
                 total += wLevel * r.weight * lv * lv / R;
                 dl.a[i] = wLevel / R * r.weight * 2 * lv * 10 / (ln10 * (ml + 1e-10)) * 2.0 / chunk;
@@ -683,41 +780,43 @@ struct Pack {
                 }
                 store(at(w.g, o + t), gr);
             }
-            const double count = static_cast<double>(R) * mels * frames;
+            const double count = static_cast<double>(R) * mels * frames, bandValues = static_cast<double>(R) * bandFrames * bandCount;
             for (int lane = 0; lane < lanes; lane++) {
                 for (int t = 0; t < chunk; t++)
                     w.frame[static_cast<size_t>(t)] = w.out[static_cast<size_t>(o + t) * lanes + static_cast<size_t>(lane)];
+                std::fill(w.gframe.begin(), w.gframe.end(), 0.0);
                 w.logMel(w.frame.data(), w.lm.data(), true);
                 const double* tm = tg[lane].mel.data() + static_cast<size_t>(c) * mels * frames;
-                std::fill(w.gpad.begin(), w.gpad.end(), 0.0);
-                for (int f = 0; f < frames; f++) {
-                    double gP[bins] = {};
+                double* gP = w.melPower.data();
+                std::fill(w.melPower.begin(), w.melPower.end(), 0.0);
+                for (int f = 0; f < frames; f++)
                     for (int b2 = 0; b2 < mels; b2++) {
                         const double lm = w.lm[static_cast<size_t>(b2 * frames + f)], delta = lm - tm[b2 * frames + f];
                         total += wMel * std::fabs(delta) / count;
                         const double gm = (delta > 0 ? 1.0 : delta < 0 ? -1.0 : 0.0) * wMel / count / std::exp(lm);  // 1 / (1 + mel)
-                        const double* wb = mb.w.data() + static_cast<size_t>(b2) * bins;
+                        const double* wb = mb.w.data() + static_cast<size_t>(b2) * MelBank::bins;
                         for (int k = mb.k0[static_cast<size_t>(b2)]; k < mb.k1[static_cast<size_t>(b2)]; k++)
-                            gP[k] += wb[k] * gm;
+                            gP[f * w.mel.bins + k] += wb[k] * gm;
                     }
-                    const double* X = w.kept.data() + static_cast<size_t>(f) * bins * 2;
-                    for (int k = 0; k < bins; k++) {
-                        w.spectrum[static_cast<size_t>(2 * k)] = static_cast<float>(gP[k] * X[2 * k]);
-                        w.spectrum[static_cast<size_t>(2 * k + 1)] = static_cast<float>(gP[k] * X[2 * k + 1]);
+                w.mel.adjoint(gP, w.gframe.data());
+                if (s.r.bands > 0) {  // fastfit.band_db against the target's, under the target's floor
+                    double powers[64 * bandCount], gB[64 * bandCount];
+                    w.bandPowers(w.frame.data(), powers, true);
+                    const double floor = tg[lane].floor[static_cast<size_t>(c)], *td = tg[lane].bands.data() + static_cast<size_t>(c) * bandFrames * bandCount;
+                    for (int i = 0; i < bandFrames * bandCount; i++) {
+                        const double delta = 10 * std::log10(powers[i] + floor) - td[i];
+                        total += s.r.bands * delta * delta / bandValues;
+                        gB[i] = s.r.bands * 2 * delta / bandValues * 10 / (ln10 * (powers[i] + floor));
                     }
-                    w.spectrum[0] *= 2;  // DC and Nyquist appear once in the inverse sum, twice in d|X|^2/dx
-                    w.spectrum[1] = 0;
-                    w.spectrum[2 * (bins - 1)] *= 2;
-                    w.spectrum[2 * (bins - 1) + 1] = 0;
-                    w.fft.performRealOnlyInverseTransform(w.spectrum.data());
-                    for (int i = 0; i < nfft; i++)
-                        w.gpad[static_cast<size_t>(f * hop + i)] += w.spectrum[static_cast<size_t>(i)] * double(nfft) * mb.hann[static_cast<size_t>(i)];
+                    for (int f = 0; f < bandFrames; f++)
+                        for (int k = 0; k < w.bands.bins; k++) {
+                            const int bb = band(k, w.bands.n);
+                            w.bandPower[static_cast<size_t>(f * w.bands.bins + k)] = bb < 0 ? 0 : gB[f * bandCount + bb];
+                        }
+                    w.bands.adjoint(w.bandPower.data(), w.gframe.data());
                 }
-                std::fill(w.frame.begin(), w.frame.end(), 0.0);
-                for (int i = 0; i < chunk + nfft; i++)
-                    w.frame[static_cast<size_t>(reflect(i - nfft / 2))] += w.gpad[static_cast<size_t>(i)];
                 for (int t = 0; t < chunk; t++)
-                    w.g[static_cast<size_t>(o + t) * lanes + static_cast<size_t>(lane)] += static_cast<float>(w.frame[static_cast<size_t>(t)]);
+                    w.g[static_cast<size_t>(o + t) * lanes + static_cast<size_t>(lane)] += static_cast<float>(w.gframe[static_cast<size_t>(t)]);
             }
         }
         return total;
@@ -734,12 +833,14 @@ struct Pack {
         }
         w.s[0][0] = w.x;
         controls();
-        biquadForward(0, w.s[1][0]);
-        clipForward(1, w.s[2][0]);
-        biquadForward(2, w.s[3][0]);
-        kfirForward(3, w.s[4][0]);
-        clipForward(4, w.s[5][0]);
-        biquadForward(5, w.out);
+        for (int l = 0; l < s.L; l++) {
+            auto& out = l + 1 < s.L ? w.s[l + 1][0] : w.out;
+            const int mode = s.m->pattern[static_cast<size_t>(l)];
+            mode == biquad ? biquadForward(l, out) : mode == clip ? clipForward(l, out) : convForward(l, out);
+        }
+        const V outScale = gather([&](int i) { return ln[i].outScale; });
+        for (int t = 0; t < N; t++)
+            store(at(w.out, t), load(at(w.out, t)) * outScale);
         if (!b)
             return 0;
         const Target* tg = b->targets.data() + slot0;
@@ -751,12 +852,18 @@ struct Pack {
             }
         }
         const double total = loss(*b, b->rows.data() + static_cast<size_t>(slot0) * static_cast<size_t>(b->chunks), tg, R);
-        biquadBackward(5, true);
-        clipBackward(4, true);
-        kfirBackward(3);
-        biquadBackward(2, true);
-        clipBackward(1, false);
-        biquadBackward(0, false);
+        for (int t = 0; t < N; t++)
+            store(at(w.g, t), load(at(w.g, t)) * outScale);
+        bool lastClip = true;
+        for (int l = s.L - 1; l >= 0; l--) {
+            const int mode = s.m->pattern[static_cast<size_t>(l)];
+            if (mode == biquad)
+                biquadBackward(l, l > 0);
+            else if (mode == clip)
+                clipBackward(l, std::exchange(lastClip, false));
+            else
+                convBackward(l);
+        }
         controlsBackward(gctl);
         return total;
     }
@@ -764,13 +871,15 @@ struct Pack {
 
 // ---------------------------------------------------------------- per-lane and shared chain rule into theta
 void laneChain(const Shared& s, const Lane& a, Acc& acc) {
-    const DriveModel& m = *s.m;
+    const Model& m = *s.m;
     double gk[maxKnobs];
     std::copy_n(a.gk, s.nk, gk);
-    for (int l = 0; l < layers; l++) {
+    for (int l = 0; l < s.L; l++) {
         const auto& at = m.layer[static_cast<size_t>(l)];
+        const int mode = m.pattern[static_cast<size_t>(l)];
         acc.gog[l] += a.gog[l];
-        if (pattern[l] == biquad) {
+        acc.gbr[l] += a.gbr[l];
+        if (mode == biquad) {
             double* g = acc.g.data();
             const double *eq = m.theta.data() + at.eq, *lm = m.theta.data() + at.level;
             for (int sec = 0; sec < sections; sec++) {
@@ -790,17 +899,20 @@ void laneChain(const Shared& s, const Lane& a, Acc& acc) {
                 g[at.level + j] += gl * a.k[j];
                 gk[j] += gl * lm[j];
             }
-        } else if (pattern[l] == kfir) {
+        } else if (mode == kfir) {
             for (int c = 0; c < 1 << s.nkf; c++)
                 for (int j = 0; j < kernelSize; j++)
                     acc.g[static_cast<size_t>(at.taps + (m.tied ? 0 : c) * kernelSize + j)] += a.w[c] * a.gtaps[j];
+        } else if (mode == fir) {
+            for (int j = 0; j < kernelSize; j++)
+                acc.g[static_cast<size_t>(at.taps + j)] += a.gtaps[j];
         } else {
             for (int i = 0; i < 11 + 5 * (signals + s.nk); i++)
                 acc.gp[l][i] += a.gp[l][i];
         }
     }
     for (int j = 0; j < s.nk; j++) {
-        double* c = acc.g.data() + m.curve + j * curvePoints;
+        double* c = acc.g.data() + m.curve + j * m.curvePoints;
         c[a.ki[j]] += gk[j] * (1 - a.kf[j]); c[a.ki[j] + 1] += gk[j] * a.kf[j];
         c[a.kd[j]] -= gk[j] * (1 - a.kdf[j]); c[a.kd[j] + 1] -= gk[j] * a.kdf[j];
     }
@@ -808,14 +920,16 @@ void laneChain(const Shared& s, const Lane& a, Acc& acc) {
 
 // shared values' chain rule and the prune masks (fastfit.prune at the recipe's eq layer)
 void sharedChain(const Shared& s, Acc& acc) {
-    const DriveModel& m = *s.m;
+    const Model& m = *s.m;
     const int nc = signals + s.nk;
+    const bool pruned = m.eqLayer >= 0;
     double* g = acc.g.data();
     double glg = acc.gctl[0], gla = acc.gctl[1];
-    for (int l = 0; l < layers; l++) {
+    for (int l = 0; l < s.L; l++) {
         const auto& at = m.layer[static_cast<size_t>(l)];
+        const int mode = m.pattern[static_cast<size_t>(l)];
         double gog = acc.gog[l];
-        if (pattern[l] == clip) {
+        if (mode == clip) {
             const double *gp = acc.gp[l], *d = s.dp[l];
             g[at.in] += gp[0] * d[0]; g[at.over] += gp[1] * d[1]; g[at.threshold] += gp[2] * d[2]; g[at.sharpness] += gp[3] * d[3];
             g[at.shape] += gp[4] * d[4]; g[at.texture] += gp[5] * d[5]; g[at.leak] += gp[6] * d[6];
@@ -824,12 +938,14 @@ void sharedChain(const Shared& s, Acc& acc) {
             for (int j = 0; j < 5; j++)
                 for (int k = 0; k < nc; k++) {
                     const double t = std::tanh(m.theta[static_cast<size_t>(at.mix + j * nc + k)]);
-                    if (k < signals || j == 0)
+                    if ((k < signals || j == 0 || !pruned) && (j != 4 || m.biasEnv))
                         g[at.mix + j * nc + k] += gp[11 + j * nc + k] * 2 * (1 - t * t);
                 }
         }
         g[at.out] += gog * s.dog[l];
-        if (pattern[l] == biquad && l != eqLayer)
+        if (at.branch >= 0)
+            g[at.branch] += acc.gbr[l];
+        if (mode == biquad && pruned && l != m.eqLayer)
             std::fill(g + at.eq, g + at.eq + sections * 2 * s.nk, 0.0);
     }
     g[m.control] += glg * s.dlg;
@@ -841,11 +957,12 @@ void sharedChain(const Shared& s, Acc& acc) {
 // ---------------------------------------------------------------- the evaluator: threads, buffers, batches
 class Kernel {
 public:
-    Kernel(int threads, const std::atomic<bool>* cancel) : cancel_(cancel) {
+    Kernel(int threads, const std::atomic<bool>* cancel, Recipe r) : r_(r), cancel_(cancel) {
         for (int i = 0; i < std::max(1, threads); i++)
             work_.push_back(std::make_unique<Work>());
     }
 
+    // lowVolumeRows: the recipe's Adam stage weighs pieces with knob 0 below 0.05 down
     Batch batch(const Pool& pool, std::vector<int> pieces, int samples, int leadIn, bool lowVolumeRows) {
         Batch b;
         b.pieces = std::move(pieces);
@@ -860,7 +977,11 @@ public:
             T.gate.resize(static_cast<size_t>(nch) * chunk);
             for (auto* v : {&T.power, &T.mean, &T.gatedPower, &T.levelDb})
                 v->resize(static_cast<size_t>(nch));
-            T.mel.resize(static_cast<size_t>(nch) * mels * frames);
+            T.mel.resize(static_cast<size_t>(nch) * mels * static_cast<size_t>(w.mel.frames));
+            if (r_.bands > 0) {
+                T.bands.resize(static_cast<size_t>(nch * w.bands.frames * bandCount));
+                T.floor.resize(static_cast<size_t>(nch));
+            }
             for (int c = 0; c < nch; c++) {
                 const float* yc = y + c * chunk;
                 double s2 = 0, s1 = 0, gy2 = 0;
@@ -878,7 +999,13 @@ public:
                 T.power[u] = pw; T.mean[u] = s1 / chunk; T.gatedPower[u] = gy2; T.levelDb[u] = 10 * std::log10(pw + 1e-10);
                 for (int t = 0; t < chunk; t++)
                     w.frame[static_cast<size_t>(t)] = yc[t];
-                w.logMel(w.frame.data(), T.mel.data() + u * mels * frames, false);
+                w.logMel(w.frame.data(), T.mel.data() + u * mels * static_cast<size_t>(w.mel.frames), false);
+                if (r_.bands > 0) {
+                    double* bands = T.bands.data() + u * static_cast<size_t>(w.bands.frames * bandCount);
+                    T.floor[u] = w.bandPowers(w.frame.data(), bands, false) * 1e-7;
+                    for (int i = 0; i < w.bands.frames * bandCount; i++)
+                        bands[i] = 10 * std::log10(bands[i] + T.floor[u]);
+                }
             }
         });
         const int R = P * nch;
@@ -892,22 +1019,22 @@ public:
         for (int i = 0; i < P; i++)
             for (int c = 0; c < nch; c++) {
                 const Target& T = b.targets[static_cast<size_t>(i)];
-                const double pw = T.power[static_cast<size_t>(c)], scale = e / std::max(pw, balanceFloor * e);
+                const double pw = T.power[static_cast<size_t>(c)], scale = e / std::max(pw, r_.balanceFloor * e);
                 Row& r = b.rows[static_cast<size_t>(i * nch + c)];
-                r.a = (wMse + wEsr / E) / n * scale;
+                r.a = (wMse + r_.esr / E) / n * scale;
                 r.b = wMse * satWave / n * scale;
                 r.c = wEdge / (n - R) * scale;
                 r.d = wEdge * satEdge / (n - R) * scale;
                 r.z = std::max(r.a * pw * chunk + r.b * T.gatedPower[static_cast<size_t>(c)], 1e-12);
                 const float level = pool.positions[static_cast<size_t>(b.pieces[static_cast<size_t>(i)]) * pool.knobs.size()];
-                r.weight = lowVolumeRows && level < .05f ? lowVolumeWeight : 1.0;
+                r.weight = lowVolumeRows && r_.lowVolume && level < .05f ? lowVolumeWeight : 1.0;
                 r.den = std::max(pw, 1e-4);
             }
         return b;
     }
 
-    double evaluate(const DriveModel& m, const Pool& pool, const Batch& b, std::vector<double>* gradient) {
-        const Shared s = derive(m);
+    double evaluate(const Model& m, const Pool& pool, const Batch& b, std::vector<double>* gradient) {
+        const Shared s = derive(m, r_);
         const int P = static_cast<int>(b.pieces.size()), R = P * b.chunks;
         std::vector<Acc> accs(work_.size());
         std::vector<double> losses(work_.size(), 0.0);
@@ -915,7 +1042,7 @@ public:
             a.reset(m.theta.size());
         parallel(P / lanes, [&](Work& w, size_t thread, int index) {
             const int first = index * lanes;
-            w.resize(b.samples);
+            w.resize(b.samples, m.pattern);
             Lane ln[lanes];
             Pack pack{s, w, ln, b.samples};
             Acc& acc = accs[thread];
@@ -923,7 +1050,7 @@ public:
             for (const auto& lane : ln)
                 laneChain(s, lane, acc);
         });
-        double loss = 0;
+        double loss = lateTap(m, accs[0].g);
         for (const double l : losses)
             loss += l;
         if (gradient) {
@@ -933,8 +1060,9 @@ public:
                     total.g[i] += accs[t].g[i];
                 for (int i = 0; i < 4; i++)
                     total.gctl[i] += accs[t].gctl[i];
-                for (int l = 0; l < layers; l++) {
+                for (int l = 0; l < s.L; l++) {
                     total.gog[l] += accs[t].gog[l];
+                    total.gbr[l] += accs[t].gbr[l];
                     for (int i = 0; i < clipValues; i++)
                         total.gp[l][i] += accs[t].gp[l][i];
                 }
@@ -946,15 +1074,15 @@ public:
     }
 
     // the model's output over the last `samples` samples of each piece, [piece][samples]
-    std::vector<float> forward(const DriveModel& m, const Pool& pool, std::vector<int> pieces, int samples) {
+    std::vector<float> forward(const Model& m, const Pool& pool, std::vector<int> pieces, int samples) {
         const int P = static_cast<int>(pieces.size());
         while (pieces.size() % lanes)
             pieces.push_back(pieces.back());
-        const Shared s = derive(m);
+        const Shared s = derive(m, r_);
         std::vector<float> out(static_cast<size_t>(P) * static_cast<size_t>(samples));
         parallel(static_cast<int>(pieces.size()) / lanes, [&](Work& w, size_t, int index) {
             const int first = index * lanes;
-            w.resize(samples);
+            w.resize(samples, m.pattern);
             Lane ln[lanes];
             Pack pack{s, w, ln, samples};
             double unused[4];
@@ -972,6 +1100,7 @@ private:
         std::vector<std::thread> threads;
         for (size_t t = 0; t < work_.size(); t++)
             threads.emplace_back([&, t] {
+                lowerThreadPriority();
                 const juce::ScopedNoDenormals noDenormals;  // float adjoints decay into denormals, which cost 10-100x per operation
                 for (int i; (i = next++) < jobs && !(cancel_ && *cancel_);)
                     job(*work_[t], t, i);
@@ -982,6 +1111,31 @@ private:
             throw Cancelled{};
     }
 
+    // fastfit.late_tap_penalty: the FIR layers' energy in their late taps, averaged with a zero term; its gradient into g
+    static double lateTap(const Model& m, std::vector<double>& g) {
+        std::vector<size_t> firs;
+        for (size_t l = 0; l < m.pattern.size(); l++)
+            if (m.pattern[l] == fir)
+                firs.push_back(l);
+        const double scale = wLateTap / static_cast<double>(1 + firs.size());
+        const auto weight = [](int j) { return std::pow(1.0 - j / (kernelSize - 1.0), 4.0); };
+        double total = 0;
+        for (const size_t l : firs) {
+            const double* taps = m.theta.data() + m.layer[l].taps;
+            double energy = 0, late = 0;
+            for (int j = 0; j < kernelSize; j++) {
+                energy += taps[j] * taps[j];
+                late += taps[j] * taps[j] * weight(j);
+            }
+            total += late / std::max(energy, 1e-8);
+            for (int j = 0; j < kernelSize; j++)
+                g[static_cast<size_t>(m.layer[l].taps + j)] +=
+                    scale * 2 * taps[j] * (energy > 1e-8 ? (weight(j) * energy - late) / (energy * energy) : weight(j) / 1e-8);
+        }
+        return scale * total;
+    }
+
+    Recipe r_;
     const std::atomic<bool>* cancel_;
     std::vector<std::unique_ptr<Work>> work_;
 };
@@ -1186,9 +1340,59 @@ std::string quoted(const std::string& s) {
     return out + "\"";
 }
 
+// scorepass.spectral's mel_pct: 40 log bands 40 Hz-18 kHz of the 2048-point STFT magnitude, per frame sum|lite - full| over
+// sum full, the median over frames above 1e-3 of the loudest, in percent
+double melPercent(Stft& stft, const float* full, const float* lite) {
+    std::vector<double> in(static_cast<size_t>(stft.length)), pf(static_cast<size_t>(stft.frames * stft.bins)), pl(pf.size());
+    std::copy_n(full, stft.length, in.begin());
+    stft.power(in.data(), pf.data(), false);
+    std::copy_n(lite, stft.length, in.begin());
+    stft.power(in.data(), pl.data(), false);
+    std::vector<double> energy, relative;
+    for (int f = 0; f < stft.frames; f++) {
+        double e = 0, d = 0;
+        for (int b = 0; b < 40; b++) {
+            const double lo = 40 * std::pow(450.0, b / 40.0), hi = 40 * std::pow(450.0, (b + 1) / 40.0);
+            double tb = 0, lb = 0;
+            for (int k = static_cast<int>(std::ceil(lo * stft.n / sampleRate)); k < stft.bins && k * sampleRate / stft.n < hi; k++) {
+                tb += std::sqrt(pf[static_cast<size_t>(f * stft.bins + k)]);
+                lb += std::sqrt(pl[static_cast<size_t>(f * stft.bins + k)]);
+            }
+            e += tb;
+            d += std::fabs(lb - tb);
+        }
+        energy.push_back(e);
+        relative.push_back(d / std::max(e, 1e-30));
+    }
+    const double loudest = *std::max_element(energy.begin(), energy.end());
+    std::vector<double> kept;
+    for (size_t f = 0; f < energy.size(); f++)
+        if (energy[f] > loudest * 1e-3)
+            kept.push_back(relative[f]);
+    if (kept.empty())
+        return 0;
+    std::sort(kept.begin(), kept.end());
+    return 50 * (kept[(kept.size() - 1) / 2] + kept[kept.size() / 2]);
+}
+
 }  // namespace
 
-DriveModel::DriveModel(std::vector<Knob> k, std::vector<int> kfirs) : knobs(std::move(k)), kfirKnobs(std::move(kfirs)) {
+void lowerThreadPriority() {
+#if defined(_WIN32)
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
+#elif defined(__APPLE__)
+    pthread_set_qos_class_self_np(QOS_CLASS_BACKGROUND, 0);
+#else
+    sched_param lowest{};  // Linux and Android, as KeepAwake does
+    pthread_setschedparam(pthread_self(), SCHED_IDLE, &lowest);
+#endif
+}
+
+Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<int> kfirs, int points)
+    : knobs(std::move(k)), kfirKnobs(std::move(kfirs)), curvePoints(points) {
+    for (const auto& name : shape)
+        pattern.push_back(static_cast<int>(std::find_if(std::begin(modeName), std::end(modeName), [&](const char* m) { return name == m; }) - std::begin(modeName)));
+    layer.resize(pattern.size());
     const int nk = static_cast<int>(knobs.size());
     const auto add = [&](const std::string& name, std::vector<double> values) {
         names.emplace_back(name, static_cast<int>(theta.size()));
@@ -1199,39 +1403,46 @@ DriveModel::DriveModel(std::vector<Knob> k, std::vector<int> kfirs) : knobs(std:
     add("control.low_alpha_raw", {rawBounded(.97, .9, .9999)});
     add("control.fast_env_alpha_raw", {rawBounded(.65, .2, .99)});
     add("control.slow_env_alpha_raw", {rawBounded(.985, .9, .99995)});
-    for (int l = 0; l < layers; l++) {
+    for (size_t l = 0; l < pattern.size(); l++) {
         const std::string p = "layers." + std::to_string(l) + ".";
-        auto& at = layer[static_cast<size_t>(l)];
-        if (pattern[l] == biquad) {
+        auto& at = layer[l];
+        const int mode = pattern[l];
+        if (mode == fir) {
+            at.branch = add(p + "branch_gain", {1.0});
+            std::vector<double> taps(kernelSize, 0.0);
+            taps[0] = .25;
+            at.taps = add(p + "fir_taps", taps);
+        }
+        if (mode == biquad) {
             std::vector<double> f, g, q;
-            for (int s = 0; s < sections; s++) {
-                f.push_back(rawBounded(std::log(sectionFreq[s] / sectionLo[s]) / std::log(sectionHi[s] / sectionLo[s]), 0, 1));
+            for (int sec = 0; sec < sections; sec++) {
+                f.push_back(rawBounded(std::log(sectionFreq[sec] / sectionLo[sec]) / std::log(sectionHi[sec] / sectionLo[sec]), 0, 1));
                 g.push_back(rawBounded(0, -18, 18));
-                q.push_back(rawBounded(sectionQ[s], .3, 4));
+                q.push_back(rawBounded(sectionQ[sec], .3, 4));
             }
             at.freq = add(p + "biquad_freq_raw", f);
             at.gain = add(p + "biquad_gain_db_raw", g);
             at.q = add(p + "biquad_q_raw", q);
         }
-        if (pattern[l] == clip) {
+        if (mode == clip) {
             at.mix = add(p + "control_mix_raw", std::vector<double>(static_cast<size_t>(6 * (signals + nk)), 0.0));
             at.in = add(p + "input_gain_raw", {std::log(4.25)});
             at.over = add(p + "overshoot_beta_raw", {-1.2});
         }
         at.out = add(p + "output_gain_raw", {0.0});
-        if (pattern[l] == clip)
+        if (mode == clip)
             at.bias = add(p + "clip_bias_raw", {0.0});
-        if (pattern[l] == kfir) {
+        if (mode == kfir) {
             std::vector<double> taps(static_cast<size_t>(kernelSize) << kfirKnobs.size(), 0.0);
             for (size_t c = 0; c < taps.size() / kernelSize; c++)
                 taps[c * kernelSize + kernelSize - 1] = 1;
             at.taps = add(p + "kfir_taps", taps);
         }
-        if (pattern[l] == biquad) {
+        if (mode == biquad) {
             at.eq = add(p + "eq_mix", std::vector<double>(static_cast<size_t>(sections * 2 * nk), 0.0));
             at.level = add(p + "level_mix", std::vector<double>(static_cast<size_t>(nk), 0.0));
         }
-        if (pattern[l] == clip) {
+        if (mode == clip) {
             at.shape = add(p + "clip_shape_raw", {rawBounded(1, .25, 8)});
             at.threshold = add(p + "clip_gate_threshold_raw", {rawBounded(.55, .1, 1.5)});
             at.sharpness = add(p + "clip_gate_sharpness_raw", {rawBounded(6, 1, 12)});
@@ -1246,108 +1457,255 @@ DriveModel::DriveModel(std::vector<Knob> k, std::vector<int> kfirs) : knobs(std:
     curve = add("knob_curve", curves);
 }
 
-std::string DriveModel::profileJson() const {
+namespace {
+// fastfit.load_profile_json: a shipped profile as the model's raw parameters (float, as torch keeps them)
+Model loadProfile(const std::string& text, int points) {
+    const juce::var d = juce::JSON::parse(juce::String(text));
+    const auto value = [](const juce::var& v) { return static_cast<double>(static_cast<float>(static_cast<double>(v))); };
+    std::vector<std::string> shape;
+    std::vector<int> kfirs;
+    for (const auto& mode : *d["layer_pattern"].getArray())
+        shape.push_back(mode.toString().toStdString());
+    for (const auto& l : *d["layers"].getArray())
+        if (l["kfir_knobs"].isArray())
+            for (const auto& j : *l["kfir_knobs"].getArray())
+                kfirs.push_back(static_cast<int>(j));
+    std::vector<Knob> knobs;
+    if (d["knobs"].isArray())
+        for (const auto& k : *d["knobs"].getArray())
+            knobs.push_back({k["name"].toString().toStdString(), static_cast<double>(k["default"])});
+    Model m(shape, knobs, kfirs, points);
+    m.biasEnv = d["features"].isArray() && d["features"].getArray()->contains("bias_env");
+    m.tied = false;
+    m.polarity = static_cast<double>(d.getProperty("gain_scale", 1.0)) < 0 ? -1 : 1;
+    auto& th = m.theta;
     const int nk = static_cast<int>(knobs.size()), nc = signals + nk;
+    const char* controls[] = {"low_input_gain", "low_alpha", "fast_env_alpha", "slow_env_alpha"};
+    const double controlBounds[][2] = {{.25, 4}, {.9, .9999}, {.2, .99}, {.9, .99995}};
+    for (int i = 0; i < 4; i++)
+        th[static_cast<size_t>(m.control + i)] = static_cast<float>(rawBounded(value(d["control"][controls[i]]), controlBounds[i][0], controlBounds[i][1]));
+    for (size_t l = 0; l < shape.size(); l++) {
+        const juce::var& e = d["layers"][static_cast<int>(l)];
+        const auto& at = m.layer[l];
+        const auto set = [&](int index, double v) { if (index >= 0) th[static_cast<size_t>(index)] = static_cast<float>(v); };
+        set(at.branch, value(e["branch_gain"][0]));
+        for (int j = 0; at.taps >= 0 && j < kernelSize; j++)
+            set(at.taps + j, value(m.pattern[l] == fir ? e["fir_taps"][0][j] : e["kfir_taps"][0][j]));
+        for (int c = 1; m.pattern[l] == kfir && c < 1 << kfirs.size(); c++)
+            for (int j = 0; j < kernelSize; j++)
+                set(at.taps + c * kernelSize + j, value(e["kfir_taps"][c][j]));
+        for (int i = 0; at.freq >= 0 && i < sections; i++) {
+            const juce::var& sec = e["biquad_sections"][i];
+            const double f = std::clamp(value(sec["freq_hz"]), sectionLo[i], sectionHi[i]);
+            set(at.freq + i, rawBounded(std::log(f / sectionLo[i]) / std::log(sectionHi[i] / sectionLo[i]), 0, 1));
+            set(at.gain + i, rawBounded(value(sec["gain_db"]), -18, 18));
+            set(at.q + i, rawBounded(value(sec["q"]), .3, 4));
+            for (int j = 0; j < nk && sec["knob_gain_db"].isArray(); j++) {
+                set(at.eq + (i * 2) * nk + j, value(sec["knob_gain_db"][j]) / 6);
+                set(at.eq + (i * 2 + 1) * nk + j, value(sec["knob_octaves"][j]));
+            }
+        }
+        for (int j = 0; at.level >= 0 && j < nk && e["knob_level_db"].isArray(); j++)
+            set(at.level + j, value(e["knob_level_db"][j]) / 20);
+        for (int r = 0; at.mix >= 0 && r < std::min(6, e["control_mix"].size()); r++)
+            for (int k = 0; k < std::min(nc, e["control_mix"][r].size()); k++)
+                set(at.mix + r * nc + k, std::atanh(std::clamp(value(e["control_mix"][r][k]), -1.999999, 1.999999) / 2));
+        set(at.in, std::log(value(e["input_gain"])));
+        set(at.bias, std::atanh(std::clamp(value(e.getProperty("clip_bias", 0.0)) / 1.5, -.999999, .999999)));
+        set(at.over, rawBounded(value(e["overshoot_beta"]) / 1.5, 0, 1));
+        set(at.out, std::log(value(e["output_gain"])));
+        set(at.shape, rawBounded(value(e.getProperty("clip_shape", 1.0)), .25, 8));
+        set(at.threshold, rawBounded(value(e.getProperty("clip_gate_threshold", .55)), .1, 1.5));
+        set(at.sharpness, rawBounded(value(e.getProperty("clip_gate_sharpness", 6.0)), 1, 12));
+        set(at.texture, rawBounded(value(e.getProperty("texture_amount", 0.0)), 0, 2));
+        set(at.leak, rawBounded(value(e.getProperty("post_clip_low_leak", .04)), 0, .35));
+    }
+    for (int j = 0; j < nk; j++) {  // F.interpolate(align_corners=True) onto the recipe's curve points
+        const juce::var& c = d["knobs"][j]["curve"];
+        const int n = c.size();
+        for (int i = 0; n > 1 && i < points; i++) {
+            const double x = static_cast<double>(i) * (n - 1) / (points - 1);
+            const int lo = std::min(static_cast<int>(x), n - 2);
+            th[static_cast<size_t>(m.curve + j * points + i)] = static_cast<float>(value(c[lo]) + (value(c[lo + 1]) - value(c[lo])) * (x - lo));
+        }
+    }
+    return m;
+}
+}  // namespace
+
+std::string Model::profileJson(double fullScaleVolts) const {
+    const int nk = static_cast<int>(knobs.size()), nc = signals + nk, L = static_cast<int>(pattern.size());
     const auto th = [&](int i) { return theta[static_cast<size_t>(i)]; };
-    const Shared s = derive(*this);
+    const Shared s = derive(*this, recipe(Kind::drive));
     std::string layersJson;
-    for (int l = 0; l < layers; l++) {
+    for (int l = 0; l < L; l++) {
         const auto& at = layer[static_cast<size_t>(l)];
-        const bool isClip = pattern[l] == clip;
+        const int mode = pattern[static_cast<size_t>(l)];
+        const bool isClip = mode == clip;
         std::string sectionsJson = "[";
-        for (int sec = 0; pattern[l] == biquad && sec < sections; sec++) {
+        for (int sec = 0; mode == biquad && sec < sections; sec++) {
             double c[5], unused[5][5];
             sectionCoefficients(sec, th(at.freq + sec), th(at.gain + sec), th(at.q + sec), 0, 0, c, unused);
             sectionsJson += std::string(sec ? ", " : "") + "{\"type\": \"" + sectionType[sectionKind[sec]] + "\", \"freq_hz\": " +
                 number(std::exp(std::log(sectionLo[sec]) + std::log(sectionHi[sec] / sectionLo[sec]) * sigmoid(th(at.freq + sec)))) +
                 ", \"gain_db\": " + number(bounded(th(at.gain + sec), -18, 18)) + ", \"q\": " + number(bounded(th(at.q + sec), .3, 4)) +
                 ", \"b0\": " + number(c[0]) + ", \"b1\": " + number(c[1]) + ", \"b2\": " + number(c[2]) + ", \"a1\": " + number(c[3]) +
-                ", \"a2\": " + number(c[4]) + ", \"knob_gain_db\": " + list(nk, [&](int j) { return number(6 * th(at.eq + sec * 2 * nk + j)); }) +
-                ", \"knob_octaves\": " + list(nk, [&](int j) { return number(th(at.eq + (sec * 2 + 1) * nk + j)); }) +
-                ", \"freq_min\": " + number(sectionLo[sec]) + ", \"freq_max\": " + number(sectionHi[sec]) + "}";
+                ", \"a2\": " + number(c[4]);
+            if (nk)
+                sectionsJson += ", \"knob_gain_db\": " + list(nk, [&](int j) { return number(6 * th(at.eq + sec * 2 * nk + j)); }) +
+                    ", \"knob_octaves\": " + list(nk, [&](int j) { return number(th(at.eq + (sec * 2 + 1) * nk + j)); }) +
+                    ", \"freq_min\": " + number(sectionLo[sec]) + ", \"freq_max\": " + number(sectionHi[sec]);
+            sectionsJson += "}";
         }
         sectionsJson += "]";
-        const double inputGain = isClip ? s.p[l][0] : 4.25;
-        std::string json = "{\"branch_gain\": [1.0], \"branch_bias\": [0.0], \"fir_taps\": [" + list(kernelSize, [](int i) { return number(i ? 0 : .25); }) + "]" +
-            ", \"input_gain\": " + number(inputGain) + ", \"overshoot_beta\": " + number(isClip ? s.p[l][1] : 1.5 * sigmoid(-1.2)) +
+        std::string json = "{\"branch_gain\": [" + number(s.bg[l]) + "], \"branch_bias\": [0.0], \"fir_taps\": [" +
+            list(kernelSize, [&](int i) { return number(mode == fir ? th(at.taps + i) : i ? 0 : .25); }) + "]" +
+            ", \"input_gain\": " + number(isClip ? s.p[l][0] : 4.25) + ", \"overshoot_beta\": " + number(isClip ? s.p[l][1] : 1.5 * sigmoid(-1.2)) +
             ", \"output_gain\": " + number(s.og[l]) + ", \"clip_bias\": " + number(isClip ? s.p[l][10] : 0.0);
-        if (pattern[l] == biquad)
+        if (mode == biquad && nk)
             json += ", \"knob_level_db\": " + list(nk, [&](int j) { return number(20 * th(at.level + j)); });
-        if (pattern[l] == kfir)
+        if (mode == kfir)
             json += ", \"kfir_knobs\": " + list(static_cast<int>(kfirKnobs.size()), [&](int i) { return std::to_string(kfirKnobs[static_cast<size_t>(i)]); }) +
                 ", \"kfir_taps\": " + list(1 << kfirKnobs.size(), [&](int c) { return list(kernelSize, [&](int j) { return number(th(at.taps + c * kernelSize + j)); }); });
-        json += std::string(", \"layer_mode\": \"") + patternName[pattern[l]] + "\", \"fir_enabled\": false, \"clip_enabled\": " + (isClip ? "true" : "false") +
-            ", \"biquad_enabled\": " + (pattern[l] == biquad ? "true" : "false") + ", \"biquad_sections\": " + sectionsJson +
-            ", \"post_clip_low_leak\": " + number(isClip ? s.p[l][6] : .04) +
+        json += std::string(", \"layer_mode\": \"") + modeName[mode] + "\", \"fir_enabled\": " + (mode == fir ? "true" : "false") +
+            ", \"clip_enabled\": " + (isClip ? "true" : "false") + ", \"biquad_enabled\": " + (mode == biquad ? "true" : "false") +
+            ", \"biquad_sections\": " + sectionsJson + ", \"post_clip_low_leak\": " + number(isClip ? s.p[l][6] : .04) +
             ", \"control_mix\": " + list(6, [&](int j) { return list(nc, [&](int k) { return number(isClip ? 2 * std::tanh(th(at.mix + j * nc + k)) : 0.0); }); }) +
             ", \"clip_shape\": " + number(isClip ? s.p[l][4] : 1.0) + ", \"clip_gate_threshold\": " + number(isClip ? s.p[l][2] : .55) +
             ", \"clip_gate_sharpness\": " + number(isClip ? s.p[l][3] : 6.0) + ", \"texture_amount\": " + number(isClip ? s.p[l][5] : 0.0) +
             ", \"edge_texture_amount\": 0.0, \"edge_texture_gain\": 4.0, \"hysteresis_amount\": 0.0, \"sag_amount\": 0.0, \"sag_decay\": 0.988}";
         layersJson += (l ? ",\n  " : "") + json;
     }
-    return "{\"branches\": 1, \"kernel_size\": 32, \"num_layers\": 6, \"layer_pattern\": " + list(layers, [](int l) { return quoted(patternName[pattern[l]]); }) +
-        ", \"features\": [\"bias_env\"], \"gain_scale\": " + number(polarity) + ",\n \"control\": {\"low_input_gain\": " + number(s.lg) +
+    std::string extra = fullScaleVolts > 0 ? ", \"fit_full_scale_volts\": " + number(fullScaleVolts) : "";
+    if (knobWarp)
+        extra += ", \"knob_warp\": true";
+    if (!zeroKnobs.empty())
+        extra += ", \"zero_knobs\": " + list(static_cast<int>(zeroKnobs.size()), [&](int i) { return std::to_string(zeroKnobs[static_cast<size_t>(i)]); });
+    return "{\"branches\": 1, \"kernel_size\": 32, \"num_layers\": " + std::to_string(L) + ", \"layer_pattern\": " +
+        list(L, [&](int l) { return quoted(modeName[pattern[static_cast<size_t>(l)]]); }) + (biasEnv ? ", \"features\": [\"bias_env\"]" : "") +
+        ", \"gain_scale\": " + number(polarity) + extra + ",\n \"control\": {\"low_input_gain\": " + number(s.lg) +
         ", \"low_alpha\": " + number(s.la) + ", \"fast_env_alpha\": " + number(s.fa) + ", \"slow_env_alpha\": " + number(s.sa) + "},\n \"layers\": [" +
-        layersJson + "],\n \"knobs\": " + list(nk, [&](int j) {
+        layersJson + "]" + (nk ? ",\n \"knobs\": " + list(nk, [&](int j) {
             return "{\"name\": " + quoted(knobs[static_cast<size_t>(j)].name) + ", \"default\": " + number(knobs[static_cast<size_t>(j)].defaultValue) +
                 ", \"curve\": " + list(curvePoints, [&](int i) { return number(th(curve + j * curvePoints + i)); }) + "}";
-        }) + "}\n";
+        }) : std::string()) + "}\n";
 }
 
-double lossAndGradient(const DriveModel& model, const Pool& pool, const std::vector<int>& pieces, int samples, int leadIn, bool lowVolumeRows,
+double lossAndGradient(const Model& model, Kind kind, const Pool& pool, const std::vector<int>& pieces, int samples, int leadIn,
                        std::vector<double>* gradient, int threads) {
-    Kernel kernel(threads, nullptr);
-    return kernel.evaluate(model, pool, kernel.batch(pool, pieces, samples, leadIn, lowVolumeRows), gradient);
+    Kernel kernel(threads, nullptr, recipe(kind));
+    return kernel.evaluate(model, pool, kernel.batch(pool, pieces, samples, leadIn, leadIn > 0), gradient);
 }
 
-std::string fitDrive(Pool pool, int threads, const std::atomic<bool>& cancel, const std::function<void(const std::string&)>& log) {
+Result fit(Kind kind, Pool pool, const std::string& start, int threads, const std::atomic<bool>& cancel,
+           const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine) {
     using Clock = std::chrono::steady_clock;
-    auto began = Clock::now();
-    const auto stage = [&](const char* name, double sampleGradients, double loss) {
+    const auto log = [&](const std::string& line) { if (logLine) logLine(line); };
+    const Recipe r = recipe(kind);
+    const auto began = Clock::now();
+    auto stageBegan = began;
+    double total = r.lbfgsPieces ? (26.0 + 1.25 * r.lbfgsIterations) * r.lbfgsPieces * chunk : 0, done = 0;
+    total += static_cast<double>(adamSteps) * adamBatch * pool.length;
+    const auto report = [&](const char* stage, double units) {
+        done += units;
         const double seconds = std::chrono::duration<double>(Clock::now() - began).count();
-        log(std::string("stage ") + name + ": " + number(seconds) + " s, " + number(sampleGradients / seconds / 1e6) + " M sample-gradients/s, loss " + number(loss));
-        began = Clock::now();
+        if (progress)
+            progress({stage, std::min(done / total, 1.0), done > 0 ? seconds * std::max(total - done, 0.0) / done : -1});
     };
+    const auto stage = [&](const char* name, double sampleGradients, double loss) {
+        const double seconds = std::chrono::duration<double>(Clock::now() - stageBegan).count();
+        log(std::string("stage ") + name + ": " + number(seconds) + " s, " + number(sampleGradients / seconds / 1e6) + " M sample-gradients/s, loss " + number(loss));
+        stageBegan = Clock::now();
+    };
+    Result result;
     try {
-        // autolite.view: the first level knob leads (the low-volume rows read column 0)
-        const int nk = static_cast<int>(pool.knobs.size()), P = pool.pieces();
-        std::vector<int> order;
-        for (int j = 0; j < nk; j++)
-            if (pool.knobs[static_cast<size_t>(j)].level && order.empty())
+        // autolite.view: a device pool leads with its first level knob (the low-volume rows read column 0); an eq pool drops the
+        // switches it holds still; amp pools come in the generator's order
+        const int P = pool.pieces();
+        const auto column = [&](size_t j, int i) { return pool.positions[static_cast<size_t>(i) * pool.knobs.size() + j]; };
+        std::vector<size_t> order;
+        for (size_t j = 0; j < pool.knobs.size() && kind != Kind::preamp && kind != Kind::power; j++)
+            if (pool.knobs[j].level && order.empty())
                 order.push_back(j);
-        for (int j = 0; j < nk; j++)
-            if (order.empty() || j != order[0])
+        for (size_t j = 0; j < pool.knobs.size(); j++) {
+            bool held = kind == Kind::eq && pool.knobs[j].isSwitch;
+            for (int i = 1; held && i < P; i++)
+                held = column(j, i) == column(j, 0);
+            if ((order.empty() || j != order[0]) && !held)
                 order.push_back(j);
+        }
         std::vector<Knob> knobs;
-        for (const int j : order)
-            knobs.push_back(pool.knobs[static_cast<size_t>(j)]);
-        std::vector<float> positions(pool.positions.size());
+        std::vector<float> positions;
+        for (const size_t j : order)
+            knobs.push_back(pool.knobs[j]);
         for (int i = 0; i < P; i++)
-            for (int j = 0; j < nk; j++)
-                positions[static_cast<size_t>(i * nk + j)] = pool.positions[static_cast<size_t>(i * nk + order[static_cast<size_t>(j)])];
+            for (const size_t j : order)
+                positions.push_back(column(j, i));
         pool.knobs = knobs;
         pool.positions = std::move(positions);
+        const int nk = static_cast<int>(knobs.size());
 
-        // autolite.candidates("drive"): the knob FIR follows the tone knobs, else one tone knob and the gain knob
-        const std::regex gainWord("gain|drive|dist|fuzz|sustain|attack|boost", std::regex::icase);
-        std::vector<int> rest, tone;
-        int gain = -1;
-        for (int j = 0; j < nk; j++)
-            if (gain < 0 && !knobs[static_cast<size_t>(j)].isSwitch && std::regex_search(knobs[static_cast<size_t>(j)].name, gainWord))
-                gain = j;
-        for (int j = 0; j < nk; j++)
-            if (!knobs[static_cast<size_t>(j)].level && !knobs[static_cast<size_t>(j)].isSwitch)
-                rest.push_back(j);
-        if (gain < 0 && rest.size() == 1)
-            gain = rest[0];
-        for (const int j : rest)
-            if (j != gain)
-                tone.push_back(j);
-        std::vector<int> kfirKnobs(tone.begin(), tone.begin() + std::min<std::ptrdiff_t>(3, std::ssize(tone)));
-        if (tone.size() < 2 && gain >= 0)
-            kfirKnobs.push_back(gain);
-        if (kfirKnobs.empty())
-            kfirKnobs.push_back(0);
+        std::vector<std::string> shape = {"biquad", "clip", "biquad", "kfir", "clip", "biquad"};
+        std::vector<int> kfirKnobs, zeroKnobs;
+        bool warp = false;
+        if (kind == Kind::preamp) {  // autolite.candidates("preamp"): the knob FIR follows the two strongest tone knobs, by name
+            const char* toneWords[][2] = {{"treble", "high"}, {"bass", "low"}, {"mid", nullptr}, {"contour", "tone"}};
+            double top = 0;
+            for (int j = 0; j < nk; j++) {
+                auto name = juce::String(knobs[static_cast<size_t>(j)].name).toLowerCase();
+                const bool tone = std::any_of(std::begin(toneWords), std::end(toneWords), [&](const auto& g) {
+                    return name.contains(g[0]) || (g[1] && name.contains(g[1]));
+                });
+                if (tone && !knobs[static_cast<size_t>(j)].isSwitch && !knobs[static_cast<size_t>(j)].level) {
+                    kfirKnobs.push_back(j);
+                    top = std::max(top, knobs[static_cast<size_t>(j)].effect);
+                }
+            }
+            std::stable_sort(kfirKnobs.begin(), kfirKnobs.end(), [&](int a, int b) {
+                return (knobs[static_cast<size_t>(a)].effect < top - 40) < (knobs[static_cast<size_t>(b)].effect < top - 40);
+            });
+            kfirKnobs.resize(std::min<size_t>(kfirKnobs.size(), 2));
+            if (kfirKnobs.empty())
+                shape = {"biquad", "clip", "biquad", "clip", "biquad"};
+            // a default inside the first step of the 17-point curve cannot be placed by it: warp the curve, let level knobs fade out
+            for (const auto& k : knobs)
+                warp = warp || (!k.isSwitch && k.defaultValue > 0 && k.defaultValue < 1.0 / (r.curvePoints - 1));
+            for (int j = 0; j < nk && warp; j++)
+                if (knobs[static_cast<size_t>(j)].level && !knobs[static_cast<size_t>(j)].isSwitch)
+                    zeroKnobs.push_back(j);
+        } else if (kind != Kind::power) {  // autolite.candidates("drive"): the tone knobs, else one tone knob and the gain knob
+            const std::regex gainWord("gain|drive|dist|fuzz|sustain|attack|boost", std::regex::icase);
+            std::vector<int> rest, tone;
+            int gain = -1;
+            for (int j = 0; j < nk; j++)
+                if (gain < 0 && !knobs[static_cast<size_t>(j)].isSwitch && std::regex_search(knobs[static_cast<size_t>(j)].name, gainWord))
+                    gain = j;
+            for (int j = 0; j < nk; j++)
+                if (!knobs[static_cast<size_t>(j)].level && !knobs[static_cast<size_t>(j)].isSwitch)
+                    rest.push_back(j);
+            if (gain < 0 && rest.size() == 1)
+                gain = rest[0];
+            for (const int j : rest)
+                if (j != gain)
+                    tone.push_back(j);
+            kfirKnobs.assign(tone.begin(), tone.begin() + std::min<std::ptrdiff_t>(3, std::ssize(tone)));
+            if (tone.size() < 2 && gain >= 0)
+                kfirKnobs.push_back(gain);
+            if (kfirKnobs.empty())
+                kfirKnobs.push_back(0);
+        }
+        const auto fresh = [&] {
+            Model m(shape, knobs, kfirKnobs, r.curvePoints);
+            m.knobWarp = warp;
+            m.zeroKnobs = zeroKnobs;
+            m.eqLayer = r.eqLayer;
+            return m;
+        };
+        Model model = kind == Kind::power ? loadProfile(start, r.curvePoints) : fresh();
+        if (model.knobs.size() != knobs.size()) {
+            result.message = "the pool's knobs do not match the shipped profile's";
+            return result;
+        }
 
         // poolfit POOL_FLATTEN: per 6 dB bin of input level, at most 200 pieces
         std::vector<int> bin(static_cast<size_t>(P));
@@ -1363,125 +1721,127 @@ std::string fitDrive(Pool pool, int threads, const std::atomic<bool>& cancel, co
             const double db = 20 * std::log10(std::sqrt(sq / (n - 1)) + 1e-9);
             bin[static_cast<size_t>(i)] = std::clamp(static_cast<int>(std::floor((db + 66) / 6)), 0, 10);
         }
-        std::vector<int> kept;
+        std::vector<int> kept, heldOut;
         for (int b = 0; b <= 10; b++) {
             std::vector<int> members;
             for (int i = 0; i < P; i++)
                 if (bin[static_cast<size_t>(i)] == b)
                     members.push_back(i);
             const auto perm = randperm(static_cast<int>(members.size()), 5);
-            for (size_t i = 0; i < std::min<size_t>(perm.size(), flattenPerBin); i++)
-                kept.push_back(members[static_cast<size_t>(perm[i])]);
+            for (size_t i = 0; i < perm.size(); i++)
+                (i < flattenPerBin ? kept : heldOut).push_back(members[static_cast<size_t>(perm[i])]);
         }
         const int K = static_cast<int>(kept.size());
         log("flatten: kept " + std::to_string(K) + " of " + std::to_string(P));
-
-        Kernel kernel(threads, &cancel);
-        std::vector<int> pieces;
-        for (const int i : randperm(K, 0))
-            if (static_cast<int>(pieces.size()) < lbfgsPieces)
-                pieces.push_back(kept[static_cast<size_t>(i)]);
-        const Batch first = kernel.batch(pool, pieces, chunk, 0, false);
-        stage("pool view, flatten, targets", 0, 0);
-
-        // fastfit.drive_start: every clip's drive scaled alike over a grid, the output level matched, the best kept
-        DriveModel model(knobs, kfirKnobs);
-        double best = INFINITY;
-        for (int i = 0; i < 13; i++) {
-            DriveModel candidate(knobs, kfirKnobs);
-            for (int l = 0; l < layers; l++)
-                if (pattern[l] == clip)
-                    candidate.theta[static_cast<size_t>(candidate.layer[static_cast<size_t>(l)].in)] += std::log(.25 * std::pow(64.0, i / 12.0));
-            const auto out = kernel.forward(candidate, pool, pieces, chunk);
-            double pp = 0, pt = 0;
-            for (size_t r = 0; r < pieces.size(); r++) {
-                const float* y = pool.target.data() + static_cast<size_t>(pieces[r] + 1) * static_cast<size_t>(pool.length) - chunk;
-                for (int t = 0; t < chunk; t++) {
-                    const double p = out[r * chunk + static_cast<size_t>(t)];
-                    pp += p * p;
-                    pt += p * y[t];
-                }
-            }
-            candidate.theta[static_cast<size_t>(candidate.layer[layers - 1].out)] += std::log(pp <= 1e-12 ? 1.0 : std::clamp(pt / pp, .05, 20.0));
-            const double loss = kernel.evaluate(candidate, pool, first, nullptr);
-            log("drive_start drive " + number(.25 * std::pow(64.0, i / 12.0)) + " loss " + number(loss));
-            if (loss < best) {
-                best = loss;
-                model = candidate;
-            }
-        }
-        {  // fastfit.fit polarity: the loudest quarter of the pieces, at the lag where model and target line up best
-            const auto out = kernel.forward(model, pool, pieces, chunk);
-            std::vector<double> power;
-            for (const int piece : pieces) {
-                const float* y = pool.target.data() + static_cast<size_t>(piece + 1) * static_cast<size_t>(pool.length) - chunk;
-                double s = 0;
-                for (int t = 0; t < chunk; t++)
-                    s += static_cast<double>(y[t]) * y[t];
-                power.push_back(s / chunk);
-            }
-            auto sorted = power;
-            std::sort(sorted.begin(), sorted.end());
-            const double at = .75 * static_cast<double>(sorted.size() - 1), frac = at - std::floor(at);
-            const size_t lo = static_cast<size_t>(at);
-            const double quantile = sorted[lo] + (lo + 1 < sorted.size() ? (sorted[lo + 1] - sorted[lo]) * frac : 0);
-            double strongest = 0;
-            for (int lag = -32; lag <= 32; lag++) {
-                double sum = 0;
-                for (size_t r = 0; r < pieces.size(); r++) {
-                    if (power[r] < quantile)
-                        continue;
-                    const float* y = pool.target.data() + static_cast<size_t>(pieces[r] + 1) * static_cast<size_t>(pool.length) - chunk;
-                    for (int t = 32; t < chunk - 32; t++)
-                        sum += static_cast<double>(out[r * chunk + static_cast<size_t>(t + lag)]) * y[t];
-                }
-                if (std::fabs(sum) > std::fabs(strongest))
-                    strongest = sum;
-            }
-            if (strongest < 0)
-                model.polarity = -model.polarity;
-        }
-        stage("drive start", 26.0 * lbfgsPieces * chunk, best);
-
-        const Objective objective = [&](const Vec& x, Vec& g) {
-            model.theta = x;
-            return kernel.evaluate(model, pool, first, &g);
-        };
-        int evaluations = 0;
-        double lbfgsLoss = 0;
-        model.theta = lbfgs(objective, model.theta, lbfgsIterations, [&](int it, double loss, int evals) {
-            evaluations = evals;
-            lbfgsLoss = loss;
-            log("lbfgs iter " + std::to_string(it) + " loss " + number(loss) + " evals " + std::to_string(evals));
-        });
-        stage("L-BFGS", static_cast<double>(evaluations) * lbfgsPieces * chunk, lbfgsLoss);
-
+        Kernel kernel(threads, &cancel, r);
         const auto polarityCheck = [&] {  // poolfit: the mel loss cannot tell an inverted fit
             std::vector<int> pick;
             for (int i = 0; i < K; i += std::max(1, K / 128))
                 pick.push_back(kept[static_cast<size_t>(i)]);
             const auto out = kernel.forward(model, pool, pick, pool.length);
             double sum = 0;
-            for (size_t r = 0; r < pick.size(); r++) {
-                const float* y = pool.target.data() + static_cast<size_t>(pick[r]) * static_cast<size_t>(pool.length);
+            for (size_t i = 0; i < pick.size(); i++) {
+                const float* y = pool.target.data() + static_cast<size_t>(pick[i]) * static_cast<size_t>(pool.length);
                 for (int t = skip; t < pool.length; t++)
-                    sum += static_cast<double>(out[r * static_cast<size_t>(pool.length) + static_cast<size_t>(t)]) * y[t];
+                    sum += static_cast<double>(out[i * static_cast<size_t>(pool.length) + static_cast<size_t>(t)]) * y[t];
             }
             if (sum < 0)
                 model.polarity = -model.polarity;
         };
-        polarityCheck();
-        const int taps = model.layer[3].taps;
-        for (size_t c = 1; c < size_t{1} << kfirKnobs.size(); c++)
-            std::copy_n(model.theta.begin() + taps, kernelSize, model.theta.begin() + taps + static_cast<std::ptrdiff_t>(c * kernelSize));
-        model.tied = false;
+        stage("pool view, flatten", 0, 0);
+
+        if (r.lbfgsPieces) {
+            std::vector<int> pieces;
+            for (const int i : randperm(K, 0))
+                if (static_cast<int>(pieces.size()) < r.lbfgsPieces)
+                    pieces.push_back(kept[static_cast<size_t>(i)]);
+            const Batch first = kernel.batch(pool, pieces, chunk, 0, false);
+            // fastfit.drive_start: every clip's drive scaled alike over a grid, the output level matched, the best kept
+            double best = INFINITY;
+            for (int i = 0; i < 13; i++) {
+                Model candidate = fresh();
+                for (size_t l = 0; l < shape.size(); l++)
+                    if (candidate.pattern[l] == clip)
+                        candidate.theta[static_cast<size_t>(candidate.layer[l].in)] += std::log(.25 * std::pow(64.0, i / 12.0));
+                const auto out = kernel.forward(candidate, pool, pieces, chunk);
+                double pp = 0, pt = 0;
+                for (size_t j = 0; j < pieces.size(); j++) {
+                    const float* y = pool.target.data() + static_cast<size_t>(pieces[j] + 1) * static_cast<size_t>(pool.length) - chunk;
+                    for (int t = 0; t < chunk; t++) {
+                        const double p = out[j * chunk + static_cast<size_t>(t)];
+                        pp += p * p;
+                        pt += p * y[t];
+                    }
+                }
+                candidate.theta[static_cast<size_t>(candidate.layer.back().out)] += std::log(pp <= 1e-12 ? 1.0 : std::clamp(pt / pp, .05, 20.0));
+                const double loss = kernel.evaluate(candidate, pool, first, nullptr);
+                log("drive_start drive " + number(.25 * std::pow(64.0, i / 12.0)) + " loss " + number(loss));
+                if (loss < best) {
+                    best = loss;
+                    model = candidate;
+                }
+                report("drive start", 2.0 * r.lbfgsPieces * chunk);
+            }
+            {  // fastfit.fit polarity: the loudest quarter of the pieces, at the lag where model and target line up best
+                const auto out = kernel.forward(model, pool, pieces, chunk);
+                std::vector<double> power;
+                for (const int piece : pieces) {
+                    const float* y = pool.target.data() + static_cast<size_t>(piece + 1) * static_cast<size_t>(pool.length) - chunk;
+                    double sum = 0;
+                    for (int t = 0; t < chunk; t++)
+                        sum += static_cast<double>(y[t]) * y[t];
+                    power.push_back(sum / chunk);
+                }
+                auto sorted = power;
+                std::sort(sorted.begin(), sorted.end());
+                const double at = .75 * static_cast<double>(sorted.size() - 1), frac = at - std::floor(at);
+                const size_t lo = static_cast<size_t>(at);
+                const double quantile = sorted[lo] + (lo + 1 < sorted.size() ? (sorted[lo + 1] - sorted[lo]) * frac : 0);
+                double strongest = 0;
+                for (int lag = -32; lag <= 32; lag++) {
+                    double sum = 0;
+                    for (size_t j = 0; j < pieces.size(); j++) {
+                        if (power[j] < quantile)
+                            continue;
+                        const float* y = pool.target.data() + static_cast<size_t>(pieces[j] + 1) * static_cast<size_t>(pool.length) - chunk;
+                        for (int t = 32; t < chunk - 32; t++)
+                            sum += static_cast<double>(out[j * chunk + static_cast<size_t>(t + lag)]) * y[t];
+                    }
+                    if (std::fabs(sum) > std::fabs(strongest))
+                        strongest = sum;
+                }
+                if (strongest < 0)
+                    model.polarity = -model.polarity;
+            }
+            stage("drive start", 26.0 * r.lbfgsPieces * chunk, best);
+
+            const Objective objective = [&](const Vec& x, Vec& g) {
+                model.theta = x;
+                return kernel.evaluate(model, pool, first, &g);
+            };
+            int evaluations = 0;
+            double lbfgsLoss = 0;
+            model.theta = lbfgs(objective, model.theta, r.lbfgsIterations, [&](int it, double loss, int evals) {
+                report("L-BFGS", static_cast<double>(evals - evaluations) * r.lbfgsPieces * chunk);
+                evaluations = evals;
+                lbfgsLoss = loss;
+                log("lbfgs iter " + std::to_string(it) + " loss " + number(loss) + " evals " + std::to_string(evals));
+            });
+            report("L-BFGS", (1.25 * r.lbfgsIterations - evaluations) * r.lbfgsPieces * chunk);
+            stage("L-BFGS", static_cast<double>(evaluations) * r.lbfgsPieces * chunk, lbfgsLoss);
+            polarityCheck();
+            for (size_t l = 0; l < shape.size(); l++)
+                for (size_t c = 1; model.pattern[l] == kfir && c < size_t{1} << kfirKnobs.size(); c++)
+                    std::copy_n(model.theta.begin() + model.layer[l].taps, kernelSize, model.theta.begin() + model.layer[l].taps + static_cast<std::ptrdiff_t>(c * kernelSize));
+            model.tied = false;
+        }
 
         // poolfit ADAM_STEPS: a fresh random batch every step (torch.randint, seed 7), cosine rate down to 5 %
         std::mt19937 generator(7);
         Vec m1(model.theta.size(), 0.0), m2(model.theta.size(), 0.0), g;
         double adamLoss = 0;
         for (int step = 0; step < adamSteps; step++) {
-            const double rate = adamRate * (.05 + .95 * .5 * (1 + std::cos(pi * step / adamSteps)));
+            const double rate = r.rate * (.05 + .95 * .5 * (1 + std::cos(pi * step / adamSteps)));
             std::vector<int> pick;
             for (int i = 0; i < adamBatch; i++)
                 pick.push_back(kept[generator() % static_cast<std::uint32_t>(K)]);
@@ -1493,14 +1853,29 @@ std::string fitDrive(Pool pool, int threads, const std::atomic<bool>& cancel, co
                 model.theta[i] -= rate / c1 * m1[i] / (std::sqrt(m2[i]) / c2 + 1e-8);
             }
             log("adam step " + std::to_string(step) + " loss " + number(adamLoss));
+            report("Adam", static_cast<double>(adamBatch) * pool.length);
         }
         stage("Adam", static_cast<double>(adamSteps) * adamBatch * pool.length, adamLoss);
         polarityCheck();
-        auto json = model.profileJson();
-        stage("export", 0, 0);
-        return json;
+
+        std::vector<int> unseen;  // up to 64 of the pieces flatten left out, spread over them
+        for (size_t i = 0, n = std::min<size_t>(64, heldOut.size()); i < n; i++)
+            unseen.push_back(heldOut[i * heldOut.size() / n]);
+        const int scored = pool.length - skip;
+        Stft spectra(11, 512, scored);
+        const auto out = kernel.forward(model, pool, unseen, pool.length);
+        double mel = 0;
+        for (size_t i = 0; i < unseen.size(); i++)
+            mel += melPercent(spectra, pool.target.data() + static_cast<size_t>(unseen[i] + 1) * static_cast<size_t>(pool.length) - scored,
+                              out.data() + (i + 1) * static_cast<size_t>(pool.length) - scored);
+        result.heldOutMel = unseen.empty() ? -1 : mel / static_cast<double>(unseen.size());
+        result.profileJson = model.profileJson(pool.fullScaleVolts);
+        result.outcome = Result::Outcome::ok;
+        stage("held-out mel, export", 0, result.heldOutMel);
+        return result;
     } catch (const Cancelled&) {
-        return {};
+        result.outcome = Result::Outcome::cancelled;
+        return result;
     }
 }
 

@@ -57,7 +57,8 @@ endif()
 file(GLOB factory_impulse_files CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/cabinet/*.wav"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/reverb/*.flac"
-    "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/reverb/*.md")
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/reverb/*.md"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/training/*.flac")
 juce_add_binary_data(LiveWDF_FactoryImpulseData
     HEADER_NAME FactoryImpulseData.h
     NAMESPACE FactoryImpulseData
@@ -84,6 +85,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/LiteAdapt.h
         source/LiteFit.cpp
         source/LiteFit.h
+        source/LitePool.cpp
+        source/LitePool.h
         source/SectionModel.h
         source/FittedRate.h
         source/EqLight.cpp

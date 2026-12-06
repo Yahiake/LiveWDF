@@ -1,15 +1,18 @@
 #include "../source/LiteFit.h"
 
 #include <cmath>
+#include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <map>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 // The fit's hand-written gradient against torch's autograd of the reference fitter, on the fixture's four pieces
-// (tests/fixtures/lite_fit_gradient.txt, written by the parity harness in prepare-lite-incapp-2026-12-06).
+// (tests/fixtures/lite_fit_gradient.txt, written by the parity harness in prepare-lite-incapp-2026-12-06); and a fit asked
+// to stop returns within a second with nothing.
 int main() {
     using namespace livewdf::litefit;
     std::ifstream in(LITE_FIT_FIXTURE);
@@ -34,12 +37,13 @@ int main() {
             pool.target.push_back(static_cast<float>(0.2 * std::tanh(4.0 * x[static_cast<size_t>((t + 16384 - 3) % 16384)]) + static_cast<float>(0.01f * x[static_cast<size_t>(t)])));
         pool.input.insert(pool.input.end(), x.begin(), x.end());
     }
-    DriveModel model(pool.knobs, {2, 1});
+    Model model({"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, pool.knobs, {2, 1});
+    model.eqLayer = 5;
     model.theta = fixture["theta"];
     model.polarity = fixture["polarity"][0];
     model.tied = false;
     std::vector<double> gradient;
-    const double loss = lossAndGradient(model, pool, {0, 1, 2, 3}, 16384, 8192, true, &gradient, 2);
+    const double loss = lossAndGradient(model, Kind::drive, pool, {0, 1, 2, 3}, 16384, 8192, &gradient, 2);
     bool ok = std::fabs(loss / fixture["loss"][0] - 1) < 1e-5;
     std::printf("loss %.9g torch %.9g\n", loss, fixture["loss"][0]);
     const auto& expected = fixture["gradient"];
@@ -56,5 +60,18 @@ int main() {
             ok = false;
         }
     }
+
+    std::atomic<bool> cancel{false}, started{false};
+    std::chrono::steady_clock::time_point asked;
+    Result stopped;
+    std::thread fitting([&] { stopped = fit(Kind::drive, pool, {}, 2, cancel, [&](const Progress&) { started = true; }); });
+    while (!started)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    asked = std::chrono::steady_clock::now();
+    cancel = true;
+    fitting.join();
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - asked).count();
+    std::printf("cancelled fit returned in %.3f s\n", seconds);
+    ok = ok && seconds < 1 && stopped.outcome == Result::Outcome::cancelled && stopped.profileJson.empty();
     return ok ? 0 : 1;
 }
