@@ -103,6 +103,12 @@ struct LikeApp {
             std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
     static auto generation(const LiveWDFPluginProcessor& processor) { return processor.engineGeneration_; }
+    static void tick(LiveWDFPluginProcessor& processor) {
+        processor.timerCallback();
+        for (auto& slot : processor.slots_)
+            if (slot)
+                slot->timerCallback();
+    }
     LikeApp(LiveWDFPluginProcessor& processor, double rate_, bool paced) : rate(rate_) {
         Calibration::start();
         while (Calibration::running())
@@ -118,10 +124,7 @@ struct LikeApp {
                 if (!run)
                     break;
                 early += !paced && rendered == 0;
-                processor.timerCallback();
-                for (auto& slot : processor.slots_)
-                    if (slot)
-                        slot->timerCallback();
+                tick(processor);
                 ++ticks;
             }
         });
@@ -738,12 +741,6 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     long long position = 0;
     auto generation = livewdf::LikeApp::generation(processor);
     const auto tickFrames = static_cast<long long>(calibrationRate / 10);
-    const auto tick = [&] {
-        processor.timerCallback();
-        for (auto& slot : processor.slots_)
-            if (slot)
-                slot->timerCallback();
-    };
     const auto began = std::chrono::steady_clock::now();
     if (forcedFallback)
         processor.forcedFallback_ = [&](int s) { return forcedFallback(position - wet.getNumSamples() + s); };
@@ -782,11 +779,11 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
                 set(id.c_str(), value);
                 // Live, what follows a knob (an EQ Lite's derivation) lands within a few ticks; give it the ticks it has live.
                 for (int wait = 0; fastLive && !likeApp && wait < 5; ++wait)
-                    tick();
+                    livewdf::LikeApp::tick(processor);
             }
         // The timer ticks at audio time and its jobs finish within the tick, so what it starts lands at the same block every run.
         if (fastLive && !likeApp && position / tickFrames != (position - frames) / tickFrames)
-            tick();
+            livewdf::LikeApp::tick(processor);
         // --paced (with --like-app): blocks at the audio rate; a block over its period and each circuit swap go to stderr.
         const auto blockStart = std::chrono::steady_clock::now();
         processor.processBlock(wet, midi);
