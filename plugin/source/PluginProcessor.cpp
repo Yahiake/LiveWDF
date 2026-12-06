@@ -673,7 +673,7 @@ bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     const bool preamp = std::string_view(liteSwitch) == liteSwitches[0];
     const bool own = preamp || std::string_view(liteSwitch) == liteSwitch_;
     const auto choice = own ? blockLite(preamp) : std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
-    const bool autoFull = own && (autoFull_.load(std::memory_order_relaxed) >> int(preamp) & 1);
+    const bool autoFull = own && !isNonRealtime() && (autoFull_.load(std::memory_order_relaxed) >> int(preamp) & 1);
     return choice >= 1 + int(autoFull) && compiledPreviewRequested();
 }
 
@@ -1033,8 +1033,9 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (chain::rig && !host_) {
         if (chainChanged_.exchange(false))
             liteReplan_.store(true, std::memory_order_relaxed);
-        planAutoFull();
-        if (autoGreedy && autoMeasured)
+        if (!isNonRealtime())
+            planAutoFull();
+        if (autoGreedy && autoMeasured && !isNonRealtime())
             measureAutoFull();
     }
     if (chain::rig && !host_ && !isNonRealtime())
