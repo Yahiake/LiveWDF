@@ -491,6 +491,8 @@ private:
     // (-70 dB of full scale) for the hold, so a promotion waits for the next pause in playing; promotions settle one by one.
     static constexpr float kSilenceFloor = 3.2e-4f;
     static constexpr double kSilenceHold = .15, kAutoSettle = 10.;
+    // How long a power amp switched to Full plays its Lite while the new engine settles on the real input (measured).
+    static constexpr double kAmpSettle = .3;
     std::atomic<int> quietSamples_{0};
     bool quietSwitch_ = false, easeSwitch_ = false;
     int silentFull_ = 0;

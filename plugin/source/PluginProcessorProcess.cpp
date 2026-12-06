@@ -1864,9 +1864,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (standbyTap && preampLeft_->loaded()) {
         // A standby that runs out of time hands the power Lite's input to the preamp Lite, switch positions or not, as a
         // late exact amp hands its output over: faded, held while the standby catches up unheard, faded back.
+        // So does a power amp settling after its switch to Full.
         const int fadeIn = std::min(standbyDone, static_cast<int>(kFallbackFadeIn * sampleRate_));
+        const bool settling = switchFade_.load(std::memory_order_relaxed) == 3 && std::getenv("LIVEWDF_SETTLE_STANDBY") == nullptr;
         for (int i = 0; i < numSamples; ++i) {
-            standbyLiteHold_ = i >= standbyDone ? static_cast<int>(kFallbackHold * sampleRate_) : std::max(standbyLiteHold_ - 1, 0);
+            standbyLiteHold_ = i >= standbyDone || settling ? static_cast<int>(kFallbackHold * sampleRate_) : std::max(standbyLiteHold_ - 1, 0);
             standbyLitePhase_ = standbyLiteHold_ > 0 ? 1.f : std::max(standbyLitePhase_ - static_cast<float>(1. / (kFallbackFadeOut * sampleRate_)), 0.f);
             const float in = standbyDone < numSamples ? std::clamp((i - standbyDone + fadeIn + 1.f) / (fadeIn + 1.f), 0.f, 1.f) : 0.f;
             standbyTap[i] += std::max(in, standbyLitePhase_) * (standbyLite.getSample(0, i) - standbyTap[i]);
