@@ -75,9 +75,9 @@ inline constexpr Option overdrives[] = {
     {"Neve 1073 Line Preamp EH10023", 832, 0, 96},
     {"MCI JH-400B Mic Preamp 43E241", 1220, 0, 118},
     {"Boss BD-2 Blues Driver", 2267, 0, 132},
-    {"K-AD1 Azusa Driver", 244}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows
-    {"K-MD1 Mio Driver", 282},
-    {"K-YD1 Yui Driver", 150},
+    {"K-AD1 Azusa Driver", 332}, // the split-rail drawings' Batocera figures scaled by part count, not measured
+    {"K-MD1 Mio Driver", 337},
+    {"K-YD1 Yui Driver", 191},
 };
 inline constexpr Option distortions[] = {
     {"Mosrite Fuzzrite Silicon", 187, 0, 139},
