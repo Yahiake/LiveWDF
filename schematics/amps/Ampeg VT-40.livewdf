@@ -350,12 +350,14 @@
       "id": "Bass",
       "properties": {
         "label": "Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "VT-40 drawing: VR103 1M LOG; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000.0
+        "pos": 0.5811999894823117,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -368,12 +370,14 @@
       "id": "Treble",
       "properties": {
         "label": "Treble",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "VT-40 drawing: VR104 1M LOG; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000.0
+        "pos": 0.5811999894823117,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
