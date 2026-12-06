@@ -2026,17 +2026,23 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             cutGain_ = inIn > 1e-12 ? std::clamp(inOut / inIn, 0., kCutGainMax) : cutGain_;
         }
         const float gain = dynamics ? static_cast<float>(cutGain_) : 1.f;
+        // A pipelined chain plays the block in chunks: one that starts inside the cut carries on the ease, not a new one.
+        const bool carried = at == 0 && cutFade_ == fade;
+        const int eased = carried ? cutEased_ : 0;
         for (int ch = 0, fading = cutFade_; ch < std::min(numChannels, cutInput_.getNumChannels()); ++ch) {
             float* out = buffer.getWritePointer(ch);
             const float* in = cutInput_.getReadPointer(ch);
             cutFade_ = fading;
             for (int i = 0; i < at && cutFade_ > 0; ++i, --cutFade_)
                 out[i] += static_cast<float>(cutFade_) / fade * (gain * in[i] - out[i]);
-            const float offset = at > 0 ? out[at - 1] - gain * in[at - 1] : cutEnd_[static_cast<size_t>(ch)] - gain * in[0];
+            auto& offset = cutOffset_[static_cast<size_t>(ch)];
+            if (!carried)
+                offset = at > 0 ? out[at - 1] - gain * in[at - 1] : cutEnd_[static_cast<size_t>(ch)] - gain * in[0];
             for (int i = at; i < numSamples; ++i)
-                out[i] = gain * in[i] + offset * std::max(0.f, 1.f - static_cast<float>(i - at + 1) / kFallbackCheck);
+                out[i] = gain * in[i] + offset * std::max(0.f, 1.f - static_cast<float>(eased + i - at + 1) / kFallbackCheck);
             cutEnd_[static_cast<size_t>(ch)] = out[numSamples - 1];
         }
+        cutEased_ = std::min(eased + numSamples - at, kFallbackCheck);
         cutFade_ = at < numSamples ? fade : cutFade_;
         cutSamples_ += numSamples - at;
         if (at < numSamples)

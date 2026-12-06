@@ -530,7 +530,7 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 442.89721189
+        "fullScaleVolts": 338.75571
       },
       "visual": {
         "flipped": true,
