@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts every app found in a build or extracted release directory on a virtual display, plays the standalones into
-# ALSA's null device, then asks each to quit. Fails when one dies by itself, on a first start or on what it saved.
+# ALSA's null device, opens the plugins' settings, then asks each to quit. Fails when one dies by itself, on a first
+# start or on what it saved.
 set -uo pipefail
 
 dir="${1:?Pass the build directory or an extracted release}"
@@ -12,7 +13,7 @@ sandbox=$(mktemp -d)
 trap 'rm -rf "$sandbox"' EXIT
 # No sound card and no sound server: ALSA's default device discards samples, JACK and PipeWire stay out of reach.
 echo 'pcm.!default { type null }' > "$sandbox/alsa.conf"
-export ALSA_CONFIG_PATH="$sandbox/alsa.conf" XDG_RUNTIME_DIR="$sandbox" JACK_NO_START_SERVER=1 JACK_DEFAULT_SERVER=none PIPEWIRE_REMOTE=none
+export ALSA_CONFIG_PATH="$sandbox/alsa.conf" XDG_RUNTIME_DIR="$sandbox" JACK_NO_START_SERVER=1 JACK_DEFAULT_SERVER=none PIPEWIRE_REMOTE=none LIVEWDF_OPEN_SETTINGS=1
 
 gone() { # pid, quarter seconds to wait
     for ((tick = 0; tick < $2; ++tick)); do kill -0 "$1" 2>/dev/null || return 0; sleep 0.25; done
