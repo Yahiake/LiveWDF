@@ -979,9 +979,18 @@ static bool checkPrepareLite(const juce::File& file, int threads) {
             break;
         }
     const bool refused = load(second, changed) && !(second.slot(1).liteFitted() & 1);
-    std::printf("another slot finds it in the cache %d, saved state keeps it %d, a changed resistor refuses it %d\n", cached, restored, refused);
+    // Two resistors swap one end each: same parts and values, other wiring.
+    auto rewired = pedal.getCurrentDocument();
+    std::vector<std::string*> ends;
+    for (auto& part : rewired.components)
+        if (part.type == "res" && ends.size() < 2)
+            ends.push_back(&part.pins.begin()->second);
+    std::swap(*ends[0], *ends[1]);
+    const bool rewiredRefused = *ends[0] != *ends[1] && load(second, rewired) && !(second.slot(1).liteFitted() & 1);
+    std::printf("another slot finds it in the cache %d, saved state keeps it %d, a changed resistor refuses it %d, a moved wire refuses it %d\n",
+                cached, restored, refused, rewiredRefused);
     home.deleteRecursively();
-    return ok && cached && restored && refused;
+    return ok && cached && restored && refused && rewiredRefused;
 }
 
 // ==============================================================================
