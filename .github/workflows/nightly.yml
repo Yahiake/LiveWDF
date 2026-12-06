@@ -55,7 +55,6 @@ jobs:
       - name: Replace the nightly pre-release
         working-directory: dist
         run: |
-          rm -f -- *-android*
           sha256sum -- * > SHA256SUMS
           previous=$(gh release list --json tagName,isPrerelease,name -q '.[] | select(.isPrerelease and (.name | startswith("Nightly"))) | .tagName')
           gh release create "v$VERSION" * --prerelease --target "$GITHUB_SHA" --title "Nightly $VERSION" --notes "Unsigned nightly build of $GITHUB_SHA."
