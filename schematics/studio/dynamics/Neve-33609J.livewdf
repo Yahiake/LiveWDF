@@ -921,20 +921,6 @@
       }
     },
     {
-      "id": "CRL",
-      "type": "res",
-      "properties": {},
-      "values": {
-        "value": 4700
-      },
-      "visual": {
-        "x": 189,
-        "y": 107,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "CU4",
       "type": "opamp",
       "properties": {
@@ -2173,7 +2159,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 5300.0
+        "value": 24000.0
       },
       "visual": {
         "x": 271,
@@ -2187,7 +2173,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 35300.0
+        "value": 99000.0
       },
       "visual": {
         "x": 273,
@@ -2201,7 +2187,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 75300.0
+        "value": 249000.0
       },
       "visual": {
         "x": 275,
@@ -2215,38 +2201,10 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 145300.0
+        "value": 579000.0
       },
       "visual": {
         "x": 277,
-        "y": 110,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "CREC_R4",
-      "type": "res",
-      "properties": {},
-      "values": {
-        "value": 75300.0
-      },
-      "visual": {
-        "x": 279,
-        "y": 110,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "CREC_R5",
-      "type": "res",
-      "properties": {},
-      "values": {
-        "value": 145300.0
-      },
-      "visual": {
-        "x": 281,
         "y": 110,
         "rotation": 0,
         "flipped": false
@@ -2274,7 +2232,7 @@
         "steps": "100 ms|400 ms|800 ms|1500 ms|Auto 1|Auto 2",
         "select": "0",
         "throws": "6",
-        "stepsNote": "33609 handbook (barryrudolph.com neve33609.pdf); R+CRL on the 10 uF memory gives each time constant; Auto 1/2 are fixed 800/1500 ms here"
+        "stepsNote": "33609 handbook PL20235: 24K/75K/150K/330K string on C13 10 uF; Auto adds 47 uF with 120K, 18K/7K5 and two BAX13"
       },
       "values": {},
       "visual": {
@@ -2964,6 +2922,373 @@
       "visual": {
         "x": 283,
         "y": 216,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CREC_B5",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B5"
+      },
+      "values": {},
+      "visual": {
+        "x": 281,
+        "y": 112,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CREC_B6",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B6"
+      },
+      "values": {},
+      "visual": {
+        "x": 283,
+        "y": 112,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRAU18",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 18000.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU18_a",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B5"
+      },
+      "values": {},
+      "visual": {
+        "x": 302,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU18_b",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B6"
+      },
+      "values": {},
+      "visual": {
+        "x": 302,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRAU7",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 7500.0
+      },
+      "visual": {
+        "x": 308,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU7_a",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B6"
+      },
+      "values": {},
+      "visual": {
+        "x": 310,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU7_b",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 310,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CDAU2",
+      "type": "diode",
+      "properties": {
+        "model": "1N914"
+      },
+      "values": {},
+      "visual": {
+        "x": 316,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CDAU2_anode",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 318,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CDAU2_cathode",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_J"
+      },
+      "values": {},
+      "visual": {
+        "x": 318,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CDAU1",
+      "type": "diode",
+      "properties": {
+        "model": "1N914"
+      },
+      "values": {},
+      "visual": {
+        "x": 324,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CDAU1_anode",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_J"
+      },
+      "values": {},
+      "visual": {
+        "x": 326,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CDAU1_cathode",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B5"
+      },
+      "values": {},
+      "visual": {
+        "x": 326,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CCAU",
+      "type": "cap",
+      "properties": {},
+      "values": {
+        "value": 4.7e-05
+      },
+      "visual": {
+        "x": 332,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CCAU_a",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 334,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CCAU_b",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 334,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRAU1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 120000.0
+      },
+      "visual": {
+        "x": 340,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU1_a",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 342,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU1_b",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 342,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRAU2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 120000.0
+      },
+      "visual": {
+        "x": 348,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU2_a",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 350,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU2_b",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_WA"
+      },
+      "values": {},
+      "visual": {
+        "x": 350,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRECA",
+      "type": "switch_res",
+      "properties": {
+        "label": "Compress Recovery",
+        "steps": "100 ms|400 ms|800 ms|1500 ms|Auto 1|Auto 2",
+        "select": "0",
+        "throws": "6"
+      },
+      "values": {},
+      "visual": {
+        "x": 361,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRECA_in",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_WA"
+      },
+      "values": {},
+      "visual": {
+        "x": 363,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRECA_t4",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 366,
+        "y": 98,
         "rotation": 0,
         "flipped": false
       }
@@ -6127,6 +6452,18 @@
         {
           "x": 293,
           "y": 208
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 189,
+          "y": 105
+        },
+        {
+          "x": 189,
+          "y": 109
         }
       ]
     }
