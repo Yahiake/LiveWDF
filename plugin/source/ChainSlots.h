@@ -75,6 +75,9 @@ inline constexpr Option overdrives[] = {
     {"Neve 1073 Line Preamp EH10023", 832, 0, 96},
     {"MCI JH-400B Mic Preamp 43E241", 1220, 0, 118},
     {"Boss BD-2 Blues Driver", 2267, 0, 132},
+    {"K-AD1 Azusa Driver", 244}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows
+    {"K-MD1 Mio Driver", 282},
+    {"K-YD1 Yui Driver", 150},
 };
 inline constexpr Option distortions[] = {
     {"Mosrite Fuzzrite Silicon", 187, 0, 139},
@@ -92,6 +95,11 @@ inline constexpr Option distortions[] = {
     {"EHX Big Muff Pi Ram's Head Violet", 2308, 0, 126},
     {"Sola Sound Tone Bender Professional Mk II", 1502, 0, 120},
     {"Maestro FZ-1 Fuzz-Tone 1962", 1365, 0, 122},
+    {"Jordan Boss Tone - Version 1", 247}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows
+    {"Jordan Boss Tone - Version 2", 257},
+    {"Jordan Boss Tone - Version 3", 239},
+    {"MSA Pedal Steel Fuzz", 253},
+    {"UMI Buzz Tone & Volume Expander", 331},
 };
 /// The Gate slot's lightest option is the rig's own DSP, not a circuit, like the Leslie.
 inline constexpr std::string_view noiseGate = "Noise Gate (DSP)";
@@ -135,6 +143,9 @@ inline constexpr Option amps[] = {
     {"Marshall Valvestate 8100 - Boost Channel", 1324, 37, 239},
     {"Peavey Decade", 1567, 0, 122}, // its Lite is the whole amp
     {"Mesa Boogie Mark IIC+ - Lead", 1338, 435, 215},
+    {"Matchless DC30", 493, 310}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows
+    {"Sunn Model T - Jumped", 312, 534},
+    {"Orange Thunderverb 50w", 168}, // no power stage in the drawing
 };
 /// The Mod slot's one option that is plain DSP, not a circuit; its stub sheet in schematics/ names the knobs.
 inline constexpr std::string_view leslie = "Leslie Rotary Speaker (DSP)";
