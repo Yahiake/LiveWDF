@@ -1,4 +1,5 @@
 #include "compiler/Compiler.h"
+#include "spice/DiodeStackFold.h"
 
 #include <bit>
 #include <cmath>
@@ -394,8 +395,9 @@ std::vector<DeviceInstance> buildDevices(const wdf::Circuit& c,
 
 }  // namespace
 
-CompileResult Compiler::compile(const wdf::Circuit& netlist,
+CompileResult Compiler::compile(const wdf::Circuit& drawn,
                                 const CompileOptions& options) const {
+    const auto netlist = wdf::foldDiodeStacks(drawn);
     CompileResult result;
     validateValues(netlist, options, result.diagnostics);
 
