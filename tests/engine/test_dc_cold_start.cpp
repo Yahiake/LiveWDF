@@ -100,7 +100,7 @@ TEST_CASE("The cold search on class-AB stages finds the operating point of a BBD
 TEST_CASE("A class-AB pedal holds under noise without the gate", "[dc][classab][noise]") {
     // A saturated class-AB branch has no slope, so the joint Newton had nothing to follow on
     // that row and the sample was rejected: on the main branch each of these pedals rejected
-    // samples at this level, and ungated play held them.
+    // samples at this level. With no gate, every sample now converges.
     const auto* path = GENERATE("schematics/pedals_fx/Ibanez TS_808.livewdf",
                                 "schematics/pedals_fx/Nobels ODR-1 Natural Overdrive.livewdf",
                                 "schematics/pedals_fx/Boss SD-1 Super OverDrive.livewdf");
