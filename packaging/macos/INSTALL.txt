@@ -1,17 +1,16 @@
-Install the VST3 plug-in
+Install the VST3 plug-ins
 
-Use the .pkg, or copy VST3/LiveWDF.vst3 to:
+Use the .pkg, or copy VST3/LiveWDF.vst3 and VST3/LiveWDF Rig.vst3 to:
 
     ~/Library/Audio/Plug-Ins/VST3/
 
-Use the macos-arm64 download when Audition runs natively on Apple silicon. If
-Audition is set to Open using Rosetta, use the macos-x86_64 download instead.
+Use the macos-arm64 download when your host runs natively on Apple silicon. If
+it is set to Open using Rosetta, use the macos-x86_64 download instead.
 
-Unsigned nightlies downloaded in a browser may be quarantined. After verifying
-that you trust the download, clear that attribute from the copied plug-in:
+A zip downloaded in a browser is quarantined, and hosts refuse to load
+quarantined plug-ins. After verifying that you trust the download, clear that
+attribute from the copied plug-ins:
 
-    xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/LiveWDF.vst3
+    xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/LiveWDF.vst3 "$HOME/Library/Audio/Plug-Ins/VST3/LiveWDF Rig.vst3"
 
-In Audition, open Effects > Audio Plug-In Manager, select Rescan Existing
-Plug-Ins, then Scan For Plug-Ins. If LiveWDF is Not Working, select it and click
-Reload.
+Then rescan plug-ins in your host.
