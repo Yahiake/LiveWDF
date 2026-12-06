@@ -372,6 +372,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         return result;
     }
     std::string start;
+    FactorySchematics::ensureInstalled();
     if (kind->second == Kind::power) {
         start = !section.modelInline.empty() ? section.modelInline
             : section.modelFile.empty() ? std::string()

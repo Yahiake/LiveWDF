@@ -4783,6 +4783,7 @@ int main(int argc, char** argv) {
 
     if (argc >= 4 && (std::string(argv[2]) == "--prepare-pool" || std::string(argv[2]) == "--prepare-lite")) {
         int threads = 1, pieces = 1600;
+        std::string only;  // --prepare-lite: this section alone
         auto signal = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Documents/livewdf-power-profile-data/training-signals/T3K-sweep-v3.wav");
         std::string command = argv[0];
         for (int i = 1; i < argc; ++i)
@@ -4792,6 +4793,7 @@ int main(int argc, char** argv) {
             if (flag == "--threads" && i + 1 < argc) threads = std::max(1, std::stoi(argv[++i]));
             else if (flag == "--pieces" && i + 1 < argc) pieces = std::stoi(argv[++i]);
             else if (flag == "--signal" && i + 1 < argc) signal = juce::File(argv[++i]);
+            else if (flag == "--section" && i + 1 < argc) only = argv[++i];
             else return 1;
         }
         if (std::string(argv[2]) == "--prepare-pool")
@@ -4804,6 +4806,7 @@ int main(int argc, char** argv) {
         auto sections = doc.sections();
         if (sections.empty())
             sections.emplace_back();
+        std::erase_if(sections, [&](const auto& section) { return !only.empty() && section.id != only; });
         const juce::File out(argv[3]);
         int failed = 0;
         for (const auto& section : sections) {
