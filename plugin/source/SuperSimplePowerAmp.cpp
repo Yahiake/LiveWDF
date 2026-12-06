@@ -237,6 +237,7 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
     auto& next = *built;
     next.layerCount_ = count;
     next.gainScale_ = number(root["gain_scale"], 1.f);
+    next.fitFullScaleVolts_ = number(root["fit_full_scale_volts"], 0.f);
     const auto& control = root["control"];
     next.control_.lowInputGain = number(control["low_input_gain"], .3f);
     next.control_.lowAlpha = number(control["low_alpha"], .97f);
