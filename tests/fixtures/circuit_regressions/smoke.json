@@ -9094,24 +9094,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.101100383924621,
-        "mean": -0.00053078860417974,
-        "peak": 0.30409851924805054,
-        "max_step": 0.0750405338182496,
-        "band_375": 0.0932753805726831,
-        "band_1500": 0.05594956845369035,
-        "band_6000": 0.03712832067779035
+        "ac_rms": 0.10110024720490446,
+        "mean": -0.0005307876096727459,
+        "peak": 0.3040981059531056,
+        "max_step": 0.07504043271610428,
+        "band_375": 0.09327525445151573,
+        "band_1500": 0.055949492788571406,
+        "band_6000": 0.03712827044740765
       },
       "wave_bounds": {
-        "ac_rms": 0.101100383924621,
-        "mean": -0.00053078860417974,
-        "peak": 0.30409851924805054,
-        "max_step": 0.0750405338182496
+        "ac_rms": 0.10110024720490446,
+        "mean": -0.0005307876096727459,
+        "peak": 0.3040981059531056,
+        "max_step": 0.07504043271610428
       },
-      "circuit_sha256": "77b9569cf0260584c96303ed4845700edd46fac4e8936cfe4756392655d17c9c",
+      "circuit_sha256": "10706f2e721cc86cc484ef7db061d519bf210785af44f7fe20f98771987faed8",
       "case": "Neve 1073 Line Preamp EH10023",
-      "wave": "33c881a9d095fc5f98e2ee8e9daf8a09e371671a62d85b303e28c4bf4efa949e.f32.gz",
-      "wave_sha256": "33c881a9d095fc5f98e2ee8e9daf8a09e371671a62d85b303e28c4bf4efa949e",
+      "wave": "3a0c2e57afbfc41ed49f2e27b3f8ddc1745892a51707cda2bbb2d1df740e095b.f32.gz",
+      "wave_sha256": "3a0c2e57afbfc41ed49f2e27b3f8ddc1745892a51707cda2bbb2d1df740e095b",
       "reference_stride": 7
     },
     "Neve 1073 Line Preamp EH10023/fast": {
@@ -9128,24 +9128,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10110038690579182,
-        "mean": -0.0005307896044255446,
-        "peak": 0.30409854700135597,
-        "max_step": 0.07504057555954091,
-        "band_375": 0.09327537794671226,
-        "band_1500": 0.05594957101366825,
-        "band_6000": 0.03712832750636271
+        "ac_rms": 0.10110025018610883,
+        "mean": -0.0005307886108410088,
+        "peak": 0.3040981336297186,
+        "max_step": 0.07504047444803774,
+        "band_375": 0.09327525182838571,
+        "band_1500": 0.055949495349098384,
+        "band_6000": 0.03712827727607763
       },
       "wave_bounds": {
-        "ac_rms": 0.10110038690579182,
-        "mean": -0.0005307896044255446,
-        "peak": 0.30409854700135597,
-        "max_step": 0.07504057555954091
+        "ac_rms": 0.10110025018610883,
+        "mean": -0.0005307886108410088,
+        "peak": 0.3040981336297186,
+        "max_step": 0.07504047444803774
       },
-      "circuit_sha256": "77b9569cf0260584c96303ed4845700edd46fac4e8936cfe4756392655d17c9c",
+      "circuit_sha256": "10706f2e721cc86cc484ef7db061d519bf210785af44f7fe20f98771987faed8",
       "case": "Neve 1073 Line Preamp EH10023",
-      "wave": "18c96d26b92b50bfa82cba8a069ef23f53b02fc0dff4508293944c8bf4f872cc.f32.gz",
-      "wave_sha256": "18c96d26b92b50bfa82cba8a069ef23f53b02fc0dff4508293944c8bf4f872cc",
+      "wave": "54d10a020bcd6eab04d0c807ce57b189725f0654adeab518dc905dbee87b8e71.f32.gz",
+      "wave_sha256": "54d10a020bcd6eab04d0c807ce57b189725f0654adeab518dc905dbee87b8e71",
       "reference_stride": 7
     },
     "Neve 1073 Line Preamp EH10023/preview": {
@@ -9162,24 +9162,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10110038499462576,
-        "mean": -0.0005307852535074242,
-        "peak": 0.30409875890240623,
-        "max_step": 0.07504051147400226,
-        "band_375": 0.09327538006084511,
-        "band_1500": 0.05594956883838718,
-        "band_6000": 0.03712832244561041
+        "ac_rms": 0.10110024827556302,
+        "mean": -0.0005307840285962174,
+        "peak": 0.30409834530561386,
+        "max_step": 0.07504041037100573,
+        "band_375": 0.09327525394315225,
+        "band_1500": 0.055949493173923115,
+        "band_6000": 0.037128272215247705
       },
       "wave_bounds": {
-        "ac_rms": 0.10110038499462576,
-        "mean": -0.0005307852535074242,
-        "peak": 0.30409875890240623,
-        "max_step": 0.07504051147400226
+        "ac_rms": 0.10110024827556302,
+        "mean": -0.0005307840285962174,
+        "peak": 0.30409834530561386,
+        "max_step": 0.07504041037100573
       },
-      "circuit_sha256": "77b9569cf0260584c96303ed4845700edd46fac4e8936cfe4756392655d17c9c",
+      "circuit_sha256": "10706f2e721cc86cc484ef7db061d519bf210785af44f7fe20f98771987faed8",
       "case": "Neve 1073 Line Preamp EH10023",
-      "wave": "224e0dc692d6a8057486f366ccad15a807409fdfefe10e7143f4faccd31596a6.f32.gz",
-      "wave_sha256": "224e0dc692d6a8057486f366ccad15a807409fdfefe10e7143f4faccd31596a6",
+      "wave": "159cb56650ef0bf1c27bd370ee050c3726432b3b54b1dd78b2e36fec2865a465.f32.gz",
+      "wave_sha256": "159cb56650ef0bf1c27bd370ee050c3726432b3b54b1dd78b2e36fec2865a465",
       "reference_stride": 7
     },
     "Ampeg B-15N Portaflex/accurate": {
@@ -17341,11 +17341,113 @@
       "wave": "3dc60e440c9af14cc6a1eb8a20180c61ecfcd86e90a7a69f2ee8c03cbc4afcd9.f32.gz",
       "wave_sha256": "3dc60e440c9af14cc6a1eb8a20180c61ecfcd86e90a7a69f2ee8c03cbc4afcd9",
       "reference_stride": 7
+    },
+    "Neve 1073 Line Preamp EH10023/EQ=1/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 73716,
+      "line_trials": 4095,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 4095,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.09744610811858052,
+        "mean": -0.00039969764370008723,
+        "peak": 0.3004895631414861,
+        "max_step": 0.07459946232286896,
+        "band_375": 0.08907563357649609,
+        "band_1500": 0.05498815813250804,
+        "band_6000": 0.03626449849186965
+      },
+      "wave_bounds": {
+        "ac_rms": 0.09744610811858052,
+        "mean": -0.00039969764370008723,
+        "peak": 0.3004895631414861,
+        "max_step": 0.07459946232286896
+      },
+      "circuit_sha256": "10706f2e721cc86cc484ef7db061d519bf210785af44f7fe20f98771987faed8",
+      "case": "Neve 1073 Line Preamp EH10023/EQ=1",
+      "wave": "ba5abf2eabfd1c62ae5e4034067a974f2d54e2fc8f064860462bcb1bac44c5b7.f32.gz",
+      "wave_sha256": "ba5abf2eabfd1c62ae5e4034067a974f2d54e2fc8f064860462bcb1bac44c5b7",
+      "reference_stride": 7
+    },
+    "Neve 1073 Line Preamp EH10023/EQ=1/fast": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 83940,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "fast",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 2048,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.09744611164763081,
+        "mean": -0.00039969746190113113,
+        "peak": 0.30048959504732764,
+        "max_step": 0.07459959729205679,
+        "band_375": 0.08907563475711135,
+        "band_1500": 0.05498815897592811,
+        "band_6000": 0.03626451131079094
+      },
+      "wave_bounds": {
+        "ac_rms": 0.09744611164763081,
+        "mean": -0.00039969746190113113,
+        "peak": 0.30048959504732764,
+        "max_step": 0.07459959729205679
+      },
+      "circuit_sha256": "10706f2e721cc86cc484ef7db061d519bf210785af44f7fe20f98771987faed8",
+      "case": "Neve 1073 Line Preamp EH10023/EQ=1",
+      "wave": "f2998507322cc6b52a7873f539ac80f9c60830c51e2a31dd7ac49e5d4dfb0d76.f32.gz",
+      "wave_sha256": "f2998507322cc6b52a7873f539ac80f9c60830c51e2a31dd7ac49e5d4dfb0d76",
+      "reference_stride": 7
+    },
+    "Neve 1073 Line Preamp EH10023/EQ=1/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 2048,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.09744611321577959,
+        "mean": -0.0003996995043911567,
+        "peak": 0.3004896107046473,
+        "max_step": 0.07459943093646199,
+        "band_375": 0.08907563677705833,
+        "band_1500": 0.05498816106711857,
+        "band_6000": 0.03626450122830788
+      },
+      "wave_bounds": {
+        "ac_rms": 0.09744611321577959,
+        "mean": -0.0003996995043911567,
+        "peak": 0.3004896107046473,
+        "max_step": 0.07459943093646199
+      },
+      "circuit_sha256": "10706f2e721cc86cc484ef7db061d519bf210785af44f7fe20f98771987faed8",
+      "case": "Neve 1073 Line Preamp EH10023/EQ=1",
+      "wave": "91da83221311272f15dafc47782fa3d1cb1e7979abd79ffa625b4883c23a3cae.f32.gz",
+      "wave_sha256": "91da83221311272f15dafc47782fa3d1cb1e7979abd79ffa625b4883c23a3cae",
+      "reference_stride": 7
     }
   },
   "provenance": {
-    "declared_core_revision": "40cdd69fd677f08f3f50544219bc655813c7b9d1",
-    "renderer_sha256": "b881e75d96e245e776a55a253baa6fbf8edf439c8cc0505709c117276e29cca1",
+    "declared_core_revision": "3ea933053c4fa421b00c3fa5f61efbf8ea5d5b36",
+    "renderer_sha256": "57fbbdf6b52236940d42958a4a5b41e8fc25575a7a2ff9d421eec06589f105a0",
     "sample_rate": 48000,
     "block_size": 128,
     "oversampling": 1,
