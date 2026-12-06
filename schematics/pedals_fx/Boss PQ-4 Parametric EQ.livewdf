@@ -935,13 +935,14 @@
       "properties": {
         "label": "Low",
         "taper": "W",
-        "taperNote": "Boss PQ-4 drawing: 100k-W 4-terminal, centre tap to C32 omitted; W law, flat at 0.5 (R41=R43=R46), CW = IC5b side = boost"
+        "taperNote": "Boss PQ-4 drawing: 100k-W 4-terminal, centre tap to C32; W law, flat at 0.5 (R41=R43=R46), CW = IC5b side = boost"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
         "totalR": 100000.0,
-        "taperMid": 0.15
+        "taperMid": 0.15,
+        "tapAt": 0.5
       },
       "visual": {
         "flipped": false,
@@ -1065,13 +1066,14 @@
       "properties": {
         "label": "Presence",
         "taper": "W",
-        "taperNote": "Boss PQ-4 drawing: 100k-W 4-terminal, W law (taperMid .15 per half), centre tap omitted, CW = boost, flat at 0.5"
+        "taperNote": "Boss PQ-4 drawing: 100k-W 4-terminal, W law (taperMid .15 per half), centre tap to C32, CW = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
         "totalR": 100000.0,
-        "taperMid": 0.15
+        "taperMid": 0.15,
+        "tapAt": 0.5
       },
       "visual": {
         "flipped": false,
@@ -1399,13 +1401,14 @@
       "properties": {
         "label": "High Gain",
         "taper": "W",
-        "taperNote": "Boss PQ-4 drawing: 100k-W 4-terminal, W law (taperMid .15 per half), centre tap omitted, CW = boost, flat at 0.5"
+        "taperNote": "Boss PQ-4 drawing: 100k-W 4-terminal, W law (taperMid .15 per half), centre tap to C32, CW = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
         "totalR": 100000.0,
-        "taperMid": 0.15
+        "taperMid": 0.15,
+        "tapAt": 0.5
       },
       "visual": {
         "flipped": false,
@@ -1733,13 +1736,14 @@
       "properties": {
         "label": "Middle Gain",
         "taper": "W",
-        "taperNote": "Boss PQ-4 drawing: 100k-W 4-terminal, W law (taperMid .15 per half), centre tap omitted, CW = boost, flat at 0.5"
+        "taperNote": "Boss PQ-4 drawing: 100k-W 4-terminal, W law (taperMid .15 per half), centre tap to C32, CW = boost, flat at 0.5"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
         "totalR": 100000.0,
-        "taperMid": 0.15
+        "taperMid": 0.15,
+        "tapAt": 0.5
       },
       "visual": {
         "flipped": false,
@@ -1747,9 +1751,35 @@
         "x": 139,
         "y": 173
       }
+    },
+    {
+      "id": "C32",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-05
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 100,
+        "y": 104
+      }
+    },
+    {
+      "id": "G_C32",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 100,
+        "y": 108
+      }
     }
   ],
-  "description": "Engaged PQ-4 audio signal path from the Boss-labelled schematic. High and Middle use linked pairs of 50 kΩ rheostats. Boost/cut controls use the W law on three-terminal pots; the four-terminal knobs' centre taps are left out. Bypass switching is omitted and 2N3904 substitutes for 2SC3378-GR.",
+  "description": "Engaged PQ-4 audio signal path from the Boss-labelled schematic. High and Middle use linked pairs of 50 kΩ rheostats. Boost/cut controls use the W law; the four-terminal knobs' centre taps meet at C32, 47 µF to ground. Bypass switching is omitted and 2N3904 substitutes for 2SC3378-GR.",
   "groundNode": "0",
   "inputNode": "in",
   "layout": {
@@ -4132,6 +4162,78 @@
         {
           "x": 116,
           "y": 173
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 108,
+          "y": 69
+        },
+        {
+          "x": 112,
+          "y": 69
+        },
+        {
+          "x": 112,
+          "y": 100
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 108,
+          "y": 92
+        },
+        {
+          "x": 112,
+          "y": 92
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 100,
+          "y": 100
+        },
+        {
+          "x": 151,
+          "y": 100
+        },
+        {
+          "x": 151,
+          "y": 173
+        },
+        {
+          "x": 140,
+          "y": 173
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 151,
+          "y": 133
+        },
+        {
+          "x": 140,
+          "y": 133
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 100,
+          "y": 100
+        },
+        {
+          "x": 100,
+          "y": 102
         }
       ]
     }
