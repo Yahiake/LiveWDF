@@ -35,9 +35,12 @@ std::vector<wdf::ProfileSection> missingLites(const wdf::LiveWDFDocument& doc) {
     }
     std::vector<wdf::ProfileSection> missing;
     for (auto section : sections) {
+        // An eq section plays the Lite derived from its circuit.
+        if (section.type == "eq")
+            continue;
         if (!section.detected && (!section.modelFile.empty() || !section.modelInline.empty())
             && (section.fingerprint.empty() || section.fingerprint == doc.sectionFingerprint(section))
-            && (section.type == "eq" || section.type == "dynamics" || section.type == "modulation" || doc.sectionSwitchedAsFitted(section)))
+            && (section.type == "dynamics" || section.type == "modulation" || doc.sectionSwitchedAsFitted(section)))
             continue;
         // As the document will hold it: what load finds is not saved, so the fingerprint is taken without it.
         section.detected = false;
