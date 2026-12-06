@@ -643,7 +643,7 @@ private:
     bool fallbackMissed_ = false;
     std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block
     std::vector<std::pair<double, double>> replay_; // deferred_ frozen while it is replayed
-    double fallbackSampleCost_ = 0.;
+    double fallbackSampleCost_ = 0., rightSampleCost_ = 0.;
     double engineOutputFullScaleVolts_ = 1.0;
     std::atomic<bool> makeupOffered_{false};
     unsigned long long engineGeneration_ = 0;

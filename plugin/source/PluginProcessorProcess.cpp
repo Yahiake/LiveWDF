@@ -482,7 +482,9 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
     };
     // On a helper this unit runs a chunk ahead of the stages after it, so only their last chunk is left at its end.
     const double overlap = helpers >> slotIndex_ & 1u ? static_cast<double>(PIPELINE_CHUNK) / blockSamples : 1.;
-    double after = liteStandIn ? std::max(liteUs_.load(std::memory_order_relaxed) * us, liteReserve_) : 0.;
+    // In stereo each channel plays its own Lite after the cutoff.
+    const double lanes = *apvts_.getRawParameterValue("stereo") > 0.5f ? 2. : 1.;
+    double after = liteStandIn ? std::max(lanes * liteUs_.load(std::memory_order_relaxed) * us, liteReserve_) : 0.;
     for (bool later = false; const int unit : top->order_) {
         if (later && unit < chain::cabUnit && !(helpers >> unit & 1u) && (unit == chain::ampSlot || top->slotPlaying(unit)))
             after += cost(top->slot(unit)) * overlap;
@@ -1659,17 +1661,40 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (rightData)
             std::copy(leftData, leftData + processed.getNumSamples(), rightData);
     }
-    // The right channel holds from its own miss on, as the left does, and its Lite covers the rest of the block.
+    // The right channel is timed as the left is: a rejected state flags its sample, and an abort, a forced abort or a
+    // finish predicted past the budget holds it for the rest of the block. Its own Lite covers both.
+    float* rightFlag = rightTap ? profileFallback_.getWritePointer(5) + kFallbackCheck : nullptr;
+    if (rightFlag)
+        std::fill_n(rightFlag, numSamples, 0.f);
     int rightSteps = 0, rightMissAt = numSamples;
+    bool rightRejected = false;
     double rightHeld = 0.;
+    auto rightLastTap = solveStart;
     const auto rightInTime = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
+        const int s = rightSteps++ / stepsPerSample;
         if (rightMissAt < numSamples)
             return {rightHeld, nullptr};
         const auto result = solve(engine, sources, sample, scale);
-        if (rightTap && result.nodes && engine.lastAborted())
-            rightMissAt = rightSteps / stepsPerSample;
-        ++rightSteps;
         rightHeld = result.volts;
+        if (!rightFlag)
+            return result;
+        rightRejected |= result.nodes && engine.lastStateRejected();
+        if (result.nodes && engine.lastAborted())
+            rightMissAt = s;
+        if (rightSteps % stepsPerSample != 0)
+            return result;
+        rightFlag[s] = rightRejected ? 1.f : 0.f;
+        rightRejected = false;
+        if (forcedAbort_ && forcedAbort_(blockDone + s + 1))
+            rightMissAt = std::min(rightMissAt, s + 1);
+        if (forcedFallback_)
+            return result;
+        const auto now = clk::now();
+        if (rightMissAt == numSamples)
+            rightSampleCost_ += (std::chrono::duration<double>(now - rightLastTap).count() - rightSampleCost_) / 4096.;
+        rightLastTap = now;
+        if ((s + 1) % kFallbackCheck == 0 && now - blockStart + std::chrono::duration<double>(rightSampleCost_ * kFallbackCheck) > fallbackBudget)
+            rightMissAt = std::min(rightMissAt, s + 1);
         return result;
     };
     for (int from = 0; secondEngine && pipelined != processStereo && from < numSamples; from += kControlChunk) {
@@ -1853,8 +1878,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     if (pipelined && rightData)
         std::copy(leftData, leftData + processed.getNumSamples(), rightData);
-    if (rightMissAt < numSamples)
-        std::fill(fallbackFlag + rightMissAt, fallbackFlag + numSamples, 1.f);
+    for (int s = 0; rightFlag && s < numSamples; ++s)
+        fallbackFlag[s] = std::max({fallbackFlag[s], rightFlag[s], s >= rightMissAt ? 1.f : 0.f});
     pastCutoff_.solve += past(solveFrom, clk::now()) - (pastCutoff_.handoff - handoffBefore);
     const bool standbyInline = standbyRuns && (!standbyPosted || standbyWorker_.takeBack());
     if (standbyInline) {
@@ -2009,7 +2034,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         // sample and the offset dies away over a fade in.
         const bool jump = standIn && firstFlag < fadeIn && firstFlag < unplayed && fallbackPhase_ <= 0.f;
         std::array<float, 2> handedOver{};
-        for (int c = 0; c < lanes; ++c)
+        for (int c = 0; jump && c < lanes; ++c)
             handedOver[c] = firstFlag > 0 ? outs[c][firstFlag - 1] - lites[c][firstFlag - 1] : lastOut_[c] - lastLite_[c];
         const auto offsetDecay = static_cast<float>(std::exp(-4. / fadeIn));
         for (int i = 0; i < numSamples; ++i) {
