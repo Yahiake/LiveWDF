@@ -2770,24 +2770,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.005018896772603021,
-        "mean": -0.0005991662164953535,
-        "peak": 0.01721283244876659,
-        "max_step": 0.007532828091057375,
-        "band_375": 0.0031532178911472426,
-        "band_1500": 0.0018725209456835394,
-        "band_6000": 0.0040897215777229755
+        "ac_rms": 0.005018896608034307,
+        "mean": -0.0005991661530816783,
+        "peak": 0.017212832256308985,
+        "max_step": 0.00753282806694866,
+        "band_375": 0.0031532173533638354,
+        "band_1500": 0.0018725212658914307,
+        "band_6000": 0.004089721546443034
       },
       "wave_bounds": {
-        "ac_rms": 0.005018896772603021,
-        "mean": -0.0005991662164953535,
-        "peak": 0.01721283244876659,
-        "max_step": 0.007532828091057375
+        "ac_rms": 0.005018896608034307,
+        "mean": -0.0005991661530816783,
+        "peak": 0.017212832256308985,
+        "max_step": 0.00753282806694866
       },
-      "circuit_sha256": "4b444c3e9a12cc00c4f341b3d3c7c4b830227eb8e0f0ff35f26c63944a82c254",
+      "circuit_sha256": "a443714f1bf417c8c58c9725b51ac0ed83c8cde0533b34f96c6bd461d0e805e5",
       "case": "EHX Small Stone Issue J",
-      "wave": "719fe10905b8a03dfc4ac349572f572a8fe96d219dd522c9e774a27ee6bb506c.f32.gz",
-      "wave_sha256": "719fe10905b8a03dfc4ac349572f572a8fe96d219dd522c9e774a27ee6bb506c",
+      "wave": "0f14483ccb14e7c21b8729de4cf1b739085b42c25611cbf4657e51a8b747f768.f32.gz",
+      "wave_sha256": "0f14483ccb14e7c21b8729de4cf1b739085b42c25611cbf4657e51a8b747f768",
       "reference_stride": 7
     },
     "EHX Small Stone Issue J/fast": {
@@ -2818,7 +2818,7 @@
         "peak": 0.01721283245105454,
         "max_step": 0.0075328280910436085
       },
-      "circuit_sha256": "4b444c3e9a12cc00c4f341b3d3c7c4b830227eb8e0f0ff35f26c63944a82c254",
+      "circuit_sha256": "a443714f1bf417c8c58c9725b51ac0ed83c8cde0533b34f96c6bd461d0e805e5",
       "case": "EHX Small Stone Issue J",
       "wave": "99c274ae8b1ab56b8cb0f12bf7ab0fe2e713f65396411acf7a56cb921fc743ac.f32.gz",
       "wave_sha256": "99c274ae8b1ab56b8cb0f12bf7ab0fe2e713f65396411acf7a56cb921fc743ac",
@@ -2852,7 +2852,7 @@
         "peak": 0.017189793351255478,
         "max_step": 0.007521792630889923
       },
-      "circuit_sha256": "4b444c3e9a12cc00c4f341b3d3c7c4b830227eb8e0f0ff35f26c63944a82c254",
+      "circuit_sha256": "a443714f1bf417c8c58c9725b51ac0ed83c8cde0533b34f96c6bd461d0e805e5",
       "case": "EHX Small Stone Issue J",
       "wave": "4fd1dfda63fb1c5f041e1e9250f5289064af0d9655fe4ee950da6d58124156fd.f32.gz",
       "wave_sha256": "4fd1dfda63fb1c5f041e1e9250f5289064af0d9655fe4ee950da6d58124156fd",
@@ -17650,7 +17650,7 @@
     }
   },
   "provenance": {
-    "declared_core_revision": "27698d8e9f16cd675d0799efc112b334b2effbb0",
+    "declared_core_revision": "756ad2bf18d269734323fa9ccce30bede0513628",
     "renderer_sha256": "764acc1ff1ea6d2b92105dc1622e067c694d2a520fe5fbf5f0907c07aa0a554a",
     "sample_rate": 48000,
     "block_size": 128,

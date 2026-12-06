@@ -1207,8 +1207,7 @@
     {
       "id": "Oscillator",
       "properties": {
-        "model": "LM741",
-        "outputStage": "Linear"
+        "model": "LM741"
       },
       "type": "opamp",
       "values": {
