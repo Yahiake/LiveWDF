@@ -46,11 +46,10 @@
 
     <section id="install" class="doc-section">
       <h2>Install and first sound</h2>
-      <p>Download a nightly build from the prereleases on <a href="https://github.com/Yahiake/LiveWDF/releases">GitHub Releases</a>. There are builds for Windows, macOS and Linux, each with LiveWDF Rig, the single-circuit LiveWDF plugin, both as VST3 and standalone, and the schematic editor. Linux builds include Raspberry Pi.</p>
+      <p>Download the <a href="https://github.com/Yahiake/LiveWDF/releases/latest">latest stable release</a> from GitHub Releases, or a nightly build from the prereleases there. There are builds for Windows, macOS and Linux, each with LiveWDF Rig, the single-circuit LiveWDF plugin, both as VST3 and standalone, and the schematic editor. Linux builds include Raspberry Pi.</p>
       <p>Put the plugin on a guitar track in your DAW, or open the standalone player. Then pick a circuit, as below.</p>
       <p>Leave <strong>Input from</strong> on <strong>Track</strong> and <strong>Output to</strong> on <strong>Track (level matched)</strong>. Those are the defaults, and they make the circuit see a guitar-level signal and come back at a sensible level.</p>
       <p>Set the solve mode to <strong>Preview</strong> to play. The scope shows what goes in and what comes out.</p>
-      <p>On Android the app is LiveWDF Rig. It ships the factory circuits and imports <code>.livewdf</code> files through the file picker.</p>
     </section>
 
     <section id="rig" class="doc-section">
@@ -63,8 +62,8 @@
       <p>LiveWDF Rig plays a whole chain: gate, wah, compressor, drive, distortion, amp, modulation, EQ, cab, delay and reverb. Click a block to open its device below the chain, or its <strong>+</strong> to pick one. The light at a block's corner switches it on and off, and the cross empties it.</p>
       <p>Drag a block to move it, with a long press first on touch. The amp and cab move together, and a block dropped between them goes into the amp's effects loop.</p>
       <p>The picker draws every device and shows what it costs in CPU, with a bar per core, so you can see what still fits. The Delay slot also has a <strong>Digital Echo</strong> and a <strong>Tape Echo</strong>, which are DSP rather than circuits.</p>
-      <p>A rig preset holds a whole rig: every device, its knobs, the cab and reverb. The factory rigs are grouped by player and band, and <strong>Save rig preset...</strong> stores your own. On the desktop the four <strong>Rig</strong> buttons hold quick rigs. Click an empty one to pick a preset for it, a full one to play it, and right-click to change or clear it. On a phone, <strong>Presets</strong> opens the list.</p>
-      <p><strong>Tuner</strong> mutes the output while you tune. <strong>Power amp: Lite</strong> uses a fitted copy of the power amp, far less CPU for slightly less detail. See <a href="optimizations.html#chain">Optimizations</a> for how the chain runs.</p>
+      <p>A rig preset holds a whole rig: every device, its knobs, the cab and reverb. The factory rigs are grouped by player and band, and <strong>Save rig preset...</strong> stores your own. On the desktop the four <strong>Rig</strong> buttons hold quick rigs. Click an empty one to pick a preset for it, a full one to play it, and right-click to change or clear it.</p>
+      <p><strong>Tuner</strong> mutes the output while you tune. The <strong>Preview configuration</strong> in the settings sets each block to Full, Auto or Lite. Lite is a fitted copy, far less CPU for slightly less detail. It applies in Preview only: Fast and Accurate play every block Full, and a Lite only covers the rest of a late block while playing. Exports never use a Lite. See <a href="optimizations.html#chain">Optimizations</a> for how the chain runs.</p>
       <figure class="doc-figure">
         <img src="assets/screens/presets-desktop.webp" width="1200" height="750" loading="lazy"
              alt="The rig preset list, grouped by player and band, with a search field and Save rig preset.">
@@ -129,7 +128,7 @@
       <h3>Set values</h3>
       <p>Select a part and edit it in the properties panel. Or type a number straight over a selected part, such as <code>2k7</code>, and press <kbd>Enter</kbd>.</p>
       <h3>Pots and switches</h3>
-      <p>A potentiometer has a total resistance, a position and a taper. A switch has two throws, and the <strong>Throw A</strong> and <strong>Throw B</strong> buttons pick which one is closed.</p>
+      <p>A potentiometer has a total resistance, a position and a taper. A switch has 2 to 8 throws, set with <strong>Throws</strong>. <strong>Position</strong> picks which one is closed, and with two throws the <strong>Throw A</strong> and <strong>Throw B</strong> button does it.</p>
       <h3>Mark input and output</h3>
       <p>Place an <strong>Input</strong> part where the signal comes in and an <strong>Output</strong> part where it leaves, plus a <strong>Ground</strong>. A <strong>Scope Probe</strong> on any net makes the scope show that point instead of the output.</p>
       <h3>Rebuild and save</h3>
@@ -155,7 +154,6 @@
       <h2>Where presets live</h2>
       <p>Your circuits go in a <strong>LiveWDF</strong> folder in your Documents folder. The editor's preset library reads from there.</p>
       <p>The factory circuits are copied to <strong>LiveWDF/Factory</strong> inside that folder, so they show up next to your own.</p>
-      <p>On Android, the factory circuits and the files you import live in the app's own storage.</p>
       <p>The full factory list with descriptions is in the <a href="https://github.com/Yahiake/LiveWDF/blob/main/docs/factory-presets.md">factory catalog</a>.</p>
     </section>
   </main>
