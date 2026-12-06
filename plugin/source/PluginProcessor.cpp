@@ -1562,19 +1562,25 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // A dynamics or modulation Lite stands in for some parts only: switches among them must sit at the fitted throws.
     auto switchGroups = wdf::switchControlGroups(doc);
     std::vector<std::string> coveredSwitches;
-    const auto switchedAsFitted = [&](std::vector<std::string> parts) {
+    // A switch a dynamics law follows plays at every throw, and its move reloads the Lite at the new throw.
+    const auto switchedAsFitted = [&](std::vector<std::string> parts, const DynamicsLight* laws = nullptr) {
         auto covered = *lightSection;
-        covered.parts = std::move(parts);
-        for (const auto& group : switchGroups)
-            if (std::ranges::any_of(group.members, [&](const auto& member) {
+        covered.parts = parts;
+        for (const auto& group : switchGroups) {
+            const bool followed = laws != nullptr && laws->knobIndex(group.name) >= 0;
+            if (followed || std::ranges::any_of(group.members, [&](const auto& member) {
                     const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
                     return part != doc.components.end() && doc.inSection(*part, covered);
                 }))
                 coveredSwitches.push_back(group.name);
+            if (followed)
+                std::erase_if(parts, [&](const auto& id) { return std::ranges::find(group.members, id, &wdf::LiveControlMember::id) != group.members.end(); });
+        }
+        covered.parts = std::move(parts);
         return doc.sectionSwitchedAsFitted(covered);
     };
     auto* newDynamics = lightLoaded && newLight.sidechain() != nullptr
-        && switchedAsFitted(newLight.sidechain()->whole() ? lightSection->parts : newLight.sidechain()->removed) ? newLight.sidechain() : nullptr;
+        && switchedAsFitted(newLight.sidechain()->whole() ? lightSection->parts : newLight.sidechain()->removed, newLight.sidechain()) ? newLight.sidechain() : nullptr;
     const bool dynamicsWhole = newDynamics != nullptr && newDynamics->whole();
     const bool dynamicsLight = newDynamics != nullptr && !dynamicsWhole
         && doc.makeDynamicsLightDocument(newDynamics->removed, newDynamics->controlPart, newDynamics->controlPin,
@@ -1631,6 +1637,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
             if (const int knob = newDynamics->knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
                 lightKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
+        for (const auto& group : switchGroups)
+            if (const int knob = newDynamics->knobIndex(group.name); knob >= 0 && !group.members.empty())
+                if (const auto part = std::ranges::find(doc.components, group.members.front().id, &wdf::SchematicComponent::id); part != doc.components.end())
+                    newDynamics->setKnob(knob, static_cast<float>(wdf::switchResPosition(*part)) / static_cast<float>(std::max(1, wdf::switchResThrowCount(*part) - 1)));
         newDynamics->prepare(dynamicsWhole ? sampleRate_ : effectiveFs);
     }
     ModulationLite newModulation;
