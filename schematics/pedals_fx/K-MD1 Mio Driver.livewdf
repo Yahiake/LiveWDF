@@ -428,8 +428,8 @@
         "totalR": 100000
       },
       "visual": {
-        "flipped": false,
-        "rotation": 0,
+        "flipped": true,
+        "rotation": 180,
         "x": 82,
         "y": 12
       }
