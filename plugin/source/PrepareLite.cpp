@@ -1,27 +1,10 @@
 #include "PrepareLite.h"
 
-#if JUCE_WINDOWS
-#define NOMINMAX
-#include <windows.h>
-#else
-#include <pthread.h>
-#endif
+#include <algorithm>
+#include <tuple>
 
 namespace livewdf {
 namespace {
-
-// Playing comes first: the fit only takes time no audio, helper or other app thread wants. Linux and Android threads,
-// and Apple QoS, pass this on to the threads the fit starts; Windows does not, so the fit lowers its own there.
-void lowerThisThread() {
-#if JUCE_LINUX || JUCE_ANDROID
-    sched_param lowest{};
-    pthread_setschedparam(pthread_self(), SCHED_IDLE, &lowest);
-#elif JUCE_WINDOWS
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
-#elif JUCE_MAC || JUCE_IOS
-    pthread_set_qos_class_self_np(QOS_CLASS_BACKGROUND, 0);
-#endif
-}
 
 // Mean mel % on the five DI fixtures at default knobs over the shipped Lites of each kind (lites.sqlite3, 2026-12-06):
 // up to the median reads close, up to the 90th percentile fair.
@@ -30,7 +13,7 @@ constexpr std::tuple<std::string_view, double, double> matchBars[] = {
 
 std::string match(const std::string& type, double mel) {
     const auto bar = std::ranges::find(matchBars, std::string_view(type), [](const auto& row) { return std::get<0>(row); });
-    return bar == std::end(matchBars) || !(mel >= 0) ? "Lite ready" : mel <= std::get<1>(*bar) ? "Match: close" : mel <= std::get<2>(*bar) ? "Match: fair" : "Match: rough";
+    return bar == std::end(matchBars) || mel < 0 ? "Lite ready" : mel <= std::get<1>(*bar) ? "Match: close" : mel <= std::get<2>(*bar) ? "Match: fair" : "Match: rough";
 }
 
 juce::File cacheFile(const wdf::ProfileSection& section) {
@@ -45,9 +28,10 @@ juce::File cacheFile(const wdf::ProfileSection& section) {
 
 std::vector<wdf::ProfileSection> missingLites(const wdf::LiveWDFDocument& doc) {
     auto sections = doc.sections();
+    // The whole sheet. The fit finds its kind, and a device plays a drive Lite and an eq Lite the same way.
     if (sections.empty()) {
-        auto& device = sections.emplace_back();  // the whole sheet; the fit names its kind
-        device.id = "device", device.type = "drive";
+        auto& device = sections.emplace_back();
+        device.id = device.type = "drive";
     }
     std::vector<wdf::ProfileSection> missing;
     for (auto section : sections) {
@@ -58,7 +42,6 @@ std::vector<wdf::ProfileSection> missingLites(const wdf::LiveWDFDocument& doc) {
         // As the document will hold it: what load finds is not saved, so the fingerprint is taken without it.
         section.detected = false;
         section.parts.clear(), section.switches.clear(), section.note.clear(), section.when.clear();
-        section.modelFile.clear(), section.modelInline.clear();
         for (const auto& part : doc.components)
             if (part.type == "switch_res" && doc.inSection(part, section)) {
                 const auto label = part.properties.find("label");
@@ -79,8 +62,8 @@ wdf::LiveWDFDocument withCachedLites(const wdf::LiveWDFDocument& doc) {
     auto result = doc;
     for (auto section : missingLites(doc))
         if (const auto text = cacheFile(section).loadFileAsString(); text.isNotEmpty()) {
-            section.type = text.upToFirstOccurrenceOf("\n", false, false).toStdString();
-            section.modelInline = text.fromFirstOccurrenceOf("\n", false, false).toStdString();
+            section.modelFile.clear();
+            section.modelInline = text.toStdString();
             addLite(result, section);
         }
     return result;
@@ -89,37 +72,36 @@ wdf::LiveWDFDocument withCachedLites(const wdf::LiveWDFDocument& doc) {
 void cacheLite(const wdf::ProfileSection& section) {
     const auto file = cacheFile(section);
     file.getParentDirectory().createDirectory();
-    file.replaceWithText(juce::String(section.type) + "\n" + juce::String(section.modelInline), false, false, "\n");
+    file.replaceWithText(section.modelInline, false, false, "\n");
 }
 
 void PrepareLiteJob::start(const wdf::LiveWDFDocument& doc, int threads) {
     forget();
     const std::lock_guard lock(mutex_);
     targets_ = missingLites(doc);
-    stage_ = "Starting";
-    fraction_ = secondsLeft_ = 0;
+    progress_ = {"Starting", 0, -1};
     running_ = true;
     thread_ = std::thread([this, doc, threads, targets = targets_] {
-        lowerThisThread();
+        litefit::lowerThreadPriority();
         std::vector<wdf::ProfileSection> fitted;
         std::string outcome;
         for (auto section : targets) {
-            const auto progress = [this](const std::string& stage, double fraction, double secondsLeft) {
+            auto asked = section;
+            if (asked.id == "drive" && doc.profileSections.empty())
+                asked.type.clear();
+            const auto result = prepareLiteFit(doc, asked, threads, cancel_, [this](const litefit::Progress& progress) {
                 const std::lock_guard progressLock(mutex_);
-                stage_ = stage, fraction_ = fraction, secondsLeft_ = secondsLeft;
-            };
-            const auto result = prepareLiteFit ? prepareLiteFit(doc, section, threads, cancel_, progress)
-                                               : PrepareLiteResult{PrepareLiteResult::Status::kindNotCovered, {}, {}, 0};
-            if (cancel_)
+                progress_ = progress;
+            });
+            if (cancel_ || result.outcome == litefit::Result::Outcome::cancelled)
                 break;
-            if (result.status == PrepareLiteResult::Status::ok && !result.profile.empty()) {
-                section.type = result.type.empty() ? section.type : result.type;
-                section.modelInline = result.profile;
+            if (result.outcome == litefit::Result::Outcome::ok) {
+                section.modelFile.clear();
+                section.modelInline = result.profileJson;
                 fitted.push_back(section);
                 outcome = match(section.type, result.heldOutMel);
             } else
-                outcome = result.status == PrepareLiteResult::Status::failed ? "Lite failed: Retry"
-                    : "No Lite for " + (result.type.empty() ? std::string("this kind") : result.type) + " yet";
+                outcome = result.outcome == litefit::Result::Outcome::failed ? "Lite failed: Retry" : "No Lite for this kind yet";
         }
         const std::lock_guard doneLock(mutex_);
         if (!cancel_)
@@ -152,8 +134,8 @@ juce::String PrepareLiteJob::text() const {
     if (!running_)
         return outcome_;
     const auto dot = juce::String::fromUTF8(" \xc2\xb7 ");
-    return juce::String(stage_) + " " + juce::String(juce::roundToInt(fraction_ * 100)) + " %"
-        + (secondsLeft_ > 0 ? dot + "about " + juce::String(std::max(1, juce::roundToInt(secondsLeft_ / 60))) + " min left" : juce::String())
+    return juce::String(progress_.stage) + " " + juce::String(juce::roundToInt(progress_.fraction * 100)) + " %"
+        + (progress_.secondsLeft > 0 ? dot + "about " + juce::String(std::max(1, juce::roundToInt(progress_.secondsLeft / 60))) + " min left" : juce::String())
         + dot + "Cancel";
 }
 

@@ -2,28 +2,20 @@
 
 #include <juce_core/juce_core.h>
 #include "format/Document.h"
+#include "LiteFit.h"
 
-#include <algorithm>
 #include <atomic>
 #include <functional>
 #include <mutex>
 #include <thread>
-#include <tuple>
 
 // Prepare Lite in the app: which sections of a document lack a Lite at its switches, the job that fits them off the
 // audio threads, and the per-machine cache that lets another rig with the same circuit skip the fit.
 namespace livewdf {
 
-struct PrepareLiteResult {
-    enum class Status { ok, failed, kindNotCovered } status = Status::failed;
-    std::string type, profile;
-    double heldOutMel = 0;
-};
-using PrepareLiteProgress = std::function<void(const std::string& stage, double fraction, double secondsLeft)>;
-using PrepareLiteFit = std::function<PrepareLiteResult(const wdf::LiveWDFDocument&, const wdf::ProfileSection&, int threads,
-                                                       const std::atomic<bool>& cancel, const PrepareLiteProgress&)>;
-// LiteFit's entry point; until it lands only the bench sets one (its pool render with the drive fit).
-inline PrepareLiteFit prepareLiteFit;
+// The fit; the bench puts a stand-in here.
+inline std::function<litefit::Result(const wdf::LiveWDFDocument&, const wdf::ProfileSection&, int, const std::atomic<bool>&,
+                                     const std::function<void(const litefit::Progress&)>&)> prepareLiteFit = litefit::prepareLite;
 
 // The sections without a playable Lite at the switches as they sit, each with the fingerprint and `when` it would carry.
 std::vector<wdf::ProfileSection> missingLites(const wdf::LiveWDFDocument& doc);
@@ -44,7 +36,7 @@ public:
     bool stale(const wdf::LiveWDFDocument& doc) const;
     // The fitted sections once the job is done; empty while it runs.
     std::vector<wdf::ProfileSection> take();
-    // What the block shows: the button, the progress, or the outcome.
+    // What the block shows: the progress, or the outcome.
     juce::String text() const;
 
 private:
@@ -52,8 +44,8 @@ private:
     std::atomic<bool> cancel_{false}, running_{false};
     mutable std::mutex mutex_;
     std::vector<wdf::ProfileSection> targets_, done_;
-    std::string stage_, outcome_;
-    double fraction_ = 0, secondsLeft_ = 0;
+    std::string outcome_;
+    litefit::Progress progress_;
 };
 
 }
