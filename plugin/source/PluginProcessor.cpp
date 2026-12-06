@@ -1529,6 +1529,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // A Full amp keeps it loaded to feed the power Lite when its standby preamp runs out of time, switches as fitted or not.
     const bool standbyLite = section == AmpSection::both && profileLoaded && !profileActive;
     const bool preampLoaded = (preampChosen || standIn || standbyLite) && preampSection != sections.end()
+        && (preampSection->fingerprint.empty() || preampSection->fingerprint == doc.sectionFingerprint(*preampSection))
         && (standbyLite || doc.sectionSwitchedAsFitted(*preampSection)) && newPreamp.load(preampJson, sampleRate_);
     newPreamp.followFullScale(doc.outputFullScaleVolts());
     const bool preampLight = preampChosen && preampLoaded;
