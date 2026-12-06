@@ -110,9 +110,9 @@ TEST_CASE("A class-AB pedal holds under noise without the gate", "[dc][classab][
 }
 
 TEST_CASE("Through the class-AB gate, a BBD pedal holds under noise", "[dc][classab][noise]") {
-    // The plugin's recipe: Accurate keeps the class-AB stages where a burst holds, elsewhere the
-    // linear law. Either way the pedal plays, and at half full scale of white noise every sample
-    // converges.
+    // The plugin's recipe: Accurate keeps the class-AB stages where a burst holds within the
+    // linear law's work budget, elsewhere the linear law. Either way the pedal plays, and at half
+    // full scale of white noise every sample converges.
     const auto* path = GENERATE("schematics/pedals_fx/EHX Deluxe Memory Man.livewdf",
                                 "schematics/pedals_fx/Boss DM-2 Analog Delay.livewdf",
                                 "schematics/pedals_fx/Boss HM-2 Heavy Metal.livewdf",
@@ -121,6 +121,22 @@ TEST_CASE("Through the class-AB gate, a BBD pedal holds under noise", "[dc][clas
     (void)wdf::keepClassABWhereItHolds(pedal.circuit, pedal.input, kFs);
     wdf::Engine engine(pedal.circuit, kFs);
     requireHoldsUnderNoise(pedal, engine);
+}
+
+TEST_CASE("The class-AB gate does not buy convergence with extra line searches", "[dc][classab]") {
+    const auto* path = GENERATE("schematics/pedals_fx/Ibanez TS_808.livewdf",
+                                "schematics/pedals_fx/Boss HM-2 Heavy Metal.livewdf");
+    Pedal pedal(path);
+    REQUIRE(pedal.circuit.hasClassABOutputs());
+    const auto why = wdf::keepClassABWhereItHolds(pedal.circuit, pedal.input, kFs);
+    INFO(why);
+    REQUIRE(why.find("work budget") != std::string::npos);
+    REQUIRE_FALSE(pedal.circuit.hasClassABOutputs());
+    wdf::Engine engine(pedal.circuit, kFs);
+    for (int n = 0; n < 64; ++n) {
+        engine.step(pedal.sources);
+        REQUIRE(engine.lastConverged());
+    }
 }
 
 TEST_CASE("A class-AB output that meets nothing but roots still loads", "[dc][classab]") {

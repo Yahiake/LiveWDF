@@ -140,22 +140,50 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
 std::string keepClassABWhereItHolds(Circuit& circuit, size_t input, double fs) {
     if (!circuit.hasClassABOutputs())
         return {};
-    std::string why;
-    try {
-        Engine probe(circuit, fs);
-        std::vector<double> node, rootV;
-        if (!probe.solveDc(node, rootV))
-            why = "it has no DC point";
-        auto source = probe.dcValues();
-        for (int n = 0; why.empty() && n < 448 && input < source.size(); ++n) {
-            const double t = n / fs;
-            source[input] = probe.dcValues()[input] + (n < 64 ? 0. : 2.*(.6*std::sin(t*1730.) + .4*std::sin(t*31700.)));
-            probe.step(source);
-            if (probe.lastStateRejected() || !probe.lastConverged())
-                why = "a loud burst does not converge";
+    struct Work {
+        long long newton = 0, evaluations = 0, lineTrials = 0;
+    };
+    constexpr int samples = 448;
+    const auto qualify = [input, fs](Circuit& candidate, Work& work) {
+        std::string why;
+        try {
+            Engine probe(candidate, fs);
+            std::vector<double> node, rootV;
+            if (!probe.solveDc(node, rootV))
+                why = "it has no DC point";
+            auto source = probe.dcValues();
+            for (int n = 0; why.empty() && n < samples && input < source.size(); ++n) {
+                const double t = n / fs;
+                source[input] = probe.dcValues()[input] +
+                    (n < 64 ? 0. : 2.*(.6*std::sin(t*1730.) + .4*std::sin(t*31700.)));
+                probe.step(source);
+                work.newton += probe.newtonIterations();
+                work.evaluations += probe.deviceEvaluations();
+                work.lineTrials += probe.lineSearchTrials();
+                if (probe.lastStateRejected() || !probe.lastConverged())
+                    why = "a loud burst does not converge";
+            }
+        } catch (const std::exception& error) {
+            why = error.what();
         }
-    } catch (const std::exception& error) {
-        why = error.what();
+        return why;
+    };
+
+    Work classAbWork;
+    std::string why = qualify(circuit, classAbWork);
+    if (why.empty()) {
+        Circuit linear = circuit;
+        linear.useLinearOutputs();
+        Work linearWork;
+        if (qualify(linear, linearWork).empty()) {
+            const auto overBudget = [](long long actual, long long reference) {
+                return actual > 1.5 * reference;
+            };
+            if (overBudget(classAbWork.newton, linearWork.newton) ||
+                overBudget(classAbWork.evaluations, linearWork.evaluations) ||
+                classAbWork.lineTrials > linearWork.lineTrials)
+                why = "its solve exceeds the linear output work budget";
+        }
     }
     if (why.empty())
         return {};
