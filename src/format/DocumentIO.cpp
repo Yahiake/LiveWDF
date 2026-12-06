@@ -577,10 +577,18 @@ bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) con
 std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) const {
     std::ostringstream text;
     text << std::setprecision(17);
+    // Wiring by what each pin meets rather than by net name, so a wire moved elsewhere leaves the section's alone.
+    std::map<std::string, std::set<std::string>> nets;
+    for (const auto& part : components)
+        for (const auto& [pin, net] : part.pins)
+            nets[net].insert(part.id + '.' + pin);
     for (const auto& part : components) {
         if (!inSection(part, section))
             continue;
         text << part.id << ' ' << part.type;
+        for (const auto& [pin, net] : part.pins)
+            for (const auto& other : nets[net])
+                text << ' ' << pin << '-' << other;
         // A knob's position is how it is played, not what was drawn.
         for (const auto& [key, value] : part.values)
             if (key != "pos")

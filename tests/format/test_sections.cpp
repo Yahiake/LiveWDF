@@ -79,6 +79,16 @@ TEST_CASE("A section fingerprint follows an op-amp's output-stage choice", "[for
     CHECK(doc.sectionFingerprint(eq) != before);
 }
 
+TEST_CASE("A Lite fitted before a wire moved inside its section is refused", "[format][sections]") {
+    auto doc = load("schematics/pedals_fx/MXR Phase 90 Script.livewdf");
+    const auto section = doc.sections().front();
+    REQUIRE(section.fingerprint == doc.sectionFingerprint(section));
+    auto part = std::ranges::find_if(doc.components, [&](const auto& p) { return p.type == "cap" && doc.inSection(p, section); });
+    REQUIRE(part != doc.components.end());
+    part->pins.begin()->second = std::prev(part->pins.end())->second;
+    CHECK(section.fingerprint != doc.sectionFingerprint(section));
+}
+
 TEST_CASE("A section fitted at a moved switch plays in place of the drawn one", "[format][sections]") {
     auto doc = load("schematics/amps/Mesa Boogie Dual Rectifier.livewdf");
     for (auto& part : doc.components)

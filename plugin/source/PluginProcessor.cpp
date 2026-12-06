@@ -242,6 +242,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
             juce::ParameterID{"amp_input_trim", 4}, "Amp Input Trim",
             juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 0.0f,
             juce::AudioParameterFloatAttributes().withLabel("dB")));
+    if (chain::rig)
+        params.push_back(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{"amp_make_up", 6}, "Amp Make Up",
+            juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel("dB")));
     for (const auto& slot : chain::circuitSlots) {
         if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
             continue;
@@ -1521,6 +1526,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // A Full amp keeps it loaded to feed the power Lite when its standby preamp runs out of time, switches as fitted or not.
     const bool standbyLite = section == AmpSection::both && profileLoaded && !profileActive;
     const bool preampLoaded = (preampChosen || standIn || standbyLite) && preampSection != sections.end()
+        && (preampSection->fingerprint.empty() || preampSection->fingerprint == doc.sectionFingerprint(*preampSection))
         && (standbyLite || doc.sectionSwitchedAsFitted(*preampSection)) && newPreamp.load(preampJson, sampleRate_);
     newPreamp.followFullScale(doc.outputFullScaleVolts());
     const bool preampLight = preampChosen && preampLoaded;
@@ -2814,6 +2820,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("chain_input", 0.0f);
         restoreMissing("match_output", 1.0f);
         restoreMissing("output_master", 0.0f);
+        restoreMissing("amp_make_up", 0.0f);
         for (const auto& slot : chain::circuitSlots)
             restoreMissing((juce::String(slot.id) + "_makeup").toRawUTF8(), 0.0f);
         auto powerAmpState = state.getChildWithProperty("id", "power_amp");

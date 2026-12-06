@@ -76,10 +76,19 @@ public:
             label->setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
             label->setFont(juce::FontOptions(Ui::smallFont));
         }
-        usbSettings.rows = {&usbBlockSize, &usbPriority, &usbDiagnostics, &captureDiagnostics, &dspDiagnostics, &incidents};
-        for (auto* row : usbSettings.rows)
-            usbSettings.addAndMakeVisible(row);
-        usbSettings.setSize(300, Ui::deviceButton + Ui::gap + 4 * statusLine + 180);
+        usbSettings.rows = {&usbBlockSize, &openUsbLog};
+        usbLog.rows = {&closeUsbLog, &usbPriority, &usbDiagnostics, &captureDiagnostics, &dspDiagnostics, &incidents};
+        for (auto* rows : {&usbSettings, &usbLog})
+            for (auto* row : rows->rows)
+                rows->addAndMakeVisible(row);
+        usbSettings.setSize(300, Ui::deviceButton + Ui::gap + Ui::globalButton);
+        openUsbLog.onClick = [this] {
+            if (auto* box = usbSettings.findParentComponentOfClass<juce::CallOutBox>())
+                box->dismiss();
+            showUsbLog(true);
+        };
+        closeUsbLog.onClick = [this] { showUsbLog(false); };
+        addChildComponent(usbLog);
         testUsbOutput.onClick = [this] { testToneRequested.store(true, std::memory_order_relaxed); };
         addChildComponent(testUsbOutput);
         startTimerHz(4);
@@ -115,6 +124,7 @@ public:
 #if LIVEWDF_ANDROID_USB
         if (testUsbOutput.isVisible())
             testUsbOutput.setBounds(statusRow.removeFromRight(97));
+        usbLog.setBounds(area.reduced(Ui::gutter, Ui::gap));
 #endif
         status.setBounds(statusRow);
         // Phones and portrait tablets get the compact layout, a window as wide as a desktop one the desktop layout;
@@ -203,6 +213,7 @@ public:
         processor.setRateAndBufferSizeDetails(format.sampleRate, blockFrames);
         processor.prepareToPlay(format.sampleRate, blockFrames);
         lateDspBlocks.store(0, std::memory_order_relaxed);
+        heardIncidents = 0;
         usbPriority.setText({}, juce::dontSendNotification);
         usbDiagnostics.setText({}, juce::dontSendNotification);
         captureDiagnostics.setText({}, juce::dontSendNotification);
@@ -216,7 +227,7 @@ public:
 
         callActivity("keepScreenOn");
         usbAudio.setToggleState(true, juce::dontSendNotification);
-        showStatus("USB direct · " + juce::String(format.sampleRate) + " Hz · "
+        showStatus(juce::String::fromUTF8("USB direct · ") + juce::String(format.sampleRate) + " Hz · "
                    + juce::String(inputChannels) + " in / " + juce::String(outputChannels) + " out · "
                    + juce::String(blockFrames) + " samples");
         usbBlockSize.setEnabled(false);
@@ -236,7 +247,7 @@ private:
 
     void requestAudio(bool direct) {
         stopAudio();
-        showStatus(direct ? "Opening USB audio…" : "Opening Android audio…");
+        showStatus(juce::String::fromUTF8(direct ? "Opening USB audio…" : "Opening Android audio…"));
         const auto request = ++permissionRequest;
         juce::RuntimePermissions::request(juce::RuntimePermissions::recordAudio,
             [safe = juce::Component::SafePointer<StandalonePlayer>(this), request, direct](bool granted) {
@@ -288,6 +299,11 @@ private:
     }
 
 #if LIVEWDF_ANDROID_USB
+    void showUsbLog(bool open) {
+        usbLog.setVisible(open);
+        editorViewport.setVisible(!open);
+    }
+
     juce::String usbFailure() const {
         const auto message = directUsb.lastError();
         return message.empty() ? juce::String{"USB audio stopped"} : juce::String{message};
@@ -304,9 +320,19 @@ private:
             + " · USB late " + juce::String(counters.usbLate)
             + " · USB errors " + juce::String(counters.packetErrors);
         usbDiagnostics.setText(timing, juce::dontSendNotification);
+        auto events = directUsb.events();
+        // Every incident but a packet error is heard as a gap or a splice, so it marks the meter like a late block.
+        for (const auto& event : events) {
+            if (event.nanos > lastHeardNanos && event.kind != wdf::android::usb::EventKind::packetError) {
+                processor.cpuMeter().miss(0);
+                ++heardIncidents;
+            }
+        }
+        if (!events.empty())
+            lastHeardNanos = std::max(lastHeardNanos, events.back().nanos);
         dspDiagnostics.setText("Longest DSP " + juce::String(counters.longestDspMicros / 1000.0, 2) + " ms · Late "
-                               + juce::String(lateDspBlocks.load(std::memory_order_relaxed)), juce::dontSendNotification);
-        incidents.show(directUsb.events());
+                               + juce::String(lateDspBlocks.load(std::memory_order_relaxed) + heardIncidents), juce::dontSendNotification);
+        incidents.show(std::move(events));
         const auto capture = "Capture gaps " + juce::String(counters.captureRecoveries)
             + " · Input missing " + juce::String(counters.inputUnderruns)
             + " · Input dropped " + juce::String(counters.inputOverruns);
@@ -394,6 +420,8 @@ private:
     unsigned testTonePosition = 48000 / 4;
     std::atomic<bool> testToneRequested{false};
     std::atomic<unsigned> lateDspBlocks{0};
+    unsigned heardIncidents = 0;
+    std::uint64_t lastHeardNanos = 0;
     juce::ComboBox usbBlockSize;
     juce::Label usbPriority;
     juce::Label usbDiagnostics;
@@ -448,16 +476,17 @@ private:
         }
     } incidents;
     juce::TextButton testUsbOutput{"Test output"};
-    // The buffer and the counters, shown in the editor's settings sheet.
+    // The buffer and the log button in the editor's settings sheet; the counters and incidents in the log view.
     struct Rows final : juce::Component {
-        std::array<juce::Component*, 6> rows;
+        std::vector<juce::Component*> rows;
         void resized() override {
             auto area = getLocalBounds();
             for (auto* row : rows)
                 row->setBounds(row == rows.back() ? area : row == rows.front() ? area.removeFromTop(Ui::deviceButton + Ui::gap).withTrimmedBottom(Ui::gap)
                                                                               : area.removeFromTop(statusLine));
         }
-    } usbSettings;
+    } usbSettings, usbLog;
+    juce::TextButton openUsbLog{"USB log"}, closeUsbLog{"Back"};
     bool usbPrepared = false;
 #else
     static constexpr int buttonCount = 2;
