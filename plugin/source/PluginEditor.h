@@ -182,6 +182,7 @@ private:
     std::vector<std::unique_ptr<juce::TextButton>> dynamicSwitchButtons_;
     std::vector<juce::String> dynamicSwitchNames_;
     std::vector<int> dynamicSwitchThrowCounts_;
+    std::vector<juce::StringArray> dynamicSwitchSteps_;
 
     // APVTS Attachments
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
