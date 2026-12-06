@@ -32,7 +32,7 @@ const char* pedalEffect(std::string_view name) {
                           "EHX Big Muff Pi Ram's Head Violet", "Fuzz Face", "Maestro FZ-1 Fuzz-Tone 1962",
                           "Mosrite Fuzzrite Silicon", "Roger Mayer Octavia Transistor",
                           "Sola Sound Tone Bender Professional Mk II", "ZVEX Fuzz Factory",
-                          "Jordan Boss Tone - Version 1", "Jordan Boss Tone - Version 2",
+                          "Jordan Boss Tone - Version 1", "Jordan Boss Tone - Version 2", "Jordan Boss Tone - Version 3",
                           "UMI Buzz Tone & Volume Expander", "K-AD1 Azusa Driver", "K-MD1 Mio Driver",
                           "K-YD1 Yui Driver"}},
         {"Delay", {"Boss DM-2 Analog Delay", "EHX Deluxe Memory Man", "MXR Carbon Copy Analog Delay",

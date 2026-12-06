@@ -328,6 +328,6 @@ Source quality and exact product revision matter. Full schematic does not mean v
 
 These came as LiveWDF drawings with no published source; the files are kept as drawn apart from the input reference and output level.
 
-- [Jordan Boss Tone - Version 1](pedals_fx/Jordan%20Boss%20Tone%20-%20Version%201.livewdf) and [Version 2](pedals_fx/Jordan%20Boss%20Tone%20-%20Version%202.livewdf): two 2N2222A stages and 1N914 diodes. The drawing of Version 3 is left out: its 2N3906 has the emitter on ground, so it never conducts.
+- [Jordan Boss Tone - Version 1](pedals_fx/Jordan%20Boss%20Tone%20-%20Version%201.livewdf), [Version 2](pedals_fx/Jordan%20Boss%20Tone%20-%20Version%202.livewdf) and [Version 3](pedals_fx/Jordan%20Boss%20Tone%20-%20Version%203.livewdf): two 2N2222A stages and 1N914 diodes. Version 3 has a 2N3906 second stage with its emitter on ground, so it stays off and the first stage alone makes the fuzz.
 - [UMI Buzz Tone & Volume Expander](pedals_fx/UMI%20Buzz%20Tone%20%26%20Volume%20Expander.livewdf): two AC128s on −9 V; the Buzz switch grounds the second emitter.
 - [K-AD1 Azusa Driver](pedals_fx/K-AD1%20Azusa%20Driver.livewdf), [K-MD1 Mio Driver](pedals_fx/K-MD1%20Mio%20Driver.livewdf) and [K-YD1 Yui Driver](pedals_fx/K-YD1%20Yui%20Driver.livewdf): NE5532 drives on ±9 V.
