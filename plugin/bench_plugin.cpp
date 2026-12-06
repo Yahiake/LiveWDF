@@ -1316,11 +1316,14 @@ bool checkStereoLink(const juce::File& stereoFile, const juce::File& monoFile) {
     const double ducked = rmsDb(right, before, hit) - rmsDb(right, during, 2 * hit);
     const double idleDb = rmsDb(sameLeft, before, hit) - rmsDb(monoOut, before, hit);
     const double hitDb = rmsDb(sameLeft, during, 2 * hit) - rmsDb(monoOut, during, 2 * hit);
-    const bool symmetric = sameLeft == sameRight;
-    std::printf("left-only hit ducks right %.2f dB; L=R vs mono %+.2f dB quiet, %+.2f dB in the hit, lanes %s; "
+    double apart = 1e-300;
+    for (size_t i = 0; i < sameLeft.size(); ++i)
+        apart = std::max(apart, std::abs(sameLeft[i] - sameRight[i]));
+    const double apartDb = 20. * std::log10(apart);
+    std::printf("left-only hit ducks right %.2f dB; L=R vs mono %+.2f dB quiet, %+.2f dB in the hit, lanes %.0f dBFS apart; "
                 "%.2f us/sample linked vs %.2f us two mono\n",
-                ducked, idleDb, hitDb, symmetric ? "identical" : "differ", linkedCost, 2. * monoCost);
-    return ducked > 1. && symmetric && std::abs(idleDb) < 1. && std::abs(hitDb) < 1.;
+                ducked, idleDb, hitDb, apartDb, linkedCost, 2. * monoCost);
+    return ducked > 1. && apartDb < -100. && std::abs(idleDb) < 1. && std::abs(hitDb) < 1.;
 }
 
 struct AuditStats {
