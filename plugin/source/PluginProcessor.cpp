@@ -1304,7 +1304,7 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
             lastError_ = "Accurate plays the op-amps on their linear output stage: with class-AB a setting rejected samples";
         }
     }
-    classABHeld_ = classABHeld_ || c.hasClassABOutputs();
+    classABHeld_ = c.hasClassABOutputs();
 
     baseSources.resize(c.src.size());
     for (size_t i = 0; i < c.src.size(); ++i) {

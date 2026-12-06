@@ -149,6 +149,32 @@ if(LIVEWDF_BUILD_TESTS)
     add_executable(livewdf_lite_plan_test tests/test_lite_plan.cpp)
     add_test(NAME livewdf_lite_plan COMMAND livewdf_lite_plan_test)
 
+    add_executable(livewdf_classab_fallback_test tests/test_classab_fallback.cpp)
+    target_include_directories(livewdf_classab_fallback_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source"
+        "${CMAKE_CURRENT_SOURCE_DIR}/gui"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../editor"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../editor/gui"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../editor/source"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../src"
+    )
+    target_compile_definitions(livewdf_classab_fallback_test PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+    )
+    target_link_libraries(livewdf_classab_fallback_test PRIVATE
+        LiveWDF_Plugin
+        livewdf_options
+        juce::juce_audio_processors
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_gui_basics
+        juce::juce_gui_extra
+    )
+    add_test(NAME livewdf_classab_fallback COMMAND livewdf_classab_fallback_test)
+    set_tests_properties(livewdf_classab_fallback PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+
     add_executable(livewdf_split_reverb_test tests/test_split_reverb.cpp source/SplitReverb.cpp)
     target_compile_definitions(livewdf_split_reverb_test PRIVATE JUCE_USE_CURL=0)
     target_link_libraries(livewdf_split_reverb_test PRIVATE livewdf_options juce::juce_dsp)

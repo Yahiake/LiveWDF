@@ -788,6 +788,7 @@ private:
     // is where the law starts, and this is the net under a setting the document did not foresee.
     bool modeTerms_ = false;
     std::atomic<bool> classABHeld_{false}, classABRejected_{false};
+    friend struct ClassABFallbackTestAccess;
     std::vector<PotTarget> potTargets_;
     std::vector<SwitchTarget> switchTargets_;
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;
