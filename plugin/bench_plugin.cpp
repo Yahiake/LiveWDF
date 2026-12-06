@@ -486,6 +486,17 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     std::optional<livewdf::SlotCosts> costs;
     if (slotCosts)
         costs.emplace();
+    // PREPARE_LITE_DURING=<circuit>: a Prepare Lite of that circuit, stripped of its Lites, runs in this process meanwhile.
+    livewdf::PrepareLiteJob fitting;
+    wdf::LiveWDFDocument fitted;
+    std::string fitError;
+    if (const char* during = std::getenv("PREPARE_LITE_DURING"); during != nullptr && wdf::LiveWDFDocument::loadFromFile(during, fitted, fitError)) {
+        fitted.profileSections.clear();
+        livewdf::prepareLiteFit = [](const auto& doc, const auto& section, int threads, const auto& cancel, const auto& progress) {
+            return livewdf::litefit::prepareLite(doc, section, threads, cancel, progress, true, {});
+        };
+        fitting.start(fitted, livewdf::LiveWDFPluginProcessor::prepareLiteThreads());
+    }
     const auto began = std::chrono::steady_clock::now();
     for (int start = 0; start <= frames - blockSize; start += blockSize) {
         // --paced: callbacks at the audio rate, as a host makes them, so a worker that falls behind shows.
@@ -548,6 +559,8 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         faults += cost.faults;
         faultBlocks += cost.faults != 0;
     }
+    if (!fitted.components.empty())
+        std::fprintf(stderr, "Prepare Lite beside the run: %s\n", fitting.running() ? fitting.text().toRawUTF8() : ("done, " + fitting.text()).toRawUTF8());
     const auto spread = [](std::vector<double>& v) {
         std::sort(v.begin(), v.end());
         const auto at = [&](double q) { return v[static_cast<size_t>(q * static_cast<double>(v.size() - 1))]; };

@@ -700,9 +700,11 @@ std::pair<juce::String, bool> LiveWDFPluginProcessor::prepareLiteButton() const 
 void LiveWDFPluginProcessor::pressPrepareLite() {
     if (prepareLite_.running())
         return prepareLite_.forget();
-    // The cores the audio thread and its helpers do not take.
-    const int threads = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) - 1 - helperThreads(), 1, 8);
-    prepareLite_.start(currentDoc_, threads);
+    prepareLite_.start(currentDoc_, prepareLiteThreads());
+}
+
+int LiveWDFPluginProcessor::prepareLiteThreads() noexcept {
+    return std::clamp(static_cast<int>(std::thread::hardware_concurrency()) - 1 - helperThreads(), 1, 8);
 }
 
 void LiveWDFPluginProcessor::installPreparedLites() {

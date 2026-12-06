@@ -126,6 +126,8 @@ public:
     std::pair<juce::String, bool> prepareLiteButton() const;
     /// Starts fitting the block's missing Lites, or cancels the fit running.
     void pressPrepareLite();
+    /// The fit's threads: the cores the audio thread and its helpers do not take.
+    static int prepareLiteThreads() noexcept;
     /// Plays the Lites a finished fit made; the timer calls it.
     void installPreparedLites();
     bool litePlaying() const;
