@@ -22,7 +22,9 @@ Source: "{#Source}\Editor\*"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\LICENSE"; DestDir: "{app}"
 Source: "{#Source}\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"
 Source: "{#Source}\VST3\LiveWDF.vst3\*"; DestDir: "{commoncf64}\VST3\LiveWDF.vst3"; Flags: ignoreversion recursesubdirs
+Source: "{#Source}\VST3\LiveWDF Rig.vst3\*"; DestDir: "{commoncf64}\VST3\LiveWDF Rig.vst3"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 Name: "{autoprograms}\LiveWDF"; Filename: "{app}\LiveWDF.exe"
+Name: "{autoprograms}\LiveWDF Rig"; Filename: "{app}\LiveWDF Rig.exe"
 Name: "{autoprograms}\LiveWDF Editor"; Filename: "{app}\LiveWDF Editor.exe"
