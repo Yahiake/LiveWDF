@@ -483,6 +483,15 @@ private:
         float worstFull = 0;
     } autoMeasure_;
     std::atomic<int> cuts_{0}; // cut blocks and fallbacks since the timer last took them
+    // A block whose switch has no stand-in to fade through is promoted only after its output stayed under the floor
+    // (-70 dB of full scale) for the hold, so a promotion waits for the next pause in playing; promotions settle one by one.
+    static constexpr float kSilenceFloor = 3.2e-4f;
+    static constexpr double kSilenceHold = .15, kAutoSettle = 10.;
+    std::atomic<int> quietSamples_{0};
+    bool quietSwitch_ = false, easeSwitch_ = false;
+    long settledAt_ = 0;
+    std::array<float, 2> easeOffset_{}, lastHeard_{};
+    unsigned long long easedFor_ = 0;
     std::atomic<float> callbackPeak_{0};
     std::atomic<int> callbacksOver_{0}, callbacksLate_{0};
     long autoTick_ = 0, calmSince_ = 0, lastLate_ = -1000;

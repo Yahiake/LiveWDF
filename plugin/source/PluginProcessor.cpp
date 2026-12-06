@@ -721,7 +721,7 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
     circuit.learnedUs_.store(std::max({1, measuredUs, circuit.costUs_.load(std::memory_order_relaxed)}), std::memory_order_relaxed);
 }
 
-// LIVEWDF_AUTO_GREEDY: Auto blocks start on Lite and take Full in turn while the table's estimate of the chain still fits:
+// LIVEWDF_AUTO_GREEDY: Auto blocks start on Lite and take Full in turn while the estimate of the chain still fits:
 // pedals in chain order, then the amp's preamp, then its power amp, the reverse of the old over-budget step-down. No
 // shipped profile records how far its Lite is from Full, so that order stands in for "worst Lite first". A bypassed
 // block keeps its Lite and is counted at its Lite cost, so a stomp never moves another block. A setting without a Lite
@@ -733,8 +733,24 @@ void LiveWDFPluginProcessor::planAutoFull(bool chainChanged) {
     const bool touched = std::exchange(autoChoices_, choices) != choices;
     for (int unit = 0; touched && unit < chain::cabUnit; ++unit)
         slot(unit).autoMeasure_.demoted = 0;
-    if (!autoGreedy || (!touched && !chainChanged))
+    ++autoTick_;
+    if (!autoGreedy)
         return;
+    const auto ticks = [](double seconds) { return static_cast<long>(seconds * 10); };
+    // The table's estimate corrected by what this machine measures for the blocks playing Full: their recent peak
+    // (a ~2 s windowed max) against their own estimate, 1 until one has played, bounded so one outlier cannot open the gate.
+    const auto perUs = static_cast<float>(Calibration::factor() / blockMicros());
+    float measured = 0.f, estimated = 0.f;
+    for (int unit = 0; unit < chain::cabUnit; ++unit)
+        if (slotPlaying(unit) && !slot(unit).costLite_.load(std::memory_order_relaxed))
+            measured += slot(unit).recentPeak_.load(std::memory_order_relaxed), estimated += slot(unit).tableLoad(perUs).second;
+    const float ratio = estimated > 0.f && measured > 0.f ? std::clamp(measured / estimated, .5f, 2.f) : 1.f;
+    const auto fits = [&](bool full, unsigned liteUnits) {
+        auto threads = chainThreads(-1, nullptr, full, liteUnits);
+        for (auto& thread : threads)
+            thread.us *= ratio;
+        return overloaded(threads).isEmpty();
+    };
     const auto fitted = [&](int unit, int bit) { return slot(unit).hasCircuit() && slot(unit).liteForSetting_.load(std::memory_order_relaxed) >> bit & 1; };
     const unsigned amp = 1u << chain::ampSlot;
     const bool powerAuto = fitted(chain::ampSlot, 0) && blockLite(false) == 1;
@@ -744,20 +760,35 @@ void LiveWDFPluginProcessor::planAutoFull(bool chainChanged) {
         lite |= unit != chain::ampSlot && fitted(unit, 0) && slot(unit).blockLite(false) >= 1 ? 1u << unit : 0u;
     const auto promote = [&](unsigned bit) {
         lite &= ~bit;
-        const bool fit = overloaded(chainThreads(-1, nullptr, power, lite)).isEmpty();
+        const bool fit = fits(power, lite);
         lite |= fit ? 0u : bit;
         return fit;
     };
+    // A touch or a chain change takes the whole plan at once; the timer drops what no longer fits at once and adds one
+    // block per settle time, worst Lite first, when its switch is quiet or its output is silent.
+    const bool whole = touched || chainChanged;
+    bool promoted = autoTick_ < settledAt_;
+    const auto apply = [&](int unit, int want) {
+        auto& circuit = slot(unit);
+        auto& m = circuit.autoMeasure_;
+        if (m.plan & ~want && !whole)
+            m.ready = autoTick_ + ticks(m.wait), m.wait = std::min(2 * m.wait, 60.);
+        const int fresh = want & ~m.plan;
+        const bool quiet = circuit.quietSwitch_ || circuit.liteSwitch_ == liteSwitches[2] || circuit.liteSwitch_ == liteSwitches[5]
+            || circuit.quietSamples_.load(std::memory_order_relaxed) >= kSilenceHold * sampleRate_;
+        const int next = whole ? want : fresh && !promoted && autoTick_ >= m.ready && quiet ? fresh & 2 ? 2 : fresh : 0;
+        promoted |= next != 0 && !whole;
+        settledAt_ = next != 0 && !whole ? autoTick_ + ticks(kAutoSettle) : settledAt_;
+        m.plan = (m.plan & want) | next;
+        circuit.autoFull_.store(m.plan & ~m.demoted, std::memory_order_relaxed);
+    };
     for (const int unit : chainOrder())
         if (unit < chain::cabUnit && unit != chain::ampSlot)
-            slot(unit).autoFull_.store((slot(unit).autoMeasure_.plan = slotPlaying(unit) && lite >> unit & 1
-                                        && slot(unit).blockLite(false) == 1 && promote(1u << unit)) & ~slot(unit).autoMeasure_.demoted,
-                                       std::memory_order_relaxed);
+            apply(unit, slotPlaying(unit) && lite >> unit & 1 && slot(unit).blockLite(false) == 1 && promote(1u << unit));
     const bool preampFull = slotPlaying(chain::ampSlot) && lite & amp && blockLite(true) == 1 && promote(amp);
     if (slotPlaying(chain::ampSlot) && powerAuto && !(lite & amp && blockLite(true) == 1))
-        power = overloaded(chainThreads(-1, nullptr, true, lite)).isEmpty();
-    autoMeasure_.plan = int(powerAuto && power) | int(preampFull) << 1;
-    autoFull_.store(autoMeasure_.plan & ~autoMeasure_.demoted, std::memory_order_relaxed);
+        power = fits(true, lite);
+    apply(chain::ampSlot, int(powerAuto && power) | int(preampFull) << 1);
 }
 
 // LIVEWDF_AUTO_MEASURED, after the plan. A block Auto plays Full goes to its Lite when it was cut twice in a second;
@@ -770,7 +801,6 @@ void LiveWDFPluginProcessor::measureAutoFull() {
     const float peak = callbackPeak_.exchange(0.f, std::memory_order_relaxed);
     const int over = callbacksOver_.exchange(0, std::memory_order_relaxed), late = callbacksLate_.exchange(0, std::memory_order_relaxed);
     const auto ticks = [](double seconds) { return static_cast<long>(seconds * 10); };
-    ++autoTick_;
     calmSince_ = peak < .7f ? calmSince_ : autoTick_;
     const bool calm = autoTick_ - calmSince_ >= ticks(3 * 64 * hostBlock_ / sampleRate_);
     const bool xrun = late >= 2 || (late > 0 && autoTick_ - std::exchange(lastLate_, autoTick_) <= ticks(60));
@@ -1970,6 +2000,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         deferred_.clear();
         fallbackHold_ = carry && !preampLight ? static_cast<int>(kFallbackHold * sampleRate_) : 0;
         switchFade_.store(carry && !preampLight ? 3 : 0, std::memory_order_relaxed);
+        quietSwitch_ = standIn && preampLoaded;
+        easeSwitch_ = carried && !carry;
         fallbackDelayed_.store(false, std::memory_order_relaxed);
         previewPrepared_ = previewReady;
         previewLinearRevision_ = leftEngine_->linearRebuilds();

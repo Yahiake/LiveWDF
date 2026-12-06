@@ -2052,6 +2052,21 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (at < numSamples)
             (host_ ? host_->cpu_ : cpu_).cut(), cuts_.fetch_add(1, std::memory_order_relaxed);
     }
+    // A Lite/Full reload without a stand-in starts from the last sample heard, the step dying away over a fade in.
+    if (std::exchange(easedFor_, engineGeneration_) != engineGeneration_ && easeSwitch_)
+        for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
+            easeOffset_[static_cast<size_t>(ch)] = lastHeard_[static_cast<size_t>(ch)] - buffer.getSample(ch, 0);
+    const auto easeDecay = static_cast<float>(std::exp(-4. / (kFallbackFadeIn * sampleRate_)));
+    float heard = 0.f;
+    for (int ch = 0; ch < std::min(numChannels, 2); ++ch) {
+        float* out = buffer.getWritePointer(ch);
+        auto& offset = easeOffset_[static_cast<size_t>(ch)];
+        for (int i = 0; i < numSamples && offset != 0.f; ++i, offset = std::abs(offset) > 1e-9f ? offset * easeDecay : 0.f)
+            out[i] += offset;
+        heard = std::max(heard, juce::FloatVectorOperations::findMaximum(out, numSamples) - juce::FloatVectorOperations::findMinimum(out, numSamples));
+        lastHeard_[static_cast<size_t>(ch)] = out[numSamples - 1];
+    }
+    quietSamples_.store(heard > 2.f * kSilenceFloor ? 0 : std::min(quietSamples_.load(std::memory_order_relaxed) + numSamples, 1 << 30), std::memory_order_relaxed);
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
         playUnits(buffer, ampAt_ + 1, cabAt_);
     processOutputEffects(buffer);
