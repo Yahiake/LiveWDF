@@ -166,6 +166,6 @@ Found a bug? Have an idea? Want to work on something? Open an issue or join the 
 
 LiveWDF is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
 
-Android and iOS apps using this code are not covered by it, see [LICENSE-MOBILE.md](LICENSE-MOBILE.md).
+Android and iOS apps and hardware products using this code are not covered by it, see [LICENSE-MOBILE.md](LICENSE-MOBILE.md).
 
 Third-party dependencies and their respective licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
