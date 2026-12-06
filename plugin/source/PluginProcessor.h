@@ -799,8 +799,8 @@ private:
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;
     // A modulation device's LFO part, solved beside the pedal while the Lite is heard. Entering Lite takes its states
     // from the full engine, leaving Lite hands them back, so the sweep is the same one in Lite and Full.
-    ModulationLite modulation_;
-    BbdLite bbd_;
+    ModulationLite modulation_, modulationRight_;
+    BbdLite bbd_, bbdRight_;
     std::unique_ptr<wdf::Engine> lfoEngine_;
     std::vector<double> lfoSources_;
     int lfoOut_ = -1, lfoFullOut_ = -1, lfoColorGroup_ = -1;
