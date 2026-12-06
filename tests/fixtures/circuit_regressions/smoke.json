@@ -1536,102 +1536,102 @@
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 100352,
-      "line_trials": 188,
+      "evaluations": 99778,
+      "line_trials": 174,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 0,
-      "newton": 5097,
+      "newton": 5074,
       "plan_hits": 0,
-      "rejected": 2,
+      "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.01027945070005792,
-        "mean": -9.035220222290105e-05,
-        "peak": 0.03053433660544593,
-        "max_step": 0.007423932567479925,
-        "band_375": 0.009534566761324947,
-        "band_1500": 0.005675056152286848,
-        "band_6000": 0.0036774784493053578
+        "ac_rms": 0.01027215367631837,
+        "mean": -8.229432191215315e-05,
+        "peak": 0.0305203580531804,
+        "max_step": 0.007420833419494326,
+        "band_375": 0.009527175355374236,
+        "band_1500": 0.005670409648024254,
+        "band_6000": 0.0036789144917644683
       },
       "wave_bounds": {
-        "ac_rms": 0.01027945070005792,
-        "mean": -9.035220222290105e-05,
-        "peak": 0.03053433660544593,
-        "max_step": 0.007423932567479925
+        "ac_rms": 0.01027215367631837,
+        "mean": -8.229432191215315e-05,
+        "peak": 0.0305203580531804,
+        "max_step": 0.007420833419494326
       },
-      "circuit_sha256": "0780d3de80cc7c3d35c02350a85aa0029b42052c18fbfcdd15bbfe9250bcaec3",
+      "circuit_sha256": "59927d4c5a8f01ae7c7cabdf6b1c15432c8d75df5ff83be041b613fc8127a1eb",
       "case": "Boss PQ-4 Parametric EQ",
-      "wave": "58ee38163a27ef1b45402b8f9dc0c97412eb769b840583897668617fd4c68f10.f32.gz",
-      "wave_sha256": "58ee38163a27ef1b45402b8f9dc0c97412eb769b840583897668617fd4c68f10",
+      "wave": "ac24d3b0f73777db991faef358ed342986f5cf5de2df2104a76a44041a017a60.f32.gz",
+      "wave_sha256": "ac24d3b0f73777db991faef358ed342986f5cf5de2df2104a76a44041a017a60",
       "reference_stride": 7
     },
     "Boss PQ-4 Parametric EQ/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 42032,
+      "evaluations": 42024,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "fast",
       "moves": 0,
-      "newton": 3341,
+      "newton": 3339,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.010276427836718496,
-        "mean": -8.231153832918755e-05,
-        "peak": 0.030534337505717567,
-        "max_step": 0.00742393391543484,
-        "band_375": 0.009531142782558889,
-        "band_1500": 0.0056727887837468285,
-        "band_6000": 0.0036804025327454547
+        "ac_rms": 0.010272154203574154,
+        "mean": -8.228292624983135e-05,
+        "peak": 0.03052035888298016,
+        "max_step": 0.007420834643697714,
+        "band_375": 0.00952717541159222,
+        "band_1500": 0.005670409614693153,
+        "band_6000": 0.003678914963289596
       },
       "wave_bounds": {
-        "ac_rms": 0.010276427836718496,
-        "mean": -8.231153832918755e-05,
-        "peak": 0.030534337505717567,
-        "max_step": 0.00742393391543484
+        "ac_rms": 0.010272154203574154,
+        "mean": -8.228292624983135e-05,
+        "peak": 0.03052035888298016,
+        "max_step": 0.007420834643697714
       },
-      "circuit_sha256": "0780d3de80cc7c3d35c02350a85aa0029b42052c18fbfcdd15bbfe9250bcaec3",
+      "circuit_sha256": "59927d4c5a8f01ae7c7cabdf6b1c15432c8d75df5ff83be041b613fc8127a1eb",
       "case": "Boss PQ-4 Parametric EQ",
-      "wave": "b359b94ce4ac939697b1ab9a83f3e6fab5f3c80b47dd63ffb847de4b53cbb8e1.f32.gz",
-      "wave_sha256": "b359b94ce4ac939697b1ab9a83f3e6fab5f3c80b47dd63ffb847de4b53cbb8e1",
+      "wave": "10caf8eccc98d7543e7681b810b559b938f1ac36eaf3fc53bedc833d966b3ca0.f32.gz",
+      "wave_sha256": "10caf8eccc98d7543e7681b810b559b938f1ac36eaf3fc53bedc833d966b3ca0",
       "reference_stride": 7
     },
     "Boss PQ-4 Parametric EQ/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 42032,
+      "evaluations": 42040,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "preview",
       "moves": 0,
-      "newton": 3341,
+      "newton": 3343,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.010276427836718496,
-        "mean": -8.231153832918755e-05,
-        "peak": 0.030534337505717567,
-        "max_step": 0.00742393391543484,
-        "band_375": 0.009531142782558889,
-        "band_1500": 0.0056727887837468285,
-        "band_6000": 0.0036804025327454547
+        "ac_rms": 0.01027599474502163,
+        "mean": -8.228522238128331e-05,
+        "peak": 0.030533858672553173,
+        "max_step": 0.007423601671188846,
+        "band_375": 0.009530738190898518,
+        "band_1500": 0.005672544841467344,
+        "band_6000": 0.0036802610746337525
       },
       "wave_bounds": {
-        "ac_rms": 0.010276427836718496,
-        "mean": -8.231153832918755e-05,
-        "peak": 0.030534337505717567,
-        "max_step": 0.00742393391543484
+        "ac_rms": 0.01027599474502163,
+        "mean": -8.228522238128331e-05,
+        "peak": 0.030533858672553173,
+        "max_step": 0.007423601671188846
       },
-      "circuit_sha256": "0780d3de80cc7c3d35c02350a85aa0029b42052c18fbfcdd15bbfe9250bcaec3",
+      "circuit_sha256": "59927d4c5a8f01ae7c7cabdf6b1c15432c8d75df5ff83be041b613fc8127a1eb",
       "case": "Boss PQ-4 Parametric EQ",
-      "wave": "b359b94ce4ac939697b1ab9a83f3e6fab5f3c80b47dd63ffb847de4b53cbb8e1.f32.gz",
-      "wave_sha256": "b359b94ce4ac939697b1ab9a83f3e6fab5f3c80b47dd63ffb847de4b53cbb8e1",
+      "wave": "2cff6c9e4a85a13974e0779e8b654331decaf04ea43fe117797ebc602e613b20.f32.gz",
+      "wave_sha256": "2cff6c9e4a85a13974e0779e8b654331decaf04ea43fe117797ebc602e613b20",
       "reference_stride": 7
     },
     "Boss SD-1 Super OverDrive/accurate": {
@@ -3090,7 +3090,7 @@
         "peak": 0.07922771091185304,
         "max_step": 0.02097280647528947
       },
-      "circuit_sha256": "118b4d03fd1d7bf6572a91319c780abb19ec3a7b54510319a4775f21f9c5b04a",
+      "circuit_sha256": "255e271bda8762ec9af172a3a4a35c9126ef765074cfe939d3cd3c84234e423d",
       "case": "Ibanez TS_808",
       "wave": "a008404d54c984e62b31cf2e70593def6ea5b39315be6a16b1ac9a5432623614.f32.gz",
       "wave_sha256": "a008404d54c984e62b31cf2e70593def6ea5b39315be6a16b1ac9a5432623614",
@@ -3124,7 +3124,7 @@
         "peak": 0.07922834081300026,
         "max_step": 0.020969490720407637
       },
-      "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a",
+      "circuit_sha256": "255e271bda8762ec9af172a3a4a35c9126ef765074cfe939d3cd3c84234e423d",
       "case": "Ibanez TS_808",
       "wave": "5dbbda21d12a83ad65747ee81fbf1d63876cd7361491d7cd0a72774b843555dc.f32.gz",
       "wave_sha256": "5dbbda21d12a83ad65747ee81fbf1d63876cd7361491d7cd0a72774b843555dc",
@@ -3158,7 +3158,7 @@
         "peak": 0.07922701385811991,
         "max_step": 0.020969045181442825
       },
-      "circuit_sha256": "d08a3a24a0b7950d6efa7f1b10651c4b4fe7c979147e4fc4284be13c7b8dd39a",
+      "circuit_sha256": "255e271bda8762ec9af172a3a4a35c9126ef765074cfe939d3cd3c84234e423d",
       "case": "Ibanez TS_808",
       "wave": "71b3617530a9dcf29758e94aa5337139bf7cee4898c8efafb98c1f37af1c4182.f32.gz",
       "wave_sha256": "71b3617530a9dcf29758e94aa5337139bf7cee4898c8efafb98c1f37af1c4182",
@@ -3576,34 +3576,34 @@
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 130596,
+      "evaluations": 130620,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 0,
-      "newton": 13778,
+      "newton": 13779,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.0054976322917566775,
-        "mean": 6.181354175059249e-05,
-        "peak": 0.01603297497504652,
-        "max_step": 0.0029289782935832953,
-        "band_375": 0.004844006879883581,
-        "band_1500": 0.002710321506490634,
-        "band_6000": 0.000390339888711876
+        "ac_rms": 0.005497632292820348,
+        "mean": 6.181353854853452e-05,
+        "peak": 0.01603297469309295,
+        "max_step": 0.0029289781395238634,
+        "band_375": 0.004844006877818854,
+        "band_1500": 0.0027103215049948223,
+        "band_6000": 0.00039033988055346225
       },
       "wave_bounds": {
-        "ac_rms": 0.0054976322917566775,
-        "mean": 6.181354175059249e-05,
-        "peak": 0.01603297497504652,
-        "max_step": 0.0029289782935832953
+        "ac_rms": 0.005497632292820348,
+        "mean": 6.181353854853452e-05,
+        "peak": 0.01603297469309295,
+        "max_step": 0.0029289781395238634
       },
-      "circuit_sha256": "86aea2abfec8a822900fb449555fe4744570562642f48e13ad179a386a96b015",
+      "circuit_sha256": "b9528b412f2d870c72f08c946b269bfc46e75384e5b0d546ce8926f7b87fdba7",
       "case": "MXR M234 Analog Chorus",
-      "wave": "3078c9c372c188771c8e96366376702e947025f6d5fb722ec5c81ac0291e7648.f32.gz",
-      "wave_sha256": "3078c9c372c188771c8e96366376702e947025f6d5fb722ec5c81ac0291e7648",
+      "wave": "7ae0531c16ed5620d6bab5936fc759d7ab04debe5b2c733745f3615a61a88304.f32.gz",
+      "wave_sha256": "7ae0531c16ed5620d6bab5936fc759d7ab04debe5b2c733745f3615a61a88304",
       "reference_stride": 7
     },
     "MXR M234 Analog Chorus/fast": {
@@ -3620,58 +3620,58 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.005497632269365774,
-        "mean": 6.181368314612384e-05,
-        "peak": 0.016032974666758015,
-        "max_step": 0.002928978764791701,
-        "band_375": 0.004844007007855879,
-        "band_1500": 0.0027103208862870763,
-        "band_6000": 0.00039033996326787266
+        "ac_rms": 0.005497632258688298,
+        "mean": 6.181360507615473e-05,
+        "peak": 0.016032975036828656,
+        "max_step": 0.002928979347171623,
+        "band_375": 0.004844007014137091,
+        "band_1500": 0.002710320895828327,
+        "band_6000": 0.0003903399670790813
       },
       "wave_bounds": {
-        "ac_rms": 0.005497632269365774,
-        "mean": 6.181368314612384e-05,
-        "peak": 0.016032974666758015,
-        "max_step": 0.002928978764791701
+        "ac_rms": 0.005497632258688298,
+        "mean": 6.181360507615473e-05,
+        "peak": 0.016032975036828656,
+        "max_step": 0.002928979347171623
       },
-      "circuit_sha256": "86aea2abfec8a822900fb449555fe4744570562642f48e13ad179a386a96b015",
+      "circuit_sha256": "b9528b412f2d870c72f08c946b269bfc46e75384e5b0d546ce8926f7b87fdba7",
       "case": "MXR M234 Analog Chorus",
-      "wave": "45e6194884b2fad49425c60f6d6a7763ac538d507f69e7b483783de00eac7812.f32.gz",
-      "wave_sha256": "45e6194884b2fad49425c60f6d6a7763ac538d507f69e7b483783de00eac7812",
+      "wave": "239edc107d4d308edb131046b7b9220fd2dfd927aff3f3664f91da2a3ee03107.f32.gz",
+      "wave_sha256": "239edc107d4d308edb131046b7b9220fd2dfd927aff3f3664f91da2a3ee03107",
       "reference_stride": 7
     },
     "MXR M234 Analog Chorus/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 117384,
+      "evaluations": 97212,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "preview",
       "moves": 0,
-      "newton": 12854,
+      "newton": 11174,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.005497632269365774,
-        "mean": 6.181368314612384e-05,
-        "peak": 0.016032974666758015,
-        "max_step": 0.002928978764791701,
-        "band_375": 0.004844007007855879,
-        "band_1500": 0.0027103208862870763,
-        "band_6000": 0.00039033996326787266
+        "ac_rms": 0.005497628896361519,
+        "mean": 6.185626680470279e-05,
+        "peak": 0.01603301320383732,
+        "max_step": 0.002929236404260127,
+        "band_375": 0.004844007384757494,
+        "band_1500": 0.0027103305975645945,
+        "band_6000": 0.00039032961655387097
       },
       "wave_bounds": {
-        "ac_rms": 0.005497632269365774,
-        "mean": 6.181368314612384e-05,
-        "peak": 0.016032974666758015,
-        "max_step": 0.002928978764791701
+        "ac_rms": 0.005497628896361519,
+        "mean": 6.185626680470279e-05,
+        "peak": 0.01603301320383732,
+        "max_step": 0.002929236404260127
       },
-      "circuit_sha256": "86aea2abfec8a822900fb449555fe4744570562642f48e13ad179a386a96b015",
+      "circuit_sha256": "b9528b412f2d870c72f08c946b269bfc46e75384e5b0d546ce8926f7b87fdba7",
       "case": "MXR M234 Analog Chorus",
-      "wave": "45e6194884b2fad49425c60f6d6a7763ac538d507f69e7b483783de00eac7812.f32.gz",
-      "wave_sha256": "45e6194884b2fad49425c60f6d6a7763ac538d507f69e7b483783de00eac7812",
+      "wave": "0c77b2edf7f0544fc353eeb074f14da7e0364df6c531cc3d6d1cc2d56dc23b32.f32.gz",
+      "wave_sha256": "0c77b2edf7f0544fc353eeb074f14da7e0364df6c531cc3d6d1cc2d56dc23b32",
       "reference_stride": 7
     },
     "MXR Micro Amp/accurate": {
@@ -4300,24 +4300,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.05221094036972427,
-        "mean": 3.122958221924633e-05,
-        "peak": 0.12693055511186674,
-        "max_step": 0.007906410668184802,
-        "band_375": 0.05187967319328607,
-        "band_1500": 0.002898838843190585,
-        "band_6000": 0.0004262022597964682
+        "ac_rms": 0.05221094089269326,
+        "mean": 3.122958256059199e-05,
+        "peak": 0.12693055638140305,
+        "max_step": 0.007906410747478776,
+        "band_375": 0.051879673713096396,
+        "band_1500": 0.0028988388722008583,
+        "band_6000": 0.00042620226405306135
       },
       "wave_bounds": {
-        "ac_rms": 0.05221094036972427,
-        "mean": 3.122958221924633e-05,
-        "peak": 0.12693055511186674,
-        "max_step": 0.007906410668184802
+        "ac_rms": 0.05221094089269326,
+        "mean": 3.122958256059199e-05,
+        "peak": 0.12693055638140305,
+        "max_step": 0.007906410747478776
       },
-      "circuit_sha256": "e129967a8290be5b63c220578db160825f8dbc42cd037dbb9f26b013c26648ce",
+      "circuit_sha256": "116b61582f51227e7a4cc57230526a1cf86502305cda86da97ba78632cc965f8",
       "case": "Musitronics Mu-Tron III",
-      "wave": "bbefd4d8cdbc1047771f93f622b28101d473a260ecdbf7ca1e6cfbef7cd5e748.f32.gz",
-      "wave_sha256": "bbefd4d8cdbc1047771f93f622b28101d473a260ecdbf7ca1e6cfbef7cd5e748",
+      "wave": "4a21abb68f28fdb3e0d164f3d411615c4f96fac48f1bbb71b8f2c9bb6efe5270.f32.gz",
+      "wave_sha256": "4a21abb68f28fdb3e0d164f3d411615c4f96fac48f1bbb71b8f2c9bb6efe5270",
       "reference_stride": 7
     },
     "Musitronics Mu-Tron III/fast": {
@@ -4334,24 +4334,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.05221096876336479,
-        "mean": 3.122863428198335e-05,
-        "peak": 0.12693089676581581,
-        "max_step": 0.007906460306557589,
-        "band_375": 0.05187990882672324,
-        "band_1500": 0.0028988283241013317,
-        "band_6000": 0.00042620080104961987
+        "ac_rms": 0.052210969299451244,
+        "mean": 3.122862719020322e-05,
+        "peak": 0.12693089803636193,
+        "max_step": 0.007906460384952518,
+        "band_375": 0.05187990935572504,
+        "band_1500": 0.002898828358874923,
+        "band_6000": 0.0004262007938209351
       },
       "wave_bounds": {
-        "ac_rms": 0.05221096876336479,
-        "mean": 3.122863428198335e-05,
-        "peak": 0.12693089676581581,
-        "max_step": 0.007906460306557589
+        "ac_rms": 0.052210969299451244,
+        "mean": 3.122862719020322e-05,
+        "peak": 0.12693089803636193,
+        "max_step": 0.007906460384952518
       },
-      "circuit_sha256": "e129967a8290be5b63c220578db160825f8dbc42cd037dbb9f26b013c26648ce",
+      "circuit_sha256": "116b61582f51227e7a4cc57230526a1cf86502305cda86da97ba78632cc965f8",
       "case": "Musitronics Mu-Tron III",
-      "wave": "e8efb0217b81b094ee088a65b20664e6c1ad97693934b8f698a0f73860cc3d5e.f32.gz",
-      "wave_sha256": "e8efb0217b81b094ee088a65b20664e6c1ad97693934b8f698a0f73860cc3d5e",
+      "wave": "07598abdb60c1d8415e6fc62764129a79a74c142127a068295e2831f07276523.f32.gz",
+      "wave_sha256": "07598abdb60c1d8415e6fc62764129a79a74c142127a068295e2831f07276523",
       "reference_stride": 7
     },
     "Musitronics Mu-Tron III/preview": {
@@ -4368,24 +4368,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.05221093839302194,
-        "mean": 3.067425676321601e-05,
-        "peak": 0.1269356060911551,
-        "max_step": 0.00790598989892985,
-        "band_375": 0.05187989442295943,
-        "band_1500": 0.002898819478470601,
-        "band_6000": 0.00042645001668275006
+        "ac_rms": 0.052210938927061794,
+        "mean": 3.067423939250249e-05,
+        "peak": 0.12693560738674267,
+        "max_step": 0.007905989974008473,
+        "band_375": 0.051879894949679005,
+        "band_1500": 0.0028988195586163047,
+        "band_6000": 0.0004264501403884405
       },
       "wave_bounds": {
-        "ac_rms": 0.05221093839302194,
-        "mean": 3.067425676321601e-05,
-        "peak": 0.1269356060911551,
-        "max_step": 0.00790598989892985
+        "ac_rms": 0.052210938927061794,
+        "mean": 3.067423939250249e-05,
+        "peak": 0.12693560738674267,
+        "max_step": 0.007905989974008473
       },
-      "circuit_sha256": "e129967a8290be5b63c220578db160825f8dbc42cd037dbb9f26b013c26648ce",
+      "circuit_sha256": "116b61582f51227e7a4cc57230526a1cf86502305cda86da97ba78632cc965f8",
       "case": "Musitronics Mu-Tron III",
-      "wave": "19112e58215ebe0a52c33ff1f1d2295b89129975109a45e4089309440ef411ac.f32.gz",
-      "wave_sha256": "19112e58215ebe0a52c33ff1f1d2295b89129975109a45e4089309440ef411ac",
+      "wave": "c2905e951a6c7e1a59e6c9b2517253cd6cf5c4c08c30fe93ff9edc6438ea5883.f32.gz",
+      "wave_sha256": "c2905e951a6c7e1a59e6c9b2517253cd6cf5c4c08c30fe93ff9edc6438ea5883",
       "reference_stride": 7
     },
     "Nobels ODR-1 Natural Overdrive/accurate": {
@@ -4606,24 +4606,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.02792140390115875,
-        "mean": -1.068040320259486e-05,
-        "peak": 0.039077109961015544,
-        "max_step": 0.01856719129047324,
-        "band_375": 0.02902027138384649,
-        "band_1500": 0.018403599821355806,
-        "band_6000": 0.002002214850478164
+        "ac_rms": 0.027921403901155394,
+        "mean": -1.068040325612658e-05,
+        "peak": 0.03907710996088047,
+        "max_step": 0.018567191290554577,
+        "band_375": 0.029020271383842892,
+        "band_1500": 0.01840359982135537,
+        "band_6000": 0.0020022148504820884
       },
       "wave_bounds": {
-        "ac_rms": 0.02792140390115875,
-        "mean": -1.068040320259486e-05,
-        "peak": 0.039077109961015544,
-        "max_step": 0.01856719129047324
+        "ac_rms": 0.027921403901155394,
+        "mean": -1.068040325612658e-05,
+        "peak": 0.03907710996088047,
+        "max_step": 0.018567191290554577
       },
-      "circuit_sha256": "e54f483c75aaeb976b344b27715b8611c60832304faafcf9190ece1e19a48b86",
+      "circuit_sha256": "1d934b4f09d199c0bafdd6dcddd19fe2b7084de2a24c325597c3fe5acdb73285",
       "case": "Pro Co RAT LM308",
-      "wave": "791934520e395af5edb4cad17eb5ae247ef1cc8d5154f617358229717ca34178.f32.gz",
-      "wave_sha256": "791934520e395af5edb4cad17eb5ae247ef1cc8d5154f617358229717ca34178",
+      "wave": "2e12d960014e11494acf87c7ca0c5d1ec5cb8818b7dfce0d48aa104a787b3693.f32.gz",
+      "wave_sha256": "2e12d960014e11494acf87c7ca0c5d1ec5cb8818b7dfce0d48aa104a787b3693",
       "reference_stride": 7
     },
     "Pro Co RAT LM308/fast": {
@@ -4640,24 +4640,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.02792140377532361,
-        "mean": -1.0680179407746796e-05,
-        "peak": 0.039077110269056914,
-        "max_step": 0.018567189787774135,
-        "band_375": 0.029020271250828435,
-        "band_1500": 0.018403599805734864,
-        "band_6000": 0.002002214751524897
+        "ac_rms": 0.027921403775324365,
+        "mean": -1.068017942233459e-05,
+        "peak": 0.03907711026905161,
+        "max_step": 0.018567189787779492,
+        "band_375": 0.02902027125082724,
+        "band_1500": 0.018403599805738895,
+        "band_6000": 0.0020022147515259925
       },
       "wave_bounds": {
-        "ac_rms": 0.02792140377532361,
-        "mean": -1.0680179407746796e-05,
-        "peak": 0.039077110269056914,
-        "max_step": 0.018567189787774135
+        "ac_rms": 0.027921403775324365,
+        "mean": -1.068017942233459e-05,
+        "peak": 0.03907711026905161,
+        "max_step": 0.018567189787779492
       },
-      "circuit_sha256": "e54f483c75aaeb976b344b27715b8611c60832304faafcf9190ece1e19a48b86",
+      "circuit_sha256": "1d934b4f09d199c0bafdd6dcddd19fe2b7084de2a24c325597c3fe5acdb73285",
       "case": "Pro Co RAT LM308",
-      "wave": "0072d51ca975af376e066febbdf0563ca9497c85eac4df64c9f1013a61cf5fe7.f32.gz",
-      "wave_sha256": "0072d51ca975af376e066febbdf0563ca9497c85eac4df64c9f1013a61cf5fe7",
+      "wave": "94d2d9a5aaab573a6c9937525cb783b612de7da4bb14de17572f81e3aaf40589.f32.gz",
+      "wave_sha256": "94d2d9a5aaab573a6c9937525cb783b612de7da4bb14de17572f81e3aaf40589",
       "reference_stride": 7
     },
     "Pro Co RAT LM308/preview": {
@@ -4674,24 +4674,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.027921333103847097,
-        "mean": -1.0680857890792035e-05,
-        "peak": 0.03907702155596293,
-        "max_step": 0.018567149599970925,
-        "band_375": 0.029020197562243687,
-        "band_1500": 0.018403552328375726,
-        "band_6000": 0.0020022098530550385
+        "ac_rms": 0.027921333103846396,
+        "mean": -1.0680857926115657e-05,
+        "peak": 0.039077021555919134,
+        "max_step": 0.01856714959999542,
+        "band_375": 0.02902019756224357,
+        "band_1500": 0.018403552328374196,
+        "band_6000": 0.002002209853054576
       },
       "wave_bounds": {
-        "ac_rms": 0.027921333103847097,
-        "mean": -1.0680857890792035e-05,
-        "peak": 0.03907702155596293,
-        "max_step": 0.018567149599970925
+        "ac_rms": 0.027921333103846396,
+        "mean": -1.0680857926115657e-05,
+        "peak": 0.039077021555919134,
+        "max_step": 0.01856714959999542
       },
-      "circuit_sha256": "e54f483c75aaeb976b344b27715b8611c60832304faafcf9190ece1e19a48b86",
+      "circuit_sha256": "1d934b4f09d199c0bafdd6dcddd19fe2b7084de2a24c325597c3fe5acdb73285",
       "case": "Pro Co RAT LM308",
-      "wave": "eaf2dde3c8e24b85ecc87f96ba009b18bbe7f435559d621312807cc5aad6eef5.f32.gz",
-      "wave_sha256": "eaf2dde3c8e24b85ecc87f96ba009b18bbe7f435559d621312807cc5aad6eef5",
+      "wave": "4d7f104d5134026371de3058b6d381883219c036a63e0970b7d3c1dc7b4c736f.f32.gz",
+      "wave_sha256": "4d7f104d5134026371de3058b6d381883219c036a63e0970b7d3c1dc7b4c736f",
       "reference_stride": 7
     },
     "Roger Mayer Octavia Transistor/accurate": {
@@ -7666,58 +7666,58 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.14007205123735972,
-        "mean": -0.0010366366267404552,
-        "peak": 0.417612205211503,
-        "max_step": 0.1019209232313063,
-        "band_375": 0.12920831284032608,
-        "band_1500": 0.07753677958961322,
-        "band_6000": 0.05165866192496686
+        "ac_rms": 0.140072051235861,
+        "mean": -0.0010366362609240771,
+        "peak": 0.4176122048027455,
+        "max_step": 0.10192092322984259,
+        "band_375": 0.12920831283988618,
+        "band_1500": 0.0775367795888647,
+        "band_6000": 0.051658661924329496
       },
       "wave_bounds": {
-        "ac_rms": 0.14007205123735972,
-        "mean": -0.0010366366267404552,
-        "peak": 0.417612205211503,
-        "max_step": 0.1019209232313063
+        "ac_rms": 0.140072051235861,
+        "mean": -0.0010366362609240771,
+        "peak": 0.4176122048027455,
+        "max_step": 0.10192092322984259
       },
-      "circuit_sha256": "f72375e266986a202675d04578108b9f32a342da4601553c71257baa7aa566f4",
+      "circuit_sha256": "0ea2cc175dccaf191890960e68dd14abcca14ed24370399d0329c8cd3144376d",
       "case": "Helios Type 69 Musicland EQ",
-      "wave": "f5afd6338bcf6fb5f5459789b5add9095138ca0b4e1e2bce1cad0aae3bd64d13.f32.gz",
-      "wave_sha256": "f5afd6338bcf6fb5f5459789b5add9095138ca0b4e1e2bce1cad0aae3bd64d13",
+      "wave": "ba336e5172d4a98dfb7a89fb63432dba86d7ea99be678959aa36335f594769aa.f32.gz",
+      "wave_sha256": "ba336e5172d4a98dfb7a89fb63432dba86d7ea99be678959aa36335f594769aa",
       "reference_stride": 7
     },
     "Helios Type 69 Musicland EQ/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 23552,
-      "line_trials": 3840,
+      "evaluations": 29036,
+      "line_trials": 592,
       "loaded_hits": 0,
       "mode": "fast",
       "moves": 0,
-      "newton": 3841,
-      "plan_hits": 0,
+      "newton": 592,
+      "plan_hits": 1752,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.14007205093311467,
-        "mean": -0.0010366394893504167,
-        "peak": 0.4176122064898813,
-        "max_step": 0.10192092314002643,
-        "band_375": 0.12920831240652403,
-        "band_1500": 0.0775367798253656,
-        "band_6000": 0.05165866163850387
+        "ac_rms": 0.14007205268886505,
+        "mean": -0.0010366378502598373,
+        "peak": 0.417612206100511,
+        "max_step": 0.10192091098201672,
+        "band_375": 0.12920831337218702,
+        "band_1500": 0.07753678368629259,
+        "band_6000": 0.05165867211968542
       },
       "wave_bounds": {
-        "ac_rms": 0.14007205093311467,
-        "mean": -0.0010366394893504167,
-        "peak": 0.4176122064898813,
-        "max_step": 0.10192092314002643
+        "ac_rms": 0.14007205268886505,
+        "mean": -0.0010366378502598373,
+        "peak": 0.417612206100511,
+        "max_step": 0.10192091098201672
       },
-      "circuit_sha256": "f72375e266986a202675d04578108b9f32a342da4601553c71257baa7aa566f4",
+      "circuit_sha256": "0ea2cc175dccaf191890960e68dd14abcca14ed24370399d0329c8cd3144376d",
       "case": "Helios Type 69 Musicland EQ",
-      "wave": "6797d08c9b7b0f5315d675db7ddbd8ae839032a9b75b0a2572c508bf7cbfb4c1.f32.gz",
-      "wave_sha256": "6797d08c9b7b0f5315d675db7ddbd8ae839032a9b75b0a2572c508bf7cbfb4c1",
+      "wave": "1aef92a5d8ba17218b18ebcba3ceb12b50ab5ec941d2257949663ba855f84218.f32.gz",
+      "wave_sha256": "1aef92a5d8ba17218b18ebcba3ceb12b50ab5ec941d2257949663ba855f84218",
       "reference_stride": 7
     },
     "Helios Type 69 Musicland EQ/preview": {
@@ -7734,24 +7734,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.14007236794889513,
-        "mean": -0.0010366406639668643,
-        "peak": 0.41761465220646193,
-        "max_step": 0.10192110804244296,
-        "band_375": 0.12920854489687528,
-        "band_1500": 0.07753696303394138,
-        "band_6000": 0.051658796316334625
+        "ac_rms": 0.14007236794666877,
+        "mean": -0.0010366402673075976,
+        "peak": 0.4176146518160972,
+        "max_step": 0.10192110804101338,
+        "band_375": 0.1292085448943917,
+        "band_1500": 0.07753696303267359,
+        "band_6000": 0.05165879631556005
       },
       "wave_bounds": {
-        "ac_rms": 0.14007236794889513,
-        "mean": -0.0010366406639668643,
-        "peak": 0.41761465220646193,
-        "max_step": 0.10192110804244296
+        "ac_rms": 0.14007236794666877,
+        "mean": -0.0010366402673075976,
+        "peak": 0.4176146518160972,
+        "max_step": 0.10192110804101338
       },
-      "circuit_sha256": "f72375e266986a202675d04578108b9f32a342da4601553c71257baa7aa566f4",
+      "circuit_sha256": "0ea2cc175dccaf191890960e68dd14abcca14ed24370399d0329c8cd3144376d",
       "case": "Helios Type 69 Musicland EQ",
-      "wave": "e3153cab3a8e52596b10b5dcd493614db0b625c0a4c533b2f04f77bdc2065be1.f32.gz",
-      "wave_sha256": "e3153cab3a8e52596b10b5dcd493614db0b625c0a4c533b2f04f77bdc2065be1",
+      "wave": "63fea9fd5803c9718eb808ff0d1b0de0646039dd31593cda30e30c85d0509c19.f32.gz",
+      "wave_sha256": "63fea9fd5803c9718eb808ff0d1b0de0646039dd31593cda30e30c85d0509c19",
       "reference_stride": 7
     },
     "Maag EQ4-500 Parallel Circuit Model/accurate": {
@@ -8370,31 +8370,31 @@
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 30498,
-      "line_trials": 289,
+      "evaluations": 30108,
+      "line_trials": 260,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 0,
-      "newton": 289,
+      "newton": 260,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17184820029016096,
-        "mean": 1.0889025314422141e-06,
-        "peak": 0.5066559451774898,
-        "max_step": 0.1238736599788454,
-        "band_375": 0.158539895330385,
-        "band_1500": 0.09511961303429349,
-        "band_6000": 0.06333836026993032
+        "ac_rms": 0.17184820028781206,
+        "mean": 1.0889031393428077e-06,
+        "peak": 0.50665594516478,
+        "max_step": 0.12387365997496877,
+        "band_375": 0.15853989532829976,
+        "band_1500": 0.09511961303249675,
+        "band_6000": 0.063338360269124
       },
       "wave_bounds": {
-        "ac_rms": 0.17184820029016096,
-        "mean": 1.0889025314422141e-06,
-        "peak": 0.5066559451774898,
-        "max_step": 0.1238736599788454
+        "ac_rms": 0.17184820028781206,
+        "mean": 1.0889031393428077e-06,
+        "peak": 0.50665594516478,
+        "max_step": 0.12387365997496877
       },
-      "circuit_sha256": "7324b451cfb05e3cd78823e8fb54d9dec2fd6617c845580d85950511c9bb67da",
+      "circuit_sha256": "b420af04065acea266990223c06d47dbf5d341840ef12b87bda6b83533d5b977",
       "case": "Sontec MES-432C-9 Circuit Model",
       "wave": "adaad41bc449ecceb9195fb3a7f999d0c29c5bab678a904d07939a5a487c4760.f32.gz",
       "wave_sha256": "adaad41bc449ecceb9195fb3a7f999d0c29c5bab678a904d07939a5a487c4760",
@@ -8414,24 +8414,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.1718482002876223,
-        "mean": 1.0889028120450576e-06,
-        "peak": 0.5066559451495868,
-        "max_step": 0.12387365997831504,
-        "band_375": 0.15853989532657398,
-        "band_1500": 0.0951196130341844,
-        "band_6000": 0.06333836027047762
+        "ac_rms": 0.17184820029567732,
+        "mean": 1.0889033704581767e-06,
+        "peak": 0.5066559451809031,
+        "max_step": 0.12387365998590522,
+        "band_375": 0.15853989533913787,
+        "band_1500": 0.09511961303379603,
+        "band_6000": 0.0633383602680351
       },
       "wave_bounds": {
-        "ac_rms": 0.1718482002876223,
-        "mean": 1.0889028120450576e-06,
-        "peak": 0.5066559451495868,
-        "max_step": 0.12387365997831504
+        "ac_rms": 0.17184820029567732,
+        "mean": 1.0889033704581767e-06,
+        "peak": 0.5066559451809031,
+        "max_step": 0.12387365998590522
       },
-      "circuit_sha256": "7324b451cfb05e3cd78823e8fb54d9dec2fd6617c845580d85950511c9bb67da",
+      "circuit_sha256": "b420af04065acea266990223c06d47dbf5d341840ef12b87bda6b83533d5b977",
       "case": "Sontec MES-432C-9 Circuit Model",
-      "wave": "adaad41bc449ecceb9195fb3a7f999d0c29c5bab678a904d07939a5a487c4760.f32.gz",
-      "wave_sha256": "adaad41bc449ecceb9195fb3a7f999d0c29c5bab678a904d07939a5a487c4760",
+      "wave": "42eba15f9c6edbe8d15c0fca94c3f479a45adadbf5e085d880e47e7f297ae9d9.f32.gz",
+      "wave_sha256": "42eba15f9c6edbe8d15c0fca94c3f479a45adadbf5e085d880e47e7f297ae9d9",
       "reference_stride": 7
     },
     "Sontec MES-432C-9 Circuit Model/preview": {
@@ -8448,24 +8448,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.1718482002876223,
-        "mean": 1.0889028120450576e-06,
-        "peak": 0.5066559451495868,
-        "max_step": 0.12387365997831504,
-        "band_375": 0.15853989532657398,
-        "band_1500": 0.0951196130341844,
-        "band_6000": 0.06333836027047762
+        "ac_rms": 0.17184820029567732,
+        "mean": 1.0889033704581767e-06,
+        "peak": 0.5066559451809031,
+        "max_step": 0.12387365998590522,
+        "band_375": 0.15853989533913787,
+        "band_1500": 0.09511961303379603,
+        "band_6000": 0.0633383602680351
       },
       "wave_bounds": {
-        "ac_rms": 0.1718482002876223,
-        "mean": 1.0889028120450576e-06,
-        "peak": 0.5066559451495868,
-        "max_step": 0.12387365997831504
+        "ac_rms": 0.17184820029567732,
+        "mean": 1.0889033704581767e-06,
+        "peak": 0.5066559451809031,
+        "max_step": 0.12387365998590522
       },
-      "circuit_sha256": "7324b451cfb05e3cd78823e8fb54d9dec2fd6617c845580d85950511c9bb67da",
+      "circuit_sha256": "b420af04065acea266990223c06d47dbf5d341840ef12b87bda6b83533d5b977",
       "case": "Sontec MES-432C-9 Circuit Model",
-      "wave": "adaad41bc449ecceb9195fb3a7f999d0c29c5bab678a904d07939a5a487c4760.f32.gz",
-      "wave_sha256": "adaad41bc449ecceb9195fb3a7f999d0c29c5bab678a904d07939a5a487c4760",
+      "wave": "42eba15f9c6edbe8d15c0fca94c3f479a45adadbf5e085d880e47e7f297ae9d9.f32.gz",
+      "wave_sha256": "42eba15f9c6edbe8d15c0fca94c3f479a45adadbf5e085d880e47e7f297ae9d9",
       "reference_stride": 7
     },
     "Soundcraft Series 600 Mono Input/accurate": {
@@ -8686,24 +8686,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10417951605817992,
-        "mean": -0.000259684233434022,
-        "peak": 0.30758497233589954,
-        "max_step": 0.07614628316455763,
-        "band_375": 0.09614892753389034,
-        "band_1500": 0.057297905144877904,
-        "band_6000": 0.038812552453682245
+        "ac_rms": 0.10416652222646171,
+        "mean": -0.0002596241887044272,
+        "peak": 0.3075896943821075,
+        "max_step": 0.07614859030892074,
+        "band_375": 0.0961225643846519,
+        "band_1500": 0.05730863828370017,
+        "band_6000": 0.03881518312303648
       },
       "wave_bounds": {
-        "ac_rms": 0.10417951605817992,
-        "mean": -0.000259684233434022,
-        "peak": 0.30758497233589954,
-        "max_step": 0.07614628316455763
+        "ac_rms": 0.10416652222646171,
+        "mean": -0.0002596241887044272,
+        "peak": 0.3075896943821075,
+        "max_step": 0.07614859030892074
       },
-      "circuit_sha256": "8976211f4b110b3eb2bf80e6f041b7bace7e96b2558aa305912200d1f1c0491b",
+      "circuit_sha256": "537aff127dc47d6bdce46f01f82529087f6395b4c9ece6844e4250784e44a18e",
       "case": "Trident Series 80B Four-Band EQ S800",
-      "wave": "99b2ec962d3cadce5e5bacf146a2c8d91030fc24937cd42c8eb9d53096703d54.f32.gz",
-      "wave_sha256": "99b2ec962d3cadce5e5bacf146a2c8d91030fc24937cd42c8eb9d53096703d54",
+      "wave": "b28d4c4056f575f39bb715e420ecb57ab0867f67d9a806eb3cc4be2386d469c4.f32.gz",
+      "wave_sha256": "b28d4c4056f575f39bb715e420ecb57ab0867f67d9a806eb3cc4be2386d469c4",
       "reference_stride": 7
     },
     "Trident Series 80B Four-Band EQ S800/fast": {
@@ -8720,24 +8720,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10417951605828106,
-        "mean": -0.00025968423342634313,
-        "peak": 0.30758497233692456,
-        "max_step": 0.07614628316457944,
-        "band_375": 0.09614892753390607,
-        "band_1500": 0.057297905145029374,
-        "band_6000": 0.03881255245376639
+        "ac_rms": 0.1041665222263239,
+        "mean": -0.0002596241887077948,
+        "peak": 0.3075896943808617,
+        "max_step": 0.07614859030909171,
+        "band_375": 0.09612256438454392,
+        "band_1500": 0.05730863828359871,
+        "band_6000": 0.038815183122986575
       },
       "wave_bounds": {
-        "ac_rms": 0.10417951605828106,
-        "mean": -0.00025968423342634313,
-        "peak": 0.30758497233692456,
-        "max_step": 0.07614628316457944
+        "ac_rms": 0.1041665222263239,
+        "mean": -0.0002596241887077948,
+        "peak": 0.3075896943808617,
+        "max_step": 0.07614859030909171
       },
-      "circuit_sha256": "8976211f4b110b3eb2bf80e6f041b7bace7e96b2558aa305912200d1f1c0491b",
+      "circuit_sha256": "537aff127dc47d6bdce46f01f82529087f6395b4c9ece6844e4250784e44a18e",
       "case": "Trident Series 80B Four-Band EQ S800",
-      "wave": "99b2ec962d3cadce5e5bacf146a2c8d91030fc24937cd42c8eb9d53096703d54.f32.gz",
-      "wave_sha256": "99b2ec962d3cadce5e5bacf146a2c8d91030fc24937cd42c8eb9d53096703d54",
+      "wave": "b28d4c4056f575f39bb715e420ecb57ab0867f67d9a806eb3cc4be2386d469c4.f32.gz",
+      "wave_sha256": "b28d4c4056f575f39bb715e420ecb57ab0867f67d9a806eb3cc4be2386d469c4",
       "reference_stride": 7
     },
     "Trident Series 80B Four-Band EQ S800/preview": {
@@ -8754,24 +8754,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10417951605821399,
-        "mean": -0.00025968423343830367,
-        "peak": 0.3075849723359857,
-        "max_step": 0.0761462831646401,
-        "band_375": 0.09614892753392398,
-        "band_1500": 0.05729790514489593,
-        "band_6000": 0.038812552453696025
+        "ac_rms": 0.10416652222625739,
+        "mean": -0.00025962418870889407,
+        "peak": 0.3075896943811205,
+        "max_step": 0.07614859030901683,
+        "band_375": 0.09612256438448886,
+        "band_1500": 0.05730863828355718,
+        "band_6000": 0.038815183122949834
       },
       "wave_bounds": {
-        "ac_rms": 0.10417951605821399,
-        "mean": -0.00025968423343830367,
-        "peak": 0.3075849723359857,
-        "max_step": 0.0761462831646401
+        "ac_rms": 0.10416652222625739,
+        "mean": -0.00025962418870889407,
+        "peak": 0.3075896943811205,
+        "max_step": 0.07614859030901683
       },
-      "circuit_sha256": "8976211f4b110b3eb2bf80e6f041b7bace7e96b2558aa305912200d1f1c0491b",
+      "circuit_sha256": "537aff127dc47d6bdce46f01f82529087f6395b4c9ece6844e4250784e44a18e",
       "case": "Trident Series 80B Four-Band EQ S800",
-      "wave": "99b2ec962d3cadce5e5bacf146a2c8d91030fc24937cd42c8eb9d53096703d54.f32.gz",
-      "wave_sha256": "99b2ec962d3cadce5e5bacf146a2c8d91030fc24937cd42c8eb9d53096703d54",
+      "wave": "b28d4c4056f575f39bb715e420ecb57ab0867f67d9a806eb3cc4be2386d469c4.f32.gz",
+      "wave_sha256": "b28d4c4056f575f39bb715e420ecb57ab0867f67d9a806eb3cc4be2386d469c4",
       "reference_stride": 7
     },
     "UREI 545 Parametric Equalizer/accurate": {
@@ -9094,31 +9094,31 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10110028425277481,
-        "mean": -0.0005307878395808159,
-        "peak": 0.3040982193674715,
-        "max_step": 0.07504045977261597,
-        "band_375": 0.09327528861534852,
-        "band_1500": 0.05594951329479061,
-        "band_6000": 0.037128284077036715
+        "ac_rms": 0.101100383924621,
+        "mean": -0.00053078860417974,
+        "peak": 0.30409851924805054,
+        "max_step": 0.0750405338182496,
+        "band_375": 0.0932753805726831,
+        "band_1500": 0.05594956845369035,
+        "band_6000": 0.03712832067779035
       },
       "wave_bounds": {
-        "ac_rms": 0.10110028425277481,
-        "mean": -0.0005307878395808159,
-        "peak": 0.3040982193674715,
-        "max_step": 0.07504045977261597
+        "ac_rms": 0.101100383924621,
+        "mean": -0.00053078860417974,
+        "peak": 0.30409851924805054,
+        "max_step": 0.0750405338182496
       },
-      "circuit_sha256": "0ac03b3176581fa0b290b8a9cbe422584ee89ff18b52ab48710a674cd7ded00d",
+      "circuit_sha256": "77b9569cf0260584c96303ed4845700edd46fac4e8936cfe4756392655d17c9c",
       "case": "Neve 1073 Line Preamp EH10023",
-      "wave": "70b4e1fbd5da2460131aabf61ebccba3ab096d0b54159f24947daf2224772338.f32.gz",
-      "wave_sha256": "70b4e1fbd5da2460131aabf61ebccba3ab096d0b54159f24947daf2224772338",
+      "wave": "33c881a9d095fc5f98e2ee8e9daf8a09e371671a62d85b303e28c4bf4efa949e.f32.gz",
+      "wave_sha256": "33c881a9d095fc5f98e2ee8e9daf8a09e371671a62d85b303e28c4bf4efa949e",
       "reference_stride": 7
     },
     "Neve 1073 Line Preamp EH10023/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 39510,
+      "evaluations": 40554,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "fast",
@@ -9128,24 +9128,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10110028997704362,
-        "mean": -0.0005307882204774739,
-        "peak": 0.30409817579453957,
-        "max_step": 0.07504046832770328,
-        "band_375": 0.093275286617548,
-        "band_1500": 0.05594951886534817,
-        "band_6000": 0.03712829736938654
+        "ac_rms": 0.10110038690579182,
+        "mean": -0.0005307896044255446,
+        "peak": 0.30409854700135597,
+        "max_step": 0.07504057555954091,
+        "band_375": 0.09327537794671226,
+        "band_1500": 0.05594957101366825,
+        "band_6000": 0.03712832750636271
       },
       "wave_bounds": {
-        "ac_rms": 0.10110028997704362,
-        "mean": -0.0005307882204774739,
-        "peak": 0.30409817579453957,
-        "max_step": 0.07504046832770328
+        "ac_rms": 0.10110038690579182,
+        "mean": -0.0005307896044255446,
+        "peak": 0.30409854700135597,
+        "max_step": 0.07504057555954091
       },
-      "circuit_sha256": "0ac03b3176581fa0b290b8a9cbe422584ee89ff18b52ab48710a674cd7ded00d",
+      "circuit_sha256": "77b9569cf0260584c96303ed4845700edd46fac4e8936cfe4756392655d17c9c",
       "case": "Neve 1073 Line Preamp EH10023",
-      "wave": "3cdd1d652dd70b02789c24cd0183582aae1f207518e3e8fbf255f0fb522c57c3.f32.gz",
-      "wave_sha256": "3cdd1d652dd70b02789c24cd0183582aae1f207518e3e8fbf255f0fb522c57c3",
+      "wave": "18c96d26b92b50bfa82cba8a069ef23f53b02fc0dff4508293944c8bf4f872cc.f32.gz",
+      "wave_sha256": "18c96d26b92b50bfa82cba8a069ef23f53b02fc0dff4508293944c8bf4f872cc",
       "reference_stride": 7
     },
     "Neve 1073 Line Preamp EH10023/preview": {
@@ -9162,24 +9162,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10110028532234624,
-        "mean": -0.0005307844337668018,
-        "peak": 0.3040984589007818,
-        "max_step": 0.07504043743227362,
-        "band_375": 0.09327528810444612,
-        "band_1500": 0.05594951367978139,
-        "band_6000": 0.03712828584487978
+        "ac_rms": 0.10110038499462576,
+        "mean": -0.0005307852535074242,
+        "peak": 0.30409875890240623,
+        "max_step": 0.07504051147400226,
+        "band_375": 0.09327538006084511,
+        "band_1500": 0.05594956883838718,
+        "band_6000": 0.03712832244561041
       },
       "wave_bounds": {
-        "ac_rms": 0.10110028532234624,
-        "mean": -0.0005307844337668018,
-        "peak": 0.3040984589007818,
-        "max_step": 0.07504043743227362
+        "ac_rms": 0.10110038499462576,
+        "mean": -0.0005307852535074242,
+        "peak": 0.30409875890240623,
+        "max_step": 0.07504051147400226
       },
-      "circuit_sha256": "0ac03b3176581fa0b290b8a9cbe422584ee89ff18b52ab48710a674cd7ded00d",
+      "circuit_sha256": "77b9569cf0260584c96303ed4845700edd46fac4e8936cfe4756392655d17c9c",
       "case": "Neve 1073 Line Preamp EH10023",
-      "wave": "88f18cf432e9e7d1f9279395d181e34514f2a72a2eb6562c702a36d7db68e56d.f32.gz",
-      "wave_sha256": "88f18cf432e9e7d1f9279395d181e34514f2a72a2eb6562c702a36d7db68e56d",
+      "wave": "224e0dc692d6a8057486f366ccad15a807409fdfefe10e7143f4faccd31596a6.f32.gz",
+      "wave_sha256": "224e0dc692d6a8057486f366ccad15a807409fdfefe10e7143f4faccd31596a6",
       "reference_stride": 7
     },
     "Ampeg B-15N Portaflex/accurate": {
@@ -17344,8 +17344,8 @@
     }
   },
   "provenance": {
-    "declared_core_revision": "c99c880437cacb9f8c1f9eeb622967b0b8448704",
-    "renderer_sha256": "97f21c9832a8b8156c52d16ae40ef85b2a7a776032f3e6155262b15a66eff66d",
+    "declared_core_revision": "804d7a11ae1cefe2a5f90ed745b8b1cf8bfdce7f",
+    "renderer_sha256": "c9b2aac6a7601c12b6f93542eb1e7bcfeaa0a0392286bf31d8aff6777c6851fb",
     "sample_rate": 48000,
     "block_size": 128,
     "oversampling": 1,
