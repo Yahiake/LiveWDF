@@ -990,7 +990,7 @@ void LiveWDFPluginEditor::showSettings() {
             // The blocks in chain order, an amp's preamp and power amp apart, under one row that sets them all.
             lite.emplace_back(-1, false);
             for (const int unit : processor.chainOrder())
-                if (unit < chain::cabUnit && processor.slot(unit).hasCircuit()) {
+                if (unit < chain::cabUnit && (chain::rig || unit == chain::ampSlot) && processor.slot(unit).hasCircuit()) {
                     if (processor.slot(unit).liteFitted() & 2)
                         lite.emplace_back(unit, true);
                     lite.emplace_back(unit, false);
