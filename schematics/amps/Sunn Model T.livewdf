@@ -12,7 +12,7 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 2,
+        "x": -4,
         "y": 10
       }
     },
@@ -162,7 +162,7 @@
       "id": "POT1",
       "properties": {
         "label": "Normal",
-        "taper": "Log"
+        "taper": "Linear"
       },
       "type": "pot",
       "values": {
@@ -362,7 +362,7 @@
       "id": "POT2",
       "properties": {
         "label": "Treble",
-        "taper": "Log"
+        "taper": "Linear"
       },
       "type": "pot",
       "values": {
@@ -380,7 +380,7 @@
       "id": "POT3",
       "properties": {
         "label": "Bass",
-        "taper": "Log"
+        "taper": "Linear"
       },
       "type": "pot",
       "values": {
@@ -398,7 +398,7 @@
       "id": "POT4",
       "properties": {
         "label": "Mid Range",
-        "taper": "Log"
+        "taper": "Linear"
       },
       "type": "pot",
       "values": {
@@ -460,7 +460,7 @@
       "id": "POT5",
       "properties": {
         "label": "Master Volume",
-        "taper": "Log"
+        "taper": "Linear"
       },
       "type": "pot",
       "values": {
@@ -484,6 +484,294 @@
         "rotation": 0,
         "x": 61,
         "y": 22
+      }
+    },
+    {
+      "id": "C8",
+      "properties": {
+        "label": "C8",
+        "preampTap": "a"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08,
+        "preampFullScaleVolts": 82.821999
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 68,
+        "y": 16
+      }
+    },
+    {
+      "id": "V4",
+      "properties": {
+        "model": "12AX7A",
+        "powerAmp": "1"
+      },
+      "type": "triode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 75,
+        "y": 16
+      }
+    },
+    {
+      "id": "V5",
+      "properties": {
+        "model": "12AX7A",
+        "powerAmp": "1"
+      },
+      "type": "triode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 81,
+        "y": 16
+      }
+    },
+    {
+      "id": "R10",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 470
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 78,
+        "y": 23
+      }
+    },
+    {
+      "id": "R11",
+      "properties": {
+        "label": "R11",
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 4700
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 78,
+        "y": 29
+      }
+    },
+    {
+      "id": "R12",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 75,
+        "y": 26
+      }
+    },
+    {
+      "id": "R13",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 81,
+        "y": 26
+      }
+    },
+    {
+      "id": "C9",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1e-07
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 84,
+        "y": 29
+      }
+    },
+    {
+      "id": "R14",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 10000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 78,
+        "y": 35
+      }
+    },
+    {
+      "id": "GND8",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 78,
+        "y": 41
+      }
+    },
+    {
+      "id": "C10",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 84,
+        "y": 35
+      }
+    },
+    {
+      "id": "POT6",
+      "properties": {
+        "label": "Presence",
+        "taper": "RevLog",
+        "powerAmp": "1"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 25000
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 180,
+        "x": 84,
+        "y": 41
+      }
+    },
+    {
+      "id": "GND9",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 84,
+        "y": 47
+      }
+    },
+    {
+      "id": "R15",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 82000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 75,
+        "y": -3
+      }
+    },
+    {
+      "id": "R16",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 120000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 81,
+        "y": 9
+      }
+    },
+    {
+      "id": "C11",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.7e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 78,
+        "y": 12
+      }
+    },
+    {
+      "id": "VDC3",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "rail",
+      "values": {
+        "dc": 400
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 78,
+        "y": -7
+      }
+    },
+    {
+      "id": "C12",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.5e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 85,
+        "y": 12
       }
     },
     {
@@ -516,46 +804,6 @@
         "rotation": 0,
         "x": 17,
         "y": 23
-      }
-    },
-    {
-      "id": "R18",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 680
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 180,
-        "x": 14,
-        "y": 30
-      }
-    },
-    {
-      "id": "C13",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 0.00025
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 180,
-        "x": 20,
-        "y": 30
-      }
-    },
-    {
-      "id": "GND10",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 17,
-        "y": 36
       }
     },
     {
@@ -618,7 +866,7 @@
       "id": "POT7",
       "properties": {
         "label": "Brite",
-        "taper": "Log"
+        "taper": "Linear"
       },
       "type": "pot",
       "values": {
@@ -687,295 +935,7 @@
       }
     },
     {
-      "id": "PA C8",
-      "properties": {
-        "label": "C8",
-        "preampTap": "a"
-      },
-      "type": "cap",
-      "values": {
-        "value": 2.2e-08,
-        "preampFullScaleVolts": 26.665269
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 90,
-        "x": 68,
-        "y": 16
-      }
-    },
-    {
-      "id": "PA V4",
-      "properties": {
-        "model": "12AX7A",
-        "powerAmp": "1"
-      },
-      "type": "triode",
-      "values": {
-        "value": 0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 75,
-        "y": 16
-      }
-    },
-    {
-      "id": "PA V5",
-      "properties": {
-        "model": "12AX7A",
-        "powerAmp": "1"
-      },
-      "type": "triode",
-      "values": {
-        "value": 0
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 81,
-        "y": 16
-      }
-    },
-    {
-      "id": "PA R10",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "res",
-      "values": {
-        "value": 470
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 180,
-        "x": 78,
-        "y": 23
-      }
-    },
-    {
-      "id": "PA R11",
-      "properties": {
-        "label": "R11",
-        "powerAmp": "1"
-      },
-      "type": "res",
-      "values": {
-        "value": 4700
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 78,
-        "y": 29
-      }
-    },
-    {
-      "id": "PA R12",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "res",
-      "values": {
-        "value": 1000000
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 90,
-        "x": 75,
-        "y": 26
-      }
-    },
-    {
-      "id": "PA R13",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "res",
-      "values": {
-        "value": 1000000
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 90,
-        "x": 81,
-        "y": 26
-      }
-    },
-    {
-      "id": "PA C9",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "cap",
-      "values": {
-        "value": 1e-07
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 84,
-        "y": 29
-      }
-    },
-    {
-      "id": "PA R14",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "res",
-      "values": {
-        "value": 10000
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 78,
-        "y": 35
-      }
-    },
-    {
-      "id": "PA GND8",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 78,
-        "y": 41
-      }
-    },
-    {
-      "id": "PA C10",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "cap",
-      "values": {
-        "value": 2.2e-08
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 84,
-        "y": 35
-      }
-    },
-    {
-      "id": "PA POT6",
-      "properties": {
-        "label": "Presence",
-        "taper": "RevLog",
-        "powerAmp": "1"
-      },
-      "type": "pot",
-      "values": {
-        "pos": 0.5,
-        "totalR": 25000
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 180,
-        "x": 84,
-        "y": 41
-      }
-    },
-    {
-      "id": "PA GND9",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 84,
-        "y": 47
-      }
-    },
-    {
-      "id": "PA R15",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "res",
-      "values": {
-        "value": 82000
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 75,
-        "y": -3
-      }
-    },
-    {
-      "id": "PA R16",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "res",
-      "values": {
-        "value": 120000
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 81,
-        "y": 9
-      }
-    },
-    {
-      "id": "PA C11",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "cap",
-      "values": {
-        "value": 2.7e-10
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 90,
-        "x": 78,
-        "y": 12
-      }
-    },
-    {
-      "id": "PA VDC3",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "rail",
-      "values": {
-        "dc": 400
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 78,
-        "y": -7
-      }
-    },
-    {
-      "id": "PA C12",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "cap",
-      "values": {
-        "value": 2.5e-08
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 90,
-        "x": 85,
-        "y": 12
-      }
-    },
-    {
-      "id": "PA C13",
+      "id": "C3",
       "properties": {
         "powerAmp": "1"
       },
@@ -991,7 +951,7 @@
       }
     },
     {
-      "id": "PA R17",
+      "id": "R22",
       "properties": {
         "powerAmp": "1"
       },
@@ -1007,7 +967,7 @@
       }
     },
     {
-      "id": "PA R18",
+      "id": "R23",
       "properties": {
         "powerAmp": "1"
       },
@@ -1023,7 +983,7 @@
       }
     },
     {
-      "id": "PA VDC4",
+      "id": "VDC5",
       "properties": {
         "powerAmp": "1"
       },
@@ -1039,7 +999,7 @@
       }
     },
     {
-      "id": "PA XP1",
+      "id": "XP1",
       "properties": {
         "model": "KOREN-6550",
         "powerAmp": "1"
@@ -1056,7 +1016,7 @@
       }
     },
     {
-      "id": "PA R19",
+      "id": "R24",
       "properties": {
         "powerAmp": "1"
       },
@@ -1072,7 +1032,7 @@
       }
     },
     {
-      "id": "PA R20",
+      "id": "R25",
       "properties": {
         "powerAmp": "1"
       },
@@ -1088,8 +1048,10 @@
       }
     },
     {
-      "id": "PA GND10",
-      "properties": {},
+      "id": "GND13",
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "gnd",
       "values": {},
       "visual": {
@@ -1100,7 +1062,7 @@
       }
     },
     {
-      "id": "PA R21",
+      "id": "R26",
       "properties": {
         "powerAmp": "1"
       },
@@ -1116,7 +1078,7 @@
       }
     },
     {
-      "id": "PA XP2",
+      "id": "XP2",
       "properties": {
         "model": "KOREN-6550",
         "powerAmp": "1"
@@ -1133,7 +1095,7 @@
       }
     },
     {
-      "id": "PA R22",
+      "id": "R27",
       "properties": {
         "powerAmp": "1"
       },
@@ -1149,8 +1111,10 @@
       }
     },
     {
-      "id": "PA GND11",
-      "properties": {},
+      "id": "GND14",
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "gnd",
       "values": {},
       "visual": {
@@ -1161,7 +1125,7 @@
       }
     },
     {
-      "id": "PA R23",
+      "id": "R28",
       "properties": {
         "powerAmp": "1"
       },
@@ -1177,7 +1141,7 @@
       }
     },
     {
-      "id": "PA R24",
+      "id": "R29",
       "properties": {
         "powerAmp": "1"
       },
@@ -1193,7 +1157,7 @@
       }
     },
     {
-      "id": "PA XP3",
+      "id": "XP3",
       "properties": {
         "model": "KOREN-6550",
         "powerAmp": "1"
@@ -1210,7 +1174,7 @@
       }
     },
     {
-      "id": "PA R25",
+      "id": "R30",
       "properties": {
         "powerAmp": "1"
       },
@@ -1226,7 +1190,7 @@
       }
     },
     {
-      "id": "PA R26",
+      "id": "R31",
       "properties": {
         "powerAmp": "1"
       },
@@ -1242,8 +1206,10 @@
       }
     },
     {
-      "id": "PA GND12",
-      "properties": {},
+      "id": "GND15",
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "gnd",
       "values": {},
       "visual": {
@@ -1254,7 +1220,7 @@
       }
     },
     {
-      "id": "PA R27",
+      "id": "R32",
       "properties": {
         "powerAmp": "1"
       },
@@ -1270,7 +1236,7 @@
       }
     },
     {
-      "id": "PA XP4",
+      "id": "XP4",
       "properties": {
         "model": "KOREN-6550",
         "powerAmp": "1"
@@ -1287,7 +1253,7 @@
       }
     },
     {
-      "id": "PA R28",
+      "id": "R33",
       "properties": {
         "powerAmp": "1"
       },
@@ -1303,7 +1269,7 @@
       }
     },
     {
-      "id": "PA R29",
+      "id": "R34",
       "properties": {
         "powerAmp": "1"
       },
@@ -1319,7 +1285,7 @@
       }
     },
     {
-      "id": "PA R30",
+      "id": "R35",
       "properties": {
         "powerAmp": "1"
       },
@@ -1335,7 +1301,7 @@
       }
     },
     {
-      "id": "PA VDC5",
+      "id": "VDC6",
       "properties": {
         "powerAmp": "1"
       },
@@ -1351,7 +1317,7 @@
       }
     },
     {
-      "id": "PA T1",
+      "id": "T1",
       "properties": {
         "model": "Real — Auto",
         "powerAmp": "1"
@@ -1369,7 +1335,7 @@
       }
     },
     {
-      "id": "PA R31",
+      "id": "R36",
       "properties": {
         "powerAmp": "1"
       },
@@ -1385,8 +1351,10 @@
       }
     },
     {
-      "id": "PA GND13",
-      "properties": {},
+      "id": "GND16",
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "gnd",
       "values": {},
       "visual": {
@@ -1397,14 +1365,14 @@
       }
     },
     {
-      "id": "PA OUT1",
+      "id": "OUT1",
       "properties": {
         "powerAmp": "1"
       },
       "type": "out",
       "values": {
-        "fullScaleVolts": 235.778756,
-        "powerAmpFullScaleVolts": 117.932999
+        "fullScaleVolts": 232.032586,
+        "powerAmpFullScaleVolts": 31.486576
       },
       "visual": {
         "flipped": false,
@@ -1414,17 +1382,123 @@
       }
     },
     {
-      "id": "PA C8 grid label",
+      "id": "INPUT NORMAL",
+      "type": "switch_res",
+      "values": {},
       "properties": {
-        "name": "PA C8 grid"
+        "label": "Input",
+        "throws": "3",
+        "select": "1",
+        "steps": "Brite|Jumped|Normal"
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 3,
+        "y": -5
+      }
+    },
+    {
+      "id": "INPUT BRITE",
+      "type": "switch_res",
+      "values": {},
+      "properties": {
+        "label": "Input",
+        "throws": "3",
+        "select": "1",
+        "steps": "Brite|Jumped|Normal"
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 3,
+        "y": 21
+      }
+    },
+    {
+      "id": "V1 cathode label",
+      "properties": {
+        "name": "V1 cathode"
       },
       "type": "net_label",
       "values": {},
       "visual": {
         "flipped": false,
-        "rotation": 0,
-        "x": 72,
-        "y": 16
+        "rotation": 90,
+        "x": 17,
+        "y": 3
+      }
+    },
+    {
+      "id": "V6 cathode label",
+      "properties": {
+        "name": "V1 cathode"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 17,
+        "y": 29
+      }
+    },
+    {
+      "id": "R37",
+      "type": "res",
+      "values": {
+        "value": 15556.349186104044
+      },
+      "properties": {
+        "powerAmp": "1"
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 74,
+        "y": 32
+      }
+    },
+    {
+      "id": "NFB tail label",
+      "properties": {
+        "name": "NFB"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 70,
+        "y": 32
+      }
+    },
+    {
+      "id": "NFB out label",
+      "properties": {
+        "name": "NFB"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 120,
+        "y": -1
+      }
+    },
+    {
+      "id": "C8 grid label",
+      "properties": {
+        "name": "C8 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 70,
+        "y": 14
       }
     },
     {
@@ -1439,22 +1513,22 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": -6,
-        "y": 55
+        "x": 64,
+        "y": 25
       }
     },
     {
       "id": "R-PI-Load label",
       "properties": {
-        "name": "PA C8 grid"
+        "name": "C8 grid"
       },
       "type": "net_label",
       "values": {},
       "visual": {
         "flipped": false,
-        "rotation": 90,
-        "x": -6,
-        "y": 55
+        "rotation": 270,
+        "x": 64,
+        "y": 21
       }
     },
     {
@@ -1465,12 +1539,12 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": -6,
-        "y": 59
+        "x": 64,
+        "y": 29
       }
     }
   ],
-  "description": "Sunn Model T with Brite and Normal inputs jumped: two 12AX7 input stages into a cathode follower and the Bass, Mid Range and Treble stack, Master Volume, then a 12AX7 long-tail splitter with Presence and four fixed-bias 6550s.",
+  "description": "Sunn Model T (1973): Input plays the Brite input, the Normal input or both jumped (Brite Out patched to Normal In). Two 12AX7 input stages with Brite and Normal volumes, the Brite one with 470 pF across its mixing resistor, a 12AX7 gain stage and cathode follower into Bass, Mid and Treble, Master Volume, a 12AX7 long-tail splitter with Presence and four fixed-bias 6550s.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1485,9 +1559,12 @@
       "Treble",
       "Master Volume",
       "Presence"
+    ],
+    "switches": [
+      "Input"
     ]
   },
-  "name": "Sunn Model T - Jumped",
+  "name": "Sunn Model T",
   "version": 3,
   "wires": [
     {
@@ -2117,366 +2194,6 @@
     {
       "points": [
         {
-          "x": 17,
-          "y": 12
-        },
-        {
-          "x": 17,
-          "y": 14
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 17,
-          "y": 18
-        },
-        {
-          "x": 17,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 17,
-          "y": 19
-        },
-        {
-          "x": 18,
-          "y": 19
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 22,
-          "y": 19
-        },
-        {
-          "x": 23,
-          "y": 19
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 23,
-          "y": 19
-        },
-        {
-          "x": 23,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 23,
-          "y": 24
-        },
-        {
-          "x": 23,
-          "y": 26
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 6,
-          "y": -3
-        },
-        {
-          "x": 5,
-          "y": -3
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 5,
-          "y": -3
-        },
-        {
-          "x": 5,
-          "y": 23
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 4,
-          "y": 10
-        },
-        {
-          "x": 5,
-          "y": 10
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 5,
-          "y": 23
-        },
-        {
-          "x": 6,
-          "y": 23
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 10,
-          "y": 23
-        },
-        {
-          "x": 14,
-          "y": 23
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 11,
-          "y": 23
-        },
-        {
-          "x": 11,
-          "y": 24
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 11,
-          "y": 28
-        },
-        {
-          "x": 11,
-          "y": 30
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 14,
-          "y": 28
-        },
-        {
-          "x": 14,
-          "y": 27
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 14,
-          "y": 27
-        },
-        {
-          "x": 20,
-          "y": 27
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 20,
-          "y": 27
-        },
-        {
-          "x": 20,
-          "y": 28
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 17,
-          "y": 26
-        },
-        {
-          "x": 17,
-          "y": 27
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 14,
-          "y": 32
-        },
-        {
-          "x": 14,
-          "y": 33
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 14,
-          "y": 33
-        },
-        {
-          "x": 20,
-          "y": 33
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 20,
-          "y": 33
-        },
-        {
-          "x": 20,
-          "y": 32
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 17,
-          "y": 33
-        },
-        {
-          "x": 17,
-          "y": 34
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 26,
-          "y": 22
-        },
-        {
-          "x": 28,
-          "y": 22
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 28,
-          "y": 16
-        },
-        {
-          "x": 27,
-          "y": 16
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 27,
-          "y": 16
-        },
-        {
-          "x": 27,
-          "y": 22
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 32,
-          "y": 16
-        },
-        {
-          "x": 33,
-          "y": 16
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 33,
-          "y": -4
-        },
-        {
-          "x": 33,
-          "y": 22
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 33,
-          "y": 22
-        },
-        {
-          "x": 32,
-          "y": 22
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 32,
-          "y": -4
-        },
-        {
-          "x": 33,
-          "y": -4
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 33,
-          "y": 10
-        },
-        {
-          "x": 36,
-          "y": 10
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 64,
-          "y": 16
-        },
-        {
-          "x": 66,
-          "y": 16
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 70,
           "y": 16
         },
@@ -2867,6 +2584,222 @@
         {
           "x": 89,
           "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": 12
+        },
+        {
+          "x": 17,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": 18
+        },
+        {
+          "x": 17,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": 19
+        },
+        {
+          "x": 18,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 22,
+          "y": 19
+        },
+        {
+          "x": 23,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 23,
+          "y": 19
+        },
+        {
+          "x": 23,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 23,
+          "y": 24
+        },
+        {
+          "x": 23,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 10,
+          "y": 23
+        },
+        {
+          "x": 14,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 11,
+          "y": 23
+        },
+        {
+          "x": 11,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 11,
+          "y": 28
+        },
+        {
+          "x": 11,
+          "y": 30
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": 26
+        },
+        {
+          "x": 17,
+          "y": 27
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 26,
+          "y": 22
+        },
+        {
+          "x": 28,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 28,
+          "y": 16
+        },
+        {
+          "x": 27,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 27,
+          "y": 16
+        },
+        {
+          "x": 27,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 32,
+          "y": 16
+        },
+        {
+          "x": 33,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 33,
+          "y": -4
+        },
+        {
+          "x": 33,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 33,
+          "y": 22
+        },
+        {
+          "x": 32,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 32,
+          "y": -4
+        },
+        {
+          "x": 33,
+          "y": -4
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 33,
+          "y": 10
+        },
+        {
+          "x": 36,
+          "y": 10
         }
       ]
     },
@@ -3455,6 +3388,134 @@
         {
           "x": 119,
           "y": 4
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": -2,
+          "y": 10
+        },
+        {
+          "x": 0,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 0,
+          "y": -8
+        },
+        {
+          "x": 0,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 3,
+          "y": -3
+        },
+        {
+          "x": 6,
+          "y": -3
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 3,
+          "y": -7
+        },
+        {
+          "x": 3,
+          "y": -8
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 5,
+          "y": -7
+        },
+        {
+          "x": 5,
+          "y": -8
+        },
+        {
+          "x": 0,
+          "y": -8
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 3,
+          "y": 23
+        },
+        {
+          "x": 6,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 1,
+          "y": 19
+        },
+        {
+          "x": 0,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 3,
+          "y": 19
+        },
+        {
+          "x": 3,
+          "y": 18
+        },
+        {
+          "x": 0,
+          "y": 18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 76,
+          "y": 32
+        },
+        {
+          "x": 78,
+          "y": 32
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 120,
+          "y": 3
+        },
+        {
+          "x": 120,
+          "y": 1
         }
       ]
     }
