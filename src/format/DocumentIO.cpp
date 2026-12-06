@@ -612,6 +612,13 @@ std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) c
     return hex.str();
 }
 
+void LiveWDFDocument::fingerprintSectionsAs(const LiveWDFDocument& drawn) {
+    for (auto& section : profileSections)
+        if (const auto there = std::ranges::find(drawn.profileSections, section.id, &ProfileSection::id);
+            section.fingerprint.empty() && there != drawn.profileSections.end())
+            section.fingerprint = drawn.sectionFingerprint(*there);
+}
+
 bool LiveWDFDocument::hasAcPowerSupply() const {
     return std::ranges::any_of(components, [](const auto& part) {
         return isPowerAmpPart(part) && (part.type == "src" || part.type == "rail") &&
