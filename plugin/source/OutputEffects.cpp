@@ -53,23 +53,23 @@ constexpr FactoryImpulse factoryCabinets[] = {
     {"air-ampeg-810-md421", "Ampeg 8x10", "air-ampeg-810-md421.wav", 17.90f},
 };
 
-// Makeup puts each reverb's 100 % wet loudness on guitar material at unity with the dry signal.
+// Makeup puts each reverb at unity with the dry signal, measured like the cabs' makeup: loudness on amp + cab DI renders.
 constexpr FactoryImpulse factoryReverbs[] = {
-    {"studio-hall", "Studio Hall", nullptr, -7.25f},
-    {"plate-studio", "Studio Plate", "plate-studio.flac", 2.82f},
-    {"plate-dark", "Dark Plate", "plate-dark.flac", 0.28f},
-    {"spring-combo", "Combo Spring", "spring-combo.flac", 5.74f},
-    {"spring-tank", "Long Tank Spring", "spring-tank.flac", 3.43f},
-    {"hall-small", "Small Hall", "hall-small.flac", 1.03f},
-    {"hall-concert", "Concert Hall", "hall-concert.flac", 1.13f},
-    {"room-genesis-live", "Genesis 6 Live Room", "room-genesis-live.flac", 3.91f},
-    {"room-maida-vale", "Maida Vale Studio 5", "room-maida-vale.flac", 4.28f},
-    {"hall-jack-lyons", "Jack Lyons Concert Hall", "hall-jack-lyons.flac", -0.42f},
-    {"hall-usina-del-arte", "Usina del Arte Symphony Hall", "hall-usina-del-arte.flac", 4.04f},
-    {"church-st-albans", "St Albans Lady Chapel", "church-st-albans.flac", 4.29f},
-    {"church-york-minster", "York Minster", "church-york-minster.flac", 2.05f},
-    {"outdoor-trollers-gill", "Troller's Gill Gorge", "outdoor-trollers-gill.flac", 1.33f},
-    {"outdoor-koli-forest", "Koli Forest in Winter", "outdoor-koli-forest.flac", 4.52f},
+    {"studio-hall", "Studio Hall", nullptr, -7.91f},
+    {"plate-studio", "Studio Plate", "plate-studio.flac", 0.19f},
+    {"plate-dark", "Dark Plate", "plate-dark.flac", -2.33f},
+    {"spring-combo", "Combo Spring", "spring-combo.flac", 8.97f},
+    {"spring-tank", "Long Tank Spring", "spring-tank.flac", 3.60f},
+    {"hall-small", "Small Hall", "hall-small.flac", -0.98f},
+    {"hall-concert", "Concert Hall", "hall-concert.flac", -0.81f},
+    {"room-genesis-live", "Genesis 6 Live Room", "room-genesis-live.flac", 1.10f},
+    {"room-maida-vale", "Maida Vale Studio 5", "room-maida-vale.flac", 2.57f},
+    {"hall-jack-lyons", "Jack Lyons Concert Hall", "hall-jack-lyons.flac", -0.71f},
+    {"hall-usina-del-arte", "Usina del Arte Symphony Hall", "hall-usina-del-arte.flac", 4.64f},
+    {"church-st-albans", "St Albans Lady Chapel", "church-st-albans.flac", 3.03f},
+    {"church-york-minster", "York Minster", "church-york-minster.flac", 1.80f},
+    {"outdoor-trollers-gill", "Troller's Gill Gorge", "outdoor-trollers-gill.flac", -0.13f},
+    {"outdoor-koli-forest", "Koli Forest in Winter", "outdoor-koli-forest.flac", 5.78f},
 };
 
 // Audition suggestions include alternatives where the bank lacks a capture
