@@ -3710,6 +3710,7 @@ bool checkAutoLate(const juce::File& amp, const juce::File& drive) {
     auto& pedal = processor.slot(1);
     if (!processor.loadCircuitFromFile(amp) || !pedal.loadCircuitFromFile(drive))
         return false;
+    processor.setBlockLite(false, 2), processor.setBlockLite(true, 2);
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     long long at = 0;
