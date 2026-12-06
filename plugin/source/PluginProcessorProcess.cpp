@@ -797,6 +797,11 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         outputDone = to;
     };
     int lo = jobs[static_cast<size_t>(workers - 1)].hi + 1;
+    // A stage the audio thread takes over from a helper counts as a cut of its blocks for Auto.
+    const auto cutStages = [&](const auto& job) {
+        for (int k = job.lo; k <= job.hi; ++k)
+            slot(stages[static_cast<size_t>(k)] == tailPlace ? chain::ampSlot : unitAt(k)).cuts_.fetch_add(1, std::memory_order_relaxed);
+    };
     for (int from = 0, to; from < numSamples; from = to) {
         to = std::min(numSamples, from + PIPELINE_CHUNK);
         auto deadline = std::chrono::steady_clock::now() + lateLimit * (from == 0 ? lo - lead : 1);
@@ -821,12 +826,14 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 if (!job.worker->takeBack())
                     continue;
                 cpu_.miss(1 + late);
+                cutStages(job);
                 tookUnclaimed = true;
                 lo = job.lo;
                 deadline = std::chrono::steady_clock::now() + lateLimit;
                 continue;
             }
             cpu_.miss(1 + late);
+            cutStages(jobs[static_cast<size_t>(late)]);
             (claimed ? tookLate : tookUnclaimed) = true;
             const int taken = chainNext_[static_cast<size_t>(lo - 1)].exchange(numSamples, std::memory_order_relaxed);
             // Acquire: the stage's thread finishes the chunk it holds and then never touches it again.

@@ -622,6 +622,22 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
                                       : liteUnits >> unit & 1 && this->slot(unit).liteUs_ > 0 ? this->slot(unit).liteUs_.load() : this->slot(unit).costUs())
                 + (unit == chain::ampSlot && !split ? power : 0));
     }
+    // Never waiting, a chain with a Full stage plays its Lite stages before and after the Full ones on the audio thread and
+    // one between them with the Full stage before it (PluginProcessorProcess.cpp, `audioOwned`).
+    double audioUs = 0.;
+    const auto lite = [&](const std::pair<int, double>& u) { return u.first < chain::cabUnit && liteUnits >> u.first & 1; };
+    if (const auto first = std::ranges::find_if_not(units, lite); liteUnits != 0 && first != units.end()) {
+        const auto last = std::find_if_not(units.rbegin(), units.rend(), lite).base();
+        std::vector<std::pair<int, double>> helped;
+        for (auto it = units.begin(); it != units.end(); ++it)
+            if (it < first || it >= last)
+                audioUs += it->second;
+            else if (lite(*it))
+                helped.back().second += it->second;
+            else
+                helped.push_back(*it);
+        units = std::move(helped);
+    }
     std::vector<Thread> threads;
     for (const auto& group : chain::group(units, static_cast<size_t>(helperThreads()), alone)) {
         auto& thread = threads.emplace_back();
@@ -632,6 +648,8 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
                 thread.candidate = true, thread.candidateUs = std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
         }
     }
+    if (!threads.empty())
+        threads.back().us += audioUs;
     // Each thread at the speed of the core it plays on: a helper's core by its rank, the audio thread's own.
     const std::span<const Thread> helpers(threads.data(), threads.empty() ? 0 : threads.size() - 1);
     for (size_t i = 0; i < threads.size(); ++i)
