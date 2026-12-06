@@ -116,7 +116,7 @@ public:
     class LiveTransferSetup {
     public:
         explicit LiveTransferSetup(const Circuit& circuit)
-            : circuit_(circuit), capState_(circuit.cap.size()), indState_(circuit.ind.size()) {}
+            : circuit_(foldDiodeStacks(circuit)), capState_(circuit.cap.size()), indState_(circuit.ind.size()) {}
         /// Create the other channel's snapshot from this same base circuit.
         LiveTransferSetup makePeer();
         void build(size_t inputSource, bool prepareAffine, bool prepareLag = false);
