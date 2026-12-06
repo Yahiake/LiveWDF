@@ -53,22 +53,23 @@ constexpr FactoryImpulse factoryCabinets[] = {
     {"air-ampeg-810-md421", "Ampeg 8x10", "air-ampeg-810-md421.wav", 17.90f},
 };
 
+// Makeup puts each reverb at unity with the dry signal, measured like the cabs' makeup: loudness on amp + cab DI renders.
 constexpr FactoryImpulse factoryReverbs[] = {
-    {"studio-hall", "Studio Hall", nullptr},
-    {"plate-studio", "Studio Plate", "plate-studio.flac"},
-    {"plate-dark", "Dark Plate", "plate-dark.flac"},
-    {"spring-combo", "Combo Spring", "spring-combo.flac"},
-    {"spring-tank", "Long Tank Spring", "spring-tank.flac"},
-    {"hall-small", "Small Hall", "hall-small.flac"},
-    {"hall-concert", "Concert Hall", "hall-concert.flac"},
-    {"room-genesis-live", "Genesis 6 Live Room", "room-genesis-live.flac"},
-    {"room-maida-vale", "Maida Vale Studio 5", "room-maida-vale.flac"},
-    {"hall-jack-lyons", "Jack Lyons Concert Hall", "hall-jack-lyons.flac"},
-    {"hall-usina-del-arte", "Usina del Arte Symphony Hall", "hall-usina-del-arte.flac"},
-    {"church-st-albans", "St Albans Lady Chapel", "church-st-albans.flac"},
-    {"church-york-minster", "York Minster", "church-york-minster.flac"},
-    {"outdoor-trollers-gill", "Troller's Gill Gorge", "outdoor-trollers-gill.flac"},
-    {"outdoor-koli-forest", "Koli Forest in Winter", "outdoor-koli-forest.flac"},
+    {"studio-hall", "Studio Hall", nullptr, -7.91f},
+    {"plate-studio", "Studio Plate", "plate-studio.flac", 0.19f},
+    {"plate-dark", "Dark Plate", "plate-dark.flac", -2.33f},
+    {"spring-combo", "Combo Spring", "spring-combo.flac", 8.97f},
+    {"spring-tank", "Long Tank Spring", "spring-tank.flac", 3.60f},
+    {"hall-small", "Small Hall", "hall-small.flac", -0.98f},
+    {"hall-concert", "Concert Hall", "hall-concert.flac", -0.81f},
+    {"room-genesis-live", "Genesis 6 Live Room", "room-genesis-live.flac", 1.10f},
+    {"room-maida-vale", "Maida Vale Studio 5", "room-maida-vale.flac", 2.57f},
+    {"hall-jack-lyons", "Jack Lyons Concert Hall", "hall-jack-lyons.flac", -0.71f},
+    {"hall-usina-del-arte", "Usina del Arte Symphony Hall", "hall-usina-del-arte.flac", 4.64f},
+    {"church-st-albans", "St Albans Lady Chapel", "church-st-albans.flac", 3.03f},
+    {"church-york-minster", "York Minster", "church-york-minster.flac", 1.80f},
+    {"outdoor-trollers-gill", "Troller's Gill Gorge", "outdoor-trollers-gill.flac", -0.13f},
+    {"outdoor-koli-forest", "Koli Forest in Winter", "outdoor-koli-forest.flac", 5.78f},
 };
 
 // Audition suggestions include alternatives where the bank lacks a capture
@@ -349,6 +350,7 @@ struct OutputEffects::PreparedRoom {
         : impulseRevision(revision) {
         auto response = room.samples.getNumSamples() > 0
             ? OutputEffects::atRate(room, spec.sampleRate) : hallImpulse(spec.sampleRate);
+        response.applyGain(juce::Decibels::decibelsToGain(room.name.isEmpty() ? factoryReverbs[0].makeupDb : room.makeupDb));
         response = retimeTail(std::move(response), spec.sampleRate, size);
         frames = response.getNumSamples();
         history = static_cast<size_t>(frames) + spec.maximumBlockSize;
