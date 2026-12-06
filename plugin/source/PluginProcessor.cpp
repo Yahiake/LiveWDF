@@ -1979,7 +1979,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         lightLeft_.swap(light);
         lightRight_.swap(lightRight);
         liteAdapt_.swap(adapt);
-        const bool powerWasLite = powerAmpProfileActive_;
         powerAmpProfileActive_ = attemptedProfileActive_ = profileActive;
         loopSplit_ = loopSplit;
         loopAtPreamp_ = section != AmpSection::powerAmp && (loopSplit || profileActive || !hasPowerAmp || section == AmpSection::preamp);
@@ -1995,8 +1994,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         // A block switching between its Lite and the stand-in for its Full while playing keeps the same Lite playing.
         const bool played = playedSinceLoad_.exchange(false, std::memory_order_relaxed);
         const bool carry = carried && played && preampLoaded && standIn && preampLeft_ && (preampLight_ || preampStandIn_) && preampLight_ != preampLight;
-        // A power amp switched from its Lite to Full while playing plays the Lite stand-in until the new engine settled.
-        const bool settle = carried && played && powerWasLite && !profileActive && cutReady && !loopSplit && preampLoaded;
         if (!carry) {
             preampLeft_.swap(preamp);
             preampRight_.swap(preampRight);
@@ -2048,10 +2045,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             powerAmpCutVolts_ = {cut, cut * sectionDoc.outputTrim(false), cut * sectionDoc.outputTrim(true)};
         }
         fallbackTapDc_ = std::numeric_limits<double>::quiet_NaN();
-        fallbackPhase_ = (carry && !preampLight) || settle ? 1.f : 0.f;
+        fallbackPhase_ = carry && !preampLight ? 1.f : 0.f;
         deferred_.clear();
-        fallbackHold_ = settle ? static_cast<int>(kAmpSettle * sampleRate_) : carry && !preampLight ? static_cast<int>(kFallbackHold * sampleRate_) : 0;
-        switchFade_.store((carry && !preampLight) || settle ? 3 : 0, std::memory_order_relaxed);
+        fallbackHold_ = carry && !preampLight ? static_cast<int>(kFallbackHold * sampleRate_) : 0;
+        switchFade_.store(carry && !preampLight ? 3 : 0, std::memory_order_relaxed);
         quietSwitch_ = standIn && preampLoaded;
         easeSwitch_ = carried && played && !carry;
         fallbackDelayed_.store(false, std::memory_order_relaxed);
