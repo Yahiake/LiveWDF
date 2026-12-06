@@ -643,9 +643,12 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     settingsBtn_.setTooltip("Settings");
     settingsBtn_.onClick = [this] { showSettings(); };
     addAndMakeVisible(settingsBtn_);
-    // tests/smoke/start_apps.sh opens the settings on every start.
-    if (std::getenv("LIVEWDF_OPEN_SETTINGS") != nullptr)
+    // tests/smoke/start_apps.sh opens the settings on every start, then closes them again: on Windows its close
+    // request is ignored while the modal popup is up.
+    if (std::getenv("LIVEWDF_OPEN_SETTINGS") != nullptr) {
         settingsBtn_.triggerClick();
+        juce::Timer::callAfterDelay(5000, [] { juce::ModalComponentManager::getInstance()->cancelAllModalComponents(); });
+    }
 }
 
 juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDocument& doc) const {
@@ -761,6 +764,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
     dynamicSwitchButtons_.clear();
     dynamicSwitchNames_.clear();
     dynamicSwitchThrowCounts_.clear();
+    dynamicSwitchSteps_.clear();
 
     if (chain::rig) {
         const bool amp = circuitSlot_ == ChainView::amp;
@@ -848,6 +852,9 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         dynamicSwitchNames_.push_back(juce::String(switchGroups[i].name).toUpperCase());
         const int throws = circuit().getSwitchGroupThrowCount(groupIndex);
         dynamicSwitchThrowCounts_.push_back(throws);
+        const auto part = std::ranges::find(doc.components, switchGroups[i].members.front().id, &wdf::SchematicComponent::id);
+        dynamicSwitchSteps_.push_back(juce::StringArray::fromTokens(
+            part != doc.components.end() && part->properties.contains("steps") ? juce::String(part->properties.at("steps")) : "", "|", ""));
 
         auto button = std::make_unique<juce::TextButton>();
         button->setClickingTogglesState(throws == 2);
@@ -880,9 +887,10 @@ void LiveWDFPluginEditor::updateSwitchButton(int index, juce::TextButton& button
 
     const int position = circuit().getSwitchGroupPosition(index);
     const int throws = dynamicSwitchThrowCounts_[static_cast<size_t>(index)];
+    const auto& steps = dynamicSwitchSteps_[static_cast<size_t>(index)];
     button.setButtonText(dynamicSwitchNames_[static_cast<size_t>(index)]
-                         + (throws > 2 ? " " + juce::String::charToString(
-                               static_cast<juce::juce_wchar>('A' + position)) : ""));
+                         + (steps.size() == throws ? " " + steps[position]
+                            : throws > 2 ? " " + juce::String::charToString(static_cast<juce::juce_wchar>('A' + position)) : ""));
     button.setToggleState(throws == 2 && position == 1, juce::dontSendNotification);
 }
 
