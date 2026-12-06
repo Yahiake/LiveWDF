@@ -17341,6 +17341,108 @@
       "wave": "3dc60e440c9af14cc6a1eb8a20180c61ecfcd86e90a7a69f2ee8c03cbc4afcd9.f32.gz",
       "wave_sha256": "3dc60e440c9af14cc6a1eb8a20180c61ecfcd86e90a7a69f2ee8c03cbc4afcd9",
       "reference_stride": 7
+    },
+    "SSL-G-Comp-500/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 179598,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 11335,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.20446782639602018,
+        "mean": -0.0005792768943888382,
+        "peak": 0.6045137716164549,
+        "max_step": 0.1521529144803057,
+        "band_375": 0.18871845893695324,
+        "band_1500": 0.11319312809970117,
+        "band_6000": 0.0750236302745811
+      },
+      "wave_bounds": {
+        "ac_rms": 0.20446782639602018,
+        "mean": -0.0005792768943888382,
+        "peak": 0.6045137716164549,
+        "max_step": 0.1521529144803057
+      },
+      "circuit_sha256": "5695dd965f56df8263e8f5fef0ffa5bc1a20a308bd63328f32c6107bfb539f2c",
+      "case": "SSL-G-Comp-500",
+      "wave": "4dfbf25abc82d3b1c4dd1df267b651cfa7c7ea43f8636512a06aea5235581fd8.f32.gz",
+      "wave_sha256": "4dfbf25abc82d3b1c4dd1df267b651cfa7c7ea43f8636512a06aea5235581fd8",
+      "reference_stride": 7
+    },
+    "SSL-G-Comp-500/fast": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 163065,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "fast",
+      "moves": 0,
+      "newton": 9901,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.2044678264395505,
+        "mean": -0.0005792768956251517,
+        "peak": 0.6045137716297393,
+        "max_step": 0.15215291449199098,
+        "band_375": 0.18871845897901426,
+        "band_1500": 0.11319312812495985,
+        "band_6000": 0.07502363029133377
+      },
+      "wave_bounds": {
+        "ac_rms": 0.2044678264395505,
+        "mean": -0.0005792768956251517,
+        "peak": 0.6045137716297393,
+        "max_step": 0.15215291449199098
+      },
+      "circuit_sha256": "5695dd965f56df8263e8f5fef0ffa5bc1a20a308bd63328f32c6107bfb539f2c",
+      "case": "SSL-G-Comp-500",
+      "wave": "09fe85e7985b89c09fa9fda88e4600bad1d946ca7375426ad6b2acdd997a3c4d.f32.gz",
+      "wave_sha256": "09fe85e7985b89c09fa9fda88e4600bad1d946ca7375426ad6b2acdd997a3c4d",
+      "reference_stride": 7
+    },
+    "SSL-G-Comp-500/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 136596,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 10295,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.20446782638820368,
+        "mean": -0.0005792768940762256,
+        "peak": 0.6045137716109396,
+        "max_step": 0.15215291447639656,
+        "band_375": 0.18871845892962857,
+        "band_1500": 0.11319312809529945,
+        "band_6000": 0.07502363027166468
+      },
+      "wave_bounds": {
+        "ac_rms": 0.20446782638820368,
+        "mean": -0.0005792768940762256,
+        "peak": 0.6045137716109396,
+        "max_step": 0.15215291447639656
+      },
+      "circuit_sha256": "5695dd965f56df8263e8f5fef0ffa5bc1a20a308bd63328f32c6107bfb539f2c",
+      "case": "SSL-G-Comp-500",
+      "wave": "8be18a0371ae47b9414d052ff64af14c7a3ed5da0d291d8d16006e5349cbc076.f32.gz",
+      "wave_sha256": "8be18a0371ae47b9414d052ff64af14c7a3ed5da0d291d8d16006e5349cbc076",
+      "reference_stride": 7
     }
   },
   "provenance": {
