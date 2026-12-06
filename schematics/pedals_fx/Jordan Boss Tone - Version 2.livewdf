@@ -375,7 +375,7 @@
         "externalDefaultOhms": 1000000,
         "externalMaxOhms": 1000000,
         "externalMinOhms": 5000,
-        "fullScaleVolts": 1
+        "fullScaleVolts": 0.996129
       },
       "visual": {
         "flipped": false,

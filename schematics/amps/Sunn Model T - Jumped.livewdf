@@ -690,11 +690,12 @@
       "id": "PA C8",
       "properties": {
         "label": "C8",
-        "preampTap": "b"
+        "preampTap": "a"
       },
       "type": "cap",
       "values": {
-        "value": 2.2e-08
+        "value": 2.2e-08,
+        "preampFullScaleVolts": 26.665269
       },
       "visual": {
         "flipped": false,
@@ -1402,13 +1403,70 @@
       },
       "type": "out",
       "values": {
-        "fullScaleVolts": 0.660061200414264
+        "fullScaleVolts": 235.778756,
+        "powerAmpFullScaleVolts": 117.932999
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 122,
         "y": 3
+      }
+    },
+    {
+      "id": "PA C8 grid label",
+      "properties": {
+        "name": "PA C8 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 72,
+        "y": 16
+      }
+    },
+    {
+      "id": "R-PI-Load",
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "properties": {
+        "preampOnly": "1"
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -6,
+        "y": 55
+      }
+    },
+    {
+      "id": "R-PI-Load label",
+      "properties": {
+        "name": "PA C8 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": -6,
+        "y": 55
+      }
+    },
+    {
+      "id": "GND-PI-Load",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -6,
+        "y": 59
       }
     }
   ],

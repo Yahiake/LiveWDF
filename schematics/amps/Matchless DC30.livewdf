@@ -282,11 +282,12 @@
     {
       "id": "C6",
       "properties": {
-        "preampTap": "b"
+        "preampTap": "a"
       },
       "type": "cap",
       "values": {
-        "value": 1e-08
+        "value": 1e-08,
+        "preampFullScaleVolts": 43.030692
       },
       "visual": {
         "flipped": false,
@@ -996,7 +997,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 21.390029881973874
+        "fullScaleVolts": 471.586348,
+        "powerAmpFullScaleVolts": 331.882845
       },
       "visual": {
         "flipped": false,
@@ -1796,6 +1798,62 @@
         "rotation": 0,
         "x": -3,
         "y": 38
+      }
+    },
+    {
+      "id": "C6 grid label",
+      "properties": {
+        "name": "C6 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 58,
+        "y": 24
+      }
+    },
+    {
+      "id": "R-PI-Load",
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "properties": {
+        "preampOnly": "1"
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -17,
+        "y": 89
+      }
+    },
+    {
+      "id": "R-PI-Load label",
+      "properties": {
+        "name": "C6 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": -17,
+        "y": 89
+      }
+    },
+    {
+      "id": "GND-PI-Load",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -17,
+        "y": 93
       }
     }
   ],

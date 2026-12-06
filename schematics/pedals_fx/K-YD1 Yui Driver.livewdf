@@ -582,7 +582,7 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 1
+        "fullScaleVolts": 1.704479
       },
       "visual": {
         "flipped": false,
@@ -608,7 +608,7 @@
       "properties": {},
       "type": "rail",
       "values": {
-        "dc": 9
+        "dc": 0
       },
       "visual": {
         "flipped": false,
