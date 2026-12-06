@@ -166,7 +166,7 @@ bool EditorWindow::selfTestArmByShortcut(char letter, bool withCommand,
     // canvas matches on the text character first, so a press built any other
     // way would not exercise the same path the user's does.
     const auto code = static_cast<int>(static_cast<juce::juce_wchar>(letter));
-    const auto mods = withCommand ? juce::ModifierKeys::ctrlModifier
+    const auto mods = withCommand ? juce::ModifierKeys::commandModifier
                                    : juce::ModifierKeys();
 
     editor.keyPressed(juce::KeyPress(code, mods, static_cast<juce::juce_wchar>(letter)));
@@ -619,7 +619,7 @@ bool EditorWindow::selfTestUndoRedo() {
     // the drag started from where it was put down. The drawing must not move.
     const auto yBeforeKey = partY();
     editor.keyPressed(juce::KeyPress(static_cast<int>(static_cast<juce::juce_wchar>('z')),
-                                     juce::ModifierKeys::ctrlModifier,
+                                     juce::ModifierKeys::commandModifier,
                                      static_cast<juce::juce_wchar>('z')));
     if (partY() != yBeforeKey) {
         selfTestNote_ = "undoing in the middle of a drag moved the sheet";
