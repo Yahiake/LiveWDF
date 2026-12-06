@@ -1084,7 +1084,7 @@ void LiveWDFPluginEditor::showSettings() {
             juce::ComboBox choice;
         };
         std::deque<LiteRow> lite;
-        bool fitted(const LiteRow& row) const { return processor.slot(row.slot).liteFitted() & (row.preamp ? 2 : 1); }
+        bool fitted(const LiteRow& row) const { return processor.slot(row.slot).liteFitted() & (row.preamp ? 4 : 1); }
         juce::Viewport blocks;
         juce::Component list;
         struct ExportChoice { juce::ToggleButton button; std::unique_ptr<ButtonAttachment> attachment; };
@@ -1531,7 +1531,7 @@ void LiveWDFPluginEditor::timerCallback() {
     tuner_.setSampleRate(processor_.getHostSampleRate());
     for (size_t i = 0; chain::rig && i < blockLite_.size(); ++i) {
         auto& circuit = processor_.slot(circuitSlot_);
-        const bool amp = circuit.liteFitted() & 2, fitted = circuit.liteFitted() & (i == 1 ? 2 : 1);
+        const bool amp = circuit.liteFitted() & 2, fitted = circuit.liteFitted() & (i == 1 ? 4 : 1);
         for (size_t choice = 0; choice < 3; ++choice)
             blockLite_[i].changeItemText(static_cast<int>(choice) + 1, (amp ? i == 1 ? "Preamp " : "Power amp " : "") + juce::String(std::array{"Full", "Auto", "Lite"}[choice]));
         blockLite_[i].setEnabled(fitted);

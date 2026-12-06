@@ -115,6 +115,7 @@ public:
     /// This block's Full (0), Auto (1) or Lite (2), with `preamp` an amp's preamp; message thread writes.
     long blockLite(bool preamp) const;
     void setBlockLite(bool preamp, int choice);
+    void storeLiteFitted(const wdf::LiveWDFDocument& doc);
     /// Bit 0: the block has a Lite fitted; bit 1: an amp whose preamp has its own switch.
     int liteFitted() const noexcept { return liteFitted_.load(std::memory_order_relaxed); }
     /// Bit 0: the device, or an amp's power amp, plays its Lite now; bit 1: an amp's preamp does.

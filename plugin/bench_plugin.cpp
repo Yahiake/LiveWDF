@@ -4351,6 +4351,22 @@ bool checkLiteSwitchMoves(const juce::File& pedalFile) {
     };
     return pedal.litePlaying() && !liteWhileMoved("Effect / Bypass") && liteWhileMoved("Color") && pedal.litePlaying();
 }
+
+// The Triple Rectifier has no Lite on Red, so its block offers none there and both again back on the drawn channel.
+bool checkLiteFittedSwitch(const juce::File& ampFile) {
+    livewdf::LiveWDFPluginProcessor amp(false);
+    amp.prepareToPlay(kSampleRate, 128);
+    if (!amp.loadCircuitFromFile(ampFile))
+        return false;
+    const auto groups = amp.getSwitchGroups();
+    const int red = static_cast<int>(std::ranges::find(groups, "RED", &wdf::LiveControlGroup::name) - groups.begin());
+    const int drawn = amp.liteFitted();
+    amp.setSwitchGroupPosition(red, 1);
+    const int onRed = amp.liteFitted();
+    amp.setSwitchGroupPosition(red, 0);
+    std::printf("Lite fitted %d, on Red %d, back %d\n", drawn, onRed, amp.liteFitted());
+    return drawn == 7 && onRed == 2 && amp.liteFitted() == 7;
+}
 } // namespace livewdf
 
 // A delay's first echo of a burst played on Full still comes when it switches to Lite before the echo is due.
@@ -5070,6 +5086,8 @@ int main(int argc, char** argv) {
         return livewdf::checkModulationLite(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-lite-switch-moves")
         return livewdf::checkLiteSwitchMoves(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-lite-fitted-switch")
+        return livewdf::checkLiteFittedSwitch(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-bbd-handover")
         return livewdf::checkBbdHandover(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")
