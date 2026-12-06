@@ -909,7 +909,7 @@ void LiveWDFPluginProcessor::timerCallback() {
         applyPendingCircuitOptions();
     measureStaticGain();
     if (!isNonRealtime())
-        deriveEqLight(false);
+        deriveEqLight(waitsForTails());
     // A DSP device or a failed load has no engine to inspect, and its audio needs the same lock.
     if (!isNonRealtime() && !currentDoc_.components.empty() && leftEngine_) {
         const auto audioRevision = audioTransferRevision_.exchange(noAudioSinceTick, std::memory_order_relaxed);
@@ -1067,7 +1067,7 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
                 buildSettledTransfer(work, input, output, fastLive, lag, allowOutputOnly, peak, allowPad);
                 return std::move(work);
             });
-        if (tickSync)
+        if (tickSync || waitsForTails())
             settledTransferJob_.wait();
         preparedTransferRevision_ = revision;
         initialTransferPending_ = false;
@@ -1225,7 +1225,7 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
                                        *document, cacheFile, grid);
                 return std::move(work);
             });
-        if (tickSync)
+        if (tickSync || waitsForTails())
             affineJob_.wait();
         requestedAffineKey_ = key;
     } catch (const std::exception&) {

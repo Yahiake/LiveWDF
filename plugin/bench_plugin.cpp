@@ -680,7 +680,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     livewdf::LiveWDFPluginProcessor processor;
     const auto set = [&](const char* id, float value) { setParameter(processor, id, value); };
     processor.adaptLayers_ = adapt.value_or(processor.adaptLayers_);
-    processor.fixedPlanScreen_ = resetEvery > 0;
+    processor.fixedPlanScreen_ = resetEvery > 0 || !likeApp;
     prepareCalibrationProcessor(processor, fastLive, livePreview, preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f, powerAmpProfile, blockSize);
     if (!order.empty()) {
         livewdf::chain::Order places{};
@@ -737,6 +737,13 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             return 1;
     long long position = 0;
     auto generation = livewdf::LikeApp::generation(processor);
+    const auto tickFrames = static_cast<long long>(calibrationRate / 10);
+    const auto tick = [&] {
+        processor.timerCallback();
+        for (auto& slot : processor.slots_)
+            if (slot)
+                slot->timerCallback();
+    };
     const auto began = std::chrono::steady_clock::now();
     if (forcedFallback)
         processor.forcedFallback_ = [&](int s) { return forcedFallback(position - wet.getNumSamples() + s); };
@@ -773,14 +780,13 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         for (const auto& [at, id, value] : moves)
             if (at >= position - frames && at < position) {
                 set(id.c_str(), value);
-                // Live, what follows a knob (an EQ Lite's derivation) lands by wall clock; give it the time it has live.
-                for (int wait = 0; fastLive && !likeApp && wait < 100; ++wait) {
-                    juce::Thread::sleep(5);
-                    juce::Timer::callPendingTimersSynchronously();
-                }
+                // Live, what follows a knob (an EQ Lite's derivation) lands within a few ticks; give it the ticks it has live.
+                for (int wait = 0; fastLive && !likeApp && wait < 5; ++wait)
+                    tick();
             }
-        if (fastLive && !likeApp)
-            juce::Timer::callPendingTimersSynchronously();
+        // The timer ticks at audio time and its jobs finish within the tick, so what it starts lands at the same block every run.
+        if (fastLive && !likeApp && position / tickFrames != (position - frames) / tickFrames)
+            tick();
         // --paced (with --like-app): blocks at the audio rate; a block over its period and each circuit swap go to stderr.
         const auto blockStart = std::chrono::steady_clock::now();
         processor.processBlock(wet, midi);
