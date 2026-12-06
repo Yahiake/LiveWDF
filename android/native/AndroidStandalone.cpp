@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <sched.h>
 #include <vector>
 
 namespace {
@@ -78,7 +79,7 @@ public:
             label->setFont(juce::FontOptions(Ui::smallFont));
         }
         usbSettings.rows = {&usbBlockSize, &openUsbLog};
-        usbLog.rows = {&closeUsbLog, &usbOneThread, &usbAdvance, &usbPriority, &helperDiagnostics, &usbDiagnostics, &captureDiagnostics, &dspDiagnostics, &incidents};
+        usbLog.rows = {&closeUsbLog, &usbOneThread, &usbAdvance, &usbAudioCores, &usbPriority, &helperDiagnostics, &usbDiagnostics, &captureDiagnostics, &dspDiagnostics, &incidents};
         for (auto* rows : {&usbSettings, &usbLog})
             for (auto* row : rows->rows)
                 rows->addAndMakeVisible(row);
@@ -93,7 +94,12 @@ public:
         usbAdvance.addItem("Advance 1 ms", 1);
         usbAdvance.addItem("Advance 2 ms", 2);
         usbAdvance.setSelectedId(1, juce::dontSendNotification);
-        usbOneThread.onClick = usbAdvance.onChange = [this] {
+        usbAudioCores.addItem("Audio core: one", 1);
+        usbAudioCores.addItem("Audio core: fast group", 2);
+        usbAudioCores.addItem("Audio core: free", 3);
+        usbAudioCores.setSelectedId(static_cast<int>(livewdf::Calibration::audioCores.load()) + 1, juce::dontSendNotification);
+        usbOneThread.onClick = usbAdvance.onChange = usbAudioCores.onChange = [this] {
+            livewdf::Calibration::audioCores.store(static_cast<livewdf::Calibration::AudioCores>(usbAudioCores.getSelectedId() - 1));
             if (directUsb.isRunning())
                 requestAudio(true);
         };
@@ -320,7 +326,45 @@ private:
         return message.empty() ? juce::String{"USB audio stopped"} : juce::String{message};
     }
 
+    // The cores by capacity (read once), the audio thread's allowed cores and where it ran in the last second.
+    static juce::String coreLine(const wdf::android::usb::Statistics& counters) {
+        static const juce::String capacities = [] {
+            juce::StringArray cores;
+            for (int cpu = 0; cpu < 32; ++cpu)
+                if (const auto file = juce::File("/sys/devices/system/cpu/cpu" + juce::String(cpu) + "/cpu_capacity"); file.existsAsFile())
+                    cores.add(juce::String(cpu) + ":" + file.loadFileAsString().trim());
+            return cores.joinIntoString(" ");
+        }();
+        const auto list = [](auto has) {
+            juce::StringArray cores;
+            for (int cpu = 0; cpu < 32; ++cpu)
+                if (has(cpu))
+                    cores.add(juce::String(cpu));
+            return cores.isEmpty() ? juce::String("-") : cores.joinIntoString(",");
+        };
+        cpu_set_t allowed;
+        CPU_ZERO(&allowed);
+        const bool known = counters.audioThread != 0 && sched_getaffinity(counters.audioThread, sizeof(allowed), &allowed) == 0;
+        return "Capacity " + capacities + juce::String::fromUTF8(" · audio allowed ")
+               + (known ? list([&](int cpu) { return CPU_ISSET(cpu, &allowed) != 0; }) : juce::String("?"))
+               + juce::String::fromUTF8(" · ran on ") + list([&](int cpu) { return (counters.audioCores >> cpu & 1u) != 0; });
+    }
+
     void refreshUsbDiagnostics() {
+        auto events = directUsb.events();
+        // Every incident but a packet error is heard as a gap or a splice, so it marks the meter like a late block;
+        // incidents within 100 ms of each other are one gap and its cut.
+        for (const auto& event : events) {
+            if (event.nanos > lastHeardNanos && event.kind != wdf::android::usb::EventKind::packetError) {
+                if (event.nanos > lastHeardNanos + 100'000'000) {
+                    processor.cpuMeter().miss(0);
+                    ++heardIncidents;
+                }
+                lastHeardNanos = event.nanos;
+            }
+        }
+        if (!usbLog.isVisible() && directUsb.isRunning())
+            return;
         const auto counters = directUsb.statistics();
         const auto yes = [](bool realtime, int error) { return realtime ? juce::String("yes") : "no (error " + juce::String(error) + ")"; };
         usbPriority.setText("Realtime USB " + yes(counters.usbRealtime, counters.usbRealtimeError)
@@ -328,29 +372,20 @@ private:
                             + " · Nice " + juce::String(counters.usbNice) + " / " + juce::String(counters.dspNice),
                             juce::dontSendNotification);
         const auto helpers = livewdf::RealtimeHint::helpers();
-        const auto capacity = juce::File("/sys/devices/system/cpu/cpu0/cpu_capacity").loadFileAsString().isNotEmpty();
+        static const bool capacity = juce::File("/sys/devices/system/cpu/cpu0/cpu_capacity").loadFileAsString().isNotEmpty();
         helperDiagnostics.setText("Cores " + juce::String(livewdf::Calibration::threads()) + " · helpers " + juce::String(helpers.raised)
                                   + " of " + juce::String(helpers.asked) + " raised" + (helpers.error != 0 ? " (errno " + juce::String(helpers.error) + ")" : juce::String())
                                   + " · hint " + (helpers.session ? "yes" : "no") + " · rig threads "
                                   + juce::String(processor.cpuMeter().active.load(std::memory_order_relaxed)) + " · capacity " + (capacity ? "yes" : "no"),
                                   juce::dontSendNotification);
         incidents.header = juce::String("One thread ") + (usbOneThread.getToggleState() ? "on" : "off") + juce::String::fromUTF8(" · ")
-                           + usbAdvance.getText() + "\n" + usbPriority.getText() + "\n" + helperDiagnostics.getText();
+                           + usbAdvance.getText() + juce::String::fromUTF8(" · ") + usbAudioCores.getText() + "\n"
+                           + usbPriority.getText() + "\n" + helperDiagnostics.getText() + "\n" + coreLine(counters);
         const auto timing = "Play gaps " + juce::String(counters.playbackRecoveries)
             + " · Slips " + juce::String(counters.slips)
             + " · USB late " + juce::String(counters.usbLate)
             + " · USB errors " + juce::String(counters.packetErrors);
         usbDiagnostics.setText(timing, juce::dontSendNotification);
-        auto events = directUsb.events();
-        // Every incident but a packet error is heard as a gap or a splice, so it marks the meter like a late block.
-        for (const auto& event : events) {
-            if (event.nanos > lastHeardNanos && event.kind != wdf::android::usb::EventKind::packetError) {
-                processor.cpuMeter().miss(0);
-                ++heardIncidents;
-            }
-        }
-        if (!events.empty())
-            lastHeardNanos = std::max(lastHeardNanos, events.back().nanos);
         dspDiagnostics.setText("Longest DSP " + juce::String(counters.longestDspMicros / 1000.0, 2) + " ms · Late "
                                + juce::String(lateDspBlocks.load(std::memory_order_relaxed) + heardIncidents), juce::dontSendNotification);
         incidents.show(std::move(events));
@@ -479,7 +514,9 @@ private:
             return juce::String(static_cast<double>(now - static_cast<std::int64_t>(event.nanos)) / 1e9, 1) + " s ago · "
                    + kinds[static_cast<size_t>(event.kind)] + " · frames " + juce::String(event.frames) + " · fill "
                    + juce::String(event.fill) + " · DSP " + juce::String(event.dspMicros / 1000.0, 2) + " ms · wake "
-                   + juce::String(event.wakeMicros / 1000.0, 2) + " ms";
+                   + juce::String(event.wakeMicros / 1000.0, 2) + " ms · cpu " + juce::String(event.cpuMicros / 1000.0, 2)
+                   + " ms · vol " + juce::String(event.voluntary) + " · invol " + juce::String(event.involuntary) + " · core "
+                   + juce::String(event.coreBegin) + juce::String::fromUTF8("→") + juce::String(event.coreEnd);
         }
         int getNumRows() override { return static_cast<int>(events.size()); }
         void paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool) override {
@@ -514,6 +551,7 @@ private:
     // Test controls: changing either reopens the stream.
     juce::ToggleButton usbOneThread{"One thread"};
     juce::ComboBox usbAdvance;
+    juce::ComboBox usbAudioCores;
     bool usbPrepared = false;
 #else
     static constexpr int buttonCount = 2;

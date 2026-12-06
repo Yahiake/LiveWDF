@@ -18,6 +18,7 @@
 #else
 #include <pthread.h>
 #include <sched.h>
+#include <utility>
 #endif
 #if JUCE_LINUX
 #include <sys/prctl.h>
@@ -175,6 +176,32 @@ bool Calibration::pin(std::thread::native_handle_type thread, int cpu) noexcept 
 
 namespace {
 thread_local bool noted = false;
+
+bool pinFast() noexcept {
+#if JUCE_LINUX || JUCE_ANDROID
+    int top = 0, next = 0, topCores = 0;
+    for (const auto& performance : performances) {
+        const int score = performance.load(std::memory_order_relaxed);
+        if (score > top) {
+            next = std::exchange(top, score);
+            topCores = 1;
+        } else if (score == top) {
+            ++topCores;
+        } else if (score > next) {
+            next = score;
+        }
+    }
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    for (int cpu = 0; cpu < static_cast<int>(performances.size()); ++cpu)
+        if (const int score = performances[static_cast<size_t>(cpu)].load(std::memory_order_relaxed);
+            score > 0 && (score == top || (topCores == 1 && score == next)))
+            CPU_SET(cpu, &set);
+    return top > 0 && sched_setaffinity(0, sizeof(set), &set) == 0;
+#else
+    return false;
+#endif
+}
 }
 
 bool Calibration::notedHere() noexcept {
@@ -190,8 +217,11 @@ void Calibration::noteAudioCpu(bool ownApp) noexcept {
     for (int own = 0; own < static_cast<int>(factors_.size()); ++own)
         if (factors_[static_cast<size_t>(own)].load(std::memory_order_relaxed) > 0. && (best < 0 || before(own, best)))
             best = own;
-    if (ownApp && pin(selfHandle(), best))
+    const auto cores = audioCores.load(std::memory_order_relaxed);
+    if (ownApp && cores == AudioCores::one && pin(selfHandle(), best))
         cpu = best;
+    else if (ownApp && cores == AudioCores::fast)
+        pinFast();
     audioCpu_.store(cpu, std::memory_order_relaxed);
 #if JUCE_LINUX && defined(PR_SCHED_CORE_SCOPE_THREAD)
     // Other programs on this core's hyperthread sibling slow the audio thread; a cookie of its own keeps them off while
