@@ -3194,6 +3194,9 @@ bool checkLivePreviewCapture(const juce::File& file) {
     };
     set("solve_quality", 0.f);
     set("compiled_preview", 0.f);
+    // Full: Auto would switch it by measurement, a reload that waits for the engine lock this test holds.
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        set(id, 0.f);
     processor.setPlayConfigDetails(2, 2, 48000, 128);
     processor.prepareToPlay(48000, 128);
     if (!processor.loadCircuitFromFile(file))
