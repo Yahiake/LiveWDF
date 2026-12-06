@@ -3726,6 +3726,8 @@ bool checkQuietSwitch(const juce::File& pedalFile, const juce::File& wav) {
     LiveWDFPluginProcessor processor;
     for (const auto* id : {"solve_quality", "compiled_preview"})
         processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
     processor.forcedFallback_ = [](int) { return false; };  // the stand-in runs, never a miss
     processor.prepareToPlay(48'000, 128);
     juce::AudioBuffer<float> block(2, 128);
