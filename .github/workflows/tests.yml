@@ -169,6 +169,13 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: tests/smoke/start_apps.sh build
 
+      # macOS gives worker threads 512 KB of stack, where the Lites load.
+      - name: Load every factory device on a 512 KB thread
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.os == 'macos-arm64' }}
+        run: |
+          cmake --build build --config Release --parallel 4 --target LiveWDF_PluginBench
+          "$(find build/plugin/LiveWDF_PluginBench_artefacts/Release -type f -perm -u+x | head -1)" --check-rigs-load-on-phone-stack schematics/rigs
+
       - uses: actions/cache@v6
         with:
           path: carla-download
