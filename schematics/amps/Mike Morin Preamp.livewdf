@@ -2405,5 +2405,11 @@
         }
       ]
     }
+  ],
+  "profileSections": [
+    {
+      "id": "amp",
+      "type": "drive"
+    }
   ]
 }
