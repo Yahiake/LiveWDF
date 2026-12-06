@@ -489,6 +489,7 @@ private:
     static constexpr double kSilenceHold = .15, kAutoSettle = 10.;
     std::atomic<int> quietSamples_{0};
     bool quietSwitch_ = false, easeSwitch_ = false;
+    std::atomic<bool> playedSinceLoad_{false};
     long settledAt_ = 0;
     std::array<float, 2> easeOffset_{}, lastHeard_{};
     unsigned long long easedFor_ = 0;

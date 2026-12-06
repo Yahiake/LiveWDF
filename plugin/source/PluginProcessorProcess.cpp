@@ -2068,6 +2068,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         heard = std::max(heard, juce::FloatVectorOperations::findMaximum(out, numSamples) - juce::FloatVectorOperations::findMinimum(out, numSamples));
         lastHeard_[static_cast<size_t>(ch)] = out[numSamples - 1];
     }
+    playedSinceLoad_.store(true, std::memory_order_relaxed);
     quietSamples_.store(heard > 2.f * kSilenceFloor ? 0 : std::min(quietSamples_.load(std::memory_order_relaxed) + numSamples, 1 << 30), std::memory_order_relaxed);
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
         playUnits(buffer, ampAt_ + 1, cabAt_);

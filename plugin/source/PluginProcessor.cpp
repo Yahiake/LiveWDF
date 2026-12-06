@@ -1948,8 +1948,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         if (preampSection != sections.end() && (standIn || (device ? attemptedPowerAmpProfile_ : attemptedPreampLite_)))
             liteSectionSwitches_.insert(liteSectionSwitches_.end(), preampSection->switches.begin(), preampSection->switches.end());
         lightKnobs_ = std::move(lightKnobs);
-        // A block switching between its Lite and the stand-in for its Full keeps the same Lite playing.
-        const bool carry = carried && preampLoaded && standIn && preampLeft_ && (preampLight_ || preampStandIn_) && preampLight_ != preampLight;
+        // A block switching between its Lite and the stand-in for its Full while playing keeps the same Lite playing.
+        const bool played = playedSinceLoad_.exchange(false, std::memory_order_relaxed);
+        const bool carry = carried && played && preampLoaded && standIn && preampLeft_ && (preampLight_ || preampStandIn_) && preampLight_ != preampLight;
         if (!carry) {
             preampLeft_.swap(preamp);
             preampRight_.swap(preampRight);
@@ -2006,7 +2007,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         fallbackHold_ = carry && !preampLight ? static_cast<int>(kFallbackHold * sampleRate_) : 0;
         switchFade_.store(carry && !preampLight ? 3 : 0, std::memory_order_relaxed);
         quietSwitch_ = standIn && preampLoaded;
-        easeSwitch_ = carried && !carry;
+        easeSwitch_ = carried && played && !carry;
         fallbackDelayed_.store(false, std::memory_order_relaxed);
         previewPrepared_ = previewReady;
         previewLinearRevision_ = leftEngine_->linearRebuilds();
