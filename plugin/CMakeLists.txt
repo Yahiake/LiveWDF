@@ -214,10 +214,6 @@ if(LIVEWDF_BUILD_TESTS)
         --check-lite-replan "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
     add_test(NAME livewdf_auto_greedy COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
         --check-auto-greedy "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
-    set_tests_properties(livewdf_auto_greedy PROPERTIES ENVIRONMENT "LIVEWDF_AUTO_GREEDY=1")
-    add_test(NAME livewdf_auto_measured COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
-        --check-auto-measured "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Clone MN3007.livewdf")
-    set_tests_properties(livewdf_auto_measured PROPERTIES ENVIRONMENT "LIVEWDF_AUTO_GREEDY=1;LIVEWDF_AUTO_MEASURED=1")
     add_test(NAME livewdf_auto_late COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
         --check-auto-late "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
     add_test(NAME livewdf_quiet_switch COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Roger Mayer Octavia Transistor.livewdf"

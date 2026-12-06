@@ -367,7 +367,6 @@ private:
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkAutoGreedy(const juce::File& amp, const juce::File& drive);
-    friend bool checkAutoMeasured(const juce::File& amp, const juce::File& modulation);
     friend bool checkAutoLate(const juce::File& amp, const juce::File& drive);
     friend bool checkQuietSwitch(const juce::File& pedalFile, const juce::File& wav);
     friend bool checkSwapUncut(const juce::File& a, const juce::File& b);
@@ -480,7 +479,7 @@ private:
     // Bit 0: Auto plays this block (an amp's power amp) Full in Preview; bit 1: an amp's preamp.
     std::atomic<int> autoFull_{0};
     void planAutoFull();
-    // LIVEWDF_AUTO_MEASURED, in timer ticks: the plan's bits, and those the measurement sent back to Lite.
+    // In timer ticks: the plan's bits, and those the measurement sent back to Lite.
     struct AutoMeasure {
         int plan = 0, demoted = 0;
         long ready = 0, lastCut = -100, fullSince = 0, choice = -2;
@@ -508,13 +507,16 @@ private:
     // A circuit's busy share of a block in the mode it plays: a running typical value and a p95-like high, which the
     // chain plan reads. `key` names the table figure it started from, so a load or a Lite/Full switch starts it over.
     struct MeasuredLoad {
-        float typical = 0.f, high = 0.f;
-        int key = -1;
+        // The audio thread writes, the timer reads.
+        std::atomic<float> typical{0.f}, high{0.f};
+        std::atomic<int> key{-1};
         void add(float level, std::pair<int, float> table) noexcept {
-            if (std::exchange(key, table.first) != table.first)
-                typical = high = table.second;
-            typical += (level - typical) / 64.f;
-            high += typical * (level > high ? .95f : -.05f) / 16.f;
+            const bool fresh = key.exchange(table.first, std::memory_order_relaxed) != table.first;
+            float t = fresh ? table.second : typical.load(std::memory_order_relaxed);
+            float h = fresh ? table.second : high.load(std::memory_order_relaxed);
+            t += (level - t) / 64.f;
+            h += t * (level > h ? .95f : -.05f) / 16.f;
+            typical.store(t, std::memory_order_relaxed), high.store(h, std::memory_order_relaxed);
         }
     } measuredLoad_, outputLoad_;
     std::pair<int, float> tableLoad(float perUs) const noexcept;

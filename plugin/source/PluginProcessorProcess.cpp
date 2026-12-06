@@ -564,7 +564,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             const auto& circuit = slot(unit);
             const auto table = circuit.tableLoad(perUs);
             fresh = fresh || table.first != circuit.measuredLoad_.key;
-            return table.first == circuit.measuredLoad_.key ? circuit.measuredLoad_.high : table.second;
+            return table.first == circuit.measuredLoad_.key ? circuit.measuredLoad_.high.load(std::memory_order_relaxed) : table.second;
         };
         int ampUs = 0;
         for (int k = 0; k < count; ++k)

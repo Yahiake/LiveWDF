@@ -65,13 +65,6 @@ float halfBandLatency(wdf::OversamplingFactor factor) {
 std::atomic_flag affineWorkerBusy;
 // LIVEWDF_TICK_SYNC (the bench's repeatable --like-app): a timer tick waits for the jobs it starts.
 const bool tickSync = std::getenv("LIVEWDF_TICK_SYNC") != nullptr;
-// LIVEWDF_AUTO_GREEDY=0 / LIVEWDF_AUTO_MEASURED=0 turn the Auto plan and its measurement off.
-bool envOn(const char* name) {
-    const char* value = std::getenv(name);
-    return value == nullptr || std::string_view(value) != "0";
-}
-const bool autoGreedy = envOn("LIVEWDF_AUTO_GREEDY");
-const bool autoMeasured = envOn("LIVEWDF_AUTO_MEASURED");
 
 void nameLegacyAmp(wdf::LiveWDFDocument& doc, const juce::File& file) {
     if (!doc.name.empty() && doc.name != "Untitled Circuit")
@@ -745,15 +738,13 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
     circuit.learnedUs_.store(std::max({1, measuredUs, circuit.costUs_.load(std::memory_order_relaxed)}), std::memory_order_relaxed);
 }
 
-// LIVEWDF_AUTO_GREEDY: Auto blocks start on Lite and take Full in turn while the estimate of the chain still fits:
+// Auto blocks start on Lite and take Full in turn while the estimate of the chain still fits:
 // pedals in chain order, then the amp's preamp, then its power amp, the reverse of the old over-budget step-down. No
 // shipped profile records how far its Lite is from Full, so that order stands in for "worst Lite first". A bypassed
 // block keeps its Lite and is counted at its Lite cost, so a stomp never moves another block. A setting without a Lite
 // (a channel the Lite was not fitted on) plays Full and counts at its Full cost.
 void LiveWDFPluginProcessor::planAutoFull() {
     ++autoTick_;
-    if (!autoGreedy)
-        return;
     const auto ticks = [](double seconds) { return static_cast<long>(seconds * 10); };
     // The table's estimate corrected by what this machine measures for the blocks playing Full against their own estimate,
     // 1 until one has played; the measured high starts from the estimate and moves slowly, so one outlier cannot open the gate.
@@ -826,7 +817,7 @@ void LiveWDFPluginProcessor::planAutoFull() {
     }
 }
 
-// LIVEWDF_AUTO_MEASURED, after the plan. A block Auto plays Full goes to its Lite when it was cut twice in a second;
+// After the plan, a block Auto plays Full goes to its Lite when it was cut twice in a second;
 // the heaviest such block, by measured cost, when two callbacks ran over 90 % or two ran late within a minute. It may come
 // back after 2 s, or 60 s after a late callback, doubling each time and back to 2 s after a minute on Full without a cut,
 // once three 64-callback windows stayed under 70 % with room under 85 % for the worst it cost on Full. Only modulation and
@@ -1033,9 +1024,7 @@ void LiveWDFPluginProcessor::timerCallback() {
         if (chainChanged_.exchange(false))
             liteReplan_.store(true, std::memory_order_relaxed);
         if (!isNonRealtime())
-            planAutoFull();
-        if (autoGreedy && autoMeasured && !isNonRealtime())
-            measureAutoFull();
+            planAutoFull(), measureAutoFull();
     }
     if (chain::rig && !host_ && !isNonRealtime())
         splitOverloadedThread();
