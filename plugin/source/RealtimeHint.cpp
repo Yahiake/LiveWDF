@@ -10,6 +10,7 @@
 #include <cstring>
 #include <thread>
 #include <type_traits>
+#include <utility>
 #if defined(__ANDROID__)
 #include <dlfcn.h>
 #include <sys/resource.h>
@@ -61,9 +62,10 @@ bool resolve() noexcept {
 
 std::atomic<int32_t> audioTid{0};
 std::atomic<long long> audioPeriodNs{0};
-std::atomic<void*> session{nullptr};
-// The message thread takes the session away, then waits on this before it changes or closes it.
-std::atomic<bool> reporting{false};
+void* session = nullptr;
+// The audio thread only keeps the longest block; the message thread reports it, because the
+// platform's report call takes a lock and may make a binder call.
+std::atomic<long long> longestWorkNs{0};
 std::mutex helpersMutex;
 std::vector<int32_t> helperTids;
 std::atomic<int> helpersAsked{0}, helperError{0};
@@ -96,9 +98,8 @@ void report([[maybe_unused]] long long workNs, [[maybe_unused]] long long period
         audioTid.store(tid, std::memory_order_relaxed);
     if (audioPeriodNs.load(std::memory_order_relaxed) != periodNs)
         audioPeriodNs.store(periodNs, std::memory_order_relaxed);
-    reporting.store(true);
-    if (void* current = session.load()) api.report(current, workNs);
-    reporting.store(false, std::memory_order_release);
+    if (workNs > longestWorkNs.load(std::memory_order_relaxed))
+        longestWorkNs.store(workNs, std::memory_order_relaxed);
 #elif defined(_WIN32)
     [[maybe_unused]] thread_local const bool fast = threadFast();
 #endif
@@ -114,11 +115,12 @@ void refresh() noexcept {
         nowTids.insert(nowTids.end(), helperTids.begin(), helperTids.end());
     }
     const long long nowPeriodNs = audioPeriodNs.load(std::memory_order_relaxed);
+    if (const long long workNs = longestWorkNs.exchange(0, std::memory_order_relaxed); session != nullptr && workNs > 0)
+        api.report(session, workNs);
     if (!enabled || nowTids[0] == 0 || (nowTids == tids && nowPeriodNs == periodNs)) return;
     static const bool available = resolve();
     if (!available) return;
-    void* current = session.exchange(nullptr);
-    while (reporting.load()) std::this_thread::yield();
+    void* current = std::exchange(session, nullptr);
     const auto targetNs = std::llround(chain::audioShare * static_cast<double>(nowPeriodNs));
     if (current != nullptr && nowTids != tids && (api.setThreads == nullptr || api.setThreads(current, nowTids.data(), nowTids.size()) != 0)) {
         api.close(current);
@@ -130,7 +132,7 @@ void refresh() noexcept {
         current = api.create(api.manager, nowTids.data(), nowTids.size(), targetNs);
     tids = std::move(nowTids);
     periodNs = nowPeriodNs;
-    session.store(current);
+    session = current;
 #endif
 }
 
@@ -161,7 +163,7 @@ bool beginHelper() noexcept {
 Helpers helpers() noexcept {
 #if defined(__ANDROID__)
     const std::lock_guard<std::mutex> lock(helpersMutex);
-    return {helpersAsked.load(), static_cast<int>(helperTids.size()), helperError.load(), session.load() != nullptr};
+    return {helpersAsked.load(), static_cast<int>(helperTids.size()), helperError.load(), session != nullptr};
 #else
     return {};
 #endif
