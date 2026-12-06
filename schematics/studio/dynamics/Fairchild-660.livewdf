@@ -4,7 +4,7 @@
   "category": "Dynamics",
   "powerAmpProfile": "fairchild-660.json",
   "author": "LiveWDF",
-  "description": "Factory Fairchild 660 single-channel variable-mu signal path. Four matched 6386 sections per half are lumped from GE curves. The feedback path uses separate 12AX7, 12BH7A and push-pull 6V6 stages, a transformer and negative diode bridge. Transformer data, balanced threshold drive and control timing are nominal equivalents. The timing network is the drawn six-position time-constant switch. Metering, regulator and mains are omitted.",
+  "description": "Factory Fairchild 660 single-channel variable-mu signal path. Four matched 6386 sections per half are lumped from GE curves. The feedback path uses separate 12AX7, 12BH7A and push-pull 6V6 stages, a transformer and negative diode bridge. Transformer data, balanced threshold drive and control timing are nominal equivalents. The timing network is the drawn six-position time-constant switch. The 6V6 grids return to the -14 V sidechain bias line, whose value is read from the factory 670 drawing's measured voltages because the 660 sheet is illegible there. Metering, regulator and mains are omitted.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1481,25 +1481,33 @@
       }
     },
     {
-      "id": "GND54",
-      "type": "gnd",
-      "properties": {},
-      "values": {},
+      "id": "VNEG_A",
+      "type": "rail",
+      "properties": {
+        "label": "-14 V"
+      },
+      "values": {
+        "dc": -14.0
+      },
       "visual": {
         "x": 136,
-        "y": 102,
+        "y": 100,
         "rotation": 0,
         "flipped": false
       }
     },
     {
-      "id": "GND55",
-      "type": "gnd",
-      "properties": {},
-      "values": {},
+      "id": "VNEG_B",
+      "type": "rail",
+      "properties": {
+        "label": "-14 V"
+      },
+      "values": {
+        "dc": -14.0
+      },
       "visual": {
         "x": 136,
-        "y": 127,
+        "y": 125,
         "rotation": 0,
         "flipped": false
       }
