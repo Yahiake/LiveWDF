@@ -643,9 +643,12 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     settingsBtn_.setTooltip("Settings");
     settingsBtn_.onClick = [this] { showSettings(); };
     addAndMakeVisible(settingsBtn_);
-    // tests/smoke/start_apps.sh opens the settings on every start.
-    if (std::getenv("LIVEWDF_OPEN_SETTINGS") != nullptr)
+    // tests/smoke/start_apps.sh opens the settings on every start, then closes them again: on Windows its close
+    // request is ignored while the modal popup is up.
+    if (std::getenv("LIVEWDF_OPEN_SETTINGS") != nullptr) {
         settingsBtn_.triggerClick();
+        juce::Timer::callAfterDelay(5000, [] { juce::ModalComponentManager::getInstance()->cancelAllModalComponents(); });
+    }
 }
 
 juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDocument& doc) const {
