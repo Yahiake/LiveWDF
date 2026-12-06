@@ -1227,7 +1227,14 @@
         1.135289192199707,
         1.1321227550506592,
         1.124200463294983
-      ]
+      ],
+      "pot_change": {
+        "taper": "Log",
+        "mid": 0.15,
+        "fitted_taper": "Log",
+        "fitted_mid": 0.0,
+        "reversed": false
+      }
     },
     {
       "name": "Treble",
