@@ -3345,7 +3345,7 @@ bool checkGainReduction(const juce::File& file) {
         return false;
     const auto switches = processor.getSwitchGroups();
     const auto release = std::find_if(switches.begin(), switches.end(),
-        [](const auto& control) { return control.name.starts_with("Release "); });
+        [](const auto& control) { return control.name == "Release"; });
     if (release != switches.end())
         processor.setSwitchGroupPosition(static_cast<int>(release - switches.begin()), 0);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
