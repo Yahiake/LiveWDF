@@ -521,17 +521,17 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     mixKnob_.setAccentColor(juce::Colour(0xFFD8DEE9)); // Platinum
     mixKnob_.slider().setDoubleClickReturnValue(true, 100.0f);
     addAndMakeVisible(mixKnob_);
+    for (size_t i = 0; i < blockLite_.size(); ++i) {
+        blockLite_[i].addItemList({"Full", "Auto", "Lite"}, 1);
+        blockLite_[i].setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Fast and Accurate play Full.");
+        blockLite_[i].onChange = [this, i] { processor_.slot(circuitSlot_).setBlockLite(i == 1, blockLite_[i].getSelectedId() - 1); };
+        addChildComponent(blockLite_[i]);
+    }
+    addChildComponent(blockLiteCaption_);
     if (chain::rig) {
         addAndMakeVisible(slotTrimKnob_);
         addChildComponent(slotMakeupBtn_);
         slotMakeupBtn_.setTooltip("Play this device at its level-matched loudness instead of its raw volume");
-        for (size_t i = 0; i < blockLite_.size(); ++i) {
-            blockLite_[i].addItemList({"Full", "Auto", "Lite"}, 1);
-            blockLite_[i].setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Fast and Accurate play Full.");
-            blockLite_[i].onChange = [this, i] { processor_.slot(circuitSlot_).setBlockLite(i == 1, blockLite_[i].getSelectedId() - 1); };
-            addChildComponent(blockLite_[i]);
-        }
-        addChildComponent(blockLiteCaption_);
         addChildComponent(routingBtn_);
         editor::UiLookAndFeel::setLevel(routingBtn_, editor::UiLookAndFeel::ButtonLevel::device);
         routingBtn_.setClickingTogglesState(true);
@@ -643,6 +643,12 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     settingsBtn_.setTooltip("Settings");
     settingsBtn_.onClick = [this] { showSettings(); };
     addAndMakeVisible(settingsBtn_);
+    // tests/smoke/start_apps.sh opens the settings on every start, then closes them again: on Windows its close
+    // request is ignored while the modal popup is up.
+    if (std::getenv("LIVEWDF_OPEN_SETTINGS") != nullptr) {
+        settingsBtn_.triggerClick();
+        juce::Timer::callAfterDelay(5000, [] { juce::ModalComponentManager::getInstance()->cancelAllModalComponents(); });
+    }
 }
 
 juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDocument& doc) const {
@@ -1540,7 +1546,7 @@ void LiveWDFPluginEditor::timerCallback() {
     // in the constructor is not enough: the scope's timebase is in samples.
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
     tuner_.setSampleRate(processor_.getHostSampleRate());
-    for (size_t i = 0; chain::rig && i < blockLite_.size(); ++i) {
+    for (size_t i = 0; i < blockLite_.size(); ++i) {
         auto& circuit = processor_.slot(circuitSlot_);
         const bool amp = circuit.liteFitted() & 2, fitted = circuit.liteFitted() & (i == 1 ? 4 : 1);
         for (size_t choice = 0; choice < 3; ++choice)
