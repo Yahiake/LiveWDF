@@ -2,7 +2,6 @@
   "version": 3,
   "name": "SSL 4000 G Bus Compressor (Stereo Link)",
   "category": "Dynamics",
-  "powerAmpProfile": "ssl-4000-g-bus.json",
   "author": "LiveWDF",
   "description": "Both signal lanes of the SSL 4000 G master compressor, based on T82026 and T82027. The audio and sidechain use THAT2180 Blackmer equivalents and a precision full-wave detector. The six-position Attack and five-position Release selectors use the drawing's RC values, including the exclusive two-stage Auto network. The VCAs share one control voltage and the three-position Ratio selector switches the detector's slope network, Compressor In/Out removes the compression control voltage, Threshold covers -15 to +15 dB and Make-up covers -5 to +15 dB. External patching, fader, panel meter electronics and autofade circuits are outside this model. Stereo link: each lane keeps its own audio path, sidechain VCA, rectifier and slope network, and both detectors diode-OR into one shared timing network whose control voltage drives all four VCAs, with one Threshold and Make-up for both.",
   "io": {

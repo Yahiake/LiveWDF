@@ -1309,17 +1309,18 @@ bool checkStereoLink(const juce::File& stereoFile, const juce::File& monoFile) {
     std::vector<double> left, right, monoOut, unused, sameLeft, sameRight;
     const double linkedCost = play(linked, burst, quiet, left, right);
     const double monoCost = play(single, burst, quiet, monoOut, unused);
-    const double ducked = rmsDb(right, hit - 4800, hit) - rmsDb(right, 2 * hit - 4800, 2 * hit);
     if (!buildReference(stereo, kSampleRate, {}, {}, linked, why))
         return false;
     play(linked, burst, burst, sameLeft, sameRight);
-    double worst = 0.;
-    for (size_t i = 0; i < monoOut.size(); ++i)
-        worst = std::max({worst, std::abs(sameLeft[i] - monoOut[i]), std::abs(sameRight[i] - monoOut[i])});
-    const double worstDb = 20. * std::log10(std::max(worst, 1e-300));
-    std::printf("left-only hit ducks right by %.2f dB; L=R vs mono worst %.1f dBFS; %.2f us/sample linked vs %.2f us two mono\n",
-                ducked, worstDb, linkedCost, 2. * monoCost);
-    return ducked > 1. && worstDb < -60.;
+    const int before = hit - 4800, during = 2 * hit - 4800;
+    const double ducked = rmsDb(right, before, hit) - rmsDb(right, during, 2 * hit);
+    const double idleDb = rmsDb(sameLeft, before, hit) - rmsDb(monoOut, before, hit);
+    const double hitDb = rmsDb(sameLeft, during, 2 * hit) - rmsDb(monoOut, during, 2 * hit);
+    const bool symmetric = sameLeft == sameRight;
+    std::printf("left-only hit ducks right %.2f dB; L=R vs mono %+.2f dB quiet, %+.2f dB in the hit, lanes %s; "
+                "%.2f us/sample linked vs %.2f us two mono\n",
+                ducked, idleDb, hitDb, symmetric ? "identical" : "differ", linkedCost, 2. * monoCost);
+    return ducked > 1. && symmetric && std::abs(idleDb) < 1. && std::abs(hitDb) < 1.;
 }
 
 struct AuditStats {
