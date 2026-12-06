@@ -1313,8 +1313,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         && (!host_ || hostBlock_ > 0)
         && (powerAmpTapIndex_ >= 0 || standIn) && !processStereo && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     shadowStarted_ = shadowStarted_ && fallback && modulationStandIn;
-    if (!fallback && switchFade_.load(std::memory_order_relaxed) == 1)
-        switchFade_.store(2, std::memory_order_relaxed);  // no stand-in runs to fade through
+    if (int fading = 1; !fallback)
+        switchFade_.compare_exchange_strong(fading, 2, std::memory_order_relaxed);  // no stand-in runs to fade through
     // The amp plays the last few solved samples a block late, so a fade into the profile can start before a miss.
     float* fallbackTap = fallback ? profileFallback_.getWritePointer(0) + kFallbackCheck : nullptr;
     for (int i = 0; fallback && preampStandIn_ && i < numSamples; ++i) {
@@ -1979,12 +1979,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const auto fadeOut = static_cast<float>(1. / (kFallbackFadeOut * sampleRate_));
         // Late before a whole fade in is solved, a stand-in takes over at once: the Lite starts offset to the last solved
         // sample and the offset dies away over a fade in.
-        const int switching = switchFade_.load(std::memory_order_relaxed);
+        int switching = switchFade_.load(std::memory_order_relaxed);
+        // A late block ends a switch's hold: from there on it is a fallback like any other, cut and counted for Auto.
+        const bool late = std::any_of(fallbackFlag, fallbackFlag + numSamples, [](float f) { return f > 0.f; });
+        if (switching == 3 && late && switchFade_.compare_exchange_strong(switching, 0, std::memory_order_relaxed))
+            switching = 0;
         const bool toLite = switching == 1 || switching == 2;
         const bool jump = !toLite && standIn && firstFlag < fadeIn && firstFlag < unplayed && fallbackPhase_ <= 0.f;
         const float handedOver = firstFlag > 0 ? out[firstFlag - 1] - lite[firstFlag - 1] : lastOut_ - lastLite_;
         const auto offsetDecay = static_cast<float>(std::exp(-4. / fadeIn));
-        const long long fallbacks = profileFallbacks_;
         for (int i = 0; i < numSamples; ++i) {
             if (jump && i == firstFlag)
                 standInOffset_ = handedOver;
@@ -2006,8 +2009,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (fallbackPhase_ > 0.f && switching == 0)
             (host_ ? host_->cpu_ : cpu_).cut();
         if ((switching == 1 && fallbackPhase_ >= 1.f) || (switching == 3 && fallbackPhase_ <= 0.f))
-            switchFade_.store(switching == 1 ? 2 : 0, std::memory_order_relaxed);
-        cuts_.fetch_add(static_cast<int>(profileFallbacks_ - fallbacks), std::memory_order_relaxed);
+            switchFade_.compare_exchange_strong(switching, switching == 1 ? 2 : 0, std::memory_order_relaxed);
+        cuts_.fetch_add(late, std::memory_order_relaxed);
         followRail(out, numSamples);
         for (int ch = 0; !standIn && ch < 3; ++ch) {
             float* line = profileFallback_.getWritePointer(ch);
