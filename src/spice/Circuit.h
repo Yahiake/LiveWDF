@@ -880,16 +880,10 @@ struct Circuit {
         addControlledRes(drive, out, OtaControl::slopeResistance(0.0), name);
         ctrlRes.back().ota = OtaControl{bias, biasDiode};
         addRes(out, kGroundName, 15e6, local("out_res"));
-        // Approximate 9 V output compliance with divided rail references.
-        // Keeping both references within the rails also lets source stepping
-        // initialize the circuit from zero supply.
-        const auto upper = local("upper_clamp");
-        const auto lower = local("lower_clamp");
-        addVCVS(upper, vee, vcc, vee, 0.77, mirrorRo, local("upper_ref"));
-        addVCVS(lower, vee, vcc, vee, 0.133, mirrorRo, local("lower_ref"));
-        const DiodeModel clamp(1e-14, 1.0, 0.0, 1e12);
-        addDiode(out, upper, clamp, local("clamp_pos"));
-        addDiode(lower, out, clamp, local("clamp_neg"));
+        // The mirrors saturate a junction drop from each rail: two junctions
+        // at V+, one at V-, fitted to Intersil's +13.8/-14.5 V at IABC 5 uA.
+        addDiode(out, vcc, DiodeModel(3.4e-16, 2.0, 0.0, 1e12), local("clamp_pos"));
+        addDiode(vee, out, DiodeModel(1.6e-14, 1.0, 0.0, 1e12), local("clamp_neg"));
     }
 
     void addPentode(const std::string& p, const std::string& s,

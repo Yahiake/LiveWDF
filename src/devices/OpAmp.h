@@ -260,6 +260,7 @@ struct OpAmpModel {
                 m.slewRate = 0.3;
                 m.outputImpedance = 200.0;
                 m.outputCapacitance = 30e-12;
+                m.setVMax(14.0);  // typical at ±15 V into 10 kΩ, National LM308 p.2
                 break;
             case OpAmpType::Ne5532:
                 m.openLoopGain = 100000.0;
@@ -363,6 +364,7 @@ struct OpAmpModel {
                 m.openLoopGain = 500000.0;
                 m.gbw = 1.8e6;
                 m.slewRate = 2.1;
+                m.setVMax(14.2);  // typical at ±15 V into 10 kΩ, onsemi MC33171 p.3
                 break;
             case OpAmpType::Mc33179:
                 // onsemi MC33178/79 datasheet, typical values at ±15 V.
@@ -430,6 +432,7 @@ struct OpAmpModel {
                 m.openLoopGain = 6000.0;
                 m.gbw = 1.0e6;
                 m.slewRate = 3.5;
+                m.setVMax(13.5);  // typical at ±15 V into 10 kΩ, TI SLOS078N p.8
                 break;
         }
         return m;
