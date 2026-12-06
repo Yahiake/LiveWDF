@@ -1492,6 +1492,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection))
         && newLight.load(lightSection->type, lightJson, sampleRate_);
     const bool profileLoaded = lightLoaded && newLight.layers() != nullptr;
+    if (profileLoaded)
+        newLight.layers()->followFullScale(doc.outputFullScaleVolts());
     const bool profileAvailable = attemptedPowerAmpProfile_ && profileLoaded;
     std::vector<std::pair<int, float>> profileControlDefaults;
     std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs;
@@ -1528,6 +1530,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool standbyLite = section == AmpSection::both && profileLoaded && !profileActive;
     const bool preampLoaded = (preampChosen || standIn || standbyLite) && preampSection != sections.end()
         && (standbyLite || doc.sectionSwitchedAsFitted(*preampSection)) && newPreamp.load(preampJson, sampleRate_);
+    newPreamp.followFullScale(doc.outputFullScaleVolts());
     const bool preampLight = preampChosen && preampLoaded;
     for (int group = 0; preampLoaded && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
         if (const int knob = newPreamp.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)

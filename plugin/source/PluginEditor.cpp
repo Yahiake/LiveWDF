@@ -486,17 +486,19 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     // 5. Shared editor canvas, read-only. Mouse and keyboard gestures are
     //    disabled because the plugin is a player: editing belongs in the
     //    standalone editor, and a drag here must not silently diverge from the
-    //    engine's document.
+    //    engine's document. The rig shows neither circuit nor scope, only controls.
     schematicCanvas_.setInterceptsMouseClicks(false, false);
     schematicCanvas_.setWantsKeyboardFocus(false);
     schematicCanvas_.setMouseClickGrabsKeyboardFocus(false);
     schematicCanvas_.setMouseCursor(juce::MouseCursor::NormalCursor);
-    addAndMakeVisible(schematicCanvas_);
 
     // 6. Dual-Trace Oscilloscope
     oscilloscope_.setBuffers(&processor_.getInputScopeBuffer(), &processor_.getOutputScopeBuffer());
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
-    addAndMakeVisible(oscilloscope_);
+    if (!chain::rig) {
+        addAndMakeVisible(schematicCanvas_);
+        addAndMakeVisible(oscilloscope_);
+    }
 
     addChildComponent(previewPadBtn_);
     previewPadAttach_ = std::make_unique<ButtonAttachment>(
@@ -592,9 +594,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         addAndMakeVisible(mobileControlsViewport_);
         for (auto* control : {static_cast<juce::Component*>(&reloadBtn_),
                               static_cast<juce::Component*>(&loadFileBtn_),
-                              static_cast<juce::Component*>(&titleLabel_),
-                              static_cast<juce::Component*>(&schematicCanvas_),
-                              static_cast<juce::Component*>(&oscilloscope_)})
+                              static_cast<juce::Component*>(&titleLabel_)})
             control->setVisible(false);
     }
     if (compactLayout || LiveWDFPluginProcessor::phoneSettings)
@@ -1140,8 +1140,8 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
 void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     const auto doc = circuit().getDocumentSnapshot();
     schematicCanvas_.setDocument(doc);
-    // The rig's own DSP devices have no circuit to draw; their picture stands in its place.
-    devicePicture_ = dspUnit(doc.name, 0) ? juce::String(doc.name) : juce::String();
+    // The rig shows each device's picture where the plugin draws its circuit, as for a DSP device, which has none.
+    devicePicture_ = chain::rig ? blockName(circuitSlot_) : dspUnit(doc.name, 0) ? juce::String(doc.name) : juce::String();
     if (!compactLayout) {
         schematicCanvas_.setVisible(devicePicture_.isEmpty());
         repaint(schematicCanvas_.getBounds());
@@ -1576,7 +1576,7 @@ void LiveWDFPluginEditor::timerCallback() {
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
 
-    if (!compactLayout) {
+    if (!compactLayout && !chain::rig) {
         // 1. Pass live probe voltages to the shared editor canvas
         schematicCanvas_.setNodeVoltages(circuit().getLiveProbeVoltages());
 
@@ -1586,9 +1586,9 @@ void LiveWDFPluginEditor::timerCallback() {
         // 3. The knobs and switches are APVTS parameters, not edits to the loaded
         //    document. Overlay them on the canvas so the drawing follows the sound.
         syncSchematicLiveState();
-        if (!grMeterBounds_.isEmpty())
-            repaint(grMeterBounds_);
     }
+    if (!compactLayout && !grMeterBounds_.isEmpty())
+        repaint(grMeterBounds_);
 
     // 4. The Reload button follows whether there is a file to reload. A circuit
     //    restored from host state has none, so the button is dead -- and says
@@ -1748,7 +1748,7 @@ void LiveWDFPluginEditor::resized() {
     layoutSourceSelectors(sources);
 
     // Keep the schematic visible when the host gives the selectors a short window.
-    auto bottomScope = bounds.removeFromBottom(juce::jlimit(76, 150, (getHeight() - 600) / 2));
+    auto bottomScope = bounds.removeFromBottom(chain::rig ? 0 : juce::jlimit(76, 150, (getHeight() - 600) / 2));
     oscilloscope_.setBounds(bottomScope.reduced(4));
 
     constexpr int fixedKnobWidth = 92;

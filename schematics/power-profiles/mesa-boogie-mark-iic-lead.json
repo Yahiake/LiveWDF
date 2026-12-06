@@ -13,7 +13,8 @@
   "features": [
     "bias_env"
   ],
-  "gain_scale": 0.8617046739835234,
+  "gain_scale": 1.0,
+  "fit_full_scale_volts": 837.35184,
   "control": {
     "low_input_gain": 0.8665132522583008,
     "low_alpha": 0.9434447288513184,
