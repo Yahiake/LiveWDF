@@ -486,17 +486,19 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     // 5. Shared editor canvas, read-only. Mouse and keyboard gestures are
     //    disabled because the plugin is a player: editing belongs in the
     //    standalone editor, and a drag here must not silently diverge from the
-    //    engine's document.
+    //    engine's document. The rig shows neither circuit nor scope, only controls.
     schematicCanvas_.setInterceptsMouseClicks(false, false);
     schematicCanvas_.setWantsKeyboardFocus(false);
     schematicCanvas_.setMouseClickGrabsKeyboardFocus(false);
     schematicCanvas_.setMouseCursor(juce::MouseCursor::NormalCursor);
-    addAndMakeVisible(schematicCanvas_);
 
     // 6. Dual-Trace Oscilloscope
     oscilloscope_.setBuffers(&processor_.getInputScopeBuffer(), &processor_.getOutputScopeBuffer());
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
-    addAndMakeVisible(oscilloscope_);
+    if (!chain::rig) {
+        addAndMakeVisible(schematicCanvas_);
+        addAndMakeVisible(oscilloscope_);
+    }
 
     addChildComponent(previewPadBtn_);
     previewPadAttach_ = std::make_unique<ButtonAttachment>(
@@ -560,6 +562,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     }
     slotTrimKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
     if (chain::rig) {
+        addChildComponent(ampMakeUpKnob_);
+        ampMakeUpKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
+        ampMakeUpAttach_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "amp_make_up", ampMakeUpKnob_.slider());
         inputRoute_.addItemList({"Input: Instrument", "Input: Studio level"}, 1);
         inputRoute_.setTooltip("Instrument takes a guitar at each circuit's own input calibration. Studio level takes -18 dBFS as +4 dBu, for re-amping and line gear.");
     } else {
@@ -588,13 +593,13 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         if (chain::rig) {
             slotTrimKnob_.setViewportIgnoreDragFlag(true);
             mobileControls_.addAndMakeVisible(slotTrimKnob_);
+            ampMakeUpKnob_.setViewportIgnoreDragFlag(true);
+            mobileControls_.addChildComponent(ampMakeUpKnob_);
         }
         addAndMakeVisible(mobileControlsViewport_);
         for (auto* control : {static_cast<juce::Component*>(&reloadBtn_),
                               static_cast<juce::Component*>(&loadFileBtn_),
-                              static_cast<juce::Component*>(&titleLabel_),
-                              static_cast<juce::Component*>(&schematicCanvas_),
-                              static_cast<juce::Component*>(&oscilloscope_)})
+                              static_cast<juce::Component*>(&titleLabel_)})
             control->setVisible(false);
     }
     if (compactLayout || LiveWDFPluginProcessor::phoneSettings)
@@ -764,6 +769,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         mixAttach_ = std::make_unique<SliderAttachment>(processor_.slot(circuitSlot_).getAPVTS(), "mix", mixKnob_.slider());
         slotMakeupAttach_.reset();
         slotMakeupBtn_.setVisible(!amp);
+        ampMakeUpKnob_.setVisible(amp);
         if (!amp)
             slotMakeupAttach_ = std::make_unique<ButtonAttachment>(
                 processor_.getAPVTS(), juce::String(chain::circuitSlots[static_cast<size_t>(circuitSlot_)].id) + "_makeup", slotMakeupBtn_);
@@ -1140,8 +1146,8 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
 void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     const auto doc = circuit().getDocumentSnapshot();
     schematicCanvas_.setDocument(doc);
-    // The rig's own DSP devices have no circuit to draw; their picture stands in its place.
-    devicePicture_ = dspUnit(doc.name, 0) ? juce::String(doc.name) : juce::String();
+    // The rig shows each device's picture where the plugin draws its circuit, as for a DSP device, which has none.
+    devicePicture_ = chain::rig ? blockName(circuitSlot_) : dspUnit(doc.name, 0) ? juce::String(doc.name) : juce::String();
     if (!compactLayout) {
         schematicCanvas_.setVisible(devicePicture_.isEmpty());
         repaint(schematicCanvas_.getBounds());
@@ -1576,7 +1582,7 @@ void LiveWDFPluginEditor::timerCallback() {
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
 
-    if (!compactLayout) {
+    if (!compactLayout && !chain::rig) {
         // 1. Pass live probe voltages to the shared editor canvas
         schematicCanvas_.setNodeVoltages(circuit().getLiveProbeVoltages());
 
@@ -1586,9 +1592,9 @@ void LiveWDFPluginEditor::timerCallback() {
         // 3. The knobs and switches are APVTS parameters, not edits to the loaded
         //    document. Overlay them on the canvas so the drawing follows the sound.
         syncSchematicLiveState();
-        if (!grMeterBounds_.isEmpty())
-            repaint(grMeterBounds_);
     }
+    if (!compactLayout && !grMeterBounds_.isEmpty())
+        repaint(grMeterBounds_);
 
     // 4. The Reload button follows whether there is a file to reload. A circuit
     //    restored from host state has none, so the button is dead -- and says
@@ -1748,13 +1754,13 @@ void LiveWDFPluginEditor::resized() {
     layoutSourceSelectors(sources);
 
     // Keep the schematic visible when the host gives the selectors a short window.
-    auto bottomScope = bounds.removeFromBottom(juce::jlimit(76, 150, (getHeight() - 600) / 2));
+    auto bottomScope = bounds.removeFromBottom(chain::rig ? 0 : juce::jlimit(76, 150, (getHeight() - 600) / 2));
     oscilloscope_.setBounds(bottomScope.reduced(4));
 
     constexpr int fixedKnobWidth = 92;
     const int meterWidth = circuit().showsGainReduction() ? 56 : 0;
     const int count = static_cast<int>(dynamicPotKnobs_.size());
-    const int centreWidth = bounds.getWidth() - 24 - (chain::rig ? 2 : 1) * fixedKnobWidth - meterWidth;
+    const int centreWidth = bounds.getWidth() - 24 - ((chain::rig ? 2 : 1) + ampMakeUpKnob_.isVisible()) * fixedKnobWidth - meterWidth;
     const int maxPerRow = std::max(1, centreWidth / kMinDynamicKnobWidth);
     const int rows = std::max(1, (count + maxPerRow - 1) / maxPerRow);
     controlStripBounds_ = bounds.removeFromBottom(140 + (rows - 1) * 76);
@@ -1770,6 +1776,8 @@ void LiveWDFPluginEditor::resized() {
     if (chain::rig)
         slotTrimKnob_.setBounds(knobStrip.removeFromLeft(fixedKnobWidth));
     mixKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
+    if (ampMakeUpKnob_.isVisible())
+        ampMakeUpKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
     grMeterBounds_ = knobStrip.removeFromRight(meterWidth).reduced(meterWidth > 0 ? 6 : 0, 4);
 
     if (!dynamicPotKnobs_.empty()) {
@@ -1930,7 +1938,7 @@ void LiveWDFPluginEditor::resizedMobile() {
     const int width = juce::jmax(0, bounds.getWidth() - mobileControlsViewport_.getScrollBarThickness());
     const int knobColumns = phoneKnobColumns(width);
     const int switchColumns = juce::jmax(1, width / 120);
-    const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + (chain::rig ? 2 : 1);
+    const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + (chain::rig ? 2 : 1) + ampMakeUpKnob_.isVisible();
     const int switchCount = static_cast<int>(dynamicSwitchButtons_.size());
     const int switchesHeight = ((switchCount + switchColumns - 1) / switchColumns) * (Ui::deviceButton + Ui::gap);
     const int knobsHeight = ((knobCount + knobColumns - 1) / knobColumns) * Ui::deviceKnob;
@@ -1957,6 +1965,8 @@ void LiveWDFPluginEditor::resizedMobile() {
         placeKnob(slotTrimKnob_);
     for (auto& knob : dynamicPotKnobs_)
         placeKnob(*knob);
+    if (ampMakeUpKnob_.isVisible())
+        placeKnob(ampMakeUpKnob_);
     placeKnob(mixKnob_);
 }
 
