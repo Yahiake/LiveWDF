@@ -643,6 +643,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     settingsBtn_.setTooltip("Settings");
     settingsBtn_.onClick = [this] { showSettings(); };
     addAndMakeVisible(settingsBtn_);
+    // tests/smoke/start_apps.sh opens the settings on every start.
+    if (std::getenv("LIVEWDF_OPEN_SETTINGS") != nullptr)
+        settingsBtn_.triggerClick();
 }
 
 juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDocument& doc) const {
