@@ -130,4 +130,5 @@ TEST_CASE("A class-AB output that meets nothing but roots still loads", "[dc][cl
     Pedal pedal("schematics/studio/dynamics/dbx 902 De-Esser.livewdf");
     wdf::Engine engine(pedal.circuit, kFs);
     engine.step(pedal.sources);
+    REQUIRE(engine.lastConverged());
 }

@@ -322,8 +322,9 @@ inline Network buildNetwork(const Circuit& circuit, const Compiled& comp, double
             for (const auto& device : layout.devices) {
                 if (device.kind != RootKind::OpAmp)
                     continue;
-                if (comp.opamp[static_cast<size_t>(device.compIndex)].model.hasClassABOutput())
-                    classAbOutput[static_cast<size_t>(n.rp[static_cast<size_t>(device.portBase)][0])] = 1;
+                const int out = n.rp[static_cast<size_t>(device.portBase)][0];
+                if (out >= 0 && comp.opamp[static_cast<size_t>(device.compIndex)].model.hasClassABOutput())
+                    classAbOutput[static_cast<size_t>(out)] = 1;
             }
         for (const auto& port : n.allRoots)
             for (const int node : {port[0], port[1]}) {
