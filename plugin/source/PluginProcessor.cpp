@@ -65,8 +65,13 @@ float halfBandLatency(wdf::OversamplingFactor factor) {
 std::atomic_flag affineWorkerBusy;
 // LIVEWDF_TICK_SYNC (the bench's repeatable --like-app): a timer tick waits for the jobs it starts.
 const bool tickSync = std::getenv("LIVEWDF_TICK_SYNC") != nullptr;
-const bool autoGreedy = std::getenv("LIVEWDF_AUTO_GREEDY") != nullptr;
-const bool autoMeasured = std::getenv("LIVEWDF_AUTO_MEASURED") != nullptr;
+// LIVEWDF_AUTO_GREEDY=0 / LIVEWDF_AUTO_MEASURED=0 turn the Auto plan and its measurement off.
+bool envOn(const char* name) {
+    const char* value = std::getenv(name);
+    return value == nullptr || std::string_view(value) != "0";
+}
+const bool autoGreedy = envOn("LIVEWDF_AUTO_GREEDY");
+const bool autoMeasured = envOn("LIVEWDF_AUTO_MEASURED");
 
 void nameLegacyAmp(wdf::LiveWDFDocument& doc, const juce::File& file) {
     if (!doc.name.empty() && doc.name != "Untitled Circuit")
