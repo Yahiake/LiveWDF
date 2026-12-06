@@ -698,11 +698,11 @@
       }
     },
     {
-      "id": "C_BB120",
+      "id": "C_BB100",
       "properties": {},
       "type": "cap",
       "values": {
-        "value": 1.8e-07
+        "value": 2.4e-07
       },
       "visual": {
         "flipped": false,
@@ -757,7 +757,7 @@
     {
       "id": "SW_BB-3",
       "properties": {
-        "label": "Bass Boost 120 Hz",
+        "label": "Bass Boost 100 Hz",
         "select": "0"
       },
       "type": "switch_res",
@@ -2684,7 +2684,7 @@
       "High Pass 40 Hz",
       "High Pass 80 Hz",
       "Bass Boost 60 Hz",
-      "Bass Boost 120 Hz",
+      "Bass Boost 100 Hz",
       "Bass Boost 250 Hz",
       "Bass Boost 400 Hz",
       "Bass Attenuation 3 dB",
