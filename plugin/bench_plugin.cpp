@@ -1485,22 +1485,25 @@ bool checkPhysicalRouting() {
     return true;
 }
 
-// Every factory rig loads, on a worker thread whose stack is 1 MB as on Android, with its Lites as the phone plays them.
+// Every factory rig and device loads with its Lites on a worker thread whose stack is 512 KB, the macOS default.
 bool checkRigsLoadOnPhoneStack(const juce::File& folder) {
     livewdf::LiveWDFPluginProcessor processor;
     processor.getAPVTS().getParameter("compiled_preview")->setValueNotifyingHost(1.f);
     processor.prepareToPlay(48000.0, 192);
     struct Loader final : juce::Thread {
-        explicit Loader(std::function<bool()> job) : juce::Thread("Rig load", 1 << 20), load(std::move(job)) {}
+        explicit Loader(std::function<bool()> job) : juce::Thread("Rig load", 512 << 10), load(std::move(job)) {}
         void run() override { loaded = load(); }
         std::function<bool()> load;
         bool loaded = false;
     };
-    const auto rigs = folder.findChildFiles(juce::File::findFiles, false, "*.rig");
-    bool all = !rigs.isEmpty();
-    for (const auto& rig : rigs)
-        if (Loader loader(processor.rigPresetLoad(rig)); !loader.startThread() || !loader.waitForThreadToExit(-1) || !loader.loaded) {
-            std::printf("cannot load %s\n", rig.getFileName().toRawUTF8());
+    auto files = folder.findChildFiles(juce::File::findFiles, false, "*.rig");
+    bool all = !files.isEmpty();
+    for (const auto* devices : {"amps", "pedals_fx"})
+        files.addArray(folder.getSiblingFile(devices).findChildFiles(juce::File::findFiles, false, "*.livewdf"));
+    for (const auto& file : files)
+        if (Loader loader(file.hasFileExtension("rig") ? processor.rigPresetLoad(file) : [&processor, file] { return processor.loadCircuitFromFile(file); });
+            !loader.startThread() || !loader.waitForThreadToExit(-1) || !loader.loaded) {
+            std::printf("cannot load %s\n", file.getFileName().toRawUTF8());
             all = false;
         }
     return all;

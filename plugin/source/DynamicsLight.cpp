@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <numbers>
 
 namespace livewdf {
@@ -49,7 +50,9 @@ bool DynamicsLight::load(const std::string& json, double rate) {
     std::string error;
     if (!wdf::json::Value::parse(json, root, error) || root["format"].asString("") != "livewdf-dynamics-light")
         return false;
-    DynamicsLight next;
+    // On the heap: it holds a power-amp model of hundreds of KB and macOS gives worker threads 512 KB of stack.
+    const auto owned = std::make_unique<DynamicsLight>();
+    auto& next = *owned;
     for (const auto& id : root["removed"].arrVal)
         next.removed.push_back(id.asString(""));
     next.controlPart = root["control"]["part"].asString("");
