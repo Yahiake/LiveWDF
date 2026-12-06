@@ -74,7 +74,7 @@
       }
     },
     {
-      "id": "R23",
+      "id": "R25",
       "properties": {},
       "type": "res",
       "values": {
@@ -344,7 +344,7 @@
       }
     },
     {
-      "id": "C18",
+      "id": "C19",
       "properties": {},
       "type": "cap",
       "values": {
@@ -372,19 +372,21 @@
       }
     },
     {
-      "id": "GND5",
-      "properties": {},
-      "type": "gnd",
+      "id": "NET JUB lead clip 26",
+      "properties": {
+        "name": "JUB lead clip"
+      },
+      "type": "net_label",
       "values": {},
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 108,
-        "y": 34
+        "x": 110,
+        "y": 32
       }
     },
     {
-      "id": "R7",
+      "id": "R29",
       "properties": {},
       "type": "res",
       "values": {
@@ -398,7 +400,7 @@
       }
     },
     {
-      "id": "R lead feed",
+      "id": "R7",
       "properties": {},
       "type": "res",
       "values": {
@@ -438,29 +440,10 @@
       }
     },
     {
-      "id": "LED2",
-      "properties": {
-        "model": "Red-LED-1V8",
-        "section": "preamp",
-        "enabledBy": "CHANNEL"
-      },
-      "type": "diode",
-      "values": {
-        "value": 0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 180,
-        "x": 125,
-        "y": 39
-      }
-    },
-    {
       "id": "LED3",
       "properties": {
         "model": "Red-LED-1V8",
-        "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "section": "preamp"
       },
       "type": "diode",
       "values": {
@@ -469,6 +452,23 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
+        "x": 125,
+        "y": 39
+      }
+    },
+    {
+      "id": "LED2",
+      "properties": {
+        "model": "Red-LED-1V8",
+        "section": "preamp"
+      },
+      "type": "diode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
         "x": 137,
         "y": 39
       }
@@ -477,44 +477,7 @@
       "id": "D1",
       "properties": {
         "model": "1N4007",
-        "section": "preamp",
-        "enabledBy": "CHANNEL"
-      },
-      "type": "diode",
-      "values": {
-        "value": 0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 180,
-        "x": 125,
-        "y": 30
-      }
-    },
-    {
-      "id": "D2",
-      "properties": {
-        "model": "1N4007",
-        "section": "preamp",
-        "enabledBy": "CHANNEL"
-      },
-      "type": "diode",
-      "values": {
-        "value": 0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 180,
-        "x": 125,
-        "y": 22
-      }
-    },
-    {
-      "id": "D3",
-      "properties": {
-        "model": "1N4007",
-        "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "section": "preamp"
       },
       "type": "diode",
       "values": {
@@ -523,6 +486,40 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
+        "x": 125,
+        "y": 30
+      }
+    },
+    {
+      "id": "D2",
+      "properties": {
+        "model": "1N4007",
+        "section": "preamp"
+      },
+      "type": "diode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 125,
+        "y": 22
+      }
+    },
+    {
+      "id": "D3",
+      "properties": {
+        "model": "1N4007",
+        "section": "preamp"
+      },
+      "type": "diode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
         "x": 137,
         "y": 25
       }
@@ -556,8 +553,7 @@
     {
       "id": "R LED leakage",
       "properties": {
-        "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -585,8 +581,7 @@
     {
       "id": "R D leakage",
       "properties": {
-        "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -670,64 +665,6 @@
         "rotation": 270,
         "x": 170,
         "y": 4
-      }
-    },
-    {
-      "id": "GND10",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 176,
-        "y": 39
-      }
-    },
-    {
-      "id": "R9",
-      "properties": {
-        "section": "preamp",
-        "enabledBy": "!RHYTHM CLIP"
-      },
-      "type": "res",
-      "values": {
-        "value": 47000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 176,
-        "y": 32
-      }
-    },
-    {
-      "id": "GND11",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 185,
-        "y": 42
-      }
-    },
-    {
-      "id": "C6",
-      "properties": {
-        "section": "preamp",
-        "enabledBy": "!RHYTHM CLIP"
-      },
-      "type": "cap",
-      "values": {
-        "value": 2.2e-09
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 185,
-        "y": 35
       }
     },
     {
@@ -869,7 +806,7 @@
       }
     },
     {
-      "id": "C23",
+      "id": "C25",
       "properties": {},
       "type": "cap",
       "values": {
@@ -2244,6 +2181,18 @@
       }
     },
     {
+      "id": "GND ch27",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 31,
+        "y": 242
+      }
+    },
+    {
       "id": "NET JUB relay common 10",
       "properties": {
         "name": "JUB relay common"
@@ -2267,7 +2216,7 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 33,
+        "x": 31,
         "y": 240
       }
     },
@@ -2331,8 +2280,7 @@
     {
       "id": "D4",
       "properties": {
-        "model": "1N4007",
-        "enabledBy": "RHYTHM CLIP"
+        "model": "1N4007"
       },
       "type": "diode",
       "values": {
@@ -2374,8 +2322,7 @@
     {
       "id": "D5",
       "properties": {
-        "model": "1N4007",
-        "enabledBy": "RHYTHM CLIP"
+        "model": "1N4007"
       },
       "type": "diode",
       "values": {
@@ -2415,10 +2362,8 @@
       }
     },
     {
-      "id": "R9 clip",
-      "properties": {
-        "enabledBy": "RHYTHM CLIP"
-      },
+      "id": "R9",
+      "properties": {},
       "type": "res",
       "values": {
         "value": 47000.0
@@ -2459,10 +2404,8 @@
       }
     },
     {
-      "id": "C6 clip",
-      "properties": {
-        "enabledBy": "RHYTHM CLIP"
-      },
+      "id": "C6",
+      "properties": {},
       "type": "cap",
       "values": {
         "value": 2.2e-09
@@ -2563,18 +2506,6 @@
   "name": "Marshall 2555 Silver Jubilee - Lead",
   "version": 3,
   "wires": [
-    {
-      "points": [
-        {
-          "x": 185,
-          "y": 37
-        },
-        {
-          "x": 185,
-          "y": 40
-        }
-      ]
-    },
     {
       "points": [
         {
@@ -2680,18 +2611,6 @@
         {
           "x": 108,
           "y": 32
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 176,
-          "y": 34
-        },
-        {
-          "x": 176,
-          "y": 37
         }
       ]
     },
@@ -3911,7 +3830,7 @@
       "points": [
         {
           "x": 176,
-          "y": 30
+          "y": 20
         },
         {
           "x": 176,
@@ -3920,22 +3839,6 @@
         {
           "x": 173,
           "y": 18
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 185,
-          "y": 33
-        },
-        {
-          "x": 185,
-          "y": 30
-        },
-        {
-          "x": 176,
-          "y": 30
         }
       ]
     },
