@@ -750,51 +750,62 @@ void LiveWDFPluginProcessor::planAutoFull() {
         if (const auto table = slot(unit).tableLoad(perUs); slotPlaying(unit) && !slot(unit).costLite_.load(std::memory_order_relaxed)
                 && table.first == slot(unit).measuredLoad_.key)
             measured += slot(unit).measuredLoad_.high, estimated += table.second;
-    const float ratio = estimated > 0.f && measured > 0.f ? std::clamp(measured / estimated, .5f, 2.f) : 1.f;
-    const auto fits = [&](bool full, unsigned liteUnits) {
-        auto threads = chainThreads(-1, nullptr, full, liteUnits);
-        for (auto& thread : threads)
-            thread.us *= ratio;
-        return overloaded(threads).isEmpty();
-    };
+    // Held while a promotion settles, so the new block's own estimate, where its measurement starts, moves nothing.
+    autoRatio_ = autoTick_ < settledAt_ ? autoRatio_ : estimated > 0.f && measured > 0.f ? std::clamp(measured / estimated, .5f, 2.f) : 1.f;
     const auto fitted = [&](int unit, int bit) { return slot(unit).hasCircuit() && slot(unit).liteForSetting_.load(std::memory_order_relaxed) >> bit & 1; };
-    const unsigned amp = 1u << chain::ampSlot;
-    const bool powerAuto = fitted(chain::ampSlot, 0) && blockLite(false) == 1;
-    bool power = !fitted(chain::ampSlot, 0) || blockLite(false) == 0;
-    unsigned lite = fitted(chain::ampSlot, 1) && (blockLite(true) == 2 || (blockLite(true) == 1 && !power)) ? amp : 0u;
-    for (int unit = 0; unit < chain::cabUnit; ++unit)
-        lite |= unit != chain::ampSlot && fitted(unit, 0) && slot(unit).blockLite(false) >= 1 ? 1u << unit : 0u;
-    const auto promote = [&](unsigned bit) {
-        lite &= ~bit;
-        const bool fit = fits(power, lite);
-        lite |= fit ? 0u : bit;
-        return fit;
+    // Each block's Full bits at a scale of the corrected estimate: blocks keep Full at 1 and take it at 1.15, against flapping.
+    const auto plan = [&](float scale) {
+        const auto fits = [&](bool full, unsigned liteUnits) {
+            auto threads = chainThreads(-1, nullptr, full, liteUnits);
+            for (auto& thread : threads)
+                thread.us *= autoRatio_ * scale;
+            return overloaded(threads).isEmpty();
+        };
+        const unsigned amp = 1u << chain::ampSlot;
+        const bool powerAuto = fitted(chain::ampSlot, 0) && blockLite(false) == 1;
+        bool power = !fitted(chain::ampSlot, 0) || blockLite(false) == 0;
+        unsigned lite = fitted(chain::ampSlot, 1) && (blockLite(true) == 2 || (blockLite(true) == 1 && !power)) ? amp : 0u;
+        for (int unit = 0; unit < chain::cabUnit; ++unit)
+            lite |= unit != chain::ampSlot && fitted(unit, 0) && slot(unit).blockLite(false) >= 1 ? 1u << unit : 0u;
+        const auto promote = [&](unsigned bit) {
+            lite &= ~bit;
+            const bool fit = fits(power, lite);
+            lite |= fit ? 0u : bit;
+            return fit;
+        };
+        std::array<int, chain::cabUnit> want{};
+        for (const int unit : chainOrder())
+            if (unit < chain::cabUnit && unit != chain::ampSlot)
+                want[static_cast<size_t>(unit)] = slotPlaying(unit) && lite >> unit & 1 && slot(unit).blockLite(false) == 1 && promote(1u << unit);
+        const bool preampFull = slotPlaying(chain::ampSlot) && lite & amp && blockLite(true) == 1 && promote(amp);
+        if (slotPlaying(chain::ampSlot) && powerAuto && !(lite & amp && blockLite(true) == 1))
+            power = fits(true, lite);
+        want[chain::ampSlot] = int(powerAuto && power) | int(preampFull) << 1;
+        return want;
     };
+    const auto keep = plan(1.f), take = plan(1.15f);
     // A touch of a switch takes the whole plan at once; the timer drops what no longer fits at once and adds one block per
     // settle time, worst Lite first, when its switch is quiet or its output is silent.
     const bool whole = touched;
     bool promoted = autoTick_ < settledAt_;
-    const auto apply = [&](int unit, int want) {
+    auto order = chainOrder();
+    std::ranges::stable_partition(order, [](int unit) { return unit != chain::ampSlot; });
+    for (const int unit : order) {
+        if (unit >= chain::cabUnit)
+            continue;
         auto& circuit = slot(unit);
         auto& m = circuit.autoMeasure_;
-        if (m.plan & ~want && !whole)
+        const int held = keep[static_cast<size_t>(unit)], fresh = take[static_cast<size_t>(unit)] & ~m.plan;
+        if (m.plan & ~held && !whole)
             m.ready = autoTick_ + ticks(m.wait), m.wait = std::min(2 * m.wait, 60.);
-        const int fresh = want & ~m.plan;
         const bool quiet = circuit.quietSwitch_ || circuit.liteSwitch_ == liteSwitches[2] || circuit.liteSwitch_ == liteSwitches[5]
             || circuit.quietSamples_.load(std::memory_order_relaxed) >= kSilenceHold * sampleRate_;
-        const int next = whole ? want : fresh && !promoted && autoTick_ >= m.ready && quiet ? fresh & 2 ? 2 : fresh : 0;
+        const int next = whole ? held : fresh && !promoted && autoTick_ >= m.ready && quiet ? fresh & 2 ? 2 : fresh : 0;
         promoted |= next != 0 && !whole;
         settledAt_ = next != 0 && !whole ? autoTick_ + ticks(kAutoSettle) : settledAt_;
-        m.plan = (m.plan & want) | next;
+        m.plan = (m.plan & held) | next;
         circuit.autoFull_.store(m.plan & ~m.demoted, std::memory_order_relaxed);
-    };
-    for (const int unit : chainOrder())
-        if (unit < chain::cabUnit && unit != chain::ampSlot)
-            apply(unit, slotPlaying(unit) && lite >> unit & 1 && slot(unit).blockLite(false) == 1 && promote(1u << unit));
-    const bool preampFull = slotPlaying(chain::ampSlot) && lite & amp && blockLite(true) == 1 && promote(amp);
-    if (slotPlaying(chain::ampSlot) && powerAuto && !(lite & amp && blockLite(true) == 1))
-        power = fits(true, lite);
-    apply(chain::ampSlot, int(powerAuto && power) | int(preampFull) << 1);
+    }
 }
 
 // LIVEWDF_AUTO_MEASURED, after the plan. A block Auto plays Full goes to its Lite when it was cut twice in a second;

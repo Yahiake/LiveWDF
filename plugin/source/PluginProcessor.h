@@ -491,6 +491,7 @@ private:
     bool quietSwitch_ = false, easeSwitch_ = false;
     std::atomic<bool> playedSinceLoad_{false};
     long settledAt_ = 0;
+    float autoRatio_ = 1.f;
     std::array<float, 2> easeOffset_{}, lastHeard_{};
     unsigned long long easedFor_ = 0;
     std::atomic<float> callbackPeak_{0};
