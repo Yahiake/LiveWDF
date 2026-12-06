@@ -854,7 +854,7 @@ public:
         b.chunks = (samples - leadIn) / chunk;
         const int nch = b.chunks, P = static_cast<int>(b.pieces.size());
         b.targets.resize(b.pieces.size());
-        parallel(P, [&](Work& w, int i) {
+        parallel(P, [&](Work& w, size_t, int i) {
             Target& T = b.targets[static_cast<size_t>(i)];
             const float* y = scored(pool, b, static_cast<size_t>(i));
             T.gate.resize(static_cast<size_t>(nch) * chunk);
@@ -913,7 +913,8 @@ public:
         std::vector<double> losses(work_.size(), 0.0);
         for (auto& a : accs)
             a.reset(m.theta.size());
-        parallelPacks(P, [&](Work& w, size_t thread, int first) {
+        parallel(P / lanes, [&](Work& w, size_t thread, int index) {
+            const int first = index * lanes;
             w.resize(b.samples);
             Lane ln[lanes];
             Pack pack{s, w, ln, b.samples};
@@ -951,7 +952,8 @@ public:
             pieces.push_back(pieces.back());
         const Shared s = derive(m);
         std::vector<float> out(static_cast<size_t>(P) * static_cast<size_t>(samples));
-        parallelPacks(static_cast<int>(pieces.size()), [&](Work& w, size_t, int first) {
+        parallel(static_cast<int>(pieces.size()) / lanes, [&](Work& w, size_t, int index) {
+            const int first = index * lanes;
             w.resize(samples);
             Lane ln[lanes];
             Pack pack{s, w, ln, samples};
@@ -972,21 +974,7 @@ private:
             threads.emplace_back([&, t] {
                 const juce::ScopedNoDenormals noDenormals;  // float adjoints decay into denormals, which cost 10-100x per operation
                 for (int i; (i = next++) < jobs && !(cancel_ && *cancel_);)
-                    job(*work_[t], i);
-            });
-        for (auto& thread : threads)
-            thread.join();
-        if (cancel_ && *cancel_)
-            throw Cancelled{};
-    }
-    template <typename Job> void parallelPacks(int pieces, const Job& job) {
-        std::atomic<int> next{0};
-        std::vector<std::thread> threads;
-        for (size_t t = 0; t < work_.size(); t++)
-            threads.emplace_back([&, t] {
-                const juce::ScopedNoDenormals noDenormals;  // float adjoints decay into denormals, which cost 10-100x per operation
-                for (int p; (p = next++) < pieces / lanes && !(cancel_ && *cancel_);)
-                    job(*work_[t], t, p * lanes);
+                    job(*work_[t], t, i);
             });
         for (auto& thread : threads)
             thread.join();
