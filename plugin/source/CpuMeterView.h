@@ -54,8 +54,9 @@ public:
                 g.setFont(editor::Fonts::monoSemiBold(area.getWidth() * .32f));
                 g.drawText(juce::String(juce::roundToInt(s.level * 100)), area, juce::Justification::centred);
             }
+            // Red for a late callback; a helper's dot is the audio thread taking its stage back, in time.
             if (now - s.missAt < 3000.0) {
-                g.setColour(juce::Colour(0xFFE77870));
+                g.setColour(juce::Colour(i == 0 ? 0xFFE77870 : 0xFFE3B85E));
                 g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre({area.getCentreX(), area.getBottom() - 2.0f}));
             }
         }
