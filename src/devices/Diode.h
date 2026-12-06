@@ -600,20 +600,19 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     {"1N5231B",       1e-14,    1.0,  17.0,    1e6, 5.1 - 0.02 * 17.0, 0.02},
     {"1N5236B",       1e-14,    1.0,   6.0,    1e6, 7.5 - 0.02 * 6.0,  0.02},
     {"1N5240B",       1e-14,    1.0,  17.0,    1e6, 10.0 - 0.02 * 17.0, 0.02},
-    // NBV is the softest knee within every datasheet maximum: Vz and Zzt at
-    // IZT, IR at 1 V, Zzk at 0.25 mA from the 1N5221B sibling (the 1N746A
-    // sheets give none). Leakage binds below 5 V, Zzt or Zzk above. RS 2 keeps
-    // VF under 1.5 V at 200 mA and RP 1e8 under the 0.1 uA leakage.
-    // ~/Documents/livewdf-datasheets/zeners/1n746a-759a-fairchild-ocw.pdf
-    {"1N746", 1e-14, 1.0, 2.0, 1e8, 3.3 - 0.02 * 2.0, 0.02, 0.0, 11.55},
-    {"1N748", 1e-14, 1.0, 2.0, 1e8, 3.9 - 0.02 * 2.0, 0.02, 0.0, 14.69},
-    {"1N749", 1e-14, 1.0, 2.0, 1e8, 4.3 - 0.02 * 2.0, 0.02, 0.0, 13.77},
-    {"1N751", 1e-14, 1.0, 2.0, 1e8, 5.1 - 0.02 * 2.0, 0.02, 0.0, 11.60},
-    {"1N754", 1e-14, 1.0, 2.0, 1e8, 6.8 - 0.02 * 2.0, 0.02, 0.0, 2.32},
-    {"1N757", 1e-14, 1.0, 2.0, 1e8, 9.1 - 0.02 * 2.0, 0.02, 0.0, 5.78},
+    // NBV and RS fit the typical I-V shape of Motorola's 500 mW DO-35 family
+    // (general data, fig. 11), anchored at each part's own Vz at IZT. RS stops at
+    // 3.6 ohm, where VF reaches its 1.5 V maximum at 200 mA; RP 1e8 keeps under the
+    // 0.1 uA leakage. ~/Documents/livewdf-datasheets/zeners/motorola-fig11-typical.json
+    {"1N746", 1e-14, 1.0, 3.6, 1e8, 3.3 - 0.02 * 3.6, 0.02, 0.0, 12.66},
+    {"1N748", 1e-14, 1.0, 3.6, 1e8, 3.9 - 0.02 * 3.6, 0.02, 0.0, 12.65},
+    {"1N749", 1e-14, 1.0, 3.6, 1e8, 4.3 - 0.02 * 3.6, 0.02, 0.0, 12.36},
+    {"1N751", 1e-14, 1.0, 0.0, 1e8, 5.1, 0.02, 0.0, 6.12},
+    {"1N754", 1e-14, 1.0, 3.6, 1e8, 6.8 - 0.02 * 3.6, 0.02, 0.0, 0.98},
+    {"1N757", 1e-14, 1.0, 3.6, 1e8, 9.1 - 0.02 * 3.6, 0.02, 0.0, 3.13},
     // The Randall RG100's unnumbered "4V Z": no 4.0 V zener exists, 3.9 V is
-    // the nearest. Vishay BZX55 sheet, Zzk at 1 mA, same rule as above.
-    {"BZX55C3V9", 1e-14, 1.0, 2.0, 1e8, 3.9 - 0.005 * 2.0, 0.005, 0.0, 14.40},
+    // the nearest. Vishay BZX55 IZT of 5 mA, same typical shape as the 1N748.
+    {"BZX55C3V9", 1e-14, 1.0, 3.6, 1e8, 3.9 - 0.005 * 3.6, 0.005, 0.0, 12.51},
     // RCA 5U4-GB (1954), p. 2, one plate, filament at 5 V. Fit to the 20–110 V curve.
     // https://frank.pocnet.net/sheets/049/5/5U4GB.pdf
     {"5U4GB", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.00079},
