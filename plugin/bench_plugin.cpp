@@ -124,7 +124,7 @@ struct LikeApp {
                 if (!run)
                     break;
                 early += !paced && rendered == 0;
-                tick(processor);
+                LikeApp::tick(processor);
                 ++ticks;
             }
         });
