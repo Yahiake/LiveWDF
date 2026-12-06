@@ -2513,6 +2513,34 @@
         "x": 198,
         "y": 20
       }
+    },
+    {
+      "id": "NET JUB C24 out 24",
+      "properties": {
+        "name": "JUB C24 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 191,
+        "y": 10
+      }
+    },
+    {
+      "id": "NET JUB C24 out 25",
+      "properties": {
+        "name": "JUB C24 out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 205,
+        "y": 78
+      }
     }
   ],
   "description": "Silver Jubilee with Channel (Rhythm or Lead, default Lead) and the Rhythm Clip pull switch (default off); the Lead path has asymmetric LED and silicon clipping, lead master, normalled effects loop and the ganged bass tone network. Includes the high-power pentode position of the 2555 STD output stage, four EL34s and Presence. The 4 Ω load and output transformer use estimated winding parameters.",
@@ -3948,22 +3976,6 @@
         {
           "x": 199,
           "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 189,
-          "y": 10
-        },
-        {
-          "x": 189,
-          "y": 11
-        },
-        {
-          "x": 199,
-          "y": 11
         }
       ]
     },
