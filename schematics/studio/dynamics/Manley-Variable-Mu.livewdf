@@ -15,13 +15,13 @@
       "INPUT",
       "OUTPUT",
       "THRESH",
-      "ATTACK",
-      "RECOVERY"
+      "ATTACK"
     ],
     "switches": [
       "LIMIT",
       "COMPRESS",
-      "BYPASS"
+      "BYPASS",
+      "RECOVERY"
     ]
   },
   "components": [
@@ -859,25 +859,6 @@
       }
     },
     {
-      "id": "RECOVERY",
-      "type": "varres",
-      "properties": {
-        "label": "Recovery",
-        "taper": "Log",
-        "taperNote": "Manley manual: recovery is a 5-position switch (.2..8 s); synthesized rheostat, left"
-      },
-      "values": {
-        "maxR": 1650000.0,
-        "pos": 0.32
-      },
-      "visual": {
-        "x": 132,
-        "y": 114,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "RREL",
       "type": "res",
       "properties": {},
@@ -1163,6 +1144,150 @@
       "visual": {
         "x": 132,
         "y": 130,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RECOVERY_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "RECOVERY_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 134,
+        "y": 112,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RECOVERY_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "RECOVERY_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 134,
+        "y": 116,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECOVERY_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3553.1914893617068
+      },
+      "visual": {
+        "x": 257,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECOVERY_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 46106.38297872341
+      },
+      "visual": {
+        "x": 259,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECOVERY_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 88659.5744680851
+      },
+      "visual": {
+        "x": 261,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECOVERY_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 812063.8297872341
+      },
+      "visual": {
+        "x": 263,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECOVERY_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1663127.6595744682
+      },
+      "visual": {
+        "x": 265,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RECOVERY_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "RECOVERY_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 269,
+        "y": 7,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECOVERY",
+      "type": "switch_res",
+      "properties": {
+        "label": "Recovery",
+        "steps": "0.2 s|0.4 s|0.6 s|4 s|8 s",
+        "select": "2",
+        "throws": "5",
+        "stepsNote": "Manley Vari-Mu manual p.9 recovery switch; R = time / 4.7 uF CENV less RREL"
+      },
+      "values": {},
+      "visual": {
+        "x": 261,
+        "y": 13,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RECOVERY_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "RECOVERY_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 263,
+        "y": 15,
         "rotation": 0,
         "flipped": false
       }
@@ -2662,6 +2787,18 @@
         {
           "x": 103,
           "y": 106
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 257,
+          "y": 7
+        },
+        {
+          "x": 267,
+          "y": 7
         }
       ]
     }
