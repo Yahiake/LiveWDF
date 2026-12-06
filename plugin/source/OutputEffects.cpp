@@ -106,6 +106,7 @@ constexpr std::pair<std::string_view, const char*> cabinetSuggestions[] = {
     {"Peavey Decade", "air-champ-g8c-or57"},
     {"Roland JC-120", "air-roland-jc77-sm57"},
     {"Soldano SLO-100", "air-v30-212-sm57"},
+    {"Sunn Model T", "air-marshall-greenback-sm57"},
     {"Vox AC15", "air-vox-blue-sm57"},
     {"Vox AC30", "air-vox-blue-sm57"},
 };
