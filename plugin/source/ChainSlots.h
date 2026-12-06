@@ -143,7 +143,7 @@ inline constexpr Option amps[] = {
     {"Marshall Valvestate 8100 - Boost Channel", 1324, 37, 239},
     {"Peavey Decade", 1567, 0, 122}, // its Lite is the whole amp
     {"Mesa Boogie Mark IIC+ - Lead", 1338, 435, 215},
-    {"Matchless DC30", 493, 310}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows
+    {"Matchless DC30", 555, 349}, // the 493/310 Batocera figures scaled by enabled part count, not re-timed
     {"Sunn Model T", 312, 534},
     {"Orange Thunderverb 50w", 168}, // no power stage in the drawing
     {"Mike Morin Preamp", 257}, // the Thunderverb's scaled by part count, not measured
