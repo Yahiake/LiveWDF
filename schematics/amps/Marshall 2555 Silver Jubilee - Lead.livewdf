@@ -453,7 +453,7 @@
         "flipped": false,
         "rotation": 0,
         "x": 125,
-        "y": 39
+        "y": 22
       }
     },
     {
@@ -470,7 +470,7 @@
         "flipped": false,
         "rotation": 180,
         "x": 137,
-        "y": 39
+        "y": 25
       }
     },
     {
@@ -504,7 +504,7 @@
         "flipped": false,
         "rotation": 0,
         "x": 125,
-        "y": 22
+        "y": 39
       }
     },
     {
@@ -521,7 +521,7 @@
         "flipped": false,
         "rotation": 180,
         "x": 137,
-        "y": 25
+        "y": 39
       }
     },
     {
@@ -551,7 +551,7 @@
       }
     },
     {
-      "id": "R LED leakage",
+      "id": "R D leakage",
       "properties": {
         "section": "preamp"
       },
@@ -579,7 +579,7 @@
       }
     },
     {
-      "id": "R D leakage",
+      "id": "R LED leakage",
       "properties": {
         "section": "preamp"
       },
@@ -3631,10 +3631,18 @@
         {
           "x": 137,
           "y": 36
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 137,
+          "y": 27
         },
         {
           "x": 125,
-          "y": 36
+          "y": 27
         }
       ]
     },
