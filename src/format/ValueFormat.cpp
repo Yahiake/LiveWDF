@@ -106,6 +106,8 @@ std::string taperCode(const std::string& taper) {
         return "A";
     if (name == "revlog" || name == "reverse logarithmic" || name == "reverse log")
         return "C";
+    if (name == "w")
+        return "W";
 
     // Linear, and anything unrecognised: the plain part.
     return "B";
@@ -126,6 +128,10 @@ bool taperFromCode(const std::string& code, std::string& nameOut) {
     }
     if (c == "B") {
         nameOut = "Linear";
+        return true;
+    }
+    if (c == "W") {
+        nameOut = "W";
         return true;
     }
 

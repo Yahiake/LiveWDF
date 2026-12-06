@@ -93,6 +93,7 @@ Circuit LiveWDFDocument::toCircuit() const {
                 PotTaper taper = PotTaper::Linear;
                 if (taperStr == "Log") taper = PotTaper::Log;
                 else if (taperStr == "RevLog") taper = PotTaper::RevLog;
+                else if (taperStr == "W") taper = PotTaper::W;
                 c.addPot(getPin("high"), getPin("wiper"), getPin("low"),
                          getVal("totalR", 100000.0), getVal("pos", 0.5), taper, comp.id,
                          getVal("taperMid", 0.0));
@@ -101,6 +102,7 @@ Circuit LiveWDFDocument::toCircuit() const {
                 PotTaper taper = PotTaper::Linear;
                 if (taperStr == "Log") taper = PotTaper::Log;
                 else if (taperStr == "RevLog") taper = PotTaper::RevLog;
+                else if (taperStr == "W") taper = PotTaper::W;
                 c.addVarRes(getPin("a"), getPin("b"), getVal("maxR", 10000.0), getVal("pos", 0.5), taper, comp.id,
                             getVal("taperMid", 0.0));
             } else if (comp.type == "ctrlres") {
