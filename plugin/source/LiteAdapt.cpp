@@ -62,7 +62,8 @@ void LiteAdapt::load(const SuperSimplePowerAmp* base, Layers layers) {
         worker_.takeBack();
         worker_.join();
     }
-    lite_ = base != nullptr ? *base : Model{};
+    static const Model none{};
+    lite_ = base != nullptr ? *base : none;
     lite_.reset();
     played_ = lite_;
     interrupt();
