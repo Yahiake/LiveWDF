@@ -176,8 +176,10 @@ TEST_CASE("the VH-140C zener pair clips its op-amp asymmetrically", "[diode][bre
         }
     }
     CHECK(converged);
-    CHECK(high == Approx(6.8 + 0.7).margin(0.3));
-    CHECK(low == Approx(-3.3 - 0.7).margin(0.3));
+    // About 0.1 mA flows here, far down the 1N746's soft tunnelling knee, so
+    // its side clips near 2 V; the avalanche 1N754 holds close to its 6.8 V.
+    CHECK(high == Approx(7.07).margin(0.2));
+    CHECK(low == Approx(-2.15).margin(0.2));
 }
 
 TEST_CASE("potentiometer taper formulas compute correct divider ratios", "[pot][taper]") {
