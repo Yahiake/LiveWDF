@@ -66,3 +66,13 @@ jobs:
           sha256sum -- * > SHA256SUMS
           previous=$(gh release list --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName')
           gh release create "v$VERSION" * --target "$GITHUB_SHA" --title "LiveWDF $VERSION" --generate-notes ${previous:+--notes-start-tag "$previous"}
+
+  pages:
+    # A release made with the workflow token fires no release event, so the apt repo is refreshed from here.
+    needs: publish
+    uses: ./.github/workflows/pages.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

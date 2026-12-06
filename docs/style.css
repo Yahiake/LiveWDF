@@ -28,6 +28,7 @@ p, dd { color: var(--muted); }
 a { color: var(--cyan); text-underline-offset: .22em; }
 a:hover { color: #baf8ff; }
 code { font-family: var(--mono); }
+pre { overflow-x: auto; }
 img { display: block; max-width: 100%; height: auto; }
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px; }
 [hidden] { display: none !important; }

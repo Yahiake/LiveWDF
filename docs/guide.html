@@ -47,6 +47,10 @@
     <section id="install" class="doc-section">
       <h2>Install and first sound</h2>
       <p>Download the <a href="https://github.com/Yahiake/LiveWDF/releases/latest">latest stable release</a> from GitHub Releases, or a nightly build from the prereleases there. There are builds for Windows, macOS and Linux, each with LiveWDF Rig, the single-circuit LiveWDF plugin, both as VST3 and standalone, and the schematic editor. Linux builds include Raspberry Pi.</p>
+      <p>On Ubuntu, Debian and Raspberry Pi OS, install it with apt instead:</p>
+      <pre><code>sudo curl -fsSLo /etc/apt/keyrings/livewdf-archive-keyring.gpg https://yahiake.github.io/LiveWDF/apt/livewdf-archive-keyring.gpg
+echo "deb [signed-by=/etc/apt/keyrings/livewdf-archive-keyring.gpg] https://yahiake.github.io/LiveWDF/apt stable main" | sudo tee /etc/apt/sources.list.d/livewdf.list
+sudo apt update &amp;&amp; sudo apt install livewdf</code></pre>
       <p>Put the plugin on a guitar track in your DAW, or open the standalone player. Then pick a circuit, as below.</p>
       <p>Leave <strong>Input from</strong> on <strong>Track</strong> and <strong>Output to</strong> on <strong>Track (level matched)</strong>. Those are the defaults, and they make the circuit see a guitar-level signal and come back at a sensible level.</p>
       <p>Set the solve mode to <strong>Preview</strong> to play. The scope shows what goes in and what comes out.</p>

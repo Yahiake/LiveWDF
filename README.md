@@ -26,6 +26,14 @@ The [LiveWDF website](https://yahiake.github.io/LiveWDF/) has the details: the [
 
 Download the [latest stable release](https://github.com/Yahiake/LiveWDF/releases/latest) of LiveWDF Rig, the single-circuit plugin and the editor. It has a setup.exe and zip for Windows x64 and arm64, a pkg and zip for macOS arm64 and x86_64, and a deb and zip for Linux x86_64, aarch64 and armv6 (Raspberry Pi), plus an rpm and an Arch package. SHA256SUMS lists the checksums. Nightly builds are under prereleases on [GitHub Releases](https://github.com/Yahiake/LiveWDF/releases).
 
+On Ubuntu, Debian and Raspberry Pi OS, install it with apt instead:
+
+```sh
+sudo curl -fsSLo /etc/apt/keyrings/livewdf-archive-keyring.gpg https://yahiake.github.io/LiveWDF/apt/livewdf-archive-keyring.gpg
+echo "deb [signed-by=/etc/apt/keyrings/livewdf-archive-keyring.gpg] https://yahiake.github.io/LiveWDF/apt stable main" | sudo tee /etc/apt/sources.list.d/livewdf.list
+sudo apt update && sudo apt install livewdf
+```
+
 ![The Fuzz Face schematic in the editor, then the factory preset browser and Fuzz Factory in the VST3 plugin](media/livewdf.gif)
 
 LiveWDF is a C++ project focused on simulating analog audio circuits using Wave Digital Filters (WDFs). The goal is to make circuit-level simulation practical for real-time audio processing, with guitar amplifiers and effects as a primary application.
