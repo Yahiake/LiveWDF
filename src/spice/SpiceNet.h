@@ -443,8 +443,9 @@ inline Circuit buildFromParsed(const std::map<std::string, Subckt>& subckts,
     ///     Bernardini et al parallel resistor and defaults to 1e6. `RP=0`
     ///     asks for the plain SPICE junction law;
     ///   * `BV` and `IBV` opt into reverse breakdown. `BV` is measured at
-    ///     the junction, excluding the drop across `RS`. `NBV` is the
-    ///     breakdown emission coefficient and defaults to `N`;
+    ///     the junction, excluding the drop across `RS`. `NBV`, the
+    ///     breakdown emission coefficient, gives that branch its own
+    ///     exponential; without it the branch mirrors the forward law;
     ///   * everything else (`CJO`, `TT`, `VJ`, `M`, ...) changes the circuit in
     ///     ways this engine cannot reproduce, so honouring the line by silently
     ///     ignoring them would be the increment-8 bug wearing a nicer name.
@@ -481,20 +482,19 @@ inline Circuit buildFromParsed(const std::map<std::string, Subckt>& subckts,
         const double parallel = num("rp", 1e6);  // Bernardini et al extension, carried
         const double breakdown = num("bv", 0.0);
         const double avalancheCurrent = num("ibv", 1e-3);
-        const double breakdownEmission = num("nbv", emission);
+        const double breakdownEmission = num("nbv", 0.0);
         if (!(isat > 0.0) || !(emission > 0.0) || !(series >= 0.0) || !(parallel >= 0.0))
             throw std::runtime_error("diode model '" + name + "' in " + sourceName +
                                      " has a non-physical parameter (need IS>0, N>0, RS>=0, RP>=0)");
         if (!std::isfinite(breakdown) || !(breakdown >= 0.0) ||
             !std::isfinite(avalancheCurrent) || !(avalancheCurrent > 0.0) ||
-            !(breakdownEmission > 0.0) ||
-            (breakdown > 0.0 &&
-             breakdown <= breakdownEmission * kThermalVoltage *
-                              std::log1p(avalancheCurrent * emission / (isat * breakdownEmission))))
+            !std::isfinite(breakdownEmission) || !(breakdownEmission >= 0.0) ||
+            (breakdown > 0.0 && breakdownEmission == 0.0 &&
+             breakdown <= emission * kThermalVoltage * std::log1p(avalancheCurrent / isat)))
             throw std::runtime_error("diode model '" + name + "' in " + sourceName +
                                      " has a non-physical reverse breakdown knee");
         return DiodeModel(isat, emission, series, parallel, breakdown, avalancheCurrent,
-                          breakdownEmission == emission ? 0.0 : breakdownEmission);
+                          breakdownEmission);
     };
 
     /// The `J` element's model. A `.model NAME NJF(...)` card overrides the

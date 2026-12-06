@@ -114,12 +114,11 @@ struct DiodeModel {
     double ibv = 1e-3;        // avalanche current at a junction voltage of -BV
     double breakdownV = 0.0;  // terminal voltage at the onset of avalanche current
     double breakdownI = 0.0;  // forward-law terminal current at that voltage
-    double nbv = 0.0;         // breakdown emission coefficient (SPICE NBV); 0 means N
-    double bvScale = 1.0;     // NBV / N
-    double invBvScale = 1.0;
+    double nbv = 0.0;         // breakdown emission coefficient (SPICE NBV); 0 mirrors the forward law
 
     double perveance = 0.0;   // A/V^(3/2) for a hot vacuum diode plate
     std::shared_ptr<const DiodeStack> stack;  // a folded stack; `rs` is then only the resistance a port absorbed
+    std::shared_ptr<const DiodeModel> breakdownLaw;  // the NBV exponential, when NBV is set
 
     /// `exp` of this overflows a double. Clamping the exponent past it keeps the
     /// law finite instead of producing `inf`/`NaN` for the Newton to chew on.
@@ -169,9 +168,7 @@ struct DiodeModel {
                       ? saturation / (1.0 + series / parallel)
                       : 0.0),
           inv_rple(parallel + series > 0.0 ? 1.0 / (parallel + series) : 0.0),
-          bv(breakdown), ibv(avalancheCurrent), nbv(breakdownEmission),
-          bvScale(breakdownEmission > 0.0 ? breakdownEmission / emission : 1.0),
-          invBvScale(breakdownEmission > 0.0 ? emission / breakdownEmission : 1.0) {
+          bv(breakdown), ibv(avalancheCurrent), nbv(breakdownEmission) {
         if (bv > 0.0) {
             // MiSTer-Discrete circuit-compiler 0176f12 adds an opposite
             // exponential with a shifted knee. Using expm1 instead of exp
@@ -181,11 +178,17 @@ struct DiodeModel {
             // are still shared, so the displaced problem is one forward
             // Shockley solve, even when the root absorbs the port resistance.
             // https://github.com/jopdorp/MiSTer-Discrete/commit/0176f12d209a7ab06593fb2232af4f3f4f5821c9
-            // SPICE's NBV softens that knee. With a breakdown saturation of
-            // Is*k, k = NBV/N, the law at emission NBV is k times the forward
-            // law at v/k exactly (Rs and Rp included), so it stays one omega.
-            const double junctionV =
-                nvt * bvScale * std::log1p(ibv / (isat * bvScale)) - bv;
+            // With NBV (ngspice and LTspice's breakdown emission) the reverse
+            // exponential gets its own saturation IBV*exp(-BV/(NBV*Vt)): it
+            // starts at zero volts and passes IBV at BV, so a soft zener knee
+            // never reaches into the forward law.
+            double junctionV = nvt * std::log1p(ibv / isat) - bv;
+            if (nbv > 0.0) {
+                const double nvtb = nbv * kThermalVoltage;
+                breakdownLaw = std::make_shared<const DiodeModel>(ibv * std::exp(-bv / nvtb), nbv,
+                                                                  rs, rp);
+                junctionV = nvtb * std::log1p(std::exp(-bv / nvtb));
+            }
             breakdownI = isat * std::expm1(junctionV * inv_nvt) + junctionV * inv_rp;
             breakdownV = junctionV + rs * breakdownI;
         }
@@ -243,8 +246,8 @@ struct DiodeModel {
             return;
         }
         if (bv > 0.0 && v < breakdownV) {
-            evalForwardLaw((breakdownV - v) * invBvScale, i, di);
-            i = breakdownI - bvScale * i;
+            (breakdownLaw ? *breakdownLaw : *this).evalForwardLaw(breakdownV - v, i, di);
+            i = breakdownI - i;
             return;
         }
         evalForwardLaw(v, i, di);
@@ -330,8 +333,8 @@ public:
             return vold + std::copysign(scale * std::log1p(std::abs(step) / scale), step);
         }
         if (bv > 0.0 && vnew < breakdownV && rs == 0.0)
-            return breakdownV - bvScale * limitForward((breakdownV - vold) * invBvScale,
-                                                       (breakdownV - vnew) * invBvScale, limited);
+            return breakdownV - (breakdownLaw ? *breakdownLaw : *this)
+                                    .limitForward(breakdownV - vold, breakdownV - vnew, limited);
         if (rp > 0.0)
             return vnew;  // bounded conductance: nothing to guard
         return limitForward(vold, vnew, limited);
@@ -400,7 +403,7 @@ struct AntiParallelDiodeModel {
                       (std::abs(a.n - b.n) < 1e-6) &&
                       (std::abs(a.rs - b.rs) < 1e-6 * (a.rs + 1.0)) &&
                       (std::abs(a.rp - b.rp) <= 1e-9 * (a.rp + 1.0)) &&
-                      a.bv == b.bv && a.ibv == b.ibv && a.bvScale == b.bvScale;
+                      a.bv == b.bv && a.ibv == b.ibv && a.nbv == b.nbv;
         isat = a.isat;
         rs = a.rs;
         nvt = a.nvt;
@@ -597,6 +600,20 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     {"1N5231B",       1e-14,    1.0,  17.0,    1e6, 5.1 - 0.02 * 17.0, 0.02},
     {"1N5236B",       1e-14,    1.0,   6.0,    1e6, 7.5 - 0.02 * 6.0,  0.02},
     {"1N5240B",       1e-14,    1.0,  17.0,    1e6, 10.0 - 0.02 * 17.0, 0.02},
+    // NBV is the softest knee within every datasheet maximum: Vz and Zzt at
+    // IZT, IR at 1 V, Zzk at 0.25 mA from the 1N5221B sibling (the 1N746A
+    // sheets give none). Leakage binds below 5 V, Zzt or Zzk above. RS 2 keeps
+    // VF under 1.5 V at 200 mA and RP 1e8 under the 0.1 uA leakage.
+    // ~/Documents/livewdf-datasheets/zeners/1n746a-759a-fairchild-ocw.pdf
+    {"1N746", 1e-14, 1.0, 2.0, 1e8, 3.3 - 0.02 * 2.0, 0.02, 0.0, 11.55},
+    {"1N748", 1e-14, 1.0, 2.0, 1e8, 3.9 - 0.02 * 2.0, 0.02, 0.0, 14.69},
+    {"1N749", 1e-14, 1.0, 2.0, 1e8, 4.3 - 0.02 * 2.0, 0.02, 0.0, 13.77},
+    {"1N751", 1e-14, 1.0, 2.0, 1e8, 5.1 - 0.02 * 2.0, 0.02, 0.0, 11.60},
+    {"1N754", 1e-14, 1.0, 2.0, 1e8, 6.8 - 0.02 * 2.0, 0.02, 0.0, 2.32},
+    {"1N757", 1e-14, 1.0, 2.0, 1e8, 9.1 - 0.02 * 2.0, 0.02, 0.0, 5.78},
+    // The Randall RG100's unnumbered "4V Z": no 4.0 V zener exists, 3.9 V is
+    // the nearest. Vishay BZX55 sheet, Zzk at 1 mA, same rule as above.
+    {"BZX55C3V9", 1e-14, 1.0, 2.0, 1e8, 3.9 - 0.005 * 2.0, 0.005, 0.0, 14.40},
     // RCA 5U4-GB (1954), p. 2, one plate, filament at 5 V. Fit to the 20–110 V curve.
     // https://frank.pocnet.net/sheets/049/5/5U4GB.pdf
     {"5U4GB", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.00079},
