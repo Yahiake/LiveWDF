@@ -668,6 +668,20 @@ long LiveWDFPluginProcessor::blockLite(bool preamp) const {
     return own > 0 ? own - 1 : std::lround(apvts_.getRawParameterValue(preamp ? liteSwitches[0] : liteSwitch_)->load(std::memory_order_relaxed));
 }
 
+// What has a Lite at the switches as they sit: 1 the device or power amp, 2 an amp's preamp row, 4 that preamp. An amp,
+// preamp or drive section switched off its fitted throws plays Full whatever the block's choice.
+void LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc) {
+    auto sections = doc.sections();
+    std::erase_if(sections, [](const wdf::ProfileSection& found) { return found.detected; });
+    const auto fitted = [&](const wdf::ProfileSection& section) {
+        return (section.fingerprint.empty() || section.fingerprint == doc.sectionFingerprint(section))
+            && (section.type == "eq" || section.type == "dynamics" || section.type == "modulation" || doc.sectionSwitchedAsFitted(section));
+    };
+    const auto preamp = std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
+    const bool amp = liteSwitch_ == liteSwitches[1] && preamp != sections.end();
+    liteFitted_.store((!sections.empty() && fitted(sections.front()) ? 1 : 0) | (amp ? 2 | (fitted(*preamp) ? 4 : 0) : 0));
+}
+
 void LiveWDFPluginProcessor::setBlockLite(bool preamp, int choice) {
     auto& parameter = *apvts_.getParameter(preamp ? "lite_block_preamp" : "lite_block");
     parameter.setValueNotifyingHost(parameter.convertTo0to1(static_cast<float>(choice + 1)));
@@ -1467,12 +1481,14 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     attemptedPreampLite_ = preampLiteChoice();
     const bool fitted = lightSection != nullptr
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection));
-    liteFitted_.store((fitted ? 1 : 0) | (liteSwitch_ == liteSwitches[1] && preampSection != sections.end() ? 2 : 0));
+    storeLiteFitted(doc);
     const bool lightLoaded = fitted && !device && lightSection->type != "eq" && lightSection->type != "modulation"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection))
         && newLight.load(lightSection->type, lightJson, sampleRate_);
     const bool profileLoaded = lightLoaded && newLight.layers() != nullptr;
+    if (profileLoaded)
+        newLight.layers()->followFullScale(doc.outputFullScaleVolts());
     const bool profileAvailable = attemptedPowerAmpProfile_ && profileLoaded;
     std::vector<std::pair<int, float>> profileControlDefaults;
     std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs;
@@ -1509,6 +1525,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool standbyLite = section == AmpSection::both && profileLoaded && !profileActive;
     const bool preampLoaded = (preampChosen || standIn || standbyLite) && preampSection != sections.end()
         && (standbyLite || doc.sectionSwitchedAsFitted(*preampSection)) && newPreamp.load(preampJson, sampleRate_);
+    newPreamp.followFullScale(doc.outputFullScaleVolts());
     const bool preampLight = preampChosen && preampLoaded;
     for (int group = 0; preampLoaded && group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
         if (const int knob = newPreamp.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
@@ -2476,6 +2493,8 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
             }));
     if (changed && eqLight_)
         eqSeries_ = EqLight::seriesOpAmps(currentDoc_);
+    if (changed)
+        storeLiteFitted(currentDoc_);
 
     // A move the reload brings keeps the playing circuit as it is until the reload swaps in the new one.
     if (reload)
