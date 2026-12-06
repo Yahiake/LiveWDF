@@ -1062,7 +1062,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
     const bool gatedSwitchChanged = gatedSwitchChanged_.exchange(false);
     // A Full block with a stand-in fades into it before the reload, so its Lite carries on from where it was heard.
-    const bool toLite = profileChanged && preampStandIn_ && !isNonRealtime();
+    const bool toLite = profileChanged && preampStandIn_ && !isNonRealtime() && playedSinceLoad_.load(std::memory_order_relaxed);
     const int fading = switchFade_.load(std::memory_order_relaxed);
     if (toLite && fading == 0)
         switchFade_.store(1, std::memory_order_relaxed), switchAsked_ = std::chrono::steady_clock::now();
