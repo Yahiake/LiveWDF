@@ -89,7 +89,7 @@ wdf::LiveWDFDocument withCachedLites(const wdf::LiveWDFDocument& doc) {
 void cacheLite(const wdf::ProfileSection& section) {
     const auto file = cacheFile(section);
     file.getParentDirectory().createDirectory();
-    file.replaceWithText(juce::String(section.type) + "\n" + juce::String(section.modelInline));
+    file.replaceWithText(juce::String(section.type) + "\n" + juce::String(section.modelInline), false, false, "\n");
 }
 
 void PrepareLiteJob::start(const wdf::LiveWDFDocument& doc, int threads) {
