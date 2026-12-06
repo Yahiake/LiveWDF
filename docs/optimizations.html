@@ -448,7 +448,7 @@
       <p>When an amp is picked, Full or Lite is chosen once from the CPU budget. After that it is your setting: it never switches by itself, and Full over budget only shows a warning. A power amp played alone on Lite solves nothing at all, since its input is already the signal at the cut.</p>
 
       <h3>Full, with the profile as a safety net</h3>
-      <p>On two cores the amp plays its host buffer in 16-sample chunks. Before each chunk the engine predicts whether the exact power section would finish past 75% of the buffer's time. If so, that chunk plays through the Lite profile, with a short crossfade, while the exact power section holds its last good step, and the profile keeps playing for 256 samples until it has settled. This only happens live in Preview: Fast, Accurate and every export stay exact, and offline renders never let the clock decide.</p>
+      <p>On two cores the amp plays its host buffer in 16-sample chunks. Before each chunk the engine predicts whether the exact power section would finish past 75% of the buffer's time. If so, that chunk plays through the Lite profile, with a short crossfade, while the exact power section holds its last good step, and the profile keeps playing for 256 samples until it has settled. This only happens while playing: every export stays exact, and offline renders never let the clock decide.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Heavy amps played in Full.</td></tr>
         <tr><th scope="row">How often</th><td>About 7% of the playing on the Peavey 5150 in Full, on hard picks.</td></tr>
