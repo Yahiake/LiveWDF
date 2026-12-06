@@ -861,6 +861,57 @@ struct Circuit {
         addOpAmp(out, invIn, vref, vcc, gnd, OpAmpModel::fromType(OpAmpType::Lm741).linearOutput(), name);
     }
 
+    /// LM386, from the TI SNAS545D / National DS006976 schematic. The 50k,
+    /// 15k, 150 and 1.35k resistors are real, so pins 1, 7 and 8 work as on
+    /// the chip. The input PNPs are followers behind their re at the 6 V test
+    /// point, and the mirror and VAS are one op-amp that balances the two
+    /// emitter currents. The output stage is the LM358 steering pattern
+    /// fitted to Figure 6-3: the top NPN hangs off a current source and limits
+    /// softly near 0.42 A, the compound PNP below does not. Iq follows
+    /// Figure 6-1.
+    void addLm386(const std::string& neg, const std::string& pos, const std::string& gain1,
+                  const std::string& gain8, const std::string& bypass, const std::string& out,
+                  const std::string& vs, const std::string& gnd, const std::string& name) {
+        const auto local = [&](const char* suffix) { return name + "$" + suffix; };
+        const auto emitterNeg = local("emitterNeg"), followNeg = local("followNeg"),
+                   followPos = local("followPos"), balance = local("balance"), pole = local("pole");
+        addRes(neg, gnd, 50e3, local("R1"));
+        addRes(pos, gnd, 50e3, local("R2"));
+        addRes(vs, bypass, 15e3, local("R6"));
+        addRes(bypass, emitterNeg, 15e3, local("R7"));
+        addRes(emitterNeg, gain8, 150.0, local("R5"));
+        addRes(gain8, gain1, 1350.0, local("R4"));
+        addRes(gain1, out, 15e3, local("R8"));
+        const double re = kThermalVoltage / (6.0 / 60e3);
+        addVCVS(followNeg, gnd, neg, gnd, 1.0, 1e-4, local("Q3"));
+        addVCVS(followPos, gnd, pos, gnd, 1.0, 1e-4, local("Q4"));
+        addRes(emitterNeg, followNeg, re, local("re3"));
+        addRes(gain1, followPos, re, local("re4"));
+        addVCVS(balance, followPos, emitterNeg, followNeg, 1.0, 1e-4, local("mirror"));
+        OpAmpModel vas;
+        vas.openLoopGain = 1e5;
+        // The loop gain is A re/15k scaled by Z18/(Z18 + 2 re): 300 kHz at gain 20.
+        vas.gbw = 23.4e6;
+        vas.slewRate = std::numeric_limits<double>::infinity();  // SNAS545D gives none
+        vas.setVRailBounds(-vas.supplyVolts + 0.8, vas.supplyVolts - 0.84);
+        opamp.push_back({pole, gain1, balance, vs, gnd, vas, name});
+        const auto high = local("high"), low = local("low"), bh = local("sourceBase"), bl = local("sinkBase");
+        addVCVS(high, vs, pole, vs, 1.0, 0.01, local("sourceDrive"));
+        addVCVS(low, gnd, pole, gnd, 1.0, 0.01, local("sinkDrive"));
+        addIsrc(vs, bh, 0.42, 0.0, {}, local("sourceBias"));
+        addIsrc(bl, gnd, 1.5, 0.0, {}, local("sinkBias"));
+        addRes(bh, high, 100e3, local("sourceReturn"));
+        addRes(low, bl, 100e3, local("sinkReturn"));
+        const DiodeModel steering(1e-5, 1.0, 0.0, 1e12);
+        addDiode(bh, high, steering, local("sourceSteer"));
+        addDiode(low, bl, steering, local("sinkSteer"));
+        // Both halves idle at 2 mA: Is is 2 mA times the steering Is over the bias current.
+        addDiode(bh, out, DiodeModel(2e-3 * 1e-5 / 0.42, 1.0, 0.73, 1e12), local("npn"));
+        addDiode(out, bl, DiodeModel(2e-3 * 1e-5 / 1.5, 1.0, 0.2, 1e12), local("pnp"));
+        addRes(vs, gnd, 7.5e3, local("quiescentR"));
+        addIsrc(vs, gnd, 0.9e-3, 0.0, {}, local("quiescent"));
+    }
+
     void addCa3080(const std::string& out, const std::string& neg, const std::string& pos,
                    const std::string& vcc, const std::string& vee, const std::string& bias,
                    const std::string& name) {

@@ -129,6 +129,10 @@ Circuit LiveWDFDocument::toCircuit() const {
                 photo.extinguishVolts = getVal("extinguishVolts", 0.0);
                 c.addPhotoresistor(getPin("a"), getPin("b"), getVal("darkOhms", 1e6),
                                    photo, comp.id);
+            } else if (comp.type == "lm386") {
+                opAmpsOnSupplyPins.push_back(c.opamp.size());
+                c.addLm386(getPin("neg"), getPin("pos"), getPin("gain1"), getPin("gain8"), getPin("bypass"),
+                           getPin("out"), getPin("vs"), getPin("gnd"), comp.id);
             } else if (comp.type == "ne570") {
                 opAmpsOnSupplyPins.push_back(c.opamp.size());
                 c.addNe570(getPin("rectIn"), getPin("rectCap"), getPin("cellIn"), getPin("invIn"),
