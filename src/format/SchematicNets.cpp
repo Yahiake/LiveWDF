@@ -259,7 +259,8 @@ DerivedNets deriveNets(const std::vector<SchematicComponent>& components,
 
     for (const auto& [terminalType, name] : namingOrder)
         for (std::size_t e = 0; e < components.size(); ++e) {
-            if (components[e].type != terminalType || result.netOfPin[e].empty())
+            // A right-lane terminal names nothing: one name on both lanes would join them.
+            if (components[e].type != terminalType || result.netOfPin[e].empty() || rightChannel(components[e]))
                 continue;
 
             const int net = result.netOfPin[e][0];

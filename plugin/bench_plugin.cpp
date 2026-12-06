@@ -1152,6 +1152,8 @@ struct Reference {
     std::unique_ptr<wdf::Engine> engine;
     int inIdx = -1;
     int outIdx = -1;
+    int inRight = -1;
+    int outRight = -1;
     std::vector<double> base;
     std::vector<wdf::LiveWDFDocument::SourceAc> acSources;
     double inputScale = 1.0;
@@ -1198,6 +1200,8 @@ bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
         ref.inIdx = 0;
         ref.inputName = c.src[0].name;
     }
+    if (doc.stereo())
+        ref.inRight = static_cast<int>(std::ranges::find(c.src, doc.inputId(true), &wdf::Src::name) - c.src.begin());
     if (ref.inIdx >= 0)
         wdf::keepClassABWhereItHolds(c, static_cast<size_t>(ref.inIdx), fs);
 
@@ -1231,6 +1235,8 @@ bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
     }
 
     ref.outIdx = ref.engine->nodeIndex(doc.outputNet());
+    if (doc.stereo())
+        ref.outRight = ref.engine->nodeIndex(doc.outputNet(true));
     if (ref.outIdx < 0) {
         why = "output net not found: " + doc.outputNet();
         return false;
@@ -1260,6 +1266,60 @@ bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
     }
 
     return true;
+}
+
+/// The linked stereo sheet, solved once per sample with both inputs: a hit on
+/// the left lane alone ducks the right, and identical lanes play as the mono
+/// device does.
+bool checkStereoLink(const juce::File& stereoFile, const juce::File& monoFile) {
+    wdf::LiveWDFDocument stereo, mono;
+    std::string why;
+    Reference linked, single;
+    if (!wdf::LiveWDFDocument::loadFromFile(stereoFile.getFullPathName().toStdString(), stereo, why) ||
+        !wdf::LiveWDFDocument::loadFromFile(monoFile.getFullPathName().toStdString(), mono, why) || !stereo.stereo() ||
+        !buildReference(stereo, kSampleRate, {}, {}, linked, why) || !buildReference(mono, kSampleRate, {}, {}, single, why) ||
+        linked.inRight < 0 || linked.outRight < 0) {
+        std::printf("stereo link: %s\n", why.empty() ? "not a stereo sheet" : why.c_str());
+        return false;
+    }
+    const int n = static_cast<int>(1.5 * kSampleRate), hit = n / 3;
+    const auto tone = [](int i, double dbfs) { return std::pow(10., dbfs / 20.) * std::sin(2. * kPi * 1000. * i / kSampleRate); };
+    const auto play = [&](Reference& ref, auto left, auto right, std::vector<double>& outLeft, std::vector<double>& outRight) {
+        auto sources = ref.base;
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < n; ++i) {
+            sources[static_cast<size_t>(ref.inIdx)] = left(i) * ref.inputScale;
+            if (ref.inRight >= 0)
+                sources[static_cast<size_t>(ref.inRight)] = right(i) * ref.inputScale;
+            const auto& nodes = ref.engine->step(sources);
+            outLeft.push_back(nodes[static_cast<size_t>(ref.outIdx)] / ref.fullScale);
+            if (ref.outRight >= 0)
+                outRight.push_back(nodes[static_cast<size_t>(ref.outRight)] / ref.fullScale);
+        }
+        return std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count() / n;
+    };
+    const auto rmsDb = [](const std::vector<double>& x, int from, int to) {
+        double power = 0.;
+        for (int i = from; i < to; ++i)
+            power += x[static_cast<size_t>(i)] * x[static_cast<size_t>(i)];
+        return 10. * std::log10(power / (to - from));
+    };
+    const auto burst = [&](int i) { return tone(i, i >= hit && i < 2 * hit ? 0. : -30.); };
+    const auto quiet = [&](int i) { return tone(i, -30.); };
+    std::vector<double> left, right, monoOut, unused, sameLeft, sameRight;
+    const double linkedCost = play(linked, burst, quiet, left, right);
+    const double monoCost = play(single, burst, quiet, monoOut, unused);
+    const double ducked = rmsDb(right, hit - 4800, hit) - rmsDb(right, 2 * hit - 4800, 2 * hit);
+    if (!buildReference(stereo, kSampleRate, {}, {}, linked, why))
+        return false;
+    play(linked, burst, burst, sameLeft, sameRight);
+    double worst = 0.;
+    for (size_t i = 0; i < monoOut.size(); ++i)
+        worst = std::max({worst, std::abs(sameLeft[i] - monoOut[i]), std::abs(sameRight[i] - monoOut[i])});
+    const double worstDb = 20. * std::log10(std::max(worst, 1e-300));
+    std::printf("left-only hit ducks right by %.2f dB; L=R vs mono worst %.1f dBFS; %.2f us/sample linked vs %.2f us two mono\n",
+                ducked, worstDb, linkedCost, 2. * monoCost);
+    return ducked > 1. && worstDb < -60.;
 }
 
 struct AuditStats {
@@ -5077,6 +5137,8 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    if (argc == 4 && std::string(argv[2]) == "--check-stereo-link")
+        return checkStereoLink(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-preview-pad")
         return checkPreviewPad(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-live-preview-pot-motion")

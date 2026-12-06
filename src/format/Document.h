@@ -56,6 +56,12 @@ struct SchematicComponent {
     VisualPlacement visual;
 };
 
+/// The right lane's terminal on a stereo sheet: an `in` or `out` with channel R.
+inline bool rightChannel(const SchematicComponent& part) {
+    const auto it = part.properties.find("channel");
+    return it != part.properties.end() && it->second == "R";
+}
+
 // ---------------------------------------------------------------------------
 // A source's mode: DC or AC.
 //
@@ -307,43 +313,48 @@ struct LiveWDFDocument {
     // a hand-written file looks like.
     // -------------------------------------------------------------------------
 
-    /// The component of type `type`, or nullptr when the sheet has none.
-    const SchematicComponent* terminal(const std::string& type) const {
+    /// The component of type `type` on the left (or only) lane, or on the
+    /// right lane, or nullptr when the sheet has none.
+    const SchematicComponent* terminal(const std::string& type, bool right = false) const {
         for (const auto& comp : components)
-            if (comp.type == type)
+            if (comp.type == type && rightChannel(comp) == right)
                 return &comp;
         return nullptr;
     }
 
     /// The net the audio enters: the Input terminal's pin, or the fallback
     /// name when the sheet has no Input terminal.
-    std::string inputNet() const {
-        if (const auto* in = terminal("in")) {
+    std::string inputNet(bool right = false) const {
+        if (const auto* in = terminal("in", right)) {
             const auto it = in->pins.find("sig");
             if (it != in->pins.end() && !it->second.empty())
                 return it->second;
         }
-        return inputNode;
+        return right ? std::string{} : inputNode;
     }
 
     /// The net the audio leaves: the Output terminal's pin, or the fallback
     /// name when the sheet has no Output terminal.
-    std::string outputNet() const {
-        if (const auto* out = terminal("out")) {
+    std::string outputNet(bool right = false) const {
+        if (const auto* out = terminal("out", right)) {
             const auto it = out->pins.find("sig");
             if (it != out->pins.end() && !it->second.empty())
                 return it->second;
         }
-        return outputNode;
+        return right ? std::string{} : outputNode;
     }
 
     /// The id of the Input terminal, or "" when the sheet has none. The plugin
     /// needs it because the Input converts to a *source* named after it, and a
     /// source is what the engine drives.
-    std::string inputId() const {
-        const auto* in = terminal("in");
+    std::string inputId(bool right = false) const {
+        const auto* in = terminal("in", right);
         return in ? in->id : std::string{};
     }
+
+    /// A stereo sheet has a right `in` and `out` terminal: one netlist, solved
+    /// once per sample with both inputs and both outputs.
+    bool stereo() const { return terminal("in", true) && terminal("out", true); }
 
     /// The parts that are joined to nothing at all -- an island.
     ///
