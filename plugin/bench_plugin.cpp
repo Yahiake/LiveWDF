@@ -3722,7 +3722,7 @@ bool checkAutoLate(const juce::File& amp, const juce::File& drive) {
         }
         // Only the cut rule: this machine's load and the drive's measured cost are not the test's.
         processor.callbacksOver_ = processor.callbacksLate_ = 0;
-        pedal.recentPeak_ = 0.f;
+        pedal.recentPeak_ = 0.f, pedal.costUs_ = 144, pedal.liteUs_ = 123;
         processor.timerCallback();
         pedal.timerCallback();
         return pedal.playingLite() & 1;
