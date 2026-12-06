@@ -323,3 +323,9 @@ Source quality and exact product revision matter. Full schematic does not mean v
 - Manufacturer confirms separate guitar tracking and processing channel, link for two channels: https://www.isptechnologies.com/guitar/decimator_ii_g_string. Preserve separate detector input and controlled return, adjustable threshold, dynamics and link; do not assume conventional same-signal gate.
 - Closest full downloadable project: Noise Terminator 1.1, November 8 2021, page 5 https://pcbguitarmania.com/wp-content/uploads/2021/05/Noise-Terminator-1.1v-Building-Docs.pdf. Builder explicitly says inspired by Decimator II, not an authenticated factory trace. Cover says THAT 4301 but BOM states THAT 2181, so inspect schematic and resolve discrepancy before implementation. Schematic shows four jacks and VCA, but 3PDT project bypass and lack of confirmed link implementation mean not a drop-in claim of original identity. Third-party index AI text invents release and mix controls; actual build document names threshold and switch only.
 - Another community G-String circuit (without II in title) https://stompboxschematics.com/circuits/decimator-g-string-project-by-guitar-electronics-eu/ is an earlier/unspecified generation and its linked PDF returned 404. Don't conflate with II. No authenticated complete factory II G String schematic located; get hardware and trace or explicit manufacturer technical documentation to claim exact model.
+
+## User drawings
+
+These came as LiveWDF drawings with no published source; the files are kept as drawn apart from the input reference and output level.
+
+- [Jordan Boss Tone - Version 1](pedals_fx/Jordan%20Boss%20Tone%20-%20Version%201.livewdf) and [Version 2](pedals_fx/Jordan%20Boss%20Tone%20-%20Version%202.livewdf): two 2N2222A stages and 1N914 diodes. The drawing of Version 3 is left out: its 2N3906 has the emitter on ground, so it never conducts.
