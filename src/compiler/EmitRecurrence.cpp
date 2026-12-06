@@ -70,7 +70,7 @@ void emitRecurrence(std::ostream& output, const wdf::Engine& e, int inputSource,
     if (!e.solveDc(biasNodes, biasPorts) || biasNodes.size() != static_cast<size_t>(e.nodeCount()) ||
         biasPorts.size() != static_cast<size_t>(k))
         throw std::invalid_argument("could not establish a DC operating point");
-    const bool scalarDiode = k == 1 && e.compiled().diode.size() == 1;
+    const bool scalarDiode = k == 1 && e.compiled().diode.size() == 1 && !e.compiled().diode[0].second.stack;
     const bool scalarAmp = k == 3 && e.opAmpCount() == 1 && !e.opAmpModel(0).softRails &&
         !e.opAmpModel(0).hasClassABOutput() && !e.isOpAmpRailSagEnabled(0) &&
         std::isfinite(e.opAmpModel(0).railLow()) && std::isfinite(e.opAmpModel(0).railHigh()) &&

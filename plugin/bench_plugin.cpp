@@ -665,8 +665,8 @@ bool reloadAtKnobs(livewdf::LiveWDFPluginProcessor& processor, wdf::LiveWDFDocum
 int renderCalibration(const juce::File& file, const char* inPath, const char* outPath,
                       bool fastLive, bool livePreview, bool preampOnly, bool powerAmpOnly,
                       bool chainInput, bool chainOutput, bool powerAmpProfile,
-                      const juce::String& cabinet, const std::vector<std::pair<int, juce::File>>& slots,
-                      const std::string& order, const std::string& taps,
+                      const juce::String& cabinet, const juce::String& reverb, int channel,
+                      const std::vector<std::pair<int, juce::File>>& slots, const std::string& order, const std::string& taps,
                       const std::vector<std::pair<std::string, float>>& settings,
                       const std::vector<std::tuple<long long, std::string, float>>& moves, long long resetEvery,
                       const std::vector<std::string>& knobIds, const std::vector<std::vector<double>>& knobRows,
@@ -715,6 +715,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         }
         set("cab_enabled", 1);
     }
+    if (reverb.isNotEmpty() && !processor.selectFactoryOutputImpulse(true, reverb))
+        return 1;
     setCalibrationLevels(processor, chainInput, chainOutput);
     for (const auto& [id, value] : settings)
         set(id.c_str(), value);
@@ -795,7 +797,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             ticking->rendered = position;
             ticking->sync();
         }
-        dest.write(reinterpret_cast<const char*>(wet.getReadPointer(0)), frames * sizeof(float));
+        dest.write(reinterpret_cast<const char*>(wet.getReadPointer(channel)), frames * sizeof(float));
     }
     dest.close();
     if (forcedFallback) {
@@ -1483,22 +1485,25 @@ bool checkPhysicalRouting() {
     return true;
 }
 
-// Every factory rig loads, on a worker thread whose stack is 1 MB as on Android, with its Lites as the phone plays them.
+// Every factory rig and device loads with its Lites on a worker thread whose stack is 512 KB, the macOS default.
 bool checkRigsLoadOnPhoneStack(const juce::File& folder) {
     livewdf::LiveWDFPluginProcessor processor;
     processor.getAPVTS().getParameter("compiled_preview")->setValueNotifyingHost(1.f);
     processor.prepareToPlay(48000.0, 192);
     struct Loader final : juce::Thread {
-        explicit Loader(std::function<bool()> job) : juce::Thread("Rig load", 1 << 20), load(std::move(job)) {}
+        explicit Loader(std::function<bool()> job) : juce::Thread("Rig load", 512 << 10), load(std::move(job)) {}
         void run() override { loaded = load(); }
         std::function<bool()> load;
         bool loaded = false;
     };
-    const auto rigs = folder.findChildFiles(juce::File::findFiles, false, "*.rig");
-    bool all = !rigs.isEmpty();
-    for (const auto& rig : rigs)
-        if (Loader loader(processor.rigPresetLoad(rig)); !loader.startThread() || !loader.waitForThreadToExit(-1) || !loader.loaded) {
-            std::printf("cannot load %s\n", rig.getFileName().toRawUTF8());
+    auto files = folder.findChildFiles(juce::File::findFiles, false, "*.rig");
+    bool all = !files.isEmpty();
+    for (const auto* devices : {"amps", "pedals_fx"})
+        files.addArray(folder.getSiblingFile(devices).findChildFiles(juce::File::findFiles, false, "*.livewdf"));
+    for (const auto& file : files)
+        if (Loader loader(file.hasFileExtension("rig") ? processor.rigPresetLoad(file) : [&processor, file] { return processor.loadCircuitFromFile(file); });
+            !loader.startThread() || !loader.waitForThreadToExit(-1) || !loader.loaded) {
+            std::printf("cannot load %s\n", file.getFileName().toRawUTF8());
             all = false;
         }
     return all;
@@ -4352,20 +4357,48 @@ bool checkLiteSwitchMoves(const juce::File& pedalFile) {
     return pedal.litePlaying() && !liteWhileMoved("Effect / Bypass") && liteWhileMoved("Color") && pedal.litePlaying();
 }
 
-// The Triple Rectifier has no Lite on Red, so its block offers none there and both again back on the drawn channel.
+// A throw on Full re-arms the fallback with the Lite fitted at the new throws: the Triple Rectifier's Red Lites on Red, its
+// Orange ones back on Orange, the Red ones from a preset on Red, none with the Red power Lite taken out, where the block
+// offers only the preamp's, and with only the Red Lites in the document those on Red and none on Orange.
 bool checkLiteFittedSwitch(const juce::File& ampFile) {
-    livewdf::LiveWDFPluginProcessor amp(false);
-    amp.prepareToPlay(kSampleRate, 128);
-    if (!amp.loadCircuitFromFile(ampFile))
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    if (!wdf::LiveWDFDocument::loadFromFile(ampFile.getFullPathName().toStdString(), doc, error))
         return false;
-    const auto groups = amp.getSwitchGroups();
-    const int red = static_cast<int>(std::ranges::find(groups, "RED", &wdf::LiveControlGroup::name) - groups.begin());
-    const int drawn = amp.liteFitted();
-    amp.setSwitchGroupPosition(red, 1);
-    const int onRed = amp.liteFitted();
-    amp.setSwitchGroupPosition(red, 0);
-    std::printf("Lite fitted %d, on Red %d, back %d\n", drawn, onRed, amp.liteFitted());
-    return drawn == 7 && onRed == 2 && amp.liteFitted() == 7;
+    const auto onRed = [](const wdf::LiveWDFDocument& sheet, bool red) {
+        LiveWDFPluginProcessor amp(false);
+        amp.prepareToPlay(kSampleRate, 128);
+        if (!amp.loadCircuitDocument(sheet))
+            return std::string("not loaded");
+        const auto groups = amp.getSwitchGroups();
+        const int index = static_cast<int>(std::ranges::find(groups, "RED", &wdf::LiveControlGroup::name) - groups.begin());
+        amp.setSwitchGroupPosition(index, 1);
+        amp.applyPendingCircuitOptions();
+        if (!red) {
+            amp.setSwitchGroupPosition(index, 0);
+            amp.applyPendingCircuitOptions();
+        }
+        return std::to_string(amp.liteFitted()) + (amp.profileLoaded_ ? " armed " : " none ") + amp.litePick_;
+    };
+    auto noRedPower = doc;
+    std::erase_if(noRedPower.profileSections, [](const wdf::ProfileSection& s) { return s.type == "power-amp" && !s.when.empty(); });
+    auto onlyRed = doc;
+    std::erase_if(onlyRed.profileSections, [](const wdf::ProfileSection& s) { return s.when.empty(); });
+    onlyRed.powerAmpProfile.clear();
+    const auto red = onRed(doc, true), orange = onRed(doc, false), none = onRed(noRedPower, true);
+    const auto onlyOnRed = onRed(onlyRed, true), onlyOnOrange = onRed(onlyRed, false);
+    LiveWDFPluginProcessor rig(false);
+    rig.prepareToPlay(kSampleRate, 128);
+    const bool korn = rig.rigPresetLoad(ampFile.getParentDirectory().getSiblingFile("rigs/Korn.rig"))();
+    rig.applyPendingCircuitOptions();
+    const auto preset = std::to_string(korn) + (rig.profileLoaded_ ? " armed " : " none ") + rig.litePick_;
+    std::printf("Red: %s\nOrange: %s\nRed without its power Lite: %s\nKorn preset: %s\nOnly Red Lites, Red: %s\nOnly Red Lites, Orange: %s\n",
+                red.c_str(), orange.c_str(), none.c_str(), preset.c_str(), onlyOnRed.c_str(), onlyOnOrange.c_str());
+    return red == "7 armed mesa-boogie-triple-rectifier-red-1.json1mesa-boogie-triple-rectifier-red-1-preamp.json1"
+        && preset == "1 armed mesa-boogie-triple-rectifier-red-1.json1mesa-boogie-triple-rectifier-red-1-preamp.json1"
+        && onlyOnRed == red && onlyOnOrange == "0 none "
+        && orange == "7 armed mesa-boogie-triple-rectifier.json1mesa-boogie-triple-rectifier-preamp.json1"
+        && none == "6 none mesa-boogie-triple-rectifier.json0mesa-boogie-triple-rectifier-red-1-preamp.json1";
 }
 } // namespace livewdf
 
@@ -5040,7 +5073,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--series <csv> [--expect <f32>]] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--no-adapt] [--adapt-all] [--like-app] [--slot-costs] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--series <csv> [--expect <f32>]] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--no-adapt] [--adapt-all] [--like-app] [--slot-costs] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -5121,7 +5154,8 @@ int main(int argc, char** argv) {
         bool chainInput = false;
         bool chainOutput = false;
         bool powerAmpProfile = false;
-        juce::String cabinet;
+        juce::String cabinet, reverb;
+        int channel = 0;
         std::vector<std::pair<int, juce::File>> slots;
         std::string order, taps;
         std::vector<std::pair<std::string, float>> settings;
@@ -5149,6 +5183,8 @@ int main(int argc, char** argv) {
                 else return 1;
             }
             else if (flag == "--cabinet" && i + 1 < argc) cabinet = argv[++i];
+            else if (flag == "--reverb" && i + 1 < argc) reverb = argv[++i];
+            else if (flag == "--channel" && i + 1 < argc) channel = std::clamp(std::stoi(argv[++i]), 0, 1);
             else if (flag == "--order" && i + 1 < argc) order = argv[++i];
             else if (flag == "--taps" && i + 1 < argc) taps = argv[++i];
             else if (flag == "--reset-every" && i + 1 < argc) resetEvery = std::stoll(argv[++i]);
@@ -5199,7 +5235,7 @@ int main(int argc, char** argv) {
         }
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
                                  preampOnly, powerAmpOnly, chainInput, chainOutput,
-                                 powerAmpProfile, cabinet, slots, order, taps, settings, moves, resetEvery, knobIds, knobRows,
+                                 powerAmpProfile, cabinet, reverb, channel, slots, order, taps, settings, moves, resetEvery, knobIds, knobRows,
                                  blockSize, forcedFallback, forceAbort, adapt, likeApp, paced);
     }
 

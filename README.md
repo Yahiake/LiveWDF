@@ -4,15 +4,9 @@
 
 **An open-source, real-time Wave Digital Filter circuit simulator for audio.**
 
-LiveWDF simulates real circuits from their schematics, part by part: pedals, amps and studio gear. **LiveWDF Rig** plays them as one chain, as a standalone app and a VST3 plugin on Windows, macOS, Linux and Raspberry Pi, and as an Android app that can play through a USB audio interface.
+LiveWDF simulates real circuits from their schematics, part by part: pedals, amps and studio gear. **LiveWDF Rig** plays them as one chain, as a standalone app and a VST3 plugin on Windows, macOS, Linux and Raspberry Pi.
 
 ![LiveWDF Rig on the desktop: the chain from gate to reverb, with the Hiwatt DR103 amp open below it](docs/assets/screens/rig-desktop.webp)
-
-<p>
-  <img src="docs/assets/screens/rig-phone.webp" width="240" alt="The Rig chain on a phone">
-  <img src="docs/assets/screens/amp-phone.webp" width="240" alt="The amp page on a phone">
-  <img src="docs/assets/screens/picker-phone.webp" width="240" alt="The device picker on a phone">
-</p>
 
 <p>
   <img src="docs/assets/screens/picker-desktop.webp" width="49%" alt="The device picker with drawn pedals and a CPU bar per device">
@@ -22,15 +16,23 @@ LiveWDF simulates real circuits from their schematics, part by part: pedals, amp
 What's in the Rig:
 
 - A chain of gate, wah, compressor, drive, distortion, amp, modulation, EQ, cab, delay and reverb. Drag blocks to reorder them, or into the amp's effects loop.
-- About 120 modelled devices, each drawn in the picker with its CPU cost. The Delay slot also has a Digital and a Tape Echo.
-- Factory rig presets by player and band, your own, and on the desktop four quick rigs to switch between.
+- 33 amps, 52 pedals and effects and 40 studio devices, each drawn in the picker with its CPU cost. The Delay slot also has a Digital and a Tape Echo.
+- Factory rig presets by player and band, your own, and four quick rigs to switch between.
 - A tuner, and Preview, Fast and Accurate modes to trade CPU for detail.
-- Full or Lite power amp, where Lite is a fitted copy that costs far less CPU.
+- A Full, Auto or Lite switch per block, the Preview configuration. Lite is a fitted copy that costs far less CPU. It applies in Preview only: Fast and Accurate play every block Full, and exports never use a Lite.
 - Cab and reverb impulse responses.
 
 The [LiveWDF website](https://yahiake.github.io/LiveWDF/) has the details: the [guide](https://yahiake.github.io/LiveWDF/guide.html), [how it works](https://yahiake.github.io/LiveWDF/how-it-works.html), [optimizations and decisions](https://yahiake.github.io/LiveWDF/optimizations.html) and the searchable [factory preset catalogue](https://yahiake.github.io/LiveWDF/#presets).
 
-The nightly workflow builds LiveWDF Rig, the single-circuit plugin and the editor for Windows, macOS and Linux, plus an Android APK. Find nightly builds under prereleases on [GitHub Releases](https://github.com/Yahiake/LiveWDF/releases).
+Download the [latest stable release](https://github.com/Yahiake/LiveWDF/releases/latest) of LiveWDF Rig, the single-circuit plugin and the editor. It has a setup.exe and zip for Windows x64 and arm64, a pkg and zip for macOS arm64 and x86_64, and a deb and zip for Linux x86_64, aarch64 and armv6 (Raspberry Pi), plus an rpm and an Arch package. SHA256SUMS lists the checksums. Nightly builds are under prereleases on [GitHub Releases](https://github.com/Yahiake/LiveWDF/releases).
+
+On Ubuntu, Debian and Raspberry Pi OS, install it with apt instead:
+
+```sh
+sudo curl -fsSLo /etc/apt/keyrings/livewdf-archive-keyring.gpg https://jopdorp.github.io/livewdf-apt/livewdf-archive-keyring.gpg
+echo "deb [signed-by=/etc/apt/keyrings/livewdf-archive-keyring.gpg] https://jopdorp.github.io/livewdf-apt stable main" | sudo tee /etc/apt/sources.list.d/livewdf.list
+sudo apt update && sudo apt install livewdf
+```
 
 ![The Fuzz Face schematic in the editor, then the factory preset browser and Fuzz Factory in the VST3 plugin](media/livewdf.gif)
 
@@ -65,13 +67,12 @@ LiveWDF is open source and under active development.
 
 The C++ simulation core builds and its test suite passes. Some tests can also compare results against ngspice, when it is installed.
 
-The editor and audio plugin are still being worked on, and their builds have not yet been fully confirmed across platforms.
 
 **Contributions, testing, bug reports and ideas are welcome.** There is still a lot to build, and the project would benefit from people interested in working on it.
 
 ## Getting started
 
-For now, the simulation core is the part you can build and test reliably.
+This builds the simulation core and runs its tests. To just use LiveWDF, download a [release](https://github.com/Yahiake/LiveWDF/releases/latest).
 
 ### Requirements
 
@@ -137,25 +138,6 @@ cmake --build build --config Release --parallel 4 --target LiveWDF_Plugin_VST3 L
 
 The first build may take several minutes. The [circuit regression suite](tests/regression/README.md) requires Python 3.8 or newer and compares saved waveforms, control motion, and ngspice responses. Tests that run ngspice directly are skipped when it is unavailable.
 
-### Android Standalone
-
-The Android app is LiveWDF Rig. It includes the factory circuits and can import `.livewdf` files through the Android file picker. For live guitar, connect headphones to your audio interface before choosing **Android audio** or **USB direct** in the app.
-
-Every nightly and release also attaches a release-signed `LiveWDF-<version>-android.apk`, which updates in place from one nightly to the next. If you installed a locally built APK or an older debug-signed nightly, uninstall it first.
-
-On a Linux build host, install JDK 17 or newer and the Linux JUCE development dependencies (ALSA, FreeType, Fontconfig, X11 and its extensions) for the host helper. Use Android Studio's SDK Manager or `sdkmanager` to install `platforms;android-35`, `build-tools;35.0.0`, `cmake;3.31.6`, `ndk;28.2.13676358`, and `platform-tools`. Set `ANDROID_HOME` to the SDK directory and initialize the JUCE submodule.
-
-```sh
-git submodule update --init modules/JUCE
-cd android
-bash ./gradlew :app:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
-
-The debug APK is signed with your local Android debug key and uses optimized native code. Android requires the same key to install an update over an existing APK. `bash ./gradlew :app:assembleRelease` builds the unsigned release APK. The default ABI is `arm64-v8a`. Use `-PlivewdfAbis=x86_64` for an x86-64 emulator build.
-
-The build fetches a pinned revision of the [Android USB audio driver](https://github.com/jopdorp/android-usb-audio). Use `-PlivewdfUsbDriverDir=/absolute/path/to/android-usb-audio` to build against a local checkout, or `-PlivewdfDirectUsb=false` to build with standard Android audio only. In direct mode, LiveWDF processes the first two capture and playback channels and tries 48 kHz, then 44.1 kHz. Before opening USB audio, choose 64, 96, 128 (default), 192, 256, 384, or 512 samples. The status row shows the actual sample rate, capture recoveries, USB errors, and the slowest DSP block in the session. Playback-only interfaces show **Test output**, which plays a brief low-level tone through the interface. Android audio uses JUCE's standard device support. The USB interface and phone determine achievable latency.
-
 ### LiveWDF VST3 in Carla
 
 Carla 2.5.10 can report fresh LiveWDF VST3 knobs at zero. The knobs initialize correctly with [Carla's 2.6 development backend](https://github.com/falkTX/Carla/tree/97a9e0740baf6df2df942495c02532a624c44682).
@@ -183,6 +165,8 @@ Found a bug? Have an idea? Want to work on something? Open an issue or join the 
 
 ## License
 
-LiveWDF is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
+The desktop apps and plugins are licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
+
+Any Android or iOS app and any hardware product using this code is not covered by it, and only Yahiake and jopdorp may ship one, see [LICENSE-MOBILE.md](LICENSE-MOBILE.md).
 
 Third-party dependencies and their respective licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

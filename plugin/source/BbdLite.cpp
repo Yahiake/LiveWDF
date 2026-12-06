@@ -73,15 +73,15 @@ bool BbdLite::load(const std::string& json, const wdf::Circuit& full, double rat
                 if (known == next.knobNames_.end())
                     next.knobNames_.push_back(name);
             } else if (item["compander"].isObject()) {
-                DynamicsLight detector;
-                if (!detector.load(item["compander"].serialize(), rate))
+                const auto detector = std::make_unique<DynamicsLight>();
+                if (!detector->load(item["compander"].serialize(), rate))
                     return false;
-                detector.prepare(rate);
+                detector->prepare(rate);
                 layer.kind = Kind::compander;
                 layer.p = {item["k"].asDouble(), item["e0"].asDouble(), item["gamma"].asDouble()};
                 layer.feedback = item["feedback"].asBool();
                 layer.compander = static_cast<int>(next.companders_.size());
-                next.companders_.push_back(std::move(detector));
+                next.companders_.push_back(std::move(*detector));
             } else {
                 return false;
             }

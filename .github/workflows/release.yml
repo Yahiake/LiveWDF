@@ -5,7 +5,7 @@ on:
     inputs:
       bump:
         type: choice
-        options: [minor, major]
+        options: [patch, minor, major]
         default: minor
 
 concurrency: publish
