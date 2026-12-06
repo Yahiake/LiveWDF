@@ -827,6 +827,13 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
                 return juce::jlimit(0.0, 1.0, (text.getDoubleValue() - unit.offset) / (unit.step * unit.steps));
             };
             slider.updateText();
+        } else if (const auto part = std::ranges::find(doc.components, potGroups[i].members.front().id, &wdf::SchematicComponent::id);
+                   part != doc.components.end() && part->properties.contains("steps")) {
+            auto& slider = knob->slider();
+            slider.textFromValueFunction = [steps = juce::StringArray::fromTokens(juce::String(part->properties.at("steps")), "|", "")](double position) {
+                return steps[juce::roundToInt(juce::jlimit(0.0, 1.0, position) * (steps.size() - 1))];
+            };
+            slider.updateText();
         }
 
         knob->setViewportIgnoreDragFlag(compactLayout);
