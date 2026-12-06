@@ -118,7 +118,6 @@ constexpr double kStaticGainTestLevel = 1e-3;
 // -18 dBFS: a gate's reference is its open gain, above its threshold.
 constexpr double kOpenGateTestLevel = .125;
 
-
 // The section whose Lite plays: a drive device with its EQ switched in plays the EQ's derived Lite.
 const wdf::ProfileSection* playingSection(const wdf::LiveWDFDocument& doc, const std::vector<wdf::ProfileSection>& sections) {
     const auto eq = std::ranges::find(sections, "eq", &wdf::ProfileSection::type);
