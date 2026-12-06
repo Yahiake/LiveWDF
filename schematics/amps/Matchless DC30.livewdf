@@ -1878,7 +1878,9 @@
     },
     {
       "id": "R33",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 22000
@@ -1892,7 +1894,9 @@
     },
     {
       "id": "C21",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -1932,7 +1936,9 @@
     },
     {
       "id": "R34",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
       "type": "res",
       "values": {
         "value": 4700
@@ -1946,7 +1952,9 @@
     },
     {
       "id": "C22",
-      "properties": {},
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
       "type": "cap",
       "values": {
         "value": 3.3e-05
