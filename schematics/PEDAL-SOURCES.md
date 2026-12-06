@@ -329,3 +329,4 @@ Source quality and exact product revision matter. Full schematic does not mean v
 These came as LiveWDF drawings with no published source; the files are kept as drawn apart from the input reference and output level.
 
 - [Jordan Boss Tone - Version 1](pedals_fx/Jordan%20Boss%20Tone%20-%20Version%201.livewdf) and [Version 2](pedals_fx/Jordan%20Boss%20Tone%20-%20Version%202.livewdf): two 2N2222A stages and 1N914 diodes. The drawing of Version 3 is left out: its 2N3906 has the emitter on ground, so it never conducts.
+- [UMI Buzz Tone & Volume Expander](pedals_fx/UMI%20Buzz%20Tone%20%26%20Volume%20Expander.livewdf): two AC128s on −9 V; the Buzz switch grounds the second emitter.
