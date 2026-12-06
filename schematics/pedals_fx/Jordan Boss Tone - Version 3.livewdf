@@ -23,7 +23,7 @@
       "id": "POT1",
       "properties": {
         "label": "Attack",
-        "taper": "Log"
+        "taper": "Linear"
       },
       "type": "pot",
       "values": {
@@ -279,7 +279,7 @@
         "externalDefaultOhms": 1000000,
         "externalMaxOhms": 1000000,
         "externalMinOhms": 5000,
-        "fullScaleVolts": 0.916647
+        "fullScaleVolts": 0.931444
       },
       "visual": {
         "flipped": false,
@@ -401,7 +401,7 @@
       }
     }
   ],
-  "description": "A 2N2222A stage into a 2N3906 that the drawing leaves switched off, so the first stage makes the fuzz, with Attack on the input and Volume on the output and log pots.",
+  "description": "A 2N2222A stage into a 2N3906 that the drawing leaves switched off, so the first stage makes the fuzz, with Attack on the input and Volume on the output: a linear Attack and a log Volume, as most Boss Tone drawings have them.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",

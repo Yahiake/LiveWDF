@@ -23,7 +23,7 @@
       "id": "POT1",
       "properties": {
         "label": "Attack",
-        "taper": "Log"
+        "taper": "Linear"
       },
       "type": "pot",
       "values": {
@@ -375,7 +375,7 @@
         "externalDefaultOhms": 1000000,
         "externalMaxOhms": 1000000,
         "externalMinOhms": 5000,
-        "fullScaleVolts": 0.996129
+        "fullScaleVolts": 0.905186
       },
       "visual": {
         "flipped": false,
@@ -397,7 +397,7 @@
       }
     }
   ],
-  "description": "Two 2N2222A stages with 1N914 clipping diodes to ground, Attack on the input and Volume on the output. Version 2 has grounded emitters and log pots.",
+  "description": "Two 2N2222A stages with 1N914 clipping diodes to ground, Attack on the input and Volume on the output. Version 2 has grounded emitters; Attack is linear, Volume log.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
