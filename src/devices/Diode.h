@@ -52,8 +52,11 @@
 // form is the *exact* solution of the series system, so there is nothing to
 // diverge from.
 
+#include <algorithm>
 #include <cmath>
+#include <memory>
 #include <string_view>
+#include <vector>
 
 #include "devices/WrightOmega.h"
 
@@ -62,6 +65,30 @@ namespace wdf {
 /// Thermal voltage at 27 degC with ngspice's constants (25.8649170 mV). Shared
 /// by every Shockley-law device, which today is just the netlist diode.
 inline constexpr double kThermalVoltage = 1.38064852e-23 * 300.15 / 1.6021766208e-19;
+
+/// A stack of diodes and leak resistors folded into one two-terminal law
+/// (spice/DiodeStackFold.h): its exact current and slope on a uniform voltage grid,
+/// read back as a cubic Hermite and continued on the end tangents.
+struct DiodeStack {
+    double lo = 0.0, step = 1.0, nvt = kThermalVoltage;
+    std::vector<double> current, slope;
+
+    void eval(double v, double& i, double& di) const noexcept {
+        const double x = (v - lo) / step;
+        const int last = static_cast<int>(current.size()) - 1;
+        if (!(x > 0.0) || x >= last) {
+            const int end = x > 0.0 ? last : 0;
+            di = slope[end];
+            i = current[end] + di * (v - lo - end * step);
+            return;
+        }
+        const int k = static_cast<int>(x);
+        const double t = x - k, t2 = t * t, t3 = t2 * t;
+        const double p0 = current[k], p1 = current[k + 1], m0 = slope[k] * step, m1 = slope[k + 1] * step;
+        i = (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * p1 + (t3 - t2) * m1;
+        di = ((6 * t2 - 6 * t) * (p0 - p1) + (3 * t2 - 4 * t + 1) * m0 + (3 * t2 - 2 * t) * m1) / step;
+    }
+};
 
 /// A two-terminal semiconductor junction or a space-charge-limited vacuum plate.
 struct DiodeModel {
@@ -89,6 +116,7 @@ struct DiodeModel {
     double breakdownI = 0.0;  // forward-law terminal current at that voltage
 
     double perveance = 0.0;   // A/V^(3/2) for a hot vacuum diode plate
+    std::shared_ptr<const DiodeStack> stack;  // a folded stack; `rs` is then only the resistance a port absorbed
 
     /// `exp` of this overflows a double. Clamping the exponent past it keeps the
     /// law finite instead of producing `inf`/`NaN` for the Newton to chew on.
@@ -157,7 +185,19 @@ struct DiodeModel {
     DiodeModel withSeriesResistance(double resistance) const noexcept {
         if (perveance > 0.0)
             return vacuumPlate(perveance, resistance);
+        if (stack) {
+            auto result = *this;
+            result.rs = resistance;
+            return result;
+        }
         return DiodeModel(isat, n, resistance, rp, bv, ibv);
+    }
+
+    static DiodeModel folded(std::shared_ptr<const DiodeStack> law) noexcept {
+        DiodeModel result;
+        result.rs = 0.0;
+        result.stack = std::move(law);
+        return result;
     }
 
     /// Current through the diode and its derivative, at the voltage across it
@@ -167,6 +207,10 @@ struct DiodeModel {
     /// residual ~5e-4 -- and this engine's Newton gates are 1e-12, so the
     /// refinement is what makes the closed form usable as a truth function.)
     void eval(double v, double& i, double& di) const noexcept {
+        if (stack) {
+            evalStack(v, i, di);
+            return;
+        }
         if (perveance > 0.0) {
             if (v <= 0.0) {
                 i = di = 0.0;
@@ -197,6 +241,27 @@ struct DiodeModel {
     }
 
 private:
+    void evalStack(double v, double& i, double& di) const noexcept {
+        // u + rs*i(u) = v rises at least as fast as u and keeps v's sign, so a guarded Newton stays inside [0, v].
+        double lo = std::min(0.0, v), hi = std::max(0.0, v), u = v;
+        if (rs > 0.0) {
+            stack->eval(0.0, i, di);
+            u = v / (1.0 + rs * di);
+            for (int n = 0; n < 64; ++n) {
+                stack->eval(u, i, di);
+                const double f = u + rs * i - v;
+                (f > 0.0 ? hi : lo) = u;
+                double next = u - f / (1.0 + rs * di);
+                if (!(next > lo && next < hi)) next = 0.5 * (lo + hi);
+                const bool done = std::abs(next - u) <= 1e-13 * (1.0 + std::abs(v));
+                u = next;
+                if (done) break;
+            }
+        }
+        stack->eval(u, i, di);
+        di /= 1.0 + rs * di;
+    }
+
     void evalForwardLaw(double v, double& i, double& di) const noexcept {
         if (rs > 0.0) {
             if (rp > 0.0) {
@@ -244,6 +309,16 @@ public:
     double limit(double vold, double vnew, bool& limited) const noexcept {
         if (perveance > 0.0)
             return vnew;
+        if (stack) {
+            // An outward step past two local thermal voltages goes logarithmically, the stack's own pnjlim.
+            double i, di;
+            stack->eval(vold, i, di);
+            const double step = vnew - vold, scale = std::max(stack->nvt, di > 0.0 ? std::abs(i) / di : 0.0);
+            if (step * vnew <= 0.0 || std::abs(step) <= 2.0 * scale)
+                return vnew;
+            limited = true;
+            return vold + std::copysign(scale * std::log1p(std::abs(step) / scale), step);
+        }
         if (bv > 0.0 && vnew < breakdownV && rs == 0.0)
             return breakdownV - limitForward(breakdownV - vold, breakdownV - vnew, limited);
         if (rp > 0.0)

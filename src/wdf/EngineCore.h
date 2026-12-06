@@ -31,6 +31,7 @@
 
 #include "wdf/solver/SharedNewtonColumns.h"
 #include "wdf/solver/TriodeDomainTransfer.h"
+#include "spice/DiodeStackFold.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -526,7 +527,7 @@ protected:
 
     /// Compile the netlist into ports, element conductances and root ports.
     EngineCore(const Circuit& circuit, double fs, bool gridCurrent)
-        : circuit_(circuit), fs_(fs), T_(1.0 / fs) {
+        : circuit_(foldDiodeStacks(circuit)), fs_(fs), T_(1.0 / fs) {
         // Resolve CPU features during circuit setup, before the first sample.
         detail::runtimeKernels();
         // Diagnostic knob for A/B measurements of the block-fallback gate.

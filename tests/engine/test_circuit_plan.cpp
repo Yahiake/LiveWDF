@@ -566,7 +566,7 @@ TEST_CASE("An isolated series diode path retains its bleed resistor and midpoint
     c.addDiode("out", "0", wdf::DiodeModel(1e-10, 1.8, 4.0), "single");
     c.addDiode("0", "mid", wdf::DiodeModel(3e-9, 1.3, 2.0), "first");
     c.addDiode("mid", "out", wdf::DiodeModel(2e-12, 1.9, 18.0), "second");
-    c.addRes("mid", "out", 1e8);
+    c.addRes("mid", "out", 470e3);  // a megohm leak would fold the string into one law before any plan sees it
     for (bool loadedMidpoint : {false, true}) {
         if (loadedMidpoint) c.addCap("mid", "0", 10e-9);
         InspectPlan preview(c, 48000), exact(c, 48000);
