@@ -6,7 +6,6 @@
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="reverb_mix" value="30"/>
   <PARAM id="modulation_bypass" value="1"/>
-  <KNOB slot="compressor" name="Volume" value="5"/>
   <KNOB slot="amp" name="Normal Volume" value="7.01"/>
   <KNOB slot="amp" name="BASS" value="6.41"/>
   <KNOB slot="amp" name="MIDDLE" value="4"/>

@@ -160,9 +160,10 @@
     {
       "id": "VR1",
       "properties": {
+        "internal": "true",
         "label": "Volume",
         "taper": "Linear",
-        "taperNote": "GGG 2012 drawing: 10k output trimmer R13 exposed as Volume, linear, CW = louder"
+        "taperNote": "GGG 2012 drawing: 10k output trimmer R13, internal; the real unit has no user controls"
       },
       "type": "pot",
       "values": {
@@ -489,7 +490,6 @@
   "inputNode": "in",
   "layout": {
     "pots": [
-      "Volume",
       "Bias"
     ]
   },
