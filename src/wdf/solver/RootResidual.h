@@ -205,6 +205,10 @@ public:
                 ++deviceEvals;
                 const double outputVoltage = oa.outputVoltageWeight() * vData[o];
                 iData[o] = oa.outputCurrent(outputVoltage - vSource, gOut);
+                // A clamped class-AB stage has zero slope; like SPICE's gmin, keep the
+                // idle conductance in the Jacobian only so Newton can leave the clamp.
+                if (oa.hasClassABOutput())
+                    gOut = std::max(gOut, 1.0 / oa.outputImpedance);
                 iData[o + 1] = 0.0;
                 iData[o + 2] = 0.0;
                 if (jData) {
