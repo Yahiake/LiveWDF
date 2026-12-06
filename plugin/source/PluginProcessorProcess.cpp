@@ -438,7 +438,7 @@ void LiveWDFPluginProcessor::ringOut(juce::AudioBuffer<float>& buffer) noexcept 
 void LiveWDFPluginProcessor::finishOutput(juce::AudioBuffer<float>& buffer, int from) noexcept {
     const auto begin = std::chrono::steady_clock::now();
     playUnits(buffer, from, chain::unitCount);
-    if (!inSwap_)
+    if (!chain::rig)
         outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
     const auto spent = std::chrono::steady_clock::now() - begin;
     const int samples = buffer.getNumSamples();
@@ -868,13 +868,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         calibrationFade_ = 0.f;
         return;
     }
-    // The scope shows what is heard during a switch, whichever rig plays it.
     if (top && !inSwap_ && swap_.load(std::memory_order_acquire) != Swap::idle) {
-        inputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
         inSwap_ = true;
         playSwap(buffer, midiMessages);
         inSwap_ = false;
-        outputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(buffer.getNumSamples()));
         return;
     }
     struct FadeIn {
@@ -1047,7 +1044,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool meterGainReduction = canProcess && dynamicsCircuit_.load(std::memory_order_relaxed);
     const double inputPower = meterGainReduction ? meanSquare(grInputFilter_) : 0.;
 
-    if (!inSwap_)
+    if (!chain::rig)
         inputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(numSamples));
     if (previewLoading) {
         readLivePotTargets(hostSamples);
