@@ -15,7 +15,10 @@ namespace livewdf {
 
 // The fit; the bench puts a stand-in here.
 inline std::function<litefit::Result(const wdf::LiveWDFDocument&, const wdf::ProfileSection&, int, const std::atomic<bool>&,
-                                     const std::function<void(const litefit::Progress&)>&)> prepareLiteFit = litefit::prepareLite;
+                                     const std::function<void(const litefit::Progress&)>&)> prepareLiteFit =
+    [](const auto& doc, const auto& section, int threads, const auto& cancel, const auto& progress) {
+        return litefit::prepareLite(doc, section, threads, cancel, progress);
+    };
 
 // The sections without a playable Lite at the switches as they sit, each with the fingerprint and `when` it would carry.
 std::vector<wdf::ProfileSection> missingLites(const wdf::LiveWDFDocument& doc);
