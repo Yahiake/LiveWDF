@@ -66,6 +66,19 @@ TEST_CASE("An eq section's fingerprint follows its network and nothing outside i
     CHECK(doc.sectionFingerprint(eq) != before);
 }
 
+TEST_CASE("A section fingerprint follows an op-amp's output-stage choice", "[format][sections]") {
+    auto doc = load("schematics/pedals_fx/Boss GE-7 Equalizer.livewdf");
+    const auto eq = doc.sections().front();
+    auto opamp = std::ranges::find_if(doc.components, [&](const auto& part) {
+        return part.type == "opamp" && has(eq, part.id);
+    });
+    REQUIRE(opamp != doc.components.end());
+    REQUIRE(opamp->properties.at(wdf::kOpAmpOutputStageProperty) == wdf::kOpAmpLinearOutputStage);
+    const auto before = doc.sectionFingerprint(eq);
+    opamp->properties[wdf::kOpAmpOutputStageProperty] = wdf::kOpAmpClassABOutputStage;
+    CHECK(doc.sectionFingerprint(eq) != before);
+}
+
 TEST_CASE("A section fitted at a moved switch plays in place of the drawn one", "[format][sections]") {
     auto doc = load("schematics/amps/Mesa Boogie Dual Rectifier.livewdf");
     for (auto& part : doc.components)

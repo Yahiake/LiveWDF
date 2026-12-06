@@ -312,6 +312,13 @@ TEST_CASE("A part type with no variants offers no picker") {
     CHECK(choiceKindFor("pot", "taper") == ChoiceKind::Taper);
 }
 
+TEST_CASE("An op-amp offers an explicit output-stage choice") {
+    CHECK(choiceKindFor("opamp", wdf::kOpAmpOutputStageProperty) == ChoiceKind::OutputStage);
+    CHECK(propertyChoices("opamp", wdf::kOpAmpOutputStageProperty) ==
+          std::vector<std::string>{wdf::kOpAmpClassABOutputStage, wdf::kOpAmpLinearOutputStage});
+    CHECK(choiceKindFor("triode", wdf::kOpAmpOutputStageProperty) == ChoiceKind::None);
+}
+
 TEST_CASE("A choice is shown and stored exactly as it is") {
     // The picker's text and the file's text agree: no property needs a display
     // translation now that the triode's grid switch is gone, so the round-trip

@@ -5,6 +5,7 @@
 #include "devices/Jfet.h"
 #include "devices/Mosfet.h"
 #include "devices/MosfetPresets.h"
+#include "devices/OpAmp.h"
 #include "format/TransistorPolarity.h"
 #include "format/PartLibrary.h"
 #include "format/PartModels.h"
@@ -55,6 +56,7 @@ juce::String propertyLabel(const std::string& key) {
     if (key == "taper")  return "Taper";
     if (key == "externalResistor") return "External resistor ID";
     if (key == "mode")   return "Mode";
+    if (key == wdf::kOpAmpOutputStageProperty) return "Output stage";
     // **Not "Node".** Under the geometry-only format this row does not name a
     // net: the drawing decides which net a source feeds, and this is a label
     // the rail shows beside its voltage.
@@ -357,9 +359,13 @@ void InspectorPanel::rebuild() {
     // comes first, and the numbers follow it. `std::map` alone would put a
     // MOSFET's `polarity` before `preset`, so the order is stated here.
     std::vector<std::string> propertyOrder;
-    for (const char* key : {"model", "preset", wdf::kPolarityProperty,
-                            "taper", "mode", "node", "select"}) {
-        if (comp.properties.count(key) != 0 &&
+    for (const char* key : {"model", wdf::kOpAmpOutputStageProperty, "preset",
+                            wdf::kPolarityProperty, "taper", "mode", "node", "select"}) {
+        const bool selectableOutputStage =
+            key == std::string(wdf::kOpAmpOutputStageProperty) && comp.type == "opamp" &&
+            wdf::OpAmpModel::fromType(wdf::opAmpTypeFromString(
+                wdf::componentProperty(comp, "model", "TL072"))).hasClassABOutput();
+        if ((comp.properties.count(key) != 0 || selectableOutputStage) &&
             std::find(propertyOrder.begin(), propertyOrder.end(), key) ==
                 propertyOrder.end())
             propertyOrder.emplace_back(key);
@@ -372,7 +378,9 @@ void InspectorPanel::rebuild() {
     }
 
     for (const std::string& key : propertyOrder) {
-        const std::string& val = comp.properties.at(key);
+        const std::string val = key == wdf::kOpAmpOutputStageProperty
+            ? wdf::componentProperty(comp, key.c_str(), wdf::kOpAmpClassABOutputStage)
+            : comp.properties.at(key);
         // The name has its own row above.
         if (key == "label" || (comp.type == "net_label" && key == "name") ||
             key == "powerAmp" || key == "preampOnly" || key == "preampTap")
@@ -445,6 +453,9 @@ void InspectorPanel::rebuild() {
             if (key == wdf::kPolarityProperty)
                 box->setTooltip("Changing polarity keeps the parameter values and "
                                 "turns the model/preset into Custom.");
+            if (key == wdf::kOpAmpOutputStageProperty)
+                box->setTooltip("Class-AB models output-current limiting. Linear uses "
+                                "the same stage's idle small-signal output law.");
 
             const std::string captured = key;
             box->onChange = [this, captured, box] { commitPicker(captured, *box); };

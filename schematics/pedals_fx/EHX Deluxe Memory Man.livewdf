@@ -244,7 +244,8 @@
     {
       "id": "IC1A",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -431,7 +432,8 @@
     {
       "id": "IC1B",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -611,7 +613,8 @@
     {
       "id": "U6A",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -926,7 +929,8 @@
     {
       "id": "IC2A",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -1252,7 +1256,8 @@
     {
       "id": "IC2B",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -1464,7 +1469,8 @@
     {
       "id": "IC4A",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -1595,7 +1601,8 @@
     {
       "id": "IC4B",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -1800,7 +1807,8 @@
     {
       "id": "IC5A",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -1953,7 +1961,8 @@
     {
       "id": "U6B",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -2297,7 +2306,8 @@
     {
       "id": "IC5B",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {

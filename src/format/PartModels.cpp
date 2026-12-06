@@ -81,6 +81,11 @@ std::vector<std::string> modelChoices(ChoiceKind kind) {
                 out.emplace_back(wdf::kOpAmpTypeNames[i]);
             break;
 
+        case ChoiceKind::OutputStage:
+            out.emplace_back(wdf::kOpAmpClassABOutputStage);
+            out.emplace_back(wdf::kOpAmpLinearOutputStage);
+            break;
+
         case ChoiceKind::Polarity:
             out.emplace_back(kNChannel);
             out.emplace_back(kPChannel);
@@ -122,6 +127,9 @@ ChoiceKind choiceKindFor(const std::string& type, const std::string& key) {
     // Explicit polarity choice for JFET/MOSFET -- shows N-channel/P-channel picker.
     if (key == wdf::kPolarityProperty)
         return (type == "jfet" || type == "mosfet") ? ChoiceKind::Polarity : ChoiceKind::None;
+
+    if (key == wdf::kOpAmpOutputStageProperty)
+        return type == "opamp" ? ChoiceKind::OutputStage : ChoiceKind::None;
 
     if (key != "model" && key != "preset")
         return ChoiceKind::None;

@@ -179,6 +179,11 @@ inline double opAmpSupplyMax(OpAmpType type) {
 
 inline bool opAmpIsOTA(OpAmpType type) { return type == OpAmpType::Ca3080; }
 
+/// The document property and values that select an op-amp's output law.
+inline constexpr const char* kOpAmpOutputStageProperty = "outputStage";
+inline constexpr const char* kOpAmpClassABOutputStage = "Class-AB";
+inline constexpr const char* kOpAmpLinearOutputStage = "Linear";
+
 /// Static model card. The original constants are from PedalKernel. Added
 /// pedal-specific cards use typical manufacturer data for gain, bandwidth and
 /// slew rate. Output impedance and capacitance retain the generic assumptions

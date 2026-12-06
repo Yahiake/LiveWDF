@@ -93,7 +93,8 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "visual": {
         "x": 28,
@@ -136,7 +137,8 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "visual": {
         "x": 56,
@@ -263,7 +265,8 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "visual": {
         "x": 89,
@@ -390,7 +393,8 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "visual": {
         "x": 122,
@@ -517,7 +521,8 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "visual": {
         "x": 155,
@@ -808,7 +813,8 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "visual": {
         "x": 42,

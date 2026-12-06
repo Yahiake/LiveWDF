@@ -409,6 +409,13 @@ Circuit LiveWDFDocument::toCircuit() const {
                 const std::string modelName = getProp("model", "TL072");
                 const OpAmpType type = opAmpTypeFromString(modelName);
                 OpAmpModel model = OpAmpModel::fromType(type);
+                const std::string outputStage = getProp(kOpAmpOutputStageProperty, "");
+                if (outputStage == kOpAmpLinearOutputStage) {
+                    model = model.linearOutput();
+                } else if (!outputStage.empty() && outputStage != kOpAmpClassABOutputStage) {
+                    throw std::invalid_argument("Op-amp '" + comp.id +
+                                                "' has an invalid output stage: " + outputStage);
+                }
                 if (comp.values.count("vRailMin") || comp.values.count("vRailMax")) {
                     const double low = getVal("vRailMin", model.railLow());
                     const double high = getVal("vRailMax", model.railHigh());

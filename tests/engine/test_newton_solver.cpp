@@ -194,7 +194,6 @@ TEST_CASE("Newton backtracks through the HM-2 clipping amplifier rail", "[newton
         sources.push_back(source.dc);
 
     const auto fs = GENERATE(48000.0, 96000.0);
-    wdf::keepClassABWhereItHolds(circuit, inputIndex, fs);
     wdf::Engine engine(circuit, fs);
     for (int sample = 0; sample < static_cast<int>(fs * .12); ++sample)
         engine.step(sources);

@@ -93,7 +93,8 @@
     {
       "id": "IC1A",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -260,7 +261,8 @@
     {
       "id": "IC1B",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -373,7 +375,8 @@
     {
       "id": "IC1C",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -432,7 +435,8 @@
     {
       "id": "IC1D",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -555,7 +559,8 @@
     {
       "id": "IC2D",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -748,7 +753,8 @@
     {
       "id": "IC2C",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -906,7 +912,8 @@
     {
       "id": "IC2B",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -1050,7 +1057,8 @@
     {
       "id": "IC2A",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -1135,7 +1143,8 @@
     {
       "id": "IC3D",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -1328,7 +1337,8 @@
     {
       "id": "IC3C",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -1486,7 +1496,8 @@
     {
       "id": "IC3B",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -1630,7 +1641,8 @@
     {
       "id": "IC3A",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -1715,7 +1727,8 @@
     {
       "id": "IC4D",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -1908,7 +1921,8 @@
     {
       "id": "IC4C",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -2066,7 +2080,8 @@
     {
       "id": "IC4B",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -2210,7 +2225,8 @@
     {
       "id": "IC4A",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -2295,7 +2311,8 @@
     {
       "id": "IC5D",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -2488,7 +2505,8 @@
     {
       "id": "IC5C",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -2646,7 +2664,8 @@
     {
       "id": "IC5B",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -2848,7 +2867,8 @@
     {
       "id": "IC5A",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -3083,7 +3103,8 @@
     {
       "id": "IC6D",
       "properties": {
-        "model": "LM741"
+        "model": "LM741",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {

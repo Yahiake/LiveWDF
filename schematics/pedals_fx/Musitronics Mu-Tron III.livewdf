@@ -92,7 +92,8 @@
       "id": "A1",
       "type": "opamp",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "values": {},
       "visual": {
@@ -228,7 +229,8 @@
       "id": "A2",
       "type": "opamp",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "values": {},
       "visual": {
@@ -346,7 +348,8 @@
       "id": "A3",
       "type": "opamp",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "values": {},
       "visual": {
@@ -457,7 +460,8 @@
       "id": "A4",
       "type": "opamp",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "values": {},
       "visual": {
@@ -790,7 +794,8 @@
       "id": "A5",
       "type": "opamp",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "values": {},
       "visual": {
@@ -1077,7 +1082,8 @@
       "id": "A6",
       "type": "opamp",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "values": {},
       "visual": {

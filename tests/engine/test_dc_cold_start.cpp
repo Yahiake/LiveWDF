@@ -97,10 +97,10 @@ TEST_CASE("The cold search on class-AB stages finds the operating point of a BBD
     REQUIRE(engine.stateRejectCount() == 0);
 }
 
-TEST_CASE("A class-AB pedal holds under noise without the gate", "[dc][classab][noise]") {
+TEST_CASE("A class-AB pedal holds under noise", "[dc][classab][noise]") {
     // A saturated class-AB branch has no slope, so the joint Newton had nothing to follow on
     // that row and the sample was rejected: on the main branch each of these pedals rejected
-    // samples at this level. With no gate, every sample now converges.
+    // samples at this level. With the output law unchanged, every sample now converges.
     const auto* path = GENERATE("schematics/pedals_fx/Ibanez TS_808.livewdf",
                                 "schematics/pedals_fx/Nobels ODR-1 Natural Overdrive.livewdf",
                                 "schematics/pedals_fx/Boss SD-1 Super OverDrive.livewdf");
@@ -109,34 +109,41 @@ TEST_CASE("A class-AB pedal holds under noise without the gate", "[dc][classab][
     requireHoldsUnderNoise(pedal, engine);
 }
 
-TEST_CASE("Through the class-AB gate, a BBD pedal holds under noise", "[dc][classab][noise]") {
-    // The plugin's recipe: Accurate keeps the class-AB stages where a burst holds within the
-    // linear law's work budget, elsewhere the linear law. Either way the pedal plays, and at half
-    // full scale of white noise every sample converges.
+TEST_CASE("Factory output-stage choices hold under noise", "[dc][classab][noise]") {
+    // Accurate solves the output law named by each document. HM-2 explicitly uses linear
+    // outputs; the others keep their class-AB cards. Every sample converges either way.
     const auto* path = GENERATE("schematics/pedals_fx/EHX Deluxe Memory Man.livewdf",
                                 "schematics/pedals_fx/Boss DM-2 Analog Delay.livewdf",
                                 "schematics/pedals_fx/Boss HM-2 Heavy Metal.livewdf",
                                 "schematics/pedals_fx/Ibanez TS_808.livewdf");
     Pedal pedal(path);
-    (void)wdf::keepClassABWhereItHolds(pedal.circuit, pedal.input, kFs);
     wdf::Engine engine(pedal.circuit, kFs);
     requireHoldsUnderNoise(pedal, engine);
 }
 
-TEST_CASE("The class-AB gate does not buy convergence with extra line searches", "[dc][classab]") {
-    const auto* path = GENERATE("schematics/pedals_fx/Ibanez TS_808.livewdf",
-                                "schematics/pedals_fx/Boss HM-2 Heavy Metal.livewdf");
-    Pedal pedal(path);
-    REQUIRE(pedal.circuit.hasClassABOutputs());
-    const auto why = wdf::keepClassABWhereItHolds(pedal.circuit, pedal.input, kFs);
-    INFO(why);
-    REQUIRE(why.find("work budget") != std::string::npos);
+TEST_CASE("HM-2 chooses its linear output stage explicitly", "[dc][classab]") {
+    Pedal pedal("schematics/pedals_fx/Boss HM-2 Heavy Metal.livewdf");
+    for (const auto& part : pedal.document.components) {
+        if (part.type != "opamp")
+            continue;
+        REQUIRE(part.properties.at(wdf::kOpAmpOutputStageProperty) == wdf::kOpAmpLinearOutputStage);
+    }
     REQUIRE_FALSE(pedal.circuit.hasClassABOutputs());
     wdf::Engine engine(pedal.circuit, kFs);
     for (int n = 0; n < 64; ++n) {
         engine.step(pedal.sources);
         REQUIRE(engine.lastConverged());
     }
+    for (auto& part : pedal.document.components)
+        if (part.type == "opamp")
+            part.properties[wdf::kOpAmpOutputStageProperty] = wdf::kOpAmpClassABOutputStage;
+    REQUIRE(pedal.document.toCircuit().hasClassABOutputs());
+    wdf::LiveWDFDocument roundTrip;
+    std::string error;
+    REQUIRE(wdf::LiveWDFDocument::fromJson(pedal.document.toJson(), roundTrip, error));
+    for (const auto& part : roundTrip.components)
+        if (part.type == "opamp")
+            REQUIRE(part.properties.at(wdf::kOpAmpOutputStageProperty) == wdf::kOpAmpClassABOutputStage);
 }
 
 TEST_CASE("A class-AB output that meets nothing but roots still loads", "[dc][classab]") {

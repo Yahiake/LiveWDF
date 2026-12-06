@@ -38,6 +38,7 @@ enum class ChoiceKind {
     BjtModel,
     MosfetPreset,
     OpAmpModel,
+    OutputStage, ///< Class-AB or the op-amp's idle linear output law
     Taper,
     SourceMode,  ///< DC or AC -- a source is one or the other, not both
     Polarity,    ///< N-channel or P-channel for a JFET/MOSFET

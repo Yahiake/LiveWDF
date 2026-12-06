@@ -982,9 +982,6 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
         REQUIRE(wdf::LiveWDFDocument::loadFromFile(docs[i].string(), doc, error));
         REQUIRE(doc.loadWarnings.empty());
         wdf::Circuit c = doc.toCircuit();
-        const auto input = std::ranges::find(c.src, doc.inputId(), &wdf::Src::name);
-        wdf::keepClassABWhereItHolds(c, static_cast<size_t>(input - c.src.begin()), kFs);
-
         wdf::Engine e(c, kFs);
         std::vector<double> node, rootV;
         REQUIRE(e.solveDc(node, rootV));

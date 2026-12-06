@@ -280,7 +280,8 @@
     {
       "id": "U1A",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -742,7 +743,8 @@
     {
       "id": "U2A",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -829,7 +831,8 @@
     {
       "id": "U2B",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {
@@ -1048,7 +1051,8 @@
     {
       "id": "U1B",
       "properties": {
-        "model": "JRC4558"
+        "model": "JRC4558",
+        "outputStage": "Linear"
       },
       "type": "opamp",
       "values": {

@@ -587,6 +587,8 @@ std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) c
                 text << ' ' << key << '=' << value;
         if (const auto model = part.properties.find("model"); model != part.properties.end())
             text << ' ' << model->second;
+        if (const auto stage = part.properties.find(kOpAmpOutputStageProperty); stage != part.properties.end())
+            text << ' ' << stage->first << '=' << stage->second;
         text << '\n';
     }
     for (const auto& port : section.ports) {
