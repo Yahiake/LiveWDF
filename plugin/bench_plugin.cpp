@@ -3717,6 +3717,50 @@ bool checkAutoMeasured(const juce::File& amp, const juce::File& modulation) {
     return planned && demoted && waits && ticks(10);
 }
 
+// A drive on Full switched to its Lite and back mid-note steps no more at either reload than the note itself does.
+bool checkQuietSwitch(const juce::File& pedalFile, const juce::File& wav) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    juce::AudioBuffer<float> clip(1, 600 * 128);
+    LiveWDFPluginProcessor processor;
+    for (const auto* id : {"solve_quality", "compiled_preview"})
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+    processor.forcedFallback_ = [](int) { return false; };  // the stand-in runs, never a miss
+    processor.prepareToPlay(48'000, 128);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false)
+        || !processor.loadCircuitFromFile(pedalFile) || !waitForBenchmarkPlan(processor, block, midi, true))
+        return false;
+    std::vector<float> out;
+    std::vector<size_t> reloads;
+    for (int at = 0; at < clip.getNumSamples(); at += 128) {
+        if (at == 200 * 128 || at == 400 * 128)
+            for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+                processor.getAPVTS().getParameter(id)->setValueNotifyingHost(at == 200 * 128 ? 1.f : 0.f);
+        const auto generation = LikeApp::generation(processor);
+        processor.applyPendingCircuitOptions();
+        if (LikeApp::generation(processor) != generation)
+            reloads.push_back(out.size());
+        for (int ch = 0; ch < 2; ++ch)
+            block.copyFrom(ch, 0, clip, 0, at, 128);
+        processor.processBlock(block, midi);
+        out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+    }
+    bool quiet = reloads.size() == 2;
+    for (const size_t at : reloads) {
+        std::vector<float> steps;
+        for (size_t i = at - 4800; i < at; ++i)
+            steps.push_back(std::abs(out[i] - out[i - 1]));
+        std::nth_element(steps.begin(), steps.begin() + 4795, steps.end());
+        const float jump = std::abs(out[at] - out[at - 1]);
+        std::printf("reload at %zu: step %g, the note's p99.9 step %g\n", at, jump, steps[4795]);
+        quiet &= jump <= 1.12f * steps[4795];
+    }
+    return quiet;
+}
+
 // --check-swap-uncut <rig a> <rig b>: two paced rig switches; counts the pedal samples cut while a swap fades.
 bool checkSwapUncut(const juce::File& a, const juce::File& b) {
     LiveWDFPluginProcessor processor(false);
@@ -5012,6 +5056,8 @@ int main(int argc, char** argv) {
         return livewdf::checkLiteChainCut(file, juce::File(argv[3]), juce::File(argv[4]), juce::File(argv[5])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-auto-measured")
         return livewdf::checkAutoMeasured(file, juce::File(argv[3])) ? 0 : 1;
+    if (argc == 4 && std::string(argv[2]) == "--check-quiet-switch")
+        return livewdf::checkQuietSwitch(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-auto-greedy")
         return livewdf::checkAutoGreedy(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-replan")
