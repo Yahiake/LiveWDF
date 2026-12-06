@@ -160,21 +160,20 @@ public:
             return func(input);
         }
 
-        // Upsample: insert zeros between samples.
-        // Scale by factor r to compensate for zero-stuffing energy loss and maintain unity gain.
-        const double gain = static_cast<double>(r);
-        double lastOut = 0.0;
-
-        for (size_t i = 0; i < r; ++i) {
-            const double up = (i == 0) ? (input * gain) : 0.0;
-            const double filtered = upsampleFilter_.process(up);
-            const double processed = func(filtered);
-            lastOut = downsampleFilter_.process(processed);
-        }
-
         // Decimate: the last filtered sample is the downsampled output
+        double lastOut = 0.0;
+        for (size_t i = 0; i < r; ++i)
+            lastOut = down(func(up(input, i)));
         return lastOut;
     }
+
+    /// `process()` taken apart, so a second channel can step inside the first one's `func`: the `i`th oversampled
+    /// input of a base-rate sample, and one oversampled output back.
+    double up(double input, size_t i) {
+        // Insert zeros between samples, scaled by the ratio to keep unity gain.
+        return upsampleFilter_.process(i == 0 ? input * static_cast<double>(ratio()) : 0.0);
+    }
+    double down(double output) { return downsampleFilter_.process(output); }
 
     /// Process a contiguous buffer of samples.
     template <typename Func>

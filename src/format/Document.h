@@ -56,10 +56,11 @@ struct SchematicComponent {
     VisualPlacement visual;
 };
 
-/// The right lane's terminal on a stereo sheet: an `in` or `out` with channel R.
-inline bool rightChannel(const SchematicComponent& part) {
+/// A part's `channel`: "R" for the right lane's `in` or `out` of a stereo netlist, "both" for a part the two lanes
+/// of a linked stereo unit share.
+inline bool onChannel(const SchematicComponent& part, const char* channel) {
     const auto it = part.properties.find("channel");
-    return it != part.properties.end() && it->second == "R";
+    return it != part.properties.end() && it->second == channel;
 }
 
 // ---------------------------------------------------------------------------
@@ -317,7 +318,7 @@ struct LiveWDFDocument {
     /// right lane, or nullptr when the sheet has none.
     const SchematicComponent* terminal(const std::string& type, bool right = false) const {
         for (const auto& comp : components)
-            if (comp.type == type && rightChannel(comp) == right)
+            if (comp.type == type && onChannel(comp, "R") == right)
                 return &comp;
         return nullptr;
     }
@@ -352,9 +353,10 @@ struct LiveWDFDocument {
         return in ? in->id : std::string{};
     }
 
-    /// A stereo sheet has a right `in` and `out` terminal: one netlist, solved
-    /// once per sample with both inputs and both outputs.
-    bool stereo() const { return terminal("in", true) && terminal("out", true); }
+    /// A sheet whose parts after a stereo unit's link point carry `channel: both` can play as the linked unit.
+    bool linkable() const {
+        return std::ranges::any_of(components, [](const auto& part) { return onChannel(part, "both"); });
+    }
 
     /// The parts that are joined to nothing at all -- an island.
     ///
@@ -705,6 +707,10 @@ struct LiveWDFDocument {
     bool makeDynamicsLightDocument(const std::vector<std::string>& removed, const std::string& controlPart,
                                    int controlPin, double volts, const std::string& railId,
                                    LiveWDFDocument& light, std::string& error) const;
+    /// Both lanes of a linked stereo unit as one netlist, the way the hardware links them: every part but rails
+    /// and those marked `channel: both` gets a right-lane copy, joined to the left only on the nets shared parts,
+    /// rails and ground are on. The copy's `in` and `out` are the right channel's.
+    LiveWDFDocument linkedStereo() const;
 
     /// One source's AC settings: how big the swing is, and how fast it moves.
     struct SourceAc {

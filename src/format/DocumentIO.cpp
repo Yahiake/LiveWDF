@@ -691,6 +691,31 @@ bool LiveWDFDocument::makeDynamicsLightDocument(const std::vector<std::string>& 
     return fromJson(drawing.toJson(), light, error);
 }
 
+LiveWDFDocument LiveWDFDocument::linkedStereo() const {
+    const auto shared = [](const SchematicComponent& part) { return part.type == "rail" || onChannel(part, "both"); };
+    std::set<std::string> common{groundNode};
+    for (const auto& part : components)
+        if (shared(part))
+            for (const auto& [pin, net] : part.pins)
+                common.insert(net);
+    auto linked = *this;
+    for (const auto& part : components) {
+        if (shared(part))
+            continue;
+        auto& right = linked.components.emplace_back(part);
+        right.id += "_R";
+        for (auto& [pin, net] : right.pins)
+            if (!net.empty() && !common.contains(net))
+                net += "_R";
+        if (part.type == "in" || part.type == "out")
+            right.properties["channel"] = "R";
+        // A control gangs by its label, so an unlabelled one takes its left twin's id.
+        if (part.type == "pot" || part.type == "varres" || part.type == "switch_res")
+            right.properties.try_emplace("label", part.id);
+    }
+    return linked;
+}
+
 bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const {
     const auto* tap = preampTap();
     if (tap == nullptr) {

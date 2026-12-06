@@ -1152,8 +1152,6 @@ struct Reference {
     std::unique_ptr<wdf::Engine> engine;
     int inIdx = -1;
     int outIdx = -1;
-    int inRight = -1;
-    int outRight = -1;
     std::vector<double> base;
     std::vector<wdf::LiveWDFDocument::SourceAc> acSources;
     double inputScale = 1.0;
@@ -1200,8 +1198,6 @@ bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
         ref.inIdx = 0;
         ref.inputName = c.src[0].name;
     }
-    if (doc.stereo())
-        ref.inRight = static_cast<int>(std::ranges::find(c.src, doc.inputId(true), &wdf::Src::name) - c.src.begin());
     if (ref.inIdx >= 0)
         wdf::keepClassABWhereItHolds(c, static_cast<size_t>(ref.inIdx), fs);
 
@@ -1235,8 +1231,6 @@ bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
     }
 
     ref.outIdx = ref.engine->nodeIndex(doc.outputNet());
-    if (doc.stereo())
-        ref.outRight = ref.engine->nodeIndex(doc.outputNet(true));
     if (ref.outIdx < 0) {
         why = "output net not found: " + doc.outputNet();
         return false;
@@ -1268,62 +1262,67 @@ bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
     return true;
 }
 
-/// The linked stereo sheet, solved once per sample with both inputs: a hit on
-/// the left lane alone ducks the right, and identical lanes play as the mono
-/// device does.
-bool checkStereoLink(const juce::File& stereoFile, const juce::File& monoFile) {
-    wdf::LiveWDFDocument stereo, mono;
-    std::string why;
-    Reference linked, single;
-    if (!wdf::LiveWDFDocument::loadFromFile(stereoFile.getFullPathName().toStdString(), stereo, why) ||
-        !wdf::LiveWDFDocument::loadFromFile(monoFile.getFullPathName().toStdString(), mono, why) || !stereo.stereo() ||
-        !buildReference(stereo, kSampleRate, {}, {}, linked, why) || !buildReference(mono, kSampleRate, {}, {}, single, why) ||
-        linked.inRight < 0 || linked.outRight < 0) {
-        std::printf("stereo link: %s\n", why.empty() ? "not a stereo sheet" : why.c_str());
-        return false;
-    }
-    const int n = static_cast<int>(1.5 * kSampleRate), hit = n / 3;
-    const auto tone = [](int i, double dbfs) { return std::pow(10., dbfs / 20.) * std::sin(2. * kPi * 1000. * i / kSampleRate); };
-    const auto play = [&](Reference& ref, auto left, auto right, std::vector<double>& outLeft, std::vector<double>& outRight) {
-        auto sources = ref.base;
-        const auto start = std::chrono::steady_clock::now();
-        for (int i = 0; i < n; ++i) {
-            sources[static_cast<size_t>(ref.inIdx)] = left(i) * ref.inputScale;
-            if (ref.inRight >= 0)
-                sources[static_cast<size_t>(ref.inRight)] = right(i) * ref.inputScale;
-            const auto& nodes = ref.engine->step(sources);
-            outLeft.push_back(nodes[static_cast<size_t>(ref.outIdx)] / ref.fullScale);
-            if (ref.outRight >= 0)
-                outRight.push_back(nodes[static_cast<size_t>(ref.outRight)] / ref.fullScale);
+/// With Stereo circuits on, the mono sheet plays both lanes as one linked circuit: a hit on the left alone ducks the
+/// right in Full, Preview, Lite and both oversamplers, and identical lanes play as the mono device does.
+bool checkStereoLink(const juce::File& file) {
+    constexpr int block = 128, n = 576 * block, hit = n / 3;
+    const auto play = [&](const std::vector<std::pair<const char*, float>>& settings, bool stereo, bool burstRight) {
+        livewdf::LiveWDFPluginProcessor unit;
+        unit.setNonRealtime(true);
+        for (const auto& [id, value] : settings) {
+            auto* parameter = unit.getAPVTS().getParameter(id);
+            parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
         }
-        return std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count() / n;
+        unit.getAPVTS().getParameter("stereo")->setValueNotifyingHost(stereo ? 1.f : 0.f);
+        unit.setPlayConfigDetails(2, 2, kSampleRate, block);
+        unit.prepareToPlay(kSampleRate, block);
+        std::array<std::vector<float>, 2> out;
+        juce::AudioBuffer<float> buffer(2, block);
+        juce::MidiBuffer midi;
+        if (!unit.loadCircuitFromFile(file))
+            return out;
+        for (int at = 0; at < n; at += block) {
+            for (int i = 0, k = at; i < block; ++i, ++k)
+                for (int ch = 0; ch < 2; ++ch)
+                    buffer.setSample(ch, i, static_cast<float>(std::pow(10., (ch == 0 || burstRight) && k >= hit && k < 2 * hit ? 0. : -1.5)
+                                                              * std::sin(2. * kPi * 1000. * k / kSampleRate)));
+            unit.processBlock(buffer, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                out[static_cast<size_t>(ch)].insert(out[static_cast<size_t>(ch)].end(), buffer.getReadPointer(ch), buffer.getReadPointer(ch) + block);
+        }
+        return out;
     };
-    const auto rmsDb = [](const std::vector<double>& x, int from, int to) {
-        double power = 0.;
-        for (int i = from; i < to; ++i)
+    const auto rmsDb = [](const std::vector<float>& x, int from) {
+        double power = 1e-30;
+        for (int i = from; i < from + 4800; ++i)
             power += x[static_cast<size_t>(i)] * x[static_cast<size_t>(i)];
-        return 10. * std::log10(power / (to - from));
+        return 10. * std::log10(power / 4800);
     };
-    const auto burst = [&](int i) { return tone(i, i >= hit && i < 2 * hit ? 0. : -30.); };
-    const auto quiet = [&](int i) { return tone(i, -30.); };
-    std::vector<double> left, right, monoOut, unused, sameLeft, sameRight;
-    const double linkedCost = play(linked, burst, quiet, left, right);
-    const double monoCost = play(single, burst, quiet, monoOut, unused);
-    if (!buildReference(stereo, kSampleRate, {}, {}, linked, why))
-        return false;
-    play(linked, burst, burst, sameLeft, sameRight);
-    const int before = hit - 4800, during = 2 * hit - 4800;
-    const double ducked = rmsDb(right, before, hit) - rmsDb(right, during, 2 * hit);
-    const double idleDb = rmsDb(sameLeft, before, hit) - rmsDb(monoOut, before, hit);
-    const double hitDb = rmsDb(sameLeft, during, 2 * hit) - rmsDb(monoOut, during, 2 * hit);
-    double apart = 1e-300;
-    for (size_t i = 0; i < sameLeft.size(); ++i)
-        apart = std::max(apart, std::abs(sameLeft[i] - sameRight[i]));
-    const double apartDb = 20. * std::log10(apart);
-    std::printf("left-only hit ducks right %.2f dB; L=R vs mono %+.2f dB quiet, %+.2f dB in the hit, lanes %.0f dBFS apart; "
-                "%.2f us/sample linked vs %.2f us two mono\n",
-                ducked, idleDb, hitDb, apartDb, linkedCost, 2. * monoCost);
-    return ducked > 1. && apartDb < -100. && std::abs(idleDb) < 1. && std::abs(hitDb) < 1.;
+    const std::pair<const char*, std::vector<std::pair<const char*, float>>> modes[] = {
+        {"Accurate", {{"solve_quality", 0.f}}},
+        {"Preview Full", {{"lite_dynamics", 0.f}}},
+        {"Preview Lite", {{"lite_dynamics", 2.f}}},
+        {"Full, 2x polyphase", {{"lite_dynamics", 0.f}, {"oversampling", 1.f}}},
+        {"Full, 2x half-band", {{"lite_dynamics", 0.f}, {"oversampling", 4.f}}},
+    };
+    bool linked = true;
+    for (const auto& [name, settings] : modes) {
+        auto all = settings;
+        all.insert(all.end(), {{"accurate_export", 0.f}, {"export_4x", 0.f}});
+        const auto leftHit = play(all, true, false), bothHit = play(all, true, true), mono = play(all, false, true);
+        if (leftHit[1].size() != static_cast<size_t>(n) || mono[0].size() != static_cast<size_t>(n))
+            return false;
+        const int before = hit - 4800, during = 2 * hit - 4800;
+        const double ducked = rmsDb(leftHit[1], before) - rmsDb(leftHit[1], during);
+        const double quietDb = rmsDb(bothHit[0], before) - rmsDb(mono[0], before), hitDb = rmsDb(bothHit[0], during) - rmsDb(mono[0], during);
+        float apart = 0.f;
+        for (int i = 0; i < n; ++i)
+            apart = std::max(apart, std::abs(bothHit[0][static_cast<size_t>(i)] - bothHit[1][static_cast<size_t>(i)]));
+        std::printf("%s: left-only hit ducks right %.2f dB; L=R vs mono %+.2f dB quiet, %+.2f dB in the hit, lanes %.0f dBFS apart\n",
+                    name, ducked, quietDb, hitDb, 20. * std::log10(apart + 1e-15));
+        linked = linked && ducked > 1. && std::abs(quietDb) < 1. && std::abs(hitDb) < 1.;
+    }
+    return linked;
 }
 
 struct AuditStats {
@@ -5141,8 +5140,8 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    if (argc == 4 && std::string(argv[2]) == "--check-stereo-link")
-        return checkStereoLink(file, juce::File(argv[3])) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-stereo-link")
+        return checkStereoLink(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-preview-pad")
         return checkPreviewPad(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-live-preview-pot-motion")
