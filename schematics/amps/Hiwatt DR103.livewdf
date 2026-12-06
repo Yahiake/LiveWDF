@@ -186,7 +186,7 @@
     {
       "id": "RBRILL",
       "properties": {
-        "label": "Brilliant input load"
+        "label": "Brilliant mix"
       },
       "type": "res",
       "values": {
@@ -573,18 +573,6 @@
         "rotation": 0,
         "x": 37,
         "y": 26
-      }
-    },
-    {
-      "id": "GND38",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 50,
-        "y": 35
       }
     },
     {
@@ -1531,9 +1519,222 @@
         "x": 123,
         "y": 165
       }
+    },
+    {
+      "id": "NL brilliant mix",
+      "properties": {
+        "name": "MIX"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 52,
+        "y": 33
+      }
+    },
+    {
+      "id": "NL input",
+      "properties": {
+        "name": "INPUT"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 20
+      }
+    },
+    {
+      "id": "NL B1+",
+      "properties": {
+        "name": "B1PLUS"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 3
+      }
+    },
+    {
+      "id": "Brilliant input",
+      "properties": {
+        "name": "INPUT"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 172,
+        "y": 20
+      }
+    },
+    {
+      "id": "Brilliant grid stopper",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 34000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 172,
+        "y": 20
+      }
+    },
+    {
+      "id": "Brilliant V",
+      "properties": {
+        "model": "ECC83",
+        "label": "V1B"
+      },
+      "type": "triode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 177,
+        "y": 20
+      }
+    },
+    {
+      "id": "Brilliant plate load",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 177,
+        "y": 13
+      }
+    },
+    {
+      "id": "Brilliant supply",
+      "properties": {
+        "name": "B1PLUS"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 179,
+        "y": 11
+      }
+    },
+    {
+      "id": "Brilliant cathode",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 2200.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 177,
+        "y": 26
+      }
+    },
+    {
+      "id": "Brilliant cathode bypass",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 180,
+        "y": 26
+      }
+    },
+    {
+      "id": "Brilliant GND cathode",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 177,
+        "y": 30
+      }
+    },
+    {
+      "id": "Brilliant coupling",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 1e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 182,
+        "y": 16
+      }
+    },
+    {
+      "id": "BRILLIANT",
+      "properties": {
+        "label": "Brilliant Volume",
+        "taper": "Log",
+        "taperNote": "DR103 sheet 10: Brilliant volume 470K log; no maker printed, 15% (alt 10%)"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.0,
+        "totalR": 470000.0,
+        "taperMid": 0.15
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 187,
+        "y": 20
+      }
+    },
+    {
+      "id": "Brilliant GND volume",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 187,
+        "y": 24
+      }
+    },
+    {
+      "id": "Brilliant mix",
+      "properties": {
+        "name": "MIX"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 192,
+        "y": 20
+      }
     }
   ],
-  "description": "Four-input DR103 Normal high path with the plate-driven three-band stack, master volume and V3A stage. The Audio Brothers 1975-circuit reissue uses the ECC81 phase inverter, matched EL34 quartet, 16 Ω output and original feedback and Presence network.",
+  "description": "Four-input DR103 Normal high path, the Brilliant channel linked to the same input, with the plate-driven three-band stack, master volume and V3A stage. The Audio Brothers 1975-circuit reissue uses the ECC81 phase inverter, matched EL34 quartet, 16 Ω output and original feedback and Presence network.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -3497,6 +3698,82 @@
         {
           "x": 23,
           "y": 111
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 177,
+          "y": 15
+        },
+        {
+          "x": 177,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 177,
+          "y": 16
+        },
+        {
+          "x": 180,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 177,
+          "y": 23
+        },
+        {
+          "x": 177,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 177,
+          "y": 24
+        },
+        {
+          "x": 180,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 177,
+          "y": 28
+        },
+        {
+          "x": 180,
+          "y": 28
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 184,
+          "y": 16
+        },
+        {
+          "x": 187,
+          "y": 16
+        },
+        {
+          "x": 187,
+          "y": 18
         }
       ]
     }
