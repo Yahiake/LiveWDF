@@ -2882,12 +2882,16 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 // The APVTS state was restored above; that is the user's knob
                 // state. Do not overwrite it with the document's saved `pos`.
                 const bool documentChanged = currentDoc_.toJson() != jsonStr;
+                const auto file = FactorySchematics::folder().getChildFile(xmlState->getStringAttribute("livewdf_file"));
+                const bool factory = xmlState->hasAttribute("livewdf_file") && file.existsAsFile();
+                // A rig keeps the circuit it was saved with, and the factory Lites are fitted on the factory file's.
+                if (wdf::LiveWDFDocument drawn; factory && wdf::LiveWDFDocument::fromJson(file.loadFileAsString().toStdString(), drawn, err))
+                    doc.fingerprintSectionsAs(drawn);
                 const bool loaded = loadCircuitDocument(doc, false);
                 if (loaded && documentChanged)
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
                 // The file it came from, so the editor steps on from it and Reload re-reads it.
-                if (const auto file = FactorySchematics::folder().getChildFile(xmlState->getStringAttribute("livewdf_file"));
-                    loaded && xmlState->hasAttribute("livewdf_file") && file.existsAsFile())
+                if (loaded && factory)
                     currentFile_ = file;
             }
         }
