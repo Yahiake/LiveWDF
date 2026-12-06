@@ -370,6 +370,7 @@ private:
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate);
     friend int checkHeldHelper(const juce::File& amp, const juce::File& wav);
+    friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav);
     friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav);
     friend bool checkModulationLite(const juce::File& pedalFile);
     friend bool checkBbdHandover(const juce::File& pedalFile);
@@ -885,7 +886,7 @@ private:
     // A block skipped for a lock the control side holds is a dropout, so the meter counts it with the late ones.
     void lockMissed() noexcept { (host_ ? host_->cpu_ : cpu_).miss(0); }
     int hostBlock_ = 0;
-    void (*chainStall_)(int stage, int from) = nullptr; // the takeover check delays workers with it
+    void (*chainStall_)(int stage, int from, bool claimed) = nullptr; // the takeover checks delay workers with it
     void (*earlyStall_)() = nullptr; // the held-helper check holds the amp's stage 1 on its worker with it
     bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, float inputGain) noexcept;
     /// Two-core Preview of one amp: the right engine is stage 1 (before the power
