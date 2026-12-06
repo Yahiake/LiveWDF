@@ -970,6 +970,7 @@ private:
         std::vector<std::thread> threads;
         for (size_t t = 0; t < work_.size(); t++)
             threads.emplace_back([&, t] {
+                const juce::ScopedNoDenormals noDenormals;  // float adjoints decay into denormals, which cost 10-100x per operation
                 for (int i; (i = next++) < jobs && !(cancel_ && *cancel_);)
                     job(*work_[t], i);
             });
@@ -983,6 +984,7 @@ private:
         std::vector<std::thread> threads;
         for (size_t t = 0; t < work_.size(); t++)
             threads.emplace_back([&, t] {
+                const juce::ScopedNoDenormals noDenormals;  // float adjoints decay into denormals, which cost 10-100x per operation
                 for (int p; (p = next++) < pieces / lanes && !(cancel_ && *cancel_);)
                     job(*work_[t], t, p * lanes);
             });
