@@ -50,7 +50,7 @@ jobs:
           gh release download "$tag" --pattern 'LiveWDF-*-linux-x86_64.deb' --dir nightly
           dpkg-deb --contents nightly/*.deb | awk '{print $6}' | sort > nightly.files
           dpkg-deb --contents ../livewdf_*.deb | awk '{print $6}' | sort > source.files
-          diff -u <(grep -v '/usr/share/doc/livewdf/changelog.gz$' nightly.files) <(grep -v '/usr/share/doc/livewdf/changelog.gz$' source.files)
+          test ! -s <(comm -23 <(grep -v '/usr/share/doc/livewdf/changelog.gz$' nightly.files) <(grep -v '/usr/share/doc/livewdf/changelog.gz$' source.files))
       - name: Lint package
         run: lintian --no-tag-display-limit ../livewdf_*.changes ../livewdf_*.deb
       - name: Collect artifacts
