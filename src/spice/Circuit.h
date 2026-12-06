@@ -46,12 +46,16 @@ enum class PotTaper {
     W,
 };
 
+inline PotTaper potTaperNamed(const std::string& name) noexcept {
+    return name == "Log" ? PotTaper::Log : name == "RevLog" ? PotTaper::RevLog : name == "W" ? PotTaper::W : PotTaper::Linear;
+}
+
 /// A maker's audio taper, fitted to the Taiwan Alpha 10A and 15A track curves.
+inline constexpr double kMakerTaperShape = 1.78;
 inline double makerAudioTaper(double p, double mid) noexcept {
     if (p <= 0.0) return 0.0;
     if (p >= 1.0) return 1.0;
-    constexpr double shape = 1.78;
-    const double travelOdds = std::pow(p / (1.0 - p), shape);
+    const double travelOdds = std::pow(p / (1.0 - p), kMakerTaperShape);
     return mid * travelOdds / (1.0 - mid + mid * travelOdds);
 }
 
@@ -71,6 +75,28 @@ inline double taperFraction(double pos, PotTaper taper, double mid) noexcept {
             break;
     }
     return p;
+}
+
+/// taperFraction's inverse: the rotation at which a taper puts `fraction` of the track behind the wiper.
+inline double taperPosition(double fraction, PotTaper taper, double mid) noexcept {
+    const double r = std::clamp(fraction, 0.0, 1.0);
+    const auto audio = [mid](double y) {
+        if (mid <= 0.0) return std::log10(1.0 + 9.0 * y);
+        if (y <= 0.0 || y >= 1.0) return y;
+        const double travelOdds = std::pow(y * (1.0 - mid) / ((1.0 - y) * mid), 1.0 / kMakerTaperShape);
+        return travelOdds / (1.0 + travelOdds);
+    };
+    switch (taper) {
+        case PotTaper::Log:
+            return audio(r);
+        case PotTaper::RevLog:
+            return 1.0 - audio(1.0 - r);
+        case PotTaper::W:
+            return r < 0.5 ? 0.5 - 0.5 * audio(1.0 - 2.0 * r) : 0.5 + 0.5 * audio(2.0 * r - 1.0);
+        case PotTaper::Linear:
+            break;
+    }
+    return r;
 }
 
 /// 3-terminal potentiometer (LiveWDF Phase 1e addition).
