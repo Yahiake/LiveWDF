@@ -13,6 +13,10 @@ void refresh() noexcept;
 bool beginHelper() noexcept;
 void endHelper() noexcept;
 
+// Helper threads that asked for the audio priority, how many got it, the last refusal's errno, and whether the hint session exists.
+struct Helpers { int asked = 0, raised = 0, error = 0; bool session = false; };
+Helpers helpers() noexcept;
+
 // Reports the outermost processBlock on its thread only, so nested slot and rig processors are part of its time.
 class Block {
 public:

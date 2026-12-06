@@ -1,6 +1,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include "Calibration.h"
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 
@@ -72,14 +73,14 @@ public:
             usbBlockSize.addItem("USB " + juce::String(frames) + " samples", frames);
         usbBlockSize.setSelectedId(128, juce::dontSendNotification);
         usbBlockSize.setTitle("USB audio buffer");
-        for (auto* label : {&usbPriority, &usbDiagnostics, &captureDiagnostics, &dspDiagnostics}) {
+        for (auto* label : {&usbPriority, &helperDiagnostics, &usbDiagnostics, &captureDiagnostics, &dspDiagnostics}) {
             label->setColour(juce::Label::textColourId, juce::Colour(0xffb8c6d6));
             label->setFont(juce::FontOptions(Ui::smallFont));
         }
-        usbSettings.rows = {&usbBlockSize, &usbPriority, &usbDiagnostics, &captureDiagnostics, &dspDiagnostics, &incidents};
+        usbSettings.rows = {&usbBlockSize, &usbPriority, &helperDiagnostics, &usbDiagnostics, &captureDiagnostics, &dspDiagnostics, &incidents};
         for (auto* row : usbSettings.rows)
             usbSettings.addAndMakeVisible(row);
-        usbSettings.setSize(300, Ui::deviceButton + Ui::gap + 4 * statusLine + 180);
+        usbSettings.setSize(300, Ui::deviceButton + Ui::gap + 5 * statusLine + 180);
         testUsbOutput.onClick = [this] { testToneRequested.store(true, std::memory_order_relaxed); };
         addChildComponent(testUsbOutput);
         startTimerHz(4);
@@ -300,6 +301,14 @@ private:
                             + " · DSP " + yes(counters.dspRealtime, counters.dspRealtimeError)
                             + " · Nice " + juce::String(counters.usbNice) + " / " + juce::String(counters.dspNice),
                             juce::dontSendNotification);
+        const auto helpers = livewdf::RealtimeHint::helpers();
+        const auto capacity = juce::File("/sys/devices/system/cpu/cpu0/cpu_capacity").loadFileAsString().isNotEmpty();
+        helperDiagnostics.setText("Cores " + juce::String(livewdf::Calibration::threads()) + " · helpers " + juce::String(helpers.raised)
+                                  + " of " + juce::String(helpers.asked) + " raised" + (helpers.error != 0 ? " (errno " + juce::String(helpers.error) + ")" : juce::String())
+                                  + " · hint " + (helpers.session ? "yes" : "no") + " · rig threads "
+                                  + juce::String(processor.cpuMeter().active.load(std::memory_order_relaxed)) + " · capacity " + (capacity ? "yes" : "no"),
+                                  juce::dontSendNotification);
+        incidents.header = usbPriority.getText() + "\n" + helperDiagnostics.getText();
         const auto timing = "Play gaps " + juce::String(counters.playbackRecoveries)
             + " · Slips " + juce::String(counters.slips)
             + " · USB late " + juce::String(counters.usbLate)
@@ -397,19 +406,21 @@ private:
     std::atomic<unsigned> lateDspBlocks{0};
     juce::ComboBox usbBlockSize;
     juce::Label usbPriority;
+    juce::Label helperDiagnostics;
     juce::Label usbDiagnostics;
     juce::Label captureDiagnostics;
     juce::Label dspDiagnostics;
     // The driver's latest incidents, newest first; kept after the stream stops so a failure can still be read and copied.
     struct Incidents final : juce::Component, juce::ListBoxModel {
         std::vector<wdf::android::usb::Event> events;
+        juce::String header;
         juce::ListBox list{"Recent incidents", this};
         juce::TextButton copy{"Copy"};
         Incidents() {
             list.setRowHeight(statusLine);
             list.setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
             copy.onClick = [this] {
-                juce::StringArray lines;
+                juce::StringArray lines(header);
                 for (const auto& event : events)
                     lines.add(line(event));
                 juce::SystemClipboard::copyTextToClipboard(lines.joinIntoString("\n"));
@@ -452,7 +463,7 @@ private:
     juce::TextButton testUsbOutput{"Test output"};
     // The buffer and the counters, shown in the editor's settings sheet.
     struct Rows final : juce::Component {
-        std::array<juce::Component*, 6> rows;
+        std::array<juce::Component*, 7> rows;
         void resized() override {
             auto area = getLocalBounds();
             for (auto* row : rows)

@@ -3,6 +3,7 @@
 #include "ChainSlots.h"
 
 #include <atomic>
+#include <cerrno>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -65,6 +66,7 @@ std::atomic<void*> session{nullptr};
 std::atomic<bool> reporting{false};
 std::mutex helpersMutex;
 std::vector<int32_t> helperTids;
+std::atomic<int> helpersAsked{0}, helperError{0};
 #elif defined(_WIN32)
 // Only our own executable opts the whole process out of throttling; a plugin leaves its host's process alone.
 [[maybe_unused]] const bool processFast = [] {
@@ -136,7 +138,11 @@ bool beginHelper() noexcept {
     if (!enabled) return false;
 #if defined(__ANDROID__)
     // Apps cannot make FIFO threads; this is the nice level Android gives audio threads.
-    if (setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), -16) != 0) return false;
+    ++helpersAsked;
+    if (setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), -16) != 0) {
+        helperError.store(errno);
+        return false;
+    }
     const std::lock_guard<std::mutex> lock(helpersMutex);
     helperTids.push_back(gettid());
     return true;
@@ -149,6 +155,15 @@ bool beginHelper() noexcept {
     return true;
 #else
     return false;
+#endif
+}
+
+Helpers helpers() noexcept {
+#if defined(__ANDROID__)
+    const std::lock_guard<std::mutex> lock(helpersMutex);
+    return {helpersAsked.load(), static_cast<int>(helperTids.size()), helperError.load(), session.load() != nullptr};
+#else
+    return {};
 #endif
 }
 
