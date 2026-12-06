@@ -6,6 +6,10 @@
       "model": {
         "file": "neve-1073-line-preamp-eh10023.json"
       }
+    },
+    {
+      "id": "eq",
+      "type": "eq"
     }
   ],
   "author": "LiveWDF",
