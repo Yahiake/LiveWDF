@@ -95,6 +95,7 @@ constexpr std::pair<std::string_view, const char*> cabinetSuggestions[] = {
     {"Marshall JTM45", "air-marshall-greenback-sm57"},
     {"Marshall Major", "air-marshall-greenback-sm57"},
     {"Marshall Valvestate", "air-g12t75-212-sm57"},
+    {"Matchless DC30", "air-vox-blue-sm57"},
     {"Mesa Boogie Dual Rectifier", "air-mesa-recto-v30-sm57"},
     {"Mesa Boogie Mark IIC+", "air-mesa-recto-v30-sm57"},
     {"Mesa Boogie Triple Rectifier", "air-mesa-recto-v30-sm57"},
