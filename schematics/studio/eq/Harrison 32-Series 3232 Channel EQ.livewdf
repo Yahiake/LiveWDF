@@ -93,8 +93,7 @@
     {
       "id": "U14C",
       "properties": {
-        "model": "LM741",
-        "outputStage": "Linear"
+        "model": "LM741"
       },
       "type": "opamp",
       "values": {
@@ -301,8 +300,7 @@
     {
       "id": "U14D",
       "properties": {
-        "model": "LM741",
-        "outputStage": "Linear"
+        "model": "LM741"
       },
       "type": "opamp",
       "values": {
@@ -455,8 +453,7 @@
     {
       "id": "U14A",
       "properties": {
-        "model": "LM741",
-        "outputStage": "Linear"
+        "model": "LM741"
       },
       "type": "opamp",
       "values": {
@@ -558,8 +555,7 @@
     {
       "id": "U15C",
       "properties": {
-        "model": "LM741",
-        "outputStage": "Linear"
+        "model": "LM741"
       },
       "type": "opamp",
       "values": {
@@ -677,8 +673,7 @@
     {
       "id": "U15B",
       "properties": {
-        "model": "LM741",
-        "outputStage": "Linear"
+        "model": "LM741"
       },
       "type": "opamp",
       "values": {
@@ -993,8 +988,7 @@
     {
       "id": "U15D",
       "properties": {
-        "model": "LM741",
-        "outputStage": "Linear"
+        "model": "LM741"
       },
       "type": "opamp",
       "values": {
@@ -1112,8 +1106,7 @@
     {
       "id": "U15A",
       "properties": {
-        "model": "LM741",
-        "outputStage": "Linear"
+        "model": "LM741"
       },
       "type": "opamp",
       "values": {
@@ -1320,8 +1313,7 @@
     {
       "id": "U16C",
       "properties": {
-        "model": "LM741",
-        "outputStage": "Linear"
+        "model": "LM741"
       },
       "type": "opamp",
       "values": {
@@ -1439,8 +1431,7 @@
     {
       "id": "U16B",
       "properties": {
-        "model": "LM741",
-        "outputStage": "Linear"
+        "model": "LM741"
       },
       "type": "opamp",
       "values": {
@@ -1647,8 +1638,7 @@
     {
       "id": "U16D",
       "properties": {
-        "model": "LM741",
-        "outputStage": "Linear"
+        "model": "LM741"
       },
       "type": "opamp",
       "values": {
@@ -1766,8 +1756,7 @@
     {
       "id": "U16A",
       "properties": {
-        "model": "LM741",
-        "outputStage": "Linear"
+        "model": "LM741"
       },
       "type": "opamp",
       "values": {

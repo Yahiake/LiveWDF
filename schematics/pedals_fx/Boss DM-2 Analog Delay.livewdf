@@ -344,8 +344,7 @@
     {
       "id": "IC1B",
       "properties": {
-        "model": "JRC4558",
-        "outputStage": "Linear"
+        "model": "JRC4558"
       },
       "type": "opamp",
       "values": {
@@ -472,8 +471,7 @@
     {
       "id": "IC2A",
       "properties": {
-        "model": "JRC4558",
-        "outputStage": "Linear"
+        "model": "JRC4558"
       },
       "type": "opamp",
       "values": {
@@ -1494,8 +1492,7 @@
     {
       "id": "IC2B",
       "properties": {
-        "model": "JRC4558",
-        "outputStage": "Linear"
+        "model": "JRC4558"
       },
       "type": "opamp",
       "values": {
@@ -1768,8 +1765,7 @@
     {
       "id": "IC1A",
       "properties": {
-        "model": "JRC4558",
-        "outputStage": "Linear"
+        "model": "JRC4558"
       },
       "type": "opamp",
       "values": {

@@ -86,8 +86,7 @@
     {
       "id": "U1B",
       "properties": {
-        "model": "JRC4558",
-        "outputStage": "Linear"
+        "model": "JRC4558"
       },
       "type": "opamp",
       "values": {
@@ -667,8 +666,7 @@
     {
       "id": "U1A",
       "properties": {
-        "model": "JRC4558",
-        "outputStage": "Linear"
+        "model": "JRC4558"
       },
       "type": "opamp",
       "values": {
@@ -885,8 +883,7 @@
     {
       "id": "U2",
       "properties": {
-        "model": "Discrete Class-AB",
-        "outputStage": "Linear"
+        "model": "Discrete Class-AB"
       },
       "type": "opamp",
       "values": {

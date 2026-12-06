@@ -67,8 +67,7 @@
     {
       "id": "IC1",
       "properties": {
-        "model": "JRC4558",
-        "outputStage": "Linear"
+        "model": "JRC4558"
       },
       "type": "opamp",
       "values": {},
@@ -164,8 +163,7 @@
     {
       "id": "IC5B",
       "properties": {
-        "model": "RC4558",
-        "outputStage": "Linear"
+        "model": "RC4558"
       },
       "type": "opamp",
       "values": {},
@@ -266,8 +264,7 @@
     {
       "id": "IC5A",
       "properties": {
-        "model": "RC4558",
-        "outputStage": "Linear"
+        "model": "RC4558"
       },
       "type": "opamp",
       "values": {},

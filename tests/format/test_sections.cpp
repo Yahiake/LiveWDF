@@ -73,7 +73,7 @@ TEST_CASE("A section fingerprint follows an op-amp's output-stage choice", "[for
         return part.type == "opamp" && has(eq, part.id);
     });
     REQUIRE(opamp != doc.components.end());
-    REQUIRE(opamp->properties.at(wdf::kOpAmpOutputStageProperty) == wdf::kOpAmpLinearOutputStage);
+    opamp->properties[wdf::kOpAmpOutputStageProperty] = wdf::kOpAmpLinearOutputStage;
     const auto before = doc.sectionFingerprint(eq);
     opamp->properties[wdf::kOpAmpOutputStageProperty] = wdf::kOpAmpClassABOutputStage;
     CHECK(doc.sectionFingerprint(eq) != before);
