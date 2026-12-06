@@ -58,6 +58,27 @@ public:
                 g = 1.0 / kIndDcR;
             elements.push_back({eng.net_.epA[j], eng.net_.epB[j], g});
         }
+        // Move an op-amp's output conductance to the transfer matrix.
+        // Subtracting the same term in the device currents leaves the circuit
+        // equations unchanged. Class-AB outputs always get their idle
+        // conductance: a clamped stage alone has none and Newton stalls.
+        std::vector<std::pair<int, double>> embeddedConductances;
+        const auto embedOutputs = [&](bool classAB) {
+            for (const auto& dev : eng.rootLayout_.devices) {
+                if (dev.kind != RootKind::OpAmp)
+                    continue;
+                const auto& model = eng.opAmps_[static_cast<size_t>(dev.compIndex)];
+                if (model.hasClassABOutput() != classAB || model.outputResistanceEmbedded ||
+                    !(model.outputImpedance > 0.0) || !std::isfinite(model.outputImpedance))
+                    continue;
+                const double g = 1.0 / model.outputImpedance;
+                const auto& port = eng.net_.rp[static_cast<size_t>(dev.portBase)];
+                elements.push_back({port[0], port[1], g});
+                embeddedConductances.emplace_back(dev.portBase, g);
+            }
+        };
+        embedOutputs(true);
+        const size_t classABEmbedded = embeddedConductances.size();
         DirectTransfer local, &transfer = direct ? *direct : local;
         if (!transfer.built) {
             transfer.ok = rootTransfer(elements, eng.net_.allRoots, eng.N_, transfer.Xe, transfer.Xr,
@@ -70,27 +91,12 @@ public:
             std::fprintf(stderr, "solveDcAt scale %.6g gmin %.3g directTransfer %d\n",
                          sourceScale, gminOverride, directTransfer ? 1 : 0);
 
-        // Move the op-amp's output conductance to the transfer matrix if
-        // an unloaded output makes the passive system singular or the direct
-        // nonlinear pass failed. Subtracting the same term in the device
-        // currents leaves the circuit equations unchanged.
-        std::vector<std::pair<int, double>> embeddedConductances;
-        if (!directTransfer || gminOverride > 0.0) {
-            for (const auto& dev : eng.rootLayout_.devices) {
-                if (dev.kind != RootKind::OpAmp)
-                    continue;
-                const auto& model = eng.opAmps_[static_cast<size_t>(dev.compIndex)];
-                if (model.outputResistanceEmbedded || !(model.outputImpedance > 0.0) ||
-                    !std::isfinite(model.outputImpedance))
-                    continue;
-                const double g = 1.0 / model.outputImpedance;
-                const auto& port = eng.net_.rp[static_cast<size_t>(dev.portBase)];
-                elements.push_back({port[0], port[1], g});
-                embeddedConductances.emplace_back(dev.portBase, g);
-            }
-        }
+        // The other outputs move only if an unloaded output makes the passive
+        // system singular or the direct nonlinear pass failed.
+        if (!directTransfer || gminOverride > 0.0)
+            embedOutputs(false);
         const bool stabilizedTransfer =
-            !directTransfer && gminOverride == 0.0 && !embeddedConductances.empty() &&
+            !directTransfer && gminOverride == 0.0 && embeddedConductances.size() > classABEmbedded &&
             rootTransfer(elements, eng.net_.allRoots, eng.N_, Xe, Xr, eng.net_.mutualPairs, eng.net_.vcvsList);
         if ((!directTransfer && !stabilizedTransfer) || gminOverride > 0.0) {
             std::vector<ElemPort> leaky = elements;
@@ -142,7 +148,7 @@ public:
 
             // With nothing added the direct transfer stands, and after the first
             // cold full-scale rung every later one replays it exactly.
-            const bool sameAsDirect = directTransfer && embeddedConductances.empty() &&
+            const bool sameAsDirect = directTransfer && embeddedConductances.size() == classABEmbedded &&
                                       leaky.size() == elements.size();
             if (sameAsDirect && sourceScale == 1.0 && warmStart == nullptr) {
                 if (transfer.replayed)
@@ -286,6 +292,7 @@ public:
                 maxStep = std::max(maxStep, std::fabs(rhs[static_cast<size_t>(r)]));
                 maxV = std::max(maxV, std::fabs(v[static_cast<size_t>(r)]));
             }
+            maxV = std::min(maxV, eng.limits().maxNodeVolts);
             if (eng.nOpAmp_ > 0 && maxStep <= 1e-9 * maxV &&
                 base < std::max(tol, 1e-7 * maxV)) {
                 converged = true;
