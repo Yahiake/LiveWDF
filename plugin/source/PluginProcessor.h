@@ -16,6 +16,7 @@
 #include "BbdLite.h"
 #include "ModulationLite.h"
 #include "SectionModel.h"
+#include "PrepareLite.h"
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
@@ -120,6 +121,12 @@ public:
     int liteFitted() const noexcept { return liteFitted_.load(std::memory_order_relaxed); }
     /// Bit 0: the device, or an amp's power amp, plays its Lite now; bit 1: an amp's preamp does.
     int playingLite() const noexcept { return playingLite_.load(std::memory_order_relaxed); }
+    /// The block's Prepare Lite button: its text (empty: nothing to show) and whether pressing it acts.
+    std::pair<juce::String, bool> prepareLiteButton() const;
+    /// Starts fitting the block's missing Lites, or cancels the fit running.
+    void pressPrepareLite();
+    /// Plays the Lites a finished fit made; the timer calls it.
+    void installPreparedLites();
     bool litePlaying() const;
     int preampLiteChoice() const;
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
@@ -439,6 +446,8 @@ private:
     // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};
     std::atomic<int> liteFitted_{0}, playingLite_{0};
+    std::atomic<bool> liteMissing_{false};
+    PrepareLiteJob prepareLite_;
     void storeLitePlaying();
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};

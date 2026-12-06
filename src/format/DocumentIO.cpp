@@ -360,8 +360,8 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
                 error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq, dynamics, drive or modulation";
                 return false;
             }
-            if (section.modelInline.size() > 16384) {
-                error = "Profile section \"" + section.id + "\" carries an inline model over 16 kB";
+            if (section.modelInline.size() > 65536) {
+                error = "Profile section \"" + section.id + "\" carries an inline model over 64 kB";
                 return false;
             }
             doc.profileSections.push_back(std::move(section));

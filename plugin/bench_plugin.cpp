@@ -1137,6 +1137,91 @@ int preparePool(const juce::File& file, const juce::File& out, int threads, int 
     return 0;
 }
 
+// --check-prepare-lite: the path the Prepare Lite button takes, on a device stripped of its Lite: a cancel leaves the
+// circuit as it was, a finished fit plays, rides along in the saved state, is found by another slot in the cache, and is
+// refused once a part changes. A precomputed Lite stands in for the fit; with --threads the real pool render and fit run.
+static bool checkPrepareLite(const juce::File& file, int threads, int pieces, const juce::File& signal) {
+    const auto home = juce::File::createTempFile("prepare-lite-home");
+#if !JUCE_WINDOWS
+    home.createDirectory();
+    setenv("HOME", home.getFullPathName().toRawUTF8(), 1);
+#endif
+    wdf::LiveWDFDocument stripped;
+    std::string error;
+    if (!wdf::LiveWDFDocument::loadFromFile(file.getFullPathName().toStdString(), stripped, error) || stripped.profileSections.empty())
+        return false;
+    const auto shipped = file.getParentDirectory().getSiblingFile("power-profiles").getChildFile(stripped.profileSections[0].modelFile).loadFileAsString().toStdString();
+    stripped.profileSections.clear();
+    std::atomic<bool> hold{false};
+    livewdf::prepareLiteFit = [&](const wdf::LiveWDFDocument&, const wdf::ProfileSection&, int, const std::atomic<bool>& cancel,
+                                  const livewdf::PrepareLiteProgress& progress) {
+        progress("Fitting", .5, 60);
+        while (hold && !cancel)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (threads == 0)
+            return livewdf::PrepareLiteResult{livewdf::PrepareLiteResult::Status::ok, "drive", shipped, 5.};
+        livewdf::litefit::Pool pool;
+        if (preparePool(file, {}, threads, pieces, signal, "in-app", &pool) != 0)
+            return livewdf::PrepareLiteResult{};
+        return livewdf::PrepareLiteResult{livewdf::PrepareLiteResult::Status::ok, "drive", livewdf::litefit::fitDrive(std::move(pool), threads, cancel, [](const std::string&) {}), -1.};
+    };
+    const auto load = [](livewdf::LiveWDFPluginProcessor& rig, const wdf::LiveWDFDocument& doc) {
+        rig.prepareToPlay(kSampleRate, 128);
+        return rig.slot(1).loadCircuitDocument(doc);
+    };
+    const auto playsLite = [](livewdf::LiveWDFPluginProcessor& rig) {
+        rig.getAPVTS().getParameter("lite_drives")->setValueNotifyingHost(1.f);
+        rig.slot(1).setBlockLite(false, 2);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        for (int i = 0; i < 40; ++i) {
+            block.clear();
+            rig.slot(1).processBlock(block, midi);
+        }
+        return (rig.slot(1).liteFitted() & 1) && (rig.slot(1).playingLite() & 1);
+    };
+    livewdf::LiveWDFPluginProcessor first(false), second(false), third(false);
+    auto& pedal = first.slot(1);
+    bool ok = load(first, stripped) && pedal.prepareLiteButton().first.isNotEmpty() && !(pedal.liteFitted() & 1);
+    hold = true;
+    pedal.pressPrepareLite();
+    const auto pressed = std::chrono::steady_clock::now();
+    pedal.pressPrepareLite();
+    const double cancelMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - pressed).count();
+    pedal.installPreparedLites();
+    ok = ok && !pedal.prepareLiteButton().first.endsWith("Cancel") && cancelMs < 100 && pedal.getCurrentDocument().profileSections.empty();
+    std::printf("cancel %.1f ms, circuit unchanged %d\n", cancelMs, pedal.getCurrentDocument().profileSections.empty());
+    hold = false;
+    const auto started = std::chrono::steady_clock::now();
+    pedal.pressPrepareLite();
+    for (int tick = 0; pedal.prepareLiteButton().first.endsWith("Cancel"); ++tick) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        if (tick % 100 == 0)
+            std::printf("%s\n", pedal.prepareLiteButton().first.toRawUTF8());
+    }
+    pedal.installPreparedLites();
+    const auto& stored = pedal.getCurrentDocument().profileSections;
+    ok = ok && stored.size() == 1 && !stored[0].modelInline.empty() && !stored[0].fingerprint.empty() && playsLite(first);
+    std::printf("fit + install %.1f s, stored %d, plays Lite %d, button '%s'\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
+                stored.size() == 1, playsLite(first), pedal.prepareLiteButton().first.toRawUTF8());
+    const bool cached = load(second, stripped) && playsLite(second);
+    juce::MemoryBlock state;
+    first.getStateInformation(state);
+    home.getChildFile(".config").deleteRecursively();
+    third.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    const bool restored = playsLite(third);
+    auto changed = pedal.getCurrentDocument();
+    for (auto& part : changed.components)
+        if (part.type == "res") {
+            part.values["value"] *= 1.1;
+            break;
+        }
+    const bool refused = load(second, changed) && !(second.slot(1).liteFitted() & 1);
+    std::printf("another slot finds it in the cache %d, saved state keeps it %d, a changed resistor refuses it %d\n", cached, restored, refused);
+    home.deleteRecursively();
+    return ok && cached && restored && refused;
+}
+
 // ==============================================================================
 // Direct-engine audit (1x only)
 //
@@ -4736,7 +4821,7 @@ static int uiSnapshot(int argc, char** argv) {
     const auto out = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
     const int width = std::atoi(argv[3]), height = std::atoi(argv[4]);
     float scale = 1.f;
-    juce::String preset = "Gilmour Lead", hover;
+    juce::String preset = "Gilmour Lead", hover, prepareState;
     int slot = -1;
     bool android = false, tuner = false, browse = false, presets = false, routing = false, settings = false;
     juce::BorderSize<int> insets;
@@ -4761,6 +4846,8 @@ static int uiSnapshot(int argc, char** argv) {
             preset = argv[++i];
         else if (flag == "--hover" && i + 1 < argc)
             hover = argv[++i];
+        else if (flag == "--prepare-lite" && i + 1 < argc)
+            prepareState = argv[++i];
         else if (flag == "--slot" && i + 1 < argc)
             slot = slotNamed(argv[++i]);
         else if (flag == "--browse") {
@@ -4778,7 +4865,7 @@ static int uiSnapshot(int argc, char** argv) {
     }
     if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
         std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--rig-preset <name|file.rig>] "
-                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot] [--hover <device>]] [--presets] [--tuner] [--routing] [--settings] [--android [--insets top,left,bottom,right]]\n");
+                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot] [--hover <device>]] [--presets] [--tuner] [--routing] [--settings] [--prepare-lite missing|running|done|failed|notcovered] [--android [--insets top,left,bottom,right]]\n");
         return 1;
     }
 
@@ -4789,6 +4876,26 @@ static int uiSnapshot(int argc, char** argv) {
     if (!processor.rigPresetLoad(rig)()) {
         std::printf("cannot load rig preset %s\n", rig.getFullPathName().toRawUTF8());
         return 1;
+    }
+    // The block on the TS-808 stripped of its Lite, the fit standing still in the state asked for.
+    if (prepareState.isNotEmpty() && slot >= 0) {
+        wdf::LiveWDFDocument doc;
+        std::string error;
+        wdf::LiveWDFDocument::loadFromFile("schematics/pedals_fx/Ibanez TS_808.livewdf", doc, error);
+        const auto shipped = juce::File::getCurrentWorkingDirectory().getChildFile("schematics/power-profiles/ibanez-ts-808.json").loadFileAsString().toStdString();
+        doc.profileSections.clear();
+        processor.slot(slot).loadCircuitDocument(doc);
+        livewdf::prepareLiteFit = [prepareState, shipped](const wdf::LiveWDFDocument&, const wdf::ProfileSection&, int, const std::atomic<bool>& cancel,
+                                                          const livewdf::PrepareLiteProgress& progress) {
+            progress("Fitting", .42, 230);
+            while (prepareState == "running" && !cancel)
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            using Status = livewdf::PrepareLiteResult::Status;
+            return livewdf::PrepareLiteResult{prepareState == "failed" ? Status::failed : prepareState == "notcovered" ? Status::kindNotCovered : Status::ok,
+                                              prepareState == "notcovered" ? "modulation" : "drive", shipped, 12.};
+        };
+        if (prepareState != "missing")
+            processor.slot(slot).pressPrepareLite();
     }
     livewdf::LiveWDFPluginEditor::compactLayout = android && width < 1000;
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
@@ -5030,6 +5137,8 @@ int main(int argc, char** argv) {
     if (argc == 3 && std::string(argv[2]) == "--check-gain-reduction")
         return livewdf::checkGainReduction(file) ? 0 : 1;
 
+    if (argc == 3 && std::string(argv[2]) == "--check-prepare-lite")
+        return checkPrepareLite(file, 0, 0, {}) ? 0 : 1;
     if (argc >= 4 && (std::string(argv[2]) == "--prepare-pool" || std::string(argv[2]) == "--prepare-lite")) {
         int threads = 1, pieces = 1600;
         auto signal = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Documents/livewdf-power-profile-data/training-signals/T3K-sweep-v3.wav");
@@ -5045,6 +5154,8 @@ int main(int argc, char** argv) {
         }
         if (std::string(argv[2]) == "--prepare-pool")
             return preparePool(file, juce::File(argv[3]), threads, pieces, signal, command);
+        if (std::string(argv[3]) == "in-app")
+            return checkPrepareLite(file, threads, pieces, signal) ? 0 : 1;
         livewdf::litefit::Pool pool;
         if (const int failed = preparePool(file, {}, threads, pieces, signal, command, &pool))
             return failed;

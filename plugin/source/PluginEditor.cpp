@@ -531,6 +531,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             blockLite_[i].onChange = [this, i] { processor_.slot(circuitSlot_).setBlockLite(i == 1, blockLite_[i].getSelectedId() - 1); };
             addChildComponent(blockLite_[i]);
         }
+        prepareLiteBtn_.onClick = [this] { processor_.slot(circuitSlot_).pressPrepareLite(); };
+        addChildComponent(prepareLiteBtn_);
         addChildComponent(blockLiteCaption_);
         addChildComponent(routingBtn_);
         editor::UiLookAndFeel::setLevel(routingBtn_, editor::UiLookAndFeel::ButtonLevel::device);
@@ -1003,6 +1005,8 @@ void LiveWDFPluginEditor::showSettings() {
                 };
                 list.addAndMakeVisible(row.kind);
                 list.addAndMakeVisible(row.choice);
+                row.prepare.onClick = [this, &row] { processor.slot(row.slot).pressPrepareLite(); };
+                list.addChildComponent(row.prepare);
             }
             blocks.setViewedComponent(&list, false);
             blocks.setScrollBarsShown(true, false);
@@ -1037,6 +1041,11 @@ void LiveWDFPluginEditor::showSettings() {
             for (auto& row : lite)
                 if (row.slot >= 0) {
                     row.choice.setEnabled(fitted(row));
+                    const auto [prepare, pressable] = processor.slot(row.slot).prepareLiteButton();
+                    row.prepare.setButtonText(prepare);
+                    row.prepare.setEnabled(pressable);
+                    row.prepare.setVisible(!fitted(row) && prepare.isNotEmpty());
+                    row.choice.setVisible(!row.prepare.isVisible());
                     const auto value = fitted(row) ? processor.slot(row.slot).blockLite(row.preamp) : 0;
                     row.choice.setSelectedId(static_cast<int>(value) + 1, juce::dontSendNotification);
                     if (fitted(row))
@@ -1071,6 +1080,7 @@ void LiveWDFPluginEditor::showSettings() {
                 auto line = juce::Rectangle<int>(0, i++ * (Ui::gap + Ui::globalButton), list.getWidth(), Ui::globalButton);
                 row.kind.setBounds(line.removeFromLeft(line.getWidth() / 2));
                 row.choice.setBounds(line);
+                row.prepare.setBounds(line);
             }
         }
         juce::TextButton recalibrate, audio{"Audio / MIDI settings..."}, about{"About"};
@@ -1082,6 +1092,7 @@ void LiveWDFPluginEditor::showSettings() {
             bool preamp;
             juce::Label kind;
             juce::ComboBox choice;
+            juce::TextButton prepare;
         };
         std::deque<LiteRow> lite;
         bool fitted(const LiteRow& row) const { return processor.slot(row.slot).liteFitted() & (row.preamp ? 4 : 1); }
@@ -1536,6 +1547,15 @@ void LiveWDFPluginEditor::timerCallback() {
             blockLite_[i].changeItemText(static_cast<int>(choice) + 1, (amp ? i == 1 ? "Preamp " : "Power amp " : "") + juce::String(std::array{"Full", "Auto", "Lite"}[choice]));
         blockLite_[i].setEnabled(fitted);
         blockLite_[i].setSelectedId(fitted ? static_cast<int>(circuit.blockLite(i == 1)) + 1 : 1, juce::dontSendNotification);
+        if (i == 0) {
+            const auto [prepare, pressable] = circuit.prepareLiteButton();
+            prepareLiteBtn_.setButtonText(prepare);
+            prepareLiteBtn_.setEnabled(pressable);
+            if (prepare.isNotEmpty() != prepareLiteBtn_.isVisible()) {
+                prepareLiteBtn_.setVisible(prepare.isNotEmpty());
+                resized();
+            }
+        }
         if (const bool shown = circuit.hasCircuit() && (i == 0 || amp); shown != blockLite_[i].isVisible()) {
             blockLite_[i].setVisible(shown);
             blockLiteCaption_.setVisible(blockLite_[0].isVisible());
@@ -1765,6 +1785,7 @@ void LiveWDFPluginEditor::resized() {
     routingBtn_.setBounds(routes.removeFromLeft(140).reduced(5, 0));
     for (auto& choice : blockLite_)
         choice.setBounds(routes.removeFromRight(140).reduced(5, 0));
+    prepareLiteBtn_.setBounds(routes.removeFromRight(300).reduced(5, 0));
     blockLiteCaption_.setBounds(routes.removeFromRight(80));
 
     if (chain::rig)
@@ -1918,6 +1939,10 @@ void LiveWDFPluginEditor::resizedMobile() {
         for (auto& choice : blockLite_)
             if (choice.isVisible())
                 choice.setBounds(row.removeFromRight(each).withTrimmedLeft(Ui::gap));
+        bounds.removeFromTop(Ui::gap);
+    }
+    if (prepareLiteBtn_.isVisible()) {
+        prepareLiteBtn_.setBounds(bounds.removeFromTop(Ui::deviceButton));
         bounds.removeFromTop(Ui::gap);
     }
     auto selector = bounds.removeFromTop(Ui::deviceButton);
