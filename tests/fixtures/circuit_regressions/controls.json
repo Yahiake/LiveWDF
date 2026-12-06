@@ -3280,31 +3280,31 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.02927524633727671,
-        "mean": -0.00042759310960357663,
-        "peak": 0.06360201829773615,
-        "max_step": 0.015202132011030045,
-        "band_375": 0.03357688800369037,
-        "band_1500": 0.02011766749634021,
-        "band_6000": 0.013401545116262513
+        "ac_rms": 0.029477236443135275,
+        "mean": -0.0004292939436808061,
+        "peak": 0.0640394621620608,
+        "max_step": 0.015307591392392794,
+        "band_375": 0.03380856858419365,
+        "band_1500": 0.020256467918810236,
+        "band_6000": 0.013493947002460309
       },
       "wave_bounds": {
-        "ac_rms": 0.13922909217363705,
-        "mean": 0.00014847870220322662,
-        "peak": 0.4168746934348384,
-        "max_step": 0.10135438445286837
+        "ac_rms": 0.1401896421410851,
+        "mean": 0.00014990993169428047,
+        "peak": 0.419747042698809,
+        "max_step": 0.10205745591289173
       },
-      "circuit_sha256": "dc480c80f6830e6d209ffde81381b200c14409966781ece8d2ec34c2e70ae85e",
+      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
       "case": "UREI-1176LN-Rev-D/Input/0.2",
-      "wave": "8e601be354775cc211b6aa4fd6cc988d203f488f133d65d3d8ad4d759cdd493d.f32.gz",
-      "wave_sha256": "8e601be354775cc211b6aa4fd6cc988d203f488f133d65d3d8ad4d759cdd493d",
+      "wave": "0478ab0a6d2f364ee320fde045a85a0ca56e23fa15f4e6e4bb838af5dd3cbe26.f32.gz",
+      "wave_sha256": "0478ab0a6d2f364ee320fde045a85a0ca56e23fa15f4e6e4bb838af5dd3cbe26",
       "reference_stride": 7
     },
     "UREI-1176LN-Rev-D/Input/0.2/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 377188,
+      "evaluations": 377860,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "fast",
@@ -3314,24 +3314,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.0292752525922373,
-        "mean": -0.00042759431457837886,
-        "peak": 0.06360203528922526,
-        "max_step": 0.015202130444297524,
-        "band_375": 0.033576892313335216,
-        "band_1500": 0.020117670807813893,
-        "band_6000": 0.013401556544813892
+        "ac_rms": 0.02947724281411388,
+        "mean": -0.00042929488249829513,
+        "peak": 0.06403947905782559,
+        "max_step": 0.01530758975987112,
+        "band_375": 0.03380857297277458,
+        "band_1500": 0.0202564712956818,
+        "band_6000": 0.0134939586643583
       },
       "wave_bounds": {
-        "ac_rms": 0.1392290949665283,
-        "mean": 0.00014847900485800156,
-        "peak": 0.41687469101471564,
-        "max_step": 0.10135438706965161
+        "ac_rms": 0.14018964486400956,
+        "mean": 0.0001499101759206323,
+        "peak": 0.4197470439153932,
+        "max_step": 0.10205745828397994
       },
-      "circuit_sha256": "dc480c80f6830e6d209ffde81381b200c14409966781ece8d2ec34c2e70ae85e",
+      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
       "case": "UREI-1176LN-Rev-D/Input/0.2",
-      "wave": "9e6e880d49605d9c575ac337bc2f1b3ec323254f004b4c651c7f2583e157ad9f.f32.gz",
-      "wave_sha256": "9e6e880d49605d9c575ac337bc2f1b3ec323254f004b4c651c7f2583e157ad9f",
+      "wave": "5cf93d5607ac568834297d28493d58a0e87e0f0ed30894bea84de01c281659b9.f32.gz",
+      "wave_sha256": "5cf93d5607ac568834297d28493d58a0e87e0f0ed30894bea84de01c281659b9",
       "reference_stride": 7
     },
     "UREI-1176LN-Rev-D/Input/0.2/preview": {
@@ -3348,24 +3348,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.029275248014268323,
-        "mean": -0.00042923738715611344,
-        "peak": 0.06360233801078152,
-        "max_step": 0.015202142837217991,
-        "band_375": 0.03357690226953588,
-        "band_1500": 0.020117677569309288,
-        "band_6000": 0.013401552398965667
+        "ac_rms": 0.029477238164225962,
+        "mean": -0.00043095900291496327,
+        "peak": 0.0640397954782479,
+        "max_step": 0.015307602098594941,
+        "band_375": 0.03380858302390045,
+        "band_1500": 0.020256478164551357,
+        "band_6000": 0.013493954484156825
       },
       "wave_bounds": {
-        "ac_rms": 0.13922907890773167,
-        "mean": 0.00014853389810951835,
-        "peak": 0.4168752490685783,
-        "max_step": 0.10135436310348567
+        "ac_rms": 0.14018962880981187,
+        "mean": 0.00014996351803868609,
+        "peak": 0.41974761622027756,
+        "max_step": 0.10205743204947382
       },
-      "circuit_sha256": "dc480c80f6830e6d209ffde81381b200c14409966781ece8d2ec34c2e70ae85e",
+      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
       "case": "UREI-1176LN-Rev-D/Input/0.2",
-      "wave": "e23a349dd8cf0f41a0f3b95741e4e3a07c5a51fb6060beb37c9f6a0c31408fde.f32.gz",
-      "wave_sha256": "e23a349dd8cf0f41a0f3b95741e4e3a07c5a51fb6060beb37c9f6a0c31408fde",
+      "wave": "9d591dd182dd9d5c6acb95d8c0ee0794b2fa114eae5ba3cb9571b129a80c7823.f32.gz",
+      "wave_sha256": "9d591dd182dd9d5c6acb95d8c0ee0794b2fa114eae5ba3cb9571b129a80c7823",
       "reference_stride": 7
     },
     "UREI-1176LN-Rev-D/Input/0.5/accurate": {
@@ -3382,24 +3382,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.09881912554667156,
-        "mean": -0.0033150212020379346,
-        "peak": 0.21537123447723872,
-        "max_step": 0.05134305204224532,
-        "band_375": 0.11335627892577921,
-        "band_1500": 0.06794188640136815,
-        "band_6000": 0.04526660497047008
+        "ac_rms": 0.09950136143436457,
+        "mean": -0.003336044930909018,
+        "peak": 0.21685602098290602,
+        "max_step": 0.05169943321836712,
+        "band_375": 0.11413891925410036,
+        "band_1500": 0.06841093005351924,
+        "band_6000": 0.04557889912805299
       },
       "wave_bounds": {
-        "ac_rms": 0.4702891312490841,
-        "mean": 0.00015491571148270765,
-        "peak": 1.415744213922359,
-        "max_step": 0.342296801211166
+        "ac_rms": 0.47353578088501597,
+        "mean": 0.00015679970955015865,
+        "peak": 1.4255124888777857,
+        "max_step": 0.3446722261789503
       },
-      "circuit_sha256": "dc480c80f6830e6d209ffde81381b200c14409966781ece8d2ec34c2e70ae85e",
+      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
       "case": "UREI-1176LN-Rev-D/Input/0.5",
-      "wave": "e22e223d1d9e14d3127556e74297b9a3965bc6bf61674c2e551eee9413363b5c.f32.gz",
-      "wave_sha256": "e22e223d1d9e14d3127556e74297b9a3965bc6bf61674c2e551eee9413363b5c",
+      "wave": "03ed9fe6ce07a783837c49acdc32ca5d1e4e92bf2cd6c29b1467a2809ac9eb02.f32.gz",
+      "wave_sha256": "03ed9fe6ce07a783837c49acdc32ca5d1e4e92bf2cd6c29b1467a2809ac9eb02",
       "reference_stride": 7
     },
     "UREI-1176LN-Rev-D/Input/0.5/fast": {
@@ -3416,24 +3416,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.09881912559671063,
-        "mean": -0.0033150209259171885,
-        "peak": 0.21537123524862878,
-        "max_step": 0.05134305202879119,
-        "band_375": 0.11335627897154064,
-        "band_1500": 0.06794188641232857,
-        "band_6000": 0.045266604972733805
+        "ac_rms": 0.09950136148597805,
+        "mean": -0.003336044651595557,
+        "peak": 0.21685602178189,
+        "max_step": 0.05169943322676218,
+        "band_375": 0.11413891930121446,
+        "band_1500": 0.06841093006467705,
+        "band_6000": 0.04557889913035872
       },
       "wave_bounds": {
-        "ac_rms": 0.4702891311594967,
-        "mean": 0.00015491604728940997,
-        "peak": 1.415744216054783,
-        "max_step": 0.34229680417309183
+        "ac_rms": 0.4735357807925979,
+        "mean": 0.0001568000584446622,
+        "peak": 1.4255124911103856,
+        "max_step": 0.3446722291926214
       },
-      "circuit_sha256": "dc480c80f6830e6d209ffde81381b200c14409966781ece8d2ec34c2e70ae85e",
+      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
       "case": "UREI-1176LN-Rev-D/Input/0.5",
-      "wave": "d7519adb6134a84356a21df86e0d65fe01e1c23d6243bd82619e85ae1f29b21f.f32.gz",
-      "wave_sha256": "d7519adb6134a84356a21df86e0d65fe01e1c23d6243bd82619e85ae1f29b21f",
+      "wave": "6c1a9fa0107618435a37db57bb6adbbbe93ab91c53c80ed7abf947d6cd316cfa.f32.gz",
+      "wave_sha256": "6c1a9fa0107618435a37db57bb6adbbbe93ab91c53c80ed7abf947d6cd316cfa",
       "reference_stride": 7
     },
     "UREI-1176LN-Rev-D/Input/0.5/preview": {
@@ -3450,24 +3450,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.0988246035671568,
-        "mean": -0.0033164530064742227,
-        "peak": 0.21537992398301142,
-        "max_step": 0.05133513499703568,
-        "band_375": 0.11336259241170711,
-        "band_1500": 0.06794608151038306,
-        "band_6000": 0.04526782934842165
+        "ac_rms": 0.09950707017542848,
+        "mean": -0.0033372926772504818,
+        "peak": 0.21686482347394787,
+        "max_step": 0.0516911614581268,
+        "band_375": 0.11414551829130977,
+        "band_1500": 0.06841536268828458,
+        "band_6000": 0.045580050050891746
       },
       "wave_bounds": {
-        "ac_rms": 0.4702908134851439,
-        "mean": 0.0001564679454097804,
-        "peak": 1.4158199876592903,
-        "max_step": 0.34229156583871756
+        "ac_rms": 0.4735374471180292,
+        "mean": 0.00015842516363025584,
+        "peak": 1.4255892729339266,
+        "max_step": 0.34466672112111496
       },
-      "circuit_sha256": "dc480c80f6830e6d209ffde81381b200c14409966781ece8d2ec34c2e70ae85e",
+      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
       "case": "UREI-1176LN-Rev-D/Input/0.5",
-      "wave": "e74763aeac4fa8fc45e647f77d6d88889c9a053a0c0347d579b913b4d429696e.f32.gz",
-      "wave_sha256": "e74763aeac4fa8fc45e647f77d6d88889c9a053a0c0347d579b913b4d429696e",
+      "wave": "b82fcf19cf968704164259f9a4880701083eb6995c9df342230cdf160ddc2fbc.f32.gz",
+      "wave_sha256": "b82fcf19cf968704164259f9a4880701083eb6995c9df342230cdf160ddc2fbc",
       "reference_stride": 7
     },
     "UREI-1176LN-Rev-D/Input/0.8/accurate": {
@@ -3484,31 +3484,31 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.23278614419204924,
-        "mean": -0.008767352487542877,
-        "peak": 0.5072822367808385,
-        "max_step": 0.1209727873430495,
-        "band_375": 0.2670410995594944,
-        "band_1500": 0.1600819545197486,
-        "band_6000": 0.10666226780846788
+        "ac_rms": 0.23439335824954088,
+        "mean": -0.008818454286457297,
+        "peak": 0.5107710279500672,
+        "max_step": 0.12181263802573028,
+        "band_375": 0.2688849845171428,
+        "band_1500": 0.16118729700391204,
+        "band_6000": 0.10739829493712308
       },
       "wave_bounds": {
-        "ac_rms": 1.1057395705500135,
-        "mean": 9.747104708596795e-05,
-        "peak": 3.3180514191517894,
-        "max_step": 0.8065157930141389
+        "ac_rms": 1.1125065816138866,
+        "mean": 9.885544943526604e-05,
+        "peak": 3.3350982578486885,
+        "max_step": 0.8120340595231177
       },
-      "circuit_sha256": "dc480c80f6830e6d209ffde81381b200c14409966781ece8d2ec34c2e70ae85e",
+      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
       "case": "UREI-1176LN-Rev-D/Input/0.8",
-      "wave": "e3e07aa492395557c0b795928a6f41e57b39ba7edd0324ecd09b9b328b8eb23d.f32.gz",
-      "wave_sha256": "e3e07aa492395557c0b795928a6f41e57b39ba7edd0324ecd09b9b328b8eb23d",
+      "wave": "3b5b2f7dde7e8aaa93d3274cd07982110f336777fceb33571c18201c52278000.f32.gz",
+      "wave_sha256": "3b5b2f7dde7e8aaa93d3274cd07982110f336777fceb33571c18201c52278000",
       "reference_stride": 7
     },
     "UREI-1176LN-Rev-D/Input/0.8/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 491456,
+      "evaluations": 492128,
       "line_trials": 19,
       "loaded_hits": 0,
       "mode": "fast",
@@ -3518,24 +3518,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.23278614470958214,
-        "mean": -0.008767352902349153,
-        "peak": 0.5072822442942204,
-        "max_step": 0.12097278946542644,
-        "band_375": 0.267041099424017,
-        "band_1500": 0.1600819546634413,
-        "band_6000": 0.10666227025482658
+        "ac_rms": 0.23439335925020977,
+        "mean": -0.008818454029084667,
+        "peak": 0.5107710348944678,
+        "max_step": 0.12181264179273299,
+        "band_375": 0.2688849854062956,
+        "band_1500": 0.16118729632281878,
+        "band_6000": 0.1073982981459855
       },
       "wave_bounds": {
-        "ac_rms": 1.1057395695074488,
-        "mean": 9.7470860102933e-05,
-        "peak": 3.3180514097177287,
-        "max_step": 0.8065157705265094
+        "ac_rms": 1.1125065803994796,
+        "mean": 9.885534036624876e-05,
+        "peak": 3.335098248299637,
+        "max_step": 0.8120340365847092
       },
-      "circuit_sha256": "dc480c80f6830e6d209ffde81381b200c14409966781ece8d2ec34c2e70ae85e",
+      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
       "case": "UREI-1176LN-Rev-D/Input/0.8",
-      "wave": "a2af92b606a0bb2631dca234e31bff62670fe10370be2a73e40b1bf6ddfbd4a2.f32.gz",
-      "wave_sha256": "a2af92b606a0bb2631dca234e31bff62670fe10370be2a73e40b1bf6ddfbd4a2",
+      "wave": "b3e85eab008f48d609b6a3f399ce2bc675b76c71dc4be82539a5048111f776db.f32.gz",
+      "wave_sha256": "b3e85eab008f48d609b6a3f399ce2bc675b76c71dc4be82539a5048111f776db",
       "reference_stride": 7
     },
     "UREI-1176LN-Rev-D/Input/0.8/preview": {
@@ -3552,92 +3552,92 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.23279293627877748,
-        "mean": -0.008781487059148158,
-        "peak": 0.5074065779651242,
-        "max_step": 0.12102973957216534,
-        "band_375": 0.2670494818983848,
-        "band_1500": 0.16008712988498267,
-        "band_6000": 0.10666161957034115
+        "ac_rms": 0.23439992946151478,
+        "mean": -0.008831761687068616,
+        "peak": 0.5108968457210459,
+        "max_step": 0.12187174977864501,
+        "band_375": 0.2688930790731658,
+        "band_1500": 0.16119213918378245,
+        "band_6000": 0.10739792390432228
       },
       "wave_bounds": {
-        "ac_rms": 1.1057450699491878,
-        "mean": 0.0001039663291075351,
-        "peak": 3.3184202806476897,
-        "max_step": 0.8064674559027729
+        "ac_rms": 1.1125131141339542,
+        "mean": 0.0001054126753692779,
+        "peak": 3.3354709352106973,
+        "max_step": 0.8119837872144409
       },
-      "circuit_sha256": "dc480c80f6830e6d209ffde81381b200c14409966781ece8d2ec34c2e70ae85e",
+      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
       "case": "UREI-1176LN-Rev-D/Input/0.8",
-      "wave": "8be2434f67a640665bdbfcce2abd57283ff27cbf5a8ae4ea2b818a3a18f0d072.f32.gz",
-      "wave_sha256": "8be2434f67a640665bdbfcce2abd57283ff27cbf5a8ae4ea2b818a3a18f0d072",
+      "wave": "ebf60c746a6aa4b5b5efe41cd853ef47885886feb9fa892787b2979acd282cf6.f32.gz",
+      "wave_sha256": "ebf60c746a6aa4b5b5efe41cd853ef47885886feb9fa892787b2979acd282cf6",
       "reference_stride": 7
     },
     "UREI-1176LN-Rev-D/Input/moving/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 376362,
-      "line_trials": 18691,
+      "evaluations": 376474,
+      "line_trials": 18699,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 192,
-      "newton": 18691,
+      "newton": 18699,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.09883906874695335,
-        "mean": -0.0032319991063261017,
-        "peak": 0.2156819649265671,
-        "max_step": 0.05134272373693349,
-        "band_375": 0.11337424808120095,
-        "band_1500": 0.06794633895405269,
-        "band_6000": 0.04526762832406632
+        "ac_rms": 0.09952144420899353,
+        "mean": -0.0032512201355030853,
+        "peak": 0.21716784696000602,
+        "max_step": 0.05169910193923499,
+        "band_375": 0.1141570115203048,
+        "band_1500": 0.06841541305002456,
+        "band_6000": 0.04557992936804493
       },
       "wave_bounds": {
-        "ac_rms": 0.6965421798088053,
-        "mean": 0.00024626280098303627,
-        "peak": 3.266520628904608,
-        "max_step": 0.806451160472747
+        "ac_rms": 0.7009552385872123,
+        "mean": 0.00024885676759847907,
+        "peak": 3.2833212120930315,
+        "max_step": 0.8119710399767789
       },
-      "circuit_sha256": "dc480c80f6830e6d209ffde81381b200c14409966781ece8d2ec34c2e70ae85e",
+      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
       "case": "UREI-1176LN-Rev-D/Input/moving",
-      "wave": "a16ef90a329e753216af4f49f8124ffda8dba8bb26a690c5284f8a896efe3ca6.f32.gz",
-      "wave_sha256": "a16ef90a329e753216af4f49f8124ffda8dba8bb26a690c5284f8a896efe3ca6",
+      "wave": "7e269f528b9ed615f1b6519c7879423721e65c309b88d33df6ed92a0dc66ee35.f32.gz",
+      "wave_sha256": "7e269f528b9ed615f1b6519c7879423721e65c309b88d33df6ed92a0dc66ee35",
       "reference_stride": 7
     },
     "UREI-1176LN-Rev-D/Input/moving/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 348264,
-      "line_trials": 16684,
+      "evaluations": 377244,
+      "line_trials": 6409,
       "loaded_hits": 0,
       "mode": "fast",
       "moves": 192,
-      "newton": 16684,
-      "plan_hits": 0,
+      "newton": 6409,
+      "plan_hits": 5136,
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.09883906906780544,
-        "mean": -0.0032319935293495024,
-        "peak": 0.2156819664710099,
-        "max_step": 0.05134272370512605,
-        "band_375": 0.11337424836491437,
-        "band_1500": 0.06794633902213529,
-        "band_6000": 0.04526762833771564
+        "ac_rms": 0.09952144587983501,
+        "mean": -0.003251212511891163,
+        "peak": 0.21716785116151627,
+        "max_step": 0.05169908001458978,
+        "band_375": 0.11415701096405788,
+        "band_1500": 0.06841541228325582,
+        "band_6000": 0.04557993839474286
       },
       "wave_bounds": {
-        "ac_rms": 0.6965421809701349,
-        "mean": 0.0002462649644982123,
-        "peak": 3.2665206106187337,
-        "max_step": 0.8064511940352012
+        "ac_rms": 0.7009552402525057,
+        "mean": 0.0002488598276549746,
+        "peak": 3.2833211889575256,
+        "max_step": 0.8119710723501149
       },
-      "circuit_sha256": "dc480c80f6830e6d209ffde81381b200c14409966781ece8d2ec34c2e70ae85e",
+      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
       "case": "UREI-1176LN-Rev-D/Input/moving",
-      "wave": "021425bc6bc0a9cc8fb0770b9c4b073ef4e9b3ab4a199d7862a2242c9d055bd3.f32.gz",
-      "wave_sha256": "021425bc6bc0a9cc8fb0770b9c4b073ef4e9b3ab4a199d7862a2242c9d055bd3",
+      "wave": "3ff63c5bfeb50853c4bd83ad75a84ebbf6c25f16317a17167638109ddd89b62b.f32.gz",
+      "wave_sha256": "3ff63c5bfeb50853c4bd83ad75a84ebbf6c25f16317a17167638109ddd89b62b",
       "reference_stride": 7
     },
     "UREI-1176LN-Rev-D/Input/moving/preview": {
@@ -3654,24 +3654,24 @@
       "rejected": 0,
       "samples": 8192,
       "features": {
-        "ac_rms": 0.09884510122192505,
-        "mean": -0.00325442737489977,
-        "peak": 0.21571525577816075,
-        "max_step": 0.0513348357362986,
-        "band_375": 0.11338106147889336,
-        "band_1500": 0.06795084538672128,
-        "band_6000": 0.04526882381142561
+        "ac_rms": 0.09952785633893749,
+        "mean": -0.003273096501121047,
+        "peak": 0.21720082459753343,
+        "max_step": 0.05169085551029795,
+        "band_375": 0.1141642456368703,
+        "band_1500": 0.06842025614859693,
+        "band_6000": 0.045581220275094265
       },
       "wave_bounds": {
-        "ac_rms": 0.6965450934884659,
-        "mean": 0.00024842479431000483,
-        "peak": 3.2668320489695755,
-        "max_step": 0.8064077000836071
+        "ac_rms": 0.700959306562115,
+        "mean": 0.00025108713329527157,
+        "peak": 3.2836298092138203,
+        "max_step": 0.8119258330372928
       },
-      "circuit_sha256": "dc480c80f6830e6d209ffde81381b200c14409966781ece8d2ec34c2e70ae85e",
+      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
       "case": "UREI-1176LN-Rev-D/Input/moving",
-      "wave": "0a16498ba5bf5a355834153e5e8a95c15c281eb05e7ca16b656b2fa14b1fbe86.f32.gz",
-      "wave_sha256": "0a16498ba5bf5a355834153e5e8a95c15c281eb05e7ca16b656b2fa14b1fbe86",
+      "wave": "26b556d4b20434692b38ad8d0fa6a5dd8923882b355f22440b66e8260c0b574a.f32.gz",
+      "wave_sha256": "26b556d4b20434692b38ad8d0fa6a5dd8923882b355f22440b66e8260c0b574a",
       "reference_stride": 7
     },
     "Boss CS-3 Compression Sustainer (August 1986)/Sustain/0.2/accurate": {
