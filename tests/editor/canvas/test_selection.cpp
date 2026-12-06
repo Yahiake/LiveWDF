@@ -183,7 +183,7 @@ TEST_CASE("Ctrl+F flips every selected component") {
     editor.setSelection({fixture.first, pot, triode});
     const bool potStartedFlipped = editor.schematic().findPart(pot)->visual.flipped;
     CHECK_FALSE(potStartedFlipped); // the pot's high-up default sits upright, no mirror
-    const auto ctrlF = juce::KeyPress('f', juce::ModifierKeys::ctrlModifier, 'f');
+    const auto ctrlF = juce::KeyPress('f', juce::ModifierKeys::commandModifier, 'f');
     CHECK(editor.keyPressed(ctrlF));
     CHECK(editor.schematic().findPart(fixture.first)->visual.flipped);
     CHECK(editor.schematic().findPart(pot)->visual.flipped != potStartedFlipped);
