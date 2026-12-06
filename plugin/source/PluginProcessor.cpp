@@ -731,7 +731,7 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
 // shipped profile records how far its Lite is from Full, so that order stands in for "worst Lite first". A bypassed
 // block keeps its Lite and is counted at its Lite cost, so a stomp never moves another block. A setting without a Lite
 // (a channel the Lite was not fitted on) plays Full and counts at its Full cost.
-void LiveWDFPluginProcessor::planAutoFull(bool chainChanged) {
+void LiveWDFPluginProcessor::planAutoFull() {
     long choices = 0;
     for (int unit = 0; unit < chain::cabUnit; ++unit)
         choices = choices * 9 + (slot(unit).hasCircuit() ? slot(unit).blockLite(false) * 3 + slot(unit).blockLite(true) : 0);
@@ -742,13 +742,14 @@ void LiveWDFPluginProcessor::planAutoFull(bool chainChanged) {
     if (!autoGreedy)
         return;
     const auto ticks = [](double seconds) { return static_cast<long>(seconds * 10); };
-    // The table's estimate corrected by what this machine measures for the blocks playing Full: their recent peak
-    // (a ~2 s windowed max) against their own estimate, 1 until one has played, bounded so one outlier cannot open the gate.
+    // The table's estimate corrected by what this machine measures for the blocks playing Full against their own estimate,
+    // 1 until one has played; the measured high starts from the estimate and moves slowly, so one outlier cannot open the gate.
     const auto perUs = static_cast<float>(Calibration::factor() / blockMicros());
     float measured = 0.f, estimated = 0.f;
     for (int unit = 0; unit < chain::cabUnit; ++unit)
-        if (slotPlaying(unit) && !slot(unit).costLite_.load(std::memory_order_relaxed))
-            measured += slot(unit).recentPeak_.load(std::memory_order_relaxed), estimated += slot(unit).tableLoad(perUs).second;
+        if (const auto table = slot(unit).tableLoad(perUs); slotPlaying(unit) && !slot(unit).costLite_.load(std::memory_order_relaxed)
+                && table.first == slot(unit).measuredLoad_.key)
+            measured += slot(unit).measuredLoad_.high, estimated += table.second;
     const float ratio = estimated > 0.f && measured > 0.f ? std::clamp(measured / estimated, .5f, 2.f) : 1.f;
     const auto fits = [&](bool full, unsigned liteUnits) {
         auto threads = chainThreads(-1, nullptr, full, liteUnits);
@@ -769,9 +770,9 @@ void LiveWDFPluginProcessor::planAutoFull(bool chainChanged) {
         lite |= fit ? 0u : bit;
         return fit;
     };
-    // A touch or a chain change takes the whole plan at once; the timer drops what no longer fits at once and adds one
-    // block per settle time, worst Lite first, when its switch is quiet or its output is silent.
-    const bool whole = touched || chainChanged;
+    // A touch of a switch takes the whole plan at once; the timer drops what no longer fits at once and adds one block per
+    // settle time, worst Lite first, when its switch is quiet or its output is silent.
+    const bool whole = touched;
     bool promoted = autoTick_ < settledAt_;
     const auto apply = [&](int unit, int want) {
         auto& circuit = slot(unit);
@@ -1000,10 +1001,9 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
         chainChanged_ = true;
     if (chain::rig && !host_) {
-        const bool changed = chainChanged_.exchange(false);
-        if (changed)
+        if (chainChanged_.exchange(false))
             liteReplan_.store(true, std::memory_order_relaxed);
-        planAutoFull(changed);
+        planAutoFull();
         if (autoGreedy && autoMeasured)
             measureAutoFull();
     }

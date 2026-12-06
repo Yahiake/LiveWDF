@@ -358,7 +358,7 @@ void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
         if (level > circuit.livePeak_.load(std::memory_order_relaxed))
             circuit.livePeak_.store(level, std::memory_order_relaxed);
         // On one thread the amp's share also holds the output effects, which keep a figure of their own.
-        if (measuredPlan() && (i == chain::ampSlot || slotPlaying(i)))
+        if (i == chain::ampSlot || slotPlaying(i))
             circuit.measuredLoad_.add(i == chain::ampSlot && !pipelinedBlock_ ? level - static_cast<float>(outputBlockNs_ / blockNs) : level,
                                       circuit.tableLoad(perUs));
         const int powerUs = i == chain::ampSlot && !powerAmpProfileActive_ ? powerUs_.load(std::memory_order_relaxed) : 0;
