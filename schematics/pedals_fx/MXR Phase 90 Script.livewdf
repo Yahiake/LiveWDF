@@ -8,7 +8,7 @@
     {
       "id": "modulation",
       "type": "modulation",
-      "fingerprint": "41632d20ab7efb5b",
+      "fingerprint": "dd19ff7b4a17d487",
       "model": {
         "file": "mxr-phase-90-script.json"
       }

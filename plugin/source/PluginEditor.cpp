@@ -564,6 +564,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     }
     slotTrimKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
     if (chain::rig) {
+        addChildComponent(ampMakeUpKnob_);
+        ampMakeUpKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
+        ampMakeUpAttach_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "amp_make_up", ampMakeUpKnob_.slider());
         inputRoute_.addItemList({"Input: Instrument", "Input: Studio level"}, 1);
         inputRoute_.setTooltip("Instrument takes a guitar at each circuit's own input calibration. Studio level takes -18 dBFS as +4 dBu, for re-amping and line gear.");
     } else {
@@ -592,6 +595,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         if (chain::rig) {
             slotTrimKnob_.setViewportIgnoreDragFlag(true);
             mobileControls_.addAndMakeVisible(slotTrimKnob_);
+            ampMakeUpKnob_.setViewportIgnoreDragFlag(true);
+            mobileControls_.addChildComponent(ampMakeUpKnob_);
         }
         addAndMakeVisible(mobileControlsViewport_);
         for (auto* control : {static_cast<juce::Component*>(&reloadBtn_),
@@ -766,6 +771,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         mixAttach_ = std::make_unique<SliderAttachment>(processor_.slot(circuitSlot_).getAPVTS(), "mix", mixKnob_.slider());
         slotMakeupAttach_.reset();
         slotMakeupBtn_.setVisible(!amp);
+        ampMakeUpKnob_.setVisible(amp);
         if (!amp)
             slotMakeupAttach_ = std::make_unique<ButtonAttachment>(
                 processor_.getAPVTS(), juce::String(chain::circuitSlots[static_cast<size_t>(circuitSlot_)].id) + "_makeup", slotMakeupBtn_);
@@ -1774,7 +1780,7 @@ void LiveWDFPluginEditor::resized() {
     constexpr int fixedKnobWidth = 92;
     const int meterWidth = circuit().showsGainReduction() ? 56 : 0;
     const int count = static_cast<int>(dynamicPotKnobs_.size());
-    const int centreWidth = bounds.getWidth() - 24 - (chain::rig ? 2 : 1) * fixedKnobWidth - meterWidth;
+    const int centreWidth = bounds.getWidth() - 24 - ((chain::rig ? 2 : 1) + ampMakeUpKnob_.isVisible()) * fixedKnobWidth - meterWidth;
     const int maxPerRow = std::max(1, centreWidth / kMinDynamicKnobWidth);
     const int rows = std::max(1, (count + maxPerRow - 1) / maxPerRow);
     controlStripBounds_ = bounds.removeFromBottom(140 + (rows - 1) * 76);
@@ -1792,6 +1798,8 @@ void LiveWDFPluginEditor::resized() {
     if (chain::rig)
         slotTrimKnob_.setBounds(knobStrip.removeFromLeft(fixedKnobWidth));
     mixKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
+    if (ampMakeUpKnob_.isVisible())
+        ampMakeUpKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
     grMeterBounds_ = knobStrip.removeFromRight(meterWidth).reduced(meterWidth > 0 ? 6 : 0, 4);
 
     if (!dynamicPotKnobs_.empty()) {
@@ -1956,7 +1964,7 @@ void LiveWDFPluginEditor::resizedMobile() {
     const int width = juce::jmax(0, bounds.getWidth() - mobileControlsViewport_.getScrollBarThickness());
     const int knobColumns = phoneKnobColumns(width);
     const int switchColumns = juce::jmax(1, width / 120);
-    const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + (chain::rig ? 2 : 1);
+    const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + (chain::rig ? 2 : 1) + ampMakeUpKnob_.isVisible();
     const int switchCount = static_cast<int>(dynamicSwitchButtons_.size());
     const int switchesHeight = ((switchCount + switchColumns - 1) / switchColumns) * (Ui::deviceButton + Ui::gap);
     const int knobsHeight = ((knobCount + knobColumns - 1) / knobColumns) * Ui::deviceKnob;
@@ -1983,6 +1991,8 @@ void LiveWDFPluginEditor::resizedMobile() {
         placeKnob(slotTrimKnob_);
     for (auto& knob : dynamicPotKnobs_)
         placeKnob(*knob);
+    if (ampMakeUpKnob_.isVisible())
+        placeKnob(ampMakeUpKnob_);
     placeKnob(mixKnob_);
 }
 
