@@ -110,6 +110,7 @@ struct LikeApp {
         // Started before the audio thread turns realtime, so it inherits normal priority as the message thread has.
         thread = std::thread([this, &processor, paced] {
             const auto began = std::chrono::steady_clock::now();
+            int autoFull = 0;
             // Before the first block the clock ticks offline too, so the plans install from this thread as in the app.
             for (long long tick = 1; run; ++tick) {
                 while (run && (paced || rendered == 0 ? std::chrono::steady_clock::now() < began + tick * std::chrono::milliseconds(100)
@@ -123,6 +124,12 @@ struct LikeApp {
                     if (slot)
                         slot->timerCallback();
                 ++ticks;
+                // What Auto plays Full, two bits per chain unit as autoFull_ holds them, each time it changes.
+                int full = 0;
+                for (int unit = 0; unit < chain::cabUnit; ++unit)
+                    full |= processor.slot(unit).autoFull_.load(std::memory_order_relaxed) << 2 * unit;
+                if (std::exchange(autoFull, full) != full)
+                    std::fprintf(stderr, "auto full %x at %.1f s\n", full, static_cast<double>(rendered) / rate);
             }
         });
         if (const sched_param param{83}; pthread_setschedparam(pthread_self(), SCHED_FIFO, &param) != 0) {
