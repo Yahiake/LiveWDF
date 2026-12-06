@@ -16,6 +16,8 @@ override_dh_auto_install:
 	mkdir -p "$$stage/VST3" "$$stage/Standalone" "$$stage/Editor"; \
 	cp -R "$$builddir/plugin/LiveWDF_Plugin_artefacts/Release/VST3/LiveWDF.vst3" "$$stage/VST3/"; \
 	cp "$$builddir/plugin/LiveWDF_Plugin_artefacts/Release/Standalone/LiveWDF" "$$stage/Standalone/"; \
+	cp -R "$$builddir/plugin/LiveWDF_Rig_artefacts/Release/VST3/LiveWDF Rig.vst3" "$$stage/VST3/"; \
+	cp "$$builddir/plugin/LiveWDF_Rig_artefacts/Release/Standalone/LiveWDF Rig" "$$stage/Standalone/"; \
 	cp "$$builddir/editor/LiveWDF_Editor_artefacts/Release/LiveWDF Editor" "$$stage/Editor/"; \
 	(cd "$$stage" && LIVEWDF_SOURCE_DIR=$$stage LIVEWDF_PREFIX=/usr LIVEWDF_VST3DIR=/usr/lib/vst3 LIVEWDF_DESTDIR=$(CURDIR)/debian/livewdf sh $(CURDIR)/packaging/linux/install.sh); \
 	install -Dm644 LICENSE debian/livewdf/usr/share/doc/livewdf/copyright

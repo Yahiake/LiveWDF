@@ -7,6 +7,11 @@ Copyright: LiveWDF contributors
 License: AGPL-3.0-only
  See LICENSE in the source package.
 
+Files: LICENSE-MOBILE.md
+Copyright: Yahiake and jopdorp
+License: LicenseRef-LiveWDF-Mobile
+ See LICENSE-MOBILE.md in the source package.
+
 Files: modules/JUCE/*
 Copyright: JUCE contributors
 License: AGPL-3.0-only

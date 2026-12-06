@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-set(LIVEWDF_VERSION 0.1.0 CACHE STRING "Version stamped into the binaries")
+set(LIVEWDF_VERSION 1.0.0 CACHE STRING "Version stamped into the binaries")
 project(LiveWDF VERSION ${LIVEWDF_VERSION} LANGUAGES C CXX)
 
 # --- Language / toolchain -----------------------------------------------------
