@@ -177,8 +177,9 @@ bool Calibration::pin(std::thread::native_handle_type thread, int cpu) noexcept 
 namespace {
 thread_local bool noted = false;
 
-bool pinFast() noexcept {
-#if JUCE_LINUX || JUCE_ANDROID
+#if JUCE_ANDROID
+// The fast class, with the next class when the fast class is one core.
+void pinFast() noexcept {
     int top = 0, next = 0, topCores = 0;
     for (const auto& performance : performances) {
         const int score = performance.load(std::memory_order_relaxed);
@@ -197,11 +198,10 @@ bool pinFast() noexcept {
         if (const int score = performances[static_cast<size_t>(cpu)].load(std::memory_order_relaxed);
             score > 0 && (score == top || (topCores == 1 && score == next)))
             CPU_SET(cpu, &set);
-    return top > 0 && sched_setaffinity(0, sizeof(set), &set) == 0;
-#else
-    return false;
-#endif
+    if (top > 0)
+        sched_setaffinity(0, sizeof(set), &set);
 }
+#endif
 }
 
 bool Calibration::notedHere() noexcept {
@@ -211,17 +211,20 @@ bool Calibration::notedHere() noexcept {
 void Calibration::noteAudioCpu(bool ownApp) noexcept {
     noted = true;
     int cpu = currentCpu();
+#if JUCE_ANDROID
+    // There the best core is shared with the UI, which can preempt the audio thread; helpers are not pinned.
+    if (ownApp)
+        pinFast();
+#else
     // One core, not the fast class: helpers are pinned to the other fast cores, and an audio thread the scheduler
     // moved onto a helper's core would spin there and starve the stage it waits for.
     int best = -1;
     for (int own = 0; own < static_cast<int>(factors_.size()); ++own)
         if (factors_[static_cast<size_t>(own)].load(std::memory_order_relaxed) > 0. && (best < 0 || before(own, best)))
             best = own;
-    const auto cores = audioCores.load(std::memory_order_relaxed);
-    if (ownApp && cores == AudioCores::one && pin(selfHandle(), best))
+    if (ownApp && pin(selfHandle(), best))
         cpu = best;
-    else if (ownApp && cores == AudioCores::fast)
-        pinFast();
+#endif
     audioCpu_.store(cpu, std::memory_order_relaxed);
 #if JUCE_LINUX && defined(PR_SCHED_CORE_SCOPE_THREAD)
     // Other programs on this core's hyperthread sibling slow the audio thread; a cookie of its own keeps them off while

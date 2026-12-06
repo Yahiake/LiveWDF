@@ -27,14 +27,6 @@ public:
     /// Audio thread, once calibrated: in our own app first pins it to the best core, then remembers its core,
     /// which no helper is pinned to. A host's audio thread is never moved.
     static void noteAudioCpu(bool ownApp) noexcept;
-    /// Where our own app pins its audio thread: the best core, the fast class (with the next class when the fast
-    /// class is one core), or nowhere. Android shares the best core with the UI, which can preempt the audio thread.
-    enum class AudioCores { one, fast, free };
-#if JUCE_ANDROID
-    static inline std::atomic<AudioCores> audioCores{AudioCores::fast};
-#else
-    static inline std::atomic<AudioCores> audioCores{AudioCores::one};
-#endif
     static int audioCpu() noexcept { return audioCpu_.load(std::memory_order_relaxed); }
     /// Whether this thread has been noted; a host or PipeWire can swap its audio thread, and the new one is noted again.
     static bool notedHere() noexcept;
