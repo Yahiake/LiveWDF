@@ -21,8 +21,11 @@ install -Dm644 %{zip}/LICENSE %{buildroot}%{_datadir}/licenses/%{name}/LICENSE
 
 %files
 %{_bindir}/livewdf
+%{_bindir}/livewdf-rig
 %{_bindir}/livewdf-editor
 %{_prefix}/lib/vst3/LiveWDF.vst3
+%{_prefix}/lib/vst3/LiveWDF Rig.vst3
 %{_datadir}/applications/livewdf.desktop
+%{_datadir}/applications/livewdf-rig.desktop
 %{_datadir}/applications/livewdf-editor.desktop
 %license %{_datadir}/licenses/%{name}/LICENSE
