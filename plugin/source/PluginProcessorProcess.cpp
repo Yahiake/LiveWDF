@@ -1506,7 +1506,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     double linkedRight = 0.;
     const auto rightOut = [&](const OutputSample& result, double gainMakeup) {
         linkedRight = result.nodes ? (*result.nodes)[static_cast<size_t>(linkOut_)] : linkedRight;
-        return static_cast<float>(compensate(linkedRight, gainMakeup)) * outputScale;
+        return compensate(linkedRight, gainMakeup);
     };
     // One channel over host samples [from, to). `controls` runs before each host sample.
     const auto runChannel = [&](wdf::Engine& engine, std::vector<double>& sources, wdf::HalfBandOversampler& halfBand,
@@ -1540,7 +1540,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                         sources[static_cast<size_t>(linkIn_)] = halfBandOversamplerR_.up(rightData[s], step++) * scale;
                     const auto result = solveStep(engine, sources, osIn, scale);
                     if (linked && last)
-                        right = halfBandOversamplerR_.down(rightOut(result, gainMakeup));
+                        right = halfBandOversamplerR_.down(rightOut(result, gainMakeup) * outputScale);
                     if (last) *last = result;
                     if (last) sendOut(result, static_cast<size_t>(s), scale);
                     if (last && fallbackTap) watchTap(engine, result);
@@ -1575,7 +1575,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             }
             data[s] = static_cast<float>(compensate(result.volts, gainMakeup)) * outputScale;
             if (linked && last)
-                rightData[s] = rightOut(result, gainMakeup);
+                rightData[s] = static_cast<float>(rightOut(result, gainMakeup)) * outputScale;
             peak = std::max(peak, std::abs(data[s]));
         }
         return peak;
