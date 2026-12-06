@@ -3723,13 +3723,13 @@ bool checkAutoLate(const juce::File& amp, const juce::File& drive) {
         pedal.timerCallback();
         return pedal.playingLite() & 1;
     };
+    pedal.forcedFallback_ = [](int) { return true; };
     int full = 0, late = 0;
     while (full < 50 && tick())
         ++full;
-    pedal.forcedFallback_ = [](int) { return true; };
     while (late < 20 && !tick())
         ++late;
-    std::printf("Full after %d ticks, back to Lite %d ticks after it went late\n", full, late);
+    std::printf("Full after %d ticks, back to Lite %d ticks later\n", full, late);
     return full < 50 && late < 20 && pedal.blockLite(false) == 1;
 }
 
