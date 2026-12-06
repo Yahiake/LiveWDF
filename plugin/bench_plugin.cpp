@@ -1205,6 +1205,8 @@ static bool checkPrepareLite(const juce::File& file, int threads, int pieces, co
     std::printf("fit + install %.1f s, stored %d, plays Lite %d, button '%s'\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
                 stored.size() == 1, playsLite(first), pedal.prepareLiteButton().first.toRawUTF8());
     const bool cached = load(second, stripped) && playsLite(second);
+    std::printf("debug: cache files %d, second sections %zu fitted %d playing %d\n", home.getChildFile(".config/LiveWDF/Lites").getNumberOfChildFiles(juce::File::findFiles),
+                second.slot(1).getCurrentDocument().profileSections.size(), second.slot(1).liteFitted(), second.slot(1).playingLite());
     juce::MemoryBlock state;
     first.getStateInformation(state);
     home.getChildFile(".config").deleteRecursively();

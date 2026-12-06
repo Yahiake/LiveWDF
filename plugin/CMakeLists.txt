@@ -228,6 +228,8 @@ if(LIVEWDF_BUILD_TESTS)
     set_tests_properties(livewdf_lite_chain_cut PROPERTIES ENVIRONMENT "LIVEWDF_BLOCK_DEADLINE=off;LIVEWDF_PLAN_SCREEN=first")
     add_test(NAME livewdf_device_lite COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Micro Amp.livewdf" --check-device-lite)
+    add_test(NAME livewdf_prepare_lite COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-prepare-lite)
     add_test(NAME livewdf_lite_rate COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf" --check-lite-rate)
     add_test(NAME livewdf_device_fallback COMMAND LiveWDF_PluginBench
