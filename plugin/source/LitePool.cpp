@@ -185,7 +185,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
             return worker->render(ids, rows[i], in.data() + i * static_cast<size_t>(samples), y.data() + i * static_cast<size_t>(samples), samples, cancel);
         });
     };
-    if (!start(section == Section::device ? 2.f : 0.f)) {
+    if (!start(section == Section::preamp ? 0.f : 2.f)) {  // a power knob is probed through the whole amp
         error = cancel ? "" : "the circuit did not load";
         return false;
     }
@@ -280,7 +280,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
         x.insert(x.end(), signal.begin() + at, signal.begin() + at + piece);
     }
     std::vector<float> y;
-    if (!render(positions, x, y, piece))
+    if ((section == Section::power && !start(0.f)) || !render(positions, x, y, piece))
         return false;
     if (section == Section::power) {  // the preamp's output, from the input at the same knobs, into the power amp alone
         x = std::move(y);
@@ -337,7 +337,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     Result result;
     result.outcome = Result::Outcome::notCovered;
     // autolite.parts and device_type: a declared section's type; a whole device by its parts, else by its chain slot
-    static const std::map<std::string, Kind> covered{{"drive", Kind::drive}, {"eq", Kind::eq}, {"preamp", Kind::preamp}, {"power-amp", Kind::power}};
+    static const std::map<std::string, Kind> covered{{"drive", Kind::drive}, {"preamp", Kind::preamp}, {"power-amp", Kind::power}};
     std::string type = section.type;
     if (type.empty()) {
         std::map<std::string, int> parts;
@@ -364,6 +364,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         {"modulation", "modulation has no pool rule yet: its LFO needs continuous stretches"},
         {"bucket-brigade", "a bucket-brigade Lite is fitted per clock range, there is no pool rule for it yet"},
         {"delay", "digital and tape delays have no Lite"},
+        {"eq", "an eq plays a Lite derived from its circuit, there is nothing to prepare"},
         {"amp", "an amp is prepared per section, its preamp and its power amp"}};
     const auto kind = covered.find(type);
     if (kind == covered.end()) {
