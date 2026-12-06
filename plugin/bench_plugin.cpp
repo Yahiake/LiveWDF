@@ -989,8 +989,13 @@ static bool checkPrepareLite(const juce::File& file, int threads) {
     const bool rewiredRefused = *ends[0] != *ends[1] && load(second, rewired) && !(second.slot(1).liteFitted() & 1);
     std::printf("another slot finds it in the cache %d, saved state keeps it %d, a changed resistor refuses it %d, a moved wire refuses it %d\n",
                 cached, restored, refused, rewiredRefused);
+    // An eq pedal plays its derived Lite and is offered no fit.
+    livewdf::LiveWDFPluginProcessor eqRig(false);
+    eqRig.prepareToPlay(kSampleRate, 128);
+    const bool eqOffered = !eqRig.slot(1).loadCircuitFromFile(file.getSiblingFile("Boss GE-7 Equalizer.livewdf")) || eqRig.slot(1).prepareLiteButton().first.isNotEmpty();
+    std::printf("an eq pedal is offered a fit %d\n", eqOffered);
     home.deleteRecursively();
-    return ok && cached && restored && refused && rewiredRefused;
+    return ok && cached && restored && refused && rewiredRefused && !eqOffered;
 }
 
 // ==============================================================================
