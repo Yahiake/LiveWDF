@@ -464,15 +464,19 @@ const SchematicComponent* LiveWDFDocument::preampTap() const {
 }
 
 std::vector<ProfileSection> LiveWDFDocument::sections() const {
-    // A section fitted at other switch throws plays in place of the drawn one while its switches sit there.
+    // A section fitted at other switch throws plays in place of the drawn one while its switches sit there, also where
+    // no drawn one was fitted.
     std::vector<ProfileSection> result;
-    for (const auto& drawn : profileSections)
-        if (drawn.when.empty()) {
-            const auto variant = std::ranges::find_if(profileSections, [&](const ProfileSection& section) {
-                return !section.when.empty() && section.type == drawn.type && sectionSwitchedAsFitted(section);
-            });
-            result.push_back(variant != profileSections.end() ? *variant : drawn);
-        }
+    for (const auto& entry : profileSections) {
+        const auto variant = std::ranges::find_if(profileSections, [&](const ProfileSection& section) {
+            return !section.when.empty() && section.type == entry.type && sectionSwitchedAsFitted(section);
+        });
+        const auto drawn = std::ranges::find_if(profileSections, [&](const ProfileSection& section) {
+            return section.when.empty() && section.type == entry.type;
+        });
+        if (std::ranges::find(result, entry.type, &ProfileSection::type) == result.end() && (variant != profileSections.end() || drawn != profileSections.end()))
+            result.push_back(variant != profileSections.end() ? *variant : *drawn);
+    }
     const auto* tap = preampTap();
     if (result.empty() && !powerAmpProfile.empty()) {
         // A dynamics device names its fitted sidechain in powerAmpProfile too, and has no tap.
