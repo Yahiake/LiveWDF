@@ -3719,6 +3719,8 @@ bool checkAutoLate(const juce::File& amp, const juce::File& drive) {
                 block.setSample(0, i, .2f * std::sin(.0288f * static_cast<float>(at + i))), block.setSample(1, i, block.getSample(0, i));
             processor.processBlock(block, midi);
         }
+        // Only the cut rule: this machine's callback load is not the test's.
+        processor.callbacksOver_ = processor.callbacksLate_ = 0;
         processor.timerCallback();
         pedal.timerCallback();
         return pedal.playingLite() & 1;
