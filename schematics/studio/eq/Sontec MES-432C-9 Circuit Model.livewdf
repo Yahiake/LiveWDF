@@ -801,9 +801,9 @@
       "properties": {
         "label": "Low Shelf Gain",
         "taper": "Linear",
-        "taperNote": "No local source; synthesized 27K linear low shelf gain deck; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -8.1 / +8.1 dB)",
+        "taperNote": "No local source; synthesized 27K linear low shelf gain deck; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -9.02 / +9.05 dB at the shelf plateau, the ±9 dB the 432C/9 is sold with, vintageking.com/blog/sontec-mes-432c9-parametric-eq)",
         "steps": "-9 dB|-8 dB|-7 dB|-6 dB|-5 dB|-4 dB|-3 dB|-2.5 dB|-2 dB|-1.5 dB|-1 dB|-0.5 dB|0 dB|+0.5 dB|+1 dB|+1.5 dB|+2 dB|+2.5 dB|+3 dB|+4 dB|+5 dB|+6 dB|+7 dB|+8 dB|+9 dB",
-        "stops": "0|0.0038|0.0535|0.1069|0.1643|0.2255|0.2903|0.324|0.3582|0.3931|0.4285|0.4642|0.5|0.5358|0.5715|0.607|0.6419|0.6763|0.71|0.775|0.8365|0.894|0.9476|0.9972|1"
+        "stops": "0|0.0409|0.0849|0.1332|0.1858|0.2425|0.303|0.3345|0.3667|0.3995|0.4328|0.4663|0.5|0.5337|0.5672|0.6005|0.6333|0.6654|0.6969|0.7574|0.814|0.8664|0.9145|0.9582|0.9978"
       },
       "type": "pot",
       "values": {
@@ -850,14 +850,14 @@
       "properties": {
         "label": "High Shelf Gain",
         "taper": "Linear",
-        "taperNote": "No local source; synthesized 27K linear high shelf gain deck; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -9.2 / +9.1 dB)",
+        "taperNote": "No local source; synthesized 29.1K linear high shelf gain deck; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -9.02 / +9.00 dB at the shelf plateau; deck value set so the ends land on the ±9 dB the 432C/9 is sold with, vintageking.com/blog/sontec-mes-432c9-parametric-eq)",
         "steps": "-9 dB|-8 dB|-7 dB|-6 dB|-5 dB|-4 dB|-3 dB|-2.5 dB|-2 dB|-1.5 dB|-1 dB|-0.5 dB|0 dB|+0.5 dB|+1 dB|+1.5 dB|+2 dB|+2.5 dB|+3 dB|+4 dB|+5 dB|+6 dB|+7 dB|+8 dB|+9 dB",
-        "stops": "0.0072|0.0458|0.0889|0.1361|0.1877|0.2435|0.3035|0.335|0.367|0.3996|0.4329|0.4663|0.5|0.5337|0.5672|0.6005|0.6332|0.6653|0.6969|0.7571|0.8132|0.8651|0.9126|0.9559|0.9949"
+        "stops": "0|0.0397|0.0829|0.1305|0.1826|0.2392|0.3001|0.3319|0.3645|0.3977|0.4315|0.4656|0.5|0.5342|0.5683|0.6021|0.6355|0.6681|0.7|0.761|0.8178|0.8701|0.9178|0.961|1"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 27000.0
+        "totalR": 29100.0
       },
       "visual": {
         "flipped": false,
@@ -1215,14 +1215,14 @@
       "properties": {
         "label": "Low Bell Gain",
         "taper": "Linear",
-        "taperNote": "Synthesized Low bell 50K linear gain deck for factory switched resistors; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -8.8 / +8.7 dB)",
+        "taperNote": "Synthesized Low bell 63.8K linear gain deck for factory switched resistors; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -9.00 / +9.00 dB at the bell centre; deck value set so the ends land on the ±9 dB the 432C/9 is sold with, vintageking.com/blog/sontec-mes-432c9-parametric-eq)",
         "steps": "-9 dB|-8 dB|-7 dB|-6 dB|-5 dB|-4 dB|-3 dB|-2.5 dB|-2 dB|-1.5 dB|-1 dB|-0.5 dB|0 dB|+0.5 dB|+1 dB|+1.5 dB|+2 dB|+2.5 dB|+3 dB|+4 dB|+5 dB|+6 dB|+7 dB|+8 dB|+9 dB",
-        "stops": "0|0.0245|0.0561|0.0947|0.1407|0.1946|0.2583|0.2937|0.3317|0.3716|0.4133|0.4562|0.5|0.5438|0.5869|0.6287|0.6688|0.7071|0.7429|0.807|0.8614|0.9077|0.9471|0.9787|1"
+        "stops": "0|0.0247|0.0542|0.0898|0.1329|0.1852|0.2483|0.2841|0.323|0.3644|0.4082|0.4536|0.5|0.5464|0.5918|0.6356|0.677|0.7159|0.7517|0.8148|0.8671|0.9102|0.9458|0.9753|1"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 50000.0
+        "totalR": 63800.0
       },
       "visual": {
         "flipped": false,
@@ -1655,14 +1655,14 @@
       "properties": {
         "label": "Mid Bell Gain",
         "taper": "Linear",
-        "taperNote": "Synthesized Mid bell 50K linear gain deck for factory switched resistors; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -8.6 / +8.6 dB)",
+        "taperNote": "Synthesized Mid bell 77.5K linear gain deck for factory switched resistors; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -9.00 / +9.00 dB at the bell centre; deck value set so the ends land on the ±9 dB the 432C/9 is sold with, vintageking.com/blog/sontec-mes-432c9-parametric-eq)",
         "steps": "-9 dB|-8 dB|-7 dB|-6 dB|-5 dB|-4 dB|-3 dB|-2.5 dB|-2 dB|-1.5 dB|-1 dB|-0.5 dB|0 dB|+0.5 dB|+1 dB|+1.5 dB|+2 dB|+2.5 dB|+3 dB|+4 dB|+5 dB|+6 dB|+7 dB|+8 dB|+9 dB",
-        "stops": "0|0.0188|0.05|0.0898|0.1362|0.1908|0.255|0.2911|0.3296|0.3701|0.4122|0.4557|0.5|0.5443|0.5878|0.6299|0.6704|0.7089|0.745|0.8093|0.8639|0.9102|0.95|0.9812|1"
+        "stops": "0|0.0221|0.0488|0.0815|0.1218|0.172|0.2343|0.2707|0.3107|0.3542|0.4008|0.4498|0.5|0.5502|0.5992|0.6458|0.6893|0.7293|0.7657|0.828|0.8782|0.9185|0.9512|0.9779|1"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 50000.0
+        "totalR": 77500.0
       },
       "visual": {
         "flipped": false,
@@ -2095,14 +2095,14 @@
       "properties": {
         "label": "High Bell Gain",
         "taper": "Linear",
-        "taperNote": "Synthesized High bell 50K linear gain deck for factory switched resistors; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -8.5 / +8.5 dB)",
+        "taperNote": "Synthesized High bell 87.4K linear gain deck for factory switched resistors; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -9.00 / +9.00 dB at the bell centre; deck value set so the ends land on the ±9 dB the 432C/9 is sold with, vintageking.com/blog/sontec-mes-432c9-parametric-eq)",
         "steps": "-9 dB|-8 dB|-7 dB|-6 dB|-5 dB|-4 dB|-3 dB|-2.5 dB|-2 dB|-1.5 dB|-1 dB|-0.5 dB|0 dB|+0.5 dB|+1 dB|+1.5 dB|+2 dB|+2.5 dB|+3 dB|+4 dB|+5 dB|+6 dB|+7 dB|+8 dB|+9 dB",
-        "stops": "0|0.017|0.0484|0.0881|0.1344|0.1891|0.2534|0.2898|0.3285|0.3691|0.4116|0.4554|0.5|0.5446|0.5884|0.6309|0.6715|0.7102|0.7466|0.8109|0.8656|0.9119|0.9515|0.983|1"
+        "stops": "0|0.0205|0.0454|0.0761|0.1146|0.1631|0.2247|0.2613|0.302|0.3469|0.3955|0.447|0.5|0.5532|0.6047|0.6533|0.6982|0.7389|0.7754|0.8369|0.8855|0.9239|0.9547|0.9795|1"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 50000.0
+        "totalR": 87400.0
       },
       "visual": {
         "flipped": false,
