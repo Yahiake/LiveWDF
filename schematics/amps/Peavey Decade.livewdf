@@ -622,7 +622,7 @@
       "properties": {
         "label": "Bass",
         "taper": "Log",
-        "taperNote": "BD# 99008050: 250K audio; no maker printed, 15% (alt 10%)"
+        "taperNote": "Decade drawing BD# 99008050: R16 250K AUD; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
