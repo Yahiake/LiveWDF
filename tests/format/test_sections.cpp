@@ -70,7 +70,8 @@ TEST_CASE("A Lite fitted before a wire moved inside its section is refused", "[f
     auto doc = load("schematics/pedals_fx/MXR Phase 90 Script.livewdf");
     const auto section = doc.sections().front();
     REQUIRE(section.fingerprint == doc.sectionFingerprint(section));
-    auto part = std::ranges::find_if(doc.components, [&](const auto& p) { return p.type == "cap" && has(section, p.id); });
+    auto part = std::ranges::find_if(doc.components, [&](const auto& p) { return p.type == "cap" && doc.inSection(p, section); });
+    REQUIRE(part != doc.components.end());
     part->pins.begin()->second = std::prev(part->pins.end())->second;
     CHECK(section.fingerprint != doc.sectionFingerprint(section));
 }
