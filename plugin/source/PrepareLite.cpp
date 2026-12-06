@@ -45,8 +45,10 @@ juce::File cacheFile(const wdf::ProfileSection& section) {
 
 std::vector<wdf::ProfileSection> missingLites(const wdf::LiveWDFDocument& doc) {
     auto sections = doc.sections();
-    if (sections.empty())
-        sections.push_back({.id = "device", .type = "drive"});  // the whole sheet; the fit names its kind
+    if (sections.empty()) {
+        auto& device = sections.emplace_back();  // the whole sheet; the fit names its kind
+        device.id = "device", device.type = "drive";
+    }
     std::vector<wdf::ProfileSection> missing;
     for (auto section : sections) {
         if (!section.detected && (!section.modelFile.empty() || !section.modelInline.empty())
@@ -103,11 +105,11 @@ void PrepareLiteJob::start(const wdf::LiveWDFDocument& doc, int threads) {
         std::string outcome;
         for (auto section : targets) {
             const auto progress = [this](const std::string& stage, double fraction, double secondsLeft) {
-                const std::lock_guard lock(mutex_);
+                const std::lock_guard progressLock(mutex_);
                 stage_ = stage, fraction_ = fraction, secondsLeft_ = secondsLeft;
             };
             const auto result = prepareLiteFit ? prepareLiteFit(doc, section, threads, cancel_, progress)
-                                               : PrepareLiteResult{PrepareLiteResult::Status::kindNotCovered};
+                                               : PrepareLiteResult{PrepareLiteResult::Status::kindNotCovered, {}, {}, 0};
             if (cancel_)
                 break;
             if (result.status == PrepareLiteResult::Status::ok && !result.profile.empty()) {
@@ -119,7 +121,7 @@ void PrepareLiteJob::start(const wdf::LiveWDFDocument& doc, int threads) {
                 outcome = result.status == PrepareLiteResult::Status::failed ? "Lite failed: Retry"
                     : "No Lite for " + (result.type.empty() ? std::string("this kind") : result.type) + " yet";
         }
-        const std::lock_guard lock(mutex_);
+        const std::lock_guard doneLock(mutex_);
         if (!cancel_)
             done_ = std::move(fitted), outcome_ = outcome;
         running_ = false;
