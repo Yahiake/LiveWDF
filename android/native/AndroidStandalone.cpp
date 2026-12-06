@@ -204,6 +204,7 @@ public:
         processor.setRateAndBufferSizeDetails(format.sampleRate, blockFrames);
         processor.prepareToPlay(format.sampleRate, blockFrames);
         lateDspBlocks.store(0, std::memory_order_relaxed);
+        heardIncidents = 0;
         usbPriority.setText({}, juce::dontSendNotification);
         usbDiagnostics.setText({}, juce::dontSendNotification);
         captureDiagnostics.setText({}, juce::dontSendNotification);
@@ -217,7 +218,7 @@ public:
 
         callActivity("keepScreenOn");
         usbAudio.setToggleState(true, juce::dontSendNotification);
-        showStatus("USB direct · " + juce::String(format.sampleRate) + " Hz · "
+        showStatus(juce::String::fromUTF8("USB direct · ") + juce::String(format.sampleRate) + " Hz · "
                    + juce::String(inputChannels) + " in / " + juce::String(outputChannels) + " out · "
                    + juce::String(blockFrames) + " samples");
         usbBlockSize.setEnabled(false);
@@ -237,7 +238,7 @@ private:
 
     void requestAudio(bool direct) {
         stopAudio();
-        showStatus(direct ? "Opening USB audio…" : "Opening Android audio…");
+        showStatus(juce::String::fromUTF8(direct ? "Opening USB audio…" : "Opening Android audio…"));
         const auto request = ++permissionRequest;
         juce::RuntimePermissions::request(juce::RuntimePermissions::recordAudio,
             [safe = juce::Component::SafePointer<StandalonePlayer>(this), request, direct](bool granted) {
@@ -314,9 +315,19 @@ private:
             + " · USB late " + juce::String(counters.usbLate)
             + " · USB errors " + juce::String(counters.packetErrors);
         usbDiagnostics.setText(timing, juce::dontSendNotification);
+        auto events = directUsb.events();
+        // Every incident but a packet error is heard as a gap or a splice, so it marks the meter like a late block.
+        for (const auto& event : events) {
+            if (event.nanos > lastHeardNanos && event.kind != wdf::android::usb::EventKind::packetError) {
+                processor.cpuMeter().miss(0);
+                ++heardIncidents;
+            }
+        }
+        if (!events.empty())
+            lastHeardNanos = std::max(lastHeardNanos, events.back().nanos);
         dspDiagnostics.setText("Longest DSP " + juce::String(counters.longestDspMicros / 1000.0, 2) + " ms · Late "
-                               + juce::String(lateDspBlocks.load(std::memory_order_relaxed)), juce::dontSendNotification);
-        incidents.show(directUsb.events());
+                               + juce::String(lateDspBlocks.load(std::memory_order_relaxed) + heardIncidents), juce::dontSendNotification);
+        incidents.show(std::move(events));
         const auto capture = "Capture gaps " + juce::String(counters.captureRecoveries)
             + " · Input missing " + juce::String(counters.inputUnderruns)
             + " · Input dropped " + juce::String(counters.inputOverruns);
@@ -404,6 +415,8 @@ private:
     unsigned testTonePosition = 48000 / 4;
     std::atomic<bool> testToneRequested{false};
     std::atomic<unsigned> lateDspBlocks{0};
+    unsigned heardIncidents = 0;
+    std::uint64_t lastHeardNanos = 0;
     juce::ComboBox usbBlockSize;
     juce::Label usbPriority;
     juce::Label helperDiagnostics;
