@@ -10,6 +10,7 @@
 #include "FactorySchematics.h"
 #include "source/PluginProcessor.h"
 #include "source/Calibration.h"
+#include "source/LiteFit.h"
 #include "source/NumpyRandom.h"
 #include "source/ChainView.h"
 #include "source/PluginEditor.h"
@@ -927,7 +928,8 @@ std::string pythonFloat(double value) {
     return fixed.find('.') == std::string::npos ? fixed + ".0" : fixed;
 }
 
-int preparePool(const juce::File& file, const juce::File& out, int threads, int pieces, const juce::File& signalFile, const std::string& command) {
+int preparePool(const juce::File& file, const juce::File& out, int threads, int pieces, const juce::File& signalFile, const std::string& command,
+                livewdf::litefit::Pool* keep = nullptr) {
     using Clock = std::chrono::steady_clock;
     const auto seconds = [](Clock::time_point from) { return std::chrono::duration<double>(Clock::now() - from).count(); };
     auto began = Clock::now();
@@ -942,7 +944,7 @@ int preparePool(const juce::File& file, const juce::File& out, int threads, int 
     auto controls = poolControls(doc);
     auto stream = signalFile.createInputStream();
     std::unique_ptr<juce::AudioFormatReader> reader(stream ? juce::WavAudioFormat().createReaderFor(stream.release(), true) : nullptr);
-    if (!reader || !out.createDirectory()) {
+    if (!reader || (!keep && !out.createDirectory())) {
         std::fprintf(stderr, "cannot read %s or create %s\n", signalFile.getFullPathName().toRawUTF8(), out.getFullPathName().toRawUTF8());
         return 1;
     }
@@ -1087,6 +1089,16 @@ int preparePool(const juce::File& file, const juce::File& out, int threads, int 
     if (!render(positions, x, y, pool::piece) || !std::ranges::all_of(y, [](float v) { return std::isfinite(v); }))
         return 1;
     const double rendered = seconds(began);
+    if (keep) {
+        for (const auto& c : controls)
+            keep->knobs.push_back({c.name, c.defaultValue, c.level, c.isSwitch});
+        for (const auto& row : positions)
+            keep->positions.insert(keep->positions.end(), row.begin(), row.end());
+        keep->input = std::move(x);
+        keep->target = std::move(y);
+        std::printf("stage pool: %.1f s (setup %.1f, probe %.1f, pieces %.1f) on %d threads, %zu pieces\n", setup + probed + rendered, setup, probed, rendered, threads, n);
+        return 0;
+    }
 
     began = Clock::now();
     const auto write = [&](const char* name, const std::vector<float>& samples) {
@@ -5000,7 +5012,7 @@ int main(int argc, char** argv) {
     if (argc == 3 && std::string(argv[2]) == "--check-gain-reduction")
         return livewdf::checkGainReduction(file) ? 0 : 1;
 
-    if (argc >= 4 && std::string(argv[2]) == "--prepare-pool") {
+    if (argc >= 4 && (std::string(argv[2]) == "--prepare-pool" || std::string(argv[2]) == "--prepare-lite")) {
         int threads = 1, pieces = 1600;
         auto signal = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Documents/livewdf-power-profile-data/training-signals/T3K-sweep-v3.wav");
         std::string command = argv[0];
@@ -5013,7 +5025,14 @@ int main(int argc, char** argv) {
             else if (flag == "--signal" && i + 1 < argc) signal = juce::File(argv[++i]);
             else return 1;
         }
-        return preparePool(file, juce::File(argv[3]), threads, pieces, signal, command);
+        if (std::string(argv[2]) == "--prepare-pool")
+            return preparePool(file, juce::File(argv[3]), threads, pieces, signal, command);
+        livewdf::litefit::Pool pool;
+        if (const int failed = preparePool(file, {}, threads, pieces, signal, command, &pool))
+            return failed;
+        std::atomic<bool> cancel{false};
+        const auto profile = livewdf::litefit::fitDrive(std::move(pool), threads, cancel, [](const std::string& line) { std::printf("%s\n", line.c_str()); });
+        return profile.empty() || !juce::File(argv[3]).replaceWithText(profile) ? 1 : 0;
     }
     if (argc >= 5 && std::string(argv[2]) == "--calibration-render") {
         bool fastLive = false, livePreview = false;

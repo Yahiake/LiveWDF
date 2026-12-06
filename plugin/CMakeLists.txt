@@ -82,6 +82,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/SuperSimplePowerAmp.h
         source/LiteAdapt.cpp
         source/LiteAdapt.h
+        source/LiteFit.cpp
+        source/LiteFit.h
         source/SectionModel.h
         source/FittedRate.h
         source/EqLight.cpp
