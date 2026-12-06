@@ -350,6 +350,15 @@ private:
                + juce::String::fromUTF8(" · ran on ") + list([&](int cpu) { return (counters.audioCores >> cpu & 1u) != 0; });
     }
 
+    // Packets the bus returned with an error (EXDEV / EOVERFLOW / EPROTO or EILSEQ / other) or short, per direction.
+    static juce::String busLine(const wdf::android::usb::Statistics& counters) {
+        const auto errors = [](const auto& counts) {
+            return juce::String(counts[0]) + "/" + juce::String(counts[1]) + "/" + juce::String(counts[2]) + "/" + juce::String(counts[3]);
+        };
+        return "Bus errors in " + errors(counters.inputErrors) + " out " + errors(counters.outputErrors)
+               + juce::String::fromUTF8(" · short in ") + juce::String(counters.shortInput) + " out " + juce::String(counters.shortOutput);
+    }
+
     void refreshUsbDiagnostics() {
         auto events = directUsb.events();
         // Every incident but a packet error is heard as a gap or a splice, so it marks the meter like a late block;
@@ -380,7 +389,7 @@ private:
                                   juce::dontSendNotification);
         incidents.header = juce::String("One thread ") + (usbOneThread.getToggleState() ? "on" : "off") + juce::String::fromUTF8(" · ")
                            + usbAdvance.getText() + juce::String::fromUTF8(" · ") + usbAudioCores.getText() + "\n"
-                           + usbPriority.getText() + "\n" + helperDiagnostics.getText() + "\n" + coreLine(counters);
+                           + usbPriority.getText() + "\n" + helperDiagnostics.getText() + "\n" + coreLine(counters) + "\n" + busLine(counters);
         const auto timing = "Play gaps " + juce::String(counters.playbackRecoveries)
             + " · Slips " + juce::String(counters.slips)
             + " · USB late " + juce::String(counters.usbLate)
