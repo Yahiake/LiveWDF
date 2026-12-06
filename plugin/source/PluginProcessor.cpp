@@ -807,9 +807,10 @@ void LiveWDFPluginProcessor::planAutoFull() {
         const int held = keep[static_cast<size_t>(unit)], fresh = take[static_cast<size_t>(unit)] & ~m.plan;
         if (m.plan & ~held && !whole)
             m.ready = autoTick_ + ticks(m.wait), m.wait = std::min(2 * m.wait, 60.);
-        const bool quiet = circuit.quietSwitch_ || circuit.liteSwitch_ == liteSwitches[2] || circuit.liteSwitch_ == liteSwitches[5]
-            || circuit.quietSamples_.load(std::memory_order_relaxed) >= kSilenceHold * sampleRate_;
+        const bool quietKind = circuit.quietSwitch_ || circuit.liteSwitch_ == liteSwitches[2] || circuit.liteSwitch_ == liteSwitches[5];
+        const bool quiet = quietKind || circuit.quietSamples_.load(std::memory_order_relaxed) >= kSilenceHold * sampleRate_;
         const int next = whole ? held : fresh && !promoted && autoTick_ >= m.ready && quiet ? fresh & 2 ? 2 : fresh : 0;
+        circuit.silentFull_ = whole ? 0 : circuit.silentFull_ | (quietKind ? 0 : next);
         promoted |= next != 0 && !whole;
         settledAt_ = next != 0 && !whole ? autoTick_ + ticks(kAutoSettle) : settledAt_;
         m.plan = (m.plan & held) | next;
@@ -1074,6 +1075,9 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const bool powerAmpChanged = ampSection_ && requestedSection != *ampSection_;
+    // A promotion that waited for silence is dropped when playing started again before its reload.
+    if (const int gated = std::exchange(silentFull_, 0); gated && quietSamples_.load(std::memory_order_relaxed) < kSilenceHold * sampleRate_)
+        autoMeasure_.plan &= ~gated, autoFull_.fetch_and(~gated, std::memory_order_relaxed);
     const bool profileChanged = (attemptedPowerAmpProfile_ != liteRequested(liteSwitch_) && !lfoEngine_)
         || attemptedPreampLite_ != preampLiteChoice();
     const bool profileControlsChanged = powerAmpProfileAvailable_

@@ -493,6 +493,7 @@ private:
     static constexpr double kSilenceHold = .15, kAutoSettle = 10.;
     std::atomic<int> quietSamples_{0};
     bool quietSwitch_ = false, easeSwitch_ = false;
+    int silentFull_ = 0;
     std::atomic<bool> playedSinceLoad_{false};
     long settledAt_ = 0;
     float autoRatio_ = 1.f;
