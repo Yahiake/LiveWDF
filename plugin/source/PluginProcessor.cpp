@@ -536,7 +536,7 @@ void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
 
 // Every slot plays at the chain's solve quality, oversampling and Full or Light.
 void LiveWDFPluginProcessor::syncSlotSettings() {
-    static constexpr const char* shared[] = {"oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x",
+    static constexpr const char* shared[] = {"stereo", "oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x",
                                              "compiled_preview", "report_latency", "lite_preamp", "lite_power_amp", "lite_eqs",
                                              "lite_dynamics", "lite_drives", "lite_modulation"};
     for (auto& slot : slots_)
