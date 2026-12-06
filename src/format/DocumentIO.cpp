@@ -57,6 +57,8 @@ std::string LiveWDFDocument::toJson() const {
                     entry["model"]["inline"] = section.modelInline;
                 if (!section.fingerprint.empty())
                     entry["fingerprint"] = section.fingerprint;
+                for (const auto& [name, position] : section.when)
+                    entry["when"][name] = position;
                 sectionsJson.arrVal.push_back(std::move(entry));
             }
             root["profileSections"] = std::move(sectionsJson);
@@ -352,6 +354,8 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             section.modelFile = entry["model"]["file"].asString();
             section.modelInline = entry["model"]["inline"].asString();
             section.fingerprint = entry["fingerprint"].asString();
+            for (const auto& [name, position] : entry["when"].objVal)
+                section.when[name] = position.asInt();
             if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics" && section.type != "drive" && section.type != "modulation")) {
                 error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq, dynamics, drive or modulation";
                 return false;
@@ -460,7 +464,19 @@ const SchematicComponent* LiveWDFDocument::preampTap() const {
 }
 
 std::vector<ProfileSection> LiveWDFDocument::sections() const {
-    auto result = profileSections;
+    // A section fitted at other switch throws plays in place of the drawn one while its switches sit there, also where
+    // no drawn one was fitted.
+    std::vector<ProfileSection> result;
+    for (const auto& entry : profileSections) {
+        const auto variant = std::ranges::find_if(profileSections, [&](const ProfileSection& section) {
+            return !section.when.empty() && section.type == entry.type && sectionSwitchedAsFitted(section);
+        });
+        const auto drawn = std::ranges::find_if(profileSections, [&](const ProfileSection& section) {
+            return section.when.empty() && section.type == entry.type;
+        });
+        if (std::ranges::find(result, entry.type, &ProfileSection::type) == result.end() && (variant != profileSections.end() || drawn != profileSections.end()))
+            result.push_back(variant != profileSections.end() ? *variant : *drawn);
+    }
     const auto* tap = preampTap();
     if (result.empty() && !powerAmpProfile.empty()) {
         // A dynamics device names its fitted sidechain in powerAmpProfile too, and has no tap.
@@ -537,12 +553,27 @@ bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
 }
 
 bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) const {
+    const auto fittedAt = [&](const SchematicComponent& part) {
+        const auto label = part.properties.find("label");
+        return section.when.find(label != part.properties.end() && !label->second.empty() ? label->second : part.id);
+    };
+    // The parts a `when` switch gates were fitted as its throw switches them.
+    const auto gatedByWhen = [&](const SchematicComponent& part) {
+        const auto gate = part.properties.find("enabledBy");
+        if (gate == part.properties.end())
+            return false;
+        const auto sw = std::ranges::find(components, gate->second.substr(gate->second.starts_with('!')), &SchematicComponent::id);
+        return sw != components.end() && fittedAt(*sw) != section.when.end();
+    };
     return std::ranges::all_of(components, [&](const SchematicComponent& part) {
-        if (part.type == "switch_res" && !part.properties.contains("enabledBy") && inSection(part, section)) {
+        if (const auto fitted = fittedAt(part); part.type == "switch_res" && fitted != section.when.end())
+            return fitted->second == switchResPosition(part);
+        if (part.type == "switch_res"
+            && (gatedByWhen(part) ? partEnabled(part) : !part.properties.contains("enabledBy") && inSection(part, section))) {
             const auto drawn = part.properties.find("drawnSelect");
             return drawn == part.properties.end() || drawn->second == std::to_string(switchResPosition(part));
         }
-        return section.type == "power-amp" || !part.properties.contains("enabledBy") || isPowerAmpPart(part)
+        return section.type == "power-amp" || !part.properties.contains("enabledBy") || isPowerAmpPart(part) || gatedByWhen(part)
             || partEnabled(part) == inSection(part, section);
     });
 }
@@ -550,10 +581,18 @@ bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) con
 std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) const {
     std::ostringstream text;
     text << std::setprecision(17);
+    // Wiring by what each pin meets rather than by net name, so a wire moved elsewhere leaves the section's alone.
+    std::map<std::string, std::set<std::string>> nets;
+    for (const auto& part : components)
+        for (const auto& [pin, net] : part.pins)
+            nets[net].insert(part.id + '.' + pin);
     for (const auto& part : components) {
         if (!inSection(part, section))
             continue;
         text << part.id << ' ' << part.type;
+        for (const auto& [pin, net] : part.pins)
+            for (const auto& other : nets[net])
+                text << ' ' << pin << '-' << other;
         // A knob's position is how it is played, not what was drawn.
         for (const auto& [key, value] : part.values)
             if (key != "pos")
@@ -575,6 +614,13 @@ std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) c
     std::ostringstream hex;
     hex << std::hex << std::setw(16) << std::setfill('0') << hash;
     return hex.str();
+}
+
+void LiveWDFDocument::fingerprintSectionsAs(const LiveWDFDocument& drawn) {
+    for (auto& section : profileSections)
+        if (const auto there = std::ranges::find(drawn.profileSections, section.id, &ProfileSection::id);
+            section.fingerprint.empty() && there != drawn.profileSections.end())
+            section.fingerprint = drawn.sectionFingerprint(*there);
 }
 
 bool LiveWDFDocument::hasAcPowerSupply() const {

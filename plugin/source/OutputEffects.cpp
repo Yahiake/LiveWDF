@@ -34,41 +34,42 @@ constexpr auto reverbName = "reverb_ir_name";
 constexpr auto reverbFactory = "reverb_ir_factory";
 
 constexpr FactoryImpulse factoryCabinets[] = {
-    {"synthetic-cab", "Studio Cab (Synthetic)", nullptr, 2.9f},
-    {"air-deluxe-p12q-sm57", "Deluxe P12Q", "air-deluxe-p12q-sm57.wav", 4.81f},
-    {"air-princeton-p10r-sm57", "Princeton P10R", "air-princeton-p10r-sm57.wav", 4.89f},
-    {"air-twin-oxford-sm57", "Twin Oxford", "air-twin-oxford-sm57.wav", 4.17f},
-    {"air-bassman-c12na-sm57", "Bassman C12NA", "air-bassman-c12na-sm57.wav", 5.45f},
-    {"air-champ-g8c-or57", "Champ G8C", "air-champ-g8c-or57.wav", 3.67f},
-    {"air-marshall-greenback-sm57", "Marshall Greenback", "air-marshall-greenback-sm57.wav", 5.64f},
-    {"air-hiwatt-fane-f25-sm57", "Fane F25", "air-hiwatt-fane-f25-sm57.wav", 6.72f},
-    {"air-v30-212-sm57", "V30 2x12", "air-v30-212-sm57.wav", 5.67f},
-    {"air-g12t75-212-sm57", "G12T-75 2x12", "air-g12t75-212-sm57.wav", 6.82f},
-    {"air-evh-g12-sm57", "EVH G12", "air-evh-g12-sm57.wav", 4.76f},
-    {"air-mesa-recto-v30-sm57", "Mesa Rectifier V30", "air-mesa-recto-v30-sm57.wav", 4.74f},
-    {"air-engl-v30-sm57", "ENGL E412 V30", "air-engl-v30-sm57.wav", 5.80f},
-    {"air-orange-ppc412-sm57", "Orange PPC412", "air-orange-ppc412-sm57.wav", 5.77f},
-    {"air-vox-blue-sm57", "Vox Alnico Blue", "air-vox-blue-sm57.wav", 6.47f},
-    {"air-roland-jc77-sm57", "Roland JC-77", "air-roland-jc77-sm57.wav", 5.39f},
-    {"air-ampeg-810-md421", "Ampeg 8x10", "air-ampeg-810-md421.wav", 15.03f},
+    {"synthetic-cab", "Studio Cab (Synthetic)", nullptr, 3.21f},
+    {"air-deluxe-p12q-sm57", "Deluxe P12Q", "air-deluxe-p12q-sm57.wav", 6.50f},
+    {"air-princeton-p10r-sm57", "Princeton P10R", "air-princeton-p10r-sm57.wav", 6.08f},
+    {"air-twin-oxford-sm57", "Twin Oxford", "air-twin-oxford-sm57.wav", 5.97f},
+    {"air-bassman-c12na-sm57", "Bassman C12NA", "air-bassman-c12na-sm57.wav", 5.40f},
+    {"air-champ-g8c-or57", "Champ G8C", "air-champ-g8c-or57.wav", 5.29f},
+    {"air-marshall-greenback-sm57", "Marshall Greenback", "air-marshall-greenback-sm57.wav", 5.69f},
+    {"air-hiwatt-fane-f25-sm57", "Fane F25", "air-hiwatt-fane-f25-sm57.wav", 6.10f},
+    {"air-v30-212-sm57", "V30 2x12", "air-v30-212-sm57.wav", 5.77f},
+    {"air-g12t75-212-sm57", "G12T-75 2x12", "air-g12t75-212-sm57.wav", 6.00f},
+    {"air-evh-g12-sm57", "EVH G12", "air-evh-g12-sm57.wav", 6.19f},
+    {"air-mesa-recto-v30-sm57", "Mesa Rectifier V30", "air-mesa-recto-v30-sm57.wav", 5.81f},
+    {"air-engl-v30-sm57", "ENGL E412 V30", "air-engl-v30-sm57.wav", 6.16f},
+    {"air-orange-ppc412-sm57", "Orange PPC412", "air-orange-ppc412-sm57.wav", 5.57f},
+    {"air-vox-blue-sm57", "Vox Alnico Blue", "air-vox-blue-sm57.wav", 5.30f},
+    {"air-roland-jc77-sm57", "Roland JC-77", "air-roland-jc77-sm57.wav", 6.93f},
+    {"air-ampeg-810-md421", "Ampeg 8x10", "air-ampeg-810-md421.wav", 17.90f},
 };
 
+// Makeup puts each reverb at unity with the dry signal, measured like the cabs' makeup: loudness on amp + cab DI renders.
 constexpr FactoryImpulse factoryReverbs[] = {
-    {"studio-hall", "Studio Hall", nullptr},
-    {"plate-studio", "Studio Plate", "plate-studio.flac"},
-    {"plate-dark", "Dark Plate", "plate-dark.flac"},
-    {"spring-combo", "Combo Spring", "spring-combo.flac"},
-    {"spring-tank", "Long Tank Spring", "spring-tank.flac"},
-    {"hall-small", "Small Hall", "hall-small.flac"},
-    {"hall-concert", "Concert Hall", "hall-concert.flac"},
-    {"room-genesis-live", "Genesis 6 Live Room", "room-genesis-live.flac"},
-    {"room-maida-vale", "Maida Vale Studio 5", "room-maida-vale.flac"},
-    {"hall-jack-lyons", "Jack Lyons Concert Hall", "hall-jack-lyons.flac"},
-    {"hall-usina-del-arte", "Usina del Arte Symphony Hall", "hall-usina-del-arte.flac"},
-    {"church-st-albans", "St Albans Lady Chapel", "church-st-albans.flac"},
-    {"church-york-minster", "York Minster", "church-york-minster.flac"},
-    {"outdoor-trollers-gill", "Troller's Gill Gorge", "outdoor-trollers-gill.flac"},
-    {"outdoor-koli-forest", "Koli Forest in Winter", "outdoor-koli-forest.flac"},
+    {"studio-hall", "Studio Hall", nullptr, -7.91f},
+    {"plate-studio", "Studio Plate", "plate-studio.flac", 0.19f},
+    {"plate-dark", "Dark Plate", "plate-dark.flac", -2.33f},
+    {"spring-combo", "Combo Spring", "spring-combo.flac", 8.97f},
+    {"spring-tank", "Long Tank Spring", "spring-tank.flac", 3.60f},
+    {"hall-small", "Small Hall", "hall-small.flac", -0.98f},
+    {"hall-concert", "Concert Hall", "hall-concert.flac", -0.81f},
+    {"room-genesis-live", "Genesis 6 Live Room", "room-genesis-live.flac", 1.10f},
+    {"room-maida-vale", "Maida Vale Studio 5", "room-maida-vale.flac", 2.57f},
+    {"hall-jack-lyons", "Jack Lyons Concert Hall", "hall-jack-lyons.flac", -0.71f},
+    {"hall-usina-del-arte", "Usina del Arte Symphony Hall", "hall-usina-del-arte.flac", 4.64f},
+    {"church-st-albans", "St Albans Lady Chapel", "church-st-albans.flac", 3.03f},
+    {"church-york-minster", "York Minster", "church-york-minster.flac", 1.80f},
+    {"outdoor-trollers-gill", "Troller's Gill Gorge", "outdoor-trollers-gill.flac", -0.13f},
+    {"outdoor-koli-forest", "Koli Forest in Winter", "outdoor-koli-forest.flac", 5.78f},
 };
 
 // Audition suggestions include alternatives where the bank lacks a capture
@@ -349,6 +350,7 @@ struct OutputEffects::PreparedRoom {
         : impulseRevision(revision) {
         auto response = room.samples.getNumSamples() > 0
             ? OutputEffects::atRate(room, spec.sampleRate) : hallImpulse(spec.sampleRate);
+        response.applyGain(juce::Decibels::decibelsToGain(room.name.isEmpty() ? factoryReverbs[0].makeupDb : room.makeupDb));
         response = retimeTail(std::move(response), spec.sampleRate, size);
         frames = response.getNumSamples();
         history = static_cast<size_t>(frames) + spec.maximumBlockSize;
@@ -416,14 +418,19 @@ struct OutputEffects::Prepared {
                 else
                     chorus.reset();
                 if (settings.tapeEcho)
-                    tapeWobble(frames);
+                    tapeWobble(frames, echoDelay);
+                else
+                    tapeDelay = 0.0;
                 wet.copyFrom(block);
-                echo.process(wet, echoDelay, settings.echoFeedback, settings.chorus || settings.tapeEcho ? echoWobble.data() : nullptr,
+                // Tape carries its whole gliding delay in the wobble, so a Time change bends the repeats instead of crossfading.
+                echo.process(wet, settings.tapeEcho ? 1 : echoDelay, settings.echoFeedback,
+                             settings.chorus || settings.tapeEcho ? echoWobble.data() : nullptr,
                              settings.tapeEcho, settings.echoTone, settings.pingPong && wet.getNumChannels() == 2);
                 block.add(wet.multiplyBy(settings.echoLevel));
             } else if (echoing) {
                 echo.reset();
                 chorus.reset();
+                tapeDelay = 0.0;
             }
 
             auto wet = lane(2);
@@ -463,13 +470,18 @@ struct OutputEffects::Prepared {
         }
     }
 
-    // Wow and flutter: slow and fast sines on the echo's delay, in samples, replacing the chorus's sweep.
-    void tapeWobble(size_t frames) noexcept {
+    // Wow and flutter: slow and fast sines on the echo's delay, in samples, replacing the chorus's sweep. The tape
+    // speed follows Time with about 200 ms of motor inertia, so repeats already on the tape bend in pitch and settle.
+    void tapeWobble(size_t frames, int delay) noexcept {
         const float rate = static_cast<float>(sampleRate), wow = 0.0005f * rate, flutter = 0.00005f * rate;
+        const double glide = 1.0 - std::exp(-1.0 / (0.2 * sampleRate));
+        if (tapeDelay == 0.0) tapeDelay = delay;
         for (size_t i = 0; i < frames; ++i) {
+            tapeDelay += glide * (delay - tapeDelay);
             if ((wowPhase += 0.5f / rate) >= 1.0f) wowPhase -= 1.0f;
             if ((flutterPhase += 6.0f / rate) >= 1.0f) flutterPhase -= 1.0f;
-            echoWobble[i] = wow * (1.0f + std::sin(juce::MathConstants<float>::twoPi * wowPhase))
+            echoWobble[i] = static_cast<float>(tapeDelay - 1.0)
+                          + wow * (1.0f + std::sin(juce::MathConstants<float>::twoPi * wowPhase))
                           + flutter * (1.0f + std::sin(juce::MathConstants<float>::twoPi * flutterPhase));
         }
     }
@@ -481,6 +493,7 @@ struct OutputEffects::Prepared {
     Delay preDelay;
     std::array<float, 256> echoWobble{};
     float wowPhase = 0.0f, flutterPhase = 0.0f;
+    double tapeDelay = 0.0;
     Buffer scratch, fadeScratch;
     std::unique_ptr<PreparedRoom> reverb, fading;
     size_t cabinetHistory = 0, cabDrain = 0;

@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amps",
   "powerAmpProfile": "fender-super-reverb-ab763.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "fender-super-reverb-ab763.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "fender-super-reverb-ab763-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -36,6 +52,7 @@
     {
       "id": "RG",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "label": "Grid stopper"
       },
@@ -67,6 +84,7 @@
     {
       "id": "V1A",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "model": "7025"
       },
@@ -82,6 +100,7 @@
     {
       "id": "RPV1A",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -98,6 +117,7 @@
     {
       "id": "RKV1A",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -114,6 +134,7 @@
     {
       "id": "CKV1A",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -130,6 +151,7 @@
     {
       "id": "V1B",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "model": "7025"
       },
@@ -145,6 +167,7 @@
     {
       "id": "RPV1B",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -161,6 +184,7 @@
     {
       "id": "RKV1B",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -177,6 +201,7 @@
     {
       "id": "CKV1B",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -193,6 +218,7 @@
     {
       "id": "CT",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -209,6 +235,7 @@
     {
       "id": "RSLOPE",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -225,6 +252,7 @@
     {
       "id": "CM",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -241,6 +269,7 @@
     {
       "id": "CB",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -257,6 +286,7 @@
     {
       "id": "TREBLE",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "label": "Vibrato Treble",
         "taper": "Log",
@@ -278,6 +308,7 @@
     {
       "id": "BASS",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "label": "Vibrato Bass",
         "taper": "Log",
@@ -299,6 +330,7 @@
     {
       "id": "VOLUME",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "label": "Vibrato Volume",
         "taper": "Log",
@@ -320,6 +352,7 @@
     {
       "id": "CBRIGHT",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -336,6 +369,7 @@
     {
       "id": "CDRY",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -352,6 +386,7 @@
     {
       "id": "CREV",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -368,6 +403,7 @@
     {
       "id": "RREV",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "label": "Reverb send load"
       },
@@ -385,6 +421,7 @@
     {
       "id": "RMIX",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -401,6 +438,7 @@
     {
       "id": "CMIX",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -417,6 +455,7 @@
     {
       "id": "RRETURN",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "label": "Dry reverb return"
       },
@@ -434,6 +473,7 @@
     {
       "id": "RTREM",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "label": "Tremolo off load"
       },
@@ -451,6 +491,7 @@
     {
       "id": "V4B",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "model": "7025"
       },
@@ -466,6 +507,7 @@
     {
       "id": "RPV4B",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -482,6 +524,7 @@
     {
       "id": "RKV4B",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -498,6 +541,7 @@
     {
       "id": "CKV4B",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -514,6 +558,7 @@
     {
       "id": "V4A",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "label": "Reverb return idle",
         "model": "7025"
@@ -530,6 +575,7 @@
     {
       "id": "RPReverb",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -546,6 +592,7 @@
     {
       "id": "COUT",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -562,6 +609,7 @@
     {
       "id": "ROUT",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -1134,8 +1182,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 74.882721,
-        "powerAmpFullScaleVolts": 55.643074,
+        "fullScaleVolts": 43.534635,
+        "powerAmpFullScaleVolts": 32.349264,
         "powerAmpPreviewTrim": 0.99725117,
         "previewTrim": 0.99670436
       },
@@ -1822,6 +1870,7 @@
     {
       "id": "MIDDLE",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "label": "Vibrato Middle",
         "taper": "Log",
@@ -1843,6 +1892,7 @@
     {
       "id": "BRIGHT",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "label": "Vibrato Bright",
         "select": "1"
@@ -2340,6 +2390,7 @@
     {
       "id": "RGREV",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "label": "Reverb return grid"
       },
@@ -2369,6 +2420,7 @@
     {
       "id": "CRET",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -2385,6 +2437,7 @@
     {
       "id": "REVERB",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL",
         "label": "Reverb",
         "taper": "Linear",

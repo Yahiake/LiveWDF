@@ -319,16 +319,25 @@ std::vector<std::string> EqLight::seriesOpAmps(const wdf::LiveWDFDocument& doc) 
     for (const auto& part : doc.components)
         if (supply(part))
             for (const auto& pin : part.pins) supplies.insert(pin.second);
+    // The nets each part joins; a switch joins its common to the selected throw only.
+    std::vector<std::vector<std::string>> links;
+    for (const auto& part : doc.components)
+        if (!supply(part)) {
+            auto& nets = links.emplace_back();
+            for (const auto& [pin, net] : part.pins)
+                if (part.type != "switch_res" || pin == "in" || pin == wdf::switchResThrowPin(wdf::switchResPosition(part)))
+                    nets.push_back(net);
+        }
     // The nets the input reaches without crossing `cut`; rails and ground carry no signal.
     const auto reach = [&](const std::string& cut) {
         std::set<std::string> seen{doc.inputNet()};
         for (bool grew = true; grew;) {
             grew = false;
-            for (const auto& part : doc.components)
-                if (!supply(part) && std::ranges::any_of(part.pins, [&](const auto& pin) { return seen.contains(pin.second); }))
-                    for (const auto& pin : part.pins)
-                        if (pin.second != cut && !supplies.contains(pin.second))
-                            grew |= seen.insert(pin.second).second;
+            for (const auto& nets : links)
+                if (std::ranges::any_of(nets, [&](const auto& net) { return seen.contains(net); }))
+                    for (const auto& net : nets)
+                        if (net != cut && !supplies.contains(net))
+                            grew |= seen.insert(net).second;
         }
         return seen;
     };
@@ -343,7 +352,7 @@ std::vector<std::string> EqLight::seriesOpAmps(const wdf::LiveWDFDocument& doc) 
     return ids;
 }
 
-std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, double rate, const Moves& pots,
+std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, double rate, const Moves& pots,
                                                const Moves& varRes, const Moves& resistors,
                                                const std::vector<double>& sources, size_t input, int output,
                                                const std::vector<std::string>& series, std::string& error) try {
@@ -351,7 +360,7 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     for (auto* engine : {&base, &probe}) {
         if (!engine->setParametersByIndex(pots, varRes, resistors)) {
             error = "the knob settings did not apply";
-            return std::nullopt;
+            return nullptr;
         }
         engine->reset();
     }
@@ -359,10 +368,10 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     constexpr int iterations = 100;
     constexpr double tolerance = 1e-13, delta = 1e-6;
     const auto outputIndex = static_cast<size_t>(output);
-    Model model;
-    model.inputDc = sources[input];
-    model.outputDc = base.step(sources, iterations, tolerance)[outputIndex];
-    model.fadeSamples = std::max(1, static_cast<int>(std::lround(.01 * rate)));
+    auto model = std::make_unique<Model>();
+    model->inputDc = sources[input];
+    model->outputDc = base.step(sources, iterations, tolerance)[outputIndex];
+    model->fadeSamples = std::max(1, static_cast<int>(std::lround(.01 * rate)));
 
     // The step's Jacobian around the operating point: states are capacitor and inductor waves and op-amp poles.
     const size_t caps = base.capState_.size(), inductors = base.indState_.size();
@@ -374,10 +383,21 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     std::vector<double> jacobian(m * m), plus(m);
     for (size_t column = 0; column < m; ++column)
         for (const double side : {1., -1.}) {
-            probe.copyStateFrom(base);
-            auto values = sources;
-            (column < n ? state(probe, column) : values[input]) += side * delta;
-            const double out = probe.step(values, iterations, tolerance)[outputIndex];
+            double out = 0.;
+            // A near-shorted pot leg can put the tolerance under the solver's residual floor, and a rejected step
+            // holds an earlier sample, so that probe solves again looser.
+            for (const double looseness : {1., 1e4}) {
+                probe.copyStateFrom(base);
+                auto values = sources;
+                (column < n ? state(probe, column) : values[input]) += side * delta;
+                out = probe.step(values, iterations, looseness * tolerance)[outputIndex];
+                if (!probe.lastStateRejected())
+                    break;
+            }
+            if (probe.lastStateRejected()) {
+                error = "the circuit did not solve around its operating point";
+                return nullptr;
+            }
             for (size_t row = 0; row < m; ++row) {
                 const double value = row < n ? state(probe, row) : out;
                 if (side > 0.) plus[row] = value;
@@ -423,7 +443,7 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     auto poles = eigenvalues(a, static_cast<int>(n));
     if (poles.empty()) {
         error = "the eigenvalue solve did not converge";
-        return std::nullopt;
+        return nullptr;
     }
     Roots from = structural(std::move(poles));
     const Complex z0 = std::polar(1., 2. * std::numbers::pi * 1000. / rate);
@@ -431,26 +451,33 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     Complex fromAt = 1.;
     wdf::json::Value layers(wdf::json::Type::Array);
     std::vector<std::pair<std::vector<Section>, double>> derived;
+    const auto zerosOf = [&](const Tap& tap) -> std::optional<Roots> {
+        if (!(std::abs(tap.d) > 0.))
+            return std::nullopt;
+        auto shifted = a;
+        for (size_t i = 0; i < n; ++i)
+            for (size_t j = 0; j < n; ++j) shifted[i * n + j] -= b[i] * tap.c[j] / tap.d;
+        if (auto roots = eigenvalues(std::move(shifted), static_cast<int>(n)); !roots.empty())
+            return structural(std::move(roots));
+        return std::nullopt;
+    };
+    const auto outZeros = zerosOf(out);
     for (size_t t = 0; t < taps.size(); ++t) {
         const auto& tap = taps[t];
         const bool last = t + 1 == taps.size();
         std::optional<std::vector<Section>> layer;
         Roots zeros;
-        if (std::abs(tap.d) > 0.) {
-            auto shifted = a;
-            for (size_t i = 0; i < n; ++i)
-                for (size_t j = 0; j < n; ++j) shifted[i * n + j] -= b[i] * tap.c[j] / tap.d;
-            if (auto roots = eigenvalues(std::move(shifted), static_cast<int>(n)); !roots.empty()) {
-                zeros = structural(std::move(roots));
-                layer = sections(from, zeros);
-            }
+        // A tap splits the output only where the rest of the way to it splits too.
+        if (auto roots = zerosOf(tap); roots && (last || (outZeros && sections(*roots, *outZeros)))) {
+            zeros = std::move(*roots);
+            layer = sections(from, zeros);
         }
         const Complex tapAt = tap.at(x0);
         const Complex gain = layer ? tapAt / fromAt / response(*layer, z0) : Complex{};
         if (!layer || std::abs(gain.imag()) > 1e-4 * std::abs(gain)) {
             if (last) {
                 error = "the output does not split into stable layers";
-                return std::nullopt;
+                return nullptr;
             }
             continue;  // this op-amp's clamp goes, its layer joins the next
         }
@@ -467,7 +494,8 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
         json["layer_mode"] = tap.clamp ? "rail" : "biquad";
         json["branch_gain"] = std::vector<wdf::json::Value>{0.};
         json["branch_bias"] = std::vector<wdf::json::Value>{0.};
-        json["fir_taps"] = std::vector<wdf::json::Value>{std::vector<wdf::json::Value>{0.}};
+        // The inner Value spelled out: braced from a lone vector, Apple clang and MSVC copy it and drop the nesting.
+        json["fir_taps"] = std::vector<wdf::json::Value>{wdf::json::Value(std::vector<wdf::json::Value>{0.})};
         json["biquad_sections"] = std::move(biquads);
         json["output_gain"] = gain.real();
         json["rail_low"] = static_cast<double>(tap.low);
@@ -487,7 +515,7 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
         if (std::abs(cascade - exact) > 1e-4 * std::abs(exact) + 1e-9) {
             error = "the derived layers miss the circuit by " + std::to_string(20. * std::log10(std::abs(cascade - exact) / std::abs(exact)))
                 + " dB at " + std::to_string(static_cast<int>(hz)) + " Hz";
-            return std::nullopt;
+            return nullptr;
         }
     }
     // How much sooner the worst op-amp off the series path rails than the first series one, over the band.
@@ -497,7 +525,7 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
         double first = 0.;
         for (size_t t = 0; t + 1 < taps.size(); ++t) first = std::max(first, drive(taps[t]));
         for (const auto& tap : others)
-            if (first > 0.) model.gyratorRatio = std::max(model.gyratorRatio, drive(tap) / first);
+            if (first > 0.) model->gyratorRatio = std::max(model->gyratorRatio, drive(tap) / first);
     }
 
     wdf::json::Value root(wdf::json::Type::Object);
@@ -505,14 +533,14 @@ std::optional<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, doubl
     root["kernel_size"] = 1;
     root["num_layers"] = static_cast<int>(layers.arrVal.size());
     root["layers"] = std::move(layers);
-    if (!model.layers.load(root.serialize())) {
+    if (!model->layers.load(root.serialize())) {
         error = "the derived layers did not load";
-        return std::nullopt;
+        return nullptr;
     }
     return model;
 } catch (const std::exception& e) {
     error = e.what();
-    return std::nullopt;
+    return nullptr;
 }
 
 void EqLight::offer(const Model& model) {
@@ -531,13 +559,23 @@ void EqLight::clear() {
     fade_ = 0;
 }
 
+void EqLight::drop() {
+    const std::lock_guard lock(mutex_);
+    pending_.reset();
+    hasPending_.store(false, std::memory_order_relaxed);
+    drop_.store(true, std::memory_order_release);
+}
+
 std::optional<double> EqLight::process(double inputVolts) noexcept {
+    if (drop_.exchange(false, std::memory_order_acquire) && current_)
+        leaving_ = current_->fadeSamples;
     if (fade_ == 0 && hasPending_.load(std::memory_order_acquire))
         if (const std::unique_lock lock(mutex_, std::try_to_lock); lock.owns_lock() && hasPending_.load(std::memory_order_relaxed)) {
             const bool first = !current_;
             std::swap(first ? current_ : next_, pending_);
             hasPending_.store(false, std::memory_order_relaxed);
             fade_ = first ? 0 : next_->fadeSamples;
+            leaving_ = 0;
         }
     if (!current_)
         return std::nullopt;
@@ -551,6 +589,13 @@ std::optional<double> EqLight::process(double inputVolts) noexcept {
         volts += (1. - static_cast<double>(fade_) / next_->fadeSamples) * (play(*next_) - volts);
         if (--fade_ == 0)
             std::swap(current_, next_);
+    }
+    fullShare_ = leaving_ > 0 ? 1. - (leaving_ - 1.) / current_->fadeSamples : 0.;
+    if (leaving_ > 0 && --leaving_ == 0) {
+        if (const std::unique_lock lock(mutex_, std::try_to_lock); !lock.owns_lock() || pending_)
+            leaving_ = 1;
+        else
+            std::swap(current_, pending_);
     }
     return volts;
 }

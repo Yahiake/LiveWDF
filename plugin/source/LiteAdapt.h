@@ -18,6 +18,8 @@ namespace livewdf {
 /// a second copy on a worker, so the audio thread never waits for one; the playing copy takes the parameters of the
 /// last finished step. The loaded profile stays as it is.
 class LiteAdapt {
+    friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav);
+
 public:
     enum class Layers { none, last, all };
     /// LIVEWDF_ADAPT=off|last|all, all when unset, so one build compares them by ear.
@@ -29,7 +31,7 @@ public:
     LiteAdapt();
     ~LiteAdapt();
     void load(const SuperSimplePowerAmp* base, Layers layers);
-    void start() { worker_.start(); }
+    void start() { worker_.start(false); }
     void setKnob(int index, float position) noexcept { played_.setKnob(index, position); }
     void process(float* samples, int frames) noexcept;
     void learn(const float* exact, int frames, bool alone) noexcept;

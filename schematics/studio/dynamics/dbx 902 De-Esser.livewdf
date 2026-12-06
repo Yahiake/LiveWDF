@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Dynamics",
+  "powerAmpProfile": "dbx-902-de-esser.json",
   "components": [
     {
       "id": "IN1",

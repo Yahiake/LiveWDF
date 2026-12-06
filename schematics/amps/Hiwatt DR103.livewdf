@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amps",
   "powerAmpProfile": "hiwatt-dr103.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "hiwatt-dr103.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "hiwatt-dr103-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -514,7 +530,7 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 442.89721189
+        "fullScaleVolts": 338.75571
       },
       "visual": {
         "flipped": true,

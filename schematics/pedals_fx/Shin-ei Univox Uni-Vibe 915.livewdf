@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "model": {
+        "file": "shin-ei-univox-uni-vibe-915.json"
+      }
+    }
+  ],
   "name": "Shin-ei Univox Uni-Vibe 915",
   "version": 3,
   "author": "LiveWDF",

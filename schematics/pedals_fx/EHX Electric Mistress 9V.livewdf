@@ -1,6 +1,15 @@
 {
   "author": "LiveWDF",
   "category": "Modulation",
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "model": {
+        "file": "ehx-electric-mistress-9v.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "V1",

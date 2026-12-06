@@ -1,9 +1,11 @@
 #include <catch2.hpp>
 
 #include <cmath>
+#include <filesystem>
 #include <string>
 
 #include "wdf/Engine.h"
+#include "wdf/compile/DcStarts.h"
 #include "spice/SpiceNet.h"
 
 // Phase 1 increment 1: prove the provided engine machinery (SpiceNet parser +
@@ -106,6 +108,28 @@ TEST_CASE("Capacitor startup voltage preserves polarity and repeats on reset",
     CHECK(dc.step(sources).at(out) == Approx(1.0));
 }
 
+TEST_CASE("Rejected-state recovery leaves the stored DC starts alone", "[engine][dc-recovery]") {
+    class Probe : public wdf::Engine {
+    public:
+        using Engine::Engine;
+        void stall() { consecutiveStateRejects_ = 8; recovery_.valid = false; }
+    };
+    const auto folder = std::filesystem::temp_directory_path() / "livewdf-dc-recovery-test";
+    wdf::engine::keepDcStartsIn(folder.string());
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.25);
+    c.addOpAmp("out", "out", "in", "0", "0", wdf::OpAmpModel::fromType(wdf::OpAmpType::Tl072), "U1");
+    c.addRes("out", "0", 1000.);
+    Probe engine(c, 48000.);
+    std::filesystem::remove_all(folder);
+    engine.stall();
+    engine.step({0.1});
+    const bool stored = std::filesystem::exists(folder);
+    wdf::engine::keepDcStartsIn("");
+    std::filesystem::remove_all(folder);
+    CHECK_FALSE(stored);
+}
+
 TEST_CASE("Rejected-state recovery matches a fresh DC solve across live changes", "[engine][dc-recovery]") {
     class Probe : public wdf::Engine {
     public:
@@ -136,13 +160,17 @@ TEST_CASE("Rejected-state recovery matches a fresh DC solve across live changes"
         REQUIRE(live.prepared() == expectedPrepared);
         live.stall(false);
         reference.stall(true);
+        // Each engine's recovery solve starts from its own last DC point, so the two agree to solver precision.
+        const auto near = [](const std::vector<double>& expected) {
+            return Catch::Matchers::Approx(expected).epsilon(1e-9).margin(1e-12);
+        };
         for (int n = 0; n < 16; ++n) {
             const std::vector<double> input{0.9 * std::cos(0.13 * n)};
-            REQUIRE(live.step(input) == reference.step(input));
-            REQUIRE(live.capacitorStates() == reference.capacitorStates());
-            REQUIRE(live.inductorStates() == reference.inductorStates());
-            REQUIRE(live.rootCurrents() == reference.rootCurrents());
-            REQUIRE(live.opAmpPole(0) == reference.opAmpPole(0));
+            REQUIRE_THAT(live.step(input), near(reference.step(input)));
+            REQUIRE_THAT(live.capacitorStates(), near(reference.capacitorStates()));
+            REQUIRE_THAT(live.inductorStates(), near(reference.inductorStates()));
+            REQUIRE_THAT(live.rootCurrents(), near(reference.rootCurrents()));
+            REQUIRE(live.opAmpPole(0) == Approx(reference.opAmpPole(0)).epsilon(1e-9).margin(1e-12));
         }
     };
     recover(true);

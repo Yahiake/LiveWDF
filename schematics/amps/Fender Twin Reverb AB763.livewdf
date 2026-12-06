@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amps",
   "powerAmpProfile": "fender-twin-reverb-ab763.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "fender-twin-reverb-ab763.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "fender-twin-reverb-ab763-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -598,8 +614,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 128.14455,
-        "powerAmpFullScaleVolts": 103.59558
+        "fullScaleVolts": 67.77451,
+        "powerAmpFullScaleVolts": 54.790779
       },
       "visual": {
         "flipped": true,

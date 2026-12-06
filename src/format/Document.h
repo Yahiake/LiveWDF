@@ -235,6 +235,7 @@ struct ProfileSection {
     std::vector<Port> ports;
     std::vector<std::string> held;  // rails frozen across the cut
     std::string modelFile, modelInline, fingerprint;
+    std::map<std::string, int> when{};  // switch label -> throw the model was fitted at; none: the drawn throws
     // Found at load, never saved: members when no part names the section, the ungated switches
     // inside (fitted per position, each a discrete knob), and why a Lite buys little or was refused.
     std::vector<std::string> parts{}, switches{};
@@ -671,6 +672,8 @@ struct LiveWDFDocument {
     /// The drawn sections, or for a sheet with none the one `powerAmpProfile` and `preampTap` describe,
     /// completed by detection: a type nobody drew is added, a drawn one without parts or ports gets them.
     std::vector<ProfileSection> sections() const;
+    /// Whether a section is drawn or named, the ones a Lite is played from; detection alone never gives one.
+    bool hasLite() const { return !profileSections.empty() || !powerAmpProfile.empty(); }
     /// The sections the nets alone imply, including refused candidates (no parts, a note saying why).
     std::vector<ProfileSection> detectedSections() const;
     bool inSection(const SchematicComponent& part, const ProfileSection& section) const;
@@ -678,10 +681,13 @@ struct LiveWDFDocument {
     bool partEnabled(const SchematicComponent& part) const;
     /// A fitted section stands for its parts as they were switched: every switch-gated part outside the power amp
     /// must be in the section exactly while it is switched in (a vibrato switched on plays Full), and every ungated
-    /// switch inside must be at the throw it was drawn with, which is the one the shipped profiles were fitted at.
+    /// switch inside must be at the throw it was drawn with, which is the one the shipped profiles were fitted at, or at the
+    /// throw the section's `when` names.
     bool sectionSwitchedAsFitted(const ProfileSection& section) const;
     /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
     std::string sectionFingerprint(const ProfileSection& section) const;
+    /// Sections without a fingerprint take the one of the same section in `drawn`, the circuit their Lites were fitted on.
+    void fingerprintSectionsAs(const LiveWDFDocument& drawn);
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
     bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const;
     /// The drawing without a dynamics device's heavy sidechain, with a rail on its gain element's control pin.

@@ -66,6 +66,38 @@ TEST_CASE("An eq section's fingerprint follows its network and nothing outside i
     CHECK(doc.sectionFingerprint(eq) != before);
 }
 
+TEST_CASE("A Lite fitted before a wire moved inside its section is refused", "[format][sections]") {
+    auto doc = load("schematics/pedals_fx/MXR Phase 90 Script.livewdf");
+    const auto section = doc.sections().front();
+    REQUIRE(section.fingerprint == doc.sectionFingerprint(section));
+    auto part = std::ranges::find_if(doc.components, [&](const auto& p) { return p.type == "cap" && doc.inSection(p, section); });
+    REQUIRE(part != doc.components.end());
+    part->pins.begin()->second = std::prev(part->pins.end())->second;
+    CHECK(section.fingerprint != doc.sectionFingerprint(section));
+    // A rig saved before its factory amp was rewired keeps the old wiring, checked against the factory file's.
+    const auto drawn = load("schematics/amps/Marshall 2555 Silver Jubilee - Lead.livewdf");
+    auto rig = drawn;
+    auto& preamp = *std::ranges::find(rig.profileSections, "preamp", &wdf::ProfileSection::type);
+    REQUIRE(preamp.fingerprint.empty());
+    auto cap = std::ranges::find_if(rig.components, [&](const auto& p) { return p.type == "cap" && rig.inSection(p, preamp); });
+    cap->pins.begin()->second = std::prev(cap->pins.end())->second;
+    rig.fingerprintSectionsAs(drawn);
+    CHECK(preamp.fingerprint == drawn.sectionFingerprint(preamp));
+    CHECK(preamp.fingerprint != rig.sectionFingerprint(preamp));
+}
+
+TEST_CASE("A section fitted at a moved switch plays in place of the drawn one", "[format][sections]") {
+    auto doc = load("schematics/amps/Mesa Boogie Dual Rectifier.livewdf");
+    for (auto& part : doc.components)
+        if (const auto label = part.properties.find("label"); label != part.properties.end() && label->second == "RED")
+            part.properties["select"] = "1", part.properties["drawnSelect"] = "0";
+    const auto sections = doc.sections();
+    const auto preamp = std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
+    CHECK(preamp->modelFile == "mesa-boogie-dual-rectifier-red-1-preamp.json");
+    CHECK(doc.sectionSwitchedAsFitted(*preamp));
+    CHECK_FALSE(doc.sectionSwitchedAsFitted(*std::ranges::find(sections, "power-amp", &wdf::ProfileSection::type)));
+}
+
 TEST_CASE("The LA-2A sidechain is found as the pilot cut it", "[format][sections]") {
     const auto doc = load("schematics/studio/dynamics/Teletronix-LA-2A.livewdf");
     const auto dynamics = found(doc.sections(), "dynamics");

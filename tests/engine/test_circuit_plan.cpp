@@ -566,7 +566,7 @@ TEST_CASE("An isolated series diode path retains its bleed resistor and midpoint
     c.addDiode("out", "0", wdf::DiodeModel(1e-10, 1.8, 4.0), "single");
     c.addDiode("0", "mid", wdf::DiodeModel(3e-9, 1.3, 2.0), "first");
     c.addDiode("mid", "out", wdf::DiodeModel(2e-12, 1.9, 18.0), "second");
-    c.addRes("mid", "out", 1e8);
+    c.addRes("mid", "out", 470e3);  // a megohm leak would fold the string into one law before any plan sees it
     for (bool loadedMidpoint : {false, true}) {
         if (loadedMidpoint) c.addCap("mid", "0", 10e-9);
         InspectPlan preview(c, 48000), exact(c, 48000);
@@ -1248,4 +1248,28 @@ TEST_CASE("Tube Preview follows the Soldano normal preamp changes without reject
     CHECK(preview.stateRejectCount() == 0);
     CHECK(errorEnergy < 1.e-6 * signalEnergy);
     CHECK(peakError / document.outputFullScaleVolts() < .001);
+}
+
+TEST_CASE("A split Preview's second core solves a block of triodes and pentodes like one core", "[engine][circuit-plan]") {
+    wdf::LiveWDFDocument doc, cut;
+    std::string error;
+    REQUIRE(doc.loadFromFile("schematics/studio/dynamics/Gates-Sta-Level-M5167.livewdf", error));
+    REQUIRE(doc.makeDynamicsLightDocument({"R35", "V6A", "V6B"}, "C10", 0, 0., "LIGHT_CONTROL", cut, error));
+    const auto c = wdf::circuitWithPortImpedances(cut);
+    std::vector<double> sources;
+    for (const auto& source : c.src)
+        sources.push_back(source.dc);
+    wdf::Engine early(c, 48000.), late(c, 48000.), whole(c, 48000.);
+    REQUIRE(late.preparePipelineStage(2));
+    REQUIRE(early.preparePipelineStage(1));
+    early.resumePipeline();
+    late.resumePipeline();
+    early.step(sources);
+    std::vector<double> handOver(early.pipelineOutputSize());
+    early.pipelineOutput(handOver.data());
+    std::copy(handOver.begin(), handOver.end(), late.pipelineInput());
+    const auto split = late.step(sources);
+    const auto& joint = whole.step(sources);
+    for (size_t n = 0; n < joint.size(); ++n)
+        REQUIRE(split[n] == Approx(joint[n]).margin(wdf::Engine::kPreviewTolerance));
 }

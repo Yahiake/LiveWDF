@@ -4,6 +4,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
+#include <numeric>
+#include <span>
 #include <utility>
 
 namespace livewdf {
@@ -13,8 +16,8 @@ float number(const wdf::json::Value& value, float fallback) {
     return value.isNumber() ? static_cast<float>(value.asDouble()) : fallback;
 }
 
-float onePole(float input, float alpha, float& state) noexcept {
-    alpha = std::clamp(alpha, 0.f, .99995f);
+float onePole(float input, float alpha, float maxAlpha, float& state) noexcept {
+    alpha = std::clamp(alpha, 0.f, maxAlpha);
     state = alpha * state + (1.f - alpha) * input;
     return state;
 }
@@ -32,6 +35,23 @@ float sigmoid(float value) noexcept {
     return term / (1.f + term);
 }
 
+float curveAt(std::span<const float> curve, float position) noexcept {
+    const float scaled = std::clamp(position, 0.f, 1.f) * static_cast<float>(curve.size() - 1);
+    const size_t point = std::min(static_cast<size_t>(scaled), curve.size() - 2);
+    const float frac = scaled - static_cast<float>(point);
+    return curve[point] + (curve[point + 1] - curve[point]) * frac;
+}
+
+template <size_t Size>
+int readNumbers(const wdf::json::Value& values, std::array<float, Size>& into) {
+    const size_t count = values.arrVal.size();
+    if (count < 2 || count > Size)
+        return 0;
+    for (size_t index = 0; index < count; ++index)
+        into[index] = number(values[index], 0.f);
+    return static_cast<int>(count);
+}
+
 } // namespace
 
 float SuperSimplePowerAmp::Biquad::process(float input) noexcept {
@@ -41,7 +61,7 @@ float SuperSimplePowerAmp::Biquad::process(float input) noexcept {
     return static_cast<float>(output);
 }
 
-// The fit's RBJ sections at its 48 kHz.
+// The fit's RBJ sections at the playing rate.
 void SuperSimplePowerAmp::Layer::follow(const std::array<float, knobControls>& knobs,
                                         const std::array<float, maxKnobs>& positions) noexcept {
     if (kfirKnobCount > 0) {
@@ -54,8 +74,17 @@ void SuperSimplePowerAmp::Layer::follow(const std::array<float, knobControls>& k
                 weight *= (corner >> k & 1) != 0 ? position : 1.f - position;
             }
             for (int tap = 0; tap < kernelSize; ++tap)
-                mixed[static_cast<size_t>(tap)] += weight * kfirTaps[static_cast<size_t>(corner)][static_cast<size_t>(kernelSize - 1 - tap)];
+                mixed[static_cast<size_t>(tap)] += weight * kfirTaps[static_cast<size_t>(corner)][static_cast<size_t>(tap)];
         }
+    }
+    if (clipKnob >= 0) {
+        const auto at = [&](size_t curve) {
+            return curveAt(std::span(clipCurves[curve]).first(static_cast<size_t>(clipPoints[curve])),
+                           positions[static_cast<size_t>(clipKnob)]);
+        };
+        clipDrive = std::exp(at(0));
+        clipShift = at(1);
+        clipLevel = std::exp(at(2));
     }
     double levelDb = 0.;
     for (size_t k = 0; k < knobs.size(); ++k)
@@ -68,8 +97,8 @@ void SuperSimplePowerAmp::Layer::follow(const std::array<float, knobControls>& k
             db += band.knobDb[k] * knobs[k];
             octaves += band.knobOctaves[k] * knobs[k];
         }
-        const double hz = std::clamp(band.hz * std::exp2(octaves), band.lowest, band.highest);
-        const double w = 2. * 3.141592653589793 * hz / 48000., cw = std::cos(w), alpha = std::sin(w) / (2. * std::max(band.q, 1e-3));
+        const double hz = std::min(std::clamp(band.hz * std::exp2(octaves), band.lowest, band.highest), .45 * rate);
+        const double w = 2. * 3.141592653589793 * hz / rate, cw = std::cos(w), alpha = std::sin(w) / (2. * std::max(band.q, 1e-3));
         const double a = std::pow(10., std::clamp(db, -30., 30.) / 40.);
         std::array<double, 6> k{1. + alpha * a, -2. * cw, 1. - alpha * a, 1. + alpha / a, -2. * cw, 1. - alpha / a};
         if (band.type == "low_cut") {
@@ -96,7 +125,7 @@ void SuperSimplePowerAmp::Layer::reset() noexcept {
 
 float SuperSimplePowerAmp::Layer::process(
     float input, const std::array<float, sharedControls>& shared,
-    float lowInputGain, float lowAlpha) noexcept {
+    float lowInputGain, float lowAlpha, float maxAlpha) noexcept {
     float fast = input;
     if (fir) {
         fast = 0.f;
@@ -128,18 +157,19 @@ float SuperSimplePowerAmp::Layer::process(
                 controlMix[static_cast<size_t>(output)][static_cast<size_t>(source)] * shared[static_cast<size_t>(source)];
 
     const float driveScale = std::max(.25f, 1.f + controls[0]);
-    const float driven = mixed * inputGain * driveScale;
+    const float driven = mixed * inputGain * clipDrive * driveScale;
     const float slope = driven - previous;
     const float spiked = driven + overshootBeta * std::max(0.f, 1.f + controls[3]) * slope;
     previous = driven;
     const float shape = std::clamp(clipShape, .25f, 8.f);
     const float threshold = std::clamp(clipGateThreshold, .1f, 1.5f)
         * std::max(.25f, 1.f + controls[1]);
-    float bias = clipBias;
+    const float rest = clipBias + clipShift;
+    float bias = rest;
     if (biasEnv)
         bias += controls[4];
     if (sag)
-        bias -= sagAmount * onePole(std::max(0.f, spiked), sagDecay, sagState);
+        bias -= sagAmount * onePole(std::max(0.f, spiked), sagDecay, maxAlpha, sagState);
     float biased = spiked + bias;
     const float sharpness = std::clamp(clipGateSharpness, 1.f, 12.f);
     const float gate = sigmoid((smoothAbs(biased) - threshold) * sharpness);
@@ -149,17 +179,17 @@ float SuperSimplePowerAmp::Layer::process(
     const float dynamicShape = shape * std::max(.25f, hardness);
     if (edge)
         biased += edgeAmount * gate * std::tanh(edgeGain * slope);
-    const float clipped = biased / (1.f + dynamicShape * smoothAbs(biased)) - clipBias / (1.f + dynamicShape * smoothAbs(clipBias));
-    const float restored = onePole((spiked - clipped) * lowInputGain, lowAlpha, lowState);
-    return (clipped + std::clamp(postClipLowLeak, 0.f, 1.f) * restored) * outputGain;
+    const float clipped = biased / (1.f + dynamicShape * smoothAbs(biased)) - rest / (1.f + dynamicShape * smoothAbs(rest));
+    const float restored = onePole((spiked - clipped) * lowInputGain, lowAlpha, maxAlpha, lowState);
+    return (clipped + std::clamp(postClipLowLeak, 0.f, 1.f) * restored) * outputGain * clipLevel;
 }
 
 std::array<float, SuperSimplePowerAmp::sharedControls>
 SuperSimplePowerAmp::Control::process(float input) noexcept {
     const float magnitude = smoothAbs(input);
-    std::array<float, sharedControls> shared{onePole(input * lowInputGain, lowAlpha, lowState),
-                                             onePole(magnitude, fastAlpha, fastState),
-                                             onePole(magnitude, slowAlpha, slowState)};
+    std::array<float, sharedControls> shared{onePole(input * lowInputGain, lowAlpha, maxAlpha, lowState),
+                                             onePole(magnitude, fastAlpha, maxAlpha, fastState),
+                                             onePole(magnitude, slowAlpha, maxAlpha, slowState)};
     std::ranges::copy(knobs, shared.begin() + 3);
     return shared;
 }
@@ -171,14 +201,12 @@ int SuperSimplePowerAmp::knobIndex(const std::string& name) const noexcept {
     return -1;
 }
 
-// A knob drives its control through a fitted taper, sampled at evenly spaced positions.
+// A knob drives its control through a fitted taper, sampled at evenly spaced positions. A warped fit samples it at
+// (i / (points - 1))^2 instead: a log pot does most of its work near 0, more than one even segment can hold.
 float SuperSimplePowerAmp::knobCurve(int index, float position) const noexcept {
-    const auto& curve = knobCurves_[static_cast<size_t>(index)];
-    const int points = knobCurveSizes_[static_cast<size_t>(index)];
-    const float scaled = std::clamp(position, 0.f, 1.f) * static_cast<float>(points - 1);
-    const int point = std::min(static_cast<int>(scaled), points - 2);
-    const float frac = scaled - static_cast<float>(point);
-    return curve[static_cast<size_t>(point)] + (curve[static_cast<size_t>(point + 1)] - curve[static_cast<size_t>(point)]) * frac;
+    const auto points = static_cast<size_t>(knobCurveSizes_[static_cast<size_t>(index)]);
+    return curveAt(std::span(knobCurves_[static_cast<size_t>(index)]).first(points),
+                   knobWarp_ ? std::sqrt(std::clamp(position, 0.f, 1.f)) : position);
 }
 
 void SuperSimplePowerAmp::setKnob(int index, float position) noexcept {
@@ -191,7 +219,7 @@ void SuperSimplePowerAmp::setKnob(int index, float position) noexcept {
             control_.knobs[pair++] = control_.knobs[i] * control_.knobs[j];
 }
 
-bool SuperSimplePowerAmp::load(const std::string& json) {
+bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
     wdf::json::Value root;
     std::string error;
     if (!wdf::json::Value::parse(json, root, error) || !root.isObject())
@@ -205,9 +233,11 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
         || static_cast<int>(layerJson.arrVal.size()) != count)
         return false;
 
-    SuperSimplePowerAmp next;
+    const auto built = std::make_unique<SuperSimplePowerAmp>();
+    auto& next = *built;
     next.layerCount_ = count;
     next.gainScale_ = number(root["gain_scale"], 1.f);
+    next.fitFullScaleVolts_ = number(root["fit_full_scale_volts"], 0.f);
     const auto& control = root["control"];
     next.control_.lowInputGain = number(control["low_input_gain"], .3f);
     next.control_.lowAlpha = number(control["low_alpha"], .97f);
@@ -221,14 +251,10 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
             next.knobNames_[static_cast<size_t>(index)] = knobs[static_cast<size_t>(index)]["name"].asString("");
             next.knobDefaults_[static_cast<size_t>(index)] = number(knobs[static_cast<size_t>(index)]["default"], 0.f);
             next.knobPositions_[static_cast<size_t>(index)] = next.knobDefaults_[static_cast<size_t>(index)];
-            const auto& curve = knobs[static_cast<size_t>(index)]["curve"];
-            const int points = static_cast<int>(curve.arrVal.size());
-            if (points < 2 || points > maxCurvePoints)
+            next.knobCurveSizes_[static_cast<size_t>(index)] =
+                readNumbers(knobs[static_cast<size_t>(index)]["curve"], next.knobCurves_[static_cast<size_t>(index)]);
+            if (next.knobCurveSizes_[static_cast<size_t>(index)] == 0)
                 return false;
-            next.knobCurveSizes_[static_cast<size_t>(index)] = points;
-            for (int point = 0; point < points; ++point)
-                next.knobCurves_[static_cast<size_t>(index)][static_cast<size_t>(point)] =
-                    number(curve[static_cast<size_t>(point)], 0.f);
         }
     }
 
@@ -236,6 +262,13 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
         return std::ranges::any_of(root["features"].arrVal, [&](const auto& name) { return name.asString("") == feature; });
     };
     next.knobPairs_ = has("knob_pairs");
+    next.knobWarp_ = root["knob_warp"].asBool(false);
+    for (const auto& knob : root["zero_knobs"].arrVal) {
+        const int index = knob.asInt(-1);
+        if (index < 0 || index >= next.knobCount_)
+            return false;
+        next.zeroKnobs_[static_cast<size_t>(index)] = next.knobsMoved_ = true;
+    }
     for (int index = 0; index < count; ++index) {
         auto& layer = next.layers_[static_cast<size_t>(index)];
         layer.sag = has("sag");
@@ -289,7 +322,7 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
                 if (sets[corner].arrVal.size() != static_cast<size_t>(kernel))
                     return false;
                 for (int tap = 0; tap < kernel; ++tap)
-                    layer.kfirTaps[corner][static_cast<size_t>(tap)] = number(sets[corner][static_cast<size_t>(tap)], 0.f);
+                    layer.kfirTaps[corner][static_cast<size_t>(tap)] = number(sets[corner][static_cast<size_t>(kernel - 1 - tap)], 0.f);
             }
             layer.knobbed = true;
             next.knobsMoved_ = true;
@@ -349,6 +382,49 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
         layer.edgeGain = number(value["edge_texture_gain"], 4.f);
         for (size_t knob = 0; knob < value["knob_level_db"].arrVal.size() && knob < layer.knobLevelDb.size(); ++knob)
             layer.knobLevelDb[knob] = number(value["knob_level_db"][knob], 0.f);
+        if (const auto& knobClip = value["knob_clip"]; knobClip.isObject()) {
+            layer.clipKnob = knobClip["knob"].asInt(-1);
+            if (!layer.clip || layer.clipKnob < 0 || layer.clipKnob >= next.knobCount_ || knobClip["curve"].arrVal.size() != 3)
+                return false;
+            for (size_t curve = 0; curve < 3; ++curve)
+                if ((layer.clipPoints[curve] = readNumbers(knobClip["curve"][curve], layer.clipCurves[curve])) == 0)
+                    return false;
+            layer.knobbed = next.knobsMoved_ = true;
+        }
+        if (rate == fittedRate)
+            continue;
+        // A first difference stands for a slope, which a sample further apart sees larger.
+        layer.overshootBeta *= static_cast<float>(rate / fittedRate);
+        layer.edgeGain *= static_cast<float>(rate / fittedRate);
+        layer.sagDecay = static_cast<float>(pole(layer.sagDecay, rate));
+        layer.rate = rate;
+        for (auto& section : std::span(layer.biquads).first(static_cast<size_t>(layer.biquadCount)))
+            moveBiquad(section, rate);
+        for (auto& set : std::span(layer.kfirTaps).first(size_t{1} << layer.kfirKnobCount))
+            resampleTaps(set, kernel, rate);
+        for (auto& branch : std::span(layer.taps).first(static_cast<size_t>(branches)))
+            layer.kernelSize = resampleTaps(branch, kernel, rate);
+        if (layer.knobbed)
+            layer.follow(next.control_.knobs, next.knobPositions_);
+    }
+    if (const auto& skip = root["skip"]; skip.isObject()) {
+        next.skipKnob_ = skip["knob"].asInt(-1);
+        next.skipSize_ = readNumbers(skip["taps"], next.skipTaps_);
+        next.skipPoints_ = readNumbers(skip["gain_curve"], next.skipCurve_);
+        if (next.skipKnob_ < 0 || next.skipKnob_ >= next.knobCount_ || next.skipSize_ == 0 || next.skipPoints_ == 0)
+            return false;
+        if (rate != fittedRate)
+            next.skipSize_ = resampleTaps(next.skipTaps_, next.skipSize_, rate);
+        next.knobsMoved_ = true;
+    }
+    if (rate != fittedRate)
+        for (auto* alpha : {&next.control_.lowAlpha, &next.control_.fastAlpha, &next.control_.slowAlpha, &next.control_.maxAlpha})
+            *alpha = static_cast<float>(pole(*alpha, rate));
+    if (rate > fittedRate) {
+        // The fit knows nothing past its own Nyquist; its moved kernels mirror their passband up there, so an exact
+        // preamp's tone near the host's Nyquist came out boosted.
+        const double w = std::numbers::pi * fittedRate / rate, cw = std::cos(w), a0 = 1. + std::sin(w) / std::numbers::sqrt2;
+        next.bandLimit_ = {(1. - cw) / 2. / a0, (1. - cw) / a0, (1. - cw) / 2. / a0, -2. * cw / a0, (2. - a0) / a0};
     }
     next.loaded_ = true;
     *this = std::move(next);
@@ -357,6 +433,8 @@ bool SuperSimplePowerAmp::load(const std::string& json) {
 
 void SuperSimplePowerAmp::reset() noexcept {
     control_.reset();
+    bandLimit_.reset();
+    skipHistory_.fill(0.f);
     for (int index = 0; index < layerCount_; ++index)
         layers_[static_cast<size_t>(index)].reset();
 }
@@ -364,20 +442,34 @@ void SuperSimplePowerAmp::reset() noexcept {
 void SuperSimplePowerAmp::process(float* samples, int frames, std::array<float, 4>* history, int historyLayer) noexcept {
     if (!loaded_ || samples == nullptr)
         return;
-    if (std::exchange(knobsMoved_, false))
+    if (std::exchange(knobsMoved_, false)) {
         for (int layer = 0; layer < layerCount_; ++layer)
             if (layers_[static_cast<size_t>(layer)].knobbed)
                 layers_[static_cast<size_t>(layer)].follow(control_.knobs, knobPositions_);
+        if (skipKnob_ >= 0)
+            skipGain_ = curveAt(std::span(skipCurve_).first(static_cast<size_t>(skipPoints_)),
+                                knobPositions_[static_cast<size_t>(skipKnob_)]);
+        zeroFade_ = 1.f;
+        for (size_t knob = 0; knob < static_cast<size_t>(knobCount_); ++knob)
+            if (zeroKnobs_[knob])
+                zeroFade_ *= std::clamp(knobPositions_[knob] * static_cast<float>(knobCurveSizes_[knob] - 1), 0.f, 1.f);
+    }
     for (int frame = 0; frame < frames; ++frame) {
-        float sample = samples[frame];
+        const float input = bandLimit_.process(samples[frame]);
+        float sample = input;
         const auto controls = control_.process(sample);
         for (int layer = 0; layer < layerCount_; ++layer) {
             if (history != nullptr && layer == historyLayer)
                 history[frame] = {sample, controls[0], controls[1], controls[2]};
             sample = layers_[static_cast<size_t>(layer)].process(
-                sample, controls, control_.lowInputGain, control_.lowAlpha);
+                sample, controls, control_.lowInputGain, control_.lowAlpha, control_.maxAlpha);
         }
-        samples[frame] = sample * gainScale_;
+        if (skipKnob_ >= 0) {
+            std::copy_backward(skipHistory_.begin(), skipHistory_.begin() + skipSize_ - 1, skipHistory_.begin() + skipSize_);
+            skipHistory_[0] = input;
+            sample += skipGain_ * std::inner_product(skipTaps_.begin(), skipTaps_.begin() + skipSize_, skipHistory_.begin(), 0.f);
+        }
+        samples[frame] = sample * gainScale_ * zeroFade_;
     }
 }
 

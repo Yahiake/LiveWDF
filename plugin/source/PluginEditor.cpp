@@ -13,6 +13,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <deque>
+#include <set>
+#include <map>
 #include <optional>
 
 namespace livewdf {
@@ -448,6 +451,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     solveQualityCombo_.addItem("Preview", 3);
     solveQualityCombo_.setTooltip("Preview uses compiled circuit approximations when available.");
     addAndMakeVisible(solveQualityCombo_);
+    addChildComponent(tooHeavy_);
     auto& parameters = processor_.getAPVTS();
     const auto refreshQuality = [this](float) { refreshSolveQuality(); };
     solveQualityAttach_ = std::make_unique<juce::ParameterAttachment>(
@@ -482,17 +486,19 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     // 5. Shared editor canvas, read-only. Mouse and keyboard gestures are
     //    disabled because the plugin is a player: editing belongs in the
     //    standalone editor, and a drag here must not silently diverge from the
-    //    engine's document.
+    //    engine's document. The rig shows neither circuit nor scope, only controls.
     schematicCanvas_.setInterceptsMouseClicks(false, false);
     schematicCanvas_.setWantsKeyboardFocus(false);
     schematicCanvas_.setMouseClickGrabsKeyboardFocus(false);
     schematicCanvas_.setMouseCursor(juce::MouseCursor::NormalCursor);
-    addAndMakeVisible(schematicCanvas_);
 
     // 6. Dual-Trace Oscilloscope
     oscilloscope_.setBuffers(&processor_.getInputScopeBuffer(), &processor_.getOutputScopeBuffer());
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
-    addAndMakeVisible(oscilloscope_);
+    if (!chain::rig) {
+        addAndMakeVisible(schematicCanvas_);
+        addAndMakeVisible(oscilloscope_);
+    }
 
     addChildComponent(previewPadBtn_);
     previewPadAttach_ = std::make_unique<ButtonAttachment>(
@@ -519,6 +525,13 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         addAndMakeVisible(slotTrimKnob_);
         addChildComponent(slotMakeupBtn_);
         slotMakeupBtn_.setTooltip("Play this device at its level-matched loudness instead of its raw volume");
+        for (size_t i = 0; i < blockLite_.size(); ++i) {
+            blockLite_[i].addItemList({"Full", "Auto", "Lite"}, 1);
+            blockLite_[i].setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Fast and Accurate play Full.");
+            blockLite_[i].onChange = [this, i] { processor_.slot(circuitSlot_).setBlockLite(i == 1, blockLite_[i].getSelectedId() - 1); };
+            addChildComponent(blockLite_[i]);
+        }
+        addChildComponent(blockLiteCaption_);
         addChildComponent(routingBtn_);
         editor::UiLookAndFeel::setLevel(routingBtn_, editor::UiLookAndFeel::ButtonLevel::device);
         routingBtn_.setClickingTogglesState(true);
@@ -549,6 +562,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     }
     slotTrimKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
     if (chain::rig) {
+        addChildComponent(ampMakeUpKnob_);
+        ampMakeUpKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
+        ampMakeUpAttach_ = std::make_unique<SliderAttachment>(processor_.getAPVTS(), "amp_make_up", ampMakeUpKnob_.slider());
         inputRoute_.addItemList({"Input: Instrument", "Input: Studio level"}, 1);
         inputRoute_.setTooltip("Instrument takes a guitar at each circuit's own input calibration. Studio level takes -18 dBFS as +4 dBu, for re-amping and line gear.");
     } else {
@@ -577,13 +593,13 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         if (chain::rig) {
             slotTrimKnob_.setViewportIgnoreDragFlag(true);
             mobileControls_.addAndMakeVisible(slotTrimKnob_);
+            ampMakeUpKnob_.setViewportIgnoreDragFlag(true);
+            mobileControls_.addChildComponent(ampMakeUpKnob_);
         }
         addAndMakeVisible(mobileControlsViewport_);
         for (auto* control : {static_cast<juce::Component*>(&reloadBtn_),
                               static_cast<juce::Component*>(&loadFileBtn_),
-                              static_cast<juce::Component*>(&titleLabel_),
-                              static_cast<juce::Component*>(&schematicCanvas_),
-                              static_cast<juce::Component*>(&oscilloscope_)})
+                              static_cast<juce::Component*>(&titleLabel_)})
             control->setVisible(false);
     }
     if (compactLayout || LiveWDFPluginProcessor::phoneSettings)
@@ -753,6 +769,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         mixAttach_ = std::make_unique<SliderAttachment>(processor_.slot(circuitSlot_).getAPVTS(), "mix", mixKnob_.slider());
         slotMakeupAttach_.reset();
         slotMakeupBtn_.setVisible(!amp);
+        ampMakeUpKnob_.setVisible(amp);
         if (!amp)
             slotMakeupAttach_ = std::make_unique<ButtonAttachment>(
                 processor_.getAPVTS(), juce::String(chain::circuitSlots[static_cast<size_t>(circuitSlot_)].id) + "_makeup", slotMakeupBtn_);
@@ -960,28 +977,42 @@ void LiveWDFPluginEditor::parentHierarchyChanged() {
 }
 
 void LiveWDFPluginEditor::showSettings() {
-    // Recalibrate CPU, the standalone's audio settings, a Lite switch per kind of device, the host's export choices,
+    // Recalibrate CPU, the standalone's audio settings, every block's Lite switch, the host's export choices,
     // the app's USB audio settings, About.
     struct Sheet final : juce::Component, juce::Timer {
-        explicit Sheet(LiveWDFPluginEditor& owner) {
-            static constexpr const char* kinds[] = {"Preamp", "Power amp", "EQs", "Dynamics", "Drives", "Modulation"};
+        explicit Sheet(LiveWDFPluginEditor& owner) : processor(owner.processor_) {
             static constexpr std::pair<const char*, const char*> exports[] = {
                 {"accurate_export", "Accurate when the host renders offline"},
                 {"export_4x", "4x Polyphase when the host renders offline"},
                 {"report_latency", "Report oversampling delay to the host"}};
-            liteTitle.setText("Lite", juce::dontSendNotification);
+            liteTitle.setText("Preview configuration", juce::dontSendNotification);
             addAndMakeVisible(liteTitle);
-            for (size_t i = 0; i < lite.size(); ++i) {
-                lite[i].kind.setText(kinds[i], juce::dontSendNotification);
-                lite[i].choice.addItemList({"Full", "Auto", "Lite"}, 1);
-                lite[i].choice.setTooltip(owner.processor_.overBudgetFor(LiveWDFPluginProcessor::liteSwitches[i])
-                    ? "Over the CPU budget on Full, so Auto plays Lite here"
-                    : "Lite uses a fitted copy: far less CPU, slightly less detail. Auto is Lite in Preview.");
-                lite[i].attachment = std::make_unique<ComboBoxAttachment>(owner.processor_.getAPVTS(),
-                    LiveWDFPluginProcessor::liteSwitches[i], lite[i].choice);
-                addAndMakeVisible(lite[i].kind);
-                addAndMakeVisible(lite[i].choice);
+            // The blocks in chain order, an amp's preamp and power amp apart, under one row that sets them all.
+            lite.emplace_back(-1, false);
+            for (const int unit : processor.chainOrder())
+                if (unit < chain::cabUnit && processor.slot(unit).hasCircuit()) {
+                    if (processor.slot(unit).liteFitted() & 2)
+                        lite.emplace_back(unit, true);
+                    lite.emplace_back(unit, false);
+                }
+            for (auto& row : lite) {
+                const auto name = row.slot < 0 ? juce::String("All blocks") : owner.blockName(row.slot);
+                const bool amp = row.slot >= 0 && processor.slot(row.slot).liteFitted() & 2;
+                row.kind.setText(amp ? name + (row.preamp ? " preamp" : " power amp") : name, juce::dontSendNotification);
+                row.kind.setMinimumHorizontalScale(1.0f);
+                row.choice.addItemList({"Full", "Auto", "Lite"}, 1);
+                row.choice.setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Fast and Accurate play Full.");
+                row.choice.onChange = [this, &row] {
+                    for (auto& target : lite)
+                        if (target.slot >= 0 && (row.slot < 0 || &target == &row) && fitted(target))
+                            processor.slot(target.slot).setBlockLite(target.preamp, row.choice.getSelectedId() - 1);
+                };
+                list.addAndMakeVisible(row.kind);
+                list.addAndMakeVisible(row.choice);
             }
+            blocks.setViewedComponent(&list, false);
+            blocks.setScrollBarsShown(true, false);
+            addAndMakeVisible(blocks);
             for (size_t i = 0; !compactLayout && i < exportChoices.size(); ++i) {
                 exportChoices[i].button.setButtonText(exports[i].second);
                 exportChoices[i].attachment = std::make_unique<ButtonAttachment>(owner.processor_.getAPVTS(), exports[i].first,
@@ -1001,12 +1032,27 @@ void LiveWDFPluginEditor::showSettings() {
                 if (child != nullptr)
                     addAndMakeVisible(child);
             const int rows = 3 + audio.isVisible() + static_cast<int>(lite.size()) + (compactLayout ? 0 : static_cast<int>(exportChoices.size()));
-            setSize(juce::jmin(360, owner.getWidth() - 2 * Ui::gutter), rows * (Ui::gap + Ui::globalButton) + Ui::gap
-                    + (hostSettings != nullptr ? hostSettings->getHeight() + Ui::gap : 0));
+            setSize(juce::jmin(360, owner.getWidth() - 2 * Ui::gutter), juce::jmin(owner.getHeight() - 4 * Ui::globalButton,
+                    rows * (Ui::gap + Ui::globalButton) + Ui::gap + (hostSettings != nullptr ? hostSettings->getHeight() + Ui::gap : 0)));
             timerCallback();
             startTimerHz(4);
         }
-        void timerCallback() override { recalibrate.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate CPU"); }
+        void timerCallback() override {
+            recalibrate.setButtonText(Calibration::running() ? "Calibrating..." : "Recalibrate CPU");
+            std::set<long> values;
+            for (auto& row : lite)
+                if (row.slot >= 0) {
+                    row.choice.setEnabled(fitted(row));
+                    const auto value = fitted(row) ? processor.slot(row.slot).blockLite(row.preamp) : 0;
+                    row.choice.setSelectedId(static_cast<int>(value) + 1, juce::dontSendNotification);
+                    if (fitted(row))
+                        values.insert(value);
+                }
+            if (values.size() == 1)
+                lite.front().choice.setSelectedId(static_cast<int>(*values.begin()) + 1, juce::dontSendNotification);
+            else
+                lite.front().choice.setText(values.empty() ? "" : "Mixed", juce::dontSendNotification);
+        }
         void resized() override {
             auto area = getLocalBounds().reduced(Ui::gap);
             const auto next = [&area] { area.removeFromTop(Ui::gap); return area.removeFromTop(Ui::globalButton); };
@@ -1014,23 +1060,39 @@ void LiveWDFPluginEditor::showSettings() {
             if (audio.isVisible())
                 audio.setBounds(next());
             liteTitle.setBounds(next());
-            for (auto& row : lite) {
-                auto line = next();
+            about.setBounds(area.removeFromBottom(Ui::globalButton));
+            area.removeFromBottom(Ui::gap);
+            if (hostSettings != nullptr)
+                hostSettings->setBounds(area.removeFromBottom(hostSettings->getHeight()));
+            for (auto choice = exportChoices.rbegin(); choice != exportChoices.rend(); ++choice)
+                if (choice->button.isVisible()) {
+                    choice->button.setBounds(area.removeFromBottom(Ui::globalButton));
+                    area.removeFromBottom(Ui::gap);
+                }
+            area.removeFromTop(Ui::gap);
+            blocks.setBounds(area);
+            const int height = static_cast<int>(lite.size()) * (Ui::gap + Ui::globalButton) - Ui::gap;
+            list.setSize(area.getWidth() - (height > area.getHeight() ? blocks.getScrollBarThickness() : 0), height);
+            for (int i = 0; auto& row : lite) {
+                auto line = juce::Rectangle<int>(0, i++ * (Ui::gap + Ui::globalButton), list.getWidth(), Ui::globalButton);
                 row.kind.setBounds(line.removeFromLeft(line.getWidth() / 2));
                 row.choice.setBounds(line);
             }
-            for (auto& choice : exportChoices)
-                if (choice.button.isVisible())
-                    choice.button.setBounds(next());
-            area.removeFromTop(Ui::gap);
-            if (hostSettings != nullptr)
-                hostSettings->setBounds(area.removeFromTop(hostSettings->getHeight()));
-            about.setBounds(area.removeFromBottom(Ui::globalButton));
         }
         juce::TextButton recalibrate, audio{"Audio / MIDI settings..."}, about{"About"};
         juce::Label liteTitle;
-        struct LiteRow { juce::Label kind; juce::ComboBox choice; std::unique_ptr<ComboBoxAttachment> attachment; };
-        std::array<LiteRow, std::size(LiveWDFPluginProcessor::liteSwitches)> lite;
+        LiveWDFPluginProcessor& processor;
+        struct LiteRow {
+            LiteRow(int unit, bool pre) : slot(unit), preamp(pre) {}
+            int slot;
+            bool preamp;
+            juce::Label kind;
+            juce::ComboBox choice;
+        };
+        std::deque<LiteRow> lite;
+        bool fitted(const LiteRow& row) const { return processor.slot(row.slot).liteFitted() & (row.preamp ? 4 : 1); }
+        juce::Viewport blocks;
+        juce::Component list;
         struct ExportChoice { juce::ToggleButton button; std::unique_ptr<ButtonAttachment> attachment; };
         std::array<ExportChoice, 3> exportChoices;
     };
@@ -1084,8 +1146,8 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
 void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     const auto doc = circuit().getDocumentSnapshot();
     schematicCanvas_.setDocument(doc);
-    // The rig's own DSP devices have no circuit to draw; their picture stands in its place.
-    devicePicture_ = dspUnit(doc.name, 0) ? juce::String(doc.name) : juce::String();
+    // The rig shows each device's picture where the plugin draws its circuit, as for a DSP device, which has none.
+    devicePicture_ = chain::rig ? blockName(circuitSlot_) : dspUnit(doc.name, 0) ? juce::String(doc.name) : juce::String();
     if (!compactLayout) {
         schematicCanvas_.setVisible(devicePicture_.isEmpty());
         repaint(schematicCanvas_.getBounds());
@@ -1101,26 +1163,28 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
 }
 
 void LiveWDFPluginEditor::refreshChain() {
+    // The single-circuit app has the amp slot only.
+    const auto present = [](int slot) { return chain::rig || slot == chain::ampSlot; };
     ChainView::Models models;
     for (int slot = 0; slot < ChainView::cab; ++slot) {
-        auto& circuit = processor_.shown().slot(slot);
-        const auto file = circuit.getCurrentCircuitFile();
-        models[static_cast<size_t>(slot)] = !circuit.hasCircuit() ? juce::String()
-            : file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(circuit.getDocumentSnapshot().name);
+        if (!present(slot))
+            continue;
+        models[static_cast<size_t>(slot)] = blockName(slot);
     }
     models[ChainView::cab] = processor_.outputImpulseName(false);
     models[ChainView::reverb] = processor_.outputImpulseName(true);
     chain_.setModels(models, selectedSlot_);
     std::array<ChainView::Load, ChainView::slotCount> loads{};
     for (int slot = 0; slot < ChainView::cab; ++slot)
-        if (processor_.slot(slot).hasCircuit()) {
+        if (present(slot) && processor_.slot(slot).hasCircuit()) {
             const auto load = processor_.slot(slot).takeLoad();
-            loads[static_cast<size_t>(slot)] = {load.level, load.peak, load.budget};
+            const auto& circuit = processor_.slot(slot);
+            loads[static_cast<size_t>(slot)] = {load.level, load.peak, load.budget, circuit.playingLite() | (circuit.liteFitted() & 2 ? 4 : 0)};
         }
     chain_.setLoads(loads);
     // An empty slot is full when even its lightest circuit would overload a thread.
     std::array<juce::String, ChainView::slotCount> full{};
-    for (int slot = 0; slot < ChainView::cab; ++slot)
+    for (int slot = 0; chain::rig && slot < ChainView::cab; ++slot)
         if (const auto& options = chain::circuitSlots[static_cast<size_t>(slot)].options;
             !processor_.slot(slot).hasCircuit() && !options.empty())
             full[static_cast<size_t>(slot)] = overloadedThread(slot, juce::String(std::string(options.front().name)));
@@ -1134,16 +1198,11 @@ void LiveWDFPluginEditor::refreshChain() {
         sends[static_cast<size_t>(slot)] = processor_.shown().slot(slot).sendJack();
     }
     std::vector<ChainView::Cable> cables;
-    // A loop's cables are its order, so they always play.
-    auto shownCables = processor_.shown().cables();
-    const auto stored = shownCables.size();
-    std::ranges::copy(processor_.shown().loopCables(), std::back_inserter(shownCables));
-    for (size_t i = 0; i < shownCables.size(); ++i) {
-        const auto& cable = shownCables[i];
+    // A loop's own cables are its order, so only the stored ones that patch over it are drawn.
+    for (const auto& cable : processor_.shown().cables()) {
         const auto& to = jacks[static_cast<size_t>(cable.to)];
         if (const auto jack = std::ranges::find(to, cable.jack, &ChainView::Jack::name); jack != to.end())
-            cables.push_back({cable.from, cable.to, static_cast<int>(jack - to.begin()),
-                              i >= stored || processor_.shown().cablePlays(cable, processor_.chainOrder())});
+            cables.push_back({cable.from, cable.to, static_cast<int>(jack - to.begin()), processor_.shown().cablePlays(cable, processor_.chainOrder())});
     }
     chain_.setCables(jacks, sends, processor_.shown().sidechainBusEnabled(), cables);
     // The selected device's jacks: a detector's are its sidechain, any other its loop.
@@ -1160,6 +1219,13 @@ void LiveWDFPluginEditor::refreshChain() {
         resized();
     }
     chain_.refresh();
+}
+
+juce::String LiveWDFPluginEditor::blockName(int slot) {
+    auto& circuit = processor_.shown().slot(slot);
+    const auto file = circuit.getCurrentCircuitFile();
+    return !circuit.hasCircuit() ? juce::String()
+        : file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(circuit.getDocumentSnapshot().name);
 }
 
 void LiveWDFPluginEditor::selectSlot(int slot) {
@@ -1212,23 +1278,35 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
         browser_->overBudget = [this, slot = circuitSlot_](const juce::File& file) {
             return overloadedThread(slot, file.getFileNameWithoutExtension()).isNotEmpty();
         };
-        browser_->cost = [this, slot = circuitSlot_](const juce::File& file) {
-            const auto name = file.getFileNameWithoutExtension();
-            const auto threads = processor_.chainThreads(slot, &name, false);
-            const auto& thread = *std::ranges::find_if(threads, &LiveWDFPluginProcessor::Thread::candidate);
-            return chain::costShares(slot, name.toStdString(), thread.budgetUs / thread.factor);
+        // The cards and the CPU strip read one plan, so a card's Full is its part of its core's bar.
+        const auto plan = [this, slot = circuitSlot_](const juce::String* name) {
+            return processor_.chainThreads(name != nullptr ? slot : -1, name, !processor_.liteRequested("lite_power_amp"));
         };
-        browser_->liteMode = circuit().playsLite();
+        browser_->cost = [plan, slot = circuitSlot_](const juce::File& file) {
+            const auto name = file.getFileNameWithoutExtension();
+            const auto threads = plan(&name);
+            const auto& thread = *std::ranges::find_if(threads, &LiveWDFPluginProcessor::Thread::candidate);
+            const auto id = name.toStdString();
+            return std::array{thread.load(chain::liteUs(slot, id)), thread.load(chain::worstUs(slot, id) + chain::powerUs(id))};
+        };
+        browser_->hasLite = [known = std::map<juce::String, bool>()](const juce::File& file) mutable {
+            const auto [found, added] = known.try_emplace(file.getFullPathName());
+            if (wdf::LiveWDFDocument doc; added) {
+                std::string error;
+                found->second = doc.loadFromFile(file.getFullPathName().toStdString(), error) && doc.hasLite();
+            }
+            return found->second;
+        };
+        browser_->liteMode = circuit().litePlaying();
         browser_->lightOnly = [this, slot = circuitSlot_](const juce::File& file) {
             const auto name = file.getFileNameWithoutExtension();
             return slot == chain::ampSlot && processor_.overloaded(processor_.chainThreads(slot, &name, true)).isNotEmpty();
         };
-        browser_->chainLoad = [this, slot = circuitSlot_](const juce::File* chosen) {
+        browser_->chainLoad = [plan](const juce::File* chosen) {
             editor::PresetLibraryPanel::Load load;
             const auto name = chosen != nullptr ? chosen->getFileNameWithoutExtension() : juce::String();
-            const bool full = !processor_.liteRequested("lite_power_amp");
-            for (const auto& thread : processor_.chainThreads(slot, chosen != nullptr ? &name : nullptr, full))
-                load.emplace_back(thread.title, static_cast<float>(thread.us / processor_.blockMicros()));
+            for (const auto& thread : plan(chosen != nullptr ? &name : nullptr))
+                load.push_back({thread.title, thread.load(thread.us), thread.load(thread.candidateUs)});
             return load;
         };
     }
@@ -1457,6 +1535,32 @@ void LiveWDFPluginEditor::timerCallback() {
     // in the constructor is not enough: the scope's timebase is in samples.
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
     tuner_.setSampleRate(processor_.getHostSampleRate());
+    for (size_t i = 0; chain::rig && i < blockLite_.size(); ++i) {
+        auto& circuit = processor_.slot(circuitSlot_);
+        const bool amp = circuit.liteFitted() & 2, fitted = circuit.liteFitted() & (i == 1 ? 4 : 1);
+        for (size_t choice = 0; choice < 3; ++choice)
+            blockLite_[i].changeItemText(static_cast<int>(choice) + 1, (amp ? i == 1 ? "Preamp " : "Power amp " : "") + juce::String(std::array{"Full", "Auto", "Lite"}[choice]));
+        blockLite_[i].setEnabled(fitted);
+        blockLite_[i].setSelectedId(fitted ? static_cast<int>(circuit.blockLite(i == 1)) + 1 : 1, juce::dontSendNotification);
+        if (const bool shown = circuit.hasCircuit() && (i == 0 || amp); shown != blockLite_[i].isVisible()) {
+            blockLite_[i].setVisible(shown);
+            blockLiteCaption_.setVisible(blockLite_[0].isVisible());
+            resized();
+        }
+    }
+    // Late or cut blocks in over 15 % of the last two seconds outside Preview; the warning holds ten seconds so it does not blink.
+    const auto now = juce::Time::getMillisecondCounter();
+    int late = processor_.cpuMeter().cuts.load(std::memory_order_relaxed);
+    for (const auto& thread : processor_.cpuMeter().thread)
+        late += thread.misses.load(std::memory_order_relaxed);
+    lateHistory_.emplace_back(now, late);
+    while (now - lateHistory_.front().first > 2000)
+        lateHistory_.pop_front();
+    const bool preview = processor_.compiledPreviewRequested();
+    const double blocks = (now - lateHistory_.front().first) * 1e-3 * processor_.getHostSampleRate() / juce::jmax(1, processor_.getBlockSize());
+    if (!preview && !processor_.isNonRealtime() && blocks > 0 && late - lateHistory_.front().second > .15 * blocks)
+        heavyUntil_ = now + 10000;
+    tooHeavy_.setVisible(!compactLayout && !preview && now < heavyUntil_);
     if (slotMakeupAttach_) {
         // The last device is already level matched: shown on, nothing to switch.
         const bool matched = circuit().endsLevelMatched();
@@ -1478,7 +1582,7 @@ void LiveWDFPluginEditor::timerCallback() {
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
 
-    if (!compactLayout) {
+    if (!compactLayout && !chain::rig) {
         // 1. Pass live probe voltages to the shared editor canvas
         schematicCanvas_.setNodeVoltages(circuit().getLiveProbeVoltages());
 
@@ -1488,9 +1592,9 @@ void LiveWDFPluginEditor::timerCallback() {
         // 3. The knobs and switches are APVTS parameters, not edits to the loaded
         //    document. Overlay them on the canvas so the drawing follows the sound.
         syncSchematicLiveState();
-        if (!grMeterBounds_.isEmpty())
-            repaint(grMeterBounds_);
     }
+    if (!compactLayout && !grMeterBounds_.isEmpty())
+        repaint(grMeterBounds_);
 
     // 4. The Reload button follows whether there is a file to reload. A circuit
     //    restored from host state has none, so the button is dead -- and says
@@ -1615,6 +1719,7 @@ void LiveWDFPluginEditor::resized() {
     cpuMeter_.setBounds(topBar.removeFromRight(CpuMeterView::width).reduced(0, 10));
     oversamplingCombo_.setBounds(topBar.removeFromRight(132).reduced(6, 10));
     solveQualityCombo_.setBounds(topBar.removeFromRight(120).reduced(6, 10));
+    tooHeavy_.setBounds(solveQualityCombo_.getBounds().expanded(4, 0).withY(solveQualityCombo_.getBottom()).withHeight(10));
     stereoBtn_.setBounds(topBar.removeFromRight(136).reduced(6, 10));
     titleLabel_.setBounds(16, 16, juce::jmin(240, juce::jmax(0, topBar.getWidth() - 22)), 20);
     chain_.knobsRightInset = chain::rig ? (experimentalBtn_.isVisible() ? 210 : 16) : 0;
@@ -1649,13 +1754,13 @@ void LiveWDFPluginEditor::resized() {
     layoutSourceSelectors(sources);
 
     // Keep the schematic visible when the host gives the selectors a short window.
-    auto bottomScope = bounds.removeFromBottom(juce::jlimit(76, 150, (getHeight() - 600) / 2));
+    auto bottomScope = bounds.removeFromBottom(chain::rig ? 0 : juce::jlimit(76, 150, (getHeight() - 600) / 2));
     oscilloscope_.setBounds(bottomScope.reduced(4));
 
     constexpr int fixedKnobWidth = 92;
     const int meterWidth = circuit().showsGainReduction() ? 56 : 0;
     const int count = static_cast<int>(dynamicPotKnobs_.size());
-    const int centreWidth = bounds.getWidth() - 24 - (chain::rig ? 2 : 1) * fixedKnobWidth - meterWidth;
+    const int centreWidth = bounds.getWidth() - 24 - ((chain::rig ? 2 : 1) + ampMakeUpKnob_.isVisible()) * fixedKnobWidth - meterWidth;
     const int maxPerRow = std::max(1, centreWidth / kMinDynamicKnobWidth);
     const int rows = std::max(1, (count + maxPerRow - 1) / maxPerRow);
     controlStripBounds_ = bounds.removeFromBottom(140 + (rows - 1) * 76);
@@ -1664,10 +1769,15 @@ void LiveWDFPluginEditor::resized() {
     previewPadBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
     slotMakeupBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
     routingBtn_.setBounds(routes.removeFromLeft(140).reduced(5, 0));
+    for (auto& choice : blockLite_)
+        choice.setBounds(routes.removeFromRight(140).reduced(5, 0));
+    blockLiteCaption_.setBounds(routes.removeFromRight(80));
 
     if (chain::rig)
         slotTrimKnob_.setBounds(knobStrip.removeFromLeft(fixedKnobWidth));
     mixKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
+    if (ampMakeUpKnob_.isVisible())
+        ampMakeUpKnob_.setBounds(knobStrip.removeFromRight(fixedKnobWidth));
     grMeterBounds_ = knobStrip.removeFromRight(meterWidth).reduced(meterWidth > 0 ? 6 : 0, 4);
 
     if (!dynamicPotKnobs_.empty()) {
@@ -1809,6 +1919,15 @@ void LiveWDFPluginEditor::resizedMobile() {
         routingBtn_.setBounds(title.removeFromRight(fitted(routingBtn_.getButtonText())).withTrimmedRight(Ui::gap));
     circuitLabel_.setBounds(title);
     bounds.removeFromTop(Ui::gap);
+    if (blockLiteCaption_.isVisible()) {
+        auto row = bounds.removeFromTop(Ui::deviceButton);
+        blockLiteCaption_.setBounds(row.removeFromLeft(fitted(blockLiteCaption_.getText()) - Ui::deviceButton / 2));
+        const int each = row.getWidth() / (blockLite_[1].isVisible() ? 2 : 1);
+        for (auto& choice : blockLite_)
+            if (choice.isVisible())
+                choice.setBounds(row.removeFromRight(each).withTrimmedLeft(Ui::gap));
+        bounds.removeFromTop(Ui::gap);
+    }
     auto selector = bounds.removeFromTop(Ui::deviceButton);
     moreBtn_.setBounds(selector.removeFromRight(Ui::deviceButton));
     selector.removeFromRight(Ui::gap);
@@ -1819,7 +1938,7 @@ void LiveWDFPluginEditor::resizedMobile() {
     const int width = juce::jmax(0, bounds.getWidth() - mobileControlsViewport_.getScrollBarThickness());
     const int knobColumns = phoneKnobColumns(width);
     const int switchColumns = juce::jmax(1, width / 120);
-    const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + (chain::rig ? 2 : 1);
+    const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + (chain::rig ? 2 : 1) + ampMakeUpKnob_.isVisible();
     const int switchCount = static_cast<int>(dynamicSwitchButtons_.size());
     const int switchesHeight = ((switchCount + switchColumns - 1) / switchColumns) * (Ui::deviceButton + Ui::gap);
     const int knobsHeight = ((knobCount + knobColumns - 1) / knobColumns) * Ui::deviceKnob;
@@ -1846,6 +1965,8 @@ void LiveWDFPluginEditor::resizedMobile() {
         placeKnob(slotTrimKnob_);
     for (auto& knob : dynamicPotKnobs_)
         placeKnob(*knob);
+    if (ampMakeUpKnob_.isVisible())
+        placeKnob(ampMakeUpKnob_);
     placeKnob(mixKnob_);
 }
 

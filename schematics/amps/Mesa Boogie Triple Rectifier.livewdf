@@ -2,6 +2,42 @@
   "author": "LiveWDF",
   "category": "Amps",
   "powerAmpProfile": "mesa-boogie-triple-rectifier.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "mesa-boogie-triple-rectifier.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "mesa-boogie-triple-rectifier-preamp.json"
+      }
+    },
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "mesa-boogie-triple-rectifier-red-1.json"
+      },
+      "when": {
+        "RED": 1
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "mesa-boogie-triple-rectifier-red-1-preamp.json"
+      },
+      "when": {
+        "RED": 1
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -1894,8 +1930,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 755.48529,
-        "powerAmpFullScaleVolts": 753.4063,
+        "fullScaleVolts": 844.57089,
+        "powerAmpFullScaleVolts": 842.24675,
         "powerAmpPreviewTrim": 1.0000586
       },
       "visual": {

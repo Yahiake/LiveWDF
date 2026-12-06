@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "aphex-aural-exciter-type-b.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Enhancement",
   "components": [

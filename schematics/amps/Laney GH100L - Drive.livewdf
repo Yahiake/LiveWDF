@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "laney-gh100l.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "laney-gh100l.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "laney-gh100l-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -32,6 +48,7 @@
     {
       "id": "R1",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!INPUT"
       },
       "type": "res",
@@ -48,6 +65,7 @@
     {
       "id": "Rin",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!INPUT"
       },
       "type": "res",
@@ -245,6 +263,7 @@
         "label": "Drive",
         "taper": "Log",
         "taperNote": "Laney 2188 sheet 3: Drive 1M A; no maker printed, 15% (alt 10%)",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "pot",
@@ -263,6 +282,7 @@
     {
       "id": "R stop V1b",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -292,6 +312,7 @@
       "id": "V1b",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "triode",
@@ -308,6 +329,7 @@
     {
       "id": "B+ V1b",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "rail",
@@ -324,6 +346,7 @@
     {
       "id": "R6",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -340,6 +363,7 @@
     {
       "id": "R3",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "res",
@@ -356,6 +380,7 @@
     {
       "id": "C3",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -372,6 +397,7 @@
     {
       "id": "C7",
       "properties": {
+        "section": "preamp",
         "enabledBy": "CHANNEL"
       },
       "type": "cap",
@@ -968,8 +994,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 366.2692898,
-        "powerAmpFullScaleVolts": 369.23717
+        "fullScaleVolts": 389.85371,
+        "powerAmpFullScaleVolts": 393.01269
       },
       "visual": {
         "flipped": false,

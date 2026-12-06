@@ -246,7 +246,7 @@ protected:
             jointLastIters_, jointLastTrials_, bestFn_, keptBest_, lastConverged_, lastResidual_,
             loadedJunctionEnabled_, triodePreviewEnabled_ && nPent_ > 0, modeTol_,
             loadedJunctionEnabled_ && blockCount_ == 0,
-            lampFolded() ? lamp_.frozen.data() : nullptr
+            lampFolded() ? lamp_.frozen.data() : nullptr, deadline_
         };
     }
 
@@ -268,7 +268,7 @@ protected:
             jfetFallbacks_, mosfetFallbacks_, gridLag_,
             mixedAffineEnabled_ && (blockCount_ == 1 || loadedJunctionEnabled_ || mixedAffineHolds_),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
-            triodePreviewEnabled_ && nPent_ > 0, true, dearJointFallback_, loadedJunctionEnabled_
+            triodePreviewEnabled_ && nPent_ > 0, true, dearJointFallback_, loadedJunctionEnabled_, false, deadline_
         };
     }
 
@@ -552,7 +552,8 @@ protected:
         const bool first = pipe_.stage == 1;
         const BlockView view{first ? &pipe_.blocks : pipe_.lagView ? &lagBlocks_ : &newtonBlocks_, &pipe_.order,
                              static_cast<int>(pipe_.order.size()),
-                             first ? pipe_.held.data() : pipe_.lagView ? lagHeld_.data() : nullptr, pipe_.frozen.data()};
+                             first ? pipe_.held.data() : pipe_.lagView ? lagHeld_.data() : nullptr, pipe_.frozen.data(),
+                             first ? nullptr : &pipe_.inPorts};
         solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol, fineBlockSolver_ ? 6 : 0);
     }
 

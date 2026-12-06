@@ -11,6 +11,7 @@
     "clip"
   ],
   "gain_scale": 1.0,
+  "fit_full_scale_volts": 346.192489,
   "control": {
     "low_input_gain": 3.7554636001586914,
     "low_alpha": 0.9423443078994751,

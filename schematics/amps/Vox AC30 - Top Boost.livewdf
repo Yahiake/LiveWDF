@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "vox-ac30-top-boost.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "vox-ac30-top-boost.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "vox-ac30-top-boost-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -306,6 +322,7 @@
     {
       "id": "B+ Top Boost",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!CHANNEL"
       },
       "type": "rail",
@@ -323,6 +340,7 @@
       "id": "V-TBA",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "!CHANNEL"
       },
       "type": "triode",
@@ -339,6 +357,7 @@
     {
       "id": "V-TBA-RP",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!CHANNEL"
       },
       "type": "res",
@@ -355,6 +374,7 @@
     {
       "id": "V-TBA-RK",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!CHANNEL"
       },
       "type": "res",
@@ -371,6 +391,7 @@
     {
       "id": "V-TBA-CK",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!CHANNEL"
       },
       "type": "cap",
@@ -400,6 +421,7 @@
       "id": "V-TBB",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "!CHANNEL"
       },
       "type": "triode",
@@ -416,6 +438,7 @@
     {
       "id": "R-Follower",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!CHANNEL"
       },
       "type": "res",
@@ -1170,8 +1193,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 446.31498,
-        "powerAmpFullScaleVolts": 439.27161,
+        "fullScaleVolts": 463.88478,
+        "powerAmpFullScaleVolts": 456.56414,
         "fastTrim": 1.0,
         "previewTrim": 1.0
       },

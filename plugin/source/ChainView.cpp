@@ -85,23 +85,35 @@ void ChainView::setFull(const std::array<juce::String, slotCount>& reasons) {
     }
 }
 
+// An amp whose preamp and power amp play differently shows both, the preamp first.
+juce::String ChainView::liteText(int lite, bool words) {
+    const auto word = [words](int on) { return juce::String(on != 0 ? words ? "Lite" : "LITE" : words ? "Full" : "FULL"); };
+    if (!(lite & 4) || (lite & 1) == (lite >> 1 & 1))
+        return word(lite & 1);
+    return words ? "preamp " + word(lite & 2) + ", power amp " + word(lite & 1) : word(lite & 2) + "\n" + word(lite & 1);
+}
+
 juce::String ChainView::getTooltip() {
     const auto mouse = getMouseXYRelative().toFloat();
     for (int at = 0; at < slotCount; ++at)
         if (const auto block = blockBounds(at, order_); block.contains(mouse)) {
             const auto& full = full_[static_cast<size_t>(order_[static_cast<size_t>(at)])];
+            if (const int lite = loads_[static_cast<size_t>(order_[static_cast<size_t>(at)])].lite; full.isEmpty() && lite >= 0 && liteBounds(block).contains(mouse))
+                return "Plays now: " + liteText(lite, true);
             return full.isNotEmpty() || !cpuRingBounds(block).contains(mouse) ? full : "CPU: how much of this core's audio time the device needs";
         }
     return {};
 }
 
+// Only the rings that changed repaint: a whole chain repainted at the editor's frame rate kept the UI thread busy.
 void ChainView::setLoads(const std::array<Load, slotCount>& loads) {
-    for (size_t i = 0; i < loads.size(); ++i) {
+    for (int at = 0; at < slotCount; ++at) {
+        const auto i = static_cast<size_t>(shown_[static_cast<size_t>(at)]);
         // The peak holds and falls back slowly, so a single late block stays readable.
-        const float peak = std::max(loads[i].peak, loads_[i].peak * .97f);
-        loads_[i] = {loads[i].level, peak, loads[i].budget};
+        const Load next{loads[i].level, std::max(loads[i].peak, loads_[i].peak * .97f), loads[i].budget, loads[i].lite};
+        if (std::exchange(loads_[i], next) != next)
+            repaint(cpuRingBounds(blockBounds(at, shown_)).getUnion(liteBounds(blockBounds(at, shown_))).getSmallestIntegerContainer());
     }
-    repaint();
 }
 
 bool ChainView::bypassed(int slot) const {
@@ -347,6 +359,8 @@ void ChainView::paint(juce::Graphics& g) {
             g.setFont(editor::Fonts::bold(14.0f));
             g.drawText(juce::String::charToString(0x2192), block.withX(block.getRight()).withWidth(gap), juce::Justification::centred);
         }
+        if (!g.clipRegionIntersects(block.getSmallestIntegerContainer()))
+            continue;
         const bool empty = slot < cab && model.isEmpty();
         const bool moving = dragged_ == slot || (inUnit && (dragged_ == amp || dragged_ == cab));
         g.beginTransparencyLayer((bypassed_[index] ? 0.42f : 1.0f) * (moving ? 0.6f : 1.0f));
@@ -365,7 +379,9 @@ void ChainView::paint(juce::Graphics& g) {
         else if (low && !empty)
             title.setRight(bypassBounds(block).getX() + 6.0f);
         g.setColour(muted);
-        editor::DevicePicture::drawName(g, titles[index], title, touch ? editor::Ui::smallFont : titleSize, 1, juce::Justification::centredLeft);
+        // A short card's title row can be too narrow for the kind's name at the smallest size; no title then, not "...".
+        if (juce::GlyphArrangement::getStringWidth(editor::Fonts::semiBold(9.0f), titles[index]) <= title.getWidth())
+            editor::DevicePicture::drawName(g, titles[index], title, touch ? editor::Ui::smallFont : titleSize, 1, juce::Justification::centredLeft);
         // Routing mode names the jacks in rows above the bottom row, so the name and picture sit above them.
         if (const int labels = labelRows(slot); !low || labels > 0)
             content.removeFromBottom(20.0f + 14.0f * static_cast<float>(labels));
@@ -394,12 +410,22 @@ void ChainView::paint(juce::Graphics& g) {
         // On touch an idle ring reads as broken, and the detail page shows the load anyway.
         if (const auto& load = loads_[index]; !touch && !empty && slot < cab)
             glow::drawCpuRing(g, cpuRingBounds(block), load.level, load.peak, load.budget);
+        // A phone's short cards have no room beside the name; its detail page shows the switch.
+        if (const auto& load = loads_[index]; !touch && !empty && slot < cab && load.lite >= 0) {
+            g.setColour(muted);
+            g.setFont(editor::Fonts::bold(8.0f));
+            const auto area = liteBounds(block).withRight(bypassBounds(block).getCentreX() - 7.0f);
+            g.drawFittedText(liteText(load.lite, false), area.toNearestInt(), juce::Justification::centredLeft, 2);
+        }
         g.endTransparencyLayer();
         // Outside the dimmed layer: removing a device is how a greyed chain gets back within budget.
         if (clearable(slot)) {
             g.setColour(juce::Colour(0xFFEDF3F6));
             g.setFont(editor::Fonts::bold(touch ? 16.0f : 14.0f));
-            g.drawText(juce::String::charToString(0x00D7), clearBounds(block), juce::Justification::centred);
+            // A short card's cross can sit in a sliver narrower than the glyph, which JUCE would drop or turn into "...".
+            const auto cross = clearBounds(block);
+            g.drawText(juce::String::charToString(0x00D7), cross.withSizeKeepingCentre(std::max(cross.getWidth(), 20.0f), cross.getHeight()),
+                       juce::Justification::centred);
         }
     }
     paintCables(g);

@@ -1,6 +1,15 @@
 {
   "author": "LiveWDF",
   "category": "Delay",
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "model": {
+        "file": "boss-dm-2-analog-delay.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "VDC1",

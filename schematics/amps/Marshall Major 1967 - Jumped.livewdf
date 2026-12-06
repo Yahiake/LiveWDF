@@ -2,6 +2,25 @@
   "author": "LiveWDF",
   "category": "Amps",
   "powerAmpProfile": "marshall-major-1967-jumped.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "held": [
+        "HT"
+      ],
+      "model": {
+        "file": "marshall-major-1967-jumped.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "marshall-major-1967-jumped-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "HT",
@@ -175,6 +194,7 @@
     {
       "id": "R-In-1",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!INPUT"
       },
       "type": "res",
@@ -191,6 +211,7 @@
     {
       "id": "R-In-2",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!INPUT"
       },
       "type": "res",
@@ -207,6 +228,7 @@
     {
       "id": "R1-R2",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!INPUT"
       },
       "type": "res",
@@ -223,6 +245,7 @@
     {
       "id": "R3-R4",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!INPUT"
       },
       "type": "res",
@@ -240,6 +263,7 @@
       "id": "V1A",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "!BRIGHT ONLY"
       },
       "type": "triode",
@@ -268,6 +292,7 @@
     {
       "id": "V1A-RK",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!BRIGHT ONLY"
       },
       "type": "res",
@@ -284,6 +309,7 @@
     {
       "id": "V1A-CK",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!BRIGHT ONLY"
       },
       "type": "cap",
@@ -301,6 +327,7 @@
       "id": "V1B",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "!NORMAL ONLY"
       },
       "type": "triode",
@@ -329,6 +356,7 @@
     {
       "id": "V1B-RK",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!NORMAL ONLY"
       },
       "type": "res",
@@ -345,6 +373,7 @@
     {
       "id": "V1B-CK",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!NORMAL ONLY"
       },
       "type": "cap",
@@ -1297,8 +1326,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 512.93334,
-        "powerAmpFullScaleVolts": 518.4441,
+        "fullScaleVolts": 385.57523,
+        "powerAmpFullScaleVolts": 389.7177,
         "previewTrim": 1.0,
         "powerAmpPreviewTrim": 1.0
       },

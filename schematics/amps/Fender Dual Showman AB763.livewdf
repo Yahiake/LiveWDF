@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amps",
   "powerAmpProfile": "fender-dual-showman-ab763.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "fender-dual-showman-ab763.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "fender-dual-showman-ab763-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -432,8 +448,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 135.99628,
-        "powerAmpFullScaleVolts": 57.91466,
+        "fullScaleVolts": 73.176702,
+        "powerAmpFullScaleVolts": 31.162645,
         "powerAmpPreviewTrim": 1.0109831,
         "previewTrim": 1.0046558
       },

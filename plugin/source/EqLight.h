@@ -34,21 +34,26 @@ public:
 
     /// The op-amps every path from the input to the output crosses, in signal order.
     static std::vector<std::string> seriesOpAmps(const wdf::LiveWDFDocument& doc);
-    static std::optional<Model> derive(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
+    static std::unique_ptr<Model> derive(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
                                        const Moves& resistors, const std::vector<double>& sources, size_t input,
                                        int output, const std::vector<std::string>& series, std::string& error);
 
     void offer(const Model& model);
     void clear();
+    /// After a failed derivation Full takes over: it fades in over one fade.
+    void drop();
+    /// How much of Full the caller mixes into `process`'s volts while it takes over.
+    double fullShare() const noexcept { return fullShare_; }
     /// The output node's volts, or none before the first model arrives.
     std::optional<double> process(double inputVolts) noexcept;
 
 private:
     std::mutex mutex_;
-    std::atomic<bool> hasPending_{false};
+    std::atomic<bool> hasPending_{false}, drop_{false};
     // The audio thread swaps pointers only; the model it lets go waits in `pending_` to be freed off it.
     std::unique_ptr<Model> pending_, current_, next_;
-    int fade_ = 0;
+    int fade_ = 0, leaving_ = 0;
+    double fullShare_ = 0.;
 };
 
 } // namespace livewdf

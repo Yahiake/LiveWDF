@@ -1,18 +1,23 @@
 #pragma once
 
+#include "FittedRate.h"
+
 #include <array>
 #include <string>
 
 namespace livewdf {
 
+/// Hundreds of KB: a load keeps its models on the heap, since loads run on worker threads with 1 MB of stack on Android.
 class SuperSimplePowerAmp {
 public:
-    bool load(const std::string& json);
+    bool load(const std::string& json, double rate = fittedRate);
     void reset() noexcept;
     void process(float* samples, int frames, std::array<float, 4>* history = nullptr, int historyLayer = 0) noexcept;
     bool loaded() const noexcept { return loaded_; }
     int knobIndex(const std::string& name) const noexcept;
     void setKnob(int index, float position) noexcept;
+    // Rigs saved before a full-scale change keep their old value, so the Lite follows the document.
+    void followFullScale(double volts) noexcept { gainScale_ *= fitFullScaleVolts_ > 0.f ? static_cast<float>(fitFullScaleVolts_ / volts) : 1.f; }
 
 private:
     friend class LiteAdapt;
@@ -61,6 +66,7 @@ private:
         float sagAmount = 0.f, sagDecay = .988f, sagState = 0.f, hysteresis = 0.f, edgeAmount = 0.f, edgeGain = 4.f;
         int rows = 4, columns = sharedControls;
         bool knobbed = false;
+        double rate = fittedRate;
         std::array<Band, maxBiquads> bands{};
         std::array<float, knobControls> knobLevelDb{};
         float knobLevel = 1.f;
@@ -68,14 +74,19 @@ private:
         int kfirKnobCount = 0;
         std::array<int, maxKfirKnobs> kfirKnobs{};
         std::array<std::array<float, maxKernel>, 1 << maxKfirKnobs> kfirTaps{};
+        // knob_clip: one knob's curves move the clip's drive (log), bias (added) and output (log).
+        int clipKnob = -1;
+        std::array<int, 3> clipPoints{};
+        std::array<std::array<float, maxCurvePoints>, 3> clipCurves{};
+        float clipDrive = 1.f, clipShift = 0.f, clipLevel = 1.f;
         void follow(const std::array<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
         float process(float input, const std::array<float, sharedControls>& control,
-                      float lowInputGain, float lowAlpha) noexcept;
+                      float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
         void reset() noexcept;
     };
 
     struct Control {
-        float lowInputGain = .3f, lowAlpha = .97f;
+        float lowInputGain = .3f, lowAlpha = .97f, maxAlpha = .99995f;
         float fastAlpha = .65f, slowAlpha = .985f;
         float lowState = 0.f, fastState = 0.f, slowState = 0.f;
         std::array<float, knobControls> knobs{};
@@ -85,14 +96,22 @@ private:
 
     std::array<Layer, maxLayers> layers_{};
     Control control_{};
+    Biquad bandLimit_{};
     std::array<std::string, maxKnobs> knobNames_{};
     std::array<float, maxKnobs> knobDefaults_{}, knobPositions_{};
     std::array<std::array<float, maxCurvePoints>, maxKnobs> knobCurves_{};
     std::array<int, maxKnobs> knobCurveSizes_{};
     float knobCurve(int index, float position) const noexcept;
     int layerCount_ = 0, knobCount_ = 0;
-    bool knobPairs_ = false;
-    float gainScale_ = 1.f;
+    bool knobPairs_ = false, knobWarp_ = false;
+    std::array<bool, maxKnobs> zeroKnobs_{};
+    float zeroFade_ = 1.f;
+    float gainScale_ = 1.f, fitFullScaleVolts_ = 0.f;
+    // skip: an FIR of the input, newest sample first, added after the layers, its gain a curve over one knob.
+    int skipKnob_ = -1, skipSize_ = 0, skipPoints_ = 0;
+    float skipGain_ = 0.f;
+    std::array<float, maxKernel> skipTaps_{}, skipHistory_{};
+    std::array<float, maxCurvePoints> skipCurve_{};
     bool loaded_ = false, knobsMoved_ = false;
 };
 

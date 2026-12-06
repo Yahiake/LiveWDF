@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "marshall-1959-super-lead-jumped.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "marshall-1959-super-lead-jumped.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "marshall-1959-super-lead-jumped-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -20,6 +36,7 @@
     {
       "id": "R1-R2",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!INPUT"
       },
       "type": "res",
@@ -36,6 +53,7 @@
     {
       "id": "R3-R4",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!INPUT"
       },
       "type": "res",
@@ -52,6 +70,7 @@
     {
       "id": "R-In-1",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!INPUT"
       },
       "type": "res",
@@ -68,6 +87,7 @@
     {
       "id": "R-In-2",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!INPUT"
       },
       "type": "res",
@@ -96,6 +116,7 @@
     {
       "id": "B+",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!ERA"
       },
       "type": "rail",
@@ -169,6 +190,7 @@
       "id": "V1A",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "!BRIGHT ONLY"
       },
       "type": "triode",
@@ -213,6 +235,7 @@
     {
       "id": "V1A-CK",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!ERA"
       },
       "type": "cap",
@@ -258,6 +281,7 @@
       "id": "V1B",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "!NORMAL ONLY"
       },
       "type": "triode",
@@ -288,6 +312,7 @@
     {
       "id": "V1B-RK",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!NORMAL ONLY"
       },
       "type": "res",
@@ -304,6 +329,7 @@
     {
       "id": "V1B-CK",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!NORMAL ONLY"
       },
       "type": "cap",
@@ -346,6 +372,7 @@
     {
       "id": "C-Bright",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!ERA"
       },
       "type": "cap",
@@ -484,6 +511,7 @@
     {
       "id": "C-Mix-Bright",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!ERA"
       },
       "type": "cap",
@@ -546,6 +574,7 @@
     {
       "id": "V2A-RK",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!ERA"
       },
       "type": "res",
@@ -632,6 +661,7 @@
     {
       "id": "C-Treble",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!ERA"
       },
       "type": "cap",
@@ -1434,8 +1464,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 949.75749594,
-        "powerAmpFullScaleVolts": 976.77513
+        "fullScaleVolts": 1126.985,
+        "powerAmpFullScaleVolts": 1159.0442
       },
       "visual": {
         "flipped": false,
@@ -1447,6 +1477,7 @@
     {
       "id": "V2A-CK",
       "properties": {
+        "section": "preamp",
         "enabledBy": "!ERA"
       },
       "type": "cap",

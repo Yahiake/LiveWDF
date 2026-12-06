@@ -68,6 +68,9 @@ public:
                     vo -= z * iiData[c];
             }
         }
+        if (view.replayed)
+            for (int c : *view.replayed)
+                vo -= zr[c] * iiData[c];
         return vo;
     }
 
@@ -115,6 +118,9 @@ public:
                     vo -= z * iiData[c];
             }
         }
+        if (view.replayed)
+            for (int c : *view.replayed)
+                vo -= zr[c] * iiData[c];
         return vo;
     }
 

@@ -88,6 +88,14 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     runtimeBlockUsed_ = false;
     lastBlockFallback_ = false;
     lastStateRejected_ = false;
+    lastAborted_ = false;
+    // A converged solve would otherwise keep starting samples past the deadline; a recovery waits for the next block.
+    if (deadline_ != deadline_.max() && blockBound() && std::chrono::steady_clock::now() >= deadline_) {
+        lastAborted_ = lastStateRejected_ = true;
+        lastConverged_ = false;
+        ++aborts_;
+        return node_;
+    }
     lastMaxNodeIndex_ = -1;
     lastMaxNodeVolts_ = 0.0;
     lastRejectNodeIndex_ = -1;
@@ -101,6 +109,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (consecutiveStateRejects_ >= 8) {
         consecutiveStateRejects_ = 0;
         recoverOperatingPoint();
+        ++recoveries_;
         newtonIters_ = 0;
         deviceEvals_ = 0;
         lineTrials_ = 0;
@@ -411,7 +420,9 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     };
     const double* nodeData = node_.data();
     const double* eoffData = eoff_.data();
-    bool stateOk = stateAcceptable();
+    lastAborted_ = deadline_ == deadline_.min() ||
+        (!lastConverged_ && deadline_ != deadline_.max() && std::chrono::steady_clock::now() >= deadline_);
+    bool stateOk = !lastAborted_ && stateAcceptable();
     if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;
@@ -451,8 +462,12 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         vvPrev2_ = vvSafe_;
         lastConverged_ = false;
         lastStateRejected_ = true;
-        ++stateRejections_;
-        ++consecutiveStateRejects_;
+        if (lastAborted_) {
+            ++aborts_;
+        } else {
+            ++stateRejections_;
+            ++consecutiveStateRejects_;
+        }
         tock(prof_.post);
         return node_;
     }

@@ -1534,8 +1534,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 271.06202,
-        "powerAmpFullScaleVolts": 297.07268,
+        "fullScaleVolts": 308.89859,
+        "powerAmpFullScaleVolts": 338.53998,
         "powerAmpPreviewTrim": 1.0092377,
         "fastTrim": 1.0091325,
         "previewTrim": 1.0270828
@@ -6537,6 +6537,8 @@
       "MID",
       "HIGH",
       "VOLUME",
+      "Resonance",
+      "Presence",
       "ONE GAIN",
       "ONE LOW",
       "ONE MID",
@@ -6546,9 +6548,7 @@
       "TWO LOW",
       "TWO MID",
       "TWO HIGH",
-      "TWO VOLUME",
-      "Resonance",
-      "Presence"
+      "TWO VOLUME"
     ]
   },
   "name": "EVH 5150 III 100S Stealth - Channel 3",

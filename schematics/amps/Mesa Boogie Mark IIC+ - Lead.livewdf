@@ -2,6 +2,22 @@
   "author": "LiveWDF",
   "category": "Amp",
   "powerAmpProfile": "mesa-boogie-mark-iic-lead.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "mesa-boogie-mark-iic-lead.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "mesa-boogie-mark-iic-lead-preamp.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -494,6 +510,7 @@
     {
       "id": "R21",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "res",
@@ -525,6 +542,7 @@
         "label": "Lead Drive",
         "taper": "Log",
         "taperNote": "IIC+ factory drawing: Lead drive 1M, no code; audio, no maker printed, 15% (alt 10%)",
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "pot",
@@ -555,6 +573,7 @@
     {
       "id": "R22",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "res",
@@ -584,6 +603,7 @@
       "id": "V3B",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "triode",
@@ -600,6 +620,7 @@
     {
       "id": "C+ V3B",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "rail",
@@ -616,6 +637,7 @@
     {
       "id": "R26",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "res",
@@ -632,6 +654,7 @@
     {
       "id": "R23",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "res",
@@ -648,6 +671,7 @@
     {
       "id": "C23",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "cap",
@@ -664,6 +688,7 @@
     {
       "id": "C22",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "cap",
@@ -680,6 +705,7 @@
     {
       "id": "C25",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "cap",
@@ -696,6 +722,7 @@
     {
       "id": "R25",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "res",
@@ -724,6 +751,7 @@
     {
       "id": "R24",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "res",
@@ -752,6 +780,7 @@
     {
       "id": "C24",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "cap",
@@ -781,6 +810,7 @@
       "id": "V4A",
       "properties": {
         "model": "12AX7",
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "triode",
@@ -797,6 +827,7 @@
     {
       "id": "C+ V4A",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "rail",
@@ -813,6 +844,7 @@
     {
       "id": "R27",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "res",
@@ -829,6 +861,7 @@
     {
       "id": "R30",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "res",
@@ -845,6 +878,7 @@
     {
       "id": "C27",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "cap",
@@ -861,6 +895,7 @@
     {
       "id": "C29",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "cap",
@@ -889,6 +924,7 @@
     {
       "id": "R29",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "res",
@@ -905,6 +941,7 @@
     {
       "id": "C30",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "cap",
@@ -921,6 +958,7 @@
     {
       "id": "R31",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "res",
@@ -937,6 +975,7 @@
     {
       "id": "C31",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "cap",
@@ -965,6 +1004,7 @@
     {
       "id": "R32",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "res",
@@ -993,6 +1033,7 @@
     {
       "id": "C32",
       "properties": {
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "cap",
@@ -1202,6 +1243,7 @@
         "label": "Lead Master",
         "taper": "Log",
         "taperNote": "IIC+ factory drawing: Lead master 250K rheostat, no code; audio, no maker printed, 15% (alt 10%)",
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "varres",
@@ -1517,8 +1559,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 837.35184,
-        "powerAmpFullScaleVolts": 840.60879
+        "fullScaleVolts": 971.73877,
+        "powerAmpFullScaleVolts": 975.51843
       },
       "visual": {
         "flipped": false,
@@ -2463,6 +2505,7 @@
       "properties": {
         "label": "Treble Shift",
         "select": "0",
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "switch_res",
@@ -2758,6 +2801,7 @@
       "properties": {
         "label": "Lead Bright",
         "select": "0",
+        "section": "preamp",
         "enabledBy": "MODE"
       },
       "type": "switch_res",
