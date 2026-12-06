@@ -14,6 +14,7 @@
     <div class="header-inner">
       <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">∿</span> LiveWDF</a>
       <nav aria-label="Main navigation">
+        <a href="index.html#rig">The Rig</a>
         <a href="index.html#presets">Factory presets</a>
         <a href="index.html#demos">Sound demos</a>
         <a href="index.html#architecture">Architecture</a>
@@ -58,6 +59,7 @@
     <section id="big-picture" class="doc-section">
       <h2>The big picture</h2>
       <p>LiveWDF plays a circuit, not a recording of one. You give it a schematic and it works out every voltage in that circuit, one sample at a time, while you play.</p>
+      <p>In LiveWDF Rig a whole chain plays this way, from the gate to the reverb: every block is its own simulated circuit, and each one ships a Lite that steps in when time runs short.</p>
       <p>A schematic file lists the parts, their values and how they are wired. The part library adds what each part does: how a 12AX7 or a 2N3904 turns voltage into current.</p>
       <p>Before playing, the circuit is compiled. The linear parts (resistors, capacitors, inductors) are folded into one network that is cheap to step. The parts that bend the signal, such as tubes, transistors and diodes, are split into stages: small groups of parts that pull on each other within a sample.</p>
       <p>On every sample the engine solves each stage in order and updates the capacitors and inductors for the next one. At 48 kHz with 128-frame buffers it has 2.67 ms for each buffer, so every stage has to settle fast.</p>
