@@ -685,6 +685,59 @@ void LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc) {
     const auto preamp = std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
     const bool amp = liteSwitch_ == liteSwitches[1] && preamp != sections.end();
     liteFitted_.store((!sections.empty() && fitted(sections.front()) ? 1 : 0) | (amp ? 2 | (fitted(*preamp) ? 4 : 0) : 0));
+    liteMissing_ = !missingLites(doc).empty();
+}
+
+std::pair<juce::String, bool> LiveWDFPluginProcessor::prepareLiteButton() const {
+    const auto outcome = prepareLite_.text();
+    if (prepareLite_.running())
+        return {outcome, true};
+    if (!hasCircuit() || !liteMissing_)
+        return {outcome.startsWith("Match") || outcome == "Lite ready" ? outcome : juce::String(), false};
+    if (outcome.isNotEmpty())
+        return {outcome, outcome.startsWith("Lite failed")};
+    // The fit's pool alone takes about 2 GB.
+    if (juce::SystemStats::getMemorySizeInMegabytes() < 6144)
+        return {"Prepare Lite needs more memory", false};
+    return {"Prepare Lite", true};
+}
+
+void LiveWDFPluginProcessor::pressPrepareLite() {
+    if (prepareLite_.running())
+        return prepareLite_.forget();
+    prepareLite_.start(currentDoc_, prepareLiteThreads());
+}
+
+int LiveWDFPluginProcessor::prepareLiteThreads() noexcept {
+    return std::clamp(static_cast<int>(std::thread::hardware_concurrency()) - 1 - helperThreads(), 1, 8);
+}
+
+void LiveWDFPluginProcessor::installPreparedLites() {
+    if (prepareLite_.stale(currentDoc_))
+        prepareLite_.forget();
+    // An export never plays a Lite, so a finished fit waits for playing to be live again.
+    if (isNonRealtime())
+        return;
+    const auto fitted = prepareLite_.take();
+    auto doc = currentDoc_;
+    for (const auto& section : fitted) {
+        cacheLite(section);
+        addLite(doc, section);
+    }
+    if (fitted.empty())
+        return;
+    const auto file = currentFile_;
+    if (!loadCircuitDocument(doc, false))
+        return;
+    currentFile_ = file;
+    wdf::LiveWDFDocument saved;
+    std::string error;
+    if (file.hasWriteAccess() && !file.isAChildOf(FactorySchematics::folder()) && saved.loadFromFile(file.getFullPathName().toStdString(), error)) {
+        for (const auto& section : fitted)
+            if (section.fingerprint == saved.sectionFingerprint(section))
+                addLite(saved, section);
+        saved.saveToFile(file.getFullPathName().toStdString());
+    }
 }
 
 void LiveWDFPluginProcessor::setBlockLite(bool preamp, int choice) {
@@ -861,6 +914,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
+    installPreparedLites();
     if (const auto pending = std::exchange(pendingPrepare_, std::nullopt)) {
         prepare(pending->first, pending->second);
         preparing_.store(false, std::memory_order_release);
@@ -1413,9 +1467,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     return true;
 }
 
-bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc,
+bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& loaded,
                                                  bool initializePotParameters, bool readyBeforeSwap) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    const auto doc = withCachedLites(loaded);
     lastError_.clear();
     liveControlUpdateFailed_.store(false, std::memory_order_relaxed);
 
@@ -1441,6 +1496,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 dspKnobs_[i] = i < potGroupsInCircuit_.size() ? knobParameters().getRawParameterValue(potParameterId(static_cast<int>(i))) : nullptr;
             currentFile_ = juce::File();
             currentDoc_ = doc;
+            liteMissing_ = false;
             setCost(doc.name);
             processingLatencySamples_.store(0, std::memory_order_relaxed);
             dsp_.store(dsp, std::memory_order_relaxed);

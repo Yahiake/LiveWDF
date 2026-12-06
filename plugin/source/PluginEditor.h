@@ -120,6 +120,7 @@ private:
     juce::ToggleButton previewPadBtn_{"Pad hack"};
     juce::ToggleButton slotMakeupBtn_{"Level match"};
     std::array<juce::ComboBox, 2> blockLite_; // the shown block's Full / Auto / Lite, then an amp's preamp's
+    juce::TextButton prepareLiteBtn_;
     juce::Label blockLiteCaption_{{}, "In Preview"};
     struct TooHeavy final : juce::Component {
         void paint(juce::Graphics& g) override {

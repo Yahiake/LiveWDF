@@ -57,7 +57,8 @@ endif()
 file(GLOB factory_impulse_files CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/cabinet/*.wav"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/reverb/*.flac"
-    "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/reverb/*.md")
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/reverb/*.md"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/training/*.flac")
 juce_add_binary_data(LiveWDF_FactoryImpulseData
     HEADER_NAME FactoryImpulseData.h
     NAMESPACE FactoryImpulseData
@@ -82,6 +83,12 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/SuperSimplePowerAmp.h
         source/LiteAdapt.cpp
         source/LiteAdapt.h
+        source/LiteFit.cpp
+        source/LiteFit.h
+        source/LitePool.cpp
+        source/LitePool.h
+        source/PrepareLite.cpp
+        source/PrepareLite.h
         source/SectionModel.h
         source/FittedRate.h
         source/EqLight.cpp
@@ -160,6 +167,11 @@ if(LIVEWDF_BUILD_TESTS)
     target_link_libraries(livewdf_cab_shape_test PRIVATE livewdf_options juce::juce_dsp juce::juce_audio_formats)
     add_test(NAME livewdf_cab_shape COMMAND livewdf_cab_shape_test)
 
+    add_executable(livewdf_lite_fit_test tests/test_lite_fit.cpp source/LiteFit.cpp)
+    target_compile_definitions(livewdf_lite_fit_test PRIVATE JUCE_USE_CURL=0)
+    target_link_libraries(livewdf_lite_fit_test PRIVATE livewdf_options juce::juce_dsp)
+    add_test(NAME livewdf_lite_fit COMMAND livewdf_lite_fit_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/lite_fit_gradient.txt")
+
     # A manual check, not a test: most iconic rigs do not fit the low-end budget it prints against.
     add_executable(livewdf_rig_presets_check tests/check_rig_presets.cpp)
     target_include_directories(livewdf_rig_presets_check PRIVATE source)
@@ -218,6 +230,8 @@ if(LIVEWDF_BUILD_TESTS)
     set_tests_properties(livewdf_lite_chain_cut PROPERTIES ENVIRONMENT "LIVEWDF_BLOCK_DEADLINE=off;LIVEWDF_PLAN_SCREEN=first")
     add_test(NAME livewdf_device_lite COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Micro Amp.livewdf" --check-device-lite)
+    add_test(NAME livewdf_prepare_lite COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-prepare-lite)
     add_test(NAME livewdf_lite_rate COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf" --check-lite-rate)
     add_test(NAME livewdf_device_fallback COMMAND LiveWDF_PluginBench
