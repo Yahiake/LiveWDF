@@ -352,6 +352,30 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         newtonIters_ = 0;
         deviceEvals_ = 0;
     }
+    // SPICE's source stepping within one sample: a solve that failed from its seed walks the drive
+    // from the one the last accepted root solves to this sample's, each step seeding the next.
+    if (K_ > 0 && !lastConverged_ && !folded) {
+        constexpr int steps = 4;
+        std::memcpy(vOcTarget_.data(), vOc_.data(), static_cast<size_t>(K_) * sizeof(double));
+        std::memcpy(vv_.data(), vvSafe_.data(), static_cast<size_t>(K_) * sizeof(double));
+        int s = 0;
+        for (bool converged = true; converged && s < steps && std::chrono::steady_clock::now() < deadline_;
+             converged = lastConverged_) {
+            ++s;
+            for (int r = 0; r < K_; ++r) {
+                double start = vvSafe_[static_cast<size_t>(r)];
+                for (int c = 0; c < K_; ++c)
+                    start += Z_[static_cast<size_t>(r) * K_ + c] * iiSafe_[static_cast<size_t>(c)];
+                const double target = vOcTarget_[static_cast<size_t>(r)];
+                vOc_[static_cast<size_t>(r)] = s == steps ? target : start + s * (target - start) / steps;
+            }
+            solveRootsNewtonPass(maxIter, tol, false, true);
+        }
+        std::memcpy(vOc_.data(), vOcTarget_.data(), static_cast<size_t>(K_) * sizeof(double));
+        lastConverged_ = lastConverged_ && s == steps;
+        if (lastConverged_)
+            vvPrev_ = vv_;
+    }
     if (folded) {
         auto& L = lamp_;
         const size_t r = size_t(L.port);

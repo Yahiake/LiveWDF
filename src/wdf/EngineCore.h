@@ -666,8 +666,7 @@ protected:
     bool embedOpAmpOutputResistance() {
         bool embedded = false;
         for (auto& model : opAmps_) {
-            if (model.hasClassABOutput() || !(model.outputImpedance > 0.0) ||
-                !std::isfinite(model.outputImpedance))
+            if (!(model.outputImpedance > 0.0) || !std::isfinite(model.outputImpedance))
                 continue;
             model.outputResistanceEmbedded = true;
             embedded = true;
@@ -934,6 +933,7 @@ protected:
             eoff_[static_cast<size_t>(j)] = net_.eoffAff[static_cast<size_t>(j)].c0;
         u_.assign(static_cast<size_t>(N_) + 1, 0.0);
         vOc_.assign(K_, 0.0);
+        vOcTarget_.assign(K_, 0.0);
         roff_.assign(K_, 0.0);
         for (size_t r = 0; r < net_.roffAff.size(); ++r)
             roff_[r] = net_.roffAff[r].c0;
@@ -1216,7 +1216,7 @@ protected:
     std::vector<double> xeVals_;
     std::vector<int> xrRowOffsets_, xrCols_;
     std::vector<double> xrVals_;
-    std::vector<double> eoff_, u_, vOc_, roff_;
+    std::vector<double> eoff_, u_, vOc_, vOcTarget_, roff_;
     std::vector<double> vv_, ii_, J_, vvPrev_, vvPrev2_;
     // Last state accepted by `step()`. A non-converged or non-physical iterate
     // is rejected and these are restored before the next sample, so a bad

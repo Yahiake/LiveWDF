@@ -514,8 +514,12 @@ public:
             if (it > 0 && maxDelta < 1e-13 * std::max(1.0, maxV)) {
                 // A stalled step leaves only rounding, which a high-gain law such as an
                 // op-amp's open loop amplifies past tol; whether that rounding lands under
-                // tol must not decide a reject, it differs between compilers.
-                reached = curValid && base < roundingFloor(ctx);
+                // tol must not decide a reject, it differs between compilers. A backtracked
+                // trial kept the last iterate's Jacobian, the floor needs this one's.
+                if (!curValid)
+                    currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
+                curValid = true;
+                reached = base < roundingFloor(ctx);
                 break;
             }
         }

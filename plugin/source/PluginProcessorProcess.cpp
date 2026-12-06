@@ -2196,9 +2196,6 @@ LiveWDFPluginProcessor::OutputSample LiveWDFPluginProcessor::exactStep(wdf::Engi
     if (settings.bipolar && engine.stepBipolarPreview(input, volts))
         return {handOver(volts), nullptr};
     const auto& nodes = engine.step(sources, wdf::Engine::kDefaultMaxIterations, settings.tolerance);
-    if (engine.lastStateRejected() && !engine.lastAborted() && classABHeld_.load(std::memory_order_relaxed)
-        && !classABRejected_.exchange(true))
-        gatedSwitchChanged_.store(true, std::memory_order_relaxed);
     if (dynamicsControl_ >= 0)
         light->sense = nodes[static_cast<size_t>(dynamicsSense_)];
     return {handOver(nodes[static_cast<size_t>(settings.out)]), &nodes};

@@ -470,7 +470,7 @@ protected:
         // A lone op-amp has ports out, pos, neg and only output current.
         // Z[3] <= Z[6] gives negative feedback and Z[0] a passive load line.
         return K_ == 3 && nOpAmp_ == 1 && opAmps_.front().hasClassABOutput() &&
-               !opAmps_.front().softRails && Z_[0] >= 0.0 && Z_[3] <= Z_[6];
+               !opAmps_.front().outputResistanceEmbedded && !opAmps_.front().softRails && Z_[0] >= 0.0 && Z_[3] <= Z_[6];
     }
 
     /// Solve the root in block order, using the scalar closed form for a
