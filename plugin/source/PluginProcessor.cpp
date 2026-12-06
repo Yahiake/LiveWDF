@@ -242,6 +242,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
             juce::ParameterID{"amp_input_trim", 4}, "Amp Input Trim",
             juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 0.0f,
             juce::AudioParameterFloatAttributes().withLabel("dB")));
+    if (chain::rig)
+        params.push_back(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{"amp_make_up", 6}, "Amp Make Up",
+            juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel("dB")));
     for (const auto& slot : chain::circuitSlots) {
         if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
             continue;
@@ -2817,6 +2822,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("chain_input", 0.0f);
         restoreMissing("match_output", 1.0f);
         restoreMissing("output_master", 0.0f);
+        restoreMissing("amp_make_up", 0.0f);
         for (const auto& slot : chain::circuitSlots)
             restoreMissing((juce::String(slot.id) + "_makeup").toRawUTF8(), 0.0f);
         auto powerAmpState = state.getChildWithProperty("id", "power_amp");

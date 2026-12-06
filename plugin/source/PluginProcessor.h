@@ -390,6 +390,9 @@ private:
     // -10 dBV RMS at -18 dBFS.
     static constexpr double pedalVoltsPerFullScale = 0.3162 * 1.4142 * 7.943;
     const std::atomic<float>* mix_ = apvts_.getRawParameterValue("mix");
+    const std::atomic<float>* ampMakeUp_ = apvts_.getRawParameterValue("amp_make_up");
+    float ampMakeUpGain_ = 1.f;
+    void applyAmpMakeUp(juce::AudioBuffer<float>& buffer) noexcept;
     OutputEffects::Settings outputEffectSettings() const noexcept;
     void processOutputEffects(juce::AudioBuffer<float>&) noexcept;
     void finishOutput(juce::AudioBuffer<float>&, int from) noexcept;

@@ -319,12 +319,20 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
     }
     if (powerAmpProfileActive_)
         playPowerProfile(buffer, *apvts_.getRawParameterValue("stereo") > 0.5f && buffer.getNumChannels() > 1);
+    applyAmpMakeUp(buffer);
     if (gainAt_ < 0)
         buffer.applyGain(juce::Decibels::decibelsToGain(apvts_.getRawParameterValue("output_master")->load(std::memory_order_relaxed)));
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
         for (auto* sample = buffer.getWritePointer(ch); sample != buffer.getWritePointer(ch) + buffer.getNumSamples(); ++sample)
             if (!std::isfinite(*sample))
                 *sample = 0.0f;
+}
+
+void LiveWDFPluginProcessor::applyAmpMakeUp(juce::AudioBuffer<float>& buffer) noexcept {
+    if (!chain::rig || host_)
+        return;
+    const float from = std::exchange(ampMakeUpGain_, juce::Decibels::decibelsToGain(ampMakeUp_->load(std::memory_order_relaxed)));
+    buffer.applyGainRamp(0, buffer.getNumSamples(), from, ampMakeUpGain_);
 }
 
 // Each circuit's busy time in this block; on one core the amp is what the circuits around it leave.
@@ -1980,6 +1988,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         updateGainReduction(inputPower, meanSquare(grOutputFilter_),
                             (matchOutput ? getCircuitOutputFullScaleVolts() : afterAmp_ ? afterAmpVolts_ : chainVolts) / inputScale, numSamples);
 
+    applyAmpMakeUp(buffer);
     // Apply output master gain & dry/wet mix
     for (int ch = 0; ch < numChannels; ++ch) {
         float* channelData = buffer.getWritePointer(ch);
