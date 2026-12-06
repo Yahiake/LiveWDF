@@ -730,8 +730,9 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     // A stage whose worker cannot run (not started, not realtime) goes to the worker of the stage before it.
     // Spinning workers must not outnumber the free cores, or they starve the stage they wait on.
     const int freeCores = helperThreads();
-    // Never waiting, a rig with a Full stage plays its Lite stages before and after the helpers' on this thread, so a held
-    // helper never holds a Lite; a Lite between two helper stages still rides a helper, as all-Lite rigs do.
+    // Never waiting, a rig with a Full stage plays its Lite stages before and after the helpers' on this thread, and one
+    // between two helper stages rides with the Full stage before it, so a helper holding a Lite also holds a Full stage.
+    // All-Lite rigs that need helpers still give them Lite stages.
     const auto audioOwned = [&](int k) {
         const int unit = unitAt(k);
         return slotPlaying(unit) && liteUnit(unit) && (unit != chain::ampSlot || loopStages || !loopHas(order_, true));
@@ -739,8 +740,9 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     bool full = false;
     for (int k = 0; k < count; ++k)
         full = full || (slotPlaying(unitAt(k)) && !audioOwned(k));
+    const bool owned = neverWait() && full;
     int lead = 0, end = lastStart;
-    if (neverWait() && full) {
+    if (owned) {
         while (audioOwned(lead))
             ++lead;
         while (end > lead && audioOwned(end - 1))
@@ -750,7 +752,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     int workers = 0;
     for (int k = lead; k < end; ++k) {
         auto& worker = stages[static_cast<size_t>(k)] == tailPlace ? chainWorkers_.back() : chainWorkers_[static_cast<size_t>(unitAt(k))];
-        if (starts[static_cast<size_t>(k)] && slotPlaying(unitAt(k)) && workers < freeCores
+        if (starts[static_cast<size_t>(k)] && !(owned && audioOwned(k)) && slotPlaying(unitAt(k)) && workers < freeCores
             && worker.canPost()) {
             jobs[static_cast<size_t>(workers)] = {&work, &worker, workers == 0 ? lead : k, k};
             ++workers;
