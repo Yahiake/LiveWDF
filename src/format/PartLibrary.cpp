@@ -589,6 +589,9 @@ const std::vector<std::string>& partPins(const wdf::SchematicComponent& part) {
     static const std::vector<std::string> kUnknown;
     if (spec == nullptr)
         return kUnknown;
+    static const std::vector<std::string> kTappedPot = {"high", "wiper", "low", "tap"};
+    if (part.type == "pot" && part.values.contains("tapAt"))
+        return kTappedPot;
     if (part.type != "switch_res")
         return spec->pins;
 
@@ -605,6 +608,10 @@ const std::vector<std::string>& partPins(const wdf::SchematicComponent& part) {
 }
 
 const std::vector<PinOffsetSpec>& pinFrame(const wdf::SchematicComponent& part) {
+    // A tapped pot's fourth pin sits on the track's side, opposite the wiper.
+    static const std::vector<PinOffsetSpec> kTappedPot = {{0, -2}, {3, 0}, {0, 2}, {-1, 0}};
+    if (part.type == "pot" && part.values.contains("tapAt"))
+        return kTappedPot;
     if (part.type != "switch_res")
         return pinFrame(part.type);
 

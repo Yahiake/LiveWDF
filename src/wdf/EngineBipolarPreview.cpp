@@ -168,8 +168,10 @@ bool Engine::prepareBipolarPreview(size_t inputSource, int outputNode, double re
     // and independent nonlinear current defects. Project the open-circuit drive
     // onto these columns, then close instantaneous feedback at the bias point.
     const int controlCount = int(circuit_.pots.size() + circuit_.varRes.size());
-    // Two legs per potentiometer. Larger control banks keep the existing fallback.
-    if (2 * circuit_.pots.size() + circuit_.varRes.size() <= 8) {
+    // Two legs per potentiometer, five when tapped. Larger control banks keep the existing fallback.
+    size_t legs = circuit_.varRes.size();
+    for (const auto& pot : circuit_.pots) legs += pot.segmentCount();
+    if (legs <= 8) {
         p.qualifiedControls.resize(controlCount);
         const auto addPort = [&](int q, int owner) {
             if (q < 0) return;
@@ -179,8 +181,8 @@ bool Engine::prepareBipolarPreview(size_t inputSource, int outputNode, double re
             p.ports.push_back({q, owner, net_.eG[q], std::abs(drop) <= 1e-9 && net_.eG[q] > 0.});
         };
         for (int i = 0; i < int(circuit_.pots.size()); ++i) {
-            addPort(potResA_[i], i);
-            addPort(potResB_[i], i);
+            for (const int q : potRes_[i])
+                addPort(q, i);
         }
         for (int i = 0; i < int(circuit_.varRes.size()); ++i)
             addPort(varResResIndex_[i], int(circuit_.pots.size()) + i);
