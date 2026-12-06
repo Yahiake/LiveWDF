@@ -1281,6 +1281,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         && (!host_ || hostBlock_ > 0)
         && (powerAmpTapIndex_ >= 0 || standIn) && !processStereo && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     shadowStarted_ = shadowStarted_ && fallback && modulationStandIn;
+    if (!fallback && switchFade_.load(std::memory_order_relaxed) == 1)
+        switchFade_.store(2, std::memory_order_relaxed);  // no stand-in runs to fade through
     // The amp plays the last few solved samples a block late, so a fade into the profile can start before a miss.
     float* fallbackTap = fallback ? profileFallback_.getWritePointer(0) + kFallbackCheck : nullptr;
     for (int i = 0; fallback && preampStandIn_ && i < numSamples; ++i) {

@@ -1068,7 +1068,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         switchFade_.store(1, std::memory_order_relaxed), switchAsked_ = std::chrono::steady_clock::now();
     else if (!toLite && (fading == 1 || fading == 2))
         switchFade_.store(0, std::memory_order_relaxed);
-    const bool waitFade = toLite && fading != 2 && std::chrono::steady_clock::now() - switchAsked_ < std::chrono::milliseconds(200);
+    const bool waitFade = toLite && fading != 2 && std::chrono::steady_clock::now() - switchAsked_ < std::chrono::seconds(1);
     carryLite_ = profileChanged;
     if (!waitFade && ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
         effectiveOversamplingChoice() != attemptedOversamplingChoice_ ||
