@@ -25,7 +25,7 @@ if(ANDROID)
             include(FetchContent)
             FetchContent_Declare(android_usb_audio_source
                 GIT_REPOSITORY https://github.com/jopdorp/android-usb-audio.git
-                GIT_TAG b4a66efabfd9507cd8ae11cf55a5c8903be8e831)
+                GIT_TAG 525d3dda99f9ca2b719ba38ed1f4bbb5ee633531)
             FetchContent_MakeAvailable(android_usb_audio_source)
         endif()
         target_link_libraries(LiveWDF_Plugin PRIVATE android_usb_audio)

@@ -78,7 +78,7 @@ public:
             label->setFont(juce::FontOptions(Ui::smallFont));
         }
         usbSettings.rows = {&usbBlockSize, &openUsbLog};
-        usbLog.rows = {&closeUsbLog, &usbPriority, &helperDiagnostics, &usbDiagnostics, &captureDiagnostics, &dspDiagnostics, &incidents};
+        usbLog.rows = {&closeUsbLog, &usbOneThread, &usbAdvance, &usbPriority, &helperDiagnostics, &usbDiagnostics, &captureDiagnostics, &dspDiagnostics, &incidents};
         for (auto* rows : {&usbSettings, &usbLog})
             for (auto* row : rows->rows)
                 rows->addAndMakeVisible(row);
@@ -89,6 +89,14 @@ public:
             showUsbLog(true);
         };
         closeUsbLog.onClick = [this] { showUsbLog(false); };
+        usbOneThread.setToggleState(true, juce::dontSendNotification);
+        usbAdvance.addItem("Advance 1 ms", 1);
+        usbAdvance.addItem("Advance 2 ms", 2);
+        usbAdvance.setSelectedId(1, juce::dontSendNotification);
+        usbOneThread.onClick = usbAdvance.onChange = [this] {
+            if (directUsb.isRunning())
+                requestAudio(true);
+        };
         addChildComponent(usbLog);
         testUsbOutput.onClick = [this] { testToneRequested.store(true, std::memory_order_relaxed); };
         addChildComponent(testUsbOutput);
@@ -180,9 +188,11 @@ public:
 #if LIVEWDF_ANDROID_USB
     juce::String startDirectUsb(int fd, const std::vector<std::uint8_t>& descriptors) {
         stopAudio(false);
-        if (!directUsb.open(fd, descriptors, 48000)) {
+        const wdf::android::usb::StreamOptions options{usbOneThread.getToggleState(),
+                                                       static_cast<unsigned>(usbAdvance.getSelectedId())};
+        if (!directUsb.open(fd, descriptors, 48000, options)) {
             const auto firstError = usbFailure();
-            if (!directUsb.open(fd, descriptors, 44100))
+            if (!directUsb.open(fd, descriptors, 44100, options))
                 return firstError + " (48 and 44.1 kHz tried)";
         }
 
@@ -324,7 +334,8 @@ private:
                                   + " · hint " + (helpers.session ? "yes" : "no") + " · rig threads "
                                   + juce::String(processor.cpuMeter().active.load(std::memory_order_relaxed)) + " · capacity " + (capacity ? "yes" : "no"),
                                   juce::dontSendNotification);
-        incidents.header = usbPriority.getText() + "\n" + helperDiagnostics.getText();
+        incidents.header = juce::String("One thread ") + (usbOneThread.getToggleState() ? "on" : "off") + juce::String::fromUTF8(" · ")
+                           + usbAdvance.getText() + "\n" + usbPriority.getText() + "\n" + helperDiagnostics.getText();
         const auto timing = "Play gaps " + juce::String(counters.playbackRecoveries)
             + " · Slips " + juce::String(counters.slips)
             + " · USB late " + juce::String(counters.usbLate)
@@ -500,6 +511,9 @@ private:
         }
     } usbSettings, usbLog;
     juce::TextButton openUsbLog{"USB log"}, closeUsbLog{"Back"};
+    // Test controls: changing either reopens the stream.
+    juce::ToggleButton usbOneThread{"One thread"};
+    juce::ComboBox usbAdvance;
     bool usbPrepared = false;
 #else
     static constexpr int buttonCount = 2;
