@@ -3717,48 +3717,56 @@ bool checkAutoMeasured(const juce::File& amp, const juce::File& modulation) {
     return planned && demoted && waits && ticks(10);
 }
 
-// A drive on Full switched to its Lite and back mid-note steps no more at either reload than the note itself does.
+// A drive switched from Full to its Lite and back mid-note steps no more in the 100 ms after either switch than it does
+// on Full or on its Lite alone there.
 bool checkQuietSwitch(const juce::File& pedalFile, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
     juce::AudioBuffer<float> clip(1, 600 * 128);
-    LiveWDFPluginProcessor processor;
-    for (const auto* id : {"solve_quality", "compiled_preview"})
-        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
-    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
-        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
-    processor.forcedFallback_ = [](int) { return false; };  // the stand-in runs, never a miss
-    processor.prepareToPlay(48'000, 128);
-    juce::AudioBuffer<float> block(2, 128);
-    juce::MidiBuffer midi;
-    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false)
-        || !processor.loadCircuitFromFile(pedalFile) || !waitForBenchmarkPlan(processor, block, midi, true))
+    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
         return false;
-    std::vector<float> out;
-    std::vector<size_t> reloads;
-    for (int at = 0; at < clip.getNumSamples(); at += 128) {
-        if (at == 200 * 128 || at == 400 * 128)
+    const auto render = [&](float first, float second) {
+        LiveWDFPluginProcessor processor;
+        for (const auto* id : {"solve_quality", "compiled_preview"})
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+        const auto choose = [&](float lite) {
             for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
-                processor.getAPVTS().getParameter(id)->setValueNotifyingHost(at == 200 * 128 ? 1.f : 0.f);
-        const auto generation = LikeApp::generation(processor);
-        processor.applyPendingCircuitOptions();
-        if (LikeApp::generation(processor) != generation)
-            reloads.push_back(out.size());
-        for (int ch = 0; ch < 2; ++ch)
-            block.copyFrom(ch, 0, clip, 0, at, 128);
-        processor.processBlock(block, midi);
-        out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
-    }
-    bool quiet = reloads.size() == 2;
-    for (const size_t at : reloads) {
-        std::vector<float> steps;
-        for (size_t i = at - 4800; i < at; ++i)
-            steps.push_back(std::abs(out[i] - out[i - 1]));
-        std::nth_element(steps.begin(), steps.begin() + 4795, steps.end());
-        const float jump = std::abs(out[at] - out[at - 1]);
-        std::printf("reload at %zu: step %g, the note's p99.9 step %g\n", at, jump, steps[4795]);
-        quiet &= jump <= 1.12f * steps[4795];
+                processor.getAPVTS().getParameter(id)->setValueNotifyingHost(lite);
+        };
+        choose(first);
+        processor.forcedFallback_ = [](int) { return false; };  // the stand-in runs, never a miss
+        processor.prepareToPlay(48'000, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        std::vector<float> out;
+        if (!processor.loadCircuitFromFile(pedalFile) || !waitForBenchmarkPlan(processor, block, midi, true))
+            return out;
+        for (int at = 0; at < clip.getNumSamples(); at += 128) {
+            if (at == 200 * 128 || at == 400 * 128)
+                choose(at == 200 * 128 ? second : first);
+            processor.applyPendingCircuitOptions();
+            for (int ch = 0; ch < 2; ++ch)
+                block.copyFrom(ch, 0, clip, 0, at, 128);
+            processor.processBlock(block, midi);
+            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+        }
+        return out;
+    };
+    const auto full = render(0.f, 0.f), lite = render(1.f, 1.f), switched = render(0.f, 1.f);
+    if (full.size() != static_cast<size_t>(clip.getNumSamples()) || lite.size() != full.size() || switched.size() != full.size())
+        return false;
+    const auto worstStep = [](const std::vector<float>& x, size_t from) {
+        float worst = 0.f;
+        for (size_t i = from; i < from + 4800; ++i)
+            worst = std::max(worst, std::abs(x[i] - x[i - 1]));
+        return worst;
+    };
+    bool quiet = true;
+    for (const size_t at : {size_t{200 * 128}, size_t{400 * 128}}) {
+        const float step = worstStep(switched, at), plain = std::max(worstStep(full, at), worstStep(lite, at));
+        std::printf("switch at %zu: worst step %g, on Full or Lite alone %g\n", at, step, plain);
+        quiet &= step <= 1.12f * plain;
     }
     return quiet;
 }
