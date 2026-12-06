@@ -678,6 +678,18 @@ protected:
         return embedded;
     }
 
+    // The last resort of the constructor: a class-AB output that meets nothing but
+    // roots has no passive path, since its card carries no conductance the way the
+    // linear cards do. Such a node gets a 10 Mohm path to ground. Smaller shunts
+    // leave the residual a cancellation of terms a million times the tolerance, and
+    // it stalls a few hundred nanoamps short of converged; this one draws half a
+    // microamp and the solve converges.
+    bool shuntClassAbOutputs() {
+        net_ = buildNetwork(circuit_, comp_, T_, true, 1e-7);
+        P_ = static_cast<int>(net_.eG.size());
+        return true;
+    }
+
     void buildRootDeviceTable() {
         rootDevices_.clear();
         junctionLimiters_.clear();

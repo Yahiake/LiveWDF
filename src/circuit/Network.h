@@ -162,7 +162,7 @@ struct Network {
 /// is one multiply per source per node -- which is why its ports are carried
 /// alongside the device roots in `allRoots`.
 inline Network buildNetwork(const Circuit& circuit, const Compiled& comp, double T,
-                            bool embedOpAmpOutputResistance = false) {
+                            bool embedOpAmpOutputResistance = false, double classAbOutputShunt = 0.0) {
     Network n;
 
     // --- element ports ------------------------------------------------
@@ -304,6 +304,41 @@ inline Network buildNetwork(const Circuit& circuit, const Compiled& comp, double
     }
     n.allRoots = n.rp;
     n.allRoots.insert(n.allRoots.end(), n.isrcRoots.begin(), n.isrcRoots.end());
+
+    if (classAbOutputShunt > 0.0) {
+        // A class-AB output stage carries no conductance the way the linear cards do,
+        // so an output that meets nothing but roots leaves its node without a passive
+        // path and the transfer singular. Such a node gets a shunt to ground, and the
+        // transfer has a path to follow. A node that only other roots touch is still
+        // refused, as a plate with no load is.
+        std::vector<char> passive(static_cast<size_t>(comp.N), 0), classAbOutput(static_cast<size_t>(comp.N), 0);
+        for (size_t j = 0; j < n.epA.size(); ++j) {
+            if (n.epA[j] >= 0)
+                passive[static_cast<size_t>(n.epA[j])] = 1;
+            if (n.epB[j] >= 0)
+                passive[static_cast<size_t>(n.epB[j])] = 1;
+        }
+        if (embedOpAmpOutputResistance)
+            for (const auto& device : layout.devices) {
+                if (device.kind != RootKind::OpAmp)
+                    continue;
+                if (comp.opamp[static_cast<size_t>(device.compIndex)].model.hasClassABOutput())
+                    classAbOutput[static_cast<size_t>(n.rp[static_cast<size_t>(device.portBase)][0])] = 1;
+            }
+        for (const auto& port : n.allRoots)
+            for (const int node : {port[0], port[1]}) {
+                if (node < 0 || passive[static_cast<size_t>(node)] || !classAbOutput[static_cast<size_t>(node)])
+                    continue;
+                passive[static_cast<size_t>(node)] = 1;
+                n.epA.push_back(node);
+                n.epB.push_back(-1);
+                n.eG.push_back(classAbOutputShunt);
+                n.eoffAff.push_back(AffineOffset{});
+                n.capOf.push_back(-1);
+                n.indOf.push_back(-1);
+                ++P;
+            }
+    }
 
     n.elems.resize(static_cast<size_t>(P));
     for (int j = 0; j < P; ++j)

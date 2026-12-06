@@ -41,7 +41,8 @@ public:
     Engine(const Circuit& circuit, double fs, bool gridCurrent = true)
         : EngineStep(circuit, fs, gridCurrent), gridCurrent_(gridCurrent) {
         if (!rebuildLinear() &&
-            (!embedOpAmpOutputResistance() || !rebuildLinear()))
+            (!embedOpAmpOutputResistance() || !rebuildLinear()) &&
+            (!shuntClassAbOutputs() || !rebuildLinear()))
             throw std::runtime_error("rootTransfer failed (singular linear network)");
         allocateBuffers();
         reset();

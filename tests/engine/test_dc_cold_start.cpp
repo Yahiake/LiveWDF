@@ -122,3 +122,12 @@ TEST_CASE("Through the class-AB gate, a BBD pedal holds under noise", "[dc][clas
     wdf::Engine engine(pedal.circuit, kFs);
     requireHoldsUnderNoise(pedal, engine);
 }
+
+TEST_CASE("A class-AB output that meets nothing but roots still loads", "[dc][classab]") {
+    // The dbx 902's 4558 output meets two diodes and nothing else. The linear cards put
+    // their output resistance into the passive network, which gives such a node its path;
+    // the class-AB cards carry none, and the constructor refused the circuit as singular.
+    Pedal pedal("schematics/studio/dynamics/dbx 902 De-Esser.livewdf");
+    wdf::Engine engine(pedal.circuit, kFs);
+    engine.step(pedal.sources);
+}
