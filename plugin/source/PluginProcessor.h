@@ -368,6 +368,7 @@ private:
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkAutoGreedy(const juce::File& amp, const juce::File& drive);
     friend bool checkAutoMeasured(const juce::File& amp, const juce::File& modulation);
+    friend bool checkAutoLate(const juce::File& amp, const juce::File& drive);
     friend bool checkQuietSwitch(const juce::File& pedalFile, const juce::File& wav);
     friend bool checkSwapUncut(const juce::File& a, const juce::File& b);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);

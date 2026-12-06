@@ -3722,6 +3722,38 @@ bool checkAutoMeasured(const juce::File& amp, const juce::File& modulation) {
     return planned && demoted && waits && ticks(10);
 }
 
+// A drive Auto played Full that is late in every block goes back to its Lite within the cut rule's time, still on Auto.
+bool checkAutoLate(const juce::File& amp, const juce::File& drive) {
+    LiveWDFPluginProcessor processor(false);
+    for (const auto* id : {"solve_quality", "compiled_preview"})
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+    processor.prepareToPlay(kSampleRate, 128);
+    auto& pedal = processor.slot(1);
+    if (!processor.loadCircuitFromFile(amp) || !pedal.loadCircuitFromFile(drive))
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    long long at = 0;
+    const auto tick = [&] {
+        for (int n = 0; n < 37; ++n, at += 128) {
+            for (int i = 0; i < 128; ++i)
+                block.setSample(0, i, .2f * std::sin(.0288f * static_cast<float>(at + i))), block.setSample(1, i, block.getSample(0, i));
+            processor.processBlock(block, midi);
+        }
+        processor.timerCallback();
+        pedal.timerCallback();
+        return pedal.playingLite() & 1;
+    };
+    int full = 0, late = 0;
+    while (full < 50 && tick())
+        ++full;
+    pedal.forcedFallback_ = [](int) { return true; };
+    while (late < 20 && !tick())
+        ++late;
+    std::printf("Full after %d ticks, back to Lite %d ticks after it went late\n", full, late);
+    return full < 50 && late < 20 && pedal.blockLite(false) == 1;
+}
+
 // A drive switched from Full to its Lite and back mid-note steps no more in the 100 ms after either switch than it does
 // on Full or on its Lite alone there.
 bool checkQuietSwitch(const juce::File& pedalFile, const juce::File& wav) {
@@ -5166,6 +5198,8 @@ int main(int argc, char** argv) {
         return livewdf::checkAutoMeasured(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-quiet-switch")
         return livewdf::checkQuietSwitch(file, juce::File(argv[3])) ? 0 : 1;
+    if (argc == 4 && std::string(argv[2]) == "--check-auto-late")
+        return livewdf::checkAutoLate(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-auto-greedy")
         return livewdf::checkAutoGreedy(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-replan")
