@@ -111,7 +111,7 @@ inline std::vector<std::string> sourceValueKeys(SourceMode mode) {
 inline constexpr double kSpdtClosedOhms = 0.01;
 inline constexpr double kSpdtOpenOhms = 1.0e9;
 inline constexpr int kMinSwitchThrows = 2;
-inline constexpr int kMaxSwitchThrows = 8;
+inline constexpr int kMaxSwitchThrows = 16;
 
 inline int switchResThrowCount(const SchematicComponent& part) {
     const auto it = part.properties.find("throws");
