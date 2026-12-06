@@ -326,9 +326,9 @@ Source quality and exact product revision matter. Full schematic does not mean v
 
 ## User drawings
 
-These came as LiveWDF drawings with no published source; the files are kept as drawn apart from the input reference and output level, and the K-YD1's second op-amp, biased at +9 V in the drawing, which pinned its output to the rail and left the pedal silent; it now sits at 0 V like the first.
+These came as LiveWDF drawings with no published source; the files are kept as drawn apart from the input reference and output level, the K-AD1's 1N5240B, drawn backwards across the supply so it pulled the 9 V down to 2 V, and the K-YD1's supply, drawn with the bias divider's Vref name so both op-amps sat on the rail; it is called VCC now. The K-AD1's and K-MD1's Tea pots are turned around so clockwise adds the Azusa's low-mid boost and the Mio's drive.
 
 - [Jordan Boss Tone - Version 1](pedals_fx/Jordan%20Boss%20Tone%20-%20Version%201.livewdf), [Version 2](pedals_fx/Jordan%20Boss%20Tone%20-%20Version%202.livewdf) and [Version 3](pedals_fx/Jordan%20Boss%20Tone%20-%20Version%203.livewdf): two 2N2222A stages and 1N914 diodes. Version 3 has a 2N3906 second stage with its emitter on ground, so it stays off and the first stage alone makes the fuzz.
 - [MSA Pedal Steel Fuzz](pedals_fx/MSA%20Pedal%20Steel%20Fuzz.livewdf): the Boss Tone version 3 circuit with linear pots. Its 47 pF C3 has both pins on one net, so it does nothing; it stays as drawn because nothing says where it was meant to go.
 - [UMI Buzz Tone & Volume Expander](pedals_fx/UMI%20Buzz%20Tone%20%26%20Volume%20Expander.livewdf): two AC128s on −9 V; the Buzz switch grounds the second emitter.
-- [K-AD1 Azusa Driver](pedals_fx/K-AD1%20Azusa%20Driver.livewdf), [K-MD1 Mio Driver](pedals_fx/K-MD1%20Mio%20Driver.livewdf) and [K-YD1 Yui Driver](pedals_fx/K-YD1%20Yui%20Driver.livewdf): NE5532 drives on ±9 V.
+- [K-AD1 Azusa Driver](pedals_fx/K-AD1%20Azusa%20Driver.livewdf), [K-MD1 Mio Driver](pedals_fx/K-MD1%20Mio%20Driver.livewdf) and [K-YD1 Yui Driver](pedals_fx/K-YD1%20Yui%20Driver.livewdf): NE5532 drives on one filtered 9 V supply with a red power LED and a 4.5 V bias divider.
