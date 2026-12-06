@@ -6,6 +6,16 @@
       "model": {
         "file": "boss-ds-2-turbo-distortion.json"
       }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "boss-ds-2-turbo-distortion-turbo-i-ii-1.json"
+      },
+      "when": {
+        "Turbo I / II": 1
+      }
     }
   ],
   "version": 3,

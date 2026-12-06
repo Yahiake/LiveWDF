@@ -4354,20 +4354,48 @@ bool checkLiteSwitchMoves(const juce::File& pedalFile) {
     return pedal.litePlaying() && !liteWhileMoved("Effect / Bypass") && liteWhileMoved("Color") && pedal.litePlaying();
 }
 
-// The Triple Rectifier has no Lite on Red, so its block offers none there and both again back on the drawn channel.
+// A throw on Full re-arms the fallback with the Lite fitted at the new throws: the Triple Rectifier's Red Lites on Red, its
+// Orange ones back on Orange, the Red ones from a preset on Red, none with the Red power Lite taken out, where the block
+// offers only the preamp's, and with only the Red Lites in the document those on Red and none on Orange.
 bool checkLiteFittedSwitch(const juce::File& ampFile) {
-    livewdf::LiveWDFPluginProcessor amp(false);
-    amp.prepareToPlay(kSampleRate, 128);
-    if (!amp.loadCircuitFromFile(ampFile))
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    if (!wdf::LiveWDFDocument::loadFromFile(ampFile.getFullPathName().toStdString(), doc, error))
         return false;
-    const auto groups = amp.getSwitchGroups();
-    const int red = static_cast<int>(std::ranges::find(groups, "RED", &wdf::LiveControlGroup::name) - groups.begin());
-    const int drawn = amp.liteFitted();
-    amp.setSwitchGroupPosition(red, 1);
-    const int onRed = amp.liteFitted();
-    amp.setSwitchGroupPosition(red, 0);
-    std::printf("Lite fitted %d, on Red %d, back %d\n", drawn, onRed, amp.liteFitted());
-    return drawn == 7 && onRed == 2 && amp.liteFitted() == 7;
+    const auto onRed = [](const wdf::LiveWDFDocument& sheet, bool red) {
+        LiveWDFPluginProcessor amp(false);
+        amp.prepareToPlay(kSampleRate, 128);
+        if (!amp.loadCircuitDocument(sheet))
+            return std::string("not loaded");
+        const auto groups = amp.getSwitchGroups();
+        const int index = static_cast<int>(std::ranges::find(groups, "RED", &wdf::LiveControlGroup::name) - groups.begin());
+        amp.setSwitchGroupPosition(index, 1);
+        amp.applyPendingCircuitOptions();
+        if (!red) {
+            amp.setSwitchGroupPosition(index, 0);
+            amp.applyPendingCircuitOptions();
+        }
+        return std::to_string(amp.liteFitted()) + (amp.profileLoaded_ ? " armed " : " none ") + amp.litePick_;
+    };
+    auto noRedPower = doc;
+    std::erase_if(noRedPower.profileSections, [](const wdf::ProfileSection& s) { return s.type == "power-amp" && !s.when.empty(); });
+    auto onlyRed = doc;
+    std::erase_if(onlyRed.profileSections, [](const wdf::ProfileSection& s) { return s.when.empty(); });
+    onlyRed.powerAmpProfile.clear();
+    const auto red = onRed(doc, true), orange = onRed(doc, false), none = onRed(noRedPower, true);
+    const auto onlyOnRed = onRed(onlyRed, true), onlyOnOrange = onRed(onlyRed, false);
+    LiveWDFPluginProcessor rig(false);
+    rig.prepareToPlay(kSampleRate, 128);
+    const bool korn = rig.rigPresetLoad(ampFile.getParentDirectory().getSiblingFile("rigs/Korn.rig"))();
+    rig.applyPendingCircuitOptions();
+    const auto preset = std::to_string(korn) + (rig.profileLoaded_ ? " armed " : " none ") + rig.litePick_;
+    std::printf("Red: %s\nOrange: %s\nRed without its power Lite: %s\nKorn preset: %s\nOnly Red Lites, Red: %s\nOnly Red Lites, Orange: %s\n",
+                red.c_str(), orange.c_str(), none.c_str(), preset.c_str(), onlyOnRed.c_str(), onlyOnOrange.c_str());
+    return red == "7 armed mesa-boogie-triple-rectifier-red-1.json1mesa-boogie-triple-rectifier-red-1-preamp.json1"
+        && preset == "1 armed mesa-boogie-triple-rectifier-red-1.json1mesa-boogie-triple-rectifier-red-1-preamp.json1"
+        && onlyOnRed == red && onlyOnOrange == "0 none "
+        && orange == "7 armed mesa-boogie-triple-rectifier.json1mesa-boogie-triple-rectifier-preamp.json1"
+        && none == "6 none mesa-boogie-triple-rectifier.json0mesa-boogie-triple-rectifier-red-1-preamp.json1";
 }
 } // namespace livewdf
 

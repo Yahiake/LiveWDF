@@ -115,7 +115,7 @@ public:
     /// This block's Full (0), Auto (1) or Lite (2), with `preamp` an amp's preamp; message thread writes.
     long blockLite(bool preamp) const;
     void setBlockLite(bool preamp, int choice);
-    void storeLiteFitted(const wdf::LiveWDFDocument& doc);
+    bool storeLiteFitted(const wdf::LiveWDFDocument& doc);
     /// Bit 0: the block has a Lite fitted; bit 1: an amp whose preamp has its own switch.
     int liteFitted() const noexcept { return liteFitted_.load(std::memory_order_relaxed); }
     /// Bit 0: the device, or an amp's power amp, plays its Lite now; bit 1: an amp's preamp does.
@@ -365,6 +365,7 @@ private:
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
+    friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkSwapUncut(const juce::File& a, const juce::File& b);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
@@ -585,6 +586,7 @@ private:
                                          preampRight_ = std::make_unique<SuperSimplePowerAmp>();
     bool preampLight_ = false, preampStandIn_ = false;
     std::vector<std::string> liteSectionSwitches_;  // a move reloads, so the section plays exact off its fitted throw
+    std::string litePick_;
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs_;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.

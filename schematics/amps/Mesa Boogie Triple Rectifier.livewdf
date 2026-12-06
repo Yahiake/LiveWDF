@@ -16,6 +16,26 @@
       "model": {
         "file": "mesa-boogie-triple-rectifier-preamp.json"
       }
+    },
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "mesa-boogie-triple-rectifier-red-1.json"
+      },
+      "when": {
+        "RED": 1
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "mesa-boogie-triple-rectifier-red-1-preamp.json"
+      },
+      "when": {
+        "RED": 1
+      }
     }
   ],
   "components": [
