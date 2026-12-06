@@ -208,6 +208,8 @@ public:
                 // A saturated class-AB branch has no slope, which leaves Newton nothing to
                 // follow on this row. The stage's idle conductance is the slope it has around
                 // the operating point; only the Jacobian takes it, the current stays exact.
+                // It fills the whole row, the coupling through vDiff included: that coupling
+                // is what moves the input off the rail, and a diagonal-only floor leaves it there.
                 if (oa.hasClassABOutput() && oa.outputImpedance > 0.0)
                     gOut = std::max(gOut, 1.0 / oa.outputImpedance);
                 iData[o + 1] = 0.0;
