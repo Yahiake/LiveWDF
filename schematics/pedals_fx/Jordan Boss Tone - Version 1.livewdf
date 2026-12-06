@@ -383,7 +383,7 @@
       "id": "POT2",
       "properties": {
         "label": "Volume",
-        "taper": "Linear"
+        "taper": "Log"
       },
       "type": "pot",
       "values": {
@@ -417,7 +417,7 @@
         "externalDefaultOhms": 1000000,
         "externalMaxOhms": 1000000,
         "externalMinOhms": 5000,
-        "fullScaleVolts": 1.563065
+        "fullScaleVolts": 0.75929
       },
       "visual": {
         "flipped": false,
@@ -427,7 +427,7 @@
       }
     }
   ],
-  "description": "Two 2N2222A stages with 1N914 clipping diodes to ground, Attack on the input and Volume on the output. Version 1 adds a 470 Ω emitter resistor, a 33 kΩ input resistor and a 2.2 nF output cap; its pots are linear.",
+  "description": "Two 2N2222A stages with 1N914 clipping diodes to ground, Attack on the input and Volume on the output. Version 1 adds a 470 Ω emitter resistor, a 33 kΩ input resistor and a 2.2 nF output cap; Attack is linear, Volume log.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
