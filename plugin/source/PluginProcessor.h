@@ -634,6 +634,10 @@ private:
     std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
     float fallbackPhase_ = 0.f, standInOffset_ = 0.f, lastOut_ = 0.f, lastLite_ = 0.f;
     int fallbackHold_ = 0;
+    // A Lite<->Full switch of a block with a stand-in: 1 fading into it before the reload, 2 faded, 3 holding it after.
+    std::atomic<int> switchFade_{0};
+    bool carryLite_ = false;
+    std::chrono::steady_clock::time_point switchAsked_;
     std::atomic<bool> fallbackDelayed_{false};
     float calibrationFade_ = 1.f;
     void prepare(double sampleRate, int samplesPerBlock);

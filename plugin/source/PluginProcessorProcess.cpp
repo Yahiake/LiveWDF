@@ -1945,19 +1945,21 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const auto fadeOut = static_cast<float>(1. / (kFallbackFadeOut * sampleRate_));
         // Late before a whole fade in is solved, a stand-in takes over at once: the Lite starts offset to the last solved
         // sample and the offset dies away over a fade in.
-        const bool jump = standIn && firstFlag < fadeIn && firstFlag < unplayed && fallbackPhase_ <= 0.f;
+        const int switching = switchFade_.load(std::memory_order_relaxed);
+        const bool toLite = switching == 1 || switching == 2;
+        const bool jump = !toLite && standIn && firstFlag < fadeIn && firstFlag < unplayed && fallbackPhase_ <= 0.f;
         const float handedOver = firstFlag > 0 ? out[firstFlag - 1] - lite[firstFlag - 1] : lastOut_ - lastLite_;
         const auto offsetDecay = static_cast<float>(std::exp(-4. / fadeIn));
         const long long fallbacks = profileFallbacks_;
         for (int i = 0; i < numSamples; ++i) {
             if (jump && i == firstFlag)
                 standInOffset_ = handedOver;
-            fallbackHold_ = flag[i] > 0.f ? static_cast<int>(kFallbackHold * sampleRate_) : std::max(fallbackHold_ - 1, 0);
+            fallbackHold_ = flag[i] > 0.f || toLite ? static_cast<int>(kFallbackHold * sampleRate_) : std::max(fallbackHold_ - 1, 0);
             // The fade in ends on the first flagged sample, from wherever an earlier fade left it.
             const bool before = !jump && firstFlag < unplayed && i < firstFlag && i >= firstFlag - fadeIn;
-            profileFallbacks_ += fallbackPhase_ <= 0.f && (before || fallbackHold_ > 0);
+            profileFallbacks_ += fallbackPhase_ <= 0.f && (before || fallbackHold_ > 0) && !toLite;
             fallbackPhase_ = before ? fallbackPhase_ + (1.f - fallbackPhase_) / static_cast<float>(firstFlag - i)
-                : fallbackHold_ > 0 ? 1.f : std::max(fallbackPhase_ - fadeOut, 0.f);
+                : toLite ? std::min(fallbackPhase_ + 1.f / static_cast<float>(fadeIn), 1.f) : fallbackHold_ > 0 ? 1.f : std::max(fallbackPhase_ - fadeOut, 0.f);
             // Lite and the exact amp are close to in phase, so the fade keeps their gains summing to one.
             const float mix = .5f - .5f * std::cos(juce::MathConstants<float>::pi * fallbackPhase_);
             out[i] = exact[i] + mix * (lite[i] - exact[i]) + standInOffset_;
@@ -1967,8 +1969,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
         lastOut_ = out[numSamples - 1];
         lastLite_ = lite[numSamples - 1];
-        if (fallbackPhase_ > 0.f)
+        if (fallbackPhase_ > 0.f && switching == 0)
             (host_ ? host_->cpu_ : cpu_).cut();
+        if ((switching == 1 && fallbackPhase_ >= 1.f) || (switching == 3 && fallbackPhase_ <= 0.f))
+            switchFade_.store(switching == 1 ? 2 : 0, std::memory_order_relaxed);
         cuts_.fetch_add(static_cast<int>(profileFallbacks_ - fallbacks), std::memory_order_relaxed);
         followRail(out, numSamples);
         for (int ch = 0; !standIn && ch < 3; ++ch) {

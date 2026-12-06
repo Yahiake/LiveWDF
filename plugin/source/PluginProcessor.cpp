@@ -1026,11 +1026,20 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         && attemptedProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
     const bool gatedSwitchChanged = gatedSwitchChanged_.exchange(false);
-    if ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
+    // A Full block with a stand-in fades into it before the reload, so its Lite carries on from where it was heard.
+    const bool toLite = profileChanged && preampStandIn_ && !isNonRealtime();
+    const int fading = switchFade_.load(std::memory_order_relaxed);
+    if (toLite && fading == 0)
+        switchFade_.store(1, std::memory_order_relaxed), switchAsked_ = std::chrono::steady_clock::now();
+    else if (!toLite && (fading == 1 || fading == 2))
+        switchFade_.store(0, std::memory_order_relaxed);
+    const bool waitFade = toLite && fading != 2 && std::chrono::steady_clock::now() - switchAsked_ < std::chrono::milliseconds(200);
+    carryLite_ = profileChanged;
+    if (!waitFade && ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
         effectiveOversamplingChoice() != attemptedOversamplingChoice_ ||
         (*apvts_.getRawParameterValue("grid_current") > 0.5f) != attemptedGridCurrent_ ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
-        || attemptedLoopSplit_ != loopHas(chainOrder(), false) || gatedSwitchChanged) {
+        || attemptedLoopSplit_ != loopHas(chainOrder(), false) || gatedSwitchChanged)) {
         const juce::File circuitFile = currentFile_;
         if (!loadCircuitDocument(currentDoc_, false, gatedSwitchChanged)) {
             if (gatedSwitchChanged) {
@@ -1497,6 +1506,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     lastError_.clear();
     liveControlUpdateFailed_.store(false, std::memory_order_relaxed);
+    const bool carried = std::exchange(carryLite_, false);
 
     if (const auto dsp = doc.name == chain::leslie ? Dsp::leslie : doc.name == chain::noiseGate ? Dsp::gate
                          : doc.name == chain::digitalEcho ? Dsp::digitalEcho : doc.name == chain::tapeEcho ? Dsp::tapeEcho
@@ -1903,8 +1913,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         if (preampSection != sections.end() && (standIn || (device ? attemptedPowerAmpProfile_ : attemptedPreampLite_)))
             liteSectionSwitches_.insert(liteSectionSwitches_.end(), preampSection->switches.begin(), preampSection->switches.end());
         lightKnobs_ = std::move(lightKnobs);
-        preampLeft_.swap(preamp);
-        preampRight_.swap(preampRight);
+        // A block switching between its Lite and the stand-in for its Full keeps the same Lite playing.
+        const bool carry = carried && preampLoaded && standIn && preampLeft_ && (preampLight_ || preampStandIn_) && preampLight_ != preampLight;
+        if (!carry) {
+            preampLeft_.swap(preamp);
+            preampRight_.swap(preampRight);
+        }
         preampLight_ = preampLight;
         preampStandIn_ = preampLoaded && standIn && !preampLight;
         preampKnobs_ = std::move(preampKnobs);
@@ -1952,9 +1966,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             powerAmpCutVolts_ = {cut, cut * sectionDoc.outputTrim(false), cut * sectionDoc.outputTrim(true)};
         }
         fallbackTapDc_ = std::numeric_limits<double>::quiet_NaN();
-        fallbackPhase_ = 0.f;
+        fallbackPhase_ = carry && !preampLight ? 1.f : 0.f;
         deferred_.clear();
-        fallbackHold_ = 0;
+        fallbackHold_ = carry && !preampLight ? static_cast<int>(kFallbackHold * sampleRate_) : 0;
+        switchFade_.store(carry && !preampLight ? 3 : 0, std::memory_order_relaxed);
         fallbackDelayed_.store(false, std::memory_order_relaxed);
         previewPrepared_ = previewReady;
         previewLinearRevision_ = leftEngine_->linearRebuilds();
@@ -2041,7 +2056,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         processingLatencySamples_.store(latency, std::memory_order_relaxed);
         // A stand-in Lite plays the host-rate input, so it waits as long as the oversampled exact output does.
         const auto* polyphase = activePolyphaseOversampler();
-        standInDelay_.reset();
+        if (!carry)
+            standInDelay_.reset();
         standInDelay_.setDelay(polyphase ? polyphase->getLatencyInSamples() : static_cast<float>(latency));
         cutDelay_.reset();
         cutDelay_.setDelay(standInDelay_.getDelay());
