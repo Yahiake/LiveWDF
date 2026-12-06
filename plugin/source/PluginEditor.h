@@ -134,6 +134,7 @@ private:
     juce::TextButton routingBtn_; // shows the selected device's jacks, named for what they route
     VintageKnob mixKnob_ { "MIX", " %" };
     VintageKnob slotTrimKnob_ { "TRIM", " dB" };
+    VintageKnob ampMakeUpKnob_ { "MAKE UP", " dB" };
     struct TunerButton : juce::TextButton {
         using juce::TextButton::TextButton;
         void paintButton(juce::Graphics& g, bool over, bool down) override;
@@ -189,7 +190,7 @@ private:
 
     std::unique_ptr<ButtonAttachment> previewPadAttach_;
     std::unique_ptr<ComboBoxAttachment> powerAmpAttach_, inputRouteAttach_, outputRouteAttach_;
-    std::unique_ptr<SliderAttachment> mixAttach_, slotTrimAttach_;
+    std::unique_ptr<SliderAttachment> mixAttach_, slotTrimAttach_, ampMakeUpAttach_;
     std::unique_ptr<ButtonAttachment> slotMakeupAttach_;
     std::unique_ptr<ComboBoxAttachment> oversamplingAttach_;
     std::unique_ptr<juce::ParameterAttachment> solveQualityAttach_;
