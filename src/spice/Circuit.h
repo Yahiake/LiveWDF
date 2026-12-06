@@ -880,10 +880,19 @@ struct Circuit {
         addControlledRes(drive, out, OtaControl::slopeResistance(0.0), name);
         ctrlRes.back().ota = OtaControl{bias, biasDiode};
         addRes(out, kGroundName, 15e6, local("out_res"));
-        // The mirrors saturate a junction drop from each rail: two junctions
-        // at V+, one at V-, fitted to Intersil's +13.8/-14.5 V at IABC 5 uA.
-        addDiode(out, vcc, DiodeModel(3.4e-16, 2.0, 0.0, 1e12), local("clamp_pos"));
-        addDiode(vee, out, DiodeModel(1.6e-14, 1.0, 0.0, 1e12), local("clamp_neg"));
+        // Clamp references sit a fixed drop inside each rail, fitted with the
+        // clamp diodes to Intersil's +13.8/-14.5 V on +-15 V at IABC 5 uA.
+        // Each drop circulates in its own resistor, so it draws nothing from
+        // the rail.
+        const auto upper = local("upper_clamp");
+        const auto lower = local("lower_clamp");
+        addRes(vcc, upper, mirrorRo, local("upper_ref"));
+        addIsrc(upper, vcc, 1.713 / mirrorRo, 0.0, {}, local("upper_drop"));
+        addRes(lower, vee, mirrorRo, local("lower_ref"));
+        addIsrc(vee, lower, 1.012 / mirrorRo, 0.0, {}, local("lower_drop"));
+        const DiodeModel clamp(1e-14, 1.0, 0.0, 1e12);
+        addDiode(out, upper, clamp, local("clamp_pos"));
+        addDiode(lower, out, clamp, local("clamp_neg"));
     }
 
     void addPentode(const std::string& p, const std::string& s,

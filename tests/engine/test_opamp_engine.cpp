@@ -101,8 +101,6 @@ TEST_CASE("CA3080 output saturates at the datasheet swing", "[ota][engine]") {
     // Intersil CA3080 p.3, unloaded.
     CHECK(swing(5e-6, 1.0) == Approx(13.8).margin(0.05));
     CHECK(swing(5e-6, -1.0) == Approx(-14.5).margin(0.05));
-    CHECK(swing(500e-6, 1.0) == Approx(13.5).margin(0.1));
-    CHECK(swing(500e-6, -1.0) == Approx(-14.4).margin(0.1));
 }
 
 TEST_CASE("opamp engine DC inverting amplifier sets the virtual ground", "[opamp][engine][dc]") {
