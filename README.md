@@ -29,8 +29,8 @@ Download the [latest stable release](https://github.com/Yahiake/LiveWDF/releases
 On Ubuntu, Debian and Raspberry Pi OS, install it with apt instead:
 
 ```sh
-sudo curl -fsSLo /etc/apt/keyrings/livewdf-archive-keyring.gpg https://yahiake.github.io/LiveWDF/apt/livewdf-archive-keyring.gpg
-echo "deb [signed-by=/etc/apt/keyrings/livewdf-archive-keyring.gpg] https://yahiake.github.io/LiveWDF/apt stable main" | sudo tee /etc/apt/sources.list.d/livewdf.list
+sudo curl -fsSLo /etc/apt/keyrings/livewdf-archive-keyring.gpg https://jopdorp.github.io/livewdf-apt/livewdf-archive-keyring.gpg
+echo "deb [signed-by=/etc/apt/keyrings/livewdf-archive-keyring.gpg] https://jopdorp.github.io/livewdf-apt stable main" | sudo tee /etc/apt/sources.list.d/livewdf.list
 sudo apt update && sudo apt install livewdf
 ```
 
