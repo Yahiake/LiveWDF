@@ -114,6 +114,9 @@ struct DiodeModel {
     double ibv = 1e-3;        // avalanche current at a junction voltage of -BV
     double breakdownV = 0.0;  // terminal voltage at the onset of avalanche current
     double breakdownI = 0.0;  // forward-law terminal current at that voltage
+    double nbv = 0.0;         // breakdown emission coefficient (SPICE NBV); 0 means N
+    double bvScale = 1.0;     // NBV / N
+    double invBvScale = 1.0;
 
     double perveance = 0.0;   // A/V^(3/2) for a hot vacuum diode plate
     std::shared_ptr<const DiodeStack> stack;  // a folded stack; `rs` is then only the resistance a port absorbed
@@ -132,7 +135,8 @@ struct DiodeModel {
     }
 
     DiodeModel(double saturation, double emission, double series, double parallel = 0.0,
-               double breakdown = 0.0, double avalancheCurrent = 1e-3) noexcept
+               double breakdown = 0.0, double avalancheCurrent = 1e-3,
+               double breakdownEmission = 0.0) noexcept
         : isat(saturation),
           n(emission),
           rs(series),
@@ -165,7 +169,9 @@ struct DiodeModel {
                       ? saturation / (1.0 + series / parallel)
                       : 0.0),
           inv_rple(parallel + series > 0.0 ? 1.0 / (parallel + series) : 0.0),
-          bv(breakdown), ibv(avalancheCurrent) {
+          bv(breakdown), ibv(avalancheCurrent), nbv(breakdownEmission),
+          bvScale(breakdownEmission > 0.0 ? breakdownEmission / emission : 1.0),
+          invBvScale(breakdownEmission > 0.0 ? emission / breakdownEmission : 1.0) {
         if (bv > 0.0) {
             // MiSTer-Discrete circuit-compiler 0176f12 adds an opposite
             // exponential with a shifted knee. Using expm1 instead of exp
@@ -175,7 +181,11 @@ struct DiodeModel {
             // are still shared, so the displaced problem is one forward
             // Shockley solve, even when the root absorbs the port resistance.
             // https://github.com/jopdorp/MiSTer-Discrete/commit/0176f12d209a7ab06593fb2232af4f3f4f5821c9
-            const double junctionV = nvt * std::log1p(ibv / isat) - bv;
+            // SPICE's NBV softens that knee. With a breakdown saturation of
+            // Is*k, k = NBV/N, the law at emission NBV is k times the forward
+            // law at v/k exactly (Rs and Rp included), so it stays one omega.
+            const double junctionV =
+                nvt * bvScale * std::log1p(ibv / (isat * bvScale)) - bv;
             breakdownI = isat * std::expm1(junctionV * inv_nvt) + junctionV * inv_rp;
             breakdownV = junctionV + rs * breakdownI;
         }
@@ -190,7 +200,7 @@ struct DiodeModel {
             result.rs = resistance;
             return result;
         }
-        return DiodeModel(isat, n, resistance, rp, bv, ibv);
+        return DiodeModel(isat, n, resistance, rp, bv, ibv, nbv);
     }
 
     static DiodeModel folded(std::shared_ptr<const DiodeStack> law) noexcept {
@@ -233,8 +243,8 @@ struct DiodeModel {
             return;
         }
         if (bv > 0.0 && v < breakdownV) {
-            evalForwardLaw(breakdownV - v, i, di);
-            i = breakdownI - i;
+            evalForwardLaw((breakdownV - v) * invBvScale, i, di);
+            i = breakdownI - bvScale * i;
             return;
         }
         evalForwardLaw(v, i, di);
@@ -320,7 +330,8 @@ public:
             return vold + std::copysign(scale * std::log1p(std::abs(step) / scale), step);
         }
         if (bv > 0.0 && vnew < breakdownV && rs == 0.0)
-            return breakdownV - limitForward(breakdownV - vold, breakdownV - vnew, limited);
+            return breakdownV - bvScale * limitForward((breakdownV - vold) * invBvScale,
+                                                       (breakdownV - vnew) * invBvScale, limited);
         if (rp > 0.0)
             return vnew;  // bounded conductance: nothing to guard
         return limitForward(vold, vnew, limited);
@@ -389,7 +400,7 @@ struct AntiParallelDiodeModel {
                       (std::abs(a.n - b.n) < 1e-6) &&
                       (std::abs(a.rs - b.rs) < 1e-6 * (a.rs + 1.0)) &&
                       (std::abs(a.rp - b.rp) <= 1e-9 * (a.rp + 1.0)) &&
-                      a.bv == b.bv && a.ibv == b.ibv;
+                      a.bv == b.bv && a.ibv == b.ibv && a.bvScale == b.bvScale;
         isat = a.isat;
         rs = a.rs;
         nvt = a.nvt;
@@ -546,9 +557,11 @@ struct DiodeEntry {
     double ibv = 1e-3;
 
     double perveance = 0.0;
+    double nbv = 0.0;
 
     DiodeModel model() const noexcept {
-        return perveance > 0.0 ? DiodeModel::vacuumPlate(perveance, rs) : DiodeModel(isat, n, rs, rp, bv, ibv);
+        return perveance > 0.0 ? DiodeModel::vacuumPlate(perveance, rs)
+                               : DiodeModel(isat, n, rs, rp, bv, ibv, nbv);
     }
 };
 

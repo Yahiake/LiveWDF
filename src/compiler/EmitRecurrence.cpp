@@ -195,7 +195,7 @@ void emitRecurrence(std::ostream& output, const wdf::Engine& e, int inputSource,
                 << d.perveance << ", " << r << ");\n";
         else
             out << "    const wdf::DiodeModel loadedDiode{" << d.isat << ", " << d.n << ", "
-                << r << ", " << d.rp << ", " << d.bv << ", " << d.ibv << "};\n";
+                << r << ", " << d.rp << ", " << d.bv << ", " << d.ibv << ", " << d.nbv << "};\n";
         out << "    double step(const Sources& source) {\n"
             << "        double i, slope;\n        loadedDiode.eval(openCircuit(source)[0], i, slope);\n"
             << "        return advance(source, {i});\n    }\n";

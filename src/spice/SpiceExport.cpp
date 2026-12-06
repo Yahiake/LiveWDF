@@ -389,6 +389,8 @@ SpiceExportResult spiceExport(const Circuit& c,
             f << " RS=" << spiceNum(rs);
         if (d.model.bv > 0.0)
             f << " BV=" << spiceNum(d.model.bv) << " IBV=" << spiceNum(d.model.ibv);
+        if (d.model.bv > 0.0 && d.model.nbv > 0.0)
+            f << " NBV=" << spiceNum(d.model.nbv);
         f << ")\n";
         f << devName << " " << a << " " << b << " " << modelName << "\n";
 
