@@ -102,6 +102,7 @@ constexpr std::pair<std::string_view, const char*> cabinetSuggestions[] = {
     {"Orange OR100", "air-orange-ppc412-sm57"},
     {"Orange OR120", "air-orange-ppc412-sm57"},
     {"Orange Rockerverb 50w", "air-orange-ppc412-sm57"},
+    {"Orange Thunderverb 50w", "air-orange-ppc412-sm57"},
     {"Peavey 5150", "air-v30-212-sm57"},
     {"Peavey Decade", "air-champ-g8c-or57"},
     {"Roland JC-120", "air-roland-jc77-sm57"},
