@@ -13,9 +13,9 @@
 // The fit's hand-written gradient against torch's autograd of the reference fitter, on the fixture's four pieces
 // (tests/fixtures/lite_fit_gradient.txt, written by the parity harness in prepare-lite-incapp-2026-12-06); and a fit asked
 // to stop returns within a second with nothing.
-int main() {
+int main(int argc, char** argv) {
     using namespace livewdf::litefit;
-    std::ifstream in(LITE_FIT_FIXTURE);
+    std::ifstream in(argc > 1 ? argv[1] : "");
     std::map<std::string, std::vector<double>> fixture;
     std::string line;
     while (std::getline(in, line)) {
