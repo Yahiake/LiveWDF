@@ -620,7 +620,8 @@ private:
     float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;
     std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
-    float fallbackPhase_ = 0.f, standInOffset_ = 0.f, lastOut_ = 0.f, lastLite_ = 0.f;
+    float fallbackPhase_ = 0.f;
+    std::array<float, 2> standInOffset_{}, lastOut_{}, lastLite_{};
     int fallbackHold_ = 0;
     std::atomic<bool> fallbackDelayed_{false};
     float calibrationFade_ = 1.f;
@@ -642,7 +643,7 @@ private:
     bool fallbackMissed_ = false;
     std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block
     std::vector<std::pair<double, double>> replay_; // deferred_ frozen while it is replayed
-    double fallbackSampleCost_ = 0.;
+    double fallbackSampleCost_ = 0., rightSampleCost_ = 0.;
     double engineOutputFullScaleVolts_ = 1.0;
     std::atomic<bool> makeupOffered_{false};
     unsigned long long engineGeneration_ = 0;
