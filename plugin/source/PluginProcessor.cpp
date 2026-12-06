@@ -2016,12 +2016,16 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             potControls_[static_cast<size_t>(i)].impedance = nullptr;
             potControls_[static_cast<size_t>(i)].knob =
                 knobParameters().getRawParameterValue(potParameterId(i));
+            potControls_[static_cast<size_t>(i)].stops.clear();
             for (const auto& member : potGroupsInCircuit_[static_cast<size_t>(i)].members) {
                 const bool varRes = member.type == "varres";
                 const int index = varRes ? leftEngine_->varResIndexByName(member.id)
                                          : leftEngine_->potIndexByName(member.id);
                 if (index >= 0)
                     potTargets_.push_back({i, index, varRes});
+                if (const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
+                    part != doc.components.end() && potControls_[static_cast<size_t>(i)].stops.empty())
+                    potControls_[static_cast<size_t>(i)].stops = wdf::potStops(*part);
                 if (const int standby = !standbyEngine_ ? -1 : varRes ? standbyEngine_->varResIndexByName(member.id)
                                                                      : standbyEngine_->potIndexByName(member.id); standby >= 0)
                     (varRes ? standbyVarRes_ : standbyPots_).emplace_back(i, standby);
@@ -2131,6 +2135,11 @@ void LiveWDFPluginProcessor::syncPotParametersFromDocument(const wdf::LiveWDFDoc
             const auto it = comp->values.find("pos");
             if (it != comp->values.end()) {
                 pos = std::clamp(it->second, 0.0, 1.0);
+                // A stepped pot's knob sits on the detent nearest the drawn wiper.
+                if (const auto stops = wdf::potStops(*comp); stops.size() > 1) {
+                    const auto nearest = std::ranges::min_element(stops, {}, [&](double stop) { return std::abs(stop - pos); });
+                    pos = static_cast<double>(nearest - stops.begin()) / static_cast<double>(stops.size() - 1);
+                }
                 break;
             }
         }
@@ -2515,6 +2524,8 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
 
 double LiveWDFPluginProcessor::PotControl::targetPosition() const {
     const double value = knob->load(std::memory_order_relaxed);
+    if (!stops.empty())
+        return stops[static_cast<size_t>(std::lround(std::clamp(value, 0.0, 1.0) * static_cast<double>(stops.size() - 1)))];
     if (impedance == nullptr) return value;
     // Removing a fixture changes topology. Keep the previous physical value
     // until the control thread installs the as-wired circuit.
@@ -2626,14 +2637,11 @@ std::vector<double> LiveWDFPluginProcessor::controlMoves(std::vector<std::pair<i
     std::vector<double> key;
     for (const auto& t : potTargets_) {
         const auto& control = potControls_[static_cast<size_t>(t.group)];
-        double position = control.knob->load(std::memory_order_relaxed);
+        const double position = control.knob->load(std::memory_order_relaxed);
         key.push_back(position);
-        if (control.impedance != nullptr) {
-            if (position <= 0.)
-                continue;
-            position = control.impedance->ohmsAt(position) / control.impedance->maxOhms;
-        }
-        (t.varRes ? varRes : pots).emplace_back(t.index, position);
+        if (control.impedance != nullptr && position <= 0.)
+            continue;
+        (t.varRes ? varRes : pots).emplace_back(t.index, control.targetPosition());
     }
     appendSwitchMoves(resistors, switchTargets_);
     for (const auto& move : resistors)

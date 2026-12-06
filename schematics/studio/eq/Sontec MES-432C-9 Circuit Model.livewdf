@@ -801,7 +801,9 @@
       "properties": {
         "label": "Low Shelf Gain",
         "taper": "Linear",
-        "taperNote": "No local source; synthesized 27K linear low shelf gain standing in for switched resistors; kept"
+        "taperNote": "No local source; synthesized 27K linear low shelf gain deck; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -8.1 / +8.1 dB)",
+        "steps": "-9 dB|-8 dB|-7 dB|-6 dB|-5 dB|-4 dB|-3 dB|-2.5 dB|-2 dB|-1.5 dB|-1 dB|-0.5 dB|0 dB|+0.5 dB|+1 dB|+1.5 dB|+2 dB|+2.5 dB|+3 dB|+4 dB|+5 dB|+6 dB|+7 dB|+8 dB|+9 dB",
+        "stops": "0|0.0038|0.0535|0.1069|0.1643|0.2255|0.2903|0.324|0.3582|0.3931|0.4285|0.4642|0.5|0.5358|0.5715|0.607|0.6419|0.6763|0.71|0.775|0.8365|0.894|0.9476|0.9972|1"
       },
       "type": "pot",
       "values": {
@@ -848,7 +850,9 @@
       "properties": {
         "label": "High Shelf Gain",
         "taper": "Linear",
-        "taperNote": "No local source; synthesized 27K linear high shelf gain; kept"
+        "taperNote": "No local source; synthesized 27K linear high shelf gain deck; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -9.2 / +9.1 dB)",
+        "steps": "-9 dB|-8 dB|-7 dB|-6 dB|-5 dB|-4 dB|-3 dB|-2.5 dB|-2 dB|-1.5 dB|-1 dB|-0.5 dB|0 dB|+0.5 dB|+1 dB|+1.5 dB|+2 dB|+2.5 dB|+3 dB|+4 dB|+5 dB|+6 dB|+7 dB|+8 dB|+9 dB",
+        "stops": "0.0072|0.0458|0.0889|0.1361|0.1877|0.2435|0.3035|0.335|0.367|0.3996|0.4329|0.4663|0.5|0.5337|0.5672|0.6005|0.6332|0.6653|0.6969|0.7571|0.8132|0.8651|0.9126|0.9559|0.9949"
       },
       "type": "pot",
       "values": {
@@ -1211,7 +1215,9 @@
       "properties": {
         "label": "Low Bell Gain",
         "taper": "Linear",
-        "taperNote": "Synthesized Low bell 50K linear gain deck for factory switched resistors; kept"
+        "taperNote": "Synthesized Low bell 50K linear gain deck for factory switched resistors; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -8.8 / +8.7 dB)",
+        "steps": "-9 dB|-8 dB|-7 dB|-6 dB|-5 dB|-4 dB|-3 dB|-2.5 dB|-2 dB|-1.5 dB|-1 dB|-0.5 dB|0 dB|+0.5 dB|+1 dB|+1.5 dB|+2 dB|+2.5 dB|+3 dB|+4 dB|+5 dB|+6 dB|+7 dB|+8 dB|+9 dB",
+        "stops": "0|0.0245|0.0561|0.0947|0.1407|0.1946|0.2583|0.2937|0.3317|0.3716|0.4133|0.4562|0.5|0.5438|0.5869|0.6287|0.6688|0.7071|0.7429|0.807|0.8614|0.9077|0.9471|0.9787|1"
       },
       "type": "pot",
       "values": {
@@ -1649,7 +1655,9 @@
       "properties": {
         "label": "Mid Bell Gain",
         "taper": "Linear",
-        "taperNote": "Synthesized Mid bell 50K linear gain deck for factory switched resistors; kept"
+        "taperNote": "Synthesized Mid bell 50K linear gain deck for factory switched resistors; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -8.6 / +8.6 dB)",
+        "steps": "-9 dB|-8 dB|-7 dB|-6 dB|-5 dB|-4 dB|-3 dB|-2.5 dB|-2 dB|-1.5 dB|-1 dB|-0.5 dB|0 dB|+0.5 dB|+1 dB|+1.5 dB|+2 dB|+2.5 dB|+3 dB|+4 dB|+5 dB|+6 dB|+7 dB|+8 dB|+9 dB",
+        "stops": "0|0.0188|0.05|0.0898|0.1362|0.1908|0.255|0.2911|0.3296|0.3701|0.4122|0.4557|0.5|0.5443|0.5878|0.6299|0.6704|0.7089|0.745|0.8093|0.8639|0.9102|0.95|0.9812|1"
       },
       "type": "pot",
       "values": {
@@ -2087,7 +2095,9 @@
       "properties": {
         "label": "High Bell Gain",
         "taper": "Linear",
-        "taperNote": "Synthesized High bell 50K linear gain deck for factory switched resistors; kept"
+        "taperNote": "Synthesized High bell 50K linear gain deck for factory switched resistors; stepped like the factory switch: 25 detents, 0.5 dB steps to ±3 and 1 dB to ±9, stops are the wiper positions rendered to land each step (ends reach -8.5 / +8.5 dB)",
+        "steps": "-9 dB|-8 dB|-7 dB|-6 dB|-5 dB|-4 dB|-3 dB|-2.5 dB|-2 dB|-1.5 dB|-1 dB|-0.5 dB|0 dB|+0.5 dB|+1 dB|+1.5 dB|+2 dB|+2.5 dB|+3 dB|+4 dB|+5 dB|+6 dB|+7 dB|+8 dB|+9 dB",
+        "stops": "0|0.017|0.0484|0.0881|0.1344|0.1891|0.2534|0.2898|0.3285|0.3691|0.4116|0.4554|0.5|0.5446|0.5884|0.6309|0.6715|0.7102|0.7466|0.8109|0.8656|0.9119|0.9515|0.983|1"
       },
       "type": "pot",
       "values": {
@@ -2563,7 +2573,7 @@
       }
     }
   ],
-  "description": "One channel of the Sontec 432C/9 family. The Sontec MES-430C audio board SPN 1110-0945-00 Rev A supplies the differential receiver, shelving amplifier, three adjustable bridged feedback resonators, shared summing stage and servo timing. The related MEP-250A wiring documents the off-board frequency and width controls. Frequency and gain decks use continuous tracking controls in place of the factory switched resistors. The bass shelf has 50 and 100 Hz settings and the treble shelf uses a fixed nominal 10 kHz corner. The shelf RC values and front-panel resistor assumptions set those corners. NE5532 and TL07x/TL06x cards proxy the sealed HS2030, HS6000 and original servo devices. Vactrol switching and servo trim injection use electrical equivalents. Mono line I/O and ideal supply rails.",
+  "description": "One channel of the Sontec 432C/9 family. The Sontec MES-430C audio board SPN 1110-0945-00 Rev A supplies the differential receiver, shelving amplifier, three adjustable bridged feedback resonators, shared summing stage and servo timing. The related MEP-250A wiring documents the off-board frequency and width controls. Frequency decks use continuous tracking controls in place of the factory switched resistors; the gain decks step through the factory switch's 25 positions. The bass shelf has 50 and 100 Hz settings and the treble shelf uses a fixed nominal 10 kHz corner. The shelf RC values and front-panel resistor assumptions set those corners. NE5532 and TL07x/TL06x cards proxy the sealed HS2030, HS6000 and original servo devices. Vactrol switching and servo trim injection use electrical equivalents. Mono line I/O and ideal supply rails.",
   "groundNode": "0",
   "inputNode": "in",
   "layout": {

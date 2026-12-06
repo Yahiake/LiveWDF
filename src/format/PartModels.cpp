@@ -33,10 +33,10 @@ std::string lowered(std::string s) {
     return s;
 }
 
-/// The taper names, in the order the converter reads them. These are the three
+/// The taper names, in the order the converter reads them. These are the
 /// curves `PotTaper` has, and they are spelled the way `LiveWDFFile.h` spells
 /// them, because that is what the file format stores.
-const char* const kTaperNames[] = {"Linear", "Log", "RevLog"};
+const char* const kTaperNames[] = {"Linear", "Log", "RevLog", "W"};
 
 }  // namespace
 
