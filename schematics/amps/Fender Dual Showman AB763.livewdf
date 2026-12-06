@@ -338,6 +338,21 @@
       }
     },
     {
+      "id": "BRIGHT",
+      "properties": {
+        "label": "Bright",
+        "select": "1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 59,
+        "y": 16
+      }
+    },
+    {
       "id": "VIdle",
       "properties": {
         "label": "Vibrato channel, idle",
@@ -1569,22 +1584,6 @@
         },
         {
           "x": 66,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 58,
-          "y": 13
-        },
-        {
-          "x": 58,
-          "y": 20
-        },
-        {
-          "x": 59,
           "y": 20
         }
       ]
@@ -2866,6 +2865,30 @@
         {
           "x": 70,
           "y": 40
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 58,
+          "y": 13
+        },
+        {
+          "x": 58,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 59,
+          "y": 18
+        },
+        {
+          "x": 59,
+          "y": 20
         }
       ]
     }

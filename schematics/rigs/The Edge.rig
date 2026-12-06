@@ -7,7 +7,7 @@
   <PARAM id="reverb_mix" value="10"/>
   <KNOB slot="amp" name="Brilliant Volume" value="6.41"/>
   <KNOB slot="amp" name="Treble" value="7.01"/>
-  <KNOB slot="amp" name="Bass" value="5.19"/>
+  <KNOB slot="amp" name="Bass" value="4.81"/>
   <KNOB slot="amp" name="Cut" value="2.99"/>
   <KNOB slot="delay" name="Time" value="2.433333"/>
   <KNOB slot="delay" name="Feedback" value="2.105263"/>

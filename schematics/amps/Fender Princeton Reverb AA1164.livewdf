@@ -764,8 +764,8 @@
       "visual": {
         "flipped": true,
         "rotation": 0,
-        "x": 99,
-        "y": 117
+        "x": 150,
+        "y": 160
       }
     },
     {
@@ -1164,6 +1164,921 @@
         "rotation": 0,
         "x": 26,
         "y": 84
+      }
+    },
+    {
+      "id": "NL Bias Feed 1",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Bias Feed"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 101,
+        "y": 117
+      }
+    },
+    {
+      "id": "NL Bias Supply 2",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Bias Supply"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 152,
+        "y": 160
+      }
+    },
+    {
+      "id": "VIBRATO",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO",
+        "label": "Vibrato",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 150,
+        "y": 140
+      }
+    },
+    {
+      "id": "NL Vib Ground 3",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Vib Ground"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 152,
+        "y": 142
+      }
+    },
+    {
+      "id": "GND 4 VIBRATO",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 151,
+        "y": 140
+      }
+    },
+    {
+      "id": "R osc plate",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 150,
+        "y": 100
+      }
+    },
+    {
+      "id": "NL Vib Supply 5",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Vib Supply"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 152,
+        "y": 98
+      }
+    },
+    {
+      "id": "NL Osc Plate 6",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Plate"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 152,
+        "y": 102
+      }
+    },
+    {
+      "id": "PA Vibrato Supply",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "rail",
+      "values": {
+        "dc": 402
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 153,
+        "y": 94
+      }
+    },
+    {
+      "id": "NL Vib Supply 7",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Vib Supply"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 155,
+        "y": 94
+      }
+    },
+    {
+      "id": "V4A",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO",
+        "label": "Vibrato oscillator",
+        "model": "12AX7"
+      },
+      "type": "triode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 162,
+        "y": 100
+      }
+    },
+    {
+      "id": "NL Osc Plate 8",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Plate"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 164,
+        "y": 97
+      }
+    },
+    {
+      "id": "NL Osc Grid 9",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 161,
+        "y": 100
+      }
+    },
+    {
+      "id": "NL Osc Cathode 10",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Cathode"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 164,
+        "y": 103
+      }
+    },
+    {
+      "id": "R osc cathode",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 3300.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 168,
+        "y": 110
+      }
+    },
+    {
+      "id": "NL Osc Cathode 11",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Cathode"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 170,
+        "y": 108
+      }
+    },
+    {
+      "id": "GND 12 VIBRATO",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 168,
+        "y": 114
+      }
+    },
+    {
+      "id": "C osc cathode",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.5e-05
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 174,
+        "y": 110
+      }
+    },
+    {
+      "id": "NL Osc Cathode 13",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Cathode"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 176,
+        "y": 108
+      }
+    },
+    {
+      "id": "GND 14 VIBRATO",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 174,
+        "y": 114
+      }
+    },
+    {
+      "id": "C osc plate",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 180,
+        "y": 100
+      }
+    },
+    {
+      "id": "NL Osc Plate 15",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Plate"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 182,
+        "y": 98
+      }
+    },
+    {
+      "id": "NL Osc A 16",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc A"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 182,
+        "y": 102
+      }
+    },
+    {
+      "id": "SPEED",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO",
+        "label": "Speed",
+        "taper": "RevLog",
+        "taperNote": "AA1164 drawing: 3M-RA; CTS reverse track 10% (alt 15%)"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.35718519508129287,
+        "totalR": 3000000.0,
+        "taperMid": 0.1
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 186,
+        "y": 100
+      }
+    },
+    {
+      "id": "NL Osc A 17",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc A"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 188,
+        "y": 98
+      }
+    },
+    {
+      "id": "NL Osc Speed 18",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Speed"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 191,
+        "y": 100
+      }
+    },
+    {
+      "id": "NL Osc Speed 19",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Speed"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 188,
+        "y": 102
+      }
+    },
+    {
+      "id": "R speed",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 194,
+        "y": 100
+      }
+    },
+    {
+      "id": "NL Osc Speed 20",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Speed"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 196,
+        "y": 98
+      }
+    },
+    {
+      "id": "NL Vib Ground 21",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Vib Ground"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 196,
+        "y": 102
+      }
+    },
+    {
+      "id": "C osc ladder",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "cap",
+      "values": {
+        "initialVolts": -35.0,
+        "value": 1e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 200,
+        "y": 100
+      }
+    },
+    {
+      "id": "NL Osc A 22",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc A"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 202,
+        "y": 98
+      }
+    },
+    {
+      "id": "NL Osc B 23",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc B"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 202,
+        "y": 102
+      }
+    },
+    {
+      "id": "R osc ladder",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 206,
+        "y": 100
+      }
+    },
+    {
+      "id": "NL Osc B 24",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc B"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 208,
+        "y": 98
+      }
+    },
+    {
+      "id": "NL Vib Ground 25",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Vib Ground"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 208,
+        "y": 102
+      }
+    },
+    {
+      "id": "C osc grid",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 212,
+        "y": 100
+      }
+    },
+    {
+      "id": "NL Osc B 26",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc B"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 214,
+        "y": 98
+      }
+    },
+    {
+      "id": "NL Osc G 27",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc G"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 214,
+        "y": 102
+      }
+    },
+    {
+      "id": "R osc grid leak",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 218,
+        "y": 100
+      }
+    },
+    {
+      "id": "NL Osc G 28",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc G"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 220,
+        "y": 98
+      }
+    },
+    {
+      "id": "NL Vib Ground 29",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Vib Ground"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 220,
+        "y": 102
+      }
+    },
+    {
+      "id": "R osc grid stopper",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 224,
+        "y": 100
+      }
+    },
+    {
+      "id": "NL Osc G 30",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc G"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 226,
+        "y": 98
+      }
+    },
+    {
+      "id": "NL Osc Grid 31",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 226,
+        "y": 102
+      }
+    },
+    {
+      "id": "R osc out",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 180,
+        "y": 120
+      }
+    },
+    {
+      "id": "NL Osc Plate 32",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Plate"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 182,
+        "y": 118
+      }
+    },
+    {
+      "id": "NL Osc Out 33",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 182,
+        "y": 122
+      }
+    },
+    {
+      "id": "C osc out filter",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 186,
+        "y": 120
+      }
+    },
+    {
+      "id": "NL Osc Out 34",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 188,
+        "y": 118
+      }
+    },
+    {
+      "id": "GND 35 VIBRATO",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 186,
+        "y": 124
+      }
+    },
+    {
+      "id": "C osc out",
+      "properties": {
+        "powerAmp": "1",
+        "enabledBy": "VIBRATO"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1e-07
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 192,
+        "y": 120
+      }
+    },
+    {
+      "id": "NL Osc Out 36",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Osc Out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 194,
+        "y": 118
+      }
+    },
+    {
+      "id": "NL Intensity High 37",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Intensity High"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 194,
+        "y": 122
+      }
+    },
+    {
+      "id": "INTENSITY",
+      "properties": {
+        "powerAmp": "1",
+        "label": "Intensity",
+        "taper": "Linear",
+        "taperNote": "AA1164 drawing: 250K-L across the oscillator feed and the bias supply, wiper to the grid leaks"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.0,
+        "totalR": 250000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 200,
+        "y": 120
+      }
+    },
+    {
+      "id": "NL Intensity High 38",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Intensity High"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 202,
+        "y": 118
+      }
+    },
+    {
+      "id": "NL Bias Feed 39",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Bias Feed"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 205,
+        "y": 120
+      }
+    },
+    {
+      "id": "NL Bias Supply 40",
+      "properties": {
+        "powerAmp": "1",
+        "name": "Bias Supply"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 202,
+        "y": 122
       }
     }
   ],
