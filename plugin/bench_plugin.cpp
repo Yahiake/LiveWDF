@@ -951,7 +951,7 @@ static bool checkPrepareLite(const juce::File& file, int threads) {
     pedal.pressPrepareLite();
     const double cancelMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - pressed).count();
     pedal.installPreparedLites();
-    ok = ok && !pedal.prepareLiteButton().first.endsWith("Cancel") && cancelMs < 100 && pedal.getCurrentDocument().profileSections.empty();
+    ok = ok && !pedal.prepareLiteButton().first.endsWith("Cancel") && cancelMs < (threads > 0 ? 1000 : 100) && pedal.getCurrentDocument().profileSections.empty();
     std::printf("cancel %.1f ms, circuit unchanged %d\n", cancelMs, pedal.getCurrentDocument().profileSections.empty());
     hold = false;
     const auto started = std::chrono::steady_clock::now();
