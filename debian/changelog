@@ -1,5 +1,5 @@
-livewdf (1.0.0~noble1-1) noble; urgency=medium
+livewdf (1.0.0~noble1) noble; urgency=medium
 
   * Build the Ubuntu source package.
 
- -- Yahia Kemari <64375557+Yahiake@users.noreply.github.com>  Sun, 06 Dec 2026 18:06:51 +0100
+ -- Yahia Kemari <64375557+Yahiake@users.noreply.github.com>  Sun, 06 Dec 2026 18:10:32 +0100
