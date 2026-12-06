@@ -59,6 +59,16 @@ std::string LiveWDFDocument::toJson() const {
                     entry["fingerprint"] = section.fingerprint;
                 for (const auto& [name, position] : section.when)
                     entry["when"][name] = position;
+                if (const auto& trem = section.tremolo; !trem.sw.empty()) {
+                    entry["tremolo"]["switch"] = trem.sw;
+                    entry["tremolo"]["gain"] = trem.gain;
+                    if (!trem.bias.empty())
+                        entry["tremolo"]["bias"] = trem.bias;
+                    json::Value parts(json::Type::Array);
+                    for (const auto& part : trem.parts)
+                        parts.arrVal.push_back(json::Value(part));
+                    entry["tremolo"]["parts"] = std::move(parts);
+                }
                 sectionsJson.arrVal.push_back(std::move(entry));
             }
             root["profileSections"] = std::move(sectionsJson);
@@ -356,6 +366,10 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             section.fingerprint = entry["fingerprint"].asString();
             for (const auto& [name, position] : entry["when"].objVal)
                 section.when[name] = position.asInt();
+            const auto& trem = entry["tremolo"];
+            section.tremolo = {trem["switch"].asString(), trem["gain"].asString(), trem["bias"].asString(), {}};
+            for (const auto& part : trem["parts"].arrVal)
+                section.tremolo.parts.push_back(part.asString());
             if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics" && section.type != "drive" && section.type != "modulation")) {
                 error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq, dynamics, drive or modulation";
                 return false;
@@ -574,7 +588,7 @@ bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) con
             return drawn == part.properties.end() || drawn->second == std::to_string(switchResPosition(part));
         }
         return section.type == "power-amp" || !part.properties.contains("enabledBy") || isPowerAmpPart(part) || gatedByWhen(part)
-            || partEnabled(part) == inSection(part, section);
+            || partEnabled(part) == inSection(part, section) || part.properties.at("enabledBy") == section.tremolo.sw;
     });
 }
 

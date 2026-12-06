@@ -4402,6 +4402,43 @@ bool checkLiteFittedSwitch(const juce::File& ampFile) {
 }
 } // namespace livewdf
 
+// An amp's tremolo switched on keeps the Lite it was fitted without: the Lite plays and its level swings with the oscillator.
+namespace livewdf {
+bool checkTremoloLite(const juce::File& ampFile) {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    if (!wdf::LiveWDFDocument::loadFromFile(ampFile.getFullPathName().toStdString(), doc, error))
+        return false;
+    for (auto& part : doc.components) {
+        if (part.id == "VIBRATO")
+            part.properties["select"] = "1";
+        if (part.id == "INTENSITY")
+            part.values["pos"] = 1.;
+    }
+    LiveWDFPluginProcessor amp(false);
+    prepareCalibrationProcessor(amp, true, true, 2.f, true, 128);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    if (!amp.loadCircuitDocument(doc) || !waitForBenchmarkPlan(amp, block, midi, true))
+        return false;
+    std::vector<double> windows;
+    double power = 0.;
+    for (int at = 0; at < 3 * static_cast<int>(kSampleRate); at += 128) {
+        for (int i = 0; i < 128; ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                block.setSample(ch, i, .05f * std::sin(.1309f * static_cast<float>(at + i)));
+        amp.processBlock(block, midi);
+        for (int i = 0; at >= kSampleRate && i < 128; ++i)
+            power += block.getSample(0, i) * block.getSample(0, i);
+        if (at >= kSampleRate && (at + 128) % 1024 == 0)
+            windows.push_back(std::exchange(power, 0.));
+    }
+    const double swing = 10. * std::log10(std::ranges::max(windows) / std::ranges::min(windows));
+    std::printf("Lite fitted %d, playing %d, level swing %.1f dB\n", amp.liteFitted(), amp.playingLite(), swing);
+    return amp.playingLite() == 3 && swing > 3.;
+}
+} // namespace livewdf
+
 // A delay's first echo of a burst played on Full still comes when it switches to Lite before the echo is due.
 namespace livewdf {
 bool checkBbdHandover(const juce::File& pedalFile) {
@@ -5121,6 +5158,8 @@ int main(int argc, char** argv) {
         return livewdf::checkLiteSwitchMoves(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-lite-fitted-switch")
         return livewdf::checkLiteFittedSwitch(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-tremolo-lite")
+        return livewdf::checkTremoloLite(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-bbd-handover")
         return livewdf::checkBbdHandover(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-power-amp")

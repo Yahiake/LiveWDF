@@ -1894,6 +1894,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const auto playPreampLite = [&](juce::AudioBuffer<float>& lite, bool stereo) {
         lite.applyGain(static_cast<float>(inputScale / presetInput));
         playLayers(*preampLeft_, *preampRight_, preampKnobs_, lite, stereo);
+        if (tremolo_ && !tremolo_->power)
+            tremolo_->process(lite.getArrayOfWritePointers(), lite.getNumChannels(), lite.getNumSamples());
         lite.applyGain(static_cast<float>(engineOutputFullScaleVolts_) * outputScale);
     };
     // A pedal's fitted layers play chunk by chunk under the bound, so a slow block stops them at the cutoff.
@@ -1925,7 +1927,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (profileOnly)
         buffer.applyGain(static_cast<float>(inputScale / presetInput));
     if (powerAmpProfileActive_)
-        playInTime([&](auto& part) { playPowerProfile(part, wantStereo); });
+        playInTime([&](auto& part) {
+            if (tremolo_ && tremolo_->power)
+                tremolo_->process(part.getArrayOfWritePointers(), part.getNumChannels(), part.getNumSamples());
+            playPowerProfile(part, wantStereo);
+        });
     if (dynamicsWhole_)
         playInTime([&](auto& part) {
             lightLeft_->sidechain()->processWhole(part.getWritePointer(0), part.getNumSamples());
