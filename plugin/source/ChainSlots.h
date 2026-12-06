@@ -146,6 +146,7 @@ inline constexpr Option amps[] = {
     {"Matchless DC30", 493, 310}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows
     {"Sunn Model T - Jumped", 312, 534},
     {"Orange Thunderverb 50w", 168}, // no power stage in the drawing
+    {"Mike Morin Preamp", 257}, // the Thunderverb's scaled by part count, not measured
 };
 /// The Mod slot's one option that is plain DSP, not a circuit; its stub sheet in schematics/ names the knobs.
 inline constexpr std::string_view leslie = "Leslie Rotary Speaker (DSP)";

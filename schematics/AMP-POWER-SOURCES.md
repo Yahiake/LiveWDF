@@ -31,6 +31,7 @@ The factory presets model one dry signal path per channel selection. Tube circui
 - **Matchless DC30** comes from a user drawing with no published source. Both channels share one 12AX7 long-tail splitter with Cut, Master and Master Bypass and four cathode-biased EL84s, on the drawing's 308 V splitter supply. The drawing carries a 1:1 output transformer, so the ratio is the AC30's 4 kΩ into 16 Ω, an estimate.
 - **Sunn Model T** comes from user drawings of its preamp and power amp with no published source: a 12AX7 long-tail splitter with Presence and four 6550s at −55 V bias. The drawing carries a 1:1 output transformer, so the ratio is estimated as 2.4 kΩ into 8 Ω from its 500 V plates and 150 W rating.
 - **Orange Thunderverb 50** has no modeled power stage: the user drawings of both channels end at the preamp output, so it plays as one block like the Peavey Decade.
+- **Mike Morin Preamp** comes from a user drawing with no published source: seven 12AX7As at 450 V ending at the preamp output, so it has no modeled power stage and plays as one block like the Peavey Decade.
 
 ## High-gain amps
 
