@@ -338,7 +338,7 @@ bool LiveWDFPluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) 
 // JUCE's standalone player holds the audio callback's lock through prepareToPlay, so the audio thread would wait for every
 // engine to build; it plays silence until the timer prepares, then fades in.
 void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    devicePrepared_ = true;
+    playedSincePrepare_.store(false, std::memory_order_relaxed);
     if (wrapperType == wrapperType_Standalone && !host_ && !quickRig_ && !isNonRealtime()
         && juce::MessageManager::existsAndIsCurrentThread()) {
         preparing_.store(true, std::memory_order_release);
@@ -867,12 +867,13 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
-    // JUCE keeps the block size a device reports at start, mutes every block while it is 0 and then never prepares us.
-    // PipeWire's JACK reports 0 for a moment after activation, so a start in that moment stays silent until a restart.
+    // JUCE keeps the block size a device reports at start and mutes every block while it is 0. PipeWire's JACK reports
+    // 0 for a moment after activation, so a start in that moment plays nothing until the device restarts.
     if (auto* standalone = juce::StandalonePluginHolder::getInstance();
-        standalone && standalone->processor.get() == this && !devicePrepared_)
+        standalone && standalone->processor.get() == this && !playedSincePrepare_.load(std::memory_order_relaxed))
         if (auto* device = standalone->deviceManager.getCurrentAudioDevice();
-            device && device->getCurrentBufferSizeSamples() > 0) {
+            device && device->getCurrentBufferSizeSamples() > 0
+            && !(device->getActiveOutputChannels() | device->getActiveInputChannels()).isZero()) {
             standalone->deviceManager.closeAudioDevice();
             standalone->deviceManager.restartLastAudioDevice();
         }
