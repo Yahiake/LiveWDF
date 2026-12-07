@@ -5147,20 +5147,27 @@
   ],
   "profileSections": [
     {
-      "id": "preamp",
-      "type": "preamp",
-      "model": {
-        "file": "matchless-dc30-preamp.json"
-      },
-      "when": {
-        "Channel": 1
-      }
-    },
-    {
       "id": "power",
       "type": "power-amp",
       "model": {
         "file": "matchless-dc30.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "matchless-dc30-preamp.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "matchless-dc30-channel-1-preamp.json"
+      },
+      "when": {
+        "Channel": 1
       }
     }
   ],
