@@ -51,7 +51,11 @@ else()
     juce_add_plugin(LiveWDF_Rig ${plugin_options}
         BUNDLE_ID "com.yahia.livewdf.rig" PLUGIN_CODE "LWDR" PRODUCT_NAME "LiveWDF Rig")
     target_compile_definitions(LiveWDF_Rig PRIVATE LIVEWDF_RIG=1)
-    set(livewdf_plugins LiveWDF_Plugin LiveWDF_Rig)
+    # LiveWDF Synth plays instruments from MIDI, as Surge XT and Surge XT Effects ship two entries from one codebase.
+    juce_add_plugin(LiveWDF_Synth ${plugin_options} IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE
+        BUNDLE_ID "com.yahia.livewdf.synth" PLUGIN_CODE "LWDS" PRODUCT_NAME "LiveWDF Synth")
+    target_compile_definitions(LiveWDF_Synth PRIVATE LIVEWDF_SYNTH=1)
+    set(livewdf_plugins LiveWDF_Plugin LiveWDF_Rig LiveWDF_Synth)
 endif()
 
 file(GLOB factory_impulse_files CONFIGURE_DEPENDS

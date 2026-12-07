@@ -927,8 +927,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (ampPart == AmpPart::tail && !host_)
         return finishSplitAmp(buffer);
 
-    juce::ignoreUnused(midiMessages);
-
     const int numChannels = buffer.getNumChannels();
     const int numSamples = buffer.getNumSamples();
 
@@ -1020,6 +1018,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     // Try to acquire engine lock (never block audio thread)
     std::unique_lock<std::mutex> lock(engineMutex_, std::try_to_lock);
+    // A rig chunk would replay the host block's MIDI; slicing it per chunk comes with the Rig Synth.
+    const bool playsCv = lock.owns_lock() && !pipelineChunk_ && !midiCv_.ports().empty() && numSamples <= wdf::MidiCv::kMaxBlock;
+    if (playsCv) {
+        for (const auto event : midiMessages)
+            midiCv_.play(event.samplePosition, event.data, event.numBytes);
+        midiCv_.finish(numSamples);
+    }
+    const auto cvPorts = playsCv ? std::span(midiCv_.ports()) : std::span<const wdf::MidiCv::Port>{};
     const double presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
     const double inputScale = afterAmp_ ? afterAmpVolts_ : chainInput ? chainVolts : presetInput;
@@ -1367,7 +1373,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     float* standbyTap = fallbackTap && standbyEngine_ && !useHalfBand_ && !activeOversampler ? standbyTap_.getWritePointer(0) : nullptr;
     // With the standby preamp feeding the profile, a miss can stop both stages and solve the rest of the block later,
     // so the exact amp's state never skips a sample. Cabled and AC sources are not kept for that, so those amps hold instead.
-    const bool deferMisses = standbyTap && cabledCount == 0 && acSources_.empty() && static_cast<size_t>(blockSamples) <= deferred_.capacity();
+    const bool deferMisses = standbyTap && cabledCount == 0 && acSources_.empty() && !playsCv && static_cast<size_t>(blockSamples) <= deferred_.capacity();
     // The real power stage loads the cut to its own DC, so only the swing goes to the profile.
     auto lastTap = solveStart;
     const auto recordTap = [&](int s, double gainMakeup) {
@@ -1550,6 +1556,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                         setAcSources();
                     for (size_t j = 0; j < cabledCount; ++j)
                         sources[cabled[j].first] = cabled[j].second[s] * scale;
+                    for (const auto& port : cvPorts)
+                        sources[port.source] = port.buffer[static_cast<size_t>(s)];
                     if (powerAmpProfileActive_)
                         railsAt(sources, (s + 1.) / numSamples);
                     const auto result = solveStep(engine, sources, osIn, scale);
@@ -1571,6 +1579,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 setAcSources();
             for (size_t j = 0; j < cabledCount; ++j)
                 sources[cabled[j].first] = cabled[j].second[s / static_cast<size_t>(oversampling)] * scale;
+            for (const auto& port : cvPorts)
+                sources[port.source] = port.buffer[s / static_cast<size_t>(oversampling)];
             if (powerAmpProfileActive_)
                 railsAt(sources, (s + 1.) / (numSamples * oversampling));
             const auto result = solveStep(engine, sources, data[s], scale);

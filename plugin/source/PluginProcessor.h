@@ -17,6 +17,7 @@
 #include "ModulationLite.h"
 #include "SectionModel.h"
 #include "format/LiveWDFFile.h"
+#include "format/MidiCv.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
 #include "gui/DualOscilloscope.h"
@@ -185,7 +186,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "LiveWDF"; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return chain::synth; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override;
@@ -424,6 +425,7 @@ private:
     // The amp's power section: the tap its input reads plus one, and in the next byte whether its Loop Send is cabled.
     std::atomic<std::uint32_t> feeds_{0};
     std::array<int, kJacks> jackSources_{-1, -1, -1};
+    wdf::MidiCv midiCv_;
     // This chunk's cable audio per input jack, from where this slot is in the block.
     std::array<const float*, kJacks> feed_{};
     int blockAt_ = 0;

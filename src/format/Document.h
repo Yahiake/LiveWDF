@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -274,6 +275,14 @@ struct LiveWDFDocument {
     /// parts in `components`, and a file that brings this array non-empty is
     /// refused.
     std::vector<ProbeMarker> probes;
+
+    /// A synth played by MIDI: its `src` parts with a `cv` property are the keyboard (format/MidiCv.h), and no source
+    /// is the audio input. Absent for an effect.
+    struct Instrument {
+        std::string priority = "last"; // last, low or high: which held note sounds
+        bool retrigger = true;         // a new note restarts the envelopes; false plays legato
+    };
+    std::optional<Instrument> instrument;
 
     // Plugin Layout: Custom order of live controls (knobs & switches)
     std::vector<std::string> potOrder;
