@@ -15,6 +15,13 @@
       "type": "preamp",
       "model": {
         "file": "fender-deluxe-reverb-ab763-preamp.json"
+      },
+      "tremolo": {
+        "switch": "VIBRATO",
+        "gain": "LDR",
+        "parts": [
+          "INTENSITY"
+        ]
       }
     }
   ],

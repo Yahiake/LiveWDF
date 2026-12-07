@@ -38,6 +38,7 @@ private:
         double z1 = 0., z2 = 0.;
         int knob = -1, compander = -1;
         bool feedback = false;
+        PotChange potChange;
     };
     struct Step {
         int in = 0, out = 0, chip = -1;

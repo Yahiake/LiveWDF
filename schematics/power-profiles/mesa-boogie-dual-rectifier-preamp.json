@@ -1621,7 +1621,7 @@
  ],
  "knobs": [
   {
-   "name": "GAIN",
+   "name": "Orange Gain",
    "default": 0.5811999894823117,
    "curve": [
     -1.3271797895431519,

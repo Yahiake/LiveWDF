@@ -16,6 +16,7 @@
 #include "BbdLite.h"
 #include "ModulationLite.h"
 #include "SectionModel.h"
+#include "TremoloLite.h"
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
@@ -772,6 +773,7 @@ private:
         const std::atomic<float>* knob = nullptr;
         juce::SmoothedValue<double> position;
         const wdf::PortImpedanceRange* impedance = nullptr;
+        std::vector<double> stops;
         double targetPosition() const;
     };
     struct PotTarget { int group; int index; bool varRes; };
@@ -802,6 +804,7 @@ private:
     // from the full engine, leaving Lite hands them back, so the sweep is the same one in Lite and Full.
     ModulationLite modulation_, modulationRight_;
     BbdLite bbd_, bbdRight_;
+    std::unique_ptr<TremoloLite> tremolo_;
     std::unique_ptr<wdf::Engine> lfoEngine_;
     std::vector<double> lfoSources_;
     int lfoOut_ = -1, lfoFullOut_ = -1, lfoColorGroup_ = -1;

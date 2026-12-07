@@ -1527,7 +1527,14 @@
         0.9005251526832581,
         0.8655758500099182,
         0.8927648663520813
-      ]
+      ],
+      "pot_change": {
+        "taper": "Log",
+        "mid": 0.15,
+        "fitted_taper": "Log",
+        "fitted_mid": 0.0,
+        "reversed": false
+      }
     },
     {
       "name": "Master",

@@ -152,14 +152,15 @@ TEST_CASE("Every name a picker offers resolves in the engine") {
                     break;
                 }
                 case ChoiceKind::Taper: {
-                    // The three tapers the converter understands. Computed
+                    // The tapers the converter understands. Computed
                     // outside the CHECK: Catch2 decomposes a compound
                     // expression, and a `const char[]` comparison does not
                     // survive being decomposed.
                     const bool known =
                         (name == std::string("Linear")) ||
                         (name == std::string("Log")) ||
-                        (name == std::string("RevLog"));
+                        (name == std::string("RevLog")) ||
+                        (name == std::string("W"));
                     CHECK(known);
                     break;
                 }

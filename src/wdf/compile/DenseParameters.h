@@ -16,8 +16,7 @@ struct ParametersContext {
     Circuit& circuit;
     Compiled& comp;
     Network& net;
-    const std::vector<int>& potResA;
-    const std::vector<int>& potResB;
+    const std::vector<std::array<int, 5>>& potRes;  // each pot's backing resistors, -1 where it has none
     const std::vector<int>& varResResIndex;
 };
 
@@ -37,6 +36,12 @@ public:
             return true;
         setResistorValue(ctx, idx, ohms);
         return rebuild();
+    }
+
+    static void setPotResistors(ParametersContext& ctx, const Pot& pot, const std::array<int, 5>& indices) noexcept {
+        const auto ohms = pot.segments();
+        for (size_t i = 0; i < indices.size(); ++i)
+            if (indices[i] >= 0) setResistorValue(ctx, indices[i], ohms[i]);
     }
 
     template <typename Container, typename RebuildFn>
@@ -61,14 +66,11 @@ public:
         if (clamped == pot.position)
             return true;
         pot.position = clamped;
-        auto [r1, r2] = Pot::resistances(pot.totalResistance, pot.position, pot.taper, pot.taperMid);
-        const int idx1 = ctx.potResA[static_cast<size_t>(potIdx)];
-        const int idx2 = ctx.potResB[static_cast<size_t>(potIdx)];
-        if (idx1 < 0 && idx2 < 0)
+        const auto& indices = ctx.potRes[static_cast<size_t>(potIdx)];
+        if (indices[0] < 0 && indices[1] < 0)
             return false;
 
-        if (idx1 >= 0) setResistorValue(ctx, idx1, r1);
-        if (idx2 >= 0) setResistorValue(ctx, idx2, r2);
+        setPotResistors(ctx, pot, indices);
         return rebuild();
     }
 
@@ -98,8 +100,8 @@ public:
                                      RebuildFn&& rebuild) {
         for (const auto& [idx, pos] : pots) {
             if (idx < 0 || idx >= static_cast<int>(ctx.circuit.pots.size()) ||
-                !std::isfinite(pos) || (ctx.potResA[static_cast<size_t>(idx)] < 0 &&
-                ctx.potResB[static_cast<size_t>(idx)] < 0))
+                !std::isfinite(pos) || (ctx.potRes[static_cast<size_t>(idx)][0] < 0 &&
+                ctx.potRes[static_cast<size_t>(idx)][1] < 0))
                 return false;
         }
         for (const auto& [idx, pos] : varRes) {
@@ -120,11 +122,7 @@ public:
             if (clamped == pot.position)
                 continue;
             pot.position = clamped;
-            auto [r1, r2] = Pot::resistances(pot.totalResistance, pot.position, pot.taper, pot.taperMid);
-            const int idx1 = ctx.potResA[static_cast<size_t>(idx)];
-            const int idx2 = ctx.potResB[static_cast<size_t>(idx)];
-            if (idx1 >= 0) setResistorValue(ctx, idx1, r1);
-            if (idx2 >= 0) setResistorValue(ctx, idx2, r2);
+            setPotResistors(ctx, pot, ctx.potRes[static_cast<size_t>(idx)]);
             any = true;
         }
         for (const auto& [idx, pos] : varRes) {
