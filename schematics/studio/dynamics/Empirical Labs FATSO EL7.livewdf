@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Dynamics",
+  "powerAmpProfile": "empirical-labs-fatso-el7.json",
   "components": [
     {
       "id": "V1",
