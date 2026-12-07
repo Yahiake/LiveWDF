@@ -68,17 +68,14 @@ bool EngineStep::tryTriodePreview() noexcept {
     return true;
 }
 
-bool EngineStep::seedOtherRail(size_t& next) noexcept {
+bool EngineStep::seedOtherRails() noexcept {
     const auto railOf = [](const OpAmpModel& oa, double source) {
         const double margin = 1e-3 * (oa.railHigh() - oa.railLow());
         return source >= oa.railHigh() - margin ? 1 : source <= oa.railLow() + margin ? -1 : 0;
     };
-    if (next == 0) {
-        std::copy(vv_.begin(), vv_.end(), vvStalled_.begin());
-        std::copy(ii_.begin(), ii_.end(), iiStalled_.begin());
-    }
-    for (; next < rootDevices_.size(); ++next) {
-        const auto& dev = rootDevices_[next];
+    std::copy(vv_.begin(), vv_.end(), vvStalled_.begin());
+    bool seeded = false;
+    for (const auto& dev : rootDevices_) {
         if (dev.kind != DeviceKind::OpAmp)
             continue;
         const size_t ci = dev.compIndex;
@@ -90,17 +87,15 @@ bool EngineStep::seedOtherRail(size_t& next) noexcept {
         const int rail = railOf(oa, opAmpVp_[ci]);
         if (rail == 0 || railOf(oa, source(vvStalled_[o + 1] - vvStalled_[o + 2])) != rail)
             continue;
-        std::copy(vvStalled_.begin(), vvStalled_.end(), vv_.begin());
+        seeded = true;
         // The output current that holds the other rail's source against the network seen from the output port.
         const double g = 1.0 / oa.outputImpedance, zo = Z_[o * k + o];
         const double gv = g * oa.outputVoltageWeight() - (oa.hasClassABOutput() && oa.outputResistanceEmbedded ? g : 0.0);
-        const double current = (gv * (vv_[o] + zo * iiStalled_[o]) - g * source(-rail * (oa.railHigh() - oa.railLow()))) / (1.0 + gv * zo);
+        const double current = (gv * (vv_[o] + zo * ii_[o]) - g * source(-rail * (oa.railHigh() - oa.railLow()))) / (1.0 + gv * zo);
         for (size_t r = 0; r < k; ++r)
-            vv_[r] -= Z_[r * k + o] * (current - iiStalled_[o]);
-        ++next;
-        return true;
+            vv_[r] -= Z_[r * k + o] * (current - ii_[o]);
     }
-    return false;
+    return seeded;
 }
 
 const std::vector<double>& EngineStep::step(const double* sourceValues, std::size_t sourceCount,
@@ -397,9 +392,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         deviceEvals_ = 0;
     }
     // A comparator past its fold: the root on the rail it held is gone, and Newton started there cannot leave the
-    // clamp. As switched-circuit simulators iterate a switch's state, start again with one railed amplifier on its
-    // other rail, each once.
-    for (size_t next = 0; K_ > 0 && !lastConverged_ && !folded && !pipeline && seedOtherRail(next);) {
+    // clamp. As switched-circuit simulators iterate a switch's state, start once more with it on its other rail.
+    if (K_ > 0 && !lastConverged_ && !folded && !pipeline && seedOtherRails()) {
         solveRootsNewtonPass(maxIter, tol, false, true);
         if (lastConverged_)
             vvPrev_ = vv_;

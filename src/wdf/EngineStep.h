@@ -437,7 +437,7 @@ protected:
     AffineNodePlan affineNodes_;
     long long affineNodeHits_ = 0;
     bool tryTriodePreview() noexcept;
-    bool seedOtherRail(size_t& next) noexcept;
+    bool seedOtherRails() noexcept;
     int triodePreviewCooldown_ = 0;
     long long triodePreviewHits_ = 0;
 
