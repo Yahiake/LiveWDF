@@ -172,6 +172,8 @@ public:
     }
     long long affineNodePreviewHits() const noexcept { return affineNodeHits_; }
     long long switchEventCount() const noexcept { return switchEvents_; }
+    /// Where in the last sample (0..1) its comparator flips fell on average, or -1 without one.
+    double lastSwitchEventAt() const noexcept { return switchEventAt_; }
     bool hasLoadedJunctionPreview() const noexcept;
     long long loadedJunctionAttempts() const noexcept { return loadedJunctionAttempts_; }
     long long loadedJunctionHits() const noexcept { return loadedJunctionHits_; }
@@ -451,7 +453,7 @@ protected:
     std::vector<SwitchLatch> latches_;
     std::vector<int> capPorts_;
     std::vector<double> capVolts_, capFrom_, capPrior_, spanVolts_, spanAmps_, spanVp_, spanVv_, spanIi_, vpFrom_;
-    double spanTau_ = 0.0;
+    double spanTau_ = 0.0, switchEventAt_ = -1.0;
     bool split_ = false;
     long long switchEvents_ = 0;
     void detectSwitchLatches();

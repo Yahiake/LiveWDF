@@ -205,7 +205,8 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
         l.g = l.dir * (vvSafe_[l.port + 1] - vvSafe_[l.port + 2]);
     std::copy(vpFrom_.begin(), vpFrom_.end(), spanVp_.begin());
     const long long revision = linearRebuilds_;
-    double t = 0.0;
+    double t = 0.0, flipsAt = 0.0;
+    int flips = 0;
     bool ok = true;
     for (int events = 0; ok && events < maxEvents; ++events) {
         double next = 1.0;
@@ -244,16 +245,25 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
         }
         double at = next;
         if (flip && at > t) {
+            // Illinois regula falsi: a drive that just flipped is not monotone over the rest of the step.
             double lo = t, gLo = event->g, hi = 1.0, gHi = latchDrive(*event);
-            for (int pass = 0; ok; ++pass) {
+            for (int pass = 0, side = 0; ok; ++pass) {
                 ok = solveSpan((at - t) * T_, adjustedTransfer, maxIter, tol);
                 const double g = latchDrive(*event);
-                (g > 0.0 ? lo : hi) = at;
-                (g > 0.0 ? gLo : gHi) = g;
-                const double better = lo + (hi - lo) * gLo / (gLo - gHi);
-                if (pass == 2 || std::abs(better - at) < settled)
+                if (g > 0.0) {
+                    lo = at;
+                    gLo = g;
+                    gHi *= side > 0 ? 0.5 : 1.0;
+                    side = 1;
+                } else {
+                    hi = at;
+                    gHi = g;
+                    gLo *= side < 0 ? 0.5 : 1.0;
+                    side = -1;
+                }
+                if (hi - lo < settled || pass == 7)
                     break;
-                at = better;
+                at = std::clamp(lo + (hi - lo) * gLo / (gLo - gHi), lo + 0.05 * (hi - lo), hi - 0.05 * (hi - lo));
             }
         } else if (at > t) {
             ok = solveSpan((at - t) * T_, adjustedTransfer, maxIter, tol);
@@ -262,10 +272,16 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
             break;
         if (at > t)
             commitSpan();
+        static const bool trace = std::getenv("LWDF_EVENT_TRACE");  // EXPERIMENT
+        if (trace)
+            std::fprintf(stderr, "ev %s at=%.5f amp=%zu dir=%d g=%.4g c0=%.4f vp=%.3f\n", flip ? "flip" : "rail", at,
+                         event->amp, event->dir, latchDrive(*event), spanVolts_[0], spanVp_[event->amp]);
         t = at;
         if (flip) {
             event->dir = -event->dir;
             ++switchEvents_;
+            flipsAt += t;
+            ++flips;
         }
         for (auto& l : latches_)
             l.g = l.dir * (spanVv_[l.port + 1] - spanVv_[l.port + 2]);
@@ -273,6 +289,7 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
     }
     if (!split_)
         return;
+    switchEventAt_ = flips > 0 ? flipsAt / flips : -1.0;
     if (ok) {
         commitSpan();
         // finishStep turns this wave into the full step's state for the voltage and current the split ended on.
@@ -467,6 +484,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
 
     split_ = false;
+    switchEventAt_ = -1.0;
     if (!latches_.empty()) {
         std::copy(opAmpVp_.begin(), opAmpVp_.end(), vpFrom_.begin());
         for (auto& l : latches_) {
@@ -633,7 +651,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             --runtimeGateCooldown_;
         }
 
-        if (folded)
+        if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
         else if (pipeline && blockFallbackCooldown_ == 0)
             solvePipelineStage(maxIter, tol, adjustedTransfer);
