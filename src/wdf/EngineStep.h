@@ -14,7 +14,7 @@ namespace wdf {
 class EngineStep : public EngineCompile {
 public:
     bool hasCompiledOptical() const noexcept { return sharedLamps_; }
-    void useCompiledOptical(bool enabled) noexcept { compiledOptical_ = enabled && sharedLamps_; }
+    void useCompiledOptical(bool enabled) noexcept { compiledOptical_ = (enabled || exactRoute(exact::optical)) && sharedLamps_; }
 
     /// Seed the reactive states so sample 1 reproduces the DC operating point.
     void reset() {

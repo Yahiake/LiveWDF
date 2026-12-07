@@ -67,6 +67,17 @@ inline bool blockBound() {
     return bound;
 }
 
+/// Exact routes Preview prepares. LIVEWDF_EXACT_ROUTES=all or a comma list of these names also plays them in Fast and
+/// Accurate, so each can be null-tested against the mode's own solver before it is promoted; none installs the
+/// prepared transfer with no route on, the control for that test.
+namespace exact {
+enum Route : unsigned {
+    pentode = 1, plan = 2, affine = 4, motion = 8, packed = 16, shared = 32, triode = 64,
+    zerorows = 128, optical = 256, mixed = 512, repair = 1024, none = 1u << 31
+};
+unsigned routes();
+}
+
 /// Level 1 of the engine: topology and state.
 class EngineCore : public state::DenseState, public state::DenseDiagnostics {
     friend class engine::DenseDc;
@@ -1233,6 +1244,8 @@ protected:
     solver::SharedNewtonColumns sharedNewtonColumns_;
     solver::TriodeDomainTransfer triodeDomainTransfer_;
     bool loadedJunctionEnabled_ = false;
+    unsigned exactRoutes_ = exact::routes();
+    bool exactRoute(unsigned route) const noexcept { return exactRoutes_ & route; }
     std::vector<RootDevice> rootDevices_;
     std::vector<NewtonBlock> newtonBlocks_;
     /// Experimental runtime partition, selected per sample when enabled. It has

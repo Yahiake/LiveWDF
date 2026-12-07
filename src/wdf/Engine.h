@@ -127,6 +127,7 @@ public:
         bool prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource, int outputNode,
                                         bool allowOutputOnly, double requestedPeak, bool allowPad);
         bool needsLampRefinement() const noexcept;
+        void prepareExactRoutes(size_t inputSource, int outputNode);
         /// Compare the prepared channels on the worker and drop unprofitable plans.
         bool screenCircuitPlan(LiveTransferSetup& peer, size_t inputSource, int outputNode);
 
@@ -135,7 +136,7 @@ public:
         const Engine* owner_ = nullptr;
         Circuit circuit_;
         double rate_ = 0.0;
-        bool gridCurrent_ = true, planOnly_ = false, compiledPreview_ = false;
+        bool gridCurrent_ = true, planOnly_ = false, compiledPreview_ = false, exactRoutes_ = false;
         std::array<unsigned, planLimit> affineMasks_{};
         size_t maskCount_ = 0;
         long long linearRevision_ = 0, controlRevision_ = 0, affineRevision_ = 0;
@@ -153,6 +154,7 @@ public:
     void prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
                                 double requestedPeak = 1.2, bool allowPad = false, bool quickLamp = false,
                                 const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
+    void prepareExactRoutes(size_t inputSource, int outputNode);
     bool canInstallLiveTransferSetup(const LiveTransferSetup& setup) const noexcept;
     bool installLiveTransferSetup(LiveTransferSetup& setup) noexcept;
 

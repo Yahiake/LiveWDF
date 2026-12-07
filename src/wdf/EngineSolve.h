@@ -234,8 +234,8 @@ protected:
     solver::NewtonContext makeNewtonContext() {
         return solver::NewtonContext{
             vv_, ii_, J_, F_, vOc_, lampFolded() ? lamp_.Z : Z_, lampFolded() ? lamp_.Zred : Zred_,
-            loadedJunctionEnabled_ && sharedNewtonColumns_.hasPackedResidual() ? &sharedNewtonColumns_ : nullptr,
-            loadedJunctionEnabled_ ? &triodeDomainTransfer_ : nullptr,
+            (loadedJunctionEnabled_ || exactRoute(exact::shared)) && sharedNewtonColumns_.hasPackedResidual() ? &sharedNewtonColumns_ : nullptr,
+            loadedJunctionEnabled_ || exactRoute(exact::triode) ? &triodeDomainTransfer_ : nullptr,
             vvPrev_, vvPrev2_, predUp_, predDown_, stepUp_, stepDown_, lampFolded() ? lamp_.redCol : redCol_,
             redToActive_, activeRedCol_, Mr_, rN_, dv_, vt_, ft_, Jt_, iv_,
             bestV_, bestI_, gridJunctionLimiters_, junctionLimiters_, rootLayout_,
@@ -246,7 +246,9 @@ protected:
             jointLastIters_, jointLastTrials_, bestFn_, keptBest_, lastConverged_, lastResidual_,
             loadedJunctionEnabled_, triodePreviewEnabled_ && nPent_ > 0, modeTol_,
             loadedJunctionEnabled_ && blockCount_ == 0,
-            lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_
+            lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
+            (triodePreviewEnabled_ && nPent_ > 0) || exactRoute(exact::pentode),
+            (triodePreviewEnabled_ && nPent_ > 0) || exactRoute(exact::zerorows)
         };
     }
 
@@ -266,9 +268,11 @@ protected:
             runtimeBlockFallbacks_, runtimeBlockUsed_, lastConverged_,
             lastResidual_, keptBest_, jfetSolveFailed_, mosfetSolveFailed_,
             jfetFallbacks_, mosfetFallbacks_, gridLag_,
-            mixedAffineEnabled_ && (blockCount_ == 1 || loadedJunctionEnabled_ || mixedAffineHolds_),
+            (mixedAffineEnabled_ || exactRoute(exact::mixed)) &&
+                (blockCount_ == 1 || loadedJunctionEnabled_ || mixedAffineHolds_ || exactRoute(exact::mixed)),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
-            triodePreviewEnabled_ && nPent_ > 0, true, dearJointFallback_, loadedJunctionEnabled_, false, deadline_
+            triodePreviewEnabled_ && nPent_ > 0, true, dearJointFallback_, loadedJunctionEnabled_, false, deadline_,
+            exactRoute(exact::repair)
         };
     }
 

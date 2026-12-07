@@ -3,8 +3,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <numeric>
+#include <string_view>
 #include <tuple>
 
 namespace wdf {
@@ -112,6 +115,46 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
     }
     peer.prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad, nullptr, junction);
     return false;
+}
+
+void Engine::LiveTransferSetup::prepareExactRoutes(size_t inputSource, int outputNode) {
+    if (!prepared_ || compiledPreview_)
+        return;
+    exactRoutes_ = true;
+    prepared_->prepareExactRoutes(inputSource, outputNode);
+}
+
+void Engine::prepareExactRoutes(size_t inputSource, int outputNode) {
+    if (exactRoute(exact::packed))
+        preparePackedDrive();
+    if (exactRoute(exact::affine | exact::motion))
+        prepareAffineNodePreview(inputSource, outputNode);
+    if (exactRoute(exact::shared))
+        sharedNewtonColumns_.prepare(Zred_, K_, nRed_, rootDevices_);
+    if (exactRoute(exact::triode))
+        triodeDomainTransfer_.prepare(Z_, K_, rootDevices_);
+}
+
+unsigned exact::routes() {
+    static const unsigned routes = [] {
+        const char* list = std::getenv("LIVEWDF_EXACT_ROUTES");
+        constexpr std::pair<std::string_view, unsigned> names[] = {
+            {"pentode", pentode}, {"plan", plan}, {"affine", affine}, {"motion", motion}, {"packed", packed},
+            {"shared", shared}, {"triode", triode}, {"zerorows", zerorows}, {"optical", optical}, {"mixed", mixed},
+            {"repair", repair}, {"none", none}, {"all", ~0u}};
+        unsigned chosen = 0;
+        for (std::string_view rest = list ? list : ""; !rest.empty();) {
+            const auto name = rest.substr(0, rest.find(','));
+            rest.remove_prefix(std::min(rest.size(), name.size() + 1));
+            const auto found = std::ranges::find(names, name, &std::pair<std::string_view, unsigned>::first);
+            if (found == std::end(names))
+                std::fprintf(stderr, "LIVEWDF_EXACT_ROUTES: unknown route %.*s\n", int(name.size()), name.data());
+            else
+                chosen |= found->second;
+        }
+        return chosen;
+    }();
+    return routes;
 }
 
 bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
@@ -548,14 +591,16 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
             lagCount_ = preparedEngine.lagCount_;
             lagRevision_ = lagPrepared ? linearRebuilds() : -1;
         }
-        if (setup.compiledPreview_) {
+        if (setup.compiledPreview_ || setup.exactRoutes_) {
             std::swap(sharedNewtonColumns_, preparedEngine.sharedNewtonColumns_);
             std::swap(triodeDomainTransfer_, preparedEngine.triodeDomainTransfer_);
             std::swap(packedDrive_, preparedEngine.packedDrive_);
-            std::swap(lamp_, preparedEngine.lamp_);
             if (!packedDrive_.panels.empty())
                 packedDrive_.revision = linearRebuilds();
             swapAffineNodePreview(preparedEngine);
+        }
+        if (setup.compiledPreview_) {
+            std::swap(lamp_, preparedEngine.lamp_);
             adoptBipolarPreview(preparedEngine);
             swapLoadedJunctionPreview(preparedEngine);
         }
