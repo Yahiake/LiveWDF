@@ -982,5 +982,14 @@
       "Attack",
       "Volume"
     ]
-  }
+  },
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "jordan-boss-tone-version-1.json"
+      }
+    }
+  ]
 }
