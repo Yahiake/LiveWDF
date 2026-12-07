@@ -211,11 +211,12 @@ struct OpAmpModel {
     /// providing continuous derivatives everywhere and natural analog warmth.
     bool softRails = false;
     /// Solver-only state on an Engine's private model copy: the linear
-    /// output conductance is already present in the passive network.
+    /// output conductance is already present in the passive network. A
+    /// class-AB stage has its idle conductance there and subtracts it again.
     bool outputResistanceEmbedded = false;
 
     double outputVoltageWeight() const noexcept {
-        return outputResistanceEmbedded ? 0.0 : 1.0;
+        return outputResistanceEmbedded && !hasClassABOutput() ? 0.0 : 1.0;
     }
 
     double sourceVoltageFromSolverCurrent(double voltage, double current) const noexcept {

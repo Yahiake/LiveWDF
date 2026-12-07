@@ -1338,17 +1338,6 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         inSrcIdx = 0; // Default to first source
     }
 
-    if (const bool rejected = classABRejected_.exchange(false); mainsSupplyRequested() == MainsSupply::drawn) {
-        if (rejected) {
-            c.useLinearOutputs();
-            lastError_ = "Accurate plays the op-amps on their linear output stage: with class-AB a setting rejected samples";
-        } else if (inSrcIdx >= 0) {
-            if (auto why = wdf::keepClassABWhereItHolds(c, static_cast<size_t>(inSrcIdx), fs); !why.empty())
-                lastError_ = std::move(why);
-        }
-    }
-    classABHeld_ = classABHeld_ || c.hasClassABOutputs();
-
     baseSources.resize(c.src.size());
     for (size_t i = 0; i < c.src.size(); ++i) {
         baseSources[i] = c.src[i].dc;
@@ -1635,7 +1624,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
 
     wdf::Circuit newSettledControlCircuit;
     std::optional<bool> newPreviewPentodePairs;
-    modeTerms_ = classABHeld_ = false;
+    modeTerms_ = false;
     buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
                        acSources, newSettledControlCircuit, newPreviewPentodePairs);
 

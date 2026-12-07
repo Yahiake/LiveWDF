@@ -1912,8 +1912,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     pastCutoffEnd.lite = clk::now();
     for (auto* engine : {leftEngine_.get(), rightBusy_ ? nullptr : rightEngine_.get(), standbyTap && !standbyBusy_ ? standbyEngine_.get() : nullptr, lfoEngine_.get()})
-        if (engine)
+        if (engine) {
             engine->setDeadline(std::chrono::steady_clock::time_point::max());
+            engine->setUnboundedRetry(isNonRealtime());
+        }
     helperCuts_ += (pipelined && earlyCut_.load(std::memory_order_relaxed)) || (standbyDone < numSamples && !liteOnly);
     if (standbyTap && preampLeft_->loaded()) {
         // A standby that runs out of time hands the power Lite's input to the preamp Lite, switch positions or not, as a
@@ -2212,9 +2214,6 @@ LiveWDFPluginProcessor::OutputSample LiveWDFPluginProcessor::exactStep(wdf::Engi
     if (settings.bipolar && engine.stepBipolarPreview(input, volts))
         return {handOver(volts), nullptr};
     const auto& nodes = engine.step(sources, wdf::Engine::kDefaultMaxIterations, settings.tolerance);
-    if (engine.lastStateRejected() && !engine.lastAborted() && classABHeld_.load(std::memory_order_relaxed)
-        && !classABRejected_.exchange(true))
-        gatedSwitchChanged_.store(true, std::memory_order_relaxed);
     if (dynamicsControl_ >= 0)
         light->sense = nodes[static_cast<size_t>(dynamicsSense_)];
     return {handOver(nodes[static_cast<size_t>(settings.out)]), &nodes};

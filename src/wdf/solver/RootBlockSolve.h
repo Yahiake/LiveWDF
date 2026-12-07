@@ -1218,7 +1218,11 @@ public:
                 ctx.vv.data(), ctx.rootDevices.data(), ctx.K);
             return true;
         }
-        if (isScalarBlock(block, ctx.rootDevices.data()))
+        // An embedded class-AB output has no scalar closed form, the block Newton takes its law.
+        const RootDevice& first = ctx.rootDevices[static_cast<size_t>(block.devices[0])];
+        const bool embeddedClassAB = first.kind == DeviceKind::OpAmp && ctx.opAmps[first.compIndex].hasClassABOutput() &&
+                                     ctx.opAmps[first.compIndex].outputResistanceEmbedded;
+        if (isScalarBlock(block, ctx.rootDevices.data()) && !embeddedClassAB)
             return solveScalarBlock(view, b, s, relaxed, ctx);
         return solveBlockNewton(view, b, s, maxIter, tol, relaxed, ctx, nullptr, acceptedDeviceCurrents);
     }
