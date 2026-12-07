@@ -4291,7 +4291,7 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
 }
 
 // A modulation pedal switched to Lite mid-play takes over without a reload, follows the Rate turned just before, and comes
-// back to Full. Its Lite plays one channel, so in stereo (the right input lagging the left by 5 ms) it stays Full.
+// back to Full. In stereo (the right input lagging the left by 5 ms) each channel's Lite follows that channel's Full.
 namespace livewdf {
 bool checkModulationLite(const juce::File& pedalFile) {
     constexpr int second = static_cast<int>(kSampleRate);
@@ -4310,7 +4310,7 @@ bool checkModulationLite(const juce::File& pedalFile) {
             return out;
         parameters.getParameter("pot_0")->setValueNotifyingHost(1.f);
         for (int at = 0; at < 5 * second; at += 128) {
-            if (lite && (at == second || (!stereo && at == 2 * second)))
+            if (lite && (at == second || at == 2 * second))
                 parameters.getParameter("lite_modulation")->setValueNotifyingHost(at == second ? 1.f : 0.f);
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
@@ -4322,9 +4322,7 @@ bool checkModulationLite(const juce::File& pedalFile) {
         return out;
     };
     const auto full = play(false, false), lite = play(true, false), stereoFull = play(false, true), stereoLite = play(true, true);
-    const auto same = [](float a, float b) { return std::abs(a - b) < 1e-6f; };
-    if (full[0].empty() || full[0].size() != lite[0].size() || !std::ranges::equal(stereoFull[0], stereoLite[0], same)
-        || !std::ranges::equal(stereoFull[1], stereoLite[1], same))
+    if (full[0].empty() || full[0].size() != lite[0].size() || stereoFull[1].size() != stereoLite[1].size())
         return false;
     const auto db = [](const std::vector<float>& a, const std::vector<float>& b, int from) {
         double power = 0., difference = 0.;
@@ -4334,9 +4332,12 @@ bool checkModulationLite(const juce::File& pedalFile) {
         }
         return 10. * std::log10(difference / power);
     };
-    const double inLite = db(lite[0], full[0], 3 * second / 2), back = db(lite[0], full[0], 9 * second / 2);
-    std::printf("modulation Lite vs Full: %.1f dB in Lite, %.1f dB back in Full; stereo plays Full\n", inLite, back);
-    return inLite < -10. && inLite > -80. && back < -30.;
+    const auto follows = [&](const std::vector<float>& lite, const std::vector<float>& full) {
+        const double inLite = db(lite, full, 3 * second / 2), back = db(lite, full, 9 * second / 2);
+        std::printf("modulation Lite vs Full: %.1f dB in Lite, %.1f dB back in Full\n", inLite, back);
+        return inLite < -10. && inLite > -80. && back < -30.;
+    };
+    return follows(lite[0], full[0]) & follows(stereoLite[0], stereoFull[0]) & follows(stereoLite[1], stereoFull[1]);
 }
 
 // The Small Stone's bypass is inside its fitted Lite and plays Full while moved; Color is conditioned and stays Lite.
