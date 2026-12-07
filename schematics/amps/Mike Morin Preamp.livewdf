@@ -2413,6 +2413,16 @@
       "model": {
         "file": "mike-morin-preamp.json"
       }
+    },
+    {
+      "id": "amp",
+      "type": "drive",
+      "model": {
+        "file": "mike-morin-preamp-bright-1.json"
+      },
+      "when": {
+        "Bright": 1
+      }
     }
   ]
 }
