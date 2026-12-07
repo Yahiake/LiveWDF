@@ -868,20 +868,19 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (host_ ? host_->loading() : !finishLoad())
         return;
     // JUCE keeps the block size a device reports at start and mutes every block while it is 0. PipeWire's JACK reports
-    // 0 for a moment after activation, so a start in that moment plays nothing until the device restarts, and it can
-    // refuse a reopen that comes too soon.
+    // 0 for a moment after activation, so a start in that moment plays nothing until the device reopens. Its client
+    // can crash when closed that early, so the reopen keeps it, and asking for another block size is what makes JUCE
+    // reopen instead of ignoring an unchanged setup.
     if (auto* standalone = juce::StandalonePluginHolder::getInstance();
-        standalone && standalone->processor.get() == this && !playedSincePrepare_.load(std::memory_order_relaxed)) {
-        auto& devices = standalone->deviceManager;
-        if (auto* device = devices.getCurrentAudioDevice();
-            device ? device->getCurrentBufferSizeSamples() > 0
-                         && !(device->getActiveOutputChannels() | device->getActiveInputChannels()).isZero()
-                   : reopenDevice_) {
-            devices.closeAudioDevice();
-            devices.restartLastAudioDevice();
-            reopenDevice_ = devices.getCurrentAudioDevice() == nullptr;
+        standalone && standalone->processor.get() == this && !playedSincePrepare_.load(std::memory_order_relaxed))
+        if (auto* device = standalone->deviceManager.getCurrentAudioDevice();
+            device && device->getCurrentBufferSizeSamples() > 0
+            && !(device->getActiveOutputChannels() | device->getActiveInputChannels()).isZero()) {
+            auto setup = standalone->deviceManager.getAudioDeviceSetup();
+            const int size = device->getCurrentBufferSizeSamples();
+            setup.bufferSize = setup.bufferSize == size ? 0 : size;
+            standalone->deviceManager.setAudioDeviceSetup(setup, false);
         }
-    }
     if (const auto pending = std::exchange(pendingPrepare_, std::nullopt)) {
         prepare(pending->first, pending->second);
         preparing_.store(false, std::memory_order_release);
