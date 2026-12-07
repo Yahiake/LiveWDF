@@ -3522,6 +3522,20 @@
   ],
   "profileSections": [
     {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "sunn-model-t.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "sunn-model-t-preamp.json"
+      }
+    },
+    {
       "id": "preamp",
       "type": "preamp",
       "model": {
@@ -3541,5 +3555,6 @@
         "Input": 0
       }
     }
-  ]
+  ],
+  "powerAmpProfile": "sunn-model-t.json"
 }
