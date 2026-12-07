@@ -6,6 +6,66 @@
       "model": {
         "file": "neve-1073-line-preamp-eh10023.json"
       }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "neve-1073-line-preamp-eh10023-line-sensitivity-0.json"
+      },
+      "when": {
+        "Line sensitivity": 0
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "neve-1073-line-preamp-eh10023-line-sensitivity-1.json"
+      },
+      "when": {
+        "Line sensitivity": 1
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "neve-1073-line-preamp-eh10023-line-sensitivity-3.json"
+      },
+      "when": {
+        "Line sensitivity": 3
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "neve-1073-line-preamp-eh10023-line-sensitivity-4.json"
+      },
+      "when": {
+        "Line sensitivity": 4
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "neve-1073-line-preamp-eh10023-line-sensitivity-5.json"
+      },
+      "when": {
+        "Line sensitivity": 5
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "neve-1073-line-preamp-eh10023-line-sensitivity-6.json"
+      },
+      "when": {
+        "Line sensitivity": 6
+      }
     }
   ],
   "author": "LiveWDF",
