@@ -1808,5 +1808,14 @@
         }
       ]
     }
+  ],
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "k-ad1-azusa-driver.json"
+      }
+    }
   ]
 }
