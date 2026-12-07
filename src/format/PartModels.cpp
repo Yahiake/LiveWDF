@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <string>
 
 namespace livewdf::editor {
@@ -151,13 +152,25 @@ std::vector<std::string> propertyChoices(const std::string& type, const std::str
     return modelChoices(choiceKindFor(type, key));
 }
 
-// No property needs a display/storage translation now that the triode's grid
-// switch is gone; the hooks stay so the editor has one place to add one.
-std::string choiceDisplayText(const std::string&, const std::string& stored) {
+// A zener card's IBV is its datasheet IZT and its BV sits IZT * RS below Vz, so
+// BV + IBV * RS is the nominal Vz. Other cards' breakdown is a leakage fit at
+// micro-amps and shows no voltage.
+std::string choiceDisplayText(const std::string& key, const std::string& stored) {
+    if (key == "model")
+        for (const auto& e : wdf::kDiodeTable)
+            if (stored == e.name && e.bv > 0.0 && e.ibv >= 1e-3) {
+                char volts[24];
+                std::snprintf(volts, sizeof volts, " (%g V)",
+                              std::round((e.bv + e.ibv * e.rs) * 10.0) / 10.0);
+                return stored + volts;
+            }
     return stored;
 }
 
-std::string choiceStorageText(const std::string&, const std::string& displayed) {
+std::string choiceStorageText(const std::string& key, const std::string& displayed) {
+    for (const auto& e : wdf::kDiodeTable)
+        if (displayed == choiceDisplayText(key, e.name))
+            return e.name;
     return displayed;
 }
 

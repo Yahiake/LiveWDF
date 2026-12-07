@@ -33,6 +33,7 @@
 // palette *panel* that displays it lives in `PartPalettePanel.h`.
 
 #include "format/LiveWDFFile.h"
+#include "format/PartModels.h"
 
 #include <string>
 #include <vector>
@@ -122,7 +123,9 @@ struct PartSpec {
     /// What the palette row should say: the model for a variant, the family
     /// label otherwise. `label` itself stays the family name, because other
     /// callers (inspector titles, error sentences) want "Triode", not "12AX7".
-    std::string paletteLabel() const { return model.empty() ? label : model; }
+    std::string paletteLabel() const {
+        return model.empty() ? label : choiceDisplayText(modelProperty, model);
+    }
 };
 
 /// Category node for the hierarchical palette. This is JUCE-free data.
