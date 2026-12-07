@@ -1422,7 +1422,8 @@
     {
       "id": "Ch1 R1",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1439,7 +1440,8 @@
       "id": "Ch1 V3",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "triode",
       "values": {
@@ -1455,7 +1457,8 @@
     {
       "id": "Ch1 R2",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1471,7 +1474,8 @@
     {
       "id": "Ch1 C1",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -1499,7 +1503,8 @@
     {
       "id": "Ch1 R3",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1515,7 +1520,8 @@
     {
       "id": "Ch1 C2",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -1533,7 +1539,8 @@
       "properties": {
         "label": "Ch1 Volume",
         "taper": "Log",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "pot",
       "values": {
@@ -1550,7 +1557,8 @@
     {
       "id": "Ch1 C3",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -1567,7 +1575,8 @@
       "id": "Ch1 V4",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "triode",
       "values": {
@@ -1595,7 +1604,8 @@
     {
       "id": "Ch1 C4",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -1611,7 +1621,8 @@
     {
       "id": "Ch1 R4",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1639,7 +1650,8 @@
     {
       "id": "Ch1 R5",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1656,7 +1668,8 @@
       "id": "Ch1 V5",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "triode",
       "values": {
@@ -1672,7 +1685,8 @@
     {
       "id": "Ch1 R13",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1700,7 +1714,8 @@
     {
       "id": "Ch1 R14",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1717,7 +1732,8 @@
       "id": "Ch1 C5",
       "properties": {
         "label": "C5",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -1733,7 +1749,8 @@
     {
       "id": "Ch1 C11",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -1751,7 +1768,8 @@
       "properties": {
         "label": "Treble",
         "taper": "Log",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "pot",
       "values": {
@@ -1770,7 +1788,8 @@
       "properties": {
         "label": "Bass",
         "taper": "Log",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "pot",
       "values": {
@@ -1787,7 +1806,8 @@
     {
       "id": "Ch1 C12",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -1815,7 +1835,8 @@
     {
       "id": "Ch1 R15",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1831,7 +1852,8 @@
     {
       "id": "Ch1 R16",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1859,7 +1881,8 @@
     {
       "id": "Ch1 R29",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1903,7 +1926,8 @@
     {
       "id": "R33",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1919,7 +1943,8 @@
     {
       "id": "C21",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -1961,7 +1986,8 @@
     {
       "id": "R34",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "res",
       "values": {
@@ -1977,7 +2003,8 @@
     {
       "id": "C22",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "preamp"
       },
       "type": "cap",
       "values": {
@@ -5123,11 +5150,19 @@
       "id": "preamp",
       "type": "preamp",
       "model": {
-        "file": "matchless-dc30-channel-1-preamp.json"
+        "file": "matchless-dc30-preamp.json"
       },
       "when": {
         "Channel": 1
       }
+    },
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "matchless-dc30.json"
+      }
     }
-  ]
+  ],
+  "powerAmpProfile": "matchless-dc30.json"
 }
