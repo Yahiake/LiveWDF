@@ -29,10 +29,12 @@ namespace {
 
 constexpr int kLevels = 20;      // switch times resolve to T / 2^20
 constexpr int kChunkLevel = 4;   // switching functions are checked every T / 16
-constexpr int kMaxEvents = 16;   // one full reset of the test VCO inside a sample is 10 switches
-constexpr int kAlgSlots = 8, kDynSlots = 32;
+constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
+constexpr int kAlgSlots = 32, kDynSlots = 64;
 constexpr int kMaxPasses = 4, kMaxRelinearise = 3;
-constexpr double kDiodeTangentAmps[] = {1e-3, 1e-2};
+// A switching diode's tangents an octave of current apart: the convex hull stays within 6% of the law between them.
+constexpr int kDiodeTangents = 11;
+constexpr double kDiodeFirstAmps = 3e-5;
 constexpr long long kFull = 1LL << kLevels, kChunk = kFull >> kChunkLevel;
 
 enum AmpMode : int { Follow, SlewUp, SlewDown, RailHigh, RailLow };
@@ -128,7 +130,7 @@ struct ExactModule {
     struct Diode {
         int port;  // local
         int segs;
-        double g[3], i0[3], bp[2];
+        double g[kDiodeTangents + 1], i0[kDiodeTangents + 1], bp[kDiodeTangents];
     };
     struct Alg {
         std::uint64_t key = 0;
@@ -193,13 +195,13 @@ struct ExactModule {
     const Alg* segAlg = nullptr;
 
     // statistics
-    long long samples = 0, rebuilds = 0, passes = 0, algBuilds = 0, dynBuilds = 0, levels = 0, marches = 0;
+    long long samples = 0, rebuilds = 0, passes = 0, algBuilds = 0, dynBuilds = 0, levels = 0, marches = 0, events = 0, segments = 0, props = 0;
     double ns = 0.0, nsAlg = 0.0, nsDyn = 0.0;
 
     std::uint64_t algKey() const noexcept {
         std::uint64_t k = 0;
         for (int d : seg)
-            k = k * 4 + static_cast<std::uint64_t>(d);
+            k = k * 16 + static_cast<std::uint64_t>(d);
         return k;
     }
     std::uint64_t dynKey() const noexcept {
@@ -256,9 +258,9 @@ struct ExactSection {
             return;
         for (size_t m = 0; m < modules.size(); ++m) {
             const auto& md = modules[m];
-            std::fprintf(stderr, "exact module %zu: K=%d nB=%d nc=%d nop=%d switching=%d samples=%lld rebuilds=%lld passes=%lld algs=%lld dyns=%lld levels=%lld us/sample=%.2f alg=%.2f dyn=%.2f\n",
+            std::fprintf(stderr, "exact module %zu: K=%d nB=%d nc=%d nop=%d switching=%d samples=%lld rebuilds=%lld passes=%lld algs=%lld dyns=%lld levels=%lld events=%lld segments=%lld props=%lld us/sample=%.2f alg=%.2f dyn=%.2f\n",
                          m, md.K, md.nB, md.nc, md.nop, md.switching ? 1 : 0, md.samples, md.rebuilds, md.passes, md.algBuilds, md.dynBuilds,
-                         md.levels, md.ns / 1e3 / std::max<long long>(md.samples, 1), md.nsAlg / 1e3 / std::max<long long>(md.samples, 1),
+                         md.levels, md.events, md.segments, md.props, md.ns / 1e3 / std::max<long long>(md.samples, 1), md.nsAlg / 1e3 / std::max<long long>(md.samples, 1),
                          md.nsDyn / 1e3 / std::max<long long>(md.samples, 1));
         }
         std::fprintf(stderr, "exact fallbacks=%lld\n", fallbacks);
@@ -785,6 +787,7 @@ struct ExactSection {
 
     // The segment [tA, tE] of the sample: the affine network parts at both ends for the current linearisation.
     void segment(ExactModule& m, const ExactModule::Alg& al) {
+        ++m.segments;
         affineAt(m, al, m.tA, m.wA.data(), m.vwA.data());
         affineAt(m, al, m.tE, m.wE.data(), m.vwE.data());
         m.segAlg = &al;
@@ -831,6 +834,7 @@ struct ExactSection {
     void propagate(const EngineStep& e, const ExactModule& m, const ExactModule::Dyn& dy, const double* from, double* to,
                    long long t, int level) {
         ensureLevel(e, m, dy, level);
+        ++const_cast<ExactModule&>(m).props;
         const int n = m.n;
         const size_t off = static_cast<size_t>(level) * static_cast<size_t>(n * n);
         const double* phi = dy.phi.data() + off;
@@ -1039,6 +1043,7 @@ struct ExactSection {
                 segment(m, *al);
                 continue;
             }
+            ++m.events;
             if (++events > kMaxEvents)
                 return false;
             for (size_t l = 0; l < latchAmpLocal.size(); ++l)
@@ -1359,7 +1364,8 @@ void EngineStep::detectExactSection() {
             dm.eval(-2.0, i2, di);
             pwl.g[0] = i1 - i2;
             pwl.i0[0] = i1 + pwl.g[0];
-            for (double amps : kDiodeTangentAmps) {
+            for (int tangent = 0; tangent < kDiodeTangents; ++tangent) {
+                const double amps = std::ldexp(kDiodeFirstAmps, tangent);
                 double v = 0.6, i = 0.0;
                 for (int it = 0; it < 100; ++it) {
                     dm.eval(v, i, di);
