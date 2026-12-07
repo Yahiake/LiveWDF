@@ -497,6 +497,8 @@ TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Spe
     preview.prepareMixedAffineReduction(input);
     preview.prepareCompiledPreview(input, output, false);
     REQUIRE(preview.lampDevicesCoverBlocks());
+    // A reset while the lamp records would loop a cycle of the restart transient, off the oscillator's rate.
+    CHECK(preview.recoveryCount() == 0);
     preview.useMixedAffineReduction(true);
     preview.useLoadedJunctionPreview(true);
     preview.useTriodePreview(true);
