@@ -68,6 +68,38 @@ bool EngineStep::tryTriodePreview() noexcept {
     return true;
 }
 
+bool EngineStep::seedOtherRails() noexcept {
+    const auto railOf = [](const OpAmpModel& oa, double source) {
+        const double margin = 1e-3 * (oa.railHigh() - oa.railLow());
+        return source >= oa.railHigh() - margin ? 1 : source <= oa.railLow() + margin ? -1 : 0;
+    };
+    bool seeded = false;
+    for (const auto& dev : rootDevices_) {
+        if (dev.kind != DeviceKind::OpAmp)
+            continue;
+        const size_t ci = dev.compIndex;
+        const OpAmpModel& oa = opAmps_[ci];
+        const auto source = [&](double vDiff) {
+            return OpAmpEngineLaw::sourceVoltage(oa, vDiff, opAmpVp_[ci], opAmpAlpha_[ci], opAmpMaxDv_[ci], staticMode_, nullptr);
+        };
+        const size_t o = static_cast<size_t>(dev.portBase), k = static_cast<size_t>(K_);
+        const int rail = railOf(oa, opAmpVp_[ci]);
+        if (rail == 0 || railOf(oa, source(vv_[o + 1] - vv_[o + 2])) != rail)
+            continue;
+        if (!seeded)
+            for (size_t r = 0; r < k; ++r)
+                vv_[r] = vOc_[r] - std::inner_product(iiSafe_.begin(), iiSafe_.end(), Z_.begin() + static_cast<long>(r * k), 0.0);
+        seeded = true;
+        // The output current that holds the other rail's source against the network seen from the output port.
+        const double g = 1.0 / oa.outputImpedance, zo = Z_[o * k + o];
+        const double gv = g * oa.outputVoltageWeight() - (oa.hasClassABOutput() && oa.outputResistanceEmbedded ? g : 0.0);
+        const double current = (gv * (vv_[o] + zo * iiSafe_[o]) - g * source(-rail * (oa.railHigh() - oa.railLow()))) / (1.0 + gv * zo);
+        for (size_t r = 0; r < k; ++r)
+            vv_[r] -= Z_[r * k + o] * (current - iiSafe_[o]);
+    }
+    return seeded;
+}
+
 const std::vector<double>& EngineStep::step(const double* sourceValues, std::size_t sourceCount,
                                             int maxIter, double tol) {
     modeTol_ = tol;
@@ -360,6 +392,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         keptBest_ = false;
         newtonIters_ = 0;
         deviceEvals_ = 0;
+    }
+    // A comparator past its fold: the root on the rail it held is gone, and Newton started there cannot leave the
+    // clamp. As switched-circuit simulators iterate a switch's state, start once more from the other rail.
+    if (K_ > 0 && !lastConverged_ && !folded && !pipeline && seedOtherRails()) {
+        solveRootsNewtonPass(maxIter, tol, false, true);
+        if (lastConverged_)
+            vvPrev_ = vv_;
     }
     // SPICE's source stepping within one sample: a solve that failed from its seed walks the drive
     // from the one the last accepted root solves to this sample's, each step seeding the next. It

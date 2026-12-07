@@ -95,7 +95,7 @@
       "type": "cap",
       "values": {
         "value": 1e-08,
-        "initialVolts": 6.0
+        "initialVolts": 9.0
       },
       "properties": {},
       "visual": {
