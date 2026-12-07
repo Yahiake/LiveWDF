@@ -42,3 +42,12 @@ TEST_CASE("maker audio tapers follow the 10A and 15A catalogue tracks", "[potcon
     CHECK(wdf::makerAudioTaper(0.5, 0.10) == Approx(0.10));
     CHECK(wdf::makerAudioTaper(0.5, 0.15) == Approx(0.15));
 }
+
+TEST_CASE("taperPosition turns every taper's fraction back into its rotation", "[potcontract]") {
+    for (const auto taper : {wdf::PotTaper::Linear, wdf::PotTaper::Log, wdf::PotTaper::RevLog, wdf::PotTaper::W})
+        for (const double mid : {0.0, 0.15})
+            for (int i = 0; i <= 100; ++i) {
+                const double position = i / 100.0;
+                CHECK(wdf::taperPosition(wdf::taperFraction(position, taper, mid), taper, mid) == Approx(position).margin(1e-9));
+            }
+}

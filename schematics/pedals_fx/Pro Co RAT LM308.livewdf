@@ -327,12 +327,12 @@
       "properties": {
         "label": "Distortion",
         "taper": "Log",
-        "taperNote": "RATS.UTSCH rev P 2006: 150k log gain rheostat, taperMid .15 added, pos remapped; CW = more R = more gain"
+        "taperNote": "100k audio gain rheostat (ElectroSmash 'maxed out at 100K', GITEC 100k & 47||560); RATS.UTSCH prints 150k but says errors possible; taperMid .15, pos remapped to the same 49.7k; CW = more R = more gain"
       },
       "type": "varres",
       "values": {
-        "maxR": 150000,
-        "pos": 0.6410124267031834,
+        "maxR": 100000,
+        "pos": 0.7246020833143925,
         "taperMid": 0.15
       },
       "visual": {

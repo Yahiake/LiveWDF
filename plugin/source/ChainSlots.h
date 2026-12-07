@@ -49,6 +49,7 @@ inline constexpr Option compressors[] = {
     {"Empirical Labs FATSO EL7", 1093},
     {"Pye-4060", 1087, 0, 488},
     {"SSL-4000-G-Bus-Compressor", 992, 0, 572},
+    {"SSL-G-Comp-500", 1400},
     {"Neve-33609J", 1256, 0, 618},
     {"Gates-Sta-Level-M5167", 1662},
     {"EMI-RS124", 748, 0, 740},

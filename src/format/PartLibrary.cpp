@@ -123,6 +123,10 @@ const std::vector<PartSpec>& basePaletteStorage() {
          {"rectIn", "cellIn", "invIn", "r3", "out", "rectCap", "vcc", "gnd"}, {0, 0, 0, 1, 1, 3, 2, 3},
          {{-4, -2}, {-4, 0}, {-4, 2}, {4, -2}, {4, 0}, {-2, 3}, {0, -3}, {2, 3}}, 0.0, "", "", 0, false,
          "Active/Gain Blocks"},
+        {"lm386",      "LM386 Power Amp", "IC",
+         {"neg", "pos", "gain1", "gain8", "bypass", "out", "vs", "gnd"}, {0, 0, 2, 3, 2, 1, 2, 3},
+         {{-4, -1}, {-4, 1}, {-2, -3}, {-2, 3}, {2, -3}, {4, 0}, {0, -3}, {0, 3}}, 0.0, "", "", 0, false,
+         "Active/Op-Amps"},
         {"that2180",   "THAT2180 VCA", "VCA", {"in", "out", "ecPlus", "ecMinus", "reference"},
          {0, 1, 2, 2, 3}, {{-3, 0}, {3, 0}, {-1, -3}, {1, -3}, {0, 3}}, 25.0, "inputOhms", "", 0, false,
          "Active/Gain Blocks"},
@@ -589,6 +593,9 @@ const std::vector<std::string>& partPins(const wdf::SchematicComponent& part) {
     static const std::vector<std::string> kUnknown;
     if (spec == nullptr)
         return kUnknown;
+    static const std::vector<std::string> kTappedPot = {"high", "wiper", "low", "tap"};
+    if (part.type == "pot" && part.values.contains("tapAt"))
+        return kTappedPot;
     if (part.type != "switch_res")
         return spec->pins;
 
@@ -605,6 +612,10 @@ const std::vector<std::string>& partPins(const wdf::SchematicComponent& part) {
 }
 
 const std::vector<PinOffsetSpec>& pinFrame(const wdf::SchematicComponent& part) {
+    // A tapped pot's fourth pin sits on the track's side, opposite the wiper.
+    static const std::vector<PinOffsetSpec> kTappedPot = {{0, -2}, {3, 0}, {0, 2}, {-1, 0}};
+    if (part.type == "pot" && part.values.contains("tapAt"))
+        return kTappedPot;
     if (part.type != "switch_res")
         return pinFrame(part.type);
 

@@ -63,6 +63,7 @@ The factory collection already packages nested directories. Place these circuits
 | 38 | SPL Transient Designer 9842 | [SPL 9842 owner’s manual](https://spl.audio/wp-content/uploads/TransientDesigner4_9842_OM_E.pdf) |
 | 39 | [Thermionic Culture Vulture](studio/enhancement/Thermionic-Culture-Vulture.livewdf) | [October 2005 manufacturer manual](https://www.thermionicculture.com/images/stories/virtuemart/product/CultureVultureValveDistortionUnitManual9.pdf) and [production review](https://www.soundonsound.com/reviews/thermionic-culture-culture-vulture) |
 | 40 | [Empirical Labs FATSO EL7](studio/dynamics/Empirical%20Labs%20FATSO%20EL7.livewdf) | [Original EL7 manual and block diagram](https://www.empiricallabs.com/wp-content/uploads/fatso_manual.pdf) |
+| 41 | [SSL G-Comp 500](studio/dynamics/SSL-G-Comp-500.livewdf) | [SSL 4000G service manual](https://funkwerkes.com/web/wp-content/techdocs/MixedProAudio/SSL-4000G-Console-Service-Manual-v1_1.pdf) and [G Series Bus Compressor 500 user guide](https://www.solidstatelogic.com/assets/uploads/downloads/SSL_500_Series_G_Comp_Module_User_Guide.pdf) |
 
 ## API 312 verification
 

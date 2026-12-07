@@ -71,6 +71,7 @@ enum class Asset {
     RmsDetector,
     Dbx200,
     Ne570,
+    Lm386,
     count,
 };
 
@@ -114,6 +115,7 @@ const char* const assetNames[] = {
     "rms-detector",
     "dbx200",
     "ne570",
+    "lm386",
 };
 
 static_assert(std::size(assetNames) == static_cast<size_t>(assetCount),
@@ -145,6 +147,7 @@ int assetForType(const std::string& type) {
     if (type == "vca")         return static_cast<int>(Asset::Vca);
     if (type == "dbx200")      return static_cast<int>(Asset::Dbx200);
     if (type == "ne570")       return static_cast<int>(Asset::Ne570);
+    if (type == "lm386")       return static_cast<int>(Asset::Lm386);
     if (type == "that2180")     return static_cast<int>(Asset::That2180);
     if (type == "transformer") return static_cast<int>(Asset::Transformer);
     if (type == "transformer_ct") return static_cast<int>(Asset::CenterTapTransformer);
@@ -558,7 +561,7 @@ std::vector<std::string> artworkTypes() {
                              "pot", "varres", "src", "isrc", "vcvs", "bbd", "rmsdet", "dbx209", "dbx200",
                              "transformer", "triode", "pentode", "ctrlres", "photores",
                              "switch_res", "bjt", "jfet", "mosfet",
-                             "in", "out", "opamp", "ca3080", "ne570"})
+                             "in", "out", "opamp", "ca3080", "ne570", "lm386"})
         if (hasArtwork(name))
             types.emplace_back(name);
 

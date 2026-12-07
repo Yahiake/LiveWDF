@@ -209,10 +209,14 @@ public:
                 // idle conductance in the Jacobian only so Newton can leave the clamp.
                 if (oa.hasClassABOutput())
                     gOut = std::max(gOut, 1.0 / oa.outputImpedance);
+                const double embedded =
+                    oa.hasClassABOutput() && oa.outputResistanceEmbedded ? 1.0 / oa.outputImpedance : 0.0;
+                if (embedded > 0.0)
+                    iData[o] -= embedded * vData[o];
                 iData[o + 1] = 0.0;
                 iData[o + 2] = 0.0;
                 if (jData) {
-                    jData[o * K + o] = oa.outputVoltageWeight() * gOut;
+                    jData[o * K + o] = oa.outputVoltageWeight() * gOut - embedded;
                     jData[o * K + o + 1] = -dSourceDvDiff * gOut;
                     jData[o * K + o + 2] = dSourceDvDiff * gOut;
                     jData[(o + 1) * K + o] = 0.0;

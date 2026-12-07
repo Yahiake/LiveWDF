@@ -764,6 +764,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
     dynamicSwitchButtons_.clear();
     dynamicSwitchNames_.clear();
     dynamicSwitchThrowCounts_.clear();
+    dynamicSwitchSteps_.clear();
 
     if (chain::rig) {
         const bool amp = circuitSlot_ == ChainView::amp;
@@ -832,6 +833,13 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
                 return juce::jlimit(0.0, 1.0, (text.getDoubleValue() - unit.offset) / (unit.step * unit.steps));
             };
             slider.updateText();
+        } else if (const auto part = std::ranges::find(doc.components, potGroups[i].members.front().id, &wdf::SchematicComponent::id);
+                   part != doc.components.end() && part->properties.contains("steps")) {
+            auto& slider = knob->slider();
+            slider.textFromValueFunction = [steps = juce::StringArray::fromTokens(juce::String(part->properties.at("steps")), "|", "")](double position) {
+                return steps[juce::roundToInt(juce::jlimit(0.0, 1.0, position) * (steps.size() - 1))];
+            };
+            slider.updateText();
         }
 
         knob->setViewportIgnoreDragFlag(compactLayout);
@@ -851,6 +859,9 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         dynamicSwitchNames_.push_back(juce::String(switchGroups[i].name).toUpperCase());
         const int throws = circuit().getSwitchGroupThrowCount(groupIndex);
         dynamicSwitchThrowCounts_.push_back(throws);
+        const auto part = std::ranges::find(doc.components, switchGroups[i].members.front().id, &wdf::SchematicComponent::id);
+        dynamicSwitchSteps_.push_back(juce::StringArray::fromTokens(
+            part != doc.components.end() && part->properties.contains("steps") ? juce::String(part->properties.at("steps")) : "", "|", ""));
 
         auto button = std::make_unique<juce::TextButton>();
         button->setClickingTogglesState(throws == 2);
@@ -883,9 +894,10 @@ void LiveWDFPluginEditor::updateSwitchButton(int index, juce::TextButton& button
 
     const int position = circuit().getSwitchGroupPosition(index);
     const int throws = dynamicSwitchThrowCounts_[static_cast<size_t>(index)];
+    const auto& steps = dynamicSwitchSteps_[static_cast<size_t>(index)];
     button.setButtonText(dynamicSwitchNames_[static_cast<size_t>(index)]
-                         + (throws > 2 ? " " + juce::String::charToString(
-                               static_cast<juce::juce_wchar>('A' + position)) : ""));
+                         + (steps.size() == throws ? " " + steps[position]
+                            : throws > 2 ? " " + juce::String::charToString(static_cast<juce::juce_wchar>('A' + position)) : ""));
     button.setToggleState(throws == 2 && position == 1, juce::dontSendNotification);
 }
 

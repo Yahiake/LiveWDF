@@ -34,7 +34,7 @@ bool isPassive(const std::string& t) {
 }
 bool isActive(const std::string& t) {
     static const std::set<std::string> active{"triode", "pentode", "jfet", "mosfet", "bjt", "opamp", "idealopamp",
-        "ca3080", "vcvs", "vca", "that2180", "dbx200", "dbx209", "rmsdet", "bbd", "ne570"};
+        "ca3080", "vcvs", "vca", "that2180", "dbx200", "dbx209", "rmsdet", "bbd", "ne570", "lm386"};
     return active.contains(t);
 }
 bool isGainElement(const std::string& t) {
@@ -461,13 +461,16 @@ void detectDynamics(const Graph& g, std::vector<ProfileSection>& found) {
     for (const auto& [control, rectifiers] : rectifiersOf) {
         // Grow each rectifier's branch a net at a time, never into the audio core, while the audio
         // still runs from jack to jack without it (with the control net held); a diode left touching
-        // the audio is a clipper. The sidechain is the union.
+        // the audio is a clipper. The sidechain is the union, and each growth keeps the audio running
+        // without what the others took: a sidechain fed from a passive stretch of the audio path (the
+        // 33609 taps the T1 secondary) is otherwise eaten from both ends.
         Marks side(count, false);
         const auto blocked = g.only(control);
+        const auto withSide = [&](Marks m) { for (int i = 0; i < count; ++i) m[i] = m[i] || side[i]; return m; };
         for (const int r : rectifiers) {
             Marks grown(count, false), tried(nets, false);
             grown[r] = true;
-            if (!g.reachesOut(blocked, grown))
+            if (!g.reachesOut(blocked, withSide(grown)))
                 continue;
             for (std::queue<int> frontier(std::deque<int>(g.links[r].begin(), g.links[r].end())); !frontier.empty(); frontier.pop()) {
                 const int n = frontier.front();
@@ -477,7 +480,7 @@ void detectDynamics(const Graph& g, std::vector<ProfileSection>& found) {
                 auto trial = grown;
                 for (const int i : g.partsOn[n])
                     trial[i] = true;
-                if (std::ranges::any_of(g.partsOn[n], [&](int i) { return core[i]; }) || !g.reachesOut(blocked, trial))
+                if (std::ranges::any_of(g.partsOn[n], [&](int i) { return core[i]; }) || !g.reachesOut(blocked, withSide(trial)))
                     continue;
                 grown = std::move(trial);
                 for (const int i : g.partsOn[n])
@@ -565,7 +568,7 @@ void detectEq(const Graph& g, std::vector<ProfileSection>& found) {
         const auto supplied = [&](const char* pin) { return !p.pins.contains(pin) || g.net(p.pins.at(pin)) < 0 || g.supply[g.net(p.pins.at(pin))]; };
         reactive = reactive || (spans[i] && (p.type == "cap" || p.type == "ind"));
         if (spans[i] && (p.type == "diode" || isTube(p.type) || p.type == "photores" || p.type == "vca" || p.type == "that2180" ||
-                         p.type == "dbx200" || p.type == "ca3080" || isDetector(p.type) || p.type == "ne570" ||
+                         p.type == "dbx200" || p.type == "ca3080" || isDetector(p.type) || p.type == "ne570" || p.type == "lm386" ||
                          (p.type == "bjt" && !supplied("collector")) || ((p.type == "jfet" || p.type == "mosfet") && !supplied("drain"))))
             eq.note = "not linear: " + p.id + " (" + p.type + ")";
     }

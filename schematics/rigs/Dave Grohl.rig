@@ -5,7 +5,8 @@
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="modulation_bypass" value="1"/>
-  <KNOB slot="amp" name="GAIN" value="6.41"/>
+  <KNOB slot="amp" name="Orange Gain" value="6.41"/>
+  <KNOB slot="amp" name="Red Gain" value="6.41"/>
   <KNOB slot="amp" name="Orange Treble" value="6"/>
   <KNOB slot="amp" name="Orange Bass" value="5.81"/>
   <KNOB slot="amp" name="Orange Middle" value="6"/>

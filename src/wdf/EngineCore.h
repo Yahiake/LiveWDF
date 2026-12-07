@@ -314,6 +314,8 @@ public:
     /// The solve stops at this wall-clock time, and a sample it leaves unsolved is rolled back like a reject
     /// without counting toward recovery. `max()` means none; `min()` aborts every step (a test's forced abort).
     void setDeadline(std::chrono::steady_clock::time_point at) { deadline_ = at; }
+    /// Offline, a failed sample may retry without a deadline bounding the cost.
+    void setUnboundedRetry(bool on) { unboundedRetry_ = on; }
     /// Was the last `step()` rolled back by the deadline? It reports as rejected too.
     bool lastAborted() const { return lastAborted_; }
     long long abortCount() const { return aborts_; }
@@ -616,13 +618,10 @@ protected:
         // it, which allocates and is exactly the kind of work a parameter update
         // must not do. A missing backing resistor stays -1 and the move is
         // refused, as before.
-        potResA_.assign(circuit_.pots.size(), -1);
-        potResB_.assign(circuit_.pots.size(), -1);
-        for (size_t i = 0; i < circuit_.pots.size(); ++i) {
-            const auto& pot = circuit_.pots[i];
-            potResA_[i] = resIndexByNameCore(pot.name + "_1");
-            potResB_[i] = resIndexByNameCore(pot.name + "_2");
-        }
+        potRes_.assign(circuit_.pots.size(), {-1, -1, -1, -1, -1});
+        for (size_t i = 0; i < circuit_.pots.size(); ++i)
+            for (int k = 0; k < circuit_.pots[i].segmentCount(); ++k)
+                potRes_[i][k] = resIndexByNameCore(circuit_.pots[i].segmentName(k));
         varResResIndex_.assign(circuit_.varRes.size(), -1);
         for (size_t i = 0; i < circuit_.varRes.size(); ++i)
             varResResIndex_[i] = resIndexByNameCore(circuit_.varRes[i].name);
@@ -666,8 +665,7 @@ protected:
     bool embedOpAmpOutputResistance() {
         bool embedded = false;
         for (auto& model : opAmps_) {
-            if (model.hasClassABOutput() || !(model.outputImpedance > 0.0) ||
-                !std::isfinite(model.outputImpedance))
+            if (!(model.outputImpedance > 0.0) || !std::isfinite(model.outputImpedance))
                 continue;
             model.outputResistanceEmbedded = true;
             embedded = true;
@@ -934,6 +932,8 @@ protected:
             eoff_[static_cast<size_t>(j)] = net_.eoffAff[static_cast<size_t>(j)].c0;
         u_.assign(static_cast<size_t>(N_) + 1, 0.0);
         vOc_.assign(K_, 0.0);
+        vOcTarget_.assign(K_, 0.0);
+        vOcStart_.assign(K_, 0.0);
         roff_.assign(K_, 0.0);
         for (size_t r = 0; r < net_.roffAff.size(); ++r)
             roff_[r] = net_.roffAff[r].c0;
@@ -1186,7 +1186,8 @@ protected:
     };
     std::vector<RmsDetectorConnection> rmsDetectors_;
     /// Resistor indices a pot/rheostat writes, resolved in the constructor.
-    std::vector<int> potResA_, potResB_, varResResIndex_;
+    std::vector<std::array<int, 5>> potRes_;
+    std::vector<int> varResResIndex_;
     std::vector<Pentode> pentodes_;
     std::vector<OpAmpModel> opAmps_;
     // Runtime state for the op-amp three-port law. `opAmpVp_` is the internal
@@ -1216,7 +1217,7 @@ protected:
     std::vector<double> xeVals_;
     std::vector<int> xrRowOffsets_, xrCols_;
     std::vector<double> xrVals_;
-    std::vector<double> eoff_, u_, vOc_, roff_;
+    std::vector<double> eoff_, u_, vOc_, vOcTarget_, vOcStart_, roff_;
     std::vector<double> vv_, ii_, J_, vvPrev_, vvPrev2_;
     // Last state accepted by `step()`. A non-converged or non-physical iterate
     // is rejected and these are restored before the next sample, so a bad
@@ -1277,6 +1278,7 @@ protected:
     long long stateRejections_ = 0;
     int consecutiveStateRejects_ = 0;
     std::chrono::steady_clock::time_point deadline_ = std::chrono::steady_clock::time_point::max();
+    bool unboundedRetry_ = false;
     bool lastAborted_ = false;
     long long aborts_ = 0;
     long long recoveries_ = 0;

@@ -9,7 +9,7 @@
   <KNOB slot="overdrive" name="Treble" value="9"/>
   <KNOB slot="amp" name="Brilliant Volume" value="10"/>
   <KNOB slot="amp" name="Treble" value="0"/>
-  <KNOB slot="amp" name="Bass" value="0"/>
+  <KNOB slot="amp" name="Bass" value="10"/>
   <KNOB slot="amp" name="Cut" value="0"/>
   <KNOB slot="delay" name="Time" value="1.866667"/>
   <KNOB slot="delay" name="Feedback" value="4.210526"/>

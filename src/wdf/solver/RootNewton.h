@@ -91,7 +91,7 @@ struct NewtonContext {
     bool pentodePreview = false;
     double modeTol = 0.0;
     bool acceptFirstStep = false;
-    const unsigned char* frozen = nullptr;  ///< Replayed ports: their residual is not the solve's
+    const unsigned char* frozen = nullptr;  ///< Replayed ports, or those a lamp recorded alone skips: their residual is not the solve's
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     bool spent() const noexcept { return deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline; }
 };
@@ -514,7 +514,13 @@ public:
             if (it > 0 && maxDelta < 1e-13 * std::max(1.0, maxV)) {
                 // A stalled step leaves only rounding, which a high-gain law such as an
                 // op-amp's open loop amplifies past tol; whether that rounding lands under
-                // tol must not decide a reject, it differs between compilers.
+                // tol must not decide a reject, it differs between compilers. A backtracked
+                // trial kept the last iterate's Jacobian, the floor needs this one's; Preview
+                // keeps its own retry rule.
+                if (!curValid && !ctx.skipIdenticalRetry) {
+                    currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
+                    curValid = true;
+                }
                 reached = curValid && base < roundingFloor(ctx);
                 break;
             }

@@ -1342,7 +1342,14 @@
         0.8024628162384033,
         1.0732394456863403,
         1.550146460533142
-      ]
+      ],
+      "pot_change": {
+        "taper": "Log",
+        "mid": 0.15,
+        "fitted_taper": "Log",
+        "fitted_mid": 0.15,
+        "reversed": true
+      }
     },
     {
       "name": "Brilliant Volume",
