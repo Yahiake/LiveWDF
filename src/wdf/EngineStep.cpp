@@ -114,6 +114,7 @@ void EngineStep::detectSwitchLatches() {
     }
     if (latches_.empty())
         return;
+    transferTau_ = T_;
     const size_t caps = comp_.cap.size(), amps = opAmps_.size();
     capPorts_.assign(caps, 0);
     for (int j = 0; j < P_; ++j)
@@ -141,10 +142,16 @@ double EngineStep::slewed(const SwitchLatch& latch, double vp, double tau) const
     const double rail = latch.dir > 0 ? oa.railHigh() : oa.railLow(), rate = oa.slewRate * 1e6;
     if (!(rate > 0.0) || !std::isfinite(rate))
         return rail;
-    return latch.dir > 0 ? std::min(rail, vp + rate * tau) : std::max(rail, vp - rate * tau);
+    const double v = vp + latch.dir * rate * tau, near = 1e-9 * (oa.railHigh() - oa.railLow());
+    return latch.dir * (rail - v) <= near ? rail : v;
 }
 
+// Latched circuits always take the joint Newton, which needs only the transfer and its reduced impedance, so a
+// sub-step skips the root-group refresh that dominates a full rebuild.
 void EngineStep::setStepLength(double tau) {
+    if (tau == transferTau_)
+        return;
+    transferTau_ = tau;
     const double rate = tau == T_ ? fs_ : 1.0 / tau;
     for (size_t k = 0; k < capPorts_.size(); ++k)
         net_.eG[static_cast<size_t>(capPorts_[k])] = 2.0 * comp_.cap[k].second / tau;
@@ -154,7 +161,10 @@ void EngineStep::setStepLength(double tau) {
     }
     for (const auto& l : latches_)
         opAmpAlpha_[l.amp] = 0.0;
-    rebuildLinear();
+    auto context = makeTransferContext();
+    engine::DenseTransfer::rebuildLinear(context);
+    refreshSparseTransfer();
+    compileZred();
 }
 
 // One trapezoid sub-step of length tau from the span state: the capacitor waves are rebuilt at tau's port
@@ -195,61 +205,70 @@ void EngineStep::commitSpan() {
 }
 
 // Fixed-step event location as EMT power-electronics simulators and Simulink do it: a latch whose drive changed sign
-// over the step is located by secant on that drive, the step is solved to the crossing, the latch flips, and the rest
-// of the step is solved again; a slew reaching its rail splits the step the same way. A reset shorter than a sample
-// flips the same latch twice, so this loops to the sample end, at most `maxEvents` times.
+// is located by regula falsi on that drive, the step is solved to the crossing, the latch flips, and the step goes on
+// from there; a slew reaching its rail is a breakpoint. Once a sample splits it marches in short trapezoid sub-steps,
+// shorter still while an output slews, so a diode switching inside a reset is integrated through, not jumped. A reset
+// shorter than a sample flips the same latch twice, so this runs to the sample end, at most `maxSpans` sub-steps.
 void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double tol) {
-    constexpr int maxEvents = 8;
+    constexpr int maxSpans = 96, perSample = 16, perSlew = 16;
     constexpr double settled = 1e-3;
-    for (auto& l : latches_)
-        l.g = l.dir * (vvSafe_[l.port + 1] - vvSafe_[l.port + 2]);
+    const auto drive = [](const SwitchLatch& l, const std::vector<double>& v) { return l.dir * (v[l.port + 1] - v[l.port + 2]); };
+    const auto slewing = [&](const SwitchLatch& l) {
+        const OpAmpModel& oa = opAmps_[l.amp];
+        return spanVp_[l.amp] != (l.dir > 0 ? oa.railHigh() : oa.railLow());
+    };
     std::copy(vpFrom_.begin(), vpFrom_.end(), spanVp_.begin());
+    bool event = false;
+    for (auto& l : latches_) {
+        l.g = drive(l, vvSafe_);
+        const double end = latchDrive(l);
+        event = event || slewing(l) || (l.g > 0.0 && end <= 0.0) || (l.g <= 0.0 && end < 0.0);
+    }
+    if (!event)
+        return;
+    split_ = true;
+    std::copy(capState_.begin(), capState_.end(), capFrom_.begin());
+    std::copy(vvSafe_.begin(), vvSafe_.end(), spanVv_.begin());
+    std::copy(iiSafe_.begin(), iiSafe_.end(), spanIi_.begin());
+    for (size_t k = 0; k < capPorts_.size(); ++k) {
+        spanVolts_[k] = capVolts_[k];
+        spanAmps_[k] = (capState_[k] - capVolts_[k]) * 2.0 * comp_.cap[k].second / T_;
+    }
     const long long revision = linearRebuilds_;
     double t = 0.0, flipsAt = 0.0;
     int flips = 0;
     bool ok = true;
-    for (int events = 0; ok && events < maxEvents; ++events) {
-        double next = 1.0;
-        SwitchLatch* event = nullptr;
-        bool flip = false;
+    for (int spans = 0; ok && t < 1.0 - 1e-12; ++spans) {
+        double length = spans + 1 >= maxSpans ? 1.0 - t : std::min(1.0 - t, 1.0 / perSample);
+        for (const auto& l : latches_) {
+            const OpAmpModel& oa = opAmps_[l.amp];
+            const double sweep = (oa.railHigh() - oa.railLow()) / (oa.slewRate * 1e6 * T_);
+            if (slewing(l) && spans + 1 < maxSpans) {
+                length = std::min(length, sweep / perSlew);
+                const double reach = l.dir * ((l.dir > 0 ? oa.railHigh() : oa.railLow()) - spanVp_[l.amp]) / (oa.slewRate * 1e6 * T_);
+                if (reach > 0.0)
+                    length = std::min(length, reach);
+            }
+        }
+        ok = solveSpan(length * T_, adjustedTransfer, maxIter, tol);
+        SwitchLatch* flipped = nullptr;
+        double at = t + length;
         for (auto& l : latches_) {
             const double end = latchDrive(l);
-            if ((l.g > 0.0 && end <= 0.0) || (l.g <= 0.0 && end < 0.0)) {
-                const double at = l.g > 0.0 ? t + (1.0 - t) * l.g / (l.g - end) : t;
-                if (at < next) {
-                    next = at;
-                    event = &l;
-                    flip = true;
-                }
-            }
-            const OpAmpModel& oa = opAmps_[l.amp];
-            const double rail = l.dir > 0 ? oa.railHigh() : oa.railLow();
-            const double reach = t + l.dir * (rail - spanVp_[l.amp]) / (oa.slewRate * 1e6 * T_);
-            if (reach > t + settled && reach < next) {
-                next = reach;
-                event = &l;
-                flip = false;
+            if (!((l.g > 0.0 && end <= 0.0) || (l.g <= 0.0 && end < 0.0)))
+                continue;
+            const double guess = l.g > 0.0 ? t + length * l.g / (l.g - end) : t;
+            if (guess < at || !flipped) {
+                at = guess;
+                flipped = &l;
             }
         }
-        if (!event || next >= 1.0 - settled)
-            break;
-        if (!split_) {
-            split_ = true;
-            std::copy(capState_.begin(), capState_.end(), capFrom_.begin());
-            std::copy(vvSafe_.begin(), vvSafe_.end(), spanVv_.begin());
-            std::copy(iiSafe_.begin(), iiSafe_.end(), spanIi_.begin());
-            for (size_t k = 0; k < capPorts_.size(); ++k) {
-                spanVolts_[k] = capVolts_[k];
-                spanAmps_[k] = (capState_[k] - capVolts_[k]) * 2.0 * comp_.cap[k].second / T_;
-            }
-        }
-        double at = next;
-        if (flip && at > t) {
-            // Illinois regula falsi: a drive that just flipped is not monotone over the rest of the step.
-            double lo = t, gLo = event->g, hi = 1.0, gHi = latchDrive(*event);
+        if (ok && flipped && at > t) {
+            // Illinois regula falsi inside the sub-step.
+            double lo = t, gLo = flipped->g, hi = t + length, gHi = latchDrive(*flipped);
             for (int pass = 0, side = 0; ok; ++pass) {
                 ok = solveSpan((at - t) * T_, adjustedTransfer, maxIter, tol);
-                const double g = latchDrive(*event);
+                const double g = latchDrive(*flipped);
                 if (g > 0.0) {
                     lo = at;
                     gLo = g;
@@ -261,37 +280,27 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
                     gLo *= side < 0 ? 0.5 : 1.0;
                     side = -1;
                 }
-                if (hi - lo < settled || pass == 7)
+                if (hi - lo < settled * length || pass == 7)
                     break;
                 at = std::clamp(lo + (hi - lo) * gLo / (gLo - gHi), lo + 0.05 * (hi - lo), hi - 0.05 * (hi - lo));
             }
-        } else if (at > t) {
-            ok = solveSpan((at - t) * T_, adjustedTransfer, maxIter, tol);
         }
         if (!ok)
             break;
         if (at > t)
             commitSpan();
-        static const bool trace = std::getenv("LWDF_EVENT_TRACE");  // EXPERIMENT
-        if (trace)
-            std::fprintf(stderr, "ev %s at=%.5f amp=%zu dir=%d g=%.4g c0=%.4f vp=%.3f\n", flip ? "flip" : "rail", at,
-                         event->amp, event->dir, latchDrive(*event), spanVolts_[0], spanVp_[event->amp]);
         t = at;
-        if (flip) {
-            event->dir = -event->dir;
+        if (flipped) {
+            flipped->dir = -flipped->dir;
             ++switchEvents_;
             flipsAt += t;
             ++flips;
         }
         for (auto& l : latches_)
-            l.g = l.dir * (spanVv_[l.port + 1] - spanVv_[l.port + 2]);
-        ok = solveSpan((1.0 - t) * T_, adjustedTransfer, maxIter, tol);
+            l.g = drive(l, spanVv_);
     }
-    if (!split_)
-        return;
     switchEventAt_ = flips > 0 ? flipsAt / flips : -1.0;
     if (ok) {
-        commitSpan();
         // finishStep turns this wave into the full step's state for the voltage and current the split ended on.
         for (size_t k = 0; k < capPorts_.size(); ++k)
             capState_[k] = spanVolts_[k] - T_ / (2.0 * comp_.cap[k].second) * spanAmps_[k];

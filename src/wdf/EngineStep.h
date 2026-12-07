@@ -453,7 +453,7 @@ protected:
     std::vector<SwitchLatch> latches_;
     std::vector<int> capPorts_;
     std::vector<double> capVolts_, capFrom_, capPrior_, spanVolts_, spanAmps_, spanVp_, spanVv_, spanIi_, vpFrom_;
-    double spanTau_ = 0.0, switchEventAt_ = -1.0;
+    double spanTau_ = 0.0, transferTau_ = 0.0, switchEventAt_ = -1.0;
     bool split_ = false;
     long long switchEvents_ = 0;
     void detectSwitchLatches();
