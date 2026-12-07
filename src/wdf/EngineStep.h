@@ -176,6 +176,7 @@ public:
 
     void prepareCircuitPlan();
     void useCircuitPlan(bool enabled) noexcept { circuitPlanEnabled_ = enabled; }
+    void useExactRoutes(bool fast) noexcept { exactRoutes_ = exact::routes(fast); }
     /// Play the plain Ebers-Moll law scaled at the bias point (Fast, Preview); Accurate keeps the full cards.
     void usePlainBjts(bool enabled) noexcept { plainBjtsEnabled_ = enabled; }
     void preparePlainBjts();

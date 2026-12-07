@@ -127,7 +127,7 @@ public:
         bool prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource, int outputNode,
                                         bool allowOutputOnly, double requestedPeak, bool allowPad);
         bool needsLampRefinement() const noexcept;
-        void prepareExactRoutes(size_t inputSource, int outputNode);
+        void prepareExactRoutes(size_t inputSource, int outputNode, unsigned routes);
         /// Compare the prepared channels on the worker and drop unprofitable plans.
         bool screenCircuitPlan(LiveTransferSetup& peer, size_t inputSource, int outputNode);
 

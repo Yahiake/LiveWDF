@@ -117,10 +117,11 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
     return false;
 }
 
-void Engine::LiveTransferSetup::prepareExactRoutes(size_t inputSource, int outputNode) {
+void Engine::LiveTransferSetup::prepareExactRoutes(size_t inputSource, int outputNode, unsigned routes) {
     if (!prepared_ || compiledPreview_)
         return;
     exactRoutes_ = true;
+    prepared_->exactRoutes_ = routes;
     // The plan screen may leave the worker at the end of its test signal; the lamp records from the DC point.
     if (prepared_->exactRoute(exact::lamp))
         prepared_->reset();
@@ -142,20 +143,23 @@ void Engine::prepareExactRoutes(size_t inputSource, int outputNode) {
                                      folded ? lamp_.devices : rootDevices_);
     if (exactRoute(exact::triode))
         triodeDomainTransfer_.prepare(folded ? lamp_.Z : Z_, K_, rootDevices_);
-    std::fprintf(stderr, "exact routes prepared:%s%s%s%s%s%s\n", hasPackedDrivePlan() ? " packed" : "",
-                 affineNodes_.revision == linearRebuilds() ? " affine" : "", affineNodes_.motion ? " motion" : "",
-                 bipolarPreview_ ? " bipolar" : "", lamp_.period ? " lamp" : "", sharedNewtonColumns_.available() ? " shared" : "");
+    if (std::getenv("LIVEWDF_EXACT_ROUTES"))
+        std::fprintf(stderr, "exact routes prepared:%s%s%s%s%s%s\n", hasPackedDrivePlan() ? " packed" : "",
+                     affineNodes_.revision == linearRebuilds() ? " affine" : "", affineNodes_.motion ? " motion" : "",
+                     bipolarPreview_ ? " bipolar" : "", lamp_.period ? " lamp" : "", sharedNewtonColumns_.available() ? " shared" : "");
 }
 
-unsigned exact::routes() {
+unsigned exact::routes(bool fast) {
+    static const char* list = std::getenv("LIVEWDF_EXACT_ROUTES");
+    if (!list)
+        return packed | triode | optical | (fast ? 0 : plan | affine | motion);
     static const unsigned routes = [] {
-        const char* list = std::getenv("LIVEWDF_EXACT_ROUTES");
         constexpr std::pair<std::string_view, unsigned> names[] = {
             {"pentode", pentode}, {"plan", plan}, {"affine", affine}, {"motion", motion}, {"packed", packed},
             {"shared", shared}, {"triode", triode}, {"zerorows", zerorows}, {"optical", optical}, {"mixed", mixed},
             {"repair", repair}, {"bipolar", bipolar}, {"lamp", lamp}, {"none", none}, {"all", ~0u & ~bipolar & ~lamp}};
         unsigned chosen = 0;
-        for (std::string_view rest = list ? list : ""; !rest.empty();) {
+        for (std::string_view rest = list; !rest.empty();) {
             const auto name = rest.substr(0, rest.find(','));
             rest.remove_prefix(std::min(rest.size(), name.size() + 1));
             const auto found = std::ranges::find(names, name, &std::pair<std::string_view, unsigned>::first);

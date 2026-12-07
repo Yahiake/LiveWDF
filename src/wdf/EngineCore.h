@@ -67,15 +67,16 @@ inline bool blockBound() {
     return bound;
 }
 
-/// Exact routes Preview prepares, and two approximate ones (bipolar, lamp) to measure. LIVEWDF_EXACT_ROUTES=all or a comma list of these names also plays them in Fast and
-/// Accurate, so each can be null-tested against the mode's own solver before it is promoted; none installs the
-/// prepared transfer with no route on, the control for that test.
+/// Exact routes Preview prepares, and two approximate ones (bipolar, lamp) to measure. Fast and Accurate play packed,
+/// triode and optical; Accurate also plan, affine and motion, unscreened: each certifies its own residual. LIVEWDF_EXACT_ROUTES=all
+/// or a comma list of these names plays that list in both modes instead, so a route can be null-tested against the mode's own
+/// solver before it is promoted; none installs the prepared transfer with no route on, the control for that test.
 namespace exact {
 enum Route : unsigned {
     pentode = 1, plan = 2, affine = 4, motion = 8, packed = 16, shared = 32, triode = 64,
     zerorows = 128, optical = 256, mixed = 512, repair = 1024, bipolar = 2048, lamp = 4096, none = 1u << 31
 };
-unsigned routes();
+unsigned routes(bool fast);
 }
 
 /// Level 1 of the engine: topology and state.
@@ -1244,7 +1245,7 @@ protected:
     solver::SharedNewtonColumns sharedNewtonColumns_;
     solver::TriodeDomainTransfer triodeDomainTransfer_;
     bool loadedJunctionEnabled_ = false;
-    unsigned exactRoutes_ = exact::routes();
+    unsigned exactRoutes_ = exact::routes(true);
     bool exactRoute(unsigned route) const noexcept { return exactRoutes_ & route; }
     std::vector<RootDevice> rootDevices_;
     std::vector<NewtonBlock> newtonBlocks_;
