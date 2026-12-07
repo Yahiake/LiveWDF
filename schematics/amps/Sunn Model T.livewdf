@@ -3530,6 +3530,16 @@
       "when": {
         "Input": 2
       }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "sunn-model-t-input-0-preamp.json"
+      },
+      "when": {
+        "Input": 0
+      }
     }
   ]
 }
