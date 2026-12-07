@@ -81,6 +81,9 @@ static int railOf(const OpAmpModel& oa, double source) noexcept {
 int EngineStep::timeSwitchEvent(int maxIter, double tol) noexcept {
     static const double slewShare = std::getenv("LWDF_SLEW") ? std::atof(std::getenv("LWDF_SLEW")) : 0.5;  // EXPERIMENT
     const int carried = std::exchange(carriedFlip_, -1);
+    static const bool trace = std::getenv("LWDF_TRACE");  // EXPERIMENT
+    static long calls = 0;  // EXPERIMENT
+    ++calls;
     for (const auto& dev : rootDevices_) {
         if (dev.kind != DeviceKind::OpAmp)
             continue;
@@ -102,6 +105,8 @@ int EngineStep::timeSwitchEvent(int maxIter, double tol) noexcept {
         const double before = rail * (vvSafe_[o + 1] - vvSafe_[o + 2]), after = rail * (vv_[o + 1] - vv_[o + 2]);
         const double at = carried == static_cast<int>(ci) ? carriedFlipAt_
                         : before > 0.0 && after <= 0.0 ? before / (before - after) + slewShare * span / maxDv : -1.0;
+        if (trace)  // EXPERIMENT
+            std::fprintf(stderr, "ev %ld ci %zu rail %d before %.4g after %.4g at %.4f conv %d carried %d\n", calls, ci, rail, before, after, at, int(lastConverged_), carried);
         if (!lastConverged_ || at < 0.0) {
             vv_.swap(vvFlipped_);
             ii_.swap(iiFlipped_);
@@ -545,8 +550,14 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const auto& out = finishStep(sourceValues, sourceCount, tPhase);
     if (flip >= 0 && lastStateRejected_)
         carriedFlip_ = -1;
-    else if (flip >= 0)
+    else if (flip >= 0) {
         opAmpVp_[static_cast<size_t>(flip)] = flipVp_;
+        // The next step starts from the flipped solve; only the reactive states took the blend.
+        if (carriedFlip_ != flip) {
+            vv_.swap(vvFlipped_);
+            ii_.swap(iiFlipped_);
+        }
+    }
     return out;
 }
 
