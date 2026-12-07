@@ -4,7 +4,7 @@
   "category": "Dynamics",
   "powerAmpProfile": "emi-rs124.json",
   "author": "LiveWDF",
-  "description": "EMI drawing RS124/D1/2 with the later 130 ohm cathode bias and 100 kilohm plate feedback. Uses fitted variable-mu 6BC8, 6CG7 and 6AL5 curves and the original output transformer configuration for the nominal 200 ohm attenuator. The continuous Recovery spans the original timing ladder and Hold opens its normal discharge path. The ganged input and stepped output attenuators use one control each. The neon balance oscillator, meter, stereo and remote relay wiring and mains are omitted.",
+  "description": "EMI drawing RS124/D1/2 with the later 130 ohm cathode bias and 100 kilohm plate feedback. Uses fitted variable-mu 6BC8, 6CG7 and 6AL5 curves and the original output transformer configuration for the nominal 200 ohm attenuator. The eleven-way Recovery switch steps the original timing ladder, with a Hold position between each time. The ganged input and stepped output attenuators use one control each. The neon balance oscillator, meter, stereo and remote relay wiring and mains are omitted.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -13,11 +13,10 @@
   "layout": {
     "pots": [
       "GAIN",
-      "OUTLEV",
-      "RECV"
+      "OUTLEV"
     ],
     "switches": [
-      "HOLD"
+      "RECV"
     ]
   },
   "components": [
@@ -655,40 +654,6 @@
       }
     },
     {
-      "id": "HOLD",
-      "type": "switch_res",
-      "properties": {
-        "label": "Hold",
-        "select": "0"
-      },
-      "values": {},
-      "visual": {
-        "x": 57,
-        "y": 96,
-        "rotation": 180,
-        "flipped": false
-      }
-    },
-    {
-      "id": "RECV",
-      "type": "varres",
-      "properties": {
-        "label": "Recovery",
-        "taper": "Log",
-        "taperNote": "RS124: continuous stand-in for the recovery ladder, synthesized, left"
-      },
-      "values": {
-        "maxR": 12580000.0,
-        "pos": 0.14
-      },
-      "visual": {
-        "x": 49,
-        "y": 107,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "R9",
       "type": "res",
       "properties": {},
@@ -698,20 +663,6 @@
       "visual": {
         "x": 49,
         "y": 117,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "RH",
-      "type": "res",
-      "properties": {},
-      "values": {
-        "value": 1000000000.0
-      },
-      "visual": {
-        "x": 60,
-        "y": 109,
         "rotation": 0,
         "flipped": false
       }
@@ -912,6 +863,262 @@
       "visual": {
         "x": 90,
         "y": 77,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_HOLD_J0",
+      "type": "net_label",
+      "properties": {
+        "name": "HOLD_J"
+      },
+      "values": {},
+      "visual": {
+        "x": 59,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_HOLD_J1",
+      "type": "net_label",
+      "properties": {
+        "name": "HOLD_J"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RECV_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "RECV_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 51,
+        "y": 105,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RECV_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "RECV_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 51,
+        "y": 109,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECV_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 12580000.0
+      },
+      "visual": {
+        "x": 203,
+        "y": 14,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECV_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1000000000.0
+      },
+      "visual": {
+        "x": 205,
+        "y": 14,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECV_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 6980000.0
+      },
+      "visual": {
+        "x": 207,
+        "y": 14,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECV_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1000000000.0
+      },
+      "visual": {
+        "x": 209,
+        "y": 14,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECV_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3680000.0
+      },
+      "visual": {
+        "x": 211,
+        "y": 14,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECV_R5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1000000000.0
+      },
+      "visual": {
+        "x": 213,
+        "y": 14,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECV_R6",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1680000.0
+      },
+      "visual": {
+        "x": 215,
+        "y": 14,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECV_R7",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1000000000.0
+      },
+      "visual": {
+        "x": 217,
+        "y": 14,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECV_R8",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 680000.0
+      },
+      "visual": {
+        "x": 219,
+        "y": 14,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECV_R9",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1000000000.0
+      },
+      "visual": {
+        "x": 221,
+        "y": 14,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECV_R10",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 0.01
+      },
+      "visual": {
+        "x": 223,
+        "y": 14,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RECV_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "RECV_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 227,
+        "y": 12,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECV",
+      "type": "switch_res",
+      "properties": {
+        "label": "Recovery",
+        "steps": "6|Hold|5|Hold|4|Hold|3|Hold|2|Hold|1",
+        "select": "8",
+        "throws": "11",
+        "stepsNote": "Chandler RS124 manual p.6: 11-way, six times slow to fast with Hold between; ladder R9 1M + R20-24 0.68/1/2/3.3/5.6M (EMI drawing via GroupDIY), Hold leaves C4 open"
+      },
+      "values": {},
+      "visual": {
+        "x": 213,
+        "y": 18,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RECV_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "RECV_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 215,
+        "y": 20,
         "rotation": 0,
         "flipped": false
       }
@@ -2091,6 +2298,18 @@
         {
           "x": 90,
           "y": 51
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 203,
+          "y": 12
+        },
+        {
+          "x": 225,
+          "y": 12
         }
       ]
     }

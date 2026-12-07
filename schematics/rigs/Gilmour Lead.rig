@@ -8,7 +8,6 @@
   <PARAM id="compressor_bypass" value="1"/>
   <PARAM id="overdrive_bypass" value="1"/>
   <PARAM id="modulation_bypass" value="1"/>
-  <KNOB slot="compressor" name="Volume" value="5"/>
   <KNOB slot="overdrive" name="Drive" value="6"/>
   <KNOB slot="overdrive" name="Bass" value="5"/>
   <KNOB slot="overdrive" name="Treble" value="5"/>
