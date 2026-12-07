@@ -1319,8 +1319,9 @@ bool checkStereoLink(const juce::File& file) {
         float apart = 0.f;
         for (int i = 0; i < n; ++i)
             apart = std::max(apart, std::abs(bothHit[0][static_cast<size_t>(i)] - bothHit[1][static_cast<size_t>(i)]));
-        std::printf("%s: left-only hit ducks right %.2f dB; L=R vs mono %+.2f dB quiet, %+.2f dB in the hit, lanes %.0f dBFS apart\n",
-                    name, ducked, quietDb, hitDb, 20. * std::log10(apart + 1e-15));
+        const double monoDucked = 30. - (rmsDb(mono[0], during) - rmsDb(mono[0], before));
+        std::printf("%s: mono hit ducks %.2f dB; left-only hit ducks right %.2f dB; L=R vs mono %+.2f dB quiet, %+.2f dB in the hit, lanes %.0f dBFS apart\n",
+                    name, monoDucked, ducked, quietDb, hitDb, 20. * std::log10(apart + 1e-15));
         linked = linked && ducked > 1. && std::abs(quietDb) < 1. && std::abs(hitDb) < 1.;
     }
     return linked;
