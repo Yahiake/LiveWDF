@@ -85,6 +85,24 @@ TEST_CASE("CA3080 output is a bias-scaled differential-pair current", "[ota][eng
     CHECK(measured(bias, -large) - baseline == Approx(expected(bias, -large)).epsilon(0.02));
 }
 
+TEST_CASE("CA3080 output saturates at the datasheet swing", "[ota][engine]") {
+    const auto swing = [](double input) {
+        wdf::Circuit c;
+        c.addSrc("vcc", "0", 15.0);
+        c.addSrc("vee", "0", -15.0);
+        c.addSrc("pos", "0", input);
+        c.addIsrc("0", "bias", 5e-6);
+        c.addCa3080("out", "0", "pos", "vcc", "vee", "bias", "OTA1");
+        wdf::Engine e(c, 48000.0);
+        std::vector<double> node, root;
+        REQUIRE(e.solveDc(node, root));
+        return node.at(static_cast<size_t>(e.nodeIndex("out")));
+    };
+    // Intersil CA3080 p.3, IABC 5 uA, unloaded.
+    CHECK(swing(1.0) == Approx(13.8).margin(0.05));
+    CHECK(swing(-1.0) == Approx(-14.5).margin(0.05));
+}
+
 TEST_CASE("opamp engine DC inverting amplifier sets the virtual ground", "[opamp][engine][dc]") {
     const auto c = inverting(10000.0, 20000.0, opamp(wdf::OpAmpType::Lm308), 1.0);
     wdf::Engine e(c, kFs);
