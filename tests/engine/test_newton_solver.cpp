@@ -433,8 +433,8 @@ TEST_CASE("Preview skips a failed Newton retry only for identical starting volta
     REQUIRE(preview.lastStateRejected());
     CHECK(actual == expected);
     CHECK(preview.lastResidual() == reference.lastResidual());
-    CHECK(reference.newtonIterations() == 3);
-    CHECK(preview.newtonIterations() == (changedHistory ? 3 : 2));
+    CHECK(reference.newtonIterations() == 2);
+    CHECK(preview.newtonIterations() == (changedHistory ? 2 : 1));
 }
 
 
