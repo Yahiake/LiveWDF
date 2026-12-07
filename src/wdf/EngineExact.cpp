@@ -1,6 +1,7 @@
 #include "wdf/EngineStep.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -163,7 +164,8 @@ struct ExactModule {
     const Alg* segAlg = nullptr;
 
     // statistics
-    long long samples = 0, rebuilds = 0, passes = 0, algBuilds = 0, dynBuilds = 0;
+    long long samples = 0, rebuilds = 0, passes = 0, algBuilds = 0, dynBuilds = 0, levels = 0, marches = 0;
+    double ns = 0.0, nsAlg = 0.0, nsDyn = 0.0;
 
     std::uint64_t algKey() const noexcept {
         std::uint64_t k = 0;
@@ -225,8 +227,10 @@ struct ExactSection {
             return;
         for (size_t m = 0; m < modules.size(); ++m) {
             const auto& md = modules[m];
-            std::fprintf(stderr, "exact module %zu: K=%d nB=%d nc=%d nop=%d switching=%d samples=%lld rebuilds=%lld passes=%lld algs=%lld dyns=%lld\n",
-                         m, md.K, md.nB, md.nc, md.nop, md.switching ? 1 : 0, md.samples, md.rebuilds, md.passes, md.algBuilds, md.dynBuilds);
+            std::fprintf(stderr, "exact module %zu: K=%d nB=%d nc=%d nop=%d switching=%d samples=%lld rebuilds=%lld passes=%lld algs=%lld dyns=%lld levels=%lld us/sample=%.2f alg=%.2f dyn=%.2f\n",
+                         m, md.K, md.nB, md.nc, md.nop, md.switching ? 1 : 0, md.samples, md.rebuilds, md.passes, md.algBuilds, md.dynBuilds,
+                         md.levels, md.ns / 1e3 / std::max<long long>(md.samples, 1), md.nsAlg / 1e3 / std::max<long long>(md.samples, 1),
+                         md.nsDyn / 1e3 / std::max<long long>(md.samples, 1));
         }
         std::fprintf(stderr, "exact fallbacks=%lld\n", fallbacks);
     }
@@ -468,7 +472,10 @@ struct ExactSection {
         auto& al = m.algs[static_cast<size_t>(m.slotFor(m.algs, m.algKey(), fresh))];
         if (fresh) {
             m.segAlg = nullptr;
-            if (!buildAlg(m, al)) {
+            const auto t0 = std::chrono::steady_clock::now();
+            const bool ok = buildAlg(m, al);
+            m.nsAlg += std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count();
+            if (!ok) {
                 al.gen = -1;
                 return nullptr;
             }
@@ -577,6 +584,7 @@ struct ExactSection {
         if (dy.have[static_cast<size_t>(level)])
             return;
         auto& d = const_cast<ExactModule::Dyn&>(dy);
+        ++const_cast<ExactModule&>(m).levels;
         const size_t off = static_cast<size_t>(level) * static_cast<size_t>(m.n * m.n);
         taylor(e, m, d, level, d.phi.data() + off, d.g1.data() + off, d.g2.data() + off);
     }
@@ -703,8 +711,11 @@ struct ExactSection {
     const ExactModule::Dyn* dyn(EngineStep& e, ExactModule& m, const ExactModule::Alg& al) {
         bool fresh = false;
         auto& dy = m.dyns[static_cast<size_t>(m.slotFor(m.dyns, m.dynKey(), fresh))];
-        if (fresh)
+        if (fresh) {
+            const auto t0 = std::chrono::steady_clock::now();
             buildDyn(e, m, dy, al);
+            m.nsDyn += std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count();
+        }
         return &dy;
     }
 
@@ -970,6 +981,12 @@ struct ExactSection {
     double tolerance(double i) const { return 1e-6 * std::abs(i) + 1e-12; }
 
     bool stepModule(EngineStep& e, ExactModule& m, int& flips, double& flipsAt) {
+        const auto t0 = std::chrono::steady_clock::now();
+        const bool ok = stepModuleTimed(e, m, flips, flipsAt);
+        m.ns += std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count();
+        return ok;
+    }
+    bool stepModuleTimed(EngineStep& e, ExactModule& m, int& flips, double& flipsAt) {
         ++m.samples;
         // Start state.
         for (int k = 0; k < m.nc; ++k)
