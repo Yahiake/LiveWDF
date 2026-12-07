@@ -151,22 +151,32 @@ public:
             F[static_cast<size_t>(r)] *= !ctx.frozen[r];
     }
 
-    static double roundingFloor(const NewtonContext& ctx) noexcept {
+    static double rowFloor(const NewtonContext& ctx, int r) noexcept {
         const int K = ctx.K;
-        double floor = 0.0;
-        for (int r = 0; r < K; ++r) {
-            double row = std::abs(ctx.vv[r]) + std::abs(ctx.vOc[r]);
-            for (int j = 0; j < K; ++j) {
-                if (ctx.Z[r * K + j] == 0.0)
-                    continue;
-                double scale = std::abs(ctx.ii[j]);
-                for (int k = 0; k < K; ++k)
-                    scale += std::abs(ctx.J[j * K + k] * ctx.vv[k]);
-                row += std::abs(ctx.Z[r * K + j]) * scale;
-            }
-            floor = std::max(floor, row);
+        double row = std::abs(ctx.vv[r]) + std::abs(ctx.vOc[r]);
+        for (int j = 0; j < K; ++j) {
+            if (ctx.Z[r * K + j] == 0.0)
+                continue;
+            double scale = std::abs(ctx.ii[j]);
+            for (int k = 0; k < K; ++k)
+                scale += std::abs(ctx.J[j * K + k] * ctx.vv[k]);
+            row += std::abs(ctx.Z[r * K + j]) * scale;
         }
-        return 64.0 * std::numeric_limits<double>::epsilon() * floor;
+        return 64.0 * std::numeric_limits<double>::epsilon() * row;
+    }
+
+    static double roundingFloor(const NewtonContext& ctx) noexcept {
+        double floor = 0.0;
+        for (int r = 0; r < ctx.K; ++r)
+            floor = std::max(floor, rowFloor(ctx, r));
+        return floor;
+    }
+
+    static bool rowsAtFloor(const NewtonContext& ctx, double tol) noexcept {
+        for (int r = 0; r < ctx.K; ++r)
+            if (std::abs(ctx.F[r]) > tol && std::abs(ctx.F[r]) > rowFloor(ctx, r))
+                return false;
+        return true;
     }
 
     static const RootDevice* coupledPentodes(const NewtonContext& ctx) noexcept {
@@ -508,6 +518,11 @@ public:
             // Preview with no root partition: keep a full first step that cut the residual a
             // hundredfold, a second joint step costs a whole LU for polish only.
             if (ctx.acceptFirstStep && it == 0 && h == 0 && scale == 1.0 && base <= 0.01 * firstBase && base < 100.0 * tol) {
+                reached = true;
+                break;
+            }
+            // SPICE-style per-node test: a full step that no longer cuts the residual leaves each row at its own rounding.
+            if (h == 0 && scale == 1.0 && base >= firstBase && base >= tol && rowsAtFloor(ctx, tol)) {
                 reached = true;
                 break;
             }
