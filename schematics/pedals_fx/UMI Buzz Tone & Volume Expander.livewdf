@@ -904,5 +904,14 @@
     "switches": [
       "Buzz"
     ]
-  }
+  },
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "umi-buzz-tone-volume-expander.json"
+      }
+    }
+  ]
 }
