@@ -617,6 +617,11 @@ std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) c
 }
 
 void LiveWDFDocument::fingerprintSectionsAs(const LiveWDFDocument& drawn) {
+    for (const auto& section : drawn.profileSections)
+        if (std::ranges::none_of(profileSections, [&](const ProfileSection& saved) {
+                return saved.modelFile == section.modelFile && saved.modelInline == section.modelInline;
+            }))
+            profileSections.push_back(section);
     for (auto& section : profileSections)
         if (const auto there = std::ranges::find(drawn.profileSections, section.id, &ProfileSection::id);
             section.fingerprint.empty() && there != drawn.profileSections.end())

@@ -34,7 +34,7 @@ bool isPassive(const std::string& t) {
 }
 bool isActive(const std::string& t) {
     static const std::set<std::string> active{"triode", "pentode", "jfet", "mosfet", "bjt", "opamp", "idealopamp",
-        "ca3080", "vcvs", "vca", "that2180", "dbx200", "dbx209", "rmsdet", "bbd", "ne570"};
+        "ca3080", "vcvs", "vca", "that2180", "dbx200", "dbx209", "rmsdet", "bbd", "ne570", "lm386"};
     return active.contains(t);
 }
 bool isGainElement(const std::string& t) {
@@ -565,7 +565,7 @@ void detectEq(const Graph& g, std::vector<ProfileSection>& found) {
         const auto supplied = [&](const char* pin) { return !p.pins.contains(pin) || g.net(p.pins.at(pin)) < 0 || g.supply[g.net(p.pins.at(pin))]; };
         reactive = reactive || (spans[i] && (p.type == "cap" || p.type == "ind"));
         if (spans[i] && (p.type == "diode" || isTube(p.type) || p.type == "photores" || p.type == "vca" || p.type == "that2180" ||
-                         p.type == "dbx200" || p.type == "ca3080" || isDetector(p.type) || p.type == "ne570" ||
+                         p.type == "dbx200" || p.type == "ca3080" || isDetector(p.type) || p.type == "ne570" || p.type == "lm386" ||
                          (p.type == "bjt" && !supplied("collector")) || ((p.type == "jfet" || p.type == "mosfet") && !supplied("drain"))))
             eq.note = "not linear: " + p.id + " (" + p.type + ")";
     }
