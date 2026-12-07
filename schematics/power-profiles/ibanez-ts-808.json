@@ -1237,7 +1237,14 @@
         0.48231032490730286,
         0.15508227050304413,
         1.5165292024612427
-      ]
+      ],
+      "pot_change": {
+        "taper": "W",
+        "mid": 0.15,
+        "fitted_taper": "Linear",
+        "fitted_mid": 0.0,
+        "reversed": false
+      }
     }
   ]
 }

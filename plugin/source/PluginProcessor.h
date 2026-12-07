@@ -16,6 +16,7 @@
 #include "BbdLite.h"
 #include "ModulationLite.h"
 #include "SectionModel.h"
+#include "TremoloLite.h"
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
@@ -620,12 +621,16 @@ private:
     float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;
     std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
-    float fallbackPhase_ = 0.f, standInOffset_ = 0.f, lastOut_ = 0.f, lastLite_ = 0.f;
+    float fallbackPhase_ = 0.f;
+    std::array<float, 2> standInOffset_{}, lastOut_{}, lastLite_{};
     int fallbackHold_ = 0;
     std::atomic<bool> fallbackDelayed_{false};
     float calibrationFade_ = 1.f;
     void prepare(double sampleRate, int samplesPerBlock);
     std::optional<std::pair<double, int>> pendingPrepare_;
+    std::atomic<bool> playedSincePrepare_{false};
+    bool reopenDevice_ = false;
+    int silentTicks_ = 0, reopens_ = 0;
     std::atomic<bool> preparing_{false};
     std::atomic<bool> tunerOpen_{false};
     float tunerGain_ = 1.f;
@@ -642,7 +647,7 @@ private:
     bool fallbackMissed_ = false;
     std::vector<std::pair<double, double>> deferred_; // the input and scale of each sample a miss left to the next block
     std::vector<std::pair<double, double>> replay_; // deferred_ frozen while it is replayed
-    double fallbackSampleCost_ = 0.;
+    double fallbackSampleCost_ = 0., rightSampleCost_ = 0.;
     double engineOutputFullScaleVolts_ = 1.0;
     std::atomic<bool> makeupOffered_{false};
     unsigned long long engineGeneration_ = 0;
@@ -768,6 +773,7 @@ private:
         const std::atomic<float>* knob = nullptr;
         juce::SmoothedValue<double> position;
         const wdf::PortImpedanceRange* impedance = nullptr;
+        std::vector<double> stops;
         double targetPosition() const;
     };
     struct PotTarget { int group; int index; bool varRes; };
@@ -789,17 +795,16 @@ private:
     bool rightIdle_ = false, rightStale_ = false;
     std::atomic<bool> liveControlUpdateFailed_{false};
     std::atomic<bool> gatedSwitchChanged_{false};
-    // A circuit whose cards differ per mode rebuilds on a mode switch. Accurate's class-AB stages
-    // go linear until the next rebuild once a setting rejects samples.
+    // A circuit whose cards differ per mode rebuilds on a mode switch.
     bool modeTerms_ = false;
-    std::atomic<bool> classABHeld_{false}, classABRejected_{false};
     std::vector<PotTarget> potTargets_;
     std::vector<SwitchTarget> switchTargets_;
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;
     // A modulation device's LFO part, solved beside the pedal while the Lite is heard. Entering Lite takes its states
     // from the full engine, leaving Lite hands them back, so the sweep is the same one in Lite and Full.
-    ModulationLite modulation_;
-    BbdLite bbd_;
+    ModulationLite modulation_, modulationRight_;
+    BbdLite bbd_, bbdRight_;
+    std::unique_ptr<TremoloLite> tremolo_;
     std::unique_ptr<wdf::Engine> lfoEngine_;
     std::vector<double> lfoSources_;
     int lfoOut_ = -1, lfoFullOut_ = -1, lfoColorGroup_ = -1;

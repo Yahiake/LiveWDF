@@ -1365,7 +1365,14 @@
         1.156118392944336,
         1.165984869003296,
         1.1703296899795532
-      ]
+      ],
+      "pot_change": {
+        "taper": "Log",
+        "mid": 0.15,
+        "fitted_taper": "Log",
+        "fitted_mid": 0.0,
+        "reversed": false
+      }
     },
     {
       "name": "Orange Treble",
@@ -1411,7 +1418,14 @@
         0.9485220313072205,
         0.9177951216697693,
         0.8848758339881897
-      ]
+      ],
+      "pot_change": {
+        "taper": "Log",
+        "mid": 0.15,
+        "fitted_taper": "Log",
+        "fitted_mid": 0.0,
+        "reversed": false
+      }
     },
     {
       "name": "Orange Middle",
@@ -1457,7 +1471,14 @@
         1.0993704795837402,
         1.156050682067871,
         1.2126117944717407
-      ]
+      ],
+      "pot_change": {
+        "taper": "Log",
+        "mid": 0.15,
+        "fitted_taper": "Log",
+        "fitted_mid": 0.0,
+        "reversed": false
+      }
     }
   ]
 }

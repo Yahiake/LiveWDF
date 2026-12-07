@@ -281,6 +281,14 @@ void EngineStep::stepLampReplay() {
     const double x = rec[nS] = std::log(ctrlResValues_[size_t(L.watch)]);
     if (L.previous && L.n >= L.previous)
         L.deviation = std::max(L.deviation, std::abs(x - L.ring[size_t((L.n - L.previous) % L.length) * w + nS]));
+    // A level not crossed for a second was set by the start transient: look for it again.
+    if (L.n - L.crossing > L.length) {
+        L.crossing = L.n;
+        L.mid = NAN;
+        L.span = 0.0;
+        L.lo = HUGE_VAL;
+        L.hi = -HUGE_VAL;
+    }
     const double mid = std::isnan(L.mid) ? 0.5 * (L.lo + L.hi) : L.mid;
     if (L.n > 0 && L.last < mid && x >= mid && (L.alone.empty() || L.lo < mid - std::max(0.05, 0.25 * L.span))) {
         const long long p = L.n - L.crossing;

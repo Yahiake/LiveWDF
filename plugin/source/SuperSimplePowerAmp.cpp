@@ -1,6 +1,7 @@
 #include "SuperSimplePowerAmp.h"
 
 #include "format/Json.h"
+#include "spice/Circuit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -209,7 +210,29 @@ float SuperSimplePowerAmp::knobCurve(int index, float position) const noexcept {
                    knobWarp_ ? std::sqrt(std::clamp(position, 0.f, 1.f)) : position);
 }
 
+PotChange PotChange::read(const wdf::json::Value& knob) {
+    PotChange change;
+    if (const auto& pot = knob["pot_change"]; pot.isObject()) {
+        change.taper_ = wdf::potTaperNamed(pot["taper"].asString());
+        change.fittedTaper_ = wdf::potTaperNamed(pot["fitted_taper"].asString());
+        change.mid_ = pot["mid"].asDouble();
+        change.fittedMid_ = pot["fitted_mid"].asDouble();
+        change.reversed_ = pot["reversed"].asBool();
+        change.changed_ = true;
+    }
+    return change;
+}
+
+float PotChange::fittedPosition(float position) noexcept {
+    if (changed_ && position != played_) {
+        const double fraction = wdf::taperFraction(played_ = position, taper_, mid_);
+        fitted_ = static_cast<float>(wdf::taperPosition(reversed_ ? 1. - fraction : fraction, fittedTaper_, fittedMid_));
+    }
+    return changed_ ? fitted_ : position;
+}
+
 void SuperSimplePowerAmp::setKnob(int index, float position) noexcept {
+    position = potChanges_[static_cast<size_t>(index)].fittedPosition(position);
     const float value = knobCurve(index, position) - knobCurve(index, knobDefaults_[static_cast<size_t>(index)]);
     knobsMoved_ |= position != std::exchange(knobPositions_[static_cast<size_t>(index)], position);
     knobsMoved_ |= value != std::exchange(control_.knobs[static_cast<size_t>(index)], value);
@@ -251,6 +274,7 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
             next.knobNames_[static_cast<size_t>(index)] = knobs[static_cast<size_t>(index)]["name"].asString("");
             next.knobDefaults_[static_cast<size_t>(index)] = number(knobs[static_cast<size_t>(index)]["default"], 0.f);
             next.knobPositions_[static_cast<size_t>(index)] = next.knobDefaults_[static_cast<size_t>(index)];
+            next.potChanges_[static_cast<size_t>(index)] = PotChange::read(knobs[static_cast<size_t>(index)]);
             next.knobCurveSizes_[static_cast<size_t>(index)] =
                 readNumbers(knobs[static_cast<size_t>(index)]["curve"], next.knobCurves_[static_cast<size_t>(index)]);
             if (next.knobCurveSizes_[static_cast<size_t>(index)] == 0)

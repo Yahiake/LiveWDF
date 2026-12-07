@@ -138,7 +138,7 @@
     {
       "id": "V1B",
       "properties": {
-        "label": "Bright channel idle",
+        "label": "Bright channel",
         "model": "12AY7"
       },
       "type": "triode",
@@ -215,7 +215,7 @@
     {
       "id": "RINACTIVE",
       "properties": {
-        "label": "Bright mix load"
+        "label": "Bright mix"
       },
       "type": "res",
       "values": {
@@ -498,18 +498,6 @@
       }
     },
     {
-      "id": "GND32",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 16,
-        "y": 49
-      }
-    },
-    {
       "id": "GND33",
       "properties": {},
       "type": "gnd",
@@ -519,18 +507,6 @@
         "rotation": 0,
         "x": 38,
         "y": 25
-      }
-    },
-    {
-      "id": "GND34",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 52,
-        "y": 33
       }
     },
     {
@@ -1096,9 +1072,195 @@
         "x": 122,
         "y": 71
       }
+    },
+    {
+      "id": "NL bright grid",
+      "properties": {
+        "name": "BRIGHT GRID"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 47
+      }
+    },
+    {
+      "id": "NL bright mix",
+      "properties": {
+        "name": "MIX"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 54,
+        "y": 31
+      }
+    },
+    {
+      "id": "NL input",
+      "properties": {
+        "name": "INPUT"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 20
+      }
+    },
+    {
+      "id": "NL bright plate",
+      "properties": {
+        "name": "BRIGHT PLATE"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 24,
+        "y": 42
+      }
+    },
+    {
+      "id": "Bright input",
+      "properties": {
+        "name": "INPUT"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 152,
+        "y": 20
+      }
+    },
+    {
+      "id": "Bright grid stopper",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 34000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 152,
+        "y": 20
+      }
+    },
+    {
+      "id": "Bright grid",
+      "properties": {
+        "name": "BRIGHT GRID"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 156,
+        "y": 20
+      }
+    },
+    {
+      "id": "Bright plate",
+      "properties": {
+        "name": "BRIGHT PLATE"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 159,
+        "y": 16
+      }
+    },
+    {
+      "id": "Bright coupling",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 162,
+        "y": 16
+      }
+    },
+    {
+      "id": "BRIGHT",
+      "properties": {
+        "label": "Bright Volume",
+        "taper": "Log",
+        "taperNote": "5F6-A drawing: 1M AUD with .0001 across; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.0,
+        "totalR": 1000000.0,
+        "taperMid": 0.1
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 167,
+        "y": 20
+      }
+    },
+    {
+      "id": "Bright GND volume",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 167,
+        "y": 24
+      }
+    },
+    {
+      "id": "Bright cap",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 1e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 171,
+        "y": 17
+      }
+    },
+    {
+      "id": "Bright mix",
+      "properties": {
+        "name": "MIX"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 172,
+        "y": 20
+      }
     }
   ],
-  "description": "Tweed Bassman Normal high jack, 12AY7 input and cathode-follower three-band preamp. The 12AX7 long-tailed pair, Presence loop, fixed-bias 5881 pair and 2 Ω output follow the Fender 5F6-A drawing, using the 6L6GC model for the 5881s.",
+  "description": "Tweed Bassman Normal high jack with the Bright channel linked to it, 12AY7 input and cathode-follower three-band preamp. The 12AX7 long-tailed pair, Presence loop, fixed-bias 5881 pair and 2 Ω output follow the Fender 5F6-A drawing, using the 6L6GC model for the 5881s.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -2533,6 +2695,62 @@
         {
           "x": 8,
           "y": 111
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 157,
+          "y": 16
+        },
+        {
+          "x": 160,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 164,
+          "y": 16
+        },
+        {
+          "x": 167,
+          "y": 16
+        },
+        {
+          "x": 167,
+          "y": 18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 167,
+          "y": 17
+        },
+        {
+          "x": 169,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 173,
+          "y": 17
+        },
+        {
+          "x": 173,
+          "y": 20
+        },
+        {
+          "x": 170,
+          "y": 20
         }
       ]
     }

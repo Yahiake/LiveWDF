@@ -16,6 +16,56 @@
       "model": {
         "file": "orange-or120-graphic-mkii-preamp.json"
       }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "orange-or120-graphic-mkii-fac-1-preamp.json"
+      },
+      "when": {
+        "FAC": 1
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "orange-or120-graphic-mkii-fac-2-preamp.json"
+      },
+      "when": {
+        "FAC": 2
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "orange-or120-graphic-mkii-fac-3-preamp.json"
+      },
+      "when": {
+        "FAC": 3
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "orange-or120-graphic-mkii-fac-4-preamp.json"
+      },
+      "when": {
+        "FAC": 4
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "orange-or120-graphic-mkii-fac-5-preamp.json"
+      },
+      "when": {
+        "FAC": 5
+      }
     }
   ],
   "components": [
@@ -501,16 +551,75 @@
       }
     },
     {
+      "id": "C-FAC-Step-C",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 256,
+        "y": 12
+      }
+    },
+    {
+      "id": "C-FAC-Step-D",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 2.2e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 256,
+        "y": 16
+      }
+    },
+    {
+      "id": "C-FAC-Step-E",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 1e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 256,
+        "y": 20
+      }
+    },
+    {
+      "id": "C-FAC-Step-F",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 3.3e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 256,
+        "y": 24
+      }
+    },
+    {
       "id": "FAC",
       "properties": {
-        "select": "0"
+        "label": "FAC",
+        "steps": "1|2|3|4|5|6",
+        "select": "0",
+        "throws": "6"
       },
       "type": "switch_res",
       "values": {},
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 113,
+        "x": 117,
         "y": 25
       }
     },
@@ -1058,6 +1167,146 @@
         "x": 251,
         "y": 40
       }
+    },
+    {
+      "id": "NL FAC B",
+      "properties": {
+        "name": "FAC B"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 114,
+        "y": 11
+      }
+    },
+    {
+      "id": "NL FAC C",
+      "properties": {
+        "name": "FAC C"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 116,
+        "y": 21
+      }
+    },
+    {
+      "id": "NL FAC D",
+      "properties": {
+        "name": "FAC D"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 118,
+        "y": 21
+      }
+    },
+    {
+      "id": "NL FAC E",
+      "properties": {
+        "name": "FAC E"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 120,
+        "y": 21
+      }
+    },
+    {
+      "id": "NL FAC F",
+      "properties": {
+        "name": "FAC F"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 122,
+        "y": 21
+      }
+    },
+    {
+      "id": "FAC chain B",
+      "properties": {
+        "name": "FAC B"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 258,
+        "y": 10
+      }
+    },
+    {
+      "id": "FAC chain C",
+      "properties": {
+        "name": "FAC C"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 258,
+        "y": 14
+      }
+    },
+    {
+      "id": "FAC chain D",
+      "properties": {
+        "name": "FAC D"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 258,
+        "y": 18
+      }
+    },
+    {
+      "id": "FAC chain E",
+      "properties": {
+        "name": "FAC E"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 258,
+        "y": 22
+      }
+    },
+    {
+      "id": "FAC chain F",
+      "properties": {
+        "name": "FAC F"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 258,
+        "y": 26
+      }
     }
   ],
   "description": "January 1974 Graphic MkII preamp, feedback driver and cathodyne, and fixed-biased matched EL34 pairs. HF Drive affects the driver feedback and cathode bypass. Estimated transformer and 15 Ω resistive load. Power Amp off keeps the original calibrated preamp.",
@@ -1502,22 +1751,6 @@
         {
           "x": 93,
           "y": 23
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 113,
-          "y": 27
-        },
-        {
-          "x": 113,
-          "y": 29
-        },
-        {
-          "x": 123,
-          "y": 29
         }
       ]
     },
@@ -3258,6 +3491,22 @@
         {
           "x": 170,
           "y": 71
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 117,
+          "y": 27
+        },
+        {
+          "x": 117,
+          "y": 29
+        },
+        {
+          "x": 123,
+          "y": 29
         }
       ]
     }

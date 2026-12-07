@@ -1434,7 +1434,14 @@
         0.8931663632392883,
         0.9566605687141418,
         0.9795051217079163
-      ]
+      ],
+      "pot_change": {
+        "taper": "Log",
+        "mid": 0.15,
+        "fitted_taper": "Log",
+        "fitted_mid": 0.0,
+        "reversed": false
+      }
     },
     {
       "name": "Treble",
@@ -1480,7 +1487,14 @@
         0.6650454998016357,
         0.8702023029327393,
         0.8785566687583923
-      ]
+      ],
+      "pot_change": {
+        "taper": "Log",
+        "mid": 0.15,
+        "fitted_taper": "Log",
+        "fitted_mid": 0.0,
+        "reversed": false
+      }
     },
     {
       "name": "Middle",
@@ -1526,7 +1540,14 @@
         0.966901957988739,
         0.999582827091217,
         1.0377953052520752
-      ]
+      ],
+      "pot_change": {
+        "taper": "Log",
+        "mid": 0.15,
+        "fitted_taper": "Log",
+        "fitted_mid": 0.0,
+        "reversed": false
+      }
     },
     {
       "name": "Master",
@@ -1549,7 +1570,14 @@
         0.9515336155891418,
         0.9681451916694641,
         1.0638142824172974
-      ]
+      ],
+      "pot_change": {
+        "taper": "Log",
+        "mid": 0.15,
+        "fitted_taper": "Log",
+        "fitted_mid": 0.0,
+        "reversed": false
+      }
     }
   ]
 }

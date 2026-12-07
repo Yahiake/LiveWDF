@@ -892,7 +892,14 @@
         0.7434031367301941,
         0.75,
         0.7944167256355286
-      ]
+      ],
+      "pot_change": {
+        "taper": "Linear",
+        "mid": 0.0,
+        "fitted_taper": "Linear",
+        "fitted_mid": 0.0,
+        "reversed": true
+      }
     },
     {
       "name": "Presence",
@@ -903,7 +910,14 @@
         0.8414051532745361,
         0.75,
         0.9192875623703003
-      ]
+      ],
+      "pot_change": {
+        "taper": "Linear",
+        "mid": 0.0,
+        "fitted_taper": "Linear",
+        "fitted_mid": 0.0,
+        "reversed": true
+      }
     }
   ]
 }

@@ -103,6 +103,12 @@ struct LikeApp {
             std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
     static auto generation(const LiveWDFPluginProcessor& processor) { return processor.engineGeneration_; }
+    static void tick(LiveWDFPluginProcessor& processor) {
+        processor.timerCallback();
+        for (auto& slot : processor.slots_)
+            if (slot)
+                slot->timerCallback();
+    }
     LikeApp(LiveWDFPluginProcessor& processor, double rate_, bool paced) : rate(rate_) {
         Calibration::start();
         while (Calibration::running())
@@ -118,10 +124,7 @@ struct LikeApp {
                 if (!run)
                     break;
                 early += !paced && rendered == 0;
-                processor.timerCallback();
-                for (auto& slot : processor.slots_)
-                    if (slot)
-                        slot->timerCallback();
+                LikeApp::tick(processor);
                 ++ticks;
             }
         });
@@ -680,7 +683,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     livewdf::LiveWDFPluginProcessor processor;
     const auto set = [&](const char* id, float value) { setParameter(processor, id, value); };
     processor.adaptLayers_ = adapt.value_or(processor.adaptLayers_);
-    processor.fixedPlanScreen_ = resetEvery > 0;
+    processor.fixedPlanScreen_ = resetEvery > 0 || !likeApp;
     prepareCalibrationProcessor(processor, fastLive, livePreview, preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f, powerAmpProfile, blockSize);
     if (!order.empty()) {
         livewdf::chain::Order places{};
@@ -737,6 +740,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             return 1;
     long long position = 0;
     auto generation = livewdf::LikeApp::generation(processor);
+    const auto tickFrames = static_cast<long long>(calibrationRate / 10);
     const auto began = std::chrono::steady_clock::now();
     if (forcedFallback)
         processor.forcedFallback_ = [&](int s) { return forcedFallback(position - wet.getNumSamples() + s); };
@@ -773,14 +777,13 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         for (const auto& [at, id, value] : moves)
             if (at >= position - frames && at < position) {
                 set(id.c_str(), value);
-                // Live, what follows a knob (an EQ Lite's derivation) lands by wall clock; give it the time it has live.
-                for (int wait = 0; fastLive && !likeApp && wait < 100; ++wait) {
-                    juce::Thread::sleep(5);
-                    juce::Timer::callPendingTimersSynchronously();
-                }
+                // Live, what follows a knob (an EQ Lite's derivation) lands within a few ticks; give it the ticks it has live.
+                for (int wait = 0; fastLive && !likeApp && wait < 5; ++wait)
+                    livewdf::LikeApp::tick(processor);
             }
-        if (fastLive && !likeApp)
-            juce::Timer::callPendingTimersSynchronously();
+        // The timer ticks at audio time and its jobs finish within the tick, so what it starts lands at the same block every run.
+        if (fastLive && !likeApp && position / tickFrames != (position - frames) / tickFrames)
+            livewdf::LikeApp::tick(processor);
         // --paced (with --like-app): blocks at the audio rate; a block over its period and each circuit swap go to stderr.
         const auto blockStart = std::chrono::steady_clock::now();
         processor.processBlock(wet, midi);
@@ -1198,8 +1201,6 @@ bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
         ref.inIdx = 0;
         ref.inputName = c.src[0].name;
     }
-    if (ref.inIdx >= 0)
-        wdf::keepClassABWhereItHolds(c, static_cast<size_t>(ref.inIdx), fs);
 
     ref.base.resize(c.src.size());
     for (size_t i = 0; i < c.src.size(); ++i)
@@ -3345,7 +3346,7 @@ bool checkGainReduction(const juce::File& file) {
         return false;
     const auto switches = processor.getSwitchGroups();
     const auto release = std::find_if(switches.begin(), switches.end(),
-        [](const auto& control) { return control.name.starts_with("Release "); });
+        [](const auto& control) { return control.name == "Release"; });
     if (release != switches.end())
         processor.setSwitchGroupPosition(static_cast<int>(release - switches.begin()), 0);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
@@ -4288,7 +4289,7 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
 }
 
 // A modulation pedal switched to Lite mid-play takes over without a reload, follows the Rate turned just before, and comes
-// back to Full. Its Lite plays one channel, so in stereo (the right input lagging the left by 5 ms) it stays Full.
+// back to Full. In stereo (the right input lagging the left by 5 ms) each channel's Lite follows that channel's Full.
 namespace livewdf {
 bool checkModulationLite(const juce::File& pedalFile) {
     constexpr int second = static_cast<int>(kSampleRate);
@@ -4307,7 +4308,7 @@ bool checkModulationLite(const juce::File& pedalFile) {
             return out;
         parameters.getParameter("pot_0")->setValueNotifyingHost(1.f);
         for (int at = 0; at < 5 * second; at += 128) {
-            if (lite && (at == second || (!stereo && at == 2 * second)))
+            if (lite && (at == second || at == 2 * second))
                 parameters.getParameter("lite_modulation")->setValueNotifyingHost(at == second ? 1.f : 0.f);
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
@@ -4319,9 +4320,7 @@ bool checkModulationLite(const juce::File& pedalFile) {
         return out;
     };
     const auto full = play(false, false), lite = play(true, false), stereoFull = play(false, true), stereoLite = play(true, true);
-    const auto same = [](float a, float b) { return std::abs(a - b) < 1e-6f; };
-    if (full[0].empty() || full[0].size() != lite[0].size() || !std::ranges::equal(stereoFull[0], stereoLite[0], same)
-        || !std::ranges::equal(stereoFull[1], stereoLite[1], same))
+    if (full[0].empty() || full[0].size() != lite[0].size() || stereoFull[1].size() != stereoLite[1].size())
         return false;
     const auto db = [](const std::vector<float>& a, const std::vector<float>& b, int from) {
         double power = 0., difference = 0.;
@@ -4331,9 +4330,12 @@ bool checkModulationLite(const juce::File& pedalFile) {
         }
         return 10. * std::log10(difference / power);
     };
-    const double inLite = db(lite[0], full[0], 3 * second / 2), back = db(lite[0], full[0], 9 * second / 2);
-    std::printf("modulation Lite vs Full: %.1f dB in Lite, %.1f dB back in Full; stereo plays Full\n", inLite, back);
-    return inLite < -10. && inLite > -80. && back < -30.;
+    const auto follows = [&](const std::vector<float>& lite, const std::vector<float>& full) {
+        const double inLite = db(lite, full, 3 * second / 2), back = db(lite, full, 9 * second / 2);
+        std::printf("modulation Lite vs Full: %.1f dB in Lite, %.1f dB back in Full\n", inLite, back);
+        return inLite < -10. && inLite > -80. && back < -30.;
+    };
+    return follows(lite[0], full[0]) & follows(stereoLite[0], stereoFull[0]) & follows(stereoLite[1], stereoFull[1]);
 }
 
 // The Small Stone's bypass is inside its fitted Lite and plays Full while moved; Color is conditioned and stays Lite.

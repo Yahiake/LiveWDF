@@ -10,7 +10,7 @@
   <KNOB slot="amp" name="BASS" value="6.41"/>
   <KNOB slot="amp" name="MIDDLE" value="4"/>
   <KNOB slot="amp" name="TREBLE" value="5"/>
-  <KNOB slot="amp" name="Presence" value="6"/>
+  <KNOB slot="amp" name="Presence" value="4"/>
   <KNOB slot="amp" name="Master Volume" value="5"/>
   <KNOB slot="delay" name="Time" value="2.533333"/>
   <KNOB slot="delay" name="Feedback" value="3.157895"/>

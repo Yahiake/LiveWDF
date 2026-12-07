@@ -334,10 +334,8 @@ std::vector<ParameterTable::Entry> buildParameters(const wdf::Circuit& c,
     for (int i = 0; i < static_cast<int>(c.pots.size()); ++i) {
         const auto& pot = c.pots[static_cast<std::size_t>(i)];
         entries.push_back({pot.name, ParameterKind::PotPosition, i, pot.position});
-        const int r1 = resIndexByName(c, pot.name + "_1");
-        const int r2 = resIndexByName(c, pot.name + "_2");
-        if (r1 >= 0) derivedResistors.insert(r1);
-        if (r2 >= 0) derivedResistors.insert(r2);
+        for (int k = 0; k < pot.segmentCount(); ++k)
+            if (const int r = resIndexByName(c, pot.segmentName(k)); r >= 0) derivedResistors.insert(r);
     }
 
     for (int i = 0; i < static_cast<int>(c.varRes.size()); ++i) {

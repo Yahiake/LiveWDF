@@ -236,6 +236,12 @@ struct ProfileSection {
     std::vector<std::string> held;  // rails frozen across the cut
     std::string modelFile, modelInline, fingerprint;
     std::map<std::string, int> when{};  // switch label -> throw the model was fitted at; none: the drawn throws
+    // A tremolo the Lite plays beside it, fitted with it off: the parts `sw` gates plus `parts` run exactly, and `gain` (an
+    // LDR shunting a pot's wiper, or part:pin at a grid biased from the rail `bias`) sets the gain at the cut.
+    struct Tremolo {
+        std::string sw, gain, bias;
+        std::vector<std::string> parts;
+    } tremolo{};
     // Found at load, never saved: members when no part names the section, the ungated switches
     // inside (fitted per position, each a discrete knob), and why a Lite buys little or was refused.
     std::vector<std::string> parts{}, switches{};
@@ -682,11 +688,12 @@ struct LiveWDFDocument {
     /// A fitted section stands for its parts as they were switched: every switch-gated part outside the power amp
     /// must be in the section exactly while it is switched in (a vibrato switched on plays Full), and every ungated
     /// switch inside must be at the throw it was drawn with, which is the one the shipped profiles were fitted at, or at the
-    /// throw the section's `when` names.
+    /// throw the section's `when` names. A tremolo's parts play beside the Lite, so its switch may be on.
     bool sectionSwitchedAsFitted(const ProfileSection& section) const;
     /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
     std::string sectionFingerprint(const ProfileSection& section) const;
     /// Sections without a fingerprint take the one of the same section in `drawn`, the circuit their Lites were fitted on.
+    /// A Lite `drawn` has and this circuit lacks, as when it was saved before that Lite shipped, is taken on too.
     void fingerprintSectionsAs(const LiveWDFDocument& drawn);
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
     bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const;
