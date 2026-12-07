@@ -2998,7 +2998,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 const auto file = FactorySchematics::folder().getChildFile(xmlState->getStringAttribute("livewdf_file"));
                 const bool factory = xmlState->hasAttribute("livewdf_file") && file.existsAsFile();
                 // The plugin cannot edit a circuit, so one saved from a factory file plays that file as it ships now.
-                if (wdf::LiveWDFDocument drawn; factory && wdf::LiveWDFDocument::fromJson(file.loadFileAsString().toStdString(), drawn, err))
+                if (wdf::LiveWDFDocument drawn; factory && file.isAChildOf(FactorySchematics::folder())
+                    && wdf::LiveWDFDocument::fromJson(file.loadFileAsString().toStdString(), drawn, err))
                     doc.followFactory(drawn);
                 const bool loaded = loadCircuitDocument(doc, false);
                 if (loaded && documentChanged)
