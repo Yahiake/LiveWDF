@@ -1795,6 +1795,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto playedDoc = doc;
     auto lightRight = std::make_unique<SectionModel>(newLight);
     auto preampRight = std::make_unique<SuperSimplePowerAmp>(newPreamp);
+    auto modulationRight = newModulation;
+    auto bbdRight = newBbd;
     {
         const auto lock = lockEngines();
         captureState_.store(CaptureState::idle, std::memory_order_release);
@@ -1837,6 +1839,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsWhole_ = dynamicsWhole;
         std::swap(modulation_, newModulation);
         std::swap(bbd_, newBbd);
+        std::swap(modulationRight_, modulationRight);
+        std::swap(bbdRight_, bbdRight);
         lfoEngine_.swap(newLfo);
         lfoSources_ = std::move(lfoSources);
         lfoBaseSources_ = lfoSources_;

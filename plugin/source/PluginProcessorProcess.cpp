@@ -1121,13 +1121,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // A power amp alone on its Light profile solves nothing: its input is already the signal at the cut.
     const bool profileOnly = (powerAmpProfileActive_ && ampSection_ == AmpSection::powerAmp) || dynamicsWhole_;
     const bool lightOnly = profileOnly || preampLight_;
-    // The modulation Lite plays one channel, so stereo plays Full.
-    const bool modulationLite = lfoEngine_ && liteRequested(liteSwitch_) && !wantStereo;
+    const bool modulationLite = lfoEngine_ && liteRequested(liteSwitch_);
+    // While the Lite plays or fades, the one-core path plays both channels: one LFO drives each channel's own Lite and Full.
+    const bool modulationPlays = lfoEngine_ && (modulationLite || modulationMix_ > 0.);
     // A stage 1 still finishing from an earlier block keeps the right engine, so this block plays on one core.
     const bool rightBusy = rightBusy_ && !rightWorker_.finished();
     if (!rightBusy)
         waitRight();
-    const bool processStereo = wantStereo && rightEngine_ != nullptr && !rightBusy && !lightOnly && !modulationLite && modulationMix_ == 0.;
+    const bool processStereo = wantStereo && rightEngine_ != nullptr && !rightBusy && !lightOnly && !modulationPlays;
     // Two cores needs the worker: one engine step per hand-over, at most two in a host sample.
     const int pipeSteps = activeOversampler ? currentOversamplingFactor_ : 1;
     // Only a circuit with power tubes has a cut; anything else keeps its one-core Preview routes.
@@ -1245,7 +1246,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             lfoEngine_->opAmpPole(lfo) = full.opAmpPole(at);
     };
     const auto handBack = [&](wdf::Engine& full) {
-        bbd_.exchange(full, false);
+        (&full == rightEngine_.get() ? bbdRight_ : bbd_).exchange(full, false);
         for (const auto& [lfo, at] : lfoCaps_)
             full.setCapacitorState(at, lfoEngine_->getCapacitorState(lfo));
         for (const auto& [lfo, at] : lfoOpAmps_)
@@ -1258,15 +1259,23 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                                                                             acSampleRate_, acSampleCounter_ - 1);
         return lfoEngine_->step(lfoSources_, maxIterations, solveTolerance)[static_cast<size_t>(lfoOut_)];
     };
-    const auto playModulationLite = [&](double x, double control) {
-        return bbd_.loaded() ? bbd_.process(x, control) : modulation_.process(x, control, color) * engineOutputFullScaleVolts_;
+    const auto playModulationLite = [&](double x, double control, bool right = false) {
+        auto& bbd = right ? bbdRight_ : bbd_;
+        return bbd.loaded() ? bbd.process(x, control) : (right ? modulationRight_ : modulation_).process(x, control, color) * engineOutputFullScaleVolts_;
     };
+    // Set by the one-core path when stereo plays the modulation Lite: the right channel's samples, played in place.
+    float* rightLite = nullptr;
+    int rightAt = 0;
     const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
-        if (!lfoEngine_ || &engine != leftEngine_.get() || (!modulationLite && modulationMix_ == 0.))
+        if (!modulationPlays || &engine != leftEngine_.get())
             return exact(engine, sources, sample, scale);
+        wdf::Engine* right = rightLite ? rightEngine_.get() : nullptr;
         if (modulationLite && modulationMix_ == 0.) {
             modulation_.reset();
+            modulationRight_.reset();
             bbd_.exchange(engine, true);
+            if (right != nullptr)
+                bbdRight_.exchange(*right, true);
             followFull(engine);
         }
         // Leaving Lite, the paused full engine first runs unheard for two seconds: its stale states take that long to
@@ -1276,23 +1285,28 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (!warming)
             modulationMix_ = std::clamp(modulationMix_ + (modulationLite ? modulationStep : -modulationStep), 0., 1.);
         const bool runFull = modulationMix_ < 1. || warming;
-        // The right engine follows the left through the warm-up and the fade, so stereo comes back in step.
-        wdf::Engine* right = wantStereo && !twoCores ? rightEngine_.get() : nullptr;
         if (runFull && std::exchange(fullPaused_, false))
             for (auto* full : {&engine, right})
                 if (full != nullptr)
                     handBack(*full);
         const double control = stepLfo();
         const double lite = modulationMix_ <= 0. ? 0. : playModulationLite(sample * scale / presetInput, control);
+        if (right != nullptr) {
+            float& out = rightLite[rightAt++];
+            const double in = out;
+            double volts = modulationMix_ <= 0. ? 0. : playModulationLite(in * scale / presetInput, control, true);
+            if (runFull) {
+                std::ranges::copy(sources, svRight_.begin());
+                const double full = exact(*right, svRight_, in, scale).volts;
+                volts = full + modulationMix_ * (volts - full);
+            }
+            out = static_cast<float>(compensate(volts, makeup)) * outputScale;
+        }
         if (!runFull) {
             fullPaused_ = true;
             return {lite, nullptr};
         }
         auto result = exact(engine, sources, sample, scale);
-        if (right != nullptr) {
-            std::ranges::copy(sources, svRight_.begin());
-            exact(*right, svRight_, sample, scale);
-        }
         result.volts += modulationMix_ * (lite - result.volts);
         return result;
     };
@@ -1652,13 +1666,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 cutStep = unitSteps - 1;
             return result;
         };
+        rightLite = modulationPlays && wantStereo && rightEngine_ ? rightData : nullptr;
         maxAbsOut = runChannel(*leftEngine_, svLeft_, halfBandOversamplerL_, leftData, 0, numSamples, acSampleCounter_,
                                &lastLeft, [&](int, double& scale, double& gainMakeup) {
             advanceControls(true);
             scale = paddedInputScale;
             gainMakeup = makeup;
         }, solveInTime);
-        if (rightData)
+        if (rightData && !rightLite)
             std::copy(leftData, leftData + processed.getNumSamples(), rightData);
     }
     // The right channel is timed as the left is: a rejected state flags its sample, and an abort, a forced abort or a
