@@ -83,12 +83,16 @@ bool EngineStep::seedOtherRails() noexcept {
             return OpAmpEngineLaw::sourceVoltage(oa, vDiff, opAmpVp_[ci], opAmpAlpha_[ci], opAmpMaxDv_[ci], staticMode_, nullptr);
         };
         const size_t o = static_cast<size_t>(dev.portBase), k = static_cast<size_t>(K_);
+        const auto held = [&](size_t r) {
+            return vOc_[r] - std::inner_product(iiSafe_.begin(), iiSafe_.end(), Z_.begin() + static_cast<long>(r * k), 0.0);
+        };
+        // Flip only an amplifier the network, at the last accepted currents, now drives toward its other rail.
         const int rail = railOf(oa, opAmpVp_[ci]);
-        if (rail == 0 || railOf(oa, source(vv_[o + 1] - vv_[o + 2])) != rail)
+        if (rail == 0 || rail * (held(o + 1) - held(o + 2)) >= 0.0)
             continue;
         if (!seeded)
             for (size_t r = 0; r < k; ++r)
-                vv_[r] = vOc_[r] - std::inner_product(iiSafe_.begin(), iiSafe_.end(), Z_.begin() + static_cast<long>(r * k), 0.0);
+                vv_[r] = held(r);
         seeded = true;
         // The output current that holds the other rail's source against the network seen from the output port.
         const double g = 1.0 / oa.outputImpedance, zo = Z_[o * k + o];
