@@ -419,8 +419,8 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     }
     const double fs = reader->sampleRate;
     const int frames = static_cast<int>(reader->lengthInSamples);
-    juce::AudioBuffer<float> input(1, frames);
-    reader->read(&input, 0, frames, 0, true, false);
+    juce::AudioBuffer<float> input(std::min(2, static_cast<int>(reader->numChannels)), frames);
+    reader->read(&input, 0, frames, 0, true, true);
     if (peakDb && input.getMagnitude(0, frames) > 0.f)
         input.applyGain(juce::Decibels::decibelsToGain(*peakDb) / input.getMagnitude(0, frames));
 
@@ -498,7 +498,7 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
         if (timer && !likeApp && start / (static_cast<int>(fs) / 10) != (start + blockSize) / (static_cast<int>(fs) / 10))
             ((juce::Timer&) processor).timerCallback(); // a C-style cast reaches the private Timer base
         buffer.copyFrom(0, 0, input, 0, start, blockSize);
-        buffer.copyFrom(1, 0, input, 0, start, blockSize);
+        buffer.copyFrom(1, 0, input, input.getNumChannels() - 1, start, blockSize);
         const auto workBefore = processor.engineWork();
         const auto helperBefore = processor.helperJobTimes();
         const auto cost = measureBlock(processor, buffer, midi);
