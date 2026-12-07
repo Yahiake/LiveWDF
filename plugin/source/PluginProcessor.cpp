@@ -1492,12 +1492,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool fitted = lightSection != nullptr
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection));
     storeLiteFitted(doc);
-    // A tremolo switched on plays beside the Lite of the section that carries it, the Lite fitted with it off.
-    const auto tremoloOn = [&](const wdf::ProfileSection& found) {
+    const auto tremoloSection = std::ranges::find_if(sections, [&](const auto& found) {
         const auto sw = std::ranges::find(doc.components, found.tremolo.sw, &wdf::SchematicComponent::id);
         return sw != doc.components.end() && doc.partEnabled(*sw);
-    };
-    const auto tremoloSection = std::ranges::find_if(sections, [&](const auto& found) { return !found.tremolo.sw.empty() && tremoloOn(found); });
+    });
     const bool lightLoaded = fitted && !device && lightSection->type != "eq" && lightSection->type != "modulation"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection))
@@ -1516,14 +1514,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         return nullptr;
     };
     auto newTremolo = std::make_unique<TremoloLite>();
-    if (tremoloSection == sections.end() || !(attemptedPowerAmpProfile_ || attemptedPreampLite_)
-        || !newTremolo->load(doc, *tremoloSection, sampleRate_, knobOf))
+    if (tremoloSection == sections.end() || !newTremolo->load(doc, *tremoloSection, sampleRate_, knobOf))
         newTremolo.reset();
     for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group) {
         for (const auto& member : groups[static_cast<size_t>(group)].members) {
             const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
             if (part == doc.components.end() || !part->properties.contains("powerAmp")
-                || (lightSection != nullptr && TremoloLite::covers(lightSection->tremolo, *part) && (!tremoloOn(*lightSection) || newTremolo)))
+                || (lightSection != nullptr && TremoloLite::covers(lightSection->tremolo, *part) && (tremoloSection == sections.end() || newTremolo)))
                 continue;
             const auto position = part->values.find("pos");
             if (const int knob = newLight.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
@@ -1742,7 +1739,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         wdf::Circuit standbyControl;
         std::optional<bool> standbyPairs;
         double standbyBias = 0.;
-        buildEngineFromDoc(sectionDoc, effectiveFs, portPositions, standbyFixtures, newStandby, standbyRight, standbyIn, standbyOut,
+        // Beside a preamp tremolo the standby plays without it, as its Lite does, and the tremolo follows Full.
+        auto standbyDoc = sectionDoc;
+        for (auto& part : standbyDoc.components)
+            if (newTremolo && !newTremolo->power && part.id == tremoloSection->tremolo.sw)
+                part.properties["select"] = "0";
+        buildEngineFromDoc(standbyDoc, effectiveFs, portPositions, standbyFixtures, newStandby, standbyRight, standbyIn, standbyOut,
                            standbyBias, standbySources, standbyAc, standbyControl, standbyPairs);
         if (standbyOut < 0)
             newStandby.reset();
@@ -1831,6 +1833,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         observedTransferRevision_.reset();
         preparedTransferRevision_.reset();
         initialTransferPending_ = true;
+        if (newTremolo && newLeft)
+            newTremolo->bindFull(*newLeft);
         leftEngine_.swap(newLeft);
         rightEngine_.swap(newRight);
         const std::lock_guard tailLock(tailMutex_);

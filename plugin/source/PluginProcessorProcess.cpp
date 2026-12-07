@@ -1356,6 +1356,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         else if (modulationStandIn)
             fallbackTap[s] = static_cast<float>(compensate(shadowVolts, gainMakeup)) * outputScale;
         fallbackFlag[s] = rejected || missed ? 1.f : 0.f;
+        if (tremolo_ && lastLeft.nodes)
+            tremolo_->follow(s, *lastLeft.nodes);
         tapSum = 0.;
         tapSteps = 0;
         rejected = false;
@@ -1860,6 +1862,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
         liteChainBlocks_ += standbyDone < numSamples;
     }
+    if (standbyTap && tremolo_ && !tremolo_->power)
+        tremolo_->process(&standbyTap, 1, numSamples);
 
     // Read live node probe voltages for UI from the last processed sample.
     // **Do not step again here.** An extra step advances the engine's state and
@@ -1956,6 +1960,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             // The standby preamp feeds the profile throughout, so a miss that stops the exact preamp never switches its input.
             if (standbyTap)
                 std::copy_n(standbyTap, preampLeft_->loaded() ? numSamples : standbyDone, fallbackTap);
+            if (tremolo_ && tremolo_->power)
+                tremolo_->process(&fallbackTap, 1, numSamples);
             liteAdapt_->process(fallbackTap, numSamples);
             liteAdapt_->learn(out, numSamples, alone);
         }

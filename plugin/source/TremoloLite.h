@@ -5,6 +5,7 @@
 
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <string>
@@ -23,12 +24,14 @@ public:
     ~TremoloLite();
     bool load(const wdf::LiveWDFDocument& doc, const wdf::ProfileSection& section, double rate, const Knob& knob);
     static bool covers(const wdf::ProfileSection::Tremolo& tremolo, const wdf::SchematicComponent& part);
-    /// Multiplies every channel by the gain.
+    /// On Full the exact oscillator leads: where its plate rises through the cycle's middle in a block, the replay takes
+    /// its phase, so a stand-in for a late block keeps the tremolo where Full has it.
+    void bindFull(const wdf::Engine& full);
+    void follow(int sample, const std::vector<double>& nodes) noexcept;
     void process(float* const* channels, int numChannels, int frames) noexcept;
     bool power = false;
 
 private:
-    // Steps the cut until two cycles of its gain element agree and publishes the second.
     void record();
     double gain(double element) const noexcept;
 
@@ -36,24 +39,25 @@ private:
     std::unique_ptr<wdf::Engine> engine_;
     std::vector<double> sources_;
     std::vector<std::pair<int, const std::atomic<float>*>> knobs_;
-    long long stepped_ = 0, settling_ = 0;
-    size_t period_ = 0;
-    bool settled_ = false;
-    double rate_ = 48000.;
-    // An LDR shunting a pot's wiper to ground: the conductance the drawn circuit puts on the pot's top, measured.
-    int ldr_ = -1;
+    bool grid_ = false, low_ = false;
+    int at_ = -1, plate_ = -1, full_ = -1, rose_ = -1;
+    std::string plateNet_;
+    double rate_ = 48000., mid_ = NAN, lo_ = NAN, phase_ = 0.;
+    // An LDR shunting a pot's wiper to ground: the conductance the drawn circuit puts on the pot's top, measured. A grid's
+    // bias: the gain at the cut over its volts.
     wdf::Pot pot_;
     const std::atomic<float>* potKnob_ = nullptr;
     double outside_ = 0.;
-    // A grid's bias: the gain at the cut over its volts.
-    int grid_ = -1;
     std::vector<double> volts_, gains_;
     // A triple buffer of recorded cycles: the thread writes `back_`, audio reads `front_`, they trade through `middle_`.
+    struct Cycle {
+        std::vector<float> trace;
+        double mid = NAN, lo = NAN;
+    };
     static constexpr int fresh = 4;
-    std::array<std::vector<float>, 3> cycles_;
+    std::array<Cycle, 3> cycles_;
     int back_ = 0, front_ = 1;
     std::atomic<int> middle_{2};
-    double phase_ = 0.;
     std::atomic<bool> stop_{false};
     std::thread refresher_;
 };
