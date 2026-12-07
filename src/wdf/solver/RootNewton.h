@@ -91,7 +91,7 @@ struct NewtonContext {
     bool pentodePreview = false;
     double modeTol = 0.0;
     bool acceptFirstStep = false;
-    const unsigned char* frozen = nullptr;  ///< Replayed ports: their residual is not the solve's
+    const unsigned char* frozen = nullptr;  ///< Replayed ports, or those a lamp recorded alone skips: their residual is not the solve's
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     bool spent() const noexcept { return deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline; }
 };

@@ -246,7 +246,7 @@ protected:
             jointLastIters_, jointLastTrials_, bestFn_, keptBest_, lastConverged_, lastResidual_,
             loadedJunctionEnabled_, triodePreviewEnabled_ && nPent_ > 0, modeTol_,
             loadedJunctionEnabled_ && blockCount_ == 0,
-            lampFolded() ? lamp_.frozen.data() : nullptr, deadline_
+            lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_
         };
     }
 
