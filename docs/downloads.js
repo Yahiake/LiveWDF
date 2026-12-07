@@ -140,15 +140,15 @@
 
   function fillVersions(box, releases) {
     const stables = releases.filter((r) => !r.prerelease).slice(1);
-    const nightly = releases.find((r) => r.prerelease && (r.tag_name === "nightly" || /^Nightly/i.test(r.name || "")));
+    const beta = releases.find((r) => r.prerelease && (["beta", "nightly"].includes(r.tag_name) || /^(Beta|Nightly)/i.test(r.name || "")));
     const row = (r, label) => el("li", {},
       el("a", { href: r.html_url, textContent: label }), el("span", { className: "file-meta", textContent: dateOf(r) }));
     const items = [];
-    if (nightly) items.push(el("li", {}, el("span", {}, el("a", { href: nightly.html_url, textContent: nightly.name }), " ",
-      el("span", { className: "badge", textContent: "Test build" })), el("span", { className: "file-meta", textContent: dateOf(nightly) })));
+    if (beta) items.push(el("li", {}, el("span", {}, el("a", { href: beta.html_url, textContent: beta.name }), " ",
+      el("span", { className: "badge", textContent: "Beta" })), el("span", { className: "file-meta", textContent: dateOf(beta) })));
     items.push(...stables.map((r) => row(r, `LiveWDF ${r.tag_name.replace(/^v/, "")}`)));
     box.replaceChildren(el("ul", { className: "file-list" }, ...items),
-      el("p", {}, "Each link opens the release with its downloads and notes. A nightly is built from the latest code for testing and may break. ",
+      el("p", {}, "Each link opens the release with its downloads and notes. A beta is the next release under test and may break. ",
         el("a", { href: RELEASES, textContent: "All releases on GitHub" })));
   }
 

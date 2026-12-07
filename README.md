@@ -1,6 +1,6 @@
 # LiveWDF
 
-[![Tests](https://github.com/Yahiake/LiveWDF/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Yahiake/LiveWDF/actions/workflows/tests.yml) [![Nightly](https://github.com/Yahiake/LiveWDF/workflows/Nightly/badge.svg)](https://github.com/Yahiake/LiveWDF/actions/workflows/nightly.yml)
+[![Tests](https://github.com/Yahiake/LiveWDF/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Yahiake/LiveWDF/actions/workflows/tests.yml) [![Beta](https://github.com/Yahiake/LiveWDF/workflows/Beta/badge.svg)](https://github.com/Yahiake/LiveWDF/actions/workflows/beta.yml)
 
 **An open-source, real-time Wave Digital Filter circuit simulator for audio.**
 
@@ -129,7 +129,7 @@ cmake --build build/core
 ctest --test-dir build/core --output-on-failure
 ```
 
-To build Rig, the plugin and the editor the way the nightly does:
+To build Rig, the plugin and the editor the way the beta does:
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF

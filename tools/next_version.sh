@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prints the version after the highest vX.Y.Z tag in HEAD's history: `patch`, `minor` or `major`. Only releases make vX.Y.Z tags;
-# a nightly is the upcoming patch plus -nightly.<date> on the rolling `nightly` tag.
+# a beta is the upcoming patch plus -beta.<date> on the rolling `beta` tag.
 # Before the first tag it counts from the version in CMakeLists.txt.
 set -e
 last=$(git tag --merged HEAD --list 'v[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
