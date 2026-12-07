@@ -2409,7 +2409,10 @@
   "profileSections": [
     {
       "id": "amp",
-      "type": "drive"
+      "type": "drive",
+      "model": {
+        "file": "mike-morin-preamp.json"
+      }
     }
   ]
 }
