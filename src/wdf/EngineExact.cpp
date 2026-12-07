@@ -1,7 +1,6 @@
 #include "wdf/EngineStep.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdint>
 
@@ -94,7 +93,6 @@ struct ExactSection {
     struct Dyn {
         std::uint64_t key = 0;
         long long gen = -1, stamp = -1, used = 0;
-        int alg = -1;
         std::vector<double> a, phi, gamma, b, g, gd;
         std::vector<Guard> guards;
     };
@@ -111,7 +109,8 @@ struct ExactSection {
     long long revision = -1, gen = 0, sample = 0, clock = 0;
     bool ampReady = false, stale = true;
     // scratch
-    std::vector<double> s, s1, s2, lo, capSaved, vTmp, iTmp, jTmp, aug, aug2, term, cv, vb;
+    std::vector<double> s, s1, s2, lo, capSaved, vTmp, iTmp, jTmp, aug, aug2, term, sq, cv, vb;
+    std::vector<int> latchModes;
 
     std::uint64_t algKey() const noexcept {
         std::uint64_t k = 0;
@@ -469,9 +468,9 @@ struct ExactSection {
         for (int k = 1; k <= 10; ++k) {
             for (int x = 0; x < m2 * m2; ++x)
                 E[static_cast<size_t>(x)] += term[static_cast<size_t>(x)];
-            multiply(term.data(), X.data(), s2buf(), m2);
+            multiply(term.data(), X.data(), sq.data(), m2);
             for (int x = 0; x < m2 * m2; ++x)
-                term[static_cast<size_t>(x)] = s2buf()[x] / static_cast<double>(k + 1);
+                term[static_cast<size_t>(x)] = sq[static_cast<size_t>(x)] / static_cast<double>(k + 1);
         }
         const auto square = [&] {
             multiply(E.data(), E.data(), term.data(), m2);
@@ -491,8 +490,6 @@ struct ExactSection {
                 square();
         }
     }
-    std::vector<double> sq;
-    double* s2buf() { return sq.data(); }
 
     void refreshDyn(EngineStep& e, Dyn& dy, const Alg& al) {
         if (dy.stamp == sample)
@@ -532,7 +529,6 @@ struct ExactSection {
         bool fresh = false;
         const int slot = slotFor(dyns, dynKey(), fresh);
         auto& dy = dyns[static_cast<size_t>(slot)];
-        dy.alg = static_cast<int>(al - algs.data());
         if (fresh)
             buildDyn(e, dy, *al);
         refreshDyn(e, dy, *al);
@@ -735,6 +731,7 @@ void EngineStep::detectExactSection() {
         dy.guards.reserve(maxGuards);
     }
     e.ampMode.assign(nop, Follow);
+    e.latchModes.assign(e.latchAmp.size(), Follow);
     e.seg.assign(e.diodes.size(), 0);
     exact_ = std::move(x);
 }
@@ -820,14 +817,13 @@ bool EngineStep::stepExactSection() {
             break;
         if (++events > kMaxEvents)
             return fallBack();
-        std::array<int, 16> before{};
-        for (size_t l = 0; l < x.latchAmp.size() && l < before.size(); ++l)
-            before[l] = x.ampMode[static_cast<size_t>(x.latchAmp[l])];
+        for (size_t l = 0; l < x.latchAmp.size(); ++l)
+            x.latchModes[l] = x.ampMode[static_cast<size_t>(x.latchAmp[l])];
         if (!x.settle(*this, s))
             return fallBack();
-        for (size_t l = 0; l < x.latchAmp.size() && l < before.size(); ++l) {
-            const int now = x.ampMode[static_cast<size_t>(x.latchAmp[l])];
-            if ((before[l] == RailHigh || before[l] == RailLow) && now != before[l]) {
+        for (size_t l = 0; l < x.latchAmp.size(); ++l) {
+            const int was = x.latchModes[l];
+            if ((was == RailHigh || was == RailLow) && x.ampMode[static_cast<size_t>(x.latchAmp[l])] != was) {
                 ++flips;
                 flipsAt += static_cast<double>(t) / static_cast<double>(full);
             }
