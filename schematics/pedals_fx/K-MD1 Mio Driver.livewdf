@@ -2067,7 +2067,10 @@
   "profileSections": [
     {
       "id": "drive",
-      "type": "drive"
+      "type": "drive",
+      "model": {
+        "file": "k-md1-mio-driver.json"
+      }
     }
   ]
 }

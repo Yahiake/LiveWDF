@@ -5180,6 +5180,16 @@
         "Channel": 1,
         "Tone": 5
       }
+    },
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "matchless-dc30-master-bypass-1.json"
+      },
+      "when": {
+        "Master Bypass": 1
+      }
     }
   ],
   "powerAmpProfile": "matchless-dc30.json"
