@@ -59,7 +59,7 @@ jobs:
                 docs/* | media/* | *.md | LICENSE*) ;;
                 schematics/* | tests/fixtures/*) linux=true audit=changed ;;
                 .github/workflows/tests.yml) linux=true desktop=true lint=true ;;
-                .github/* | packaging/*) lint=true ;;
+                .github/* | packaging/* | tools/next_version.sh) lint=true ;;
                 editor/*) linux=true ;;
                 *) linux=true desktop=true ;;
               esac
