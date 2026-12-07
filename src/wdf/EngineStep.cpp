@@ -76,7 +76,8 @@ static int railOf(const OpAmpModel& oa, double source) noexcept {
 // Simulink's fixed-step zero crossing: the flip is located inside the step by interpolating the comparator's input,
 // and the continuous states are corrected to it. The transfer is built for one step length, so the correction blends
 // the step that held the comparator with the one that flipped it, which is exact for currents that only jump at the
-// flip: the trapezoid's flipped step lands the jump at mid-step, its held step at the end.
+// flip: the trapezoid's flipped step lands the jump at mid-step, its held step at the end. The reactive states take
+// half the blend, since they also carry the current into the next step and that is the flipped one.
 int EngineStep::timeSwitchEvent(int maxIter, double tol) noexcept {
     static const double slewShare = std::getenv("LWDF_SLEW") ? std::atof(std::getenv("LWDF_SLEW")) : 0.5;  // EXPERIMENT
     const int carried = std::exchange(carriedFlip_, -1);
@@ -113,7 +114,7 @@ int EngineStep::timeSwitchEvent(int maxIter, double tol) noexcept {
             flipVp_ = opAmpVp_[ci];
             return static_cast<int>(ci);
         }
-        const double held = 2.0 * at - 1.0;
+        const double held = at - 0.5;
         for (int k = 0; k < K_; ++k) {
             const size_t r = static_cast<size_t>(k);
             vv_[r] = vvFlipped_[r] + held * (vv_[r] - vvFlipped_[r]);
