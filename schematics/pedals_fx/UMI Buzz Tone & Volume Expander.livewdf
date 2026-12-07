@@ -912,6 +912,16 @@
       "model": {
         "file": "umi-buzz-tone-volume-expander.json"
       }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "umi-buzz-tone-volume-expander-buzz-1.json"
+      },
+      "when": {
+        "Buzz": 1
+      }
     }
   ]
 }

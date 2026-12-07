@@ -5190,6 +5190,28 @@
         "Channel": 1,
         "Tone": 5
       }
+    },
+    {
+      "id": "preamp-ch2",
+      "type": "preamp",
+      "model": {
+        "file": "matchless-dc30-channel-1-tone-3-preamp.json"
+      },
+      "when": {
+        "Channel": 1,
+        "Tone": 3
+      }
+    },
+    {
+      "id": "preamp-ch2",
+      "type": "preamp",
+      "model": {
+        "file": "matchless-dc30-channel-1-tone-4-preamp.json"
+      },
+      "when": {
+        "Channel": 1,
+        "Tone": 4
+      }
     }
   ],
   "powerAmpProfile": "matchless-dc30.json"
