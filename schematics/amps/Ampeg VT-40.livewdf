@@ -16,6 +16,56 @@
       "model": {
         "file": "ampeg-vt-40-preamp.json"
       }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "ampeg-vt-40-sensitivity-0-preamp.json"
+      },
+      "when": {
+        "Sensitivity": 0
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "ampeg-vt-40-sensitivity-2-preamp.json"
+      },
+      "when": {
+        "Sensitivity": 2
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "ampeg-vt-40-ultra-high-1-preamp.json"
+      },
+      "when": {
+        "Ultra-High": 1
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "ampeg-vt-40-preamp.json"
+      },
+      "when": {
+        "Midrange Select": 0
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "ampeg-vt-40-preamp.json"
+      },
+      "when": {
+        "Midrange Select": 2
+      }
     }
   ],
   "components": [

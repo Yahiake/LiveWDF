@@ -16,6 +16,56 @@
       "model": {
         "file": "orange-or120-graphic-mkii-preamp.json"
       }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "orange-or120-graphic-mkii-fac-1-preamp.json"
+      },
+      "when": {
+        "FAC": 1
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "orange-or120-graphic-mkii-fac-2-preamp.json"
+      },
+      "when": {
+        "FAC": 2
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "orange-or120-graphic-mkii-fac-3-preamp.json"
+      },
+      "when": {
+        "FAC": 3
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "orange-or120-graphic-mkii-fac-4-preamp.json"
+      },
+      "when": {
+        "FAC": 4
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "orange-or120-graphic-mkii-fac-5-preamp.json"
+      },
+      "when": {
+        "FAC": 5
+      }
     }
   ],
   "components": [

@@ -16,6 +16,16 @@
       "model": {
         "file": "fender-twin-reverb-ab763-preamp.json"
       }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "fender-twin-reverb-ab763-bright-0-preamp.json"
+      },
+      "when": {
+        "Bright": 0
+      }
     }
   ],
   "components": [
