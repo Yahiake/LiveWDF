@@ -2,6 +2,7 @@
   "version": 3,
   "name": "SSL G-Comp 500",
   "category": "Dynamics",
+  "powerAmpProfile": "ssl-g-comp-500.json",
   "author": "LiveWDF",
   "description": "The SSL G Series Bus Compressor 500 module: the SL 4000 G bus compressor circuit of T82026 and T82027 with the module's sidechain high-pass filter. HPF Off, 30, 60, 105, 125 and 185 Hz filters only the detector input, a 12 dB/octave unity-gain Sallen-Key stage ahead of the sidechain VCA, so low end pumps the gain reduction less while the audio path stays unfiltered. Threshold, Make-up, the stepped Attack and Release (with Auto), Ratio 2:1, 4:1 and 10:1 and IN match the 4000 G lane. With Stereo circuits on, both lanes link as the console's card does: each keeps its own audio path, sidechain VCA, rectifier and slope network, and both detectors diode-OR into the one timing network whose control voltage drives all four VCAs.",
   "io": {
