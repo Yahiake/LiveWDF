@@ -798,20 +798,6 @@
       }
     },
     {
-      "id": "RRA",
-      "type": "res",
-      "properties": {},
-      "values": {
-        "value": 220000.0
-      },
-      "visual": {
-        "x": 84,
-        "y": 106,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "RA0",
       "type": "res",
       "properties": {},
@@ -1108,18 +1094,6 @@
       "visual": {
         "x": 48,
         "y": 114,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "GND34",
-      "type": "gnd",
-      "properties": {},
-      "values": {},
-      "visual": {
-        "x": 84,
-        "y": 112,
         "rotation": 0,
         "flipped": false
       }
@@ -1475,18 +1449,6 @@
         {
           "x": 48,
           "y": 112
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 84,
-          "y": 108
-        },
-        {
-          "x": 84,
-          "y": 110
         }
       ]
     },
