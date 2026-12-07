@@ -741,7 +741,7 @@ struct ExactSection {
         }
         dy.norm = norm;
         std::fill(dy.have.begin(), dy.have.end(), 0);
-        int start = kChunkLevel;
+        int start = m.chunkLevel;
         while (norm * e.T_ / std::ldexp(1.0, start) > 0.125)
             ++start;
         const size_t nn = static_cast<size_t>(n * n);
@@ -754,7 +754,7 @@ struct ExactSection {
         double* G1 = at(dy.g1, t3, start);
         double* G2 = at(dy.g2, t4, start);
         double h = taylor(e, m, dy, start, Phi, G1, G2);
-        for (int level = start - 1; level >= kChunkLevel; --level) {
+        for (int level = start - 1; level >= m.chunkLevel; --level) {
             double* P = at(dy.phi, t2, level);
             double* Q1 = at(dy.g1, t3, level);
             double* Q2 = at(dy.g2, t4, level);
