@@ -5169,6 +5169,17 @@
       "when": {
         "Channel": 1
       }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "matchless-dc30-channel-1-tone-5-preamp.json"
+      },
+      "when": {
+        "Channel": 1,
+        "Tone": 5
+      }
     }
   ],
   "powerAmpProfile": "matchless-dc30.json"
