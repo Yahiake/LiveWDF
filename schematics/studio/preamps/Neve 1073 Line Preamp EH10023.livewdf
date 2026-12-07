@@ -6,6 +6,66 @@
       "model": {
         "file": "neve-1073-line-preamp-eh10023.json"
       }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "neve-1073-line-preamp-eh10023-line-sensitivity-0.json"
+      },
+      "when": {
+        "Line sensitivity": 0
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "neve-1073-line-preamp-eh10023-line-sensitivity-1.json"
+      },
+      "when": {
+        "Line sensitivity": 1
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "neve-1073-line-preamp-eh10023-line-sensitivity-3.json"
+      },
+      "when": {
+        "Line sensitivity": 3
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "neve-1073-line-preamp-eh10023-line-sensitivity-4.json"
+      },
+      "when": {
+        "Line sensitivity": 4
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "neve-1073-line-preamp-eh10023-line-sensitivity-5.json"
+      },
+      "when": {
+        "Line sensitivity": 5
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "neve-1073-line-preamp-eh10023-line-sensitivity-6.json"
+      },
+      "when": {
+        "Line sensitivity": 6
+      }
     }
   ],
   "author": "LiveWDF",
@@ -254,13 +314,15 @@
     {
       "id": "S2b",
       "properties": {
-        "label": "Line sensitivity 0 / -10 dBm",
-        "select": "0"
+        "label": "Line sensitivity",
+        "select": "2",
+        "steps": "+10|+5|0|-5|-10|-15|-20",
+        "throws": "7"
       },
       "type": "switch_res",
       "values": {},
       "visual": {
-        "flipped": false,
+        "flipped": true,
         "rotation": 0,
         "x": 63,
         "y": 30
@@ -1485,14 +1547,17 @@
       }
     }
   ],
-  "description": "Line input, EQ bypassed, HPF off, normal phase and external K–L link fitted. EH10023 issue 3, EK20033 and BA283AV EX/10283. S2b selects the 0 and −10 dBm taps of the original seven-position line attenuator. The 31267 and LO1166 use linear winding models with estimated parasitics. TR1, TR2, TR4–TR6 use approximate BC184C transport cards and TR3 a 2N3055 transport card. The output-stage trim gives about 70 mA through the 47 Ω emitter resistor. Source 150 Ω, load 600 Ω. Mic input, powered EQ boards and magnetic saturation are outside this line path.",
+  "description": "Line input, EQ bypassed, HPF off, normal phase and external K–L link fitted. EH10023 issue 3, EK20033 and BA283AV EX/10283. S2b is the seven line positions of the EK20033 sensitivity switch, +10 to −20 dBm in 5 dB steps. The 31267 and LO1166 use linear winding models with estimated parasitics. TR1, TR2, TR4–TR6 use approximate BC184C transport cards and TR3 a 2N3055 transport card. The output-stage trim gives about 70 mA through the 47 Ω emitter resistor. Source 150 Ω, load 600 Ω. Mic input, powered EQ boards and magnetic saturation are outside this line path.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
     "outputNode": "out"
   },
   "layout": {
-    "pots": []
+    "pots": [],
+    "switches": [
+      "Line sensitivity"
+    ]
   },
   "name": "Neve 1073 Line Preamp EH10023",
   "version": 3,
@@ -2052,18 +2117,6 @@
     {
       "points": [
         {
-          "x": 62,
-          "y": 28
-        },
-        {
-          "x": 62,
-          "y": 22
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 94,
           "y": 10
         },
@@ -2229,26 +2282,6 @@
         },
         {
           "x": 44,
-          "y": 22
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 64,
-          "y": 28
-        },
-        {
-          "x": 64,
-          "y": 24
-        },
-        {
-          "x": 48,
-          "y": 24
-        },
-        {
-          "x": 48,
           "y": 22
         }
       ]
@@ -3166,6 +3199,142 @@
         {
           "x": 106,
           "y": 82
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 69,
+          "y": 28
+        },
+        {
+          "x": 69,
+          "y": 26
+        },
+        {
+          "x": 78,
+          "y": 26
+        },
+        {
+          "x": 78,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 67,
+          "y": 28
+        },
+        {
+          "x": 67,
+          "y": 24
+        },
+        {
+          "x": 70,
+          "y": 24
+        },
+        {
+          "x": 70,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 65,
+          "y": 28
+        },
+        {
+          "x": 65,
+          "y": 23
+        },
+        {
+          "x": 62,
+          "y": 23
+        },
+        {
+          "x": 62,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 63,
+          "y": 28
+        },
+        {
+          "x": 63,
+          "y": 24
+        },
+        {
+          "x": 54,
+          "y": 24
+        },
+        {
+          "x": 54,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 61,
+          "y": 28
+        },
+        {
+          "x": 61,
+          "y": 25
+        },
+        {
+          "x": 46,
+          "y": 25
+        },
+        {
+          "x": 46,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 59,
+          "y": 28
+        },
+        {
+          "x": 59,
+          "y": 26
+        },
+        {
+          "x": 38,
+          "y": 26
+        },
+        {
+          "x": 38,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 57,
+          "y": 28
+        },
+        {
+          "x": 57,
+          "y": 27
+        },
+        {
+          "x": 32,
+          "y": 27
         }
       ]
     }

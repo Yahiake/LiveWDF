@@ -772,6 +772,7 @@ private:
         const std::atomic<float>* knob = nullptr;
         juce::SmoothedValue<double> position;
         const wdf::PortImpedanceRange* impedance = nullptr;
+        std::vector<double> stops;
         double targetPosition() const;
     };
     struct PotTarget { int group; int index; bool varRes; };

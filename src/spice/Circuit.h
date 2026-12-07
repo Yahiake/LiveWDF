@@ -43,6 +43,7 @@ enum class PotTaper {
     Linear,
     Log,
     RevLog,
+    W,
 };
 
 /// A maker's audio taper, fitted to the Taiwan Alpha 10A and 15A track curves.
@@ -52,6 +53,24 @@ inline double makerAudioTaper(double p, double mid) noexcept {
     constexpr double shape = 1.78;
     const double travelOdds = std::pow(p / (1.0 - p), shape);
     return mid * travelOdds / (1.0 - mid + mid * travelOdds);
+}
+
+/// The fraction of the track a taper puts behind the wiper at a rotation.
+inline double taperFraction(double pos, PotTaper taper, double mid) noexcept {
+    const double p = std::clamp(pos, 0.0, 1.0);
+    const auto audio = [mid](double x) { return mid > 0.0 ? makerAudioTaper(x, mid) : (std::pow(10.0, x) - 1.0) / 9.0; };
+    switch (taper) {
+        case PotTaper::Log:
+            return audio(p);
+        case PotTaper::RevLog:
+            return 1.0 - audio(1.0 - p);
+        // A boost/cut track: reverse audio up to the centre, audio after it, so the knob is fine around flat.
+        case PotTaper::W:
+            return p < 0.5 ? 0.5 - 0.5 * audio(1.0 - 2.0 * p) : 0.5 + 0.5 * audio(2.0 * p - 1.0);
+        case PotTaper::Linear:
+            break;
+    }
+    return p;
 }
 
 /// 3-terminal potentiometer (LiveWDF Phase 1e addition).
@@ -69,26 +88,31 @@ struct Pot {
     PotTaper taper = PotTaper::Linear;
     std::string name;
     double taperMid = 0.0;  // fraction at half rotation of a Log/RevLog track; 0 keeps (10^p - 1)/9
+    std::string tap;        // a fourth terminal fixed on the track, `tapAt` of the way up from `n2`
+    double tapAt = 0.0;
 
     /// Calculate the two resistance values (r1 between n1 and wiper, r2 between wiper and n2)
     /// for a given position and taper, with epsilon clamping to keep conductances finite.
     static std::pair<double, double> resistances(double totalR, double pos, PotTaper t,
                                                  double mid = 0.0) noexcept {
-        double p = std::clamp(pos, 0.0, 1.0);
-        double r = p;
-        switch (t) {
-            case PotTaper::Linear:
-                r = p;
-                break;
-            case PotTaper::Log:
-                r = mid > 0.0 ? makerAudioTaper(p, mid) : (std::pow(10.0, p) - 1.0) / 9.0;
-                break;
-            case PotTaper::RevLog:
-                r = 1.0 - (mid > 0.0 ? makerAudioTaper(1.0 - p, mid) : (std::pow(10.0, 1.0 - p) - 1.0) / 9.0);
-                break;
-        }
-        r = std::clamp(r, kEps, 1.0 - kEps);
+        const double r = std::clamp(taperFraction(pos, t, mid), kEps, 1.0 - kEps);
         return {(1.0 - r) * totalR, r * totalR};
+    }
+
+    int segmentCount() const noexcept { return tap.empty() ? 2 : 5; }
+    std::string segmentName(int k) const { return name + "_" + std::to_string(k + 1); }
+
+    /// The backing resistors' values. A tapped track has five: n1-wiper, wiper-n2, n1-tap, tap-n2,
+    /// wiper-tap. The wiper passes the tap, so which pairs touch changes; keeping all five fixes the
+    /// topology, and the pairs not touching are left open.
+    std::array<double, 5> segments() const noexcept {
+        const double R = totalResistance;
+        const auto [r1, r2] = resistances(R, position, taper, taperMid);
+        if (tap.empty()) return {r1, r2};
+        const double r = r2 / R;
+        const double open = R * 1e6, gap = std::max(std::abs(r - tapAt), kEps) * R;
+        if (r >= tapAt) return {r1, open, open, tapAt * R, gap};
+        return {open, r2, (1.0 - tapAt) * R, open, gap};
     }
 };
 
@@ -105,20 +129,7 @@ struct VarRes {
     double taperMid = 0.0;
 
     static double resistance(double maxR, double pos, PotTaper taper, double mid = 0.0) {
-        double p = std::clamp(pos, 0.0, 1.0);
-        double r = p;
-        switch (taper) {
-            case PotTaper::Linear:
-                r = p;
-                break;
-            case PotTaper::Log:
-                r = mid > 0.0 ? makerAudioTaper(p, mid) : (std::pow(10.0, p) - 1.0) / 9.0;
-                break;
-            case PotTaper::RevLog:
-                r = 1.0 - (mid > 0.0 ? makerAudioTaper(1.0 - p, mid) : (std::pow(10.0, 1.0 - p) - 1.0) / 9.0);
-                break;
-        }
-        r = std::clamp(r, kEps, 1.0);
+        const double r = std::clamp(taperFraction(pos, taper, mid), kEps, 1.0);
         return r * maxR;
     }
 };
@@ -585,12 +596,18 @@ struct Circuit {
     }
     void addPot(const std::string& n1, const std::string& wiper, const std::string& n2,
                 double totalR, double pos = 0.5, PotTaper taper = PotTaper::Linear,
-                const std::string& name = {}, double taperMid = 0.0) {
+                const std::string& name = {}, double taperMid = 0.0, const std::string& tap = {},
+                double tapAt = 0.0) {
         std::string potName = name.empty() ? ("P" + std::to_string(pots.size() + 1)) : name;
-        pots.push_back({n1, wiper, n2, totalR, pos, taper, potName, taperMid});
-        auto [r1, r2] = Pot::resistances(totalR, pos, taper, taperMid);
-        addRes(n1, wiper, r1, potName + "_1");
-        addRes(wiper, n2, r2, potName + "_2");
+        pots.push_back({n1, wiper, n2, totalR, pos, taper, potName, taperMid, tap, tapAt});
+        const auto r = pots.back().segments();
+        addRes(n1, wiper, r[0], potName + "_1");
+        addRes(wiper, n2, r[1], potName + "_2");
+        if (tap.empty())
+            return;
+        addRes(n1, tap, r[2], potName + "_3");
+        addRes(tap, n2, r[3], potName + "_4");
+        addRes(wiper, tap, r[4], potName + "_5");
     }
 
     std::vector<VarRes> varRes;

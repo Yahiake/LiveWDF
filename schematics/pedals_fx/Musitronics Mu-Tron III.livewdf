@@ -2,7 +2,7 @@
   "author": "LiveWDF",
   "name": "Musitronics Mu-Tron III",
   "category": "Pedals / Envelope Filter",
-  "description": "1975 Musitronics circuit above serial 02050. Set Low Pass and High Pass off for band-pass. Dual P873-13 photoresistors follow the same LED current, sensed across R23. R23 and unmeasured photocell curves are approximations. R_Load represents the following 1 MΩ input; two 100 kΩ shunts reference diode-only op-amp outputs for the solver. Source: https://el34world.com/charts/Schematics/Files/Effects/Mu_tron_iii_om_sch.pdf",
+  "description": "1975 Musitronics circuit above serial 02050. Dual P873-13 photoresistors follow the same LED current, sensed across R23. R23 and unmeasured photocell curves are approximations. R_Load represents the following 1 MΩ input; two 100 kΩ shunts reference diode-only op-amp outputs for the solver. Source: https://el34world.com/charts/Schematics/Files/Effects/Mu_tron_iii_om_sch.pdf",
   "version": 3,
   "io": {
     "inputNode": "in",
@@ -17,8 +17,7 @@
     "switches": [
       "Down Drive",
       "Low Range",
-      "Low Pass",
-      "High Pass",
+      "Mode",
       "Filter On"
     ]
   },
@@ -613,33 +612,20 @@
       }
     },
     {
-      "id": "SW_LP",
+      "id": "SW_Mode",
       "type": "switch_res",
       "properties": {
-        "label": "Low Pass",
-        "select": "0"
-      },
-      "values": {},
-      "visual": {
-        "x": 177,
-        "y": 43,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "SW_HP",
-      "type": "switch_res",
-      "properties": {
-        "label": "High Pass",
-        "select": "0"
+        "label": "Mode",
+        "steps": "LP|BP|HP",
+        "throws": "3",
+        "select": "1"
       },
       "values": {},
       "visual": {
         "x": 192,
         "y": 43,
-        "rotation": 0,
-        "flipped": false
+        "rotation": 180,
+        "flipped": true
       }
     },
     {
@@ -1869,26 +1855,6 @@
     {
       "points": [
         {
-          "x": 191,
-          "y": 41
-        },
-        {
-          "x": 179,
-          "y": 41
-        },
-        {
-          "x": 179,
-          "y": 45
-        },
-        {
-          "x": 177,
-          "y": 45
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 98,
           "y": 8
         },
@@ -1906,19 +1872,15 @@
         },
         {
           "x": 207,
-          "y": 40
-        },
-        {
-          "x": 194,
-          "y": 40
-        },
-        {
-          "x": 194,
-          "y": 45
+          "y": 39
         },
         {
           "x": 192,
-          "y": 45
+          "y": 39
+        },
+        {
+          "x": 192,
+          "y": 41
         }
       ]
     },
@@ -2481,6 +2443,18 @@
     {
       "points": [
         {
+          "x": 190,
+          "y": 45
+        },
+        {
+          "x": 190,
+          "y": 49
+        },
+        {
+          "x": 178,
+          "y": 49
+        },
+        {
           "x": 178,
           "y": 41
         },
@@ -2601,6 +2575,18 @@
     {
       "points": [
         {
+          "x": 192,
+          "y": 45
+        },
+        {
+          "x": 192,
+          "y": 51
+        },
+        {
+          "x": 176,
+          "y": 51
+        },
+        {
           "x": 176,
           "y": 41
         },
@@ -2665,8 +2651,12 @@
     {
       "points": [
         {
-          "x": 193,
-          "y": 41
+          "x": 194,
+          "y": 45
+        },
+        {
+          "x": 195,
+          "y": 45
         },
         {
           "x": 195,
