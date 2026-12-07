@@ -98,6 +98,310 @@ bool EngineStep::seedOtherRails() noexcept {
     return seeded;
 }
 
+void EngineStep::detectSwitchLatches() {
+    if (!circuit_.timesSwitchEvents || !comp_.ind.empty() || K_ == 0)
+        return;
+    const size_t k = static_cast<size_t>(K_);
+    for (const auto& dev : rootDevices_) {
+        const size_t o = static_cast<size_t>(dev.portBase);
+        if (dev.kind != DeviceKind::OpAmp || Z_[o * k + o] == 0.0)
+            continue;
+        // Positive feedback: the output's own swing moves its input difference the same way, so it switches.
+        if ((Z_[(o + 1) * k + o] - Z_[(o + 2) * k + o]) / Z_[o * k + o] > 0.0) {
+            latches_.push_back({dev.compIndex, o, 1, 1, 0.0});
+            opAmpAlpha_[dev.compIndex] = 0.0;
+        }
+    }
+    if (latches_.empty())
+        return;
+    const size_t caps = comp_.cap.size(), amps = opAmps_.size();
+    capPorts_.assign(caps, 0);
+    for (int j = 0; j < P_; ++j)
+        if (net_.capOf[static_cast<size_t>(j)] >= 0)
+            capPorts_[static_cast<size_t>(net_.capOf[static_cast<size_t>(j)])] = j;
+    for (auto* v : {&capVolts_, &capFrom_, &capPrior_, &spanVolts_, &spanAmps_})
+        v->assign(caps, 0.0);
+    spanVp_.assign(amps, 0.0);
+    vpFrom_.assign(amps, 0.0);
+    spanVv_.assign(k, 0.0);
+    spanIi_.assign(k, 0.0);
+}
+
+void EngineStep::resetSwitchLatches() noexcept {
+    for (auto& l : latches_) {
+        const OpAmpModel& oa = opAmps_[l.amp];
+        l.dir = l.dirFrom = opAmpVp_[l.amp] >= 0.5 * (oa.railHigh() + oa.railLow()) ? 1 : -1;
+    }
+    if (!latches_.empty())
+        std::copy(capState_.begin(), capState_.end(), capVolts_.begin());
+}
+
+double EngineStep::slewed(const SwitchLatch& latch, double vp, double tau) const noexcept {
+    const OpAmpModel& oa = opAmps_[latch.amp];
+    const double rail = latch.dir > 0 ? oa.railHigh() : oa.railLow(), rate = oa.slewRate * 1e6;
+    if (!(rate > 0.0) || !std::isfinite(rate))
+        return rail;
+    return latch.dir > 0 ? std::min(rail, vp + rate * tau) : std::max(rail, vp - rate * tau);
+}
+
+void EngineStep::setStepLength(double tau) {
+    const double rate = tau == T_ ? fs_ : 1.0 / tau;
+    for (size_t k = 0; k < capPorts_.size(); ++k)
+        net_.eG[static_cast<size_t>(capPorts_[k])] = 2.0 * comp_.cap[k].second / tau;
+    for (size_t i = 0; i < opAmps_.size(); ++i) {
+        opAmpAlpha_[i] = OpAmpEngineLaw::alpha(opAmps_[i], rate);
+        opAmpMaxDv_[i] = OpAmpEngineLaw::maxDv(opAmps_[i], rate);
+    }
+    for (const auto& l : latches_)
+        opAmpAlpha_[l.amp] = 0.0;
+    rebuildLinear();
+}
+
+// One trapezoid sub-step of length tau from the span state: the capacitor waves are rebuilt at tau's port
+// resistance from the voltage and current the last sub-step ended on, which is what makes it a split, not a blend.
+bool EngineStep::solveSpan(double tau, bool adjustedTransfer, int maxIter, double tol) {
+    spanTau_ = tau;
+    setStepLength(tau);
+    for (size_t k = 0; k < capPorts_.size(); ++k)
+        capState_[k] = spanVolts_[k] + tau / (2.0 * comp_.cap[k].second) * spanAmps_[k];
+    std::copy(spanVp_.begin(), spanVp_.end(), opAmpVp_.begin());
+    for (const auto& l : latches_)
+        opAmpVp_[l.amp] = slewed(l, spanVp_[l.amp], tau);
+    std::copy(spanVv_.begin(), spanVv_.end(), vv_.begin());
+    std::copy(spanIi_.begin(), spanIi_.end(), ii_.begin());
+    assembleDrive();
+    openCircuitVoltages(adjustedTransfer);
+    solveRootsNewtonPass(maxIter, tol, false, true);
+    reconstructNodes(adjustedTransfer);
+    return lastConverged_;
+}
+
+void EngineStep::commitSpan() {
+    for (size_t k = 0; k < capPorts_.size(); ++k) {
+        const size_t j = static_cast<size_t>(capPorts_[k]);
+        const double v = acrossPort(j, node_) + eoff_[j];
+        spanAmps_[k] = (v - capState_[k]) * 2.0 * comp_.cap[k].second / spanTau_;
+        spanVolts_[k] = v;
+    }
+    for (const auto& dev : rootDevices_) {
+        if (dev.kind != DeviceKind::OpAmp)
+            continue;
+        const size_t ci = dev.compIndex, o = static_cast<size_t>(dev.portBase);
+        spanVp_[ci] = OpAmpEngineLaw::sourceVoltage(opAmps_[ci], vv_[o + 1] - vv_[o + 2], opAmpVp_[ci], opAmpAlpha_[ci],
+                                                    opAmpMaxDv_[ci], false, nullptr);
+    }
+    std::copy(vv_.begin(), vv_.end(), spanVv_.begin());
+    std::copy(ii_.begin(), ii_.end(), spanIi_.begin());
+}
+
+// Fixed-step event location as EMT power-electronics simulators and Simulink do it: a latch whose drive changed sign
+// over the step is located by secant on that drive, the step is solved to the crossing, the latch flips, and the rest
+// of the step is solved again; a slew reaching its rail splits the step the same way. A reset shorter than a sample
+// flips the same latch twice, so this loops to the sample end, at most `maxEvents` times.
+void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double tol) {
+    constexpr int maxEvents = 8;
+    constexpr double settled = 1e-3;
+    for (auto& l : latches_)
+        l.g = l.dir * (vvSafe_[l.port + 1] - vvSafe_[l.port + 2]);
+    std::copy(vpFrom_.begin(), vpFrom_.end(), spanVp_.begin());
+    const long long revision = linearRebuilds_;
+    double t = 0.0;
+    bool ok = true;
+    for (int events = 0; ok && events < maxEvents; ++events) {
+        double next = 1.0;
+        SwitchLatch* event = nullptr;
+        bool flip = false;
+        for (auto& l : latches_) {
+            const double end = latchDrive(l);
+            if ((l.g > 0.0 && end <= 0.0) || (l.g <= 0.0 && end < 0.0)) {
+                const double at = l.g > 0.0 ? t + (1.0 - t) * l.g / (l.g - end) : t;
+                if (at < next) {
+                    next = at;
+                    event = &l;
+                    flip = true;
+                }
+            }
+            const OpAmpModel& oa = opAmps_[l.amp];
+            const double rail = l.dir > 0 ? oa.railHigh() : oa.railLow();
+            const double reach = t + l.dir * (rail - spanVp_[l.amp]) / (oa.slewRate * 1e6 * T_);
+            if (reach > t + settled && reach < next) {
+                next = reach;
+                event = &l;
+                flip = false;
+            }
+        }
+        if (!event || next >= 1.0 - settled)
+            break;
+        if (!split_) {
+            split_ = true;
+            std::copy(capState_.begin(), capState_.end(), capFrom_.begin());
+            std::copy(vvSafe_.begin(), vvSafe_.end(), spanVv_.begin());
+            std::copy(iiSafe_.begin(), iiSafe_.end(), spanIi_.begin());
+            for (size_t k = 0; k < capPorts_.size(); ++k) {
+                spanVolts_[k] = capVolts_[k];
+                spanAmps_[k] = (capState_[k] - capVolts_[k]) * 2.0 * comp_.cap[k].second / T_;
+            }
+        }
+        double at = next;
+        if (flip && at > t) {
+            double lo = t, gLo = event->g, hi = 1.0, gHi = latchDrive(*event);
+            for (int pass = 0; ok; ++pass) {
+                ok = solveSpan((at - t) * T_, adjustedTransfer, maxIter, tol);
+                const double g = latchDrive(*event);
+                (g > 0.0 ? lo : hi) = at;
+                (g > 0.0 ? gLo : gHi) = g;
+                const double better = lo + (hi - lo) * gLo / (gLo - gHi);
+                if (pass == 2 || std::abs(better - at) < settled)
+                    break;
+                at = better;
+            }
+        } else if (at > t) {
+            ok = solveSpan((at - t) * T_, adjustedTransfer, maxIter, tol);
+        }
+        if (!ok)
+            break;
+        if (at > t)
+            commitSpan();
+        t = at;
+        if (flip) {
+            event->dir = -event->dir;
+            ++switchEvents_;
+        }
+        for (auto& l : latches_)
+            l.g = l.dir * (spanVv_[l.port + 1] - spanVv_[l.port + 2]);
+        ok = solveSpan((1.0 - t) * T_, adjustedTransfer, maxIter, tol);
+    }
+    if (!split_)
+        return;
+    if (ok) {
+        commitSpan();
+        // finishStep turns this wave into the full step's state for the voltage and current the split ended on.
+        for (size_t k = 0; k < capPorts_.size(); ++k)
+            capState_[k] = spanVolts_[k] - T_ / (2.0 * comp_.cap[k].second) * spanAmps_[k];
+    }
+    lastConverged_ = ok;
+    setStepLength(T_);
+    // The full step's transfer is rebuilt bit for bit, so plans made on it stay valid.
+    linearRebuilds_ = revision;
+    vvPrev_ = vv_;
+    vvPrev2_ = vv_;
+}
+
+const std::vector<double>& EngineStep::finishLatchedStep(const double* sourceValues, size_t sourceCount,
+                                                         std::chrono::steady_clock::time_point phaseTime) {
+    if (latches_.empty())
+        return finishStep(sourceValues, sourceCount, phaseTime);
+    std::copy(capState_.begin(), capState_.end(), capPrior_.begin());
+    const auto& out = finishStep(sourceValues, sourceCount, phaseTime);
+    if (lastStateRejected_) {
+        if (split_)
+            std::copy(capFrom_.begin(), capFrom_.end(), capState_.begin());
+        std::copy(vpFrom_.begin(), vpFrom_.end(), opAmpVp_.begin());
+        for (auto& l : latches_)
+            l.dir = l.dirFrom;
+        return out;
+    }
+    for (size_t k = 0; k < capVolts_.size(); ++k)
+        capVolts_[k] = 0.5 * (capState_[k] + capPrior_[k]);
+    if (split_)
+        std::copy(spanVp_.begin(), spanVp_.end(), opAmpVp_.begin());
+    return out;
+}
+
+void EngineStep::assembleDrive() noexcept {
+    // Direct assembly of live columns into w_, completely bypassing intermediate b_ vector.
+    const double* LIVEWDF_RESTRICT eoffData = eoff_.data();
+    double* LIVEWDF_RESTRICT uData = u_.data();
+    const double* LIVEWDF_RESTRICT capData = capState_.data();
+    const double* LIVEWDF_RESTRICT indData = indState_.data();
+    double* LIVEWDF_RESTRICT wData = w_.data();
+    for (int t = 0; t < nLive_; ++t) {
+        const auto& lc = liveColInfo_[static_cast<size_t>(t)];
+        double b = 0.0;
+        if (lc.capIdx >= 0)
+            b = capData[lc.capIdx];
+        else if (lc.indIdx >= 0)
+            b = -indData[lc.indIdx];
+        wData[t] = b - eoffData[lc.portIdx];
+    }
+
+    // u = Xe * w via partitioned sparse rows. Degree 0 rows stay 0 from memset.
+    // Degree 1 and 2 rows avoid inner-loop setup and branch checks.
+    std::memset(uData, 0, (static_cast<size_t>(N_) + 1) * sizeof(double));
+    if (networkFactors_.active) {
+        networkFactors_.apply(wData, uData);
+    } else {
+        for (const auto& e : xeRows1_) {
+            uData[e.node] = e.val * wData[e.col];
+        }
+        for (const auto& e : xeRows2_) {
+            uData[e.node] = e.val0 * wData[e.col0] + e.val1 * wData[e.col1];
+        }
+        const bool packed = loadedJunctionEnabled_ && hasPackedDrivePlan();
+        if (packed)
+            detail::assignDrivePanels(packedDrive_.panels.data(), packedDrive_.panels.size(),
+                packedDrive_.nodes.data(), packedDrive_.values.data(), xeCols_.data(), wData, uData);
+        const auto& remaining = packed ? packedDrive_.remaining : xeRowsN_;
+        if (!remaining.empty()) {
+            const int* LIVEWDF_RESTRICT xeCols = xeCols_.data();
+            const double* LIVEWDF_RESTRICT xeVals = xeVals_.data();
+            for (const auto& e : remaining) {
+                double s = 0.0;
+                for (int idx = e.start; idx < e.end; ++idx)
+                    s += xeVals[idx] * wData[xeCols[idx]];
+                uData[e.node] = s;
+            }
+        }
+    }
+}
+
+void EngineStep::openCircuitVoltages(bool adjustedTransfer) noexcept {
+    double* LIVEWDF_RESTRICT uData = u_.data();
+    const double* LIVEWDF_RESTRICT roffData = roff_.data();
+    for (const auto& e : isrcRows_)
+        uData[e.node] -= e.val * isCur_[static_cast<size_t>(e.src)];
+
+    // Live knob changes correct the same base Xe transfer after evaluating it.
+    if (adjustedTransfer)
+        adjustableTransfer_.correctOpenCircuit(eoff_.data(), uData);
+
+    double* LIVEWDF_RESTRICT vOcData = vOc_.data();
+    for (int r = 0; r < K_; ++r) {
+        const auto& rp = rootPortInfo_[static_cast<size_t>(r)];
+        vOcData[r] = (uData[rp.a] - uData[rp.b]) + roffData[r];
+    }
+}
+
+void EngineStep::reconstructNodes(bool adjustedTransfer) noexcept {
+    double* LIVEWDF_RESTRICT nodeData = node_.data();
+    std::memcpy(nodeData, u_.data(), static_cast<size_t>(N_) * sizeof(double));
+    if (K_ > 0) {
+        const double* LIVEWDF_RESTRICT iiData = ii_.data();
+        if (!rootPanels_.empty())
+            detail::runtimeKernels().subtractTransferPanels(rootPanels_.data(), rootPanels_.size(),
+                rootPanelValues_.data(), xrCols_.data(), iiData, nodeData);
+        for (const auto& e : xrRows1_) {
+            nodeData[e.node] -= e.val * iiData[e.col];
+        }
+        for (const auto& e : xrRows2_) {
+            nodeData[e.node] -= e.val0 * iiData[e.col0];
+            nodeData[e.node] -= e.val1 * iiData[e.col1];
+        }
+        if (!xrRowsN_.empty()) {
+            const int* LIVEWDF_RESTRICT xrCols = xrCols_.data();
+            const double* LIVEWDF_RESTRICT xrVals = xrVals_.data();
+            for (const auto& e : xrRowsN_) {
+                double s = 0.0;
+                for (int idx = e.start; idx < e.end; ++idx)
+                    s += xrVals[idx] * iiData[xrCols[idx]];
+                nodeData[e.node] -= s;
+            }
+        }
+    }
+    if (adjustedTransfer && K_ > 0)
+        adjustableTransfer_.correctLoadedNodes(ii_.data(), rootLayout_.nodeCol, nodeData);
+}
+
 const std::vector<double>& EngineStep::step(const double* sourceValues, std::size_t sourceCount,
                                             int maxIter, double tol) {
     modeTol_ = tol;
@@ -160,6 +464,15 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         lastMaxNodeVolts_ = 0.0;
         lastRejectNodeIndex_ = -1;
         lastRejectNodeVolts_ = 0.0;
+    }
+
+    split_ = false;
+    if (!latches_.empty()) {
+        std::copy(opAmpVp_.begin(), opAmpVp_.end(), vpFrom_.begin());
+        for (auto& l : latches_) {
+            l.dirFrom = l.dir;
+            opAmpVp_[l.amp] = slewed(l, vpFrom_[l.amp], T_);
+        }
     }
 
     // Remember the last accepted state. A switch or relay is a step change
@@ -243,70 +556,18 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (loadedJunctionEnabled_ && affineNodes_.revision == linearRebuilds() &&
         tryAffineNodes(sourceValues, sourceCount, tol)) {
         tock(prof_.solve);
-        return finishStep(sourceValues, sourceCount, tPhase);
+        return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
     const bool adjustedTransfer = hasAdjustedLiveTransfer();
     const bool compiled = circuitPlanEnabled_ && circuitPlanRevision_ == linearRebuilds() && !adjustedTransfer;
-    double* LIVEWDF_RESTRICT uData = u_.data();
     if (compiled && !driveCoefficients_.empty() && applyCompiledDrive(sourceValues, sourceCount)) {
         tock(prof_.offsets);
     } else {
-        // Direct assembly of live columns into w_, completely bypassing intermediate b_ vector.
-        const double* LIVEWDF_RESTRICT capData = capState_.data();
-        const double* LIVEWDF_RESTRICT indData = indState_.data();
-        double* LIVEWDF_RESTRICT wData = w_.data();
-        for (int t = 0; t < nLive_; ++t) {
-            const auto& lc = liveColInfo_[static_cast<size_t>(t)];
-            double b = 0.0;
-            if (lc.capIdx >= 0)
-                b = capData[lc.capIdx];
-            else if (lc.indIdx >= 0)
-                b = -indData[lc.indIdx];
-            wData[t] = b - eoffData[lc.portIdx];
-        }
+        assembleDrive();
         tock(prof_.offsets);
-
-        // u = Xe * w via partitioned sparse rows. Degree 0 rows stay 0 from memset.
-        // Degree 1 and 2 rows avoid inner-loop setup and branch checks.
-        std::memset(uData, 0, (static_cast<size_t>(N_) + 1) * sizeof(double));
-        if (networkFactors_.active) {
-            networkFactors_.apply(wData, uData);
-        } else {
-            for (const auto& e : xeRows1_) {
-                uData[e.node] = e.val * wData[e.col];
-            }
-            for (const auto& e : xeRows2_) {
-                uData[e.node] = e.val0 * wData[e.col0] + e.val1 * wData[e.col1];
-            }
-            const bool packed = loadedJunctionEnabled_ && hasPackedDrivePlan();
-            if (packed)
-                detail::assignDrivePanels(packedDrive_.panels.data(), packedDrive_.panels.size(),
-                    packedDrive_.nodes.data(), packedDrive_.values.data(), xeCols_.data(), wData, uData);
-            const auto& remaining = packed ? packedDrive_.remaining : xeRowsN_;
-            if (!remaining.empty()) {
-                const int* LIVEWDF_RESTRICT xeCols = xeCols_.data();
-                const double* LIVEWDF_RESTRICT xeVals = xeVals_.data();
-                for (const auto& e : remaining) {
-                    double s = 0.0;
-                    for (int idx = e.start; idx < e.end; ++idx)
-                        s += xeVals[idx] * wData[xeCols[idx]];
-                    uData[e.node] = s;
-                }
-            }
-        }
     }
-    for (const auto& e : isrcRows_)
-        uData[e.node] -= e.val * isCur_[static_cast<size_t>(e.src)];
-
-    // Live knob changes correct the same base Xe transfer after evaluating it.
-    if (adjustedTransfer)
-        adjustableTransfer_.correctOpenCircuit(eoffData, uData);
-
+    openCircuitVoltages(adjustedTransfer);
     double* LIVEWDF_RESTRICT vOcData = vOc_.data();
-    for (int r = 0; r < K_; ++r) {
-        const auto& rp = rootPortInfo_[static_cast<size_t>(r)];
-        vOcData[r] = (uData[rp.a] - uData[rp.b]) + roffData[r];
-    }
     tock(prof_.network);
     const bool folded = lampFolded();
     if (folded) {
@@ -459,35 +720,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // to be written straight into the capacitor/inductor state, so the next
     // sample started from it and never recovered. Reject it, restore the
     // last accepted state, and let the next sample solve again from there.
-    double* LIVEWDF_RESTRICT nodeData = node_.data();
-    std::memcpy(nodeData, uData, static_cast<size_t>(N_) * sizeof(double));
-    if (K_ > 0) {
-        const double* LIVEWDF_RESTRICT iiData = ii_.data();
-        if (!rootPanels_.empty())
-            detail::runtimeKernels().subtractTransferPanels(rootPanels_.data(), rootPanels_.size(),
-                rootPanelValues_.data(), xrCols_.data(), iiData, nodeData);
-        for (const auto& e : xrRows1_) {
-            nodeData[e.node] -= e.val * iiData[e.col];
-        }
-        for (const auto& e : xrRows2_) {
-            nodeData[e.node] -= e.val0 * iiData[e.col0];
-            nodeData[e.node] -= e.val1 * iiData[e.col1];
-        }
-        if (!xrRowsN_.empty()) {
-            const int* LIVEWDF_RESTRICT xrCols = xrCols_.data();
-            const double* LIVEWDF_RESTRICT xrVals = xrVals_.data();
-            for (const auto& e : xrRowsN_) {
-                double s = 0.0;
-                for (int idx = e.start; idx < e.end; ++idx)
-                    s += xrVals[idx] * iiData[xrCols[idx]];
-                nodeData[e.node] -= s;
-            }
-        }
-    }
-    if (adjustedTransfer && K_ > 0)
-        adjustableTransfer_.correctLoadedNodes(ii_.data(), rootLayout_.nodeCol, nodeData);
-
-    return finishStep(sourceValues, sourceCount, tPhase);
+    reconstructNodes(adjustedTransfer);
+    if (!latches_.empty() && lastConverged_ && !folded && !pipeline)
+        splitAtSwitchEvents(adjustedTransfer, maxIter, tol);
+    return finishLatchedStep(sourceValues, sourceCount, tPhase);
 }
 
 const std::vector<double>& EngineStep::finishStep(const double* sourceValues, size_t sourceCount,

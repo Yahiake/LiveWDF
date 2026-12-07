@@ -210,17 +210,32 @@ TEST_CASE("Newton backtracks through the HM-2 clipping amplifier rail", "[newton
     REQUIRE(engine.stateRejectCount() == 0);
 }
 
-TEST_CASE("The test VCO's comparator flips both ways without a rejected sample", "[newton][robustness]") {
+TEST_CASE("The test VCO plays its top note within 5 cents of ngspice at 48 kHz", "[newton][robustness]") {
     wdf::LiveWDFDocument document;
     std::string error;
     REQUIRE(document.loadFromFile("schematics/synths/Test VCO.livewdf", error));
     const auto circuit = document.toCircuit();
     std::vector<double> sources;
     for (const auto& source : circuit.src)
-        sources.push_back(source.dc);
-    wdf::Engine engine(circuit, 192000.0);
-    for (int sample = 0; sample < 38400; ++sample)
-        engine.step(sources);
+        sources.push_back(source.name == "KEY" ? 5.0 : source.dc);
+    constexpr double fs = 48000.0, ngspiceHz = 2545.244;
+    wdf::Engine engine(circuit, fs);
+    const int out = engine.nodeIndex(document.outputNet());
+    std::vector<double> tail;
+    for (int sample = 0; sample < 24000; ++sample) {
+        const double v = engine.step(sources)[static_cast<size_t>(out)];
+        if (sample >= 9600)
+            tail.push_back(v);
+    }
+    const auto [low, high] = std::minmax_element(tail.begin(), tail.end());
+    const double mid = 0.5 * (*low + *high);
+    std::vector<double> edges;
+    for (size_t n = 1; n < tail.size(); ++n)
+        if (tail[n - 1] < mid && tail[n] >= mid)
+            edges.push_back(n - 1 + (mid - tail[n - 1]) / (tail[n] - tail[n - 1]));
+    REQUIRE(edges.size() > 100);
+    const double hz = fs * (edges.size() - 1) / (edges.back() - edges.front());
+    CHECK(std::abs(1200.0 * std::log2(hz / ngspiceHz)) < 5.0);
     REQUIRE(engine.stateRejectCount() == 0);
 }
 

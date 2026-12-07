@@ -143,6 +143,7 @@ public:
                 indState_[static_cast<size_t>(grp.indIndices[r])] = a;
             }
         }
+        resetSwitchLatches();
         saveRecoveryState(haveDc && K_ > 0);
         resetSolverHistory();
         if (!haveDc) {
@@ -170,6 +171,7 @@ public:
         loadedJunctionEnabled_ = enabled;
     }
     long long affineNodePreviewHits() const noexcept { return affineNodeHits_; }
+    long long switchEventCount() const noexcept { return switchEvents_; }
     bool hasLoadedJunctionPreview() const noexcept;
     long long loadedJunctionAttempts() const noexcept { return loadedJunctionAttempts_; }
     long long loadedJunctionHits() const noexcept { return loadedJunctionHits_; }
@@ -438,6 +440,35 @@ protected:
     long long affineNodeHits_ = 0;
     bool tryTriodePreview() noexcept;
     bool seedOtherRails() noexcept;
+
+    // An instrument's comparators, each a latch outside Newton: within a mode its output is a known slew to the
+    // mode's rail, and a flip is located inside the sample and the sample split there (EngineStep.cpp).
+    struct SwitchLatch {
+        size_t amp, port;
+        int dir, dirFrom;
+        double g;
+    };
+    std::vector<SwitchLatch> latches_;
+    std::vector<int> capPorts_;
+    std::vector<double> capVolts_, capFrom_, capPrior_, spanVolts_, spanAmps_, spanVp_, spanVv_, spanIi_, vpFrom_;
+    double spanTau_ = 0.0;
+    bool split_ = false;
+    long long switchEvents_ = 0;
+    void detectSwitchLatches();
+    void resetSwitchLatches() noexcept;
+    double slewed(const SwitchLatch& latch, double vp, double tau) const noexcept;
+    double latchDrive(const SwitchLatch& latch) const noexcept {
+        return latch.dir * (vv_[latch.port + 1] - vv_[latch.port + 2]);
+    }
+    void setStepLength(double tau);
+    bool solveSpan(double tau, bool adjustedTransfer, int maxIter, double tol);
+    void commitSpan();
+    void splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double tol);
+    const std::vector<double>& finishLatchedStep(const double* sourceValues, size_t sourceCount,
+                                                 std::chrono::steady_clock::time_point phaseTime);
+    void assembleDrive() noexcept;
+    void openCircuitVoltages(bool adjustedTransfer) noexcept;
+    void reconstructNodes(bool adjustedTransfer) noexcept;
     int triodePreviewCooldown_ = 0;
     long long triodePreviewHits_ = 0;
 
