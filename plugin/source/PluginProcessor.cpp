@@ -338,6 +338,8 @@ bool LiveWDFPluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) 
 // JUCE's standalone player holds the audio callback's lock through prepareToPlay, so the audio thread would wait for every
 // engine to build; it plays silence until the timer prepares, then fades in.
 void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    playedSincePrepare_.store(false, std::memory_order_relaxed);
+    silentTicks_ = reopens_ = 0;
     if (wrapperType == wrapperType_Standalone && !host_ && !quickRig_ && !isNonRealtime()
         && juce::MessageManager::existsAndIsCurrentThread()) {
         preparing_.store(true, std::memory_order_release);
@@ -866,6 +868,34 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
+    // JUCE keeps the block size a device reports at start and mutes every block while it is 0. PipeWire's JACK reports
+    // 0 for a moment after activation, so a start in that moment plays nothing until the device reopens. Its client
+    // can crash when closed that early, so the reopen keeps it, and asking for another block size is what makes JUCE
+    // reopen instead of ignoring an unchanged setup. It waits a second between reopens and gives up after three that
+    // prepared us and still played nothing, until the next prepare.
+    if (auto* standalone = juce::StandalonePluginHolder::getInstance();
+        standalone && standalone->processor.get() == this && !playedSincePrepare_.load(std::memory_order_relaxed)
+        && reopens_ < 3 && ++silentTicks_ >= 10) {
+        auto& devices = standalone->deviceManager;
+        if (auto* device = devices.getCurrentAudioDevice();
+            device ? device->getCurrentBufferSizeSamples() > 0
+                         && !(device->getActiveOutputChannels() | device->getActiveInputChannels()).isZero()
+                   : reopenDevice_) {
+            const int attempts = reopens_;
+            reopens_ = -1;
+            if (device) {
+                auto setup = devices.getAudioDeviceSetup();
+                setup.bufferSize = setup.bufferSize == device->getCurrentBufferSizeSamples() ? 0 : device->getCurrentBufferSizeSamples();
+                devices.setAudioDeviceSetup(setup, false);
+            } else
+                devices.restartLastAudioDevice();
+            reopenDevice_ = devices.getCurrentAudioDevice() == nullptr;
+            // prepareToPlay zeroes reopens_. A reopen that prepares us or fails counts and must not re-arm the attempts;
+            // one the device answers with a zero block size again is the same failed start and does not count.
+            reopens_ = reopens_ == 0 || reopenDevice_ ? attempts + 1 : attempts;
+            silentTicks_ = 0;
+        }
+    }
     if (const auto pending = std::exchange(pendingPrepare_, std::nullopt)) {
         prepare(pending->first, pending->second);
         preparing_.store(false, std::memory_order_release);
