@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 set(LIVEWDF_VERSION 0.1.0 CACHE STRING "Version stamped into the binaries")
-project(LiveWDF VERSION ${LIVEWDF_VERSION} LANGUAGES C CXX)
+# A nightly passes a pre-release version (1.0.5-nightly.20261207); bundle and installer fields only take its numbers.
+string(REGEX MATCH "^[0-9.]+" LIVEWDF_VERSION_NUMBER "${LIVEWDF_VERSION}")
+project(LiveWDF VERSION ${LIVEWDF_VERSION_NUMBER} LANGUAGES C CXX)
 
 # --- Language / toolchain -----------------------------------------------------
 set(CMAKE_CXX_STANDARD 20)
@@ -34,7 +36,7 @@ add_library(livewdf STATIC ${LIVEWDF_SOURCES})
 target_include_directories(livewdf PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(livewdf PRIVATE livewdf_options)
-target_compile_definitions(livewdf PRIVATE LIVEWDF_VERSION_STRING="${PROJECT_VERSION}")
+target_compile_definitions(livewdf PRIVATE LIVEWDF_VERSION_STRING="${LIVEWDF_VERSION}")
 set_target_properties(livewdf PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Only the dispatched kernels may contain AVX2/FMA instructions. Keep this

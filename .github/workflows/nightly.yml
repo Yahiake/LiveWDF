@@ -21,11 +21,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Next patch version, unless main is unchanged since the last tag
+      - name: Upcoming patch as a pre-release, unless main is unchanged since the last release or nightly
         id: next
         run: |
-          if [ -z "$(git tag --points-at HEAD --list 'v[0-9]*')" ]; then
-            version=$(tools/next_version.sh patch)
+          if [ -z "$(git tag --points-at HEAD --list 'v[0-9]*' nightly)" ]; then
+            version=$(tools/next_version.sh patch)-nightly.$(date -u +%Y%m%d)
             echo "version=$version" >> "$GITHUB_OUTPUT"
           fi
 
@@ -56,6 +56,8 @@ jobs:
         working-directory: dist
         run: |
           sha256sum -- * > SHA256SUMS
+          # Nightlies share the rolling tag `nightly`, so they never take a vX.Y.Z number from the next release.
           previous=$(gh release list --json tagName,isPrerelease,name -q '.[] | select(.isPrerelease and (.name | startswith("Nightly"))) | .tagName')
-          gh release create "v$VERSION" * --prerelease --target "$GITHUB_SHA" --title "Nightly $VERSION" --notes "Unsigned nightly build of $GITHUB_SHA."
-          for tag in $previous; do gh release delete "$tag" --yes; done
+          for tag in $previous; do gh release delete "$tag" --yes $([ "$tag" != nightly ] || echo --cleanup-tag); done
+          date=${VERSION##*.}
+          gh release create nightly * --prerelease --target "$GITHUB_SHA" --title "Nightly ${VERSION%%-*} (${date:0:4}-${date:4:2}-${date:6:2})" --notes "Unsigned nightly build $VERSION of ${GITHUB_SHA:0:7}."
