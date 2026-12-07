@@ -866,6 +866,15 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
+    // JUCE keeps the block size a device reports at start, mutes every block while it is 0 and then never prepares us.
+    // PipeWire's JACK reports 0 for a moment after activation, so a start in that moment stays silent until a restart.
+    if (auto* standalone = juce::StandalonePluginHolder::getInstance();
+        standalone && standalone->processor.get() == this && getBlockSize() <= 0)
+        if (auto* device = standalone->deviceManager.getCurrentAudioDevice();
+            device && device->getCurrentBufferSizeSamples() > 0) {
+            standalone->deviceManager.closeAudioDevice();
+            standalone->deviceManager.restartLastAudioDevice();
+        }
     if (const auto pending = std::exchange(pendingPrepare_, std::nullopt)) {
         prepare(pending->first, pending->second);
         preparing_.store(false, std::memory_order_release);
