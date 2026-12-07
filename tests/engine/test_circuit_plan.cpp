@@ -990,10 +990,11 @@ TEST_CASE("A compressor sidechain retains the full reverse laws that cross cutof
     wdf::LiveWDFDocument doc;
     std::string reason;
     REQUIRE(doc.loadFromFile("schematics/studio/dynamics/UREI-1176LN-Rev-D.livewdf", reason));
-    const auto setting = std::find_if(doc.components.begin(), doc.components.end(),
-                                      [](const auto& component) { return component.id == "R1"; });
-    REQUIRE(setting != doc.components.end());
-    setting->values["pos"] = .65;
+    // With the drawn two-deck ratio switch only all buttons in drives the line amp out of reverse cutoff.
+    for (auto& component : doc.components) {
+        if (component.id == "R1") component.values["pos"] = .65;
+        if (component.type == "switch_res" && component.id.starts_with("RATIO")) component.properties["select"] = "4";
+    }
     const auto circuit = doc.toCircuit();
     const auto input = std::find_if(circuit.src.begin(), circuit.src.end(),
                                     [&](const auto& source) { return source.name == doc.inputId(); });
