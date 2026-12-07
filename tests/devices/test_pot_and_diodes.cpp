@@ -145,6 +145,43 @@ TEST_CASE("a SPICE zener retains its breakdown through WDF port reduction", "[di
     CHECK(e.lastConverged());
 }
 
+TEST_CASE("the VH-140C zener pair clips its op-amp asymmetrically", "[diode][breakdown][opamp]") {
+    // Ampeg VH-140C IC2A: no feedback resistor, only 1N746 and 1N754 anode to
+    // anode and a 1N914 bias branch, so the zener knees are the whole transfer.
+    wdf::Circuit c;
+    c.addSrc("in", "0");
+    c.addSrc("vp", "0", 15.0);
+    c.addSrc("vn", "0", -15.0);
+    c.addRes("in", "a", 4700.0);
+    c.addCap("a", "neg", 1e-6);
+    c.addDiode("mid", "neg", wdf::findDiodeByName("1N746")->model());
+    c.addDiode("mid", "out", wdf::findDiodeByName("1N754")->model());
+    c.addRes("neg", "bias", 10e3);
+    c.addCap("bias", "0", 22e-6);
+    c.addRes("bias", "steer", 10e3);
+    c.addDiode("steer", "out", wdf::findDiodeByName("1N914")->model());
+    c.addRes("out", "0", 100e3);
+    c.addOpAmp("out", "neg", "0", "vp", "vn", wdf::OpAmpModel::fromType(wdf::OpAmpType::Tl072));
+    wdf::Engine e(c, 48000.0);
+    e.reset();
+    const auto out = static_cast<size_t>(e.nodeIndex("out"));
+    double high = -1e9, low = 1e9;
+    bool converged = true;
+    for (int n = 0; n < 48000; ++n) {
+        const double v = e.step({0.5 * std::sin(2.0 * 3.141592653589793 * 1000.0 * n / 48000.0), 15.0, -15.0})[out];
+        converged = converged && e.lastConverged();
+        if (n >= 24000) {
+            high = std::max(high, v);
+            low = std::min(low, v);
+        }
+    }
+    CHECK(converged);
+    // About 0.1 mA flows here, far down the 1N746's soft tunnelling knee, so
+    // its side clips near 2 V; the avalanche 1N754 holds close to its 6.8 V.
+    CHECK(high == Approx(7.21).margin(0.2));
+    CHECK(low == Approx(-1.98).margin(0.2));
+}
+
 TEST_CASE("potentiometer taper formulas compute correct divider ratios", "[pot][taper]") {
     constexpr double kTotal = 100e3;
 

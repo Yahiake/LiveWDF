@@ -180,8 +180,6 @@ int main(int argc, char** argv) try {
     const auto source = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name);
     if (source == circuit.src.end()) throw std::runtime_error("Circuit has no audio input");
     const auto input = static_cast<size_t>(source - circuit.src.begin());
-    if (const auto why = accurate ? wdf::keepClassABWhereItHolds(circuit, input, sampleRate) : ""; !why.empty())
-        std::cerr << why << '\n';
     if (std::string(argv[4]) == "export") {
         exportDeck(circuit, input, document, configuration, prefix);
         return 0;
@@ -192,6 +190,7 @@ int main(int argc, char** argv) try {
         for (double& sample : wave) sample *= document.inputVoltsPerFullScale();
     }
     wdf::Engine engine(circuit, sampleRate);
+    engine.setUnboundedRetry(true);
     const int output = engine.nodeIndex(document.outputNet());
     if (output < 0) throw std::runtime_error("Circuit has no audio output");
     engine.prepareLiveControls();

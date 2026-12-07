@@ -146,7 +146,7 @@ Circuit LiveWDFDocument::toCircuit() const {
                 DiodeModel dm = entry ? entry->model()
                                       : DiodeModel(getVal("isat", 1e-14), getVal("n", 1.0),
                                                    getVal("rs", 0.0), 1e6, getVal("bv", 0.0),
-                                                   getVal("ibv", 1e-3));
+                                                   getVal("ibv", 1e-3), getVal("nbv", 0.0));
                 c.addDiode(getPin("anode"), getPin("cathode"), dm, comp.id);
             } else if (comp.type == "triode") {
                 const std::string modelName = getProp("model", "12AX7");

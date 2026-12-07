@@ -793,10 +793,8 @@ private:
     bool rightIdle_ = false, rightStale_ = false;
     std::atomic<bool> liveControlUpdateFailed_{false};
     std::atomic<bool> gatedSwitchChanged_{false};
-    // A circuit whose cards differ per mode rebuilds on a mode switch. Accurate's class-AB stages
-    // go linear until the next rebuild once a setting rejects samples.
+    // A circuit whose cards differ per mode rebuilds on a mode switch.
     bool modeTerms_ = false;
-    std::atomic<bool> classABHeld_{false}, classABRejected_{false};
     std::vector<PotTarget> potTargets_;
     std::vector<SwitchTarget> switchTargets_;
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;

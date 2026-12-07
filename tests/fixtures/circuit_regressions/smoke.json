@@ -822,34 +822,34 @@
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 116882,
+      "evaluations": 206402,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 0,
-      "newton": 6308,
+      "newton": 10935,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.0102641317304145,
-        "mean": -0.00019974053841252586,
-        "peak": 0.03087124138803299,
-        "max_step": 0.00759043126571235,
-        "band_375": 0.009505100988222515,
-        "band_1500": 0.005672253569843673,
-        "band_6000": 0.0036886924282685464
+        "ac_rms": 0.010264144567715319,
+        "mean": -0.00020040736681721568,
+        "peak": 0.030872008323039934,
+        "max_step": 0.0075904244392137055,
+        "band_375": 0.009505093586531895,
+        "band_1500": 0.005672258974938136,
+        "band_6000": 0.0036886753557329884
       },
       "wave_bounds": {
-        "ac_rms": 0.0102641317304145,
-        "mean": -0.00019974053841252586,
-        "peak": 0.03087124138803299,
-        "max_step": 0.00759043126571235
+        "ac_rms": 0.010264144567715319,
+        "mean": -0.00020040736681721568,
+        "peak": 0.030872008323039934,
+        "max_step": 0.0075904244392137055
       },
-      "circuit_sha256": "095dc78882af9f0bd26f143e1a40a9724a6fa16bd088877989bb616c86597db0",
+      "circuit_sha256": "97a92a121b7f6d192bf5c6990ae48d8631a6b171cfc588f2914f6152378dee74",
       "case": "Boss DM-2 Analog Delay",
-      "wave": "3a4d0885b3c61d9477f424d2a702c9627e4ea784a2f94a888f77843723268ee0.f32.gz",
-      "wave_sha256": "3a4d0885b3c61d9477f424d2a702c9627e4ea784a2f94a888f77843723268ee0",
+      "wave": "5290079a7944dccc17993542852ef6068b76b37a86deddd3c8d46cf8cd7400cc.f32.gz",
+      "wave_sha256": "5290079a7944dccc17993542852ef6068b76b37a86deddd3c8d46cf8cd7400cc",
       "reference_stride": 7
     },
     "Boss DM-2 Analog Delay/fast": {
@@ -1128,34 +1128,34 @@
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 65470,
-      "line_trials": 0,
+      "evaluations": 69230,
+      "line_trials": 4875,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 0,
-      "newton": 4499,
+      "newton": 4875,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.010234204386717937,
-        "mean": -6.288700797903163e-05,
-        "peak": 0.031179077033494526,
-        "max_step": 0.007454630086467185,
-        "band_375": 0.009409833112933426,
-        "band_1500": 0.005684674202369138,
-        "band_6000": 0.003822356821709621
+        "ac_rms": 0.010172897498168187,
+        "mean": -5.473441169962951e-05,
+        "peak": 0.03110217436066542,
+        "max_step": 0.0074152579612048915,
+        "band_375": 0.00935046031021018,
+        "band_1500": 0.005652557603711236,
+        "band_6000": 0.0038047892039440798
       },
       "wave_bounds": {
-        "ac_rms": 0.010234204386717937,
-        "mean": -6.288700797903163e-05,
-        "peak": 0.031179077033494526,
-        "max_step": 0.007454630086467185
+        "ac_rms": 0.010172897498168187,
+        "mean": -5.473441169962951e-05,
+        "peak": 0.03110217436066542,
+        "max_step": 0.0074152579612048915
       },
-      "circuit_sha256": "bbc6d61850d371f71e3c6ac4fbcb10c5e99851169a1d2583f768f3a900629c0d",
+      "circuit_sha256": "6691c9ca23963afe2fc57234bb123fdaca918a03da3acfa12afb6a150e8244ae",
       "case": "Boss GE-7 Equalizer",
-      "wave": "85bd7ccaf1ec7a7efa9558dcc22f4e34232ef69a59f693c13ebd02c3b83c59f9.f32.gz",
-      "wave_sha256": "85bd7ccaf1ec7a7efa9558dcc22f4e34232ef69a59f693c13ebd02c3b83c59f9",
+      "wave": "d2c0b23568a53f89e6539f464f7bcf378d02a576a8ce0d37e56aa46f995b5435.f32.gz",
+      "wave_sha256": "d2c0b23568a53f89e6539f464f7bcf378d02a576a8ce0d37e56aa46f995b5435",
       "reference_stride": 7
     },
     "Boss GE-7 Equalizer/fast": {
@@ -4290,34 +4290,34 @@
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 185493,
-      "line_trials": 200,
+      "evaluations": 153384,
+      "line_trials": 11232,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 0,
-      "newton": 10656,
+      "newton": 9894,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.05221094036972427,
-        "mean": 3.122958221924633e-05,
-        "peak": 0.12693055511186674,
-        "max_step": 0.007906410668184802,
-        "band_375": 0.05187967319328607,
-        "band_1500": 0.002898838843190585,
-        "band_6000": 0.0004262022597964682
+        "ac_rms": 0.05220785350137063,
+        "mean": 3.109158435479404e-05,
+        "peak": 0.12692288685170394,
+        "max_step": 0.007906444759339826,
+        "band_375": 0.05187005658847599,
+        "band_1500": 0.0028989795974517954,
+        "band_6000": 0.00042622185902025305
       },
       "wave_bounds": {
-        "ac_rms": 0.05221094036972427,
-        "mean": 3.122958221924633e-05,
-        "peak": 0.12693055511186674,
-        "max_step": 0.007906410668184802
+        "ac_rms": 0.05220785350137063,
+        "mean": 3.109158435479404e-05,
+        "peak": 0.12692288685170394,
+        "max_step": 0.007906444759339826
       },
       "circuit_sha256": "e129967a8290be5b63c220578db160825f8dbc42cd037dbb9f26b013c26648ce",
       "case": "Musitronics Mu-Tron III",
-      "wave": "bbefd4d8cdbc1047771f93f622b28101d473a260ecdbf7ca1e6cfbef7cd5e748.f32.gz",
-      "wave_sha256": "bbefd4d8cdbc1047771f93f622b28101d473a260ecdbf7ca1e6cfbef7cd5e748",
+      "wave": "1787ebf58938167ce8b321d86383395adc567883e167babdaf56f2f638858afa.f32.gz",
+      "wave_sha256": "1787ebf58938167ce8b321d86383395adc567883e167babdaf56f2f638858afa",
       "reference_stride": 7
     },
     "Musitronics Mu-Tron III/fast": {
@@ -8278,24 +8278,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10923277139649744,
-        "mean": 0.04105322322361904,
-        "peak": 0.37632282133056516,
-        "max_step": 0.08007209433390629,
-        "band_375": 0.10059664618741203,
-        "band_1500": 0.06028705972898221,
-        "band_6000": 0.04045223420258182
+        "ac_rms": 0.10863839500567618,
+        "mean": -0.00018984067532795473,
+        "peak": 0.3205781630945796,
+        "max_step": 0.08008545848363485,
+        "band_375": 0.100063200339332,
+        "band_1500": 0.060154277218701334,
+        "band_6000": 0.040421681884661914
       },
       "wave_bounds": {
-        "ac_rms": 0.10923277139649744,
-        "mean": 0.04105322322361904,
-        "peak": 0.37632282133056516,
-        "max_step": 0.08007209433390629
+        "ac_rms": 0.10863839500567618,
+        "mean": -0.00018984067532795473,
+        "peak": 0.3205781630945796,
+        "max_step": 0.08008545848363485
       },
       "circuit_sha256": "71cb9447f2a712d6feffb66cce6f138ebd89c09e2653afe89dee11bbf78fd338",
       "case": "SSL 4000 E 82E242 Black EQ",
-      "wave": "b0c8e12d0a2be68a30f9239a684616862d45251134ea9c5ece0c847fbff4045d.f32.gz",
-      "wave_sha256": "b0c8e12d0a2be68a30f9239a684616862d45251134ea9c5ece0c847fbff4045d",
+      "wave": "50cf747abef1f43fcb3ede27d55cf6d2294f11cea06a6245346ba4e206df47f2.f32.gz",
+      "wave_sha256": "50cf747abef1f43fcb3ede27d55cf6d2294f11cea06a6245346ba4e206df47f2",
       "reference_stride": 7
     },
     "SSL 4000 E 82E242 Black EQ/fast": {
@@ -8312,24 +8312,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10923277139763658,
-        "mean": 0.04105322322202789,
-        "peak": 0.3763228213563584,
-        "max_step": 0.08007209433211848,
-        "band_375": 0.10059664618853031,
-        "band_1500": 0.06028705972951221,
-        "band_6000": 0.0404522342029801
+        "ac_rms": 0.10863839500679445,
+        "mean": -0.00018984067673163756,
+        "peak": 0.3205781630948581,
+        "max_step": 0.08008545848680212,
+        "band_375": 0.1000632003404388,
+        "band_1500": 0.06015427721904809,
+        "band_6000": 0.04042168188516723
       },
       "wave_bounds": {
-        "ac_rms": 0.10923277139763658,
-        "mean": 0.04105322322202789,
-        "peak": 0.3763228213563584,
-        "max_step": 0.08007209433211848
+        "ac_rms": 0.10863839500679445,
+        "mean": -0.00018984067673163756,
+        "peak": 0.3205781630948581,
+        "max_step": 0.08008545848680212
       },
       "circuit_sha256": "71cb9447f2a712d6feffb66cce6f138ebd89c09e2653afe89dee11bbf78fd338",
       "case": "SSL 4000 E 82E242 Black EQ",
-      "wave": "b0c8e12d0a2be68a30f9239a684616862d45251134ea9c5ece0c847fbff4045d.f32.gz",
-      "wave_sha256": "b0c8e12d0a2be68a30f9239a684616862d45251134ea9c5ece0c847fbff4045d",
+      "wave": "6897de01e2ddd38b058a180d135eeb2fc813efc223926e981fe4527bea92f0b8.f32.gz",
+      "wave_sha256": "6897de01e2ddd38b058a180d135eeb2fc813efc223926e981fe4527bea92f0b8",
       "reference_stride": 7
     },
     "SSL 4000 E 82E242 Black EQ/preview": {
@@ -8346,24 +8346,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10923277139882942,
-        "mean": 0.04105322322010722,
-        "peak": 0.37632282133662964,
-        "max_step": 0.0800720943347594,
-        "band_375": 0.10059664618984354,
-        "band_1500": 0.060287059730082485,
-        "band_6000": 0.040452234202963705
+        "ac_rms": 0.10863839500783441,
+        "mean": -0.00018984067751300413,
+        "peak": 0.3205781630969007,
+        "max_step": 0.08008545848667198,
+        "band_375": 0.1000632003416137,
+        "band_1500": 0.06015427721976023,
+        "band_6000": 0.04042168188493752
       },
       "wave_bounds": {
-        "ac_rms": 0.10923277139882942,
-        "mean": 0.04105322322010722,
-        "peak": 0.37632282133662964,
-        "max_step": 0.0800720943347594
+        "ac_rms": 0.10863839500783441,
+        "mean": -0.00018984067751300413,
+        "peak": 0.3205781630969007,
+        "max_step": 0.08008545848667198
       },
       "circuit_sha256": "71cb9447f2a712d6feffb66cce6f138ebd89c09e2653afe89dee11bbf78fd338",
       "case": "SSL 4000 E 82E242 Black EQ",
-      "wave": "31c65bf1ca2f5988ece70df5e5556140ce302d0d1db5e1e0f38d27ca427770af.f32.gz",
-      "wave_sha256": "31c65bf1ca2f5988ece70df5e5556140ce302d0d1db5e1e0f38d27ca427770af",
+      "wave": "a60dde7e9a4f88446c72969aed40fb45099a80f41b813cbfa748e4d61956ba59.f32.gz",
+      "wave_sha256": "a60dde7e9a4f88446c72969aed40fb45099a80f41b813cbfa748e4d61956ba59",
       "reference_stride": 7
     },
     "Sontec MES-432C-9 Circuit Model/accurate": {
@@ -17344,8 +17344,8 @@
     }
   },
   "provenance": {
-    "declared_core_revision": "c99c880437cacb9f8c1f9eeb622967b0b8448704",
-    "renderer_sha256": "97f21c9832a8b8156c52d16ae40ef85b2a7a776032f3e6155262b15a66eff66d",
+    "declared_core_revision": "c8f6b72ae9a1e280c3428686ae28bed0ad9449ed",
+    "renderer_sha256": "e9812493a439be0026333759ca6b182682b21b630949ed0a2591766d97baa0bd",
     "sample_rate": 48000,
     "block_size": 128,
     "oversampling": 1,

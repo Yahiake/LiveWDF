@@ -49,16 +49,6 @@ public:
                 node.assign(static_cast<size_t>(N_), 0.0);
                 rootV.assign(static_cast<size_t>(K_), 0.0);
             }
-        } else if (bucketBrigades_.empty() && rmsDetectors_.empty()) {
-            std::vector<double> biasNode;
-            if (solveNetworkBias(biasNode)) {
-                for (int n = 0; n < N_; ++n) {
-                    if (std::abs(node[static_cast<size_t>(n)]) < 1e-9 &&
-                        std::abs(biasNode[static_cast<size_t>(n)]) > 1e-3) {
-                        node[static_cast<size_t>(n)] = biasNode[static_cast<size_t>(n)];
-                    }
-                }
-            }
         }
         for (std::size_t i = 0; i < bucketBrigades_.size(); ++i) {
             auto& bbd = bucketBrigades_[i];
