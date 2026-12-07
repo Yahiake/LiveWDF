@@ -187,7 +187,7 @@ kbd { font: .82rem/1 var(--mono); padding: .12rem .38rem; border: 1px solid var(
 .install .actions { margin-top: 0; }
 .install .button { white-space: normal; text-align: center; }
 .install-meta { font-size: .88rem; }
-.doc-section pre { margin: .85rem 0 0; padding: .85rem 1rem; border: 1px solid var(--border); border-radius: .45rem; background: var(--panel); font-size: .84rem; line-height: 1.55; }
+.doc-section pre { margin: .85rem 0 0; padding: .85rem 1rem; border: 1px solid var(--border); border-radius: .45rem; background: var(--panel); font-size: .84rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .download-groups { margin-top: 1.2rem; }
 .download-group h3 { margin: 1.2rem 0 0; }
 .doc-section .file-list { list-style: none; padding: 0; margin: .5rem 0 1rem; }
