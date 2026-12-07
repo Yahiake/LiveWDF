@@ -870,17 +870,23 @@ void LiveWDFPluginProcessor::timerCallback() {
     // JUCE keeps the block size a device reports at start and mutes every block while it is 0. PipeWire's JACK reports
     // 0 for a moment after activation, so a start in that moment plays nothing until the device reopens. Its client
     // can crash when closed that early, so the reopen keeps it, and asking for another block size is what makes JUCE
-    // reopen instead of ignoring an unchanged setup.
+    // reopen instead of ignoring an unchanged setup. PipeWire can refuse a quick reactivation, then the next tick retries.
     if (auto* standalone = juce::StandalonePluginHolder::getInstance();
-        standalone && standalone->processor.get() == this && !playedSincePrepare_.load(std::memory_order_relaxed))
-        if (auto* device = standalone->deviceManager.getCurrentAudioDevice();
-            device && device->getCurrentBufferSizeSamples() > 0
-            && !(device->getActiveOutputChannels() | device->getActiveInputChannels()).isZero()) {
-            auto setup = standalone->deviceManager.getAudioDeviceSetup();
-            const int size = device->getCurrentBufferSizeSamples();
-            setup.bufferSize = setup.bufferSize == size ? 0 : size;
-            standalone->deviceManager.setAudioDeviceSetup(setup, false);
+        standalone && standalone->processor.get() == this && !playedSincePrepare_.load(std::memory_order_relaxed)) {
+        auto& devices = standalone->deviceManager;
+        if (auto* device = devices.getCurrentAudioDevice();
+            device ? device->getCurrentBufferSizeSamples() > 0
+                         && !(device->getActiveOutputChannels() | device->getActiveInputChannels()).isZero()
+                   : reopenDevice_) {
+            if (device) {
+                auto setup = devices.getAudioDeviceSetup();
+                setup.bufferSize = setup.bufferSize == device->getCurrentBufferSizeSamples() ? 0 : device->getCurrentBufferSizeSamples();
+                devices.setAudioDeviceSetup(setup, false);
+            } else
+                devices.restartLastAudioDevice();
+            reopenDevice_ = devices.getCurrentAudioDevice() == nullptr;
         }
+    }
     if (const auto pending = std::exchange(pendingPrepare_, std::nullopt)) {
         prepare(pending->first, pending->second);
         preparing_.store(false, std::memory_order_release);
