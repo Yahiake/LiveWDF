@@ -21,7 +21,11 @@ public:
     bool load(const std::string& json, double rate = fittedRate);
     void prepare(double sampleRate) noexcept;
     void reset() noexcept;
-    double process(double input) noexcept;
+    double process(double input) noexcept { return follow(rectify(input)); }
+    /// `process()` in two halves, so linked lanes can share one detector: the sense filters, clip and rectifier, then
+    /// the attack/release peak detector and the map to control volts.
+    double rectify(double input) noexcept;
+    double follow(double rectified) noexcept;
     int knobIndex(const std::string& name) const noexcept;
     void setKnob(int index, float position) noexcept;
 

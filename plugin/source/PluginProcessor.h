@@ -576,7 +576,7 @@ private:
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
     std::unique_ptr<SectionModel> lightLeft_ = std::make_unique<SectionModel>(), lightRight_ = std::make_unique<SectionModel>();
-    int dynamicsControl_ = -1, dynamicsSense_ = -1;
+    int dynamicsControl_ = -1, dynamicsSense_ = -1, dynamicsSenseRight_ = -1;
     bool dynamicsWhole_ = false;
     bool powerAmpProfileActive_ = false, attemptedProfileActive_ = false;
     bool powerAmpProfileAvailable_ = false;
@@ -725,6 +725,9 @@ private:
 
     int inSourceIndex_ = -1;
     int outNodeIndex_ = -1;
+    /// A linked stereo unit's right input and output in its one engine, or -1.
+    int linkIn_ = -1, linkOut_ = -1;
+    bool attemptedStereoLink_ = false;
 
     /// The voltage the circuit makes at its output when the input is at full
     /// scale, read off the Output terminal.

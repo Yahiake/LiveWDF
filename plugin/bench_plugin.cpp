@@ -1263,6 +1263,69 @@ bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
     return true;
 }
 
+/// With Stereo circuits on, the mono sheet plays both lanes as one linked circuit: a hit on the left alone ducks the
+/// right in Full, Preview, Lite and both oversamplers, and identical lanes play as the mono device does.
+bool checkStereoLink(const juce::File& file) {
+    constexpr int block = 128, n = 576 * block, hit = n / 3;
+    const auto play = [&](const std::vector<std::pair<const char*, float>>& settings, bool stereo, bool burstRight) {
+        livewdf::LiveWDFPluginProcessor unit;
+        unit.setNonRealtime(true);
+        for (const auto& [id, value] : settings) {
+            auto* parameter = unit.getAPVTS().getParameter(id);
+            parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+        }
+        unit.getAPVTS().getParameter("stereo")->setValueNotifyingHost(stereo ? 1.f : 0.f);
+        unit.setPlayConfigDetails(2, 2, kSampleRate, block);
+        unit.prepareToPlay(kSampleRate, block);
+        std::array<std::vector<float>, 2> out;
+        juce::AudioBuffer<float> buffer(2, block);
+        juce::MidiBuffer midi;
+        if (!unit.loadCircuitFromFile(file))
+            return out;
+        for (int at = 0; at < n; at += block) {
+            for (int i = 0, k = at; i < block; ++i, ++k)
+                for (int ch = 0; ch < 2; ++ch)
+                    buffer.setSample(ch, i, static_cast<float>(std::pow(10., (ch == 0 || burstRight) && k >= hit && k < 2 * hit ? 0. : -1.5)
+                                                              * std::sin(2. * kPi * 1000. * k / kSampleRate)));
+            unit.processBlock(buffer, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                out[static_cast<size_t>(ch)].insert(out[static_cast<size_t>(ch)].end(), buffer.getReadPointer(ch), buffer.getReadPointer(ch) + block);
+        }
+        return out;
+    };
+    const auto rmsDb = [](const std::vector<float>& x, int from) {
+        double power = 1e-30;
+        for (int i = from; i < from + 4800; ++i)
+            power += x[static_cast<size_t>(i)] * x[static_cast<size_t>(i)];
+        return 10. * std::log10(power / 4800);
+    };
+    const std::pair<const char*, std::vector<std::pair<const char*, float>>> modes[] = {
+        {"Accurate", {{"solve_quality", 0.f}}},
+        {"Preview Full", {{"lite_dynamics", 0.f}}},
+        {"Preview Lite", {{"lite_dynamics", 2.f}}},
+        {"Full, 2x polyphase", {{"lite_dynamics", 0.f}, {"oversampling", 1.f}}},
+        {"Full, 2x half-band", {{"lite_dynamics", 0.f}, {"oversampling", 4.f}}},
+    };
+    bool linked = true;
+    for (const auto& [name, settings] : modes) {
+        auto all = settings;
+        all.insert(all.end(), {{"accurate_export", 0.f}, {"export_4x", 0.f}});
+        const auto leftHit = play(all, true, false), bothHit = play(all, true, true), mono = play(all, false, true);
+        if (leftHit[1].size() != static_cast<size_t>(n) || mono[0].size() != static_cast<size_t>(n))
+            return false;
+        const int before = hit - 4800, during = 2 * hit - 4800;
+        const double ducked = rmsDb(leftHit[1], before) - rmsDb(leftHit[1], during);
+        const double quietDb = rmsDb(bothHit[0], before) - rmsDb(mono[0], before), hitDb = rmsDb(bothHit[0], during) - rmsDb(mono[0], during);
+        float apart = 0.f;
+        for (int i = 0; i < n; ++i)
+            apart = std::max(apart, std::abs(bothHit[0][static_cast<size_t>(i)] - bothHit[1][static_cast<size_t>(i)]));
+        std::printf("%s: left-only hit ducks right %.2f dB; L=R vs mono %+.2f dB quiet, %+.2f dB in the hit, lanes %.0f dBFS apart\n",
+                    name, ducked, quietDb, hitDb, 20. * std::log10(apart + 1e-15));
+        linked = linked && ducked > 1. && std::abs(quietDb) < 1. && std::abs(hitDb) < 1.;
+    }
+    return linked;
+}
+
 struct AuditStats {
     double maxDiff = 0.0;
     long long firstDiff = -1;
@@ -5079,6 +5142,8 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    if (argc == 3 && std::string(argv[2]) == "--check-stereo-link")
+        return checkStereoLink(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-preview-pad")
         return checkPreviewPad(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-live-preview-pot-motion")

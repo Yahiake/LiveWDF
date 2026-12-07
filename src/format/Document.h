@@ -56,6 +56,13 @@ struct SchematicComponent {
     VisualPlacement visual;
 };
 
+/// A part's `channel`: "R" for the right lane's `in` or `out` of a stereo netlist, "both" for a part the two lanes
+/// of a linked stereo unit share.
+inline bool onChannel(const SchematicComponent& part, const char* channel) {
+    const auto it = part.properties.find("channel");
+    return it != part.properties.end() && it->second == channel;
+}
+
 // ---------------------------------------------------------------------------
 // A source's mode: DC or AC.
 //
@@ -111,7 +118,7 @@ inline std::vector<std::string> sourceValueKeys(SourceMode mode) {
 inline constexpr double kSpdtClosedOhms = 0.01;
 inline constexpr double kSpdtOpenOhms = 1.0e9;
 inline constexpr int kMinSwitchThrows = 2;
-inline constexpr int kMaxSwitchThrows = 8;
+inline constexpr int kMaxSwitchThrows = 16;
 
 inline int switchResThrowCount(const SchematicComponent& part) {
     const auto it = part.properties.find("throws");
@@ -313,42 +320,48 @@ struct LiveWDFDocument {
     // a hand-written file looks like.
     // -------------------------------------------------------------------------
 
-    /// The component of type `type`, or nullptr when the sheet has none.
-    const SchematicComponent* terminal(const std::string& type) const {
+    /// The component of type `type` on the left (or only) lane, or on the
+    /// right lane, or nullptr when the sheet has none.
+    const SchematicComponent* terminal(const std::string& type, bool right = false) const {
         for (const auto& comp : components)
-            if (comp.type == type)
+            if (comp.type == type && onChannel(comp, "R") == right)
                 return &comp;
         return nullptr;
     }
 
     /// The net the audio enters: the Input terminal's pin, or the fallback
     /// name when the sheet has no Input terminal.
-    std::string inputNet() const {
-        if (const auto* in = terminal("in")) {
+    std::string inputNet(bool right = false) const {
+        if (const auto* in = terminal("in", right)) {
             const auto it = in->pins.find("sig");
             if (it != in->pins.end() && !it->second.empty())
                 return it->second;
         }
-        return inputNode;
+        return right ? std::string{} : inputNode;
     }
 
     /// The net the audio leaves: the Output terminal's pin, or the fallback
     /// name when the sheet has no Output terminal.
-    std::string outputNet() const {
-        if (const auto* out = terminal("out")) {
+    std::string outputNet(bool right = false) const {
+        if (const auto* out = terminal("out", right)) {
             const auto it = out->pins.find("sig");
             if (it != out->pins.end() && !it->second.empty())
                 return it->second;
         }
-        return outputNode;
+        return right ? std::string{} : outputNode;
     }
 
     /// The id of the Input terminal, or "" when the sheet has none. The plugin
     /// needs it because the Input converts to a *source* named after it, and a
     /// source is what the engine drives.
-    std::string inputId() const {
-        const auto* in = terminal("in");
+    std::string inputId(bool right = false) const {
+        const auto* in = terminal("in", right);
         return in ? in->id : std::string{};
+    }
+
+    /// A sheet whose parts after a stereo unit's link point carry `channel: both` can play as the linked unit.
+    bool linkable() const {
+        return std::ranges::any_of(components, [](const auto& part) { return onChannel(part, "both"); });
     }
 
     /// The parts that are joined to nothing at all -- an island.
@@ -701,6 +714,10 @@ struct LiveWDFDocument {
     bool makeDynamicsLightDocument(const std::vector<std::string>& removed, const std::string& controlPart,
                                    int controlPin, double volts, const std::string& railId,
                                    LiveWDFDocument& light, std::string& error) const;
+    /// Both lanes of a linked stereo unit as one netlist, the way the hardware links them: every part but rails
+    /// and those marked `channel: both` gets a right-lane copy, joined to the left only on the nets shared parts,
+    /// rails and ground are on. The copy's `in` and `out` are the right channel's.
+    LiveWDFDocument linkedStereo() const;
 
     /// One source's AC settings: how big the swing is, and how fast it moves.
     struct SourceAc {

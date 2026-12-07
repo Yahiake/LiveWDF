@@ -1235,25 +1235,6 @@
       }
     },
     {
-      "id": "VR3",
-      "properties": {
-        "label": "Warmth",
-        "taper": "Linear",
-        "taperNote": "EL7 manual: Warmth is an 8-step control; continuous synthesized equivalent, left"
-      },
-      "type": "pot",
-      "values": {
-        "pos": 0.37,
-        "totalR": 10000
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 215,
-        "y": 119
-      }
-    },
-    {
       "id": "R030",
       "properties": {},
       "type": "res",
@@ -2453,51 +2434,6 @@
       }
     },
     {
-      "id": "SW3",
-      "properties": {
-        "label": "G.P.",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 133,
-        "y": 187
-      }
-    },
-    {
-      "id": "SW4",
-      "properties": {
-        "label": "Tracking",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 171,
-        "y": 187
-      }
-    },
-    {
-      "id": "SW5",
-      "properties": {
-        "label": "Compressor",
-        "select": "1"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 204,
-        "y": 187
-      }
-    },
-    {
       "id": "GND100",
       "properties": {},
       "type": "gnd",
@@ -2589,9 +2525,379 @@
         "x": 244,
         "y": 199
       }
+    },
+    {
+      "id": "NL_VR3_H0",
+      "type": "net_label",
+      "properties": {
+        "name": "VR3_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 217,
+        "y": 117,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_VR3_W0",
+      "type": "net_label",
+      "properties": {
+        "name": "VR3_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 220,
+        "y": 119,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_VR3_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "VR3_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 217,
+        "y": 121,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR3_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 0.01
+      },
+      "visual": {
+        "x": 445,
+        "y": 44,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR3_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3000.0
+      },
+      "visual": {
+        "x": 445,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR3_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1167.0000000000002
+      },
+      "visual": {
+        "x": 445,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR3_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1165.9999999999998
+      },
+      "visual": {
+        "x": 445,
+        "y": 32,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR3_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1167.0000000000002
+      },
+      "visual": {
+        "x": 445,
+        "y": 28,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR3_R5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1167.0000000000002
+      },
+      "visual": {
+        "x": 445,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR3_R6",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1165.9999999999993
+      },
+      "visual": {
+        "x": 445,
+        "y": 20,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR3_R7",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1167.0000000000002
+      },
+      "visual": {
+        "x": 445,
+        "y": 16,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR3_R8",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 0.01
+      },
+      "visual": {
+        "x": 445,
+        "y": 12,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_VR3_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "VR3_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 447,
+        "y": 46,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_VR3_H1",
+      "type": "net_label",
+      "properties": {
+        "name": "VR3_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 447,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR3",
+      "type": "switch_res",
+      "properties": {
+        "label": "Warmth",
+        "steps": "Off|1|2|3|4|5|6|7",
+        "select": "2",
+        "throws": "8",
+        "stepsNote": "EL7 manual: Warmth button, off + 7 LED steps; Off = old pos 0, steps 1-7 = old pos .3-1 evenly, the 8 kHz onset falls about 3.5 dB per step (-9 to -30 dB re 0.3 FS)"
+      },
+      "values": {},
+      "visual": {
+        "x": 458,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_VR3_W1",
+      "type": "net_label",
+      "properties": {
+        "name": "VR3_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 460,
+        "y": 54,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_MODE_OUT0",
+      "type": "net_label",
+      "properties": {
+        "name": "MODE_OUT"
+      },
+      "values": {},
+      "visual": {
+        "x": 206,
+        "y": 189,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_MODE_BUSS0",
+      "type": "net_label",
+      "properties": {
+        "name": "MODE_BUSS"
+      },
+      "values": {},
+      "visual": {
+        "x": 134,
+        "y": 185,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_MODE_GP0",
+      "type": "net_label",
+      "properties": {
+        "name": "MODE_GP"
+      },
+      "values": {},
+      "visual": {
+        "x": 136,
+        "y": 185,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_MODE_TRK0",
+      "type": "net_label",
+      "properties": {
+        "name": "MODE_TRK"
+      },
+      "values": {},
+      "visual": {
+        "x": 174,
+        "y": 185,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MODE_GND",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 446,
+        "y": 74,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_MODE_BUSS1",
+      "type": "net_label",
+      "properties": {
+        "name": "MODE_BUSS"
+      },
+      "values": {},
+      "visual": {
+        "x": 450,
+        "y": 72,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_MODE_GP1",
+      "type": "net_label",
+      "properties": {
+        "name": "MODE_GP"
+      },
+      "values": {},
+      "visual": {
+        "x": 452,
+        "y": 68,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_MODE_TRK1",
+      "type": "net_label",
+      "properties": {
+        "name": "MODE_TRK"
+      },
+      "values": {},
+      "visual": {
+        "x": 454,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW5",
+      "type": "switch_res",
+      "properties": {
+        "label": "Compressor",
+        "steps": "Off|Buss|G.P.|Tracking",
+        "select": "1",
+        "throws": "4",
+        "stepsNote": "EL7 manual p.6: one compressor mode at a time (Buss, G.P., Tracking), Spank separate; replaces the Compressor/G.P./Tracking toggles, same nets as their single-on states"
+      },
+      "values": {},
+      "visual": {
+        "x": 449,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_MODE_OUT1",
+      "type": "net_label",
+      "properties": {
+        "name": "MODE_OUT"
+      },
+      "values": {},
+      "visual": {
+        "x": 451,
+        "y": 84,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
-  "description": "Single-channel terminal-behavior reconstruction of the original EL7 signal flow. The differential receiver and levels feed a feedback VCA, asymmetric soft clipper, dynamic high-frequency Warmth shelf, buffered transformer and output stage. The compressor and Warmth sense the post-Warmth node as in the EL7 manual. Buss, G.P., Tracking and standalone or combined Spank use fitted curves and timings. The transformer has an approximate low-frequency saturation network. Warmth uses continuous threshold control and separate switches select modes and Tranny. The part values, saturation shape and detector settings are calibrated approximations. The TL071 output follower is a finite-bandwidth simulation proxy. External sidechain insert, stereo link and metering are outside this one-channel model.",
+  "description": "Single-channel terminal-behavior reconstruction of the original EL7 signal flow. The differential receiver and levels feed a feedback VCA, asymmetric soft clipper, dynamic high-frequency Warmth shelf, buffered transformer and output stage. The compressor and Warmth sense the post-Warmth node as in the EL7 manual. Buss, G.P., Tracking and standalone or combined Spank use fitted curves and timings. The transformer has an approximate low-frequency saturation network. Warmth steps its threshold, one switch selects the compressor mode and another Tranny. The part values, saturation shape and detector settings are calibrated approximations. The TL071 output follower is a finite-bandwidth simulation proxy. External sidechain insert, stereo link and metering are outside this one-channel model.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -2600,16 +2906,14 @@
   "layout": {
     "pots": [
       "Input",
-      "Warmth",
       "Output"
     ],
     "switches": [
       "Compressor",
-      "G.P.",
-      "Tracking",
       "Spank",
       "Tranny",
-      "Bypass"
+      "Bypass",
+      "Warmth"
     ]
   },
   "name": "Empirical Labs FATSO EL7",
@@ -3846,30 +4150,6 @@
     {
       "points": [
         {
-          "x": 205,
-          "y": 185
-        },
-        {
-          "x": 205,
-          "y": 184
-        },
-        {
-          "x": 173,
-          "y": 184
-        },
-        {
-          "x": 173,
-          "y": 189
-        },
-        {
-          "x": 171,
-          "y": 189
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 99,
           "y": 163
         },
@@ -3884,26 +4164,6 @@
         {
           "x": 62,
           "y": 155
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 170,
-          "y": 185
-        },
-        {
-          "x": 135,
-          "y": 185
-        },
-        {
-          "x": 135,
-          "y": 189
-        },
-        {
-          "x": 133,
-          "y": 189
         }
       ]
     },
@@ -5976,6 +6236,182 @@
         {
           "x": 12,
           "y": 202
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 445,
+          "y": 42
+        },
+        {
+          "x": 451,
+          "y": 42
+        },
+        {
+          "x": 451,
+          "y": 50
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 445,
+          "y": 38
+        },
+        {
+          "x": 453,
+          "y": 38
+        },
+        {
+          "x": 453,
+          "y": 50
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 445,
+          "y": 34
+        },
+        {
+          "x": 455,
+          "y": 34
+        },
+        {
+          "x": 455,
+          "y": 50
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 445,
+          "y": 30
+        },
+        {
+          "x": 457,
+          "y": 30
+        },
+        {
+          "x": 457,
+          "y": 50
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 445,
+          "y": 26
+        },
+        {
+          "x": 459,
+          "y": 26
+        },
+        {
+          "x": 459,
+          "y": 50
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 445,
+          "y": 22
+        },
+        {
+          "x": 461,
+          "y": 22
+        },
+        {
+          "x": 461,
+          "y": 50
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 445,
+          "y": 18
+        },
+        {
+          "x": 463,
+          "y": 18
+        },
+        {
+          "x": 463,
+          "y": 50
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 445,
+          "y": 14
+        },
+        {
+          "x": 465,
+          "y": 14
+        },
+        {
+          "x": 465,
+          "y": 50
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 446,
+          "y": 80
+        },
+        {
+          "x": 446,
+          "y": 76
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 448,
+          "y": 80
+        },
+        {
+          "x": 448,
+          "y": 72
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 450,
+          "y": 80
+        },
+        {
+          "x": 450,
+          "y": 68
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 452,
+          "y": 80
+        },
+        {
+          "x": 452,
+          "y": 64
         }
       ]
     }
