@@ -630,17 +630,17 @@ std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) c
     return hex.str();
 }
 
-void LiveWDFDocument::fingerprintSectionsAs(const LiveWDFDocument& drawn) {
-    for (const auto& section : drawn.profileSections)
-        if (std::ranges::none_of(profileSections, [&](const ProfileSection& saved) {
-                return saved.modelFile == section.modelFile && saved.modelInline == section.modelInline;
-            }))
-            profileSections.push_back(section);
-    const auto shown = drawn.sections();
-    for (auto& section : profileSections)
-        if (const auto there = std::ranges::find(shown, section.id, &ProfileSection::id);
-            section.fingerprint.empty() && there != shown.end())
-            section.fingerprint = drawn.sectionFingerprint(*there);
+void LiveWDFDocument::followFactory(const LiveWDFDocument& drawn) {
+    auto played = drawn;
+    for (auto& part : played.components)
+        if (const auto saved = std::ranges::find(components, part.id, &SchematicComponent::id);
+            saved != components.end() && saved->properties.contains("select")) {
+            part.properties.try_emplace("drawnSelect", std::to_string(switchResPosition(part)));
+            part.properties["select"] = saved->properties.at("select");
+        }
+    std::ranges::copy_if(profileSections, std::back_inserter(played.profileSections),
+                         [](const ProfileSection& section) { return !section.modelInline.empty(); });
+    *this = std::move(played);
 }
 
 bool LiveWDFDocument::hasAcPowerSupply() const {

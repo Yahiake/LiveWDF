@@ -74,29 +74,21 @@ TEST_CASE("A Lite fitted before a wire moved inside its section is refused", "[f
     REQUIRE(part != doc.components.end());
     part->pins.begin()->second = std::prev(part->pins.end())->second;
     CHECK(section.fingerprint != doc.sectionFingerprint(section));
-    // A rig saved before its factory amp was rewired keeps the old wiring, checked against the factory file's.
-    const auto drawn = load("schematics/amps/Marshall 2555 Silver Jubilee - Lead.livewdf");
-    auto rig = drawn;
-    auto& preamp = *std::ranges::find(rig.profileSections, "preamp", &wdf::ProfileSection::type);
-    REQUIRE(preamp.fingerprint.empty());
-    auto cap = std::ranges::find_if(rig.components, [&](const auto& p) { return p.type == "cap" && rig.inSection(p, preamp); });
-    cap->pins.begin()->second = std::prev(cap->pins.end())->second;
-    rig.fingerprintSectionsAs(drawn);
-    const auto sections = rig.sections();
-    const auto& played = *std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
-    CHECK(played.fingerprint == drawn.sectionFingerprint(played));
-    CHECK(played.fingerprint != rig.sectionFingerprint(played));
 }
 
-TEST_CASE("A device saved before its Lite shipped takes the factory file's Lite", "[format][sections]") {
-    const auto drawn = load("schematics/pedals_fx/Boss DS-2 Turbo Distortion.livewdf");
+TEST_CASE("A rig saved with an older factory amp plays the factory file and its Lites", "[format][sections]") {
+    const auto drawn = load("schematics/amps/Fender Twin Reverb AB763.livewdf");
     auto saved = drawn;
-    saved.profileSections.clear();
-    saved.fingerprintSectionsAs(drawn);
-    const auto sections = saved.sections();
-    const auto drive = std::ranges::find(sections, "drive", &wdf::ProfileSection::type);
-    REQUIRE(drive != sections.end());
-    CHECK(drive->fingerprint == saved.sectionFingerprint(*drive));
+    std::erase_if(saved.components, [](const auto& p) { return p.id == "BRIGHT"; });
+    saved.profileSections.resize(2);
+    for (auto& section : saved.profileSections)
+        section.fingerprint = "0b6bf53f6a3b9781";
+    saved.followFactory(drawn);
+    for (const auto& section : saved.sections()) {
+        CHECK(section.fingerprint == saved.sectionFingerprint(section));
+        CHECK(saved.sectionSwitchedAsFitted(section));
+    }
+    CHECK(saved.sections().size() == drawn.sections().size());
 }
 
 TEST_CASE("A section fitted at a moved switch plays in place of the drawn one", "[format][sections]") {
