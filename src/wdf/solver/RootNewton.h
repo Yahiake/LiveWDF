@@ -521,8 +521,8 @@ public:
                 reached = true;
                 break;
             }
-            // SPICE-style per-node test: a full step that no longer cuts the residual leaves each row at its own rounding.
-            if (h == 0 && scale == 1.0 && base >= firstBase && base >= tol && rowsAtFloor(ctx, tol)) {
+            // SPICE-style per-node test: a step that no longer halves the residual may leave each row at its own rounding.
+            if (base >= tol && base > 0.5 * firstBase && rowsAtFloor(ctx, tol)) {
                 reached = true;
                 break;
             }
