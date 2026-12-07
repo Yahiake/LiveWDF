@@ -248,6 +248,7 @@ struct ExactSection {
     std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4;
     std::vector<int> latchModes;
     long long fallbacks = 0;
+    int traceLeft = std::getenv("LWDF_EXACT_TRACE") ? std::atoi(std::getenv("LWDF_EXACT_TRACE")) : 0;
     int nbAll = 0;
     std::vector<int> boundary, zbbPiv;
     std::vector<char> isBoundary;
@@ -1044,6 +1045,13 @@ struct ExactSection {
                 continue;
             }
             ++m.events;
+            if (traceLeft > 0 && !m.switching) {
+                --traceLeft;
+                for (size_t q = 0; q < dy->guards.size(); ++q)
+                    std::fprintf(stderr, "event module K=%d sample=%lld t=%lld guard %zu kind=%d idx=%d sign=%g g=%.6g start=%.6g mode=%d\n", m.K, sample, t, q,
+                                 dy->guards[q].kind, dy->guards[q].index, dy->guards[q].sign, guardAt(m, *dy, q, s, t), m.gStart[q],
+                                 m.nop ? m.ampMode[0] : -1);
+            }
             if (++events > kMaxEvents)
                 return false;
             for (size_t l = 0; l < latchAmpLocal.size(); ++l)
