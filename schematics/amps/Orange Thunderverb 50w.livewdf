@@ -3410,7 +3410,10 @@
   "profileSections": [
     {
       "id": "amp",
-      "type": "drive"
+      "type": "drive",
+      "model": {
+        "file": "orange-thunderverb-50w.json"
+      }
     },
     {
       "id": "amp-b",
