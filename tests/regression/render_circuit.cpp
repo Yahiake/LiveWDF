@@ -124,11 +124,13 @@ std::vector<double> readWave(const std::filesystem::path& path) {
 
 void exportDeck(wdf::Circuit circuit, size_t input, const wdf::LiveWDFDocument& document,
                 const Value& configuration, const std::filesystem::path& prefix) {
-    circuit.src[input].sin.clear();
-    circuit.src[input].ac = 1.0;
     const bool transient = configuration["analysis"].asString() == "transient";
     const double frequency = configuration["frequency"].asDouble(1000.0);
-    if (transient) {
+    if (input < circuit.src.size()) {
+        circuit.src[input].sin.clear();
+        circuit.src[input].ac = 1.0;
+    }
+    if (transient && input < circuit.src.size()) {
         circuit.src[input].ac = 0.0;
         circuit.src[input].sin = {circuit.src[input].dc, configuration["amplitude"].asDouble(), frequency};
     }
@@ -177,8 +179,9 @@ int main(int argc, char** argv) try {
         wdf::replaceMainsSupplies(circuit, defaults, sampleRate, preview);
         circuit.useLinearOutputs();
     }
+    // An instrument has no audio input; its sources are played through "drive".
     const auto source = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name);
-    if (source == circuit.src.end()) throw std::runtime_error("Circuit has no audio input");
+    if (source == circuit.src.end() && !accurate) throw std::runtime_error("Circuit has no audio input");
     const auto input = static_cast<size_t>(source - circuit.src.begin());
     if (std::string(argv[4]) == "export") {
         exportDeck(circuit, input, document, configuration, prefix);
@@ -239,7 +242,7 @@ int main(int argc, char** argv) try {
             values[i] = wdf::sourceValueAt(initial[i], settings[i].ac, settings[i].freq, sampleRate, sample);
         for (const auto& [i, wave] : driven)
             values[i] = wave[std::min<size_t>(std::max<long long>(sample - warmup, 0), wave.size() - 1)];
-        values[input] = value;
+        if (input < circuit.src.size()) values[input] = value;
         double result;
         if (bipolarAllowed && engine.stepBipolarPreview(value, result)) {
             if (count) ++bipolar;
