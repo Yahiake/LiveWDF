@@ -705,9 +705,9 @@ struct LiveWDFDocument {
     bool sectionSwitchedAsFitted(const ProfileSection& section) const;
     /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
     std::string sectionFingerprint(const ProfileSection& section) const;
-    /// Sections without a fingerprint take the one of the same section in `drawn`, the circuit their Lites were fitted on.
-    /// A Lite `drawn` has and this circuit lacks, as when it was saved before that Lite shipped, is taken on too.
-    void fingerprintSectionsAs(const LiveWDFDocument& drawn);
+    /// This saved copy of a factory circuit becomes `drawn`, the factory file as it ships now, so its Lites fit the circuit
+    /// they were fitted on. The copy keeps its switch throws and the Lites it fitted itself.
+    void followFactory(const LiveWDFDocument& drawn);
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
     bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const;
     /// The drawing without a dynamics device's heavy sidechain, with a rail on its gain element's control pin.
