@@ -338,6 +338,7 @@ bool LiveWDFPluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) 
 // JUCE's standalone player holds the audio callback's lock through prepareToPlay, so the audio thread would wait for every
 // engine to build; it plays silence until the timer prepares, then fades in.
 void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    devicePrepared_ = true;
     if (wrapperType == wrapperType_Standalone && !host_ && !quickRig_ && !isNonRealtime()
         && juce::MessageManager::existsAndIsCurrentThread()) {
         preparing_.store(true, std::memory_order_release);
@@ -869,7 +870,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     // JUCE keeps the block size a device reports at start, mutes every block while it is 0 and then never prepares us.
     // PipeWire's JACK reports 0 for a moment after activation, so a start in that moment stays silent until a restart.
     if (auto* standalone = juce::StandalonePluginHolder::getInstance();
-        standalone && standalone->processor.get() == this && getBlockSize() <= 0)
+        standalone && standalone->processor.get() == this && !devicePrepared_)
         if (auto* device = standalone->deviceManager.getCurrentAudioDevice();
             device && device->getCurrentBufferSizeSamples() > 0) {
             standalone->deviceManager.closeAudioDevice();

@@ -627,6 +627,7 @@ private:
     float calibrationFade_ = 1.f;
     void prepare(double sampleRate, int samplesPerBlock);
     std::optional<std::pair<double, int>> pendingPrepare_;
+    bool devicePrepared_ = false;
     std::atomic<bool> preparing_{false};
     std::atomic<bool> tunerOpen_{false};
     float tunerGain_ = 1.f;
