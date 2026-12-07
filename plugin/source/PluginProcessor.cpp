@@ -118,6 +118,14 @@ constexpr double kStaticGainTestLevel = 1e-3;
 // -18 dBFS: a gate's reference is its open gain, above its threshold.
 constexpr double kOpenGateTestLevel = .125;
 
+// The section whose Lite plays: a drive device with its EQ switched in plays the EQ's derived Lite.
+const wdf::ProfileSection* playingSection(const wdf::LiveWDFDocument& doc, const std::vector<wdf::ProfileSection>& sections) {
+    const auto eq = std::ranges::find(sections, "eq", &wdf::ProfileSection::type);
+    return sections.empty() ? nullptr
+        : eq != sections.end() && sections.front().type == "drive" && !doc.sectionSwitchedAsFitted(sections.front())
+            && doc.sectionSwitchedAsFitted(*eq) ? &*eq : &sections.front();
+}
+
 }  // namespace
 
 // ==============================================================================
@@ -687,7 +695,8 @@ bool LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc) {
     };
     const auto preamp = std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
     const bool amp = liteSwitch_ == liteSwitches[1] && preamp != sections.end();
-    liteFitted_.store((!sections.empty() && fitted(sections.front()) ? 1 : 0) | (amp ? 2 | (fitted(*preamp) ? 4 : 0) : 0));
+    const auto* playing = playingSection(doc, sections);
+    liteFitted_.store((playing != nullptr && fitted(*playing) ? 1 : 0) | (amp ? 2 | (fitted(*preamp) ? 4 : 0) : 0));
     std::string pick;
     for (const auto& section : sections)
         pick += section.modelFile + section.modelInline + (fitted(section) ? '1' : '0');
@@ -1492,7 +1501,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // Detected sections have no prepared model yet.
     auto sections = doc.sections();
     std::erase_if(sections, [](const wdf::ProfileSection& found) { return found.detected; });
-    const auto* lightSection = sections.empty() ? nullptr : &sections.front();
+    const auto* lightSection = playingSection(doc, sections);
     // A pedal's eq or drive section is the whole device, so its fitted profile plays where a preamp Lite does.
     const bool device = !hasPowerAmp && lightSection != nullptr && (lightSection->type == "eq" || lightSection->type == "drive");
     const auto preampSection = device ? sections.begin() : std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
