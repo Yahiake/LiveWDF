@@ -2443,6 +2443,16 @@
       "when": {
         "Preamp Pull": 1
       }
+    },
+    {
+      "id": "amp",
+      "type": "drive",
+      "model": {
+        "file": "mike-morin-preamp-low-1.json"
+      },
+      "when": {
+        "Low": 1
+      }
     }
   ]
 }
