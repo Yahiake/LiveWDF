@@ -152,7 +152,7 @@ void Engine::prepareExactRoutes(size_t inputSource, int outputNode) {
 unsigned exact::routes(bool fast) {
     static const char* list = std::getenv("LIVEWDF_EXACT_ROUTES");
     if (!list)
-        return packed | triode | optical | (fast ? 0 : plan | affine | motion);
+        return packed | triode | optical | (fast ? 0 : plan | affine | motion | shared | zerorows);
     static const unsigned routes = [] {
         constexpr std::pair<std::string_view, unsigned> names[] = {
             {"pentode", pentode}, {"plan", plan}, {"affine", affine}, {"motion", motion}, {"packed", packed},
