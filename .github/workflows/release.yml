@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   version:
-    if: github.ref == 'refs/heads/main'
+    if: startsWith(github.ref, 'refs/heads/release/')
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.next.outputs.version }}
