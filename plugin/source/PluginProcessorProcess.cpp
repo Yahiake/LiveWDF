@@ -1131,11 +1131,21 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         waitRight();
     // A linked stereo unit is one engine with both lanes in it: the one-engine path plays the right channel beside the left.
     const bool linked = linkOut_ >= 0 && numChannels > 1;
-    const bool processStereo = wantStereo && rightEngine_ != nullptr && !rightBusy && !lightOnly && !modulationPlays && !linked;
+    // A dynamics Lite with the same input in both lanes plays one engine while the right one still follows the left,
+    // and the right one takes the left's state once the lanes part.
+    const bool lanesShared = wantStereo && dynamicsControl_ >= 0 && numChannels > 1 && rightFollowsLeft_
+        && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + numSamples, buffer.getReadPointer(1));
+    const bool processStereo = wantStereo && rightEngine_ != nullptr && !rightBusy && !lightOnly && !modulationPlays && !linked && !lanesShared;
+    if (processStereo && std::exchange(rightFollowsLeft_, false)) {
+        rightEngine_->copyStateFrom(*leftEngine_);
+        svRight_ = svLeft_;
+        *lightRight_->sidechain() = *lightLeft_->sidechain();
+        halfBandOversamplerR_ = halfBandOversamplerL_;
+    }
     // Two cores needs the worker: one engine step per hand-over, at most two in a host sample.
     const int pipeSteps = activeOversampler ? currentOversamplingFactor_ : 1;
     // Only a circuit with power tubes has a cut; anything else keeps its one-core Preview routes.
-    const bool twoCores = !processStereo && !linked && numChannels > 1 && compiledPreview && rightEngine_ && !rightBusy && !useHalfBand_ && pipeSteps <= 2 &&
+    const bool twoCores = !processStereo && !linked && !lanesShared && numChannels > 1 && compiledPreview && rightEngine_ && !rightBusy && !useHalfBand_ && pipeSteps <= 2 &&
         leftEngine_->pentodeCount() > 0 && kAmpTwoCores && !lightOnly;
     const bool secondEngine = processStereo || twoCores;
     rightIdle_ = !(processStereo || (lfoEngine_ && wantStereo));
