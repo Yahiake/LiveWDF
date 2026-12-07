@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Download LiveWDF for Windows, macOS, Linux and Raspberry Pi: installers, packages, archives and older versions.">
+  <title>Downloads · LiveWDF</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="downloads.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">∿</span> LiveWDF</a>
+      <nav aria-label="Main navigation">
+        <a href="index.html#rig">The Rig</a>
+        <a href="index.html#presets">Factory presets</a>
+        <a href="index.html#demos">Sound demos</a>
+        <a href="index.html#architecture">Architecture</a>
+        <a href="how-it-works.html">How it works</a>
+        <a href="optimizations.html">Optimizations</a>
+        <a href="downloads.html" aria-current="page">Downloads</a>
+        <a href="guide.html">Guide</a>
+        <a href="branding.html">Branding</a>
+        <a class="repo-link" href="https://github.com/Yahiake/LiveWDF">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="content" class="shell doc">
+    <div class="doc-intro">
+      <p class="section-label">Downloads</p>
+      <h1>Download LiveWDF</h1>
+      <p class="lead">For Windows, macOS, Linux and Raspberry Pi. Free and open source under the AGPL-3.0.</p>
+      <div class="install" data-install>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/Yahiake/LiveWDF/releases/latest">Download the latest release</a>
+        </div>
+        <p class="install-meta"><span class="install-version">On GitHub Releases</span> · <a href="#all">All platforms</a> · <a href="#versions">Other versions</a></p>
+      </div>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <a href="#all">All platforms</a>
+      <a href="#contents">What is included</a>
+      <a href="#linux">Linux packages</a>
+      <a href="#versions">Other versions</a>
+    </nav>
+
+    <section id="all" class="doc-section">
+      <h2>All platforms</h2>
+      <div id="all-files">
+        <p>Every installer and archive is attached to the <a href="https://github.com/Yahiake/LiveWDF/releases/latest">latest release on GitHub</a>.</p>
+      </div>
+    </section>
+
+    <section id="contents" class="doc-section">
+      <h2>What is included</h2>
+      <p>Every download has the same three programs:</p>
+      <ul>
+        <li><strong>LiveWDF Rig</strong>, a chain of amps, pedals and cabinets, as a VST3 plugin and a standalone app.</li>
+        <li><strong>LiveWDF</strong>, one circuit at a time, as a VST3 plugin and a standalone app.</li>
+        <li><strong>LiveWDF Editor</strong>, the schematic editor.</li>
+      </ul>
+      <p>The plugins are VST3 only, there is no AU, AAX, CLAP or LV2 build.</p>
+      <dl class="doc-list">
+        <div><dt>Windows</dt><dd>The installer puts the apps in <code>Program Files\LiveWDF</code> with Start menu entries, and the plugins in <code>Common Files\VST3</code>. The zip has the same files to copy by hand.</dd></div>
+        <div><dt>macOS</dt><dd>The installer puts the apps in <code>/Applications</code> and the plugins in <code>/Library/Audio/Plug-Ins/VST3</code>. The zip has the same files and an <code>INSTALL.txt</code>.</dd></div>
+        <div><dt>Linux</dt><dd>The packages install <code>livewdf</code>, <code>livewdf-rig</code> and <code>livewdf-editor</code> with menu entries, and the plugins in <code>/usr/lib/vst3</code>. The zip has an <code>install.sh</code> that installs into your home folder instead.</dd></div>
+      </dl>
+    </section>
+
+    <section id="linux" class="doc-section">
+      <h2>Linux packages</h2>
+      <h3>Debian, Ubuntu and Raspberry Pi OS, from the apt repository</h3>
+      <p>Add the repository once, and updates come with the rest of your system. It has 64-bit x86, ARM 64-bit and ARM 32-bit packages.</p>
+      <pre><code>sudo curl -fsSLo /etc/apt/keyrings/livewdf-archive-keyring.gpg https://jopdorp.github.io/livewdf-apt/livewdf-archive-keyring.gpg
+echo "deb [signed-by=/etc/apt/keyrings/livewdf-archive-keyring.gpg] https://jopdorp.github.io/livewdf-apt stable main" | sudo tee /etc/apt/sources.list.d/livewdf.list
+sudo apt update &amp;&amp; sudo apt install livewdf</code></pre>
+      <h3>Debian and Ubuntu, one .deb</h3>
+      <pre><code>curl -LO <span data-file="linux x64 deb" data-url>https://github.com/Yahiake/LiveWDF/releases/download/v&lt;version&gt;/LiveWDF-&lt;version&gt;-linux-x86_64.deb</span>
+sudo apt install ./<span data-file="linux x64 deb">LiveWDF-&lt;version&gt;-linux-x86_64.deb</span></code></pre>
+      <h3>Fedora and openSUSE</h3>
+      <pre><code>curl -LO <span data-file="linux x64 rpm" data-url>https://github.com/Yahiake/LiveWDF/releases/download/v&lt;version&gt;/livewdf-&lt;version&gt;-1.x86_64.rpm</span>
+sudo dnf install ./<span data-file="linux x64 rpm">livewdf-&lt;version&gt;-1.x86_64.rpm</span>    # Fedora
+sudo zypper install ./<span data-file="linux x64 rpm">livewdf-&lt;version&gt;-1.x86_64.rpm</span> # openSUSE</code></pre>
+      <h3>Arch Linux</h3>
+      <pre><code>curl -LO <span data-file="linux x64 arch" data-url>https://github.com/Yahiake/LiveWDF/releases/download/v&lt;version&gt;/livewdf-bin-&lt;version&gt;-1-x86_64.pkg.tar.zst</span>
+sudo pacman -U ./<span data-file="linux x64 arch">livewdf-bin-&lt;version&gt;-1-x86_64.pkg.tar.zst</span></code></pre>
+      <p>These commands are for 64-bit x86. On ARM, take the matching <code>aarch64</code> or <code>armv6</code> file from <a href="#all">the list above</a>. The Arch package is 64-bit x86 only.</p>
+    </section>
+
+    <section id="versions" class="doc-section">
+      <h2>Other versions</h2>
+      <div id="version-list">
+        <p>Older releases and the nightly test build are on <a href="https://github.com/Yahiake/LiveWDF/releases">GitHub Releases</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">∿</span> LiveWDF</a>
+      <div><a href="how-it-works.html">How it works</a><a href="optimizations.html">Optimizations</a><a href="downloads.html">Downloads</a><a href="guide.html">Guide</a><a href="branding.html">Branding</a><a href="https://github.com/Yahiake/LiveWDF/blob/main/LICENSE">AGPL-3.0</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="disclaimer.html">Disclaimer</a></div>
+    </div>
+    <p class="shell footer-note">LiveWDF is not affiliated with, endorsed by or sponsored by any maker named here. Product names are trademarks of their owners and are used only to identify the equipment whose circuits were studied. See the <a href="disclaimer.html">disclaimer</a>.</p>
+  </footer>
+</body>
+</html>
