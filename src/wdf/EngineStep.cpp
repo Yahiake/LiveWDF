@@ -68,70 +68,11 @@ bool EngineStep::tryTriodePreview() noexcept {
     return true;
 }
 
-static int railOf(const OpAmpModel& oa, double source) noexcept {
-    const double margin = 1e-3 * (oa.railHigh() - oa.railLow());
-    return source >= oa.railHigh() - margin ? 1 : source <= oa.railLow() + margin ? -1 : 0;
-}
-
-// Simulink's fixed-step zero crossing: the flip is located inside the step by interpolating the comparator's input,
-// and the continuous states are corrected to it. The transfer is built for one step length, so the correction blends
-// the step that held the comparator with the one that flipped it, which is exact for currents that only jump at the
-// flip: the trapezoid's flipped step lands the jump at mid-step, its held step at the end. The reactive states take
-// half the blend, since they also carry the current into the next step and that is the flipped one.
-int EngineStep::timeSwitchEvent(int maxIter, double tol) noexcept {
-    static const double slewShare = std::getenv("LWDF_SLEW") ? std::atof(std::getenv("LWDF_SLEW")) : 0.5;  // EXPERIMENT
-    const int carried = std::exchange(carriedFlip_, -1);
-    static const bool trace = std::getenv("LWDF_TRACE");  // EXPERIMENT
-    static long calls = 0;  // EXPERIMENT
-    ++calls;
-    for (const auto& dev : rootDevices_) {
-        if (dev.kind != DeviceKind::OpAmp)
-            continue;
-        const size_t ci = dev.compIndex, o = static_cast<size_t>(dev.portBase);
-        const OpAmpModel& oa = opAmps_[ci];
-        const double span = oa.railHigh() - oa.railLow(), maxDv = opAmpMaxDv_[ci];
-        const int rail = railOf(oa, opAmpVp_[ci]);
-        const double flipped = OpAmpEngineLaw::sourceVoltage(oa, vv_[o + 1] - vv_[o + 2], opAmpVp_[ci], opAmpAlpha_[ci], maxDv, staticMode_, nullptr);
-        if (rail == 0 || maxDv < span || railOf(oa, flipped) != -rail)
-            continue;
-        vvFlipped_.swap(vv_);
-        iiFlipped_.swap(ii_);
-        vv_ = vvSafe_;
-        ii_ = iiSafe_;
-        opAmpMaxDv_[ci] = 0.0;
-        solveRootsNewtonPass(maxIter, tol, false, true);
-        opAmpMaxDv_[ci] = maxDv;
-        // The output slews through the step past the crossing; a load linear in it sees the swing at mid-rail.
-        const double before = rail * (vvSafe_[o + 1] - vvSafe_[o + 2]), after = rail * (vv_[o + 1] - vv_[o + 2]);
-        const double at = carried == static_cast<int>(ci) ? carriedFlipAt_
-                        : before > 0.0 && after <= 0.0 ? before / (before - after) + slewShare * span / maxDv : -1.0;
-        if (trace)  // EXPERIMENT
-            std::fprintf(stderr, "ev %ld ci %zu rail %d before %.4g after %.4g at %.4f conv %d carried %d\n", calls, ci, rail, before, after, at, int(lastConverged_), carried);
-        if (!lastConverged_ || at < 0.0) {
-            vv_.swap(vvFlipped_);
-            ii_.swap(iiFlipped_);
-            lastConverged_ = true;
-            return -1;
-        }
-        if (at >= 1.0) {
-            carriedFlip_ = static_cast<int>(ci);
-            carriedFlipAt_ = at - 1.0;
-            flipVp_ = opAmpVp_[ci];
-            return static_cast<int>(ci);
-        }
-        const double held = at - 0.5;
-        for (int k = 0; k < K_; ++k) {
-            const size_t r = static_cast<size_t>(k);
-            vv_[r] = vvFlipped_[r] + held * (vv_[r] - vvFlipped_[r]);
-            ii_[r] = iiFlipped_[r] + held * (ii_[r] - iiFlipped_[r]);
-        }
-        flipVp_ = flipped;
-        return static_cast<int>(ci);
-    }
-    return -1;
-}
-
 bool EngineStep::seedOtherRails() noexcept {
+    const auto railOf = [](const OpAmpModel& oa, double source) {
+        const double margin = 1e-3 * (oa.railHigh() - oa.railLow());
+        return source >= oa.railHigh() - margin ? 1 : source <= oa.railLow() + margin ? -1 : 0;
+    };
     std::copy(vv_.begin(), vv_.end(), vvStalled_.begin());
     bool seeded = false;
     for (const auto& dev : rootDevices_) {
@@ -489,7 +430,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         if (lastConverged_)
             vvPrev_ = vv_;
     }
-    const int flip = circuit_.timesSwitchEvents && K_ > 0 && lastConverged_ && !folded && !pipeline ? timeSwitchEvent(maxIter, tol) : -1;
     if (folded) {
         auto& L = lamp_;
         const size_t r = size_t(L.port);
@@ -547,18 +487,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (adjustedTransfer && K_ > 0)
         adjustableTransfer_.correctLoadedNodes(ii_.data(), rootLayout_.nodeCol, nodeData);
 
-    const auto& out = finishStep(sourceValues, sourceCount, tPhase);
-    if (flip >= 0 && lastStateRejected_)
-        carriedFlip_ = -1;
-    else if (flip >= 0) {
-        opAmpVp_[static_cast<size_t>(flip)] = flipVp_;
-        // The next step starts from the flipped solve; only the reactive states took the blend.
-        if (carriedFlip_ != flip) {
-            vv_.swap(vvFlipped_);
-            ii_.swap(iiFlipped_);
-        }
-    }
-    return out;
+    return finishStep(sourceValues, sourceCount, tPhase);
 }
 
 const std::vector<double>& EngineStep::finishStep(const double* sourceValues, size_t sourceCount,

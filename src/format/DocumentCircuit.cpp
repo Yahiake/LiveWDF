@@ -22,7 +22,6 @@ namespace wdf {
 
 Circuit LiveWDFDocument::toCircuit() const {
     Circuit c;
-    c.timesSwitchEvents = instrument.has_value();
     struct DocumentBucketBrigade {
         std::string input, output, clock, common, name;
         BucketBrigadeModel model;

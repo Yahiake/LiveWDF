@@ -523,8 +523,6 @@ struct Circuit {
     std::vector<Dbx200Bias> dbx200Biases;
     // Names of equivalent voltages eliminated by an exact reduction.
     std::vector<std::pair<std::string, std::string>> nodeAliases;
-    // An instrument's oscillator pitch rides on when its comparators flip, so the engine times each flip inside the sample.
-    bool timesSwitchEvents = false;
 
     /// Accurate solves the op-amps' class-AB output stages, Fast and Preview their linear output.
     bool hasClassABOutputs() const {
