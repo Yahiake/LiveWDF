@@ -86,6 +86,17 @@ TEST_CASE("A Lite fitted before a wire moved inside its section is refused", "[f
     CHECK(preamp.fingerprint != rig.sectionFingerprint(preamp));
 }
 
+TEST_CASE("A device saved before its Lite shipped takes the factory file's Lite", "[format][sections]") {
+    const auto drawn = load("schematics/pedals_fx/Boss DS-2 Turbo Distortion.livewdf");
+    auto saved = drawn;
+    saved.profileSections.clear();
+    saved.fingerprintSectionsAs(drawn);
+    const auto sections = saved.sections();
+    const auto drive = std::ranges::find(sections, "drive", &wdf::ProfileSection::type);
+    REQUIRE(drive != sections.end());
+    CHECK(drive->fingerprint == saved.sectionFingerprint(*drive));
+}
+
 TEST_CASE("A section fitted at a moved switch plays in place of the drawn one", "[format][sections]") {
     auto doc = load("schematics/amps/Mesa Boogie Dual Rectifier.livewdf");
     for (auto& part : doc.components)
