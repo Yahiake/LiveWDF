@@ -515,11 +515,13 @@ public:
                 // A stalled step leaves only rounding, which a high-gain law such as an
                 // op-amp's open loop amplifies past tol; whether that rounding lands under
                 // tol must not decide a reject, it differs between compilers. A backtracked
-                // trial kept the last iterate's Jacobian, the floor needs this one's.
-                if (!curValid)
+                // trial kept the last iterate's Jacobian, the floor needs this one's; Preview
+                // keeps its own retry rule.
+                if (!curValid && !ctx.skipIdenticalRetry) {
                     currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
-                curValid = true;
-                reached = base < roundingFloor(ctx);
+                    curValid = true;
+                }
+                reached = curValid && base < roundingFloor(ctx);
                 break;
             }
         }
