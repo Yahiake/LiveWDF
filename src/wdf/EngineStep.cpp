@@ -6,8 +6,9 @@ bool EngineStep::tryTriodePreview() noexcept {
     // Fold the other stages into each triode's load line, using the current
     // transfer matrix even while a control is moving. Reuse the exact local
     // plate and grid laws and keep the trial separate from the accepted state.
-    constexpr int sweeps = 8;
-    constexpr double maxCorrectionVolts = 0.3;
+    // Sweep on until no port would still move by more than the 3 mV the pentode Preview tolerates.
+    constexpr int sweeps = 8, maxSweeps = 32;
+    constexpr double maxCorrectionVolts = 3e-3;
     std::copy(ii_.begin(), ii_.end(), iv_.begin());
     const auto visit = [&](const RootDevice& device, double& plate, double& grid) {
         const int port = device.portBase;
@@ -22,23 +23,31 @@ bool EngineStep::tryTriodePreview() noexcept {
         return solver::RootClosedForms::solveTriode(comp_.tri[device.compIndex].model,
             openPlate, openGrid, Z_.data(), port, K_, plate, grid);
     };
-    for (int sweep = 0; sweep < sweeps; ++sweep)
+    double maxCorrection = 0.;
+    for (int sweep = 1;; ++sweep) {
         for (const auto& device : rootDevices_)
             visit(device, iv_[device.portBase], iv_[device.portBase + 2]);
-
-    double maxCorrection = 0.;
-    for (const auto& device : rootDevices_) {
-        const int port = device.portBase;
-        double plate = 0., grid = 0.;
-        const auto domain = visit(device, plate, grid);
-        const double dp = plate - iv_[port], dg = grid - iv_[port + 2];
-        for (const int row : {port, port + 2}) {
-            const double* z = Z_.data() + static_cast<size_t>(row) * K_;
-            const double correction = std::abs(z[port] * dp + z[port + 2] * dg);
-            if (!(correction <= maxCorrectionVolts)) return false;
-            maxCorrection = std::max(maxCorrection, correction);
+        if (sweep < sweeps)
+            continue;
+        maxCorrection = 0.;
+        bool settled = true;
+        for (const auto& device : rootDevices_) {
+            const int port = device.portBase;
+            double plate = 0., grid = 0.;
+            const auto domain = visit(device, plate, grid);
+            const double dp = plate - iv_[port], dg = grid - iv_[port + 2];
+            for (const int row : {port, port + 2}) {
+                const double* z = Z_.data() + static_cast<size_t>(row) * K_;
+                const double correction = std::abs(z[port] * dp + z[port + 2] * dg);
+                settled &= correction <= maxCorrectionVolts;
+                maxCorrection = std::max(maxCorrection, correction);
+            }
+            vt_[port] = static_cast<double>(domain);
         }
-        vt_[port] = static_cast<double>(domain);
+        if (settled)
+            break;
+        if (sweep == maxSweeps)
+            return false;
     }
 
     for (int row = 0; row < K_; ++row) {
