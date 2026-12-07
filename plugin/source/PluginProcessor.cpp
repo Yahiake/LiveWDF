@@ -338,6 +338,8 @@ bool LiveWDFPluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) 
 // JUCE's standalone player holds the audio callback's lock through prepareToPlay, so the audio thread would wait for every
 // engine to build; it plays silence until the timer prepares, then fades in.
 void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    playedSincePrepare_.store(false, std::memory_order_relaxed);
+    silentTicks_ = reopens_ = 0;
     if (wrapperType == wrapperType_Standalone && !host_ && !quickRig_ && !isNonRealtime()
         && juce::MessageManager::existsAndIsCurrentThread()) {
         preparing_.store(true, std::memory_order_release);
@@ -391,7 +393,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     // Scratch for the dry/wet copy. Pre-size larger than the announced host
     // block so an oversized callback never has to allocate on the audio thread.
     dryBuffer_.setSize(2, std::max(samplesPerBlock, 4096), false, false, true);
-    profileFallback_.setSize(3, dryBuffer_.getNumSamples() + kFallbackCheck, false, false, true);
+    profileFallback_.setSize(6, dryBuffer_.getNumSamples() + kFallbackCheck, false, false, true);
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     standbyTap_.setSize(4, dryBuffer_.getNumSamples(), false, false, true);
     earlyJob_.in.setSize(1 + kJacks, 2 * kControlChunk, false, false, true);
@@ -536,7 +538,7 @@ void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
 
 // Every slot plays at the chain's solve quality, oversampling and Full or Light.
 void LiveWDFPluginProcessor::syncSlotSettings() {
-    static constexpr const char* shared[] = {"oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x",
+    static constexpr const char* shared[] = {"stereo", "oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x",
                                              "compiled_preview", "report_latency", "lite_preamp", "lite_power_amp", "lite_eqs",
                                              "lite_dynamics", "lite_drives", "lite_modulation"};
     for (auto& slot : slots_)
@@ -866,6 +868,34 @@ void LiveWDFPluginProcessor::timerCallback() {
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
+    // JUCE keeps the block size a device reports at start and mutes every block while it is 0. PipeWire's JACK reports
+    // 0 for a moment after activation, so a start in that moment plays nothing until the device reopens. Its client
+    // can crash when closed that early, so the reopen keeps it, and asking for another block size is what makes JUCE
+    // reopen instead of ignoring an unchanged setup. It waits a second between reopens and gives up after three that
+    // prepared us and still played nothing, until the next prepare.
+    if (auto* standalone = juce::StandalonePluginHolder::getInstance();
+        standalone && standalone->processor.get() == this && !playedSincePrepare_.load(std::memory_order_relaxed)
+        && reopens_ < 3 && ++silentTicks_ >= 10) {
+        auto& devices = standalone->deviceManager;
+        if (auto* device = devices.getCurrentAudioDevice();
+            device ? device->getCurrentBufferSizeSamples() > 0
+                         && !(device->getActiveOutputChannels() | device->getActiveInputChannels()).isZero()
+                   : reopenDevice_) {
+            const int attempts = reopens_;
+            reopens_ = -1;
+            if (device) {
+                auto setup = devices.getAudioDeviceSetup();
+                setup.bufferSize = setup.bufferSize == device->getCurrentBufferSizeSamples() ? 0 : device->getCurrentBufferSizeSamples();
+                devices.setAudioDeviceSetup(setup, false);
+            } else
+                devices.restartLastAudioDevice();
+            reopenDevice_ = devices.getCurrentAudioDevice() == nullptr;
+            // prepareToPlay zeroes reopens_. A reopen that prepares us or fails counts and must not re-arm the attempts;
+            // one the device answers with a zero block size again is the same failed start and does not count.
+            reopens_ = reopens_ == 0 || reopenDevice_ ? attempts + 1 : attempts;
+            silentTicks_ = 0;
+        }
+    }
     if (const auto pending = std::exchange(pendingPrepare_, std::nullopt)) {
         prepare(pending->first, pending->second);
         preparing_.store(false, std::memory_order_release);
@@ -909,7 +939,7 @@ void LiveWDFPluginProcessor::timerCallback() {
         applyPendingCircuitOptions();
     measureStaticGain();
     if (!isNonRealtime())
-        deriveEqLight(false);
+        deriveEqLight(waitsForTails());
     // A DSP device or a failed load has no engine to inspect, and its audio needs the same lock.
     if (!isNonRealtime() && !currentDoc_.components.empty() && leftEngine_) {
         const auto audioRevision = audioTransferRevision_.exchange(noAudioSinceTick, std::memory_order_relaxed);
@@ -1067,7 +1097,7 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
                 buildSettledTransfer(work, input, output, fastLive, lag, allowOutputOnly, peak, allowPad);
                 return std::move(work);
             });
-        if (tickSync)
+        if (tickSync || waitsForTails())
             settledTransferJob_.wait();
         preparedTransferRevision_ = revision;
         initialTransferPending_ = false;
@@ -1225,7 +1255,7 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
                                        *document, cacheFile, grid);
                 return std::move(work);
             });
-        if (tickSync)
+        if (tickSync || waitsForTails())
             affineJob_.wait();
         requestedAffineKey_ = key;
     } catch (const std::exception&) {
@@ -1806,6 +1836,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto playedDoc = doc;
     auto lightRight = std::make_unique<SectionModel>(newLight);
     auto preampRight = std::make_unique<SuperSimplePowerAmp>(newPreamp);
+    auto modulationRight = newModulation;
+    auto bbdRight = newBbd;
     {
         const auto lock = lockEngines();
         captureState_.store(CaptureState::idle, std::memory_order_release);
@@ -1848,6 +1880,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsWhole_ = dynamicsWhole;
         std::swap(modulation_, newModulation);
         std::swap(bbd_, newBbd);
+        std::swap(modulationRight_, modulationRight);
+        std::swap(bbdRight_, bbdRight);
         lfoEngine_.swap(newLfo);
         lfoSources_ = std::move(lfoSources);
         lfoBaseSources_ = lfoSources_;
