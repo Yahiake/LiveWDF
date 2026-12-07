@@ -8,6 +8,23 @@
       "type": "power-amp",
       "model": {
         "file": "fender-princeton-reverb-aa1164.json"
+      },
+      "tremolo": {
+        "switch": "VIBRATO",
+        "gain": "PA Grid Leak 1:a",
+        "bias": "PA Grid Bias",
+        "parts": [
+          "INTENSITY",
+          "PA Grid Bias",
+          "PA Grid Leak 1",
+          "PA Grid Leak 2",
+          "PA Coupler 1",
+          "PA Coupler 2",
+          "PA Cathodyne Plate",
+          "PA Cathodyne Supply",
+          "PA Cathodyne Bias",
+          "PA Cathodyne Tail"
+        ]
       }
     },
     {

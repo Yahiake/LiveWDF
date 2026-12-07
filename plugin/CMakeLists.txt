@@ -80,6 +80,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/ModulationLite.h
         source/SuperSimplePowerAmp.cpp
         source/SuperSimplePowerAmp.h
+        source/TremoloLite.cpp
+        source/TremoloLite.h
         source/LiteAdapt.cpp
         source/LiteAdapt.h
         source/SectionModel.h

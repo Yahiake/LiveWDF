@@ -1380,6 +1380,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         else if (modulationStandIn)
             fallbackTap[s] = static_cast<float>(compensate(shadowVolts, gainMakeup)) * outputScale;
         fallbackFlag[s] = rejected || missed ? 1.f : 0.f;
+        if (tremolo_ && lastLeft.nodes)
+            tremolo_->follow(s, *lastLeft.nodes);
         tapSum = 0.;
         tapSteps = 0;
         rejected = false;
@@ -1929,6 +1931,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
         liteChainBlocks_ += standbyDone < numSamples;
     }
+    if (standbyTap && tremolo_ && !tremolo_->power)
+        tremolo_->process(&standbyTap, 1, numSamples);
 
     // Read live node probe voltages for UI from the last processed sample.
     // **Do not step again here.** An extra step advances the engine's state and
@@ -1963,6 +1967,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const auto playPreampLite = [&](juce::AudioBuffer<float>& lite, bool stereo) {
         lite.applyGain(static_cast<float>(inputScale / presetInput));
         playLayers(*preampLeft_, *preampRight_, preampKnobs_, lite, stereo);
+        if (tremolo_ && !tremolo_->power)
+            tremolo_->process(lite.getArrayOfWritePointers(), lite.getNumChannels(), lite.getNumSamples());
         lite.applyGain(static_cast<float>(engineOutputFullScaleVolts_) * outputScale);
     };
     // A pedal's fitted layers play chunk by chunk under the bound, so a slow block stops them at the cutoff.
@@ -1995,7 +2001,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (profileOnly)
         buffer.applyGain(static_cast<float>(inputScale / presetInput));
     if (powerAmpProfileActive_)
-        playInTime([&](auto& part) { playPowerProfile(part, wantStereo); });
+        playInTime([&](auto& part) {
+            if (tremolo_ && tremolo_->power)
+                tremolo_->process(part.getArrayOfWritePointers(), part.getNumChannels(), part.getNumSamples());
+            playPowerProfile(part, wantStereo);
+        });
     if (dynamicsWhole_)
         playInTime([&](auto& part) {
             lightLeft_->sidechain()->processWhole(part.getWritePointer(0), part.getNumSamples());
@@ -2020,6 +2030,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             // The standby preamp feeds the profile throughout, so a miss that stops the exact preamp never switches its input.
             if (standbyTap)
                 std::copy_n(standbyTap, preampLeft_->loaded() ? numSamples : standbyDone, fallbackTap);
+            if (tremolo_ && tremolo_->power)
+                tremolo_->process(&fallbackTap, 1, numSamples);
             liteAdapt_->process(fallbackTap, numSamples);
             liteAdapt_->learn(out, numSamples, alone);
             if (rightTap) {
