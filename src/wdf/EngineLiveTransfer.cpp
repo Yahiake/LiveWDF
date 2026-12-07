@@ -142,6 +142,9 @@ void Engine::prepareExactRoutes(size_t inputSource, int outputNode) {
                                      folded ? lamp_.devices : rootDevices_);
     if (exactRoute(exact::triode))
         triodeDomainTransfer_.prepare(folded ? lamp_.Z : Z_, K_, rootDevices_);
+    std::fprintf(stderr, "exact routes prepared:%s%s%s%s%s%s\n", hasPackedDrivePlan() ? " packed" : "",
+                 affineNodes_.revision == linearRebuilds() ? " affine" : "", affineNodes_.motion ? " motion" : "",
+                 bipolarPreview_ ? " bipolar" : "", lamp_.period ? " lamp" : "", sharedNewtonColumns_.available() ? " shared" : "");
 }
 
 unsigned exact::routes() {
