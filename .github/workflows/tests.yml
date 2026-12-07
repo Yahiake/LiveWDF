@@ -1,17 +1,16 @@
 name: Tests
 
+# A pull request runs what its files need, main the light set, staging and release branches everything.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, staging]
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: [README.md, 'media/**']
   push:
-    branches: [main]
-    paths-ignore: [README.md, 'media/**']
+    branches: [main, staging, 'release/**']
   workflow_dispatch:
     inputs:
       full_audit:
-        description: Audit every factory amp and pedal
+        description: Everything staging runs, every factory amp and pedal audited too
         type: boolean
         default: false
 
@@ -23,10 +22,69 @@ permissions:
   contents: read
 
 jobs:
-  linux:
+  changes:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.full_audit && 120 || 60 }}
+    outputs:
+      linux: ${{ steps.classify.outputs.linux }}
+      desktop: ${{ steps.classify.outputs.desktop }}
+      lint: ${{ steps.classify.outputs.lint }}
+      full: ${{ steps.classify.outputs.full }}
+      audit: ${{ steps.classify.outputs.audit }}
+      files: ${{ steps.classify.outputs.files }}
+    steps:
+      - name: Classify the change
+        id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+          FULL_AUDIT: ${{ inputs.full_audit }}
+        run: |
+          linux=true desktop=true lint=false full=false audit=default files=
+          if [[ -n $PR ]]; then
+            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | select(.status != "removed") | .filename')
+          elif [[ $GITHUB_REF == refs/heads/main && $BEFORE =~ [1-9a-f] ]]; then
+            # The compare API lists at most 300 files, so a longer list stays unread and the push gets the light CI.
+            files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq 'select(.files | length < 300) | .files[] | select(.status != "removed") | .filename')
+          fi
+          if [[ $GITHUB_REF == refs/heads/staging || $GITHUB_REF == refs/heads/release/* || $BASE == staging || $FULL_AUDIT == true ]]; then
+            full=true lint=true audit=all
+          elif [[ -n $files ]]; then
+            linux=false desktop=false
+            # Unknown paths count as code, so a file nobody classified gets the light CI.
+            while read -r file; do
+              case $file in
+                docs/* | media/* | *.md | LICENSE*) ;;
+                schematics/* | tests/fixtures/*) linux=true audit=changed ;;
+                .github/workflows/tests.yml) linux=true desktop=true lint=true ;;
+                .github/* | packaging/*) lint=true ;;
+                editor/*) linux=true ;;
+                *) linux=true desktop=true ;;
+              esac
+            done <<< "$files"
+            [[ $desktop == false ]] || audit=default
+          fi
+          printf '%s\n' "linux=$linux" "desktop=$desktop" "lint=$lint" "full=$full" "audit=$audit" | tee -a "$GITHUB_OUTPUT"
+          printf 'files<<EOF\n%s\nEOF\n' "$files" >> "$GITHUB_OUTPUT"
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.lint == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint the workflows
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint -color -shellcheck= -pyflakes=
+
+  linux:
+    needs: changes
+    if: needs.changes.outputs.linux == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 150 || 60 }}
     env:
       CCACHE_MAXSIZE: 500M
     steps:
@@ -37,7 +95,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ccache xvfb qemu-user jackd2 libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ccache xvfb qemu-user jackd2 pipewire pipewire-jack libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev
 
       # ccache checks every hit against the compiler and preprocessed source, so an old cache only costs misses.
       - uses: actions/cache/restore@v6
@@ -78,11 +136,20 @@ jobs:
       - name: End-to-end tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
-          FULL_AUDIT: ${{ inputs.full_audit }}
+          AUDIT: ${{ needs.changes.outputs.audit }}
+          FILES: ${{ needs.changes.outputs.files }}
         run: |
           xvfb-run -a "build/editor/LiveWDF_Editor_artefacts/Release/LiveWDF Editor" --selftest
-          if [[ "$FULL_AUDIT" == true ]]; then
+          if [[ $AUDIT == all ]]; then
             circuits=(schematics/*/*.livewdf)
+          elif [[ $AUDIT == changed ]]; then
+            # The devices whose schematic or fitted profile the pull request changed.
+            mapfile -t circuits < <(while read -r file; do
+                case $file in
+                  schematics/*.livewdf) echo "$file" ;;
+                  schematics/power-profiles/*) grep -lF "\"$(basename "$file")\"" schematics/*/*.livewdf schematics/*/*/*.livewdf 2>/dev/null ;;
+                esac
+              done <<< "$FILES" | sort -u)
           else
             # CTest already renders the full factory catalog.
             circuits=(
@@ -106,6 +173,13 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: tests/smoke/live_di.sh build
 
+      # Blocking on staging; main runs it for information until it has proven stable there.
+      - name: Live run of saved sessions
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (needs.changes.outputs.full == 'true' || github.event_name == 'push') }}
+        continue-on-error: ${{ needs.changes.outputs.full != 'true' }}
+        timeout-minutes: 15
+        run: tests/smoke/live_run.sh build
+
       - name: Open the VST3 editors in Carla
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -117,7 +191,8 @@ jobs:
             build/plugin/LiveWDF_Plugin_artefacts/Release/VST3/LiveWDF.vst3 "build/plugin/LiveWDF_Rig_artefacts/Release/VST3/LiveWDF Rig.vst3"
 
   desktop:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     name: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -192,3 +267,11 @@ jobs:
           path: shots
           if-no-files-found: error
           retention-days: 3
+
+  # The one check to require: passes when every job the change needed passed.
+  ci-ok:
+    needs: [changes, lint, linux, desktop]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}

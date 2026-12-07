@@ -138,6 +138,14 @@ cmake --build build --config Release --parallel 4 --target LiveWDF_Plugin_VST3 L
 
 The first build may take several minutes. The [circuit regression suite](tests/regression/README.md) requires Python 3.8 or newer and compares saved waveforms, control motion, and ngspice responses. Tests that run ngspice directly are skipped when it is unavailable.
 
+### CI
+
+A pull request into main runs what its files need: docs alone run nothing, schematics and fixtures build on Linux
+and audit the devices they change, workflow and packaging files get actionlint, and anything else builds and tests on
+Linux, macOS and Windows. A push to main runs that light set, with the live run of saved sessions for information.
+Staging and `release/**` run everything, every factory device audited and the live run blocking, and a staging push
+that passes publishes the beta. The `ci-ok` check passes when every job the change needed passed.
+
 ### LiveWDF VST3 in Carla
 
 Carla 2.5.10 can report fresh LiveWDF VST3 knobs at zero. The knobs initialize correctly with [Carla's 2.6 development backend](https://github.com/falkTX/Carla/tree/97a9e0740baf6df2df942495c02532a624c44682).
