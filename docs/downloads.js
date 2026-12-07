@@ -31,10 +31,10 @@
     linux: { x64: "64-bit x86", arm64: "ARM 64-bit (Raspberry Pi 4/5)", arm32: "ARM 32-bit (older Raspberry Pi)" },
   };
   const KIND_NAMES = {
-    exe: "Installer", pkg: "Installer", deb: "Debian, Ubuntu, Raspberry Pi OS (.deb)",
-    rpm: "Fedora, openSUSE (.rpm)", arch: "Arch Linux (pacman)", zip: "Zip archive",
+    exe: "Installer", pkg: "Installer", deb: "Debian/Ubuntu package (.deb)",
+    rpm: "Fedora/openSUSE package (.rpm)", arch: "Arch Linux package", zip: "Zip archive",
   };
-  const BUTTON_NAMES = { deb: "Debian/Ubuntu (.deb)", rpm: "Fedora/openSUSE (.rpm)", arch: "Arch Linux", zip: "Zip" };
+  const BUTTON_NAMES = { deb: "Debian/Ubuntu (.deb)", rpm: "Fedora/openSUSE (.rpm)", arch: "Arch Linux", zip: "Linux (zip)" };
 
   async function detectPlatform() {
     const ua = navigator.userAgent;
@@ -46,7 +46,7 @@
       os = { Windows: "windows", macOS: "macos", Linux: "linux" }[v.platform] || "unknown";
       if (v.architecture === "arm") arch = v.bitness === "32" ? "arm32" : "arm64";
       else if (v.architecture === "x86") arch = v.bitness === "32" ? "x86" : "x64";
-      hints = true;
+      hints = Boolean(v.platform);
     } catch { /* no client hints: fall back to the user agent */ }
     if (!hints) {
       const p = `${ua} ${navigator.platform || ""}`;
@@ -91,7 +91,7 @@
     if (file.os === "windows") return `Download for Windows (${ARCH_NAMES.windows[file.arch]})`;
     if (file.os === "macos") return first ? `Download for macOS (${ARCH_NAMES.macos[file.arch]})` : `${ARCH_NAMES.macos[file.arch]} Mac`;
     const arch = platform.arch === "x64" ? "" : ` · ${platform.arch === "arm64" ? "ARM 64-bit" : "ARM 32-bit"}`;
-    return first && platform.distro ? `Download for Linux (${BUTTON_NAMES[file.kind]})${arch}` : `${BUTTON_NAMES[file.kind]}${arch}`;
+    return `${first ? "Download for " : ""}${BUTTON_NAMES[file.kind]}${arch}`;
   }
 
   function el(tag, props, ...children) {
@@ -144,8 +144,8 @@
     const row = (r, label) => el("li", {},
       el("a", { href: r.html_url, textContent: label }), el("span", { className: "file-meta", textContent: dateOf(r) }));
     const items = [];
-    if (nightly) items.push(el("li", {}, el("a", { href: nightly.html_url, textContent: nightly.name }),
-      el("span", { className: "badge", textContent: "Test build" }), el("span", { className: "file-meta", textContent: dateOf(nightly) })));
+    if (nightly) items.push(el("li", {}, el("span", {}, el("a", { href: nightly.html_url, textContent: nightly.name }), " ",
+      el("span", { className: "badge", textContent: "Test build" })), el("span", { className: "file-meta", textContent: dateOf(nightly) })));
     items.push(...stables.map((r) => row(r, `LiveWDF ${r.tag_name.replace(/^v/, "")}`)));
     box.replaceChildren(el("ul", { className: "file-list" }, ...items),
       el("p", {}, "Each link opens the release with its downloads and notes. A nightly is built from the latest code for testing and may break. ",

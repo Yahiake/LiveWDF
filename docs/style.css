@@ -188,11 +188,11 @@ kbd { font: .82rem/1 var(--mono); padding: .12rem .38rem; border: 1px solid var(
 .install .button { white-space: normal; text-align: center; }
 .install-meta { font-size: .88rem; }
 .doc-section pre { margin: .85rem 0 0; padding: .85rem 1rem; border: 1px solid var(--border); border-radius: .45rem; background: var(--panel); font-size: .84rem; line-height: 1.55; }
-.download-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; margin-top: 1rem; }
-.download-group h3 { margin-top: 0; }
+.download-groups { margin-top: 1.2rem; }
+.download-group h3 { margin: 1.2rem 0 0; }
 .doc-section .file-list { list-style: none; padding: 0; margin: .5rem 0 1rem; }
-.file-list li { display: grid; gap: .1rem; padding-block: .55rem; border-bottom: 1px solid var(--border); }
-.file-meta { color: var(--muted); font: .78rem/1.45 var(--mono); overflow-wrap: anywhere; }
-.badge { justify-self: start; padding: .05rem .45rem; border: 1px solid var(--amber); border-radius: .3rem; color: var(--amber); font: .75rem/1.5 var(--mono); text-transform: uppercase; }
+.file-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem 1rem; padding-block: .55rem; border-bottom: 1px solid var(--border); }
+.file-meta { margin-left: auto; color: var(--muted); font: .78rem/1.45 var(--mono); overflow-wrap: anywhere; }
+.badge { margin-left: .4rem; padding: .05rem .45rem; border: 1px solid var(--amber); border-radius: .3rem; color: var(--amber); font: .75rem/1.5 var(--mono); text-transform: uppercase; }
 .notice { color: var(--amber); }
-@media (max-width: 850px) { .download-groups { grid-template-columns: 1fr; gap: .5rem; } }
+@media (max-width: 540px) { .file-meta { margin-left: 0; } }
