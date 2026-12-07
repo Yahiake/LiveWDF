@@ -123,6 +123,8 @@ struct ExactModule {
         long long gen = -1, used = 0;
         std::vector<double> a, phi, g1, g2, g;
         std::vector<Guard> guards;
+        std::vector<char> have;  // levels computed so far
+        double norm = 0.0;
     };
     struct Point {
         long long t;
@@ -268,9 +270,16 @@ struct ExactSection {
                 xc[static_cast<size_t>(k * K + r)] = cv[static_cast<size_t>(k)] - capVolts(e, k);
         }
         std::copy(capSaved.begin(), capSaved.end(), e.capState_.begin());
+        // A BJT's emitter port only returns the other two currents: its column does not drive the network.
+        zAct = e.Z_;
+        for (int c = 0; c < K; ++c)
+            if (e.rootLayout_.redRow[static_cast<size_t>(c)] < 0)
+                for (int r = 0; r < K; ++r)
+                    zAct[static_cast<size_t>(r * K + c)] = 0.0;
+        zData = zAct.data();
         for (int a = 0; a < nbAll; ++a)
             for (int b = 0; b < nbAll; ++b)
-                zbb[static_cast<size_t>(a * nbAll + b)] = e.Z_[static_cast<size_t>(boundary[static_cast<size_t>(a)] * K + boundary[static_cast<size_t>(b)])];
+                zbb[static_cast<size_t>(a * nbAll + b)] = zAct[static_cast<size_t>(boundary[static_cast<size_t>(a)] * K + boundary[static_cast<size_t>(b)])];
         if (nbAll > 0 && !luFactor(zbb.data(), zbbPiv.data(), nbAll))
             nbAll = 0;
         revision = e.linearRebuilds();
@@ -530,6 +539,48 @@ struct ExactSection {
         return OpAmpEngineLaw::alpha(oa, 1.0) * (oa.openLoopGain * vd - st[m.nc + j]);
     }
 
+    // Phi, G1, G2 at level `level` straight from ten Taylor terms of A h; the step must be short enough.
+    double taylor(const EngineStep& e, const ExactModule& m, ExactModule::Dyn& dy, int level, double* Phi, double* G1, double* G2) {
+        const int n = m.n;
+        const size_t nn = static_cast<size_t>(n * n);
+        const double h = e.T_ / std::ldexp(1.0, level);
+        double* X = aug.data();
+        double* P = term.data();
+        for (size_t i = 0; i < nn; ++i)
+            X[i] = dy.a[i] * h;
+        std::fill(P, P + nn, 0.0);
+        std::fill(Phi, Phi + nn, 0.0);
+        std::fill(G1, G1 + nn, 0.0);
+        std::fill(G2, G2 + nn, 0.0);
+        for (int i = 0; i < n; ++i)
+            P[i * n + i] = 1.0;
+        double fact = 1.0;  // k!
+        for (int k = 0; k <= 10; ++k) {
+            const double c0 = 1.0 / fact, c1 = h / (fact * (k + 1)), c2 = h * h / (fact * (k + 1) * (k + 2));
+            for (size_t i = 0; i < nn; ++i) {
+                Phi[i] += c0 * P[i];
+                G1[i] += c1 * P[i];
+                G2[i] += c2 * P[i];
+            }
+            if (k == 10)
+                break;
+            multiply(P, X, sq.data(), n);
+            std::copy(sq.begin(), sq.begin() + static_cast<std::ptrdiff_t>(nn), P);
+            fact *= (k + 1);
+        }
+        if (level <= kLevels)
+            dy.have[static_cast<size_t>(level)] = 1;
+        return h;
+    }
+
+    void ensureLevel(const EngineStep& e, const ExactModule& m, const ExactModule::Dyn& dy, int level) {
+        if (dy.have[static_cast<size_t>(level)])
+            return;
+        auto& d = const_cast<ExactModule::Dyn&>(dy);
+        const size_t off = static_cast<size_t>(level) * static_cast<size_t>(m.n * m.n);
+        taylor(e, m, d, level, d.phi.data() + off, d.g1.data() + off, d.g2.data() + off);
+    }
+
     void buildDyn(EngineStep& e, ExactModule& m, ExactModule::Dyn& dy, const ExactModule::Alg& al) {
         const int n = m.n, ncm = m.nc;
         const double twoOverT = 2.0 / e.T_;
@@ -603,8 +654,9 @@ struct ExactSection {
                     row[c] = gq.sign * al.vs[static_cast<size_t>(gq.index * n + c)];
             }
         }
-        // e^{A h} and its first two input integrals for h = T / 2^k: a Taylor series on a step short enough that
-        // ten terms are exact, doubled up: Phi(2h) = Phi^2, G1(2h) = G1 + Phi G1, G2(2h) = Phi G2 + G2 + h G1.
+        // e^{A h} and its first two input integrals for h = T / 2^k. Pieces are at most T / 16, so the levels
+        // from the shortest step that ten Taylor terms resolve up to T / 16 are doubled up from it:
+        // Phi(2h) = Phi^2, G1(2h) = G1 + Phi G1, G2(2h) = Phi G2 + G2 + h G1. Finer levels come on demand.
         double norm = 0.0;
         for (int c = 0; c < n; ++c) {
             double sum = 0.0;
@@ -612,59 +664,38 @@ struct ExactSection {
                 sum += std::abs(A[static_cast<size_t>(r * n + c)]);
             norm = std::max(norm, sum);
         }
-        double h = e.T_ / static_cast<double>(kFull);
-        int extra = 0;
-        while (norm * h > 0.125) {
-            h *= 0.5;
-            ++extra;
-        }
+        dy.norm = norm;
+        std::fill(dy.have.begin(), dy.have.end(), 0);
+        int start = kChunkLevel;
+        while (norm * e.T_ / std::ldexp(1.0, start) > 0.125)
+            ++start;
         const size_t nn = static_cast<size_t>(n * n);
-        double* X = aug.data();
-        double* P = term.data();
-        double* Phi = t2.data();
-        double* G1 = t3.data();
-        double* G2 = t4.data();
-        for (size_t i = 0; i < nn; ++i)
-            X[i] = A[i] * h;
-        std::fill(P, P + nn, 0.0);
-        std::fill(Phi, Phi + nn, 0.0);
-        std::fill(G1, G1 + nn, 0.0);
-        std::fill(G2, G2 + nn, 0.0);
-        for (int i = 0; i < n; ++i)
-            P[i * n + i] = 1.0;
-        double fact = 1.0;  // k!
-        for (int k = 0; k <= 10; ++k) {
-            const double c0 = 1.0 / fact, c1 = h / (fact * (k + 1)), c2 = h * h / (fact * (k + 1) * (k + 2));
-            for (size_t i = 0; i < nn; ++i) {
-                Phi[i] += c0 * P[i];
-                G1[i] += c1 * P[i];
-                G2[i] += c2 * P[i];
-            }
-            multiply(P, X, sq.data(), n);
-            std::copy(sq.begin(), sq.begin() + static_cast<std::ptrdiff_t>(nn), P);
-            fact *= (k + 1);
-        }
-        const auto twice = [&] {
-            // G2 first: it reads the old Phi and G1.
-            multiply(Phi, G2, sq.data(), n);
-            for (size_t i = 0; i < nn; ++i)
-                G2[i] += sq[i] + h * G1[i];
-            multiply(Phi, G1, sq.data(), n);
-            for (size_t i = 0; i < nn; ++i)
-                G1[i] += sq[i];
-            multiply(Phi, Phi, sq.data(), n);
-            std::copy(sq.begin(), sq.begin() + static_cast<std::ptrdiff_t>(nn), Phi);
-            h *= 2.0;
+        // A step shorter than the finest stored level starts in scratch.
+        const auto at = [&](std::vector<double>& levels, std::vector<double>& scratch, int level) {
+            return level <= kLevels ? levels.data() + static_cast<size_t>(level) * nn
+                                    : scratch.data() + static_cast<size_t>(level & 1) * nn;
         };
-        for (int k = 0; k < extra; ++k)
-            twice();
-        for (int level = kLevels; level >= 0; --level) {
-            const size_t off = static_cast<size_t>(level) * nn;
-            std::copy(Phi, Phi + nn, dy.phi.data() + off);
-            std::copy(G1, G1 + nn, dy.g1.data() + off);
-            std::copy(G2, G2 + nn, dy.g2.data() + off);
-            if (level > 0)
-                twice();
+        double* Phi = at(dy.phi, t2, start);
+        double* G1 = at(dy.g1, t3, start);
+        double* G2 = at(dy.g2, t4, start);
+        double h = taylor(e, m, dy, start, Phi, G1, G2);
+        for (int level = start - 1; level >= kChunkLevel; --level) {
+            double* P = at(dy.phi, t2, level);
+            double* Q1 = at(dy.g1, t3, level);
+            double* Q2 = at(dy.g2, t4, level);
+            multiply(Phi, G2, Q2, n);
+            multiply(Phi, G1, Q1, n);
+            for (size_t i = 0; i < nn; ++i) {
+                Q2[i] += G2[i] + h * G1[i];
+                Q1[i] += G1[i];
+            }
+            multiply(Phi, Phi, P, n);
+            if (level <= kLevels)
+                dy.have[static_cast<size_t>(level)] = 1;
+            Phi = P;
+            G1 = Q1;
+            G2 = Q2;
+            h *= 2.0;
         }
         ++m.dynBuilds;
     }
@@ -723,7 +754,8 @@ struct ExactSection {
     }
 
     void propagate(const EngineStep& e, const ExactModule& m, const ExactModule::Dyn& dy, const double* from, double* to,
-                   long long t, int level) const {
+                   long long t, int level) {
+        ensureLevel(e, m, dy, level);
         const int n = m.n;
         const size_t off = static_cast<size_t>(level) * static_cast<size_t>(n * n);
         const double* phi = dy.phi.data() + off;
@@ -885,8 +917,7 @@ struct ExactSection {
                     continue;
                 }
                 // Bisect on the grid: keep the last point before the switch, then step one grid unit past it.
-                std::copy(m.s.begin(), m.s.end(), m.lo.begin());
-                std::copy(m.lo.begin(), m.lo.end(), m.s2.begin());
+                std::copy(m.s.begin(), m.s.end(), m.s2.begin());
                 long long tl = t;
                 while (piece > 1) {
                     piece >>= 1;
@@ -1026,6 +1057,7 @@ struct ExactSection {
     }
 
     const double* zData = nullptr;
+    std::vector<double> zAct;
 };
 
 EngineStep::ExactSectionPtr::ExactSectionPtr(const ExactSectionPtr& other)
@@ -1411,6 +1443,7 @@ void EngineStep::detectExactSection() {
             dy.g2.assign((kLevels + 1) * n * n, 0.0);
             dy.g.assign(maxGuards * n, 0.0);
             dy.guards.reserve(maxGuards);
+            dy.have.assign(kLevels + 1, 0);
         }
         m.ampMode.assign(static_cast<size_t>(m.nop), Follow);
         m.seg.assign(m.diodes.size(), 0);
@@ -1477,7 +1510,6 @@ bool EngineStep::stepExactSection() {
     auto& x = *exact_.section;
     const int K = x.K, nc = x.nc;
     ++x.sample;
-    x.zData = Z_.data();
     if (x.revision != linearRebuilds())
         x.probe(*this);
     if (!x.ampReady)
@@ -1544,7 +1576,7 @@ bool EngineStep::stepExactSection() {
                 v += x.pr[static_cast<size_t>(g * nc + k)] * x.aCur[static_cast<size_t>(k)];
             for (int c = 0; c < K; ++c)
                 if (!x.isBoundary[static_cast<size_t>(c)])
-                    v -= Z_[static_cast<size_t>(g * K + c)] * x.iCur[static_cast<size_t>(c)];
+                    v -= x.zData[static_cast<size_t>(g * K + c)] * x.iCur[static_cast<size_t>(c)];
             x.bRhs[static_cast<size_t>(b)] = v;
         }
         luSolve(x.zbb.data(), x.zbbPiv.data(), x.bRhs.data(), x.nbAll);
