@@ -7,7 +7,6 @@
 
 #include "wdf/EngineCompile.h"
 
-#include <memory>
 #include <optional>
 
 namespace wdf {
@@ -464,10 +463,17 @@ protected:
     void resetSwitchLatches() noexcept;
     // A section whose devices are all piecewise linear is stepped exactly within each mode (EngineExact.cpp).
     friend struct ExactSection;
-    struct ExactSectionDeleter {
-        void operator()(ExactSection* section) const noexcept;
+    // Owns the section and copies it with the engine.
+    struct ExactSectionPtr {
+        ExactSection* section = nullptr;
+        ExactSectionPtr() = default;
+        ExactSectionPtr(const ExactSectionPtr& other);
+        ExactSectionPtr& operator=(const ExactSectionPtr& other);
+        ~ExactSectionPtr();
+        ExactSection* operator->() const noexcept { return section; }
+        explicit operator bool() const noexcept { return section != nullptr; }
     };
-    std::unique_ptr<ExactSection, ExactSectionDeleter> exact_;
+    ExactSectionPtr exact_;
     void detectExactSection();
     void resetExactSection() noexcept;
     bool stepExactSection();

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 
 // An instrument's switching section stepped exactly, mode by mode, as MiSTer-Discrete v2 steps its relaxation
 // oscillators (circuitsim/mna.py `_zoh`), extended to any number of mode switches inside the sample.
@@ -610,12 +611,23 @@ struct ExactSection {
     std::vector<double> gStart;
 };
 
-void EngineStep::ExactSectionDeleter::operator()(ExactSection* section) const noexcept { delete section; }
+EngineStep::ExactSectionPtr::ExactSectionPtr(const ExactSectionPtr& other)
+    : section(other.section ? new ExactSection(*other.section) : nullptr) {}
+
+EngineStep::ExactSectionPtr& EngineStep::ExactSectionPtr::operator=(const ExactSectionPtr& other) {
+    if (this != &other) {
+        delete section;
+        section = other.section ? new ExactSection(*other.section) : nullptr;
+    }
+    return *this;
+}
+
+EngineStep::ExactSectionPtr::~ExactSectionPtr() { delete section; }
 
 void EngineStep::detectExactSection() {
     if (latches_.empty() || comp_.cap.empty() || K_ > 48 || !photoresistors_.empty() || lamp_.length)
         return;
-    auto x = std::unique_ptr<ExactSection, ExactSectionDeleter>(new ExactSection);
+    auto x = std::make_unique<ExactSection>();
     const int K = K_;
     for (size_t d = 0; d < rootDevices_.size(); ++d) {
         const auto& dev = rootDevices_[d];
@@ -733,7 +745,7 @@ void EngineStep::detectExactSection() {
     e.ampMode.assign(nop, Follow);
     e.latchModes.assign(e.latchAmp.size(), Follow);
     e.seg.assign(e.diodes.size(), 0);
-    exact_ = std::move(x);
+    exact_.section = x.release();
 }
 
 void EngineStep::resetExactSection() noexcept {
@@ -742,7 +754,7 @@ void EngineStep::resetExactSection() noexcept {
 }
 
 bool EngineStep::stepExactSection() {
-    auto& x = *exact_;
+    auto& x = *exact_.section;
     const int n = x.n, nc = x.nc, K = x.K;
     ++x.sample;
     if (x.revision != linearRebuilds())
