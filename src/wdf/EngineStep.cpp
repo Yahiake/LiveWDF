@@ -73,8 +73,10 @@ bool EngineStep::seedOtherRail(size_t& next) noexcept {
         const double margin = 1e-3 * (oa.railHigh() - oa.railLow());
         return source >= oa.railHigh() - margin ? 1 : source <= oa.railLow() + margin ? -1 : 0;
     };
-    if (next == 0)
+    if (next == 0) {
         std::copy(vv_.begin(), vv_.end(), vvStalled_.begin());
+        std::copy(ii_.begin(), ii_.end(), iiStalled_.begin());
+    }
     for (; next < rootDevices_.size(); ++next) {
         const auto& dev = rootDevices_[next];
         if (dev.kind != DeviceKind::OpAmp)
@@ -88,14 +90,13 @@ bool EngineStep::seedOtherRail(size_t& next) noexcept {
         const int rail = railOf(oa, opAmpVp_[ci]);
         if (rail == 0 || railOf(oa, source(vvStalled_[o + 1] - vvStalled_[o + 2])) != rail)
             continue;
-        for (size_t r = 0; r < k; ++r)
-            vv_[r] = vOc_[r] - std::inner_product(iiSafe_.begin(), iiSafe_.end(), Z_.begin() + static_cast<long>(r * k), 0.0);
+        std::copy(vvStalled_.begin(), vvStalled_.end(), vv_.begin());
         // The output current that holds the other rail's source against the network seen from the output port.
         const double g = 1.0 / oa.outputImpedance, zo = Z_[o * k + o];
         const double gv = g * oa.outputVoltageWeight() - (oa.hasClassABOutput() && oa.outputResistanceEmbedded ? g : 0.0);
-        const double current = (gv * (vv_[o] + zo * iiSafe_[o]) - g * source(-rail * (oa.railHigh() - oa.railLow()))) / (1.0 + gv * zo);
+        const double current = (gv * (vv_[o] + zo * iiStalled_[o]) - g * source(-rail * (oa.railHigh() - oa.railLow()))) / (1.0 + gv * zo);
         for (size_t r = 0; r < k; ++r)
-            vv_[r] -= Z_[r * k + o] * (current - iiSafe_[o]);
+            vv_[r] -= Z_[r * k + o] * (current - iiStalled_[o]);
         ++next;
         return true;
     }
