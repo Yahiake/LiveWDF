@@ -136,7 +136,7 @@ void exportDeck(wdf::Circuit circuit, size_t input, const wdf::LiveWDFDocument& 
     }
     const auto exported = wdf::spiceExport(circuit, sampleRate, 0.0);
     if (!exported.ok) throw std::runtime_error(exported.diagnostics);
-    if (!circuit.bucketBrigades.empty() || !circuit.ctrlRes.empty() || !circuit.rmsDetectors.empty())
+    if (!circuit.bucketBrigades.empty() || std::ranges::any_of(circuit.ctrlRes, [](const auto& r) { return !r.ota; }) || !circuit.rmsDetectors.empty())
         throw std::runtime_error("A saved SPICE reference requires supported time-domain devices");
     const auto control = exported.netlist.find(".control");
     if (control == std::string::npos) throw std::runtime_error("Export has no analysis block");
