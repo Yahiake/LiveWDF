@@ -5,6 +5,8 @@
 AppId={{EDEF0651-B467-4FDC-8CD9-34A0D430678D}
 AppName=LiveWDF
 AppVersion={#Version}
+; A nightly is 1.0.5-nightly.20261207 but the file version takes only numbers.
+VersionInfoVersion={#Copy(Version, 1, Pos("-", Version + "-") - 1)}
 AppPublisher=Yahia Kemari
 AppPublisherURL=https://github.com/Yahiake/LiveWDF
 DefaultDirName={autopf}\LiveWDF

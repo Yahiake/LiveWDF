@@ -166,7 +166,7 @@ jobs:
           pkgbuild --analyze --root root bundles.plist
           for i in 0 1 2 3 4; do plutil -replace $i.BundleIsRelocatable -bool NO bundles.plist; done
           ! grep -A1 BundleIsRelocatable bundles.plist | grep -q '<true/>'
-          pkgbuild --root root --component-plist bundles.plist --identifier com.yahia.livewdf --version "$VERSION" --install-location / livewdf.pkg
+          pkgbuild --root root --component-plist bundles.plist --identifier com.yahia.livewdf --version "${VERSION%%-*}" --install-location / livewdf.pkg
           sed "s/@ARCH@/${{ matrix.arch }}/" packaging/macos/distribution.xml > distribution.xml
           productbuild --distribution distribution.xml --resources resources --package-path . "$NAME.pkg"
           sudo installer -pkg "$NAME.pkg" -target /
@@ -213,13 +213,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y rpm
+          # Nightlies (1.0.5-nightly.20261207) must sort before the 1.0.5 release: deb 1.0.5~nightly20261207, rpm 1.0.5-0.nightly20261207.
+          number=${VERSION%%-*}
+          pre=$(printf %s "${VERSION#"$number"}" | tr -d .-)
           for arch in x86_64:amd64 aarch64:arm64 armv6:armhf; do
             name=LiveWDF-$VERSION-linux-${arch%:*}
             unzip -q "$name.zip"
             LIVEWDF_PREFIX=/usr LIVEWDF_VST3DIR=/usr/lib/vst3 LIVEWDF_DESTDIR="$PWD/deb" sh "$name/install.sh"
             install -Dm644 LICENSE deb/usr/share/doc/livewdf/copyright
             mkdir deb/DEBIAN
-            sed "s/@VERSION@/$VERSION/; s/@ARCH@/${arch#*:}/" packaging/linux/control.in > deb/DEBIAN/control
+            sed "s/@VERSION@/$number${pre:+~$pre}/; s/@ARCH@/${arch#*:}/" packaging/linux/control.in > deb/DEBIAN/control
             dpkg-deb --root-owner-group --build deb "$name.deb"
             dpkg-deb --info "$name.deb"
             contents=$(dpkg-deb --contents "$name.deb"); printf '%s\n' "$contents"
@@ -227,12 +230,12 @@ jobs:
             printf '%s\n' "$contents" | grep -F 'LiveWDF Rig.vst3'
             rm -rf deb
             if [ "${arch%:*}" != armv6 ]; then
-              rpmbuild -bb --target "${arch%:*}" --define "ver $VERSION" --define "zip $PWD/$name" --define "_rpmdir $PWD" --define "_build_name_fmt %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" packaging/linux/livewdf.spec
-              rpm -qip "livewdf-$VERSION-1.${arch%:*}.rpm"
-              contents=$(rpm -qlp "livewdf-$VERSION-1.${arch%:*}.rpm"); printf '%s\n' "$contents"
+              rpmbuild -bb --target "${arch%:*}" --define "ver $number" ${pre:+--define "rel 0.$pre"} --define "zip $PWD/$name" --define "_rpmdir $PWD" --define "_build_name_fmt %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" packaging/linux/livewdf.spec
+              rpm -qip "livewdf-$number-"*".${arch%:*}.rpm"
+              contents=$(rpm -qlp "livewdf-$number-"*".${arch%:*}.rpm"); printf '%s\n' "$contents"
               printf '%s\n' "$contents" | grep -F '/livewdf-rig'
               printf '%s\n' "$contents" | grep -F '/LiveWDF Rig.vst3'
-              rpm -qRp "livewdf-$VERSION-1.${arch%:*}.rpm"
+              rpm -qRp "livewdf-$number-"*".${arch%:*}.rpm"
             fi
           done
 
@@ -266,7 +269,9 @@ jobs:
         run: |
           useradd -m builder
           cp packaging/arch/PKGBUILD LiveWDF-*-linux-x86_64.zip /home/builder/
-          sed -i "s/^pkgver=.*/pkgver=$VERSION/; s/^sha256sums_x86_64=.*/sha256sums_x86_64=('$(sha256sum LiveWDF-*-linux-x86_64.zip | cut -d' ' -f1)')/" /home/builder/PKGBUILD
+          # pacman sorts 1.0.5nightly20261207 before 1.0.5, and pkgver takes no hyphen.
+          pkgver=${VERSION%%-*}$(printf %s "${VERSION#"${VERSION%%-*}"}" | tr -d .-)
+          sed -i "s/^pkgver=.*/pkgver=$pkgver/; s/^_ver=.*/_ver=$VERSION/; s/^sha256sums_x86_64=.*/sha256sums_x86_64=('$(sha256sum LiveWDF-*-linux-x86_64.zip | cut -d' ' -f1)')/" /home/builder/PKGBUILD
           chown -R builder /home/builder
           su builder -c 'cd && PACKAGER="Yahia Kemari <64375557+Yahiake@users.noreply.github.com>" makepkg --nodeps'
           pacman -Qip /home/builder/livewdf-bin-*.pkg.tar.zst && pacman -Qlp /home/builder/livewdf-bin-*.pkg.tar.zst
