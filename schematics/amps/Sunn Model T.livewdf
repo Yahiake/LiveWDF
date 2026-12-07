@@ -3519,5 +3519,17 @@
         }
       ]
     }
+  ],
+  "profileSections": [
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "sunn-model-t-input-2-preamp.json"
+      },
+      "when": {
+        "Input": 2
+      }
+    }
   ]
 }
