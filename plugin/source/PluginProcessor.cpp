@@ -339,6 +339,7 @@ bool LiveWDFPluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) 
 // engine to build; it plays silence until the timer prepares, then fades in.
 void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     playedSincePrepare_.store(false, std::memory_order_relaxed);
+    silentTicks_ = reopens_ = 0;
     if (wrapperType == wrapperType_Standalone && !host_ && !quickRig_ && !isNonRealtime()
         && juce::MessageManager::existsAndIsCurrentThread()) {
         preparing_.store(true, std::memory_order_release);
@@ -870,14 +871,17 @@ void LiveWDFPluginProcessor::timerCallback() {
     // JUCE keeps the block size a device reports at start and mutes every block while it is 0. PipeWire's JACK reports
     // 0 for a moment after activation, so a start in that moment plays nothing until the device reopens. Its client
     // can crash when closed that early, so the reopen keeps it, and asking for another block size is what makes JUCE
-    // reopen instead of ignoring an unchanged setup. PipeWire can refuse a quick reactivation, then the next tick retries.
+    // reopen instead of ignoring an unchanged setup. PipeWire can refuse a quick reactivation, so it tries a few times,
+    // a second apart, and a device that really plays nothing is left alone until the next prepare.
     if (auto* standalone = juce::StandalonePluginHolder::getInstance();
-        standalone && standalone->processor.get() == this && !playedSincePrepare_.load(std::memory_order_relaxed)) {
+        standalone && standalone->processor.get() == this && !playedSincePrepare_.load(std::memory_order_relaxed)
+        && reopens_ < 3 && ++silentTicks_ >= 10) {
         auto& devices = standalone->deviceManager;
         if (auto* device = devices.getCurrentAudioDevice();
             device ? device->getCurrentBufferSizeSamples() > 0
                          && !(device->getActiveOutputChannels() | device->getActiveInputChannels()).isZero()
                    : reopenDevice_) {
+            const int attempts = reopens_ + 1;
             if (device) {
                 auto setup = devices.getAudioDeviceSetup();
                 setup.bufferSize = setup.bufferSize == device->getCurrentBufferSizeSamples() ? 0 : device->getCurrentBufferSizeSamples();
@@ -885,6 +889,9 @@ void LiveWDFPluginProcessor::timerCallback() {
             } else
                 devices.restartLastAudioDevice();
             reopenDevice_ = devices.getCurrentAudioDevice() == nullptr;
+            // The reopen prepares us again; that must not re-arm the attempts.
+            silentTicks_ = 0;
+            reopens_ = attempts;
         }
     }
     if (const auto pending = std::exchange(pendingPrepare_, std::nullopt)) {
