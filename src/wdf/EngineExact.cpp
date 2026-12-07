@@ -21,7 +21,7 @@ namespace {
 
 constexpr int kLevels = 20;      // switch times resolve to T / 2^20
 constexpr int kChunkLevel = 4;   // switching functions are checked every T / 16
-constexpr int kMaxEvents = 12;   // one full reset of the test VCO is 8 switches
+constexpr int kMaxEvents = 16;   // one full reset of the test VCO inside a sample is 10 switches
 constexpr int kAlgSlots = 8, kDynSlots = 32;
 constexpr double kDiodeTangentAmps[] = {1e-3, 1e-2};
 

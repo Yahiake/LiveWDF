@@ -210,7 +210,7 @@ TEST_CASE("Newton backtracks through the HM-2 clipping amplifier rail", "[newton
     REQUIRE(engine.stateRejectCount() == 0);
 }
 
-TEST_CASE("The test VCO plays its top note within 40 cents of ngspice at 48 kHz", "[newton][robustness]") {
+TEST_CASE("The test VCO plays its top note within 2 cents of ngspice at 48 kHz", "[newton][robustness]") {
     wdf::LiveWDFDocument document;
     std::string error;
     REQUIRE(document.loadFromFile("schematics/synths/Test VCO.livewdf", error));
@@ -218,7 +218,8 @@ TEST_CASE("The test VCO plays its top note within 40 cents of ngspice at 48 kHz"
     std::vector<double> sources;
     for (const auto& source : circuit.src)
         sources.push_back(source.name == "KEY" ? 5.0 : source.dc);
-    constexpr double fs = 48000.0, ngspiceHz = 2434.193;
+    // ngspice with the engine's op-amp law and its BJT thermal voltage of 25.85 mV.
+    constexpr double fs = 48000.0, ngspiceHz = 2461.081;
     wdf::Engine engine(circuit, fs);
     const int out = engine.nodeIndex(document.outputNet());
     std::vector<double> tail;
@@ -235,7 +236,7 @@ TEST_CASE("The test VCO plays its top note within 40 cents of ngspice at 48 kHz"
             edges.push_back(n - 1 + (mid - tail[n - 1]) / (tail[n] - tail[n - 1]));
     REQUIRE(edges.size() > 100);
     const double hz = fs * (edges.size() - 1) / (edges.back() - edges.front());
-    CHECK(std::abs(1200.0 * std::log2(hz / ngspiceHz)) < 40.0);
+    CHECK(std::abs(1200.0 * std::log2(hz / ngspiceHz)) < 2.0);
     REQUIRE(engine.stateRejectCount() == 0);
 }
 
