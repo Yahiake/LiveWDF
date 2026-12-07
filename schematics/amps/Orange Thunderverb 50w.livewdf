@@ -3411,6 +3411,16 @@
     {
       "id": "amp",
       "type": "drive"
+    },
+    {
+      "id": "amp-b",
+      "type": "drive",
+      "model": {
+        "file": "orange-thunderverb-50w-channel-1.json"
+      },
+      "when": {
+        "Channel": 1
+      }
     }
   ]
 }

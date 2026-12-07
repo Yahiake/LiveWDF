@@ -1888,5 +1888,14 @@
         }
       ]
     }
+  ],
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "k-yd1-yui-driver.json"
+      }
+    }
   ]
 }
