@@ -628,6 +628,7 @@ private:
     void prepare(double sampleRate, int samplesPerBlock);
     std::optional<std::pair<double, int>> pendingPrepare_;
     std::atomic<bool> playedSincePrepare_{false};
+    bool reopenDevice_ = false;
     std::atomic<bool> preparing_{false};
     std::atomic<bool> tunerOpen_{false};
     float tunerGain_ = 1.f;
