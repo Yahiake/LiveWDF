@@ -20,7 +20,8 @@
       "id": "C1",
       "properties": {
         "label": "C1",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "cap",
       "values": {
@@ -36,7 +37,8 @@
     {
       "id": "R1",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "res",
       "values": {
@@ -52,7 +54,8 @@
     {
       "id": "R2",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "res",
       "values": {
@@ -81,7 +84,8 @@
       "id": "V1",
       "properties": {
         "model": "ECC83",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "triode",
       "values": {
@@ -97,7 +101,8 @@
     {
       "id": "C2",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "cap",
       "values": {
@@ -113,7 +118,8 @@
     {
       "id": "R3",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "res",
       "values": {
@@ -141,7 +147,8 @@
     {
       "id": "R4",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "res",
       "values": {
@@ -158,7 +165,8 @@
       "id": "VDC1",
       "properties": {
         "label": "VDC1",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "rail",
       "values": {
@@ -174,7 +182,8 @@
     {
       "id": "C3",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "cap",
       "values": {
@@ -190,7 +199,8 @@
     {
       "id": "R5",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "res",
       "values": {
@@ -206,7 +216,8 @@
     {
       "id": "R6",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "res",
       "values": {
@@ -224,7 +235,8 @@
       "properties": {
         "label": "A Gain",
         "taper": "Log",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "pot",
       "values": {
@@ -253,7 +265,8 @@
     {
       "id": "C4",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "cap",
       "values": {
@@ -270,7 +283,8 @@
       "id": "V3",
       "properties": {
         "model": "ECC83",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "triode",
       "values": {
@@ -286,7 +300,8 @@
     {
       "id": "C5",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "cap",
       "values": {
@@ -302,7 +317,8 @@
     {
       "id": "R7",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "res",
       "values": {
@@ -330,7 +346,8 @@
     {
       "id": "R8",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "res",
       "values": {
@@ -346,7 +363,8 @@
     {
       "id": "VDC2",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "rail",
       "values": {
@@ -362,7 +380,8 @@
     {
       "id": "C6",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "cap",
       "values": {
@@ -378,7 +397,8 @@
     {
       "id": "R9",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "res",
       "values": {
@@ -394,7 +414,8 @@
     {
       "id": "R10",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "res",
       "values": {
@@ -412,7 +433,8 @@
       "properties": {
         "label": "A Gain",
         "taper": "Log",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "pot",
       "values": {
@@ -442,7 +464,8 @@
       "id": "V2",
       "properties": {
         "model": "ECC83",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "triode",
       "values": {
@@ -458,7 +481,8 @@
     {
       "id": "C7",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "cap",
       "values": {
@@ -474,7 +498,8 @@
     {
       "id": "R11",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "res",
       "values": {
@@ -502,7 +527,8 @@
     {
       "id": "R12",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "res",
       "values": {
@@ -518,7 +544,8 @@
     {
       "id": "R13",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "res",
       "values": {
@@ -535,7 +562,8 @@
       "id": "C8",
       "properties": {
         "label": "C8",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "cap",
       "values": {
@@ -553,7 +581,8 @@
       "properties": {
         "label": "A Treble",
         "taper": "Linear",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "pot",
       "values": {
@@ -570,7 +599,8 @@
     {
       "id": "C9",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "cap",
       "values": {
@@ -588,7 +618,8 @@
       "properties": {
         "label": "A Bass",
         "taper": "Log",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "pot",
       "values": {
@@ -607,7 +638,8 @@
       "properties": {
         "label": "A Middle",
         "taper": "Linear",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "pot",
       "values": {
@@ -624,7 +656,8 @@
     {
       "id": "C10",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "cap",
       "values": {
@@ -654,7 +687,8 @@
       "properties": {
         "label": "A Volume",
         "taper": "Log",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "pot",
       "values": {
@@ -671,7 +705,8 @@
     {
       "id": "R14",
       "properties": {
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "section": "amp"
       },
       "type": "res",
       "values": {
@@ -688,7 +723,8 @@
       "id": "B C1",
       "properties": {
         "label": "C1",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "cap",
       "values": {
@@ -704,7 +740,8 @@
     {
       "id": "B R1",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "res",
       "values": {
@@ -721,7 +758,8 @@
       "id": "B V1",
       "properties": {
         "model": "ECC83",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "triode",
       "values": {
@@ -737,7 +775,8 @@
     {
       "id": "B C2",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "cap",
       "values": {
@@ -753,7 +792,8 @@
     {
       "id": "B R3",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "res",
       "values": {
@@ -781,7 +821,8 @@
     {
       "id": "B R4",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "res",
       "values": {
@@ -798,7 +839,8 @@
       "id": "B VDC1",
       "properties": {
         "label": "VDC1",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "rail",
       "values": {
@@ -814,7 +856,8 @@
     {
       "id": "B C3",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "cap",
       "values": {
@@ -830,7 +873,8 @@
     {
       "id": "B R5",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "res",
       "values": {
@@ -846,7 +890,8 @@
     {
       "id": "B R6",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "res",
       "values": {
@@ -874,7 +919,8 @@
     {
       "id": "B C4",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "cap",
       "values": {
@@ -891,7 +937,8 @@
       "id": "B V3",
       "properties": {
         "model": "ECC83",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "triode",
       "values": {
@@ -907,7 +954,8 @@
     {
       "id": "B C5",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "cap",
       "values": {
@@ -935,7 +983,8 @@
     {
       "id": "B R8",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "res",
       "values": {
@@ -951,7 +1000,8 @@
     {
       "id": "B VDC2",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "rail",
       "values": {
@@ -967,7 +1017,8 @@
     {
       "id": "B C6",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "cap",
       "values": {
@@ -983,7 +1034,8 @@
     {
       "id": "B R9",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "res",
       "values": {
@@ -999,7 +1051,8 @@
     {
       "id": "B R10",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "res",
       "values": {
@@ -1028,7 +1081,8 @@
       "id": "B V2",
       "properties": {
         "model": "ECC83",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "triode",
       "values": {
@@ -1044,7 +1098,8 @@
     {
       "id": "B C7",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "cap",
       "values": {
@@ -1060,7 +1115,8 @@
     {
       "id": "B R11",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "res",
       "values": {
@@ -1088,7 +1144,8 @@
     {
       "id": "B R12",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "res",
       "values": {
@@ -1104,7 +1161,8 @@
     {
       "id": "B R13",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "res",
       "values": {
@@ -1121,7 +1179,8 @@
       "id": "B C8",
       "properties": {
         "label": "C8",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "cap",
       "values": {
@@ -1137,7 +1196,8 @@
     {
       "id": "B C9",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "cap",
       "values": {
@@ -1153,7 +1213,8 @@
     {
       "id": "B C10",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "cap",
       "values": {
@@ -1181,7 +1242,8 @@
     {
       "id": "B R14",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "res",
       "values": {
@@ -1199,7 +1261,8 @@
       "properties": {
         "label": "B Volume",
         "taper": "Log",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "pot",
       "values": {
@@ -1218,7 +1281,8 @@
       "properties": {
         "label": "B Shape",
         "taper": "Linear",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "pot",
       "values": {
@@ -1237,7 +1301,8 @@
       "properties": {
         "label": "B Shape",
         "taper": "Linear",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "pot",
       "values": {
@@ -1256,7 +1321,8 @@
       "properties": {
         "label": "B Gain",
         "taper": "Log",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "pot",
       "values": {
@@ -1275,7 +1341,8 @@
       "properties": {
         "label": "B Gain",
         "taper": "Log",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "pot",
       "values": {
@@ -1293,7 +1360,8 @@
       "id": "B R7",
       "properties": {
         "label": "R7",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "res",
       "values": {
@@ -1309,7 +1377,8 @@
     {
       "id": "B R2",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "section": "amp-b"
       },
       "type": "res",
       "values": {
