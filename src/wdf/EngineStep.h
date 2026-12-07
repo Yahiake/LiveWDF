@@ -14,7 +14,7 @@ namespace wdf {
 class EngineStep : public EngineCompile {
 public:
     bool hasCompiledOptical() const noexcept { return sharedLamps_; }
-    void useCompiledOptical(bool enabled) noexcept { compiledOptical_ = enabled && sharedLamps_; }
+    void useCompiledOptical(bool enabled) noexcept { compiledOptical_ = (enabled || exactRoute(exact::optical)) && sharedLamps_; }
 
     /// Seed the reactive states so sample 1 reproduces the DC operating point.
     void reset() {
@@ -176,6 +176,7 @@ public:
 
     void prepareCircuitPlan();
     void useCircuitPlan(bool enabled) noexcept { circuitPlanEnabled_ = enabled; }
+    void useExactRoutes(bool fast) noexcept { exactRoutes_ = exact::routes(fast); }
     /// Play the plain Ebers-Moll law scaled at the bias point (Fast, Preview); Accurate keeps the full cards.
     void usePlainBjts(bool enabled) noexcept { plainBjtsEnabled_ = enabled; }
     void preparePlainBjts();

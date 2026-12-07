@@ -210,13 +210,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             isCur_[rms.outputCurrentIndex] = rms.detector.outputCurrent();
     }
 
-    if (loadedJunctionEnabled_ && affineNodes_.revision == linearRebuilds() &&
+    if ((loadedJunctionEnabled_ || exactRoute(exact::affine)) && affineNodes_.revision == linearRebuilds() &&
         tryAffineNodes(sourceValues, sourceCount, tol)) {
         tock(prof_.solve);
         return finishStep(sourceValues, sourceCount, tPhase);
     }
     const bool adjustedTransfer = hasAdjustedLiveTransfer();
-    const bool compiled = circuitPlanEnabled_ && circuitPlanRevision_ == linearRebuilds() && !adjustedTransfer;
+    const bool compiled = (circuitPlanEnabled_ || exactRoute(exact::plan)) && circuitPlanRevision_ == linearRebuilds() && !adjustedTransfer;
     double* LIVEWDF_RESTRICT uData = u_.data();
     if (compiled && !driveCoefficients_.empty() && applyCompiledDrive(sourceValues, sourceCount)) {
         tock(prof_.offsets);
@@ -248,7 +248,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             for (const auto& e : xeRows2_) {
                 uData[e.node] = e.val0 * wData[e.col0] + e.val1 * wData[e.col1];
             }
-            const bool packed = loadedJunctionEnabled_ && hasPackedDrivePlan();
+            const bool packed = (loadedJunctionEnabled_ || exactRoute(exact::packed)) && hasPackedDrivePlan();
             if (packed)
                 detail::assignDrivePanels(packedDrive_.panels.data(), packedDrive_.panels.size(),
                     packedDrive_.nodes.data(), packedDrive_.values.data(), xeCols_.data(), wData, uData);
@@ -301,7 +301,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const bool pipeline = pipelineReady();
     plainBjtsActive_ = (plainBjtsEnabled_ || loadedJunctionEnabled_) && plainBjtsRevision_ == linearRebuilds();
     const bool loadedRoot = !pipeline && !folded && loadedJunctionEnabled_ && hasLoadedJunctionPreview() && tryLoadedJunctionRoot();
-    const bool movingAffine = !pipeline && !folded && !loadedRoot && adjustedTransfer && loadedJunctionEnabled_ && affineNodes_.motion &&
+    const bool movingAffine = !pipeline && !folded && !loadedRoot && adjustedTransfer && (loadedJunctionEnabled_ || exactRoute(exact::motion)) && affineNodes_.motion &&
                               affineNodes_.revision == linearRebuilds() && tryAffineMotion(tol);
     const bool compiledRoot = movingAffine || (!pipeline && !folded && !loadedRoot && compiled && maxIter >= 4 &&
                               (!rootFactors_.empty() || !affineRoot_.rows.empty()) && explicitRootsAllowed_ &&

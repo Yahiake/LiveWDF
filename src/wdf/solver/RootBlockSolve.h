@@ -103,6 +103,7 @@ struct BlockSolveContext {
     bool looseAccept = false;
     bool looseAccepted = false;
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
+    bool exactRepair = false;
     bool spent() const noexcept { return deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline; }
 };
 
@@ -253,7 +254,7 @@ public:
         // sample's state converged and never advance a slewing or railed
         // stage.
         bool hasOpAmp = Reduced;
-        const bool capCandidate = ctx.previewMode && view.count > 1;
+        const bool capCandidate = (ctx.previewMode || ctx.exactRepair) && view.count > 1;
         for (int di : devices) {
             if (ctx.rootDevices[di].kind == DeviceKind::OpAmp) {
                 hasOpAmp = true;
@@ -1295,7 +1296,7 @@ public:
             std::ranges::any_of(*view.blocks, [&](const NewtonBlock& block) {
                 return isPushPullPentodeBlock(block, ctx);
             });
-        const bool resweepWorthwhile = ctx.previewMode && view.count > 1 &&
+        const bool resweepWorthwhile = (ctx.previewMode || ctx.exactRepair) && view.count > 1 &&
             (ctx.K >= kCostlyJointRootPorts || dearPushPull);
 
         // Generalized fine blocks are a Gauss-Seidel splitting of a single
@@ -1395,7 +1396,7 @@ public:
         const bool pinChanged = RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
-        const bool acceptNearMiss = (repairSweeps > 0 && ctx.dearJointFallback &&
+        const bool acceptNearMiss = (repairSweeps > 0 && ctx.previewMode && ctx.dearJointFallback &&
             ctx.lastBlockResidual <= 3e-2) ||
             (ctx.looseAccept && ctx.lastBlockResidual <= kPreviewVerifyAccept);
         if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || acceptNearMiss)) {

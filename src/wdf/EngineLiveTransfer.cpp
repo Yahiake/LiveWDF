@@ -3,8 +3,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <numeric>
+#include <string_view>
 #include <tuple>
 
 namespace wdf {
@@ -112,6 +115,62 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
     }
     peer.prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad, nullptr, junction);
     return false;
+}
+
+void Engine::LiveTransferSetup::prepareExactRoutes(size_t inputSource, int outputNode, unsigned routes) {
+    if (!prepared_ || compiledPreview_)
+        return;
+    exactRoutes_ = true;
+    prepared_->exactRoutes_ = routes;
+    // The plan screen may leave the worker at the end of its test signal; the lamp records from the DC point.
+    if (prepared_->exactRoute(exact::lamp))
+        prepared_->reset();
+    prepared_->prepareExactRoutes(inputSource, outputNode);
+}
+
+void Engine::prepareExactRoutes(size_t inputSource, int outputNode) {
+    if (exactRoute(exact::packed))
+        preparePackedDrive();
+    if (exactRoute(exact::affine | exact::motion))
+        prepareAffineNodePreview(inputSource, outputNode);
+    if (exactRoute(exact::bipolar))
+        prepareBipolarPreview(inputSource, outputNode);
+    if (exactRoute(exact::lamp))
+        prepareLampReplay();
+    const bool folded = lamp_.held > 0.0;
+    if (exactRoute(exact::shared))
+        sharedNewtonColumns_.prepare(folded ? lamp_.Zred : Zred_, K_, folded ? lamp_.nRed : nRed_,
+                                     folded ? lamp_.devices : rootDevices_);
+    if (exactRoute(exact::triode))
+        triodeDomainTransfer_.prepare(folded ? lamp_.Z : Z_, K_, rootDevices_);
+    if (std::getenv("LIVEWDF_EXACT_ROUTES"))
+        std::fprintf(stderr, "exact routes prepared:%s%s%s%s%s%s\n", hasPackedDrivePlan() ? " packed" : "",
+                     affineNodes_.revision == linearRebuilds() ? " affine" : "", affineNodes_.motion ? " motion" : "",
+                     bipolarPreview_ ? " bipolar" : "", lamp_.period ? " lamp" : "", sharedNewtonColumns_.available() ? " shared" : "");
+}
+
+unsigned exact::routes(bool fast) {
+    static const char* list = std::getenv("LIVEWDF_EXACT_ROUTES");
+    if (!list)
+        return packed | triode | optical | (fast ? 0 : plan | affine | motion);
+    static const unsigned routes = [] {
+        constexpr std::pair<std::string_view, unsigned> names[] = {
+            {"pentode", pentode}, {"plan", plan}, {"affine", affine}, {"motion", motion}, {"packed", packed},
+            {"shared", shared}, {"triode", triode}, {"zerorows", zerorows}, {"optical", optical}, {"mixed", mixed},
+            {"repair", repair}, {"bipolar", bipolar}, {"lamp", lamp}, {"none", none}, {"all", ~0u & ~bipolar & ~lamp}};
+        unsigned chosen = 0;
+        for (std::string_view rest = list; !rest.empty();) {
+            const auto name = rest.substr(0, rest.find(','));
+            rest.remove_prefix(std::min(rest.size(), name.size() + 1));
+            const auto found = std::ranges::find(names, name, &std::pair<std::string_view, unsigned>::first);
+            if (found == std::end(names))
+                std::fprintf(stderr, "LIVEWDF_EXACT_ROUTES: unknown route %.*s\n", int(name.size()), name.data());
+            else
+                chosen |= found->second;
+        }
+        return chosen;
+    }();
+    return routes;
 }
 
 bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
@@ -239,10 +298,10 @@ void EngineStep::foldLamp() {
 void EngineStep::stepLampReplay() {
     auto& L = lamp_;
     const bool folded = !L.Z.empty();
-    if (folded && !loadedJunctionEnabled_)
+    if (folded && !lampEnabled())
         return;
     const size_t nS = L.ports.size(), w = nS + 1;
-    bool moved = L.rebuilds != linearRebuilds() || (!loadedJunctionEnabled_ && L.alone.empty());
+    bool moved = L.rebuilds != linearRebuilds() || (!lampEnabled() && L.alone.empty());
     for (size_t i = 0; i < nS * nS && !moved && L.controls != liveControlRevision(); ++i)
         moved = L.zLamp[i] != Z_[size_t(L.ports[i / nS]) * K_ + L.ports[i % nS]];
     L.controls = liveControlRevision();
@@ -261,7 +320,7 @@ void EngineStep::stepLampReplay() {
         L.rebuilds = linearRebuilds();
         for (size_t i = 0; i < nS * nS; ++i) L.zLamp[i] = Z_[size_t(L.ports[i / nS]) * K_ + L.ports[i % nS]];
     }
-    if (!loadedJunctionEnabled_ && L.alone.empty())
+    if (!lampEnabled() && L.alone.empty())
         return;
     if (L.period) {
         const double* rec = &L.ring[size_t((L.base + L.phase) % L.length) * w];
@@ -548,15 +607,17 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
             lagCount_ = preparedEngine.lagCount_;
             lagRevision_ = lagPrepared ? linearRebuilds() : -1;
         }
-        if (setup.compiledPreview_) {
+        if (setup.compiledPreview_ || setup.exactRoutes_) {
             std::swap(sharedNewtonColumns_, preparedEngine.sharedNewtonColumns_);
             std::swap(triodeDomainTransfer_, preparedEngine.triodeDomainTransfer_);
             std::swap(packedDrive_, preparedEngine.packedDrive_);
-            std::swap(lamp_, preparedEngine.lamp_);
             if (!packedDrive_.panels.empty())
                 packedDrive_.revision = linearRebuilds();
+            std::swap(lamp_, preparedEngine.lamp_);
             swapAffineNodePreview(preparedEngine);
             adoptBipolarPreview(preparedEngine);
+        }
+        if (setup.compiledPreview_) {
             swapLoadedJunctionPreview(preparedEngine);
         }
     };

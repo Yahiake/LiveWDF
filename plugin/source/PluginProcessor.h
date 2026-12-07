@@ -679,6 +679,7 @@ private:
         bool stereo = false;
         bool compilePreview = false;
     };
+    std::pair<unsigned long long, long long> exactRoutesPrepared_{~0ull, -1};
     std::future<SettledTransfer> settledTransferJob_;
     std::atomic<SettledTransfer*> pendingSettledTransfer_{nullptr}, retiredSettledTransfer_{nullptr};
     bool settledTransferPublished_ = false;
