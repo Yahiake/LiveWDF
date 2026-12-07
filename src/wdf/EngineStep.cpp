@@ -206,7 +206,8 @@ void EngineStep::commitSpan() {
 // enough for its own pole and slew, so its regeneration and a diode switching inside a reset are integrated, not
 // jumped. A reset shorter than a sample flips the same latch twice, so this runs to the sample end, at most `maxSpans`.
 void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double tol) {
-    constexpr int maxSpans = 128, perSample = 16, perSweep = 16;
+    static const double fine = std::getenv("LWDF_FINE") ? std::atof(std::getenv("LWDF_FINE")) : 1.0;  // EXPERIMENT
+    const int maxSpans = int(128 * fine), perSample = 16, perSweep = int(16 * fine);
     constexpr double settled = 1e-3;
     const auto drive = [](const SwitchLatch& l, const std::vector<double>& v) { return l.dir * (v[l.port + 1] - v[l.port + 2]); };
     const auto crossed = [](double from, double to) { return (from > 0.0 && to <= 0.0) || (from <= 0.0 && to < 0.0); };
@@ -236,7 +237,7 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
             const OpAmpModel& oa = opAmps_[l.amp];
             if (l.moving && spans + 1 < maxSpans)
                 length = std::min({length, (oa.railHigh() - oa.railLow()) / (oa.slewRate * 1e6 * T_) / perSweep,
-                                   fs_ / (std::numbers::pi * oa.audioGainBandwidth())});
+                                   fs_ / (fine * std::numbers::pi * oa.audioGainBandwidth())});
         }
         ok = solveSpan(length * T_, adjustedTransfer, maxIter, tol);
         SwitchLatch* flipped = nullptr;
