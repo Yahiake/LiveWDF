@@ -2,8 +2,9 @@
   "version": 3,
   "name": "SSL G-Comp 500",
   "category": "Dynamics",
+  "powerAmpProfile": "ssl-g-comp-500.json",
   "author": "LiveWDF",
-  "description": "The SSL G Series Bus Compressor 500 module: the SL 4000 G bus compressor circuit of T82026 and T82027 with the module's sidechain high-pass filter. HPF Off, 30, 60, 105, 125 and 185 Hz filters only the detector input, a 12 dB/octave unity-gain Sallen-Key stage ahead of the sidechain VCA, so low end pumps the gain reduction less while the audio path stays unfiltered. Threshold, Make-up, the stepped Attack and Release (with Auto), Ratio 2:1, 4:1 and 10:1 and IN match the 4000 G lane. A linked stereo detector is outside this model.",
+  "description": "The SSL G Series Bus Compressor 500 module: the SL 4000 G bus compressor circuit of T82026 and T82027 with the module's sidechain high-pass filter. HPF Off, 30, 60, 105, 125 and 185 Hz filters only the detector input, a 12 dB/octave unity-gain Sallen-Key stage ahead of the sidechain VCA, so low end pumps the gain reduction less while the audio path stays unfiltered. Threshold, Make-up, the stepped Attack and Release (with Auto), Ratio 2:1, 4:1 and 10:1 and IN match the 4000 G lane. With Stereo circuits on, both lanes link as the console's card does: each keeps its own audio path, sidechain VCA, rectifier and slope network, and both detectors diode-OR into the one timing network whose control voltage drives all four VCAs.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -562,7 +563,9 @@
     {
       "id": "RA0",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 100
       },
@@ -577,6 +580,7 @@
       "id": "ATTACK",
       "type": "switch_res",
       "properties": {
+        "channel": "both",
         "label": "Attack",
         "steps": "0.1 ms|0.3 ms|1 ms|3 ms|10 ms|30 ms",
         "select": "4",
@@ -593,7 +597,9 @@
     {
       "id": "RATT01",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 820
       },
@@ -607,7 +613,9 @@
     {
       "id": "RATT03",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 2700
       },
@@ -621,7 +629,9 @@
     {
       "id": "RATT1",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 8200
       },
@@ -635,7 +645,9 @@
     {
       "id": "RATT3",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 27000
       },
@@ -649,7 +661,9 @@
     {
       "id": "RATT10",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 82000
       },
@@ -663,7 +677,9 @@
     {
       "id": "RATT30",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 270000
       },
@@ -678,6 +694,7 @@
       "id": "RELEASE",
       "type": "switch_res",
       "properties": {
+        "channel": "both",
         "label": "Release",
         "steps": "0.1 s|0.3 s|0.6 s|1.2 s|Auto",
         "select": "4",
@@ -694,7 +711,9 @@
     {
       "id": "RREL01",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 180000
       },
@@ -708,7 +727,9 @@
     {
       "id": "CREL01",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 4.7e-07
       },
@@ -722,7 +743,9 @@
     {
       "id": "RREL03",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 270000
       },
@@ -736,7 +759,9 @@
     {
       "id": "CREL03",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 4.7e-07
       },
@@ -750,7 +775,9 @@
     {
       "id": "RREL06",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 560000
       },
@@ -764,7 +791,9 @@
     {
       "id": "CREL06",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 4.7e-07
       },
@@ -778,7 +807,9 @@
     {
       "id": "RREL12",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 1200000
       },
@@ -792,7 +823,9 @@
     {
       "id": "CREL12",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 4.7e-07
       },
@@ -806,7 +839,9 @@
     {
       "id": "RAUTOFAST",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 91000
       },
@@ -820,7 +855,9 @@
     {
       "id": "CAUTOFAST",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 4.7e-07
       },
@@ -834,7 +871,9 @@
     {
       "id": "RAUTOSLOW",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 750000
       },
@@ -848,7 +887,9 @@
     {
       "id": "CAUTOSLOW",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 6.8e-06
       },
@@ -891,7 +932,9 @@
     {
       "id": "EGAIN",
       "type": "vcvs",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "gain": 0.0666,
         "ro": 10
@@ -907,6 +950,7 @@
       "id": "INOUT",
       "type": "switch_res",
       "properties": {
+        "channel": "both",
         "label": "Compressor In / Out",
         "select": "0"
       },
@@ -966,6 +1010,7 @@
       "id": "THRESH",
       "type": "pot",
       "properties": {
+        "channel": "both",
         "label": "Threshold",
         "taper": "Linear",
         "taperNote": "T82027: front-panel threshold, value/code not printed; pin 40 CW, bench CW = higher threshold; Linear kept"
@@ -1017,6 +1062,7 @@
       "id": "MAKEUP",
       "type": "pot",
       "properties": {
+        "channel": "both",
         "label": "Make-up",
         "taper": "Linear",
         "taperNote": "T82027: MAKE UP 25K LIN; model 100K is a DC-command equivalent between sources, behaviour same, left"

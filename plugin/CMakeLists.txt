@@ -280,6 +280,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_gain_reduction COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf"
         --check-gain-reduction)
+    add_test(NAME livewdf_stereo_link COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf"
+        --check-stereo-link)
     add_test(NAME livewdf_keyed_gate COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/ISP Decimator II G String (Noise Terminator Reference).livewdf"
         --check-keyed-gate)

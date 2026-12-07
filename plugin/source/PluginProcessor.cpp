@@ -994,6 +994,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     if ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
         effectiveOversamplingChoice() != attemptedOversamplingChoice_ ||
         (*apvts_.getRawParameterValue("grid_current") > 0.5f) != attemptedGridCurrent_ ||
+        attemptedStereoLink_ != (*apvts_.getRawParameterValue("stereo") > 0.5f && currentDoc_.linkable()) ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
         || attemptedLoopSplit_ != loopHas(chainOrder(), false) || gatedSwitchChanged) {
         const juce::File circuitFile = currentFile_;
@@ -1492,6 +1493,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     attemptedLoopSplit_ = loopHas(chainOrder(), false);
     attemptedOversamplingChoice_ = effectiveOversamplingChoice();
     attemptedGridCurrent_ = *apvts_.getRawParameterValue("grid_current") > 0.5f;
+    attemptedStereoLink_ = *apvts_.getRawParameterValue("stereo") > 0.5f && doc.linkable();
+    // A linked unit's knobs and switches move both lanes.
+    const auto linkedDoc = attemptedStereoLink_ ? doc.linkedStereo() : wdf::LiveWDFDocument{};
+    const auto& controlDoc = attemptedStereoLink_ ? linkedDoc : doc;
     attemptedProfileActive_ = powerAmpProfileControlsAtDefaults();
     if (mainsSupply_)
         mainsSupply_ = mainsSupplyRequested();
@@ -1534,7 +1539,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool profileAvailable = attemptedPowerAmpProfile_ && profileLoaded;
     std::vector<std::pair<int, float>> profileControlDefaults;
     std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs;
-    auto groups = wdf::potControlGroups(doc);
+    auto groups = wdf::potControlGroups(controlDoc);
     const auto knobOf = [&](const std::string& part) -> const std::atomic<float>* {
         for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
             if (std::ranges::find(groups[static_cast<size_t>(group)].members, part, &wdf::LiveControlMember::id) != groups[static_cast<size_t>(group)].members.end())
@@ -1603,7 +1608,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // A dynamics device on Light drops its heavy sidechain circuit, and DynamicsLight drives the rail it leaves.
     constexpr auto dynamicsRail = "LIGHT_CONTROL";
     // A dynamics or modulation Lite stands in for some parts only: switches among them must sit at the fitted throws.
-    auto switchGroups = wdf::switchControlGroups(doc);
+    auto switchGroups = wdf::switchControlGroups(controlDoc);
     std::vector<std::string> coveredSwitches;
     const auto switchedAsFitted = [&](std::vector<std::string> parts) {
         auto covered = *lightSection;
@@ -1622,7 +1627,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool dynamicsLight = newDynamics != nullptr && !dynamicsWhole
         && doc.makeDynamicsLightDocument(newDynamics->removed, newDynamics->controlPart, newDynamics->controlPin,
                                          newDynamics->quiescentVolts(), dynamicsRail, sectionDoc, lastError_);
-    const auto& playbackDoc = section == AmpSection::both && !profileActive && !loopSplit && !dynamicsLight ? doc : sectionDoc;
+    const auto& drawnPlayback = section == AmpSection::both && !profileActive && !loopSplit && !dynamicsLight ? doc : sectionDoc;
+    const auto linkedPlayback = attemptedStereoLink_ ? drawnPlayback.linkedStereo() : wdf::LiveWDFDocument{};
+    const auto& playbackDoc = attemptedStereoLink_ ? linkedPlayback : drawnPlayback;
 
     constexpr int kFactors[] = {1, 2, 4, 8, 2, 4};
     const int factor = kFactors[std::clamp(attemptedOversamplingChoice_, 0, 5)];
@@ -1655,7 +1662,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if (!newLeft || !newRight) {
         return false;
     }
-    int dynamicsControl = -1, dynamicsSense = -1;
+    int dynamicsControl = -1, dynamicsSense = -1, dynamicsSenseRight = -1;
     if (dynamicsLight) {
         const auto sources = playbackDoc.toCircuit().src;
         const auto rail = std::ranges::find(sources, dynamicsRail, &wdf::Src::name);
@@ -1669,6 +1676,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             return false;
         dynamicsControl = static_cast<int>(rail - sources.begin());
         dynamicsSense = newLeft->nodeIndex(net->second);
+        if (const auto right = std::ranges::find(playbackDoc.components, sense->id + "_R", &wdf::SchematicComponent::id);
+            attemptedStereoLink_ && right != playbackDoc.components.end())
+            dynamicsSenseRight = newLeft->nodeIndex(right->pins.at(net->first));
     }
     if (dynamicsLight || dynamicsWhole) {
         for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
@@ -1750,6 +1760,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         if (lfoOut < 0 || lfoFullOut < 0)
             newLfo.reset();
     }
+    int linkIn = -1, linkOut = -1;
+    if (attemptedStereoLink_) {
+        const auto sources = playbackDoc.toCircuit().src;
+        linkIn = static_cast<int>(std::ranges::find(sources, playbackDoc.inputId(true), &wdf::Src::name) - sources.begin());
+        linkOut = newLeft->nodeIndex(playbackDoc.outputNet(true));
+    }
     std::array<int, kJacks> jackSources{inSrcIdx, -1, -1};
     if (const auto parts = jackParts(playbackDoc, kJacks - 1); !parts.empty()) {
         const auto sources = playbackDoc.toCircuit().src;
@@ -1819,7 +1835,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             probeNodes.emplace_back(probe.second, idx);
     }
 
-    const bool outputOnly = acSources.empty() &&
+    const bool outputOnly = acSources.empty() && !attemptedStereoLink_ &&
         std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
     // A switch that gates parts swaps in a circuit that plays at once: its knobs set and the settled transfer's plan and
     // Preview installed here, as the timer would install them ticks after the swap. The old circuit plays until the swap.
@@ -1897,6 +1913,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         eqSeries_ = std::move(eqSeries);
         eqDerivedKey_.clear();
         dynamicsSense_ = dynamicsSense;
+        dynamicsSenseRight_ = dynamicsSenseRight;
         dynamicsWhole_ = dynamicsWhole;
         std::swap(modulation_, newModulation);
         std::swap(bbd_, newBbd);
@@ -1952,6 +1969,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         inSourceIndex_ = inSrcIdx;
         jackSources_ = jackSources;
         outNodeIndex_ = outIdx;
+        linkIn_ = linkIn;
+        linkOut_ = linkOut;
         sendNode_ = -1;
         for (const auto& part : playbackDoc.components)
             if (part.type == "scope" && part.properties.contains("jack"))
@@ -2116,9 +2135,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         lfoColorGroup_ = -1;
         for (size_t i = 0; i < switchGroupsInCircuit_.size(); ++i) {
             for (const auto& member : switchGroupsInCircuit_[i].members) {
-                const auto comp = std::ranges::find(doc.components, member.id,
+                const auto comp = std::ranges::find(controlDoc.components, member.id,
                                                     &wdf::SchematicComponent::id);
-                if (comp == doc.components.end())
+                if (comp == controlDoc.components.end())
                     continue;
                 if (member.id == modulation_.colorSwitch)
                     lfoColorGroup_ = static_cast<int>(i);
