@@ -438,6 +438,10 @@ protected:
     long long affineNodeHits_ = 0;
     bool tryTriodePreview() noexcept;
     bool seedOtherRails() noexcept;
+    int timeSwitchEvent(int maxIter, double tol) noexcept;
+    // A flip whose mid-rail crossing falls past its step lands in the next one, at this fraction of it.
+    int carriedFlip_ = -1;
+    double carriedFlipAt_ = 0.0, flipVp_ = 0.0;
     int triodePreviewCooldown_ = 0;
     long long triodePreviewHits_ = 0;
 
