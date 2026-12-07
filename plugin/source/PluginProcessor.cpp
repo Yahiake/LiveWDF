@@ -1905,6 +1905,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         preampStandIn_ = preampLoaded && standIn && !preampLight;
         preampKnobs_ = std::move(preampKnobs);
         dynamicsControl_ = dynamicsControl;
+        rightFollowsLeft_ = dynamicsControl >= 0;
         eqDerived_ = false;
         eqLeft_.clear();
         eqRight_.clear();
