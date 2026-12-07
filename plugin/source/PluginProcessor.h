@@ -18,6 +18,7 @@
 #include "SectionModel.h"
 #include "format/LiveWDFFile.h"
 #include "format/MidiCv.h"
+#include "dsp/MinBlep.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
 #include "gui/DualOscilloscope.h"
@@ -426,6 +427,9 @@ private:
     std::atomic<std::uint32_t> feeds_{0};
     std::array<int, kJacks> jackSources_{-1, -1, -1};
     wdf::MidiCv midiCv_;
+    // LIVEWDF_SYNTH_BLEP: band-limit the instrument output's steps at the comparator flips the engine located.
+    std::optional<wdf::MinBlep> blep_;
+    double blepLast_ = 0.0, blepSlope_ = 0.0;
     // This chunk's cable audio per input jack, from where this slot is in the block.
     std::array<const float*, kJacks> feed_{};
     int blockAt_ = 0;
