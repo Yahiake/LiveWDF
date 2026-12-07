@@ -82,6 +82,28 @@ void luSolve(const double* a, const int* piv, double* b, int n) {
     }
 }
 
+// The same solve on a factor stored by columns: every update is a contiguous axpy.
+void luSolveColumns(const double* a, const int* piv, double* b, int n) {
+    for (int c = 0; c < n; ++c)
+        if (piv[c] != c)
+            std::swap(b[c], b[piv[c]]);
+    for (int c = 0; c < n; ++c) {
+        const double bc = b[c];
+        if (bc == 0.0)
+            continue;
+        const double* lc = a + c * n;
+        for (int r = c + 1; r < n; ++r)
+            b[r] -= lc[r] * bc;
+    }
+    for (int c = n - 1; c >= 0; --c) {
+        const double* uc = a + c * n;
+        const double bc = b[c] / uc[c];
+        b[c] = bc;
+        for (int r = 0; r < c; ++r)
+            b[r] -= uc[r] * bc;
+    }
+}
+
 void multiply(const double* a, const double* b, double* out, int n) {
     for (int i = 0; i < n; ++i) {
         double* o = out + i * n;
@@ -111,7 +133,7 @@ struct ExactModule {
     struct Alg {
         std::uint64_t key = 0;
         long long gen = -1, used = 0;
-        std::vector<double> lu, ws, vs, gd, jd, efix;
+        std::vector<double> lu, luT, ws, vs, gd, jd, efix;
         std::vector<int> piv;
         long long efixStamp = -1;
     };
@@ -138,6 +160,7 @@ struct ExactModule {
     std::vector<int> act;                 // active column -> local q
     std::vector<int> outCaps, outPorts;   // global capacitors and active ports outside the module
     std::vector<double> prQ, zQ, pcC, xcC;  // the module's rows of the transfer, contiguous
+    std::vector<double> pzT;                // [pr, -Z] of the module's ports by unknown, for port voltages
     std::vector<int> port;                // local q (P then B) -> global port
     std::vector<int> cap;                 // local -> global capacitor
     std::vector<int> amp;                 // local amp -> section amp
@@ -308,6 +331,10 @@ struct ExactSection {
                 m.prQ[static_cast<size_t>(q * m.nc + k)] = pr[static_cast<size_t>(g * nc + m.cap[static_cast<size_t>(k)])];
             for (int u = 0; u < m.nAct; ++u)
                 m.zQ[static_cast<size_t>(q * m.nAct + u)] = zAct[static_cast<size_t>(g * K + m.port[static_cast<size_t>(m.act[static_cast<size_t>(u)])])];
+            for (int k = 0; k < m.nc; ++k)
+                m.pzT[static_cast<size_t>(k * m.nq + q)] = m.prQ[static_cast<size_t>(q * m.nc + k)];
+            for (int u = 0; u < m.nAct; ++u)
+                m.pzT[static_cast<size_t>((m.nc + u) * m.nq + q)] = -m.zQ[static_cast<size_t>(q * m.nAct + u)];
         }
         for (int k = 0; k < m.nc; ++k) {
             const int g = m.cap[static_cast<size_t>(k)];
@@ -385,12 +412,12 @@ struct ExactSection {
         for (size_t d : m.smooth) {
             const auto& dev = e.rootDevices_[d];
             e.currentsForDevice(dev, vTmp.data(), iTmp.data(), nullptr);
-            for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r) {
-                const int lr = m.localOf[static_cast<size_t>(r)];
+            const int l0 = m.localOf[static_cast<size_t>(dev.portBase)];
+            for (int lr = l0; lr < l0 + dev.numPorts; ++lr) {
                 double lin = m.tanI[static_cast<size_t>(lr)];
-                for (int c = 0; c < m.K; ++c)
+                for (int c = l0; c < l0 + dev.numPorts; ++c)
                     lin += m.tanG[static_cast<size_t>(lr * m.K + c)] * v[c];
-                delta[lr] = iTmp[static_cast<size_t>(r)] - lin;
+                delta[lr] = iTmp[static_cast<size_t>(dev.portBase + lr - l0)] - lin;
             }
         }
     }
@@ -462,6 +489,9 @@ struct ExactSection {
         }
         if (!luFactor(M.data(), al.piv.data(), na))
             return false;
+        for (int r = 0; r < na; ++r)
+            for (int c = 0; c < na; ++c)
+                al.luT[static_cast<size_t>(c * na + r)] = M[static_cast<size_t>(r * na + c)];
         // Ws: a capacitor voltage drives its own row, a pole drives the op-amp rows.
         double* colv = m.e.data();
         for (int st = 0; st < n; ++st) {
@@ -473,7 +503,7 @@ struct ExactSection {
                 for (int R = 0; R < m.nActP; ++R)
                     colv[R] = ampHv[static_cast<size_t>(m.port[static_cast<size_t>(m.act[static_cast<size_t>(R)])] * nopAll + j)];
             }
-            luSolve(M.data(), al.piv.data(), colv, na);
+            luSolveColumns(al.luT.data(), al.piv.data(), colv, na);
             for (int u = 0; u < na; ++u)
                 al.ws[static_cast<size_t>(u * n + st)] = colv[u];
         }
@@ -556,7 +586,7 @@ struct ExactSection {
         }
         for (int b = 0; b < m.nB; ++b)
             w0[m.nActP + b] += boundaryAt(m, b, t);
-        luSolve(al.lu.data(), al.piv.data(), w0, na);
+        luSolveColumns(al.luT.data(), al.piv.data(), w0, na);
         for (int w = 0; w < m.nw; ++w) {
             const int lw = m.watch[static_cast<size_t>(w)];
             const double* prw = m.prQ.data() + lw * ncm;
@@ -908,16 +938,14 @@ struct ExactSection {
                 v += wsu[c] * st[c];
             m.x[static_cast<size_t>(u)] = v;
         }
-        const int ncm = m.nc, nA = m.nAct;
-        for (int p = 0; p < m.K; ++p) {
-            const double* prp = m.prQ.data() + p * ncm;
-            const double* zp = m.zQ.data() + p * nA;
-            double v = m.qh[static_cast<size_t>(p)];
-            for (int k = 0; k < ncm; ++k)
-                v += prp[k] * m.x[static_cast<size_t>(k)];
-            for (int u = 0; u < nA; ++u)
-                v -= zp[u] * m.x[static_cast<size_t>(ncm + u)];
-            m.vP[static_cast<size_t>(p)] = v;
+        const int Km = m.K, nq = m.nq;
+        double* vP = m.vP.data();
+        std::copy(m.qh.begin(), m.qh.begin() + Km, vP);
+        for (int u = 0; u < m.na; ++u) {
+            const double xu = m.x[static_cast<size_t>(u)];
+            const double* colu = m.pzT.data() + u * nq;
+            for (int p = 0; p < Km; ++p)
+                vP[p] += colu[p] * xu;
         }
     }
 
@@ -1496,6 +1524,7 @@ void EngineStep::detectExactSection() {
         m.zQ.assign(static_cast<size_t>(m.nq * m.nAct), 0.0);
         m.pcC.assign(static_cast<size_t>(m.nc * m.nc), 0.0);
         m.xcC.assign(static_cast<size_t>(m.nc * m.nAct), 0.0);
+        m.pzT.assign(static_cast<size_t>(m.na * m.nq), 0.0);
         m.dStep.assign(static_cast<size_t>(m.K), 0.0);
         const size_t n = static_cast<size_t>(m.n), na = static_cast<size_t>(m.na), km = static_cast<size_t>(m.K),
                      nq = static_cast<size_t>(m.nq);
@@ -1529,6 +1558,7 @@ void EngineStep::detectExactSection() {
         m.algs.resize(kAlgSlots);
         for (auto& al : m.algs) {
             al.lu.assign(na * na, 0.0);
+            al.luT.assign(na * na, 0.0);
             al.piv.assign(na, 0);
             al.ws.assign(na * n, 0.0);
             al.vs.assign(static_cast<size_t>(m.nw) * n, 0.0);
