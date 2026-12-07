@@ -210,6 +210,20 @@ TEST_CASE("Newton backtracks through the HM-2 clipping amplifier rail", "[newton
     REQUIRE(engine.stateRejectCount() == 0);
 }
 
+TEST_CASE("The test VCO's comparator flips both ways without a rejected sample", "[newton][robustness]") {
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile("schematics/synths/Test VCO.livewdf", error));
+    const auto circuit = document.toCircuit();
+    std::vector<double> sources;
+    for (const auto& source : circuit.src)
+        sources.push_back(source.dc);
+    wdf::Engine engine(circuit, 192000.0);
+    for (int sample = 0; sample < 38400; ++sample)
+        engine.step(sources);
+    REQUIRE(engine.stateRejectCount() == 0);
+}
+
 TEST_CASE("Long-Tailed Pair produces differential balanced phase outputs", "[newton][ltp]") {
     wdf::Engine e(lwdf_test::longTailedPair(), kFs);
     e.reset();
