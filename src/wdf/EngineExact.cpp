@@ -3,18 +3,25 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <memory>
+#include <numeric>
 
-// An instrument's switching section stepped exactly, mode by mode, as MiSTer-Discrete v2 steps its relaxation
-// oscillators (circuitsim/mna.py `_zoh`), extended to any number of mode switches inside the sample.
+// An instrument stepped exactly, module by module. Each module is a linear ODE ds/dt = A s + b(t) in its capacitor
+// voltages and op-amp poles once its devices are fixed: an op-amp follows its pole, slews or sits on a rail, a
+// switching diode is one segment of a convex piecewise-linear law, and a smooth device (BJT, OTA, a diode outside a
+// switching module) is replaced by its tangent plus a remainder current held affine over the sample. Within a mode
+// the module is advanced exactly with e^{A h} and its input integrals, MiSTer-Discrete v2's per-mode step
+// (circuitsim/mna.py `_zoh`); the smooth remainder is corrected by fixed-point passes on the device currents at the
+// sample end and the tangent is refreshed when they stop converging, an exponential Rosenbrock integrator (Hochbruck
+// & Ostermann). Mode switches are located on the exact trajectory by bisection on a 2^-20 grid of the sample.
 //
-// Every device in the section is piecewise linear: an op-amp follows its pole, slews at its rate or sits on a rail;
-// a diode is the maximum of its off line and two tangents; a BJT keeps its tangent while that tangent holds. Within
-// one mode the section is then the linear ODE ds/dt = A s + b in its capacitor voltages and op-amp poles, which the
-// network's own transfer gives exactly: the capacitor's trapezoid port (a, T/2C) is only a parametrisation of a
-// voltage source. Each mode keeps e^{A h} and its input integral for h = T/2^k, so the state reaches any time on a
-// 2^-20 grid of the sample exactly, and a mode switch is located on that grid by bisection of the switching function
-// along the exact trajectory. A sample costs one exact segment per switch plus one.
+// Modules are cut at op-amp outputs, as products solve a voice per module: every node not held by an op-amp joins
+// the elements and devices it touches, a module reading another's op-amp output sees that output as a voltage
+// source whose value is the owner's trajectory through the sample, and the owner sees its load as held from the
+// last values. Op-amp outputs that close a loop (the ladder's resonance, a relaxation oscillator) keep the loop in
+// one module. Modules step in signal order.
 namespace wdf {
 
 namespace {
@@ -23,95 +30,138 @@ constexpr int kLevels = 20;      // switch times resolve to T / 2^20
 constexpr int kChunkLevel = 4;   // switching functions are checked every T / 16
 constexpr int kMaxEvents = 16;   // one full reset of the test VCO inside a sample is 10 switches
 constexpr int kAlgSlots = 8, kDynSlots = 32;
+constexpr int kMaxPasses = 4, kMaxRelinearise = 3;
 constexpr double kDiodeTangentAmps[] = {1e-3, 1e-2};
+constexpr long long kFull = 1LL << kLevels, kChunk = kFull >> kChunkLevel;
 
 enum AmpMode : int { Follow, SlewUp, SlewDown, RailHigh, RailLow };
 
-// Gauss-Jordan inverse with partial pivoting; `m` is destroyed.
-bool invert(double* m, double* inv, int n) {
-    std::fill(inv, inv + n * n, 0.0);
-    for (int i = 0; i < n; ++i)
-        inv[i * n + i] = 1.0;
+bool luFactor(double* a, int* piv, int n) {
     for (int c = 0; c < n; ++c) {
         int p = c;
         for (int r = c + 1; r < n; ++r)
-            if (std::abs(m[r * n + c]) > std::abs(m[p * n + c]))
+            if (std::abs(a[r * n + c]) > std::abs(a[p * n + c]))
                 p = r;
-        if (!(std::abs(m[p * n + c]) > 0.0))
+        piv[c] = p;
+        if (!(std::abs(a[p * n + c]) > 0.0))
             return false;
         if (p != c)
-            for (int k = 0; k < n; ++k) {
-                std::swap(m[p * n + k], m[c * n + k]);
-                std::swap(inv[p * n + k], inv[c * n + k]);
-            }
-        const double d = 1.0 / m[c * n + c];
-        for (int k = 0; k < n; ++k) {
-            m[c * n + k] *= d;
-            inv[c * n + k] *= d;
-        }
-        for (int r = 0; r < n; ++r) {
-            const double f = m[r * n + c];
-            if (r == c || f == 0.0)
+            for (int k = 0; k < n; ++k)
+                std::swap(a[p * n + k], a[c * n + k]);
+        const double d = 1.0 / a[c * n + c];
+        for (int r = c + 1; r < n; ++r) {
+            double& f = a[r * n + c];
+            if (f == 0.0)
                 continue;
-            for (int k = 0; k < n; ++k) {
-                m[r * n + k] -= f * m[c * n + k];
-                inv[r * n + k] -= f * inv[c * n + k];
-            }
+            f *= d;
+            const double* src = a + c * n;
+            double* dst = a + r * n;
+            for (int k = c + 1; k < n; ++k)
+                dst[k] -= f * src[k];
         }
     }
     return true;
 }
 
-void multiply(const double* a, const double* b, double* out, int n) {
-    for (int i = 0; i < n; ++i)
-        for (int j = 0; j < n; ++j) {
-            double s = 0.0;
-            for (int k = 0; k < n; ++k)
-                s += a[i * n + k] * b[k * n + j];
-            out[i * n + j] = s;
-        }
+void luSolve(const double* a, const int* piv, double* b, int n) {
+    for (int c = 0; c < n; ++c)
+        if (piv[c] != c)
+            std::swap(b[c], b[piv[c]]);
+    for (int r = 1; r < n; ++r) {
+        double s = b[r];
+        for (int k = 0; k < r; ++k)
+            s -= a[r * n + k] * b[k];
+        b[r] = s;
+    }
+    for (int r = n - 1; r >= 0; --r) {
+        double s = b[r];
+        for (int k = r + 1; k < n; ++k)
+            s -= a[r * n + k] * b[k];
+        b[r] = s / a[r * n + r];
+    }
 }
+
+void multiply(const double* a, const double* b, double* out, int n) {
+    for (int i = 0; i < n; ++i) {
+        double* o = out + i * n;
+        std::fill(o, o + n, 0.0);
+        for (int k = 0; k < n; ++k) {
+            const double f = a[i * n + k];
+            if (f == 0.0)
+                continue;
+            const double* bk = b + k * n;
+            for (int j = 0; j < n; ++j)
+                o[j] += f * bk[j];
+        }
+    }
+}
+
+int levelOf(long long piece) { return kLevels - (63 - __builtin_clzll(static_cast<unsigned long long>(piece))); }
+long long floorPow2(long long v) { return 1LL << (63 - __builtin_clzll(static_cast<unsigned long long>(v))); }
 
 }  // namespace
 
-struct ExactSection {
+struct ExactModule {
     struct Diode {
-        int port;
+        int port;  // local
         int segs;
         double g[3], i0[3], bp[2];
     };
-    // The network for one set of diode segments: unknowns w = [a; i] (capacitor waves, root currents) are
-    // w = Ws s + w0, the root voltages v = Vs s + v0.
     struct Alg {
         std::uint64_t key = 0;
-        long long gen = -1, stamp = -1, used = 0;
-        std::vector<double> m, minv, ws, vs, gd, jd, w0, v0, e0;
+        long long gen = -1, used = 0;
+        std::vector<double> lu, ws, vs, gd, jd, efix;
+        std::vector<int> piv;
+        long long efixStamp = -1;
     };
     struct Guard {
-        int kind, index;  // 0: rate of amp `index`, 1: pole of amp `index`, 2: voltage of port `index`
+        int kind, index;  // 0: rate of amp `index`, 1: pole of amp `index`, 2: voltage of watched port `index`
         double sign, constant;
     };
     struct Dyn {
         std::uint64_t key = 0;
-        long long gen = -1, stamp = -1, used = 0;
-        std::vector<double> a, phi, gamma, b, g, gd;
+        long long gen = -1, used = 0;
+        std::vector<double> a, phi, g1, g2, g;
         std::vector<Guard> guards;
     };
+    struct Point {
+        long long t;
+        std::vector<double> v;
+    };
 
-    int nc = 0, K = 0, nop = 0, n = 0, na = 0;
-    std::vector<int> capPort, ampPort, latchAmp;
-    std::vector<size_t> ampIndex, bjtDevs;
+    bool switching = false;
+    int K = 0, nB = 0, nq = 0, nc = 0, nop = 0, n = 0, na = 0, nw = 0;
+    std::vector<int> port;                // local q (P then B) -> global port
+    std::vector<int> cap;                 // local -> global capacitor
+    std::vector<int> amp;                 // local amp -> section amp
+    std::vector<int> ampPort;             // local P index of each amp's output
+    std::vector<int> watch;               // local P ports whose voltage the dynamics read
+    std::vector<int> ampWatch;            // amp j: watch index of (+) at 2j, (-) at 2j+1
+    std::vector<int> bOwner, bSlot;       // boundary b: owner module and its export slot
+    std::vector<int> exportPort;          // local P ports other modules read
+    std::vector<size_t> smooth;           // root devices held at a tangent
     std::vector<Diode> diodes;
-    std::vector<double> ampG, ampI, ampHv, tanG, tanI;
-    std::vector<double> pr, pc, xc, qr, qc;
+    std::vector<char> inQ, inC;           // global port / cap membership
+    std::vector<int> localOf;             // global port -> local P index or -1
+
+    std::vector<double> tanG, tanI;       // K x K, K
+    bool tanValid = false;
+    long long gen = 0, clock = 0;
     std::vector<Alg> algs;
     std::vector<Dyn> dyns;
-    std::vector<int> ampMode, seg;
-    long long revision = -1, gen = 0, sample = 0, clock = 0;
-    bool ampReady = false, stale = true;
-    // scratch
-    std::vector<double> s, s1, s2, lo, capSaved, vTmp, iTmp, jTmp, aug, aug2, term, sq, cv, vb;
-    std::vector<int> latchModes;
+    std::vector<int> ampMode, seg, ampMode0, seg0;
+
+    // per sample
+    mutable std::vector<double> pb0, pbs;
+    std::vector<double> qh, qch, s0, s, s1, s2, lo, d0, d1, dn, x, vP, wA, wE, vwA, vwE, bA, bE, gdA, gdE, gStart, e;
+    std::vector<Point> traj;
+    int trajCount = 0;
+    std::vector<long long> bps;
+    long long tA = 0, tE = 0;
+    const Alg* segAlg = nullptr;
+
+    // statistics
+    long long samples = 0, rebuilds = 0, passes = 0, algBuilds = 0, dynBuilds = 0;
 
     std::uint64_t algKey() const noexcept {
         std::uint64_t k = 0;
@@ -126,13 +176,66 @@ struct ExactSection {
         return k;
     }
 
+    template <class Slot>
+    int slotFor(std::vector<Slot>& slots, std::uint64_t key, bool& fresh) {
+        int pick = 0;
+        for (int k = 0; k < static_cast<int>(slots.size()); ++k) {
+            auto& sl = slots[static_cast<size_t>(k)];
+            if (sl.gen == gen && sl.key == key) {
+                sl.used = ++clock;
+                fresh = false;
+                return k;
+            }
+            if (sl.used < slots[static_cast<size_t>(pick)].used)
+                pick = k;
+        }
+        auto& sl = slots[static_cast<size_t>(pick)];
+        sl.key = key;
+        sl.gen = gen;
+        sl.used = ++clock;
+        fresh = true;
+        return pick;
+    }
+};
+
+struct ExactSection {
+    int nc = 0, K = 0, nopAll = 0;
+    std::vector<size_t> ampIndex;  // section amp -> engine op-amp
+    std::vector<int> ampPortG;     // section amp -> global output port
+    std::vector<int> ampModule;    // section amp -> module
+    std::vector<int> latchAmp;
+    std::vector<double> ampG, ampI, ampHv;  // K x K, K, K x nopAll
+    std::vector<double> pr, pc, xc, qr, qc;
+    std::vector<ExactModule> modules;
+    long long revision = -1, sample = 0;
+    bool ampReady = false;
+    // scratch
+    std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4;
+    std::vector<int> latchModes;
+    long long fallbacks = 0;
+    int nbAll = 0;
+    std::vector<int> boundary, zbbPiv;
+    std::vector<char> isBoundary;
+    std::vector<double> zbb, bRhs;
+
+    ~ExactSection() {
+        if (!std::getenv("LWDF_EXACT_DIAG"))
+            return;
+        for (size_t m = 0; m < modules.size(); ++m) {
+            const auto& md = modules[m];
+            std::fprintf(stderr, "exact module %zu: K=%d nB=%d nc=%d nop=%d switching=%d samples=%lld rebuilds=%lld passes=%lld algs=%lld dyns=%lld\n",
+                         m, md.K, md.nB, md.nc, md.nop, md.switching ? 1 : 0, md.samples, md.rebuilds, md.passes, md.algBuilds, md.dynBuilds);
+        }
+        std::fprintf(stderr, "exact fallbacks=%lld\n", fallbacks);
+    }
+
     double capVolts(const EngineStep& e, int k) const {
-        const size_t j = static_cast<size_t>(capPort[static_cast<size_t>(k)]);
+        const size_t j = static_cast<size_t>(e.capPorts_[static_cast<size_t>(k)]);
         return e.acrossPort(j, e.node_) + e.eoff_[j];
     }
 
-    // The section's linear network maps: root open-circuit voltages and capacitor voltages against the capacitor
-    // waves and root currents, read off the engine's own transfer.
+    // The network maps: root open-circuit voltages and capacitor voltages against the capacitor waves and root
+    // currents, read off the engine's own transfer.
     void probe(EngineStep& e) {
         std::copy(e.capState_.begin(), e.capState_.end(), capSaved.begin());
         std::fill(e.capState_.begin(), e.capState_.end(), 0.0);
@@ -165,8 +268,16 @@ struct ExactSection {
                 xc[static_cast<size_t>(k * K + r)] = cv[static_cast<size_t>(k)] - capVolts(e, k);
         }
         std::copy(capSaved.begin(), capSaved.end(), e.capState_.begin());
+        for (int a = 0; a < nbAll; ++a)
+            for (int b = 0; b < nbAll; ++b)
+                zbb[static_cast<size_t>(a * nbAll + b)] = e.Z_[static_cast<size_t>(boundary[static_cast<size_t>(a)] * K + boundary[static_cast<size_t>(b)])];
+        if (nbAll > 0 && !luFactor(zbb.data(), zbbPiv.data(), nbAll))
+            nbAll = 0;
         revision = e.linearRebuilds();
-        ++gen;
+        for (auto& m : modules) {
+            ++m.gen;
+            m.tanValid = false;
+        }
     }
 
     // An op-amp's output port is linear in its port voltages and its pole: read both off the device law with the
@@ -176,10 +287,10 @@ struct ExactSection {
         std::fill(ampI.begin(), ampI.end(), 0.0);
         std::fill(ampHv.begin(), ampHv.end(), 0.0);
         std::fill(vTmp.begin(), vTmp.end(), 0.0);
-        for (int j = 0; j < nop; ++j) {
+        for (int j = 0; j < nopAll; ++j) {
             const size_t ci = ampIndex[static_cast<size_t>(j)];
-            const auto& dev = e.rootDevices_[static_cast<size_t>(std::find_if(e.rootDevices_.begin(), e.rootDevices_.end(),
-                [&](const RootDevice& d) { return d.kind == DeviceKind::OpAmp && d.compIndex == ci; }) - e.rootDevices_.begin())];
+            const auto& dev = *std::find_if(e.rootDevices_.begin(), e.rootDevices_.end(),
+                [&](const RootDevice& d) { return d.kind == DeviceKind::OpAmp && d.compIndex == ci; });
             const double alpha = e.opAmpAlpha_[ci], vp = e.opAmpVp_[ci];
             e.opAmpAlpha_[ci] = 0.0;
             e.opAmpVp_[ci] = 0.0;
@@ -193,40 +304,65 @@ struct ExactSection {
             e.opAmpVp_[ci] = 1.0;
             e.currentsForDevice(dev, vTmp.data(), iTmp.data(), nullptr);
             for (int r = o; r < o + 3; ++r)
-                ampHv[static_cast<size_t>(r * nop + j)] = iTmp[static_cast<size_t>(r)] - ampI[static_cast<size_t>(r)];
+                ampHv[static_cast<size_t>(r * nopAll + j)] = iTmp[static_cast<size_t>(r)] - ampI[static_cast<size_t>(r)];
             e.opAmpAlpha_[ci] = alpha;
             e.opAmpVp_[ci] = vp;
         }
         ampReady = true;
     }
 
-    // A BJT's tangent at the last accepted root voltages.
-    void tangents(EngineStep& e) {
-        std::fill(tanG.begin(), tanG.end(), 0.0);
-        std::fill(tanI.begin(), tanI.end(), 0.0);
-        for (size_t d : bjtDevs) {
+    // ---- per module ----
+
+    // The smooth devices' tangent at local port voltages `v`.
+    void tangentAt(EngineStep& e, ExactModule& m, const double* v) {
+        std::fill(m.tanG.begin(), m.tanG.end(), 0.0);
+        std::fill(m.tanI.begin(), m.tanI.end(), 0.0);
+        for (int p = 0; p < m.K; ++p)
+            vTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])] = v[p];
+        for (size_t d : m.smooth) {
             const auto& dev = e.rootDevices_[d];
-            e.currentsForDevice(dev, e.vvSafe_.data(), iTmp.data(), jTmp.data());
-            const int o = dev.portBase;
-            for (int r = o; r < o + 3; ++r) {
+            e.currentsForDevice(dev, vTmp.data(), iTmp.data(), jTmp.data());
+            for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r) {
+                const int lr = m.localOf[static_cast<size_t>(r)];
                 double i0 = iTmp[static_cast<size_t>(r)];
-                for (int c = o; c < o + 3; ++c) {
+                for (int c = dev.portBase; c < dev.portBase + dev.numPorts; ++c) {
                     const double g = jTmp[static_cast<size_t>(r * K + c)];
-                    tanG[static_cast<size_t>(r * K + c)] = g;
-                    i0 -= g * e.vvSafe_[static_cast<size_t>(c)];
+                    m.tanG[static_cast<size_t>(lr * m.K + m.localOf[static_cast<size_t>(c)])] = g;
+                    i0 -= g * vTmp[static_cast<size_t>(c)];
                 }
-                tanI[static_cast<size_t>(r)] = i0;
+                m.tanI[static_cast<size_t>(lr)] = i0;
             }
         }
-        stale = false;
-        ++gen;
+        m.tanValid = true;
+        ++m.gen;
+        ++m.rebuilds;
     }
 
-    bool tangentsHold(EngineStep& e) {
-        for (size_t d : bjtDevs) {
+    // The smooth devices' current beyond their tangent at local port voltages `v`.
+    void remainder(EngineStep& e, ExactModule& m, const double* v, double* delta) {
+        for (int p = 0; p < m.K; ++p) {
+            vTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])] = v[p];
+            delta[p] = 0.0;
+        }
+        for (size_t d : m.smooth) {
+            const auto& dev = e.rootDevices_[d];
+            e.currentsForDevice(dev, vTmp.data(), iTmp.data(), nullptr);
+            for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r) {
+                const int lr = m.localOf[static_cast<size_t>(r)];
+                double lin = m.tanI[static_cast<size_t>(lr)];
+                for (int c = 0; c < m.K; ++c)
+                    lin += m.tanG[static_cast<size_t>(lr * m.K + c)] * v[c];
+                delta[lr] = iTmp[static_cast<size_t>(r)] - lin;
+            }
+        }
+    }
+
+    // A switching module keeps its tangent while the device law still matches the accepted step.
+    bool tangentsHold(EngineStep& e, const ExactModule& m) {
+        for (size_t d : m.smooth) {
             const auto& dev = e.rootDevices_[d];
             e.currentsForDevice(dev, e.vv_.data(), iTmp.data(), nullptr);
-            for (int r = dev.portBase; r < dev.portBase + 3; ++r) {
+            for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r) {
                 const double i = iTmp[static_cast<size_t>(r)], model = e.ii_[static_cast<size_t>(r)];
                 if (!(std::abs(i - model) <= 1e-6 * std::abs(i) + 1e-12))
                     return false;
@@ -235,159 +371,188 @@ struct ExactSection {
         return true;
     }
 
-    template <class Slot>
-    int slotFor(std::vector<Slot>& slots, std::uint64_t key, bool& fresh) {
-        int pick = 0;
-        for (int k = 0; k < static_cast<int>(slots.size()); ++k) {
-            auto& sl = slots[static_cast<size_t>(k)];
-            if (sl.gen == gen && sl.key == key) {
-                sl.used = ++clock;
-                fresh = false;
-                return k;
-            }
-            if (sl.used < slots[static_cast<size_t>(pick)].used)
-                pick = k;
-        }
-        auto& sl = slots[static_cast<size_t>(pick)];
-        sl.key = key;
-        sl.gen = gen;
-        sl.stamp = -1;
-        sl.used = ++clock;
-        fresh = true;
-        return pick;
-    }
-
-    bool buildAlg(EngineStep& e, Alg& al) {
+    bool buildAlg(ExactModule& m, ExactModule::Alg& al) {
+        const int Km = m.K, nq = m.nq, ncm = m.nc, na = m.na, n = m.n;
         auto& G = al.gd;
-        for (int x = 0; x < K * K; ++x)
-            G[static_cast<size_t>(x)] = ampG[static_cast<size_t>(x)] + tanG[static_cast<size_t>(x)];
-        for (int r = 0; r < K; ++r)
-            al.jd[static_cast<size_t>(r)] = ampI[static_cast<size_t>(r)] + tanI[static_cast<size_t>(r)];
-        for (size_t d = 0; d < diodes.size(); ++d) {
-            const auto& dd = diodes[d];
-            const size_t p = static_cast<size_t>(dd.port), k = static_cast<size_t>(seg[d]);
-            G[p * static_cast<size_t>(K) + p] += dd.g[k];
+        for (int r = 0; r < Km; ++r) {
+            const int gr = m.port[static_cast<size_t>(r)];
+            al.jd[static_cast<size_t>(r)] = ampI[static_cast<size_t>(gr)] + m.tanI[static_cast<size_t>(r)];
+            for (int c = 0; c < Km; ++c)
+                G[static_cast<size_t>(r * Km + c)] = ampG[static_cast<size_t>(gr * K + m.port[static_cast<size_t>(c)])] +
+                                                     m.tanG[static_cast<size_t>(r * Km + c)];
+        }
+        for (size_t d = 0; d < m.diodes.size(); ++d) {
+            const auto& dd = m.diodes[d];
+            const size_t p = static_cast<size_t>(dd.port), k = static_cast<size_t>(m.seg[d]);
+            G[p * static_cast<size_t>(Km) + p] += dd.g[k];
             al.jd[p] += dd.i0[k];
         }
-        auto& M = al.m;
+        auto& M = al.lu;
         std::fill(M.begin(), M.end(), 0.0);
-        const double* Z = e.Z_.data();
-        for (int r = 0; r < K; ++r) {
-            for (int c = 0; c < K; ++c) {
-                const double g = G[static_cast<size_t>(r * K + c)];
+        const double* Z = zData;
+        // Columns: capacitor waves, then the currents of P and B.
+        for (int r = 0; r < Km; ++r) {
+            double* row = M.data() + r * na;
+            for (int c = 0; c < Km; ++c) {
+                const double g = G[static_cast<size_t>(r * Km + c)];
                 if (g == 0.0)
                     continue;
-                for (int k = 0; k < nc; ++k)
-                    M[static_cast<size_t>(r * na + k)] -= g * pr[static_cast<size_t>(c * nc + k)];
-                for (int m = 0; m < K; ++m)
-                    M[static_cast<size_t>(r * na + nc + m)] += g * Z[c * K + m];
+                const int gc = m.port[static_cast<size_t>(c)];
+                for (int k = 0; k < ncm; ++k)
+                    row[k] -= g * pr[static_cast<size_t>(gc * nc + m.cap[static_cast<size_t>(k)])];
+                for (int q = 0; q < nq; ++q)
+                    row[ncm + q] += g * Z[gc * K + m.port[static_cast<size_t>(q)]];
             }
-            M[static_cast<size_t>(r * na + nc + r)] += 1.0;
+            row[ncm + r] += 1.0;
         }
-        for (int k = 0; k < nc; ++k) {
-            for (int c = 0; c < nc; ++c)
-                M[static_cast<size_t>((K + k) * na + c)] = pc[static_cast<size_t>(k * nc + c)];
-            for (int m = 0; m < K; ++m)
-                M[static_cast<size_t>((K + k) * na + nc + m)] = -xc[static_cast<size_t>(k * K + m)];
+        for (int b = Km; b < nq; ++b) {
+            double* row = M.data() + b * na;
+            const int gb = m.port[static_cast<size_t>(b)];
+            for (int k = 0; k < ncm; ++k)
+                row[k] = pr[static_cast<size_t>(gb * nc + m.cap[static_cast<size_t>(k)])];
+            for (int q = 0; q < nq; ++q)
+                row[ncm + q] = -Z[gb * K + m.port[static_cast<size_t>(q)]];
         }
-        if (!invert(M.data(), al.minv.data(), na))
+        for (int k = 0; k < ncm; ++k) {
+            double* row = M.data() + (nq + k) * na;
+            const int gk = m.cap[static_cast<size_t>(k)];
+            for (int c = 0; c < ncm; ++c)
+                row[c] = pc[static_cast<size_t>(gk * nc + m.cap[static_cast<size_t>(c)])];
+            for (int q = 0; q < nq; ++q)
+                row[ncm + q] = -xc[static_cast<size_t>(gk * K + m.port[static_cast<size_t>(q)])];
+        }
+        if (!luFactor(M.data(), al.piv.data(), na))
             return false;
-        // Ws = Minv * Es: a capacitor voltage drives its own row, a pole drives the op-amp output rows.
-        for (int u = 0; u < na; ++u) {
-            const double* mi = al.minv.data() + u * na;
-            for (int k = 0; k < nc; ++k)
-                al.ws[static_cast<size_t>(u * n + k)] = mi[K + k];
-            for (int j = 0; j < nop; ++j) {
+        // Ws: a capacitor voltage drives its own row, a pole drives the op-amp rows.
+        double* col = m.e.data();
+        for (int st = 0; st < n; ++st) {
+            std::fill(col, col + na, 0.0);
+            if (st < ncm) {
+                col[nq + st] = 1.0;
+            } else {
+                const int j = m.amp[static_cast<size_t>(st - ncm)];
+                for (int r = 0; r < Km; ++r)
+                    col[r] = ampHv[static_cast<size_t>(m.port[static_cast<size_t>(r)] * nopAll + j)];
+            }
+            luSolve(M.data(), al.piv.data(), col, na);
+            for (int u = 0; u < na; ++u)
+                al.ws[static_cast<size_t>(u * n + st)] = col[u];
+        }
+        for (int w = 0; w < m.nw; ++w) {
+            const int gw = m.port[static_cast<size_t>(m.watch[static_cast<size_t>(w)])];
+            for (int st = 0; st < n; ++st) {
                 double v = 0.0;
-                for (int r = 0; r < K; ++r)
-                    v += mi[r] * ampHv[static_cast<size_t>(r * nop + j)];
-                al.ws[static_cast<size_t>(u * n + nc + j)] = v;
+                for (int k = 0; k < ncm; ++k)
+                    v += pr[static_cast<size_t>(gw * nc + m.cap[static_cast<size_t>(k)])] * al.ws[static_cast<size_t>(k * n + st)];
+                for (int q = 0; q < nq; ++q)
+                    v -= Z[gw * K + m.port[static_cast<size_t>(q)]] * al.ws[static_cast<size_t>((ncm + q) * n + st)];
+                al.vs[static_cast<size_t>(w * n + st)] = v;
             }
         }
-        for (int r = 0; r < K; ++r)
-            for (int x = 0; x < n; ++x) {
-                double v = 0.0;
-                for (int k = 0; k < nc; ++k)
-                    v += pr[static_cast<size_t>(r * nc + k)] * al.ws[static_cast<size_t>(k * n + x)];
-                for (int m = 0; m < K; ++m)
-                    v -= Z[r * K + m] * al.ws[static_cast<size_t>((nc + m) * n + x)];
-                al.vs[static_cast<size_t>(r * n + x)] = v;
-            }
+        al.efixStamp = -1;
+        ++m.algBuilds;
         return true;
     }
 
-    void refreshAlg(EngineStep& e, Alg& al) {
-        if (al.stamp == sample)
-            return;
-        al.stamp = sample;
-        const double* Z = e.Z_.data();
-        for (int r = 0; r < K; ++r) {
-            double v = al.jd[static_cast<size_t>(r)];
-            for (int c = 0; c < K; ++c)
-                v += al.gd[static_cast<size_t>(r * K + c)] * qr[static_cast<size_t>(c)];
-            al.e0[static_cast<size_t>(r)] = v;
-        }
-        for (int k = 0; k < nc; ++k)
-            al.e0[static_cast<size_t>(K + k)] = -qc[static_cast<size_t>(k)];
-        for (int u = 0; u < na; ++u) {
-            double v = 0.0;
-            for (int x = 0; x < na; ++x)
-                v += al.minv[static_cast<size_t>(u * na + x)] * al.e0[static_cast<size_t>(x)];
-            al.w0[static_cast<size_t>(u)] = v;
-        }
-        for (int r = 0; r < K; ++r) {
-            double v = qr[static_cast<size_t>(r)];
-            for (int k = 0; k < nc; ++k)
-                v += pr[static_cast<size_t>(r * nc + k)] * al.w0[static_cast<size_t>(k)];
-            for (int m = 0; m < K; ++m)
-                v -= Z[r * K + m] * al.w0[static_cast<size_t>(nc + m)];
-            al.v0[static_cast<size_t>(r)] = v;
-        }
-    }
-
-    Alg* alg(EngineStep& e) {
+    const ExactModule::Alg* alg(ExactModule& m) {
         bool fresh = false;
-        auto& al = algs[static_cast<size_t>(slotFor(algs, algKey(), fresh))];
-        if (fresh && !buildAlg(e, al)) {
-            al.gen = -1;
-            return nullptr;
+        auto& al = m.algs[static_cast<size_t>(m.slotFor(m.algs, m.algKey(), fresh))];
+        if (fresh) {
+            m.segAlg = nullptr;
+            if (!buildAlg(m, al)) {
+                al.gen = -1;
+                return nullptr;
+            }
         }
-        refreshAlg(e, al);
+        if (al.efixStamp != sample) {
+            // The sample's constant right-hand side: sources and the held rest of the circuit.
+            const int Km = m.K, nq = m.nq;
+            for (int r = 0; r < Km; ++r) {
+                double v = al.jd[static_cast<size_t>(r)];
+                for (int c = 0; c < Km; ++c)
+                    v += al.gd[static_cast<size_t>(r * Km + c)] * m.qh[static_cast<size_t>(c)];
+                al.efix[static_cast<size_t>(r)] = v;
+            }
+            for (int b = Km; b < nq; ++b)
+                al.efix[static_cast<size_t>(b)] = -m.qh[static_cast<size_t>(b)];
+            for (int k = 0; k < m.nc; ++k)
+                al.efix[static_cast<size_t>(nq + k)] = -m.qch[static_cast<size_t>(k)];
+            al.efixStamp = sample;
+        }
         return &al;
     }
 
-    // The rate an op-amp's pole would follow, from the root voltages of state `x`.
-    double rate(const EngineStep& e, const Alg& al, int j, const double* x) const {
-        const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(j)]];
-        const int o = ampPort[static_cast<size_t>(j)];
-        double vd = al.v0[static_cast<size_t>(o + 1)] - al.v0[static_cast<size_t>(o + 2)];
-        for (int c = 0; c < n; ++c)
-            vd += (al.vs[static_cast<size_t>((o + 1) * n + c)] - al.vs[static_cast<size_t>((o + 2) * n + c)]) * x[c];
-        return OpAmpEngineLaw::alpha(oa, 1.0) * (oa.openLoopGain * vd - x[nc + j]);
+    // The boundary voltage `b` reads at grid time `t`: the owner's trajectory, linear between its points.
+    double boundaryAt(const ExactModule& m, int b, long long t) const {
+        const auto& owner = modules[static_cast<size_t>(m.bOwner[static_cast<size_t>(b)])];
+        const int slot = m.bSlot[static_cast<size_t>(b)];
+        const auto& tr = owner.traj;
+        int k = 1;
+        while (k < owner.trajCount - 1 && tr[static_cast<size_t>(k)].t < t)
+            ++k;
+        const auto& p0 = tr[static_cast<size_t>(k - 1)];
+        const auto& p1 = tr[static_cast<size_t>(k)];
+        if (p1.t <= p0.t)
+            return p1.v[static_cast<size_t>(slot)];
+        const double f = std::clamp(static_cast<double>(t - p0.t) / static_cast<double>(p1.t - p0.t), 0.0, 1.0);
+        return p0.v[static_cast<size_t>(slot)] + f * (p1.v[static_cast<size_t>(slot)] - p0.v[static_cast<size_t>(slot)]);
     }
 
-    void buildDyn(EngineStep& e, Dyn& dy, const Alg& al) {
+    // The affine part of the module's network at grid time `t`: w0 = Minv e(t) and the watched voltages.
+    void affineAt(const ExactModule& m, const ExactModule::Alg& al, long long t, double* w0, double* vw) {
+        const int na = m.na, Km = m.K, ncm = m.nc, nq = m.nq;
+        std::copy(al.efix.begin(), al.efix.begin() + na, w0);
+        const double f = static_cast<double>(t) / static_cast<double>(kFull);
+        for (int r = 0; r < Km; ++r)
+            w0[r] += m.d0[static_cast<size_t>(r)] + f * (m.d1[static_cast<size_t>(r)] - m.d0[static_cast<size_t>(r)]);
+        for (int b = Km; b < nq; ++b)
+            w0[b] += boundaryAt(m, b - Km, t);
+        luSolve(al.lu.data(), al.piv.data(), w0, na);
+        for (int w = 0; w < m.nw; ++w) {
+            const int lw = m.watch[static_cast<size_t>(w)];
+            const int gw = m.port[static_cast<size_t>(lw)];
+            double v = m.qh[static_cast<size_t>(lw)];
+            for (int k = 0; k < ncm; ++k)
+                v += pr[static_cast<size_t>(gw * nc + m.cap[static_cast<size_t>(k)])] * w0[k];
+            for (int q = 0; q < nq; ++q)
+                v -= zData[gw * K + m.port[static_cast<size_t>(q)]] * w0[ncm + q];
+            vw[w] = v;
+        }
+    }
+
+    // The rate an op-amp's pole would follow at state `s`, from the watched voltages' affine part `vw`.
+    double rate(const EngineStep& e, const ExactModule& m, const ExactModule::Alg& al, int j, const double* vw, const double* st) const {
+        const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(j)])]];
+        const int wp = m.ampWatch[static_cast<size_t>(2 * j)], wn = m.ampWatch[static_cast<size_t>(2 * j + 1)];
+        double vd = vw[wp] - vw[wn];
+        for (int c = 0; c < m.n; ++c)
+            vd += (al.vs[static_cast<size_t>(wp * m.n + c)] - al.vs[static_cast<size_t>(wn * m.n + c)]) * st[c];
+        return OpAmpEngineLaw::alpha(oa, 1.0) * (oa.openLoopGain * vd - st[m.nc + j]);
+    }
+
+    void buildDyn(EngineStep& e, ExactModule& m, ExactModule::Dyn& dy, const ExactModule::Alg& al) {
+        const int n = m.n, ncm = m.nc;
         const double twoOverT = 2.0 / e.T_;
         auto& A = dy.a;
         std::fill(A.begin(), A.end(), 0.0);
-        for (int k = 0; k < nc; ++k) {
-            for (int x = 0; x < n; ++x)
-                A[static_cast<size_t>(k * n + x)] = -twoOverT * al.ws[static_cast<size_t>(k * n + x)];
+        for (int k = 0; k < ncm; ++k) {
+            for (int c = 0; c < n; ++c)
+                A[static_cast<size_t>(k * n + c)] = -twoOverT * al.ws[static_cast<size_t>(k * n + c)];
             A[static_cast<size_t>(k * n + k)] += twoOverT;
         }
         dy.guards.clear();
-        for (int j = 0; j < nop; ++j) {
-            const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(j)]];
+        for (int j = 0; j < m.nop; ++j) {
+            const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(j)])]];
             const double sr = OpAmpEngineLaw::maxDv(oa, 1.0), hi = oa.railHigh(), lo = oa.railLow();
-            if (ampMode[static_cast<size_t>(j)] == Follow) {
-                const double wp = OpAmpEngineLaw::alpha(oa, 1.0), a0 = oa.openLoopGain;
-                const int o = ampPort[static_cast<size_t>(j)];
-                for (int x = 0; x < n; ++x)
-                    A[static_cast<size_t>((nc + j) * n + x)] =
-                        wp * a0 * (al.vs[static_cast<size_t>((o + 1) * n + x)] - al.vs[static_cast<size_t>((o + 2) * n + x)]);
-                A[static_cast<size_t>((nc + j) * n + nc + j)] -= wp;
+            const int wp = m.ampWatch[static_cast<size_t>(2 * j)], wn = m.ampWatch[static_cast<size_t>(2 * j + 1)];
+            if (m.ampMode[static_cast<size_t>(j)] == Follow) {
+                const double w = OpAmpEngineLaw::alpha(oa, 1.0), a0 = oa.openLoopGain;
+                for (int c = 0; c < n; ++c)
+                    A[static_cast<size_t>((ncm + j) * n + c)] =
+                        w * a0 * (al.vs[static_cast<size_t>(wp * n + c)] - al.vs[static_cast<size_t>(wn * n + c)]);
+                A[static_cast<size_t>((ncm + j) * n + ncm + j)] -= w;
             }
-            switch (ampMode[static_cast<size_t>(j)]) {
+            switch (m.ampMode[static_cast<size_t>(j)]) {
             case Follow:
                 dy.guards.push_back({0, j, -1.0, sr});
                 dy.guards.push_back({0, j, 1.0, sr});
@@ -409,148 +574,216 @@ struct ExactSection {
                 dy.guards.push_back({0, j, -1.0, 0.0});
             }
         }
-        for (size_t d = 0; d < diodes.size(); ++d) {
-            const auto& dd = diodes[d];
-            const int k = seg[d];
+        for (size_t d = 0; d < m.diodes.size(); ++d) {
+            const auto& dd = m.diodes[d];
+            const int k = m.seg[d];
+            const int w = 2 * m.nop + static_cast<int>(d);
             if (k > 0)
-                dy.guards.push_back({2, dd.port, 1.0, -dd.bp[k - 1]});
+                dy.guards.push_back({2, w, 1.0, -dd.bp[k - 1]});
             if (k < dd.segs - 1)
-                dy.guards.push_back({2, dd.port, -1.0, dd.bp[k]});
+                dy.guards.push_back({2, w, -1.0, dd.bp[k]});
         }
-        // Guard rows against the state.
         const size_t ng = dy.guards.size();
         for (size_t q = 0; q < ng; ++q) {
             const auto& gq = dy.guards[q];
             double* row = dy.g.data() + q * static_cast<size_t>(n);
             std::fill(row, row + n, 0.0);
             if (gq.kind == 0) {
-                const int j = gq.index, o = ampPort[static_cast<size_t>(j)];
-                const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(j)]];
-                const double wp = OpAmpEngineLaw::alpha(oa, 1.0), a0 = oa.openLoopGain;
-                for (int x = 0; x < n; ++x)
-                    row[x] = gq.sign * wp * a0 *
-                             (al.vs[static_cast<size_t>((o + 1) * n + x)] - al.vs[static_cast<size_t>((o + 2) * n + x)]);
-                row[nc + j] -= gq.sign * wp;
+                const int j = gq.index;
+                const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(j)])]];
+                const double w = OpAmpEngineLaw::alpha(oa, 1.0), a0 = oa.openLoopGain;
+                const int wp = m.ampWatch[static_cast<size_t>(2 * j)], wn = m.ampWatch[static_cast<size_t>(2 * j + 1)];
+                for (int c = 0; c < n; ++c)
+                    row[c] = gq.sign * w * a0 * (al.vs[static_cast<size_t>(wp * n + c)] - al.vs[static_cast<size_t>(wn * n + c)]);
+                row[ncm + j] -= gq.sign * w;
             } else if (gq.kind == 1) {
-                row[nc + gq.index] = gq.sign;
+                row[ncm + gq.index] = gq.sign;
             } else {
-                for (int x = 0; x < n; ++x)
-                    row[x] = gq.sign * al.vs[static_cast<size_t>(gq.index * n + x)];
+                for (int c = 0; c < n; ++c)
+                    row[c] = gq.sign * al.vs[static_cast<size_t>(gq.index * n + c)];
             }
         }
-        // e^{A h} and its input integral for h = T / 2^k: square up from a Taylor series of the augmented
-        // [[A, I], [0, 0]] on a step short enough that ten terms are exact.
-        const int m2 = 2 * n;
+        // e^{A h} and its first two input integrals for h = T / 2^k: a Taylor series on a step short enough that
+        // ten terms are exact, doubled up: Phi(2h) = Phi^2, G1(2h) = G1 + Phi G1, G2(2h) = Phi G2 + G2 + h G1.
         double norm = 0.0;
         for (int c = 0; c < n; ++c) {
-            double sum = 1.0;
+            double sum = 0.0;
             for (int r = 0; r < n; ++r)
                 sum += std::abs(A[static_cast<size_t>(r * n + c)]);
             norm = std::max(norm, sum);
         }
-        double h = e.T_ / static_cast<double>(1 << kLevels);
+        double h = e.T_ / static_cast<double>(kFull);
         int extra = 0;
         while (norm * h > 0.125) {
             h *= 0.5;
             ++extra;
         }
-        auto& X = aug;
-        std::fill(X.begin(), X.end(), 0.0);
-        for (int r = 0; r < n; ++r) {
-            for (int c = 0; c < n; ++c)
-                X[static_cast<size_t>(r * m2 + c)] = A[static_cast<size_t>(r * n + c)] * h;
-            X[static_cast<size_t>(r * m2 + n + r)] = h;
+        const size_t nn = static_cast<size_t>(n * n);
+        double* X = aug.data();
+        double* P = term.data();
+        double* Phi = t2.data();
+        double* G1 = t3.data();
+        double* G2 = t4.data();
+        for (size_t i = 0; i < nn; ++i)
+            X[i] = A[i] * h;
+        std::fill(P, P + nn, 0.0);
+        std::fill(Phi, Phi + nn, 0.0);
+        std::fill(G1, G1 + nn, 0.0);
+        std::fill(G2, G2 + nn, 0.0);
+        for (int i = 0; i < n; ++i)
+            P[i * n + i] = 1.0;
+        double fact = 1.0;  // k!
+        for (int k = 0; k <= 10; ++k) {
+            const double c0 = 1.0 / fact, c1 = h / (fact * (k + 1)), c2 = h * h / (fact * (k + 1) * (k + 2));
+            for (size_t i = 0; i < nn; ++i) {
+                Phi[i] += c0 * P[i];
+                G1[i] += c1 * P[i];
+                G2[i] += c2 * P[i];
+            }
+            multiply(P, X, sq.data(), n);
+            std::copy(sq.begin(), sq.begin() + static_cast<std::ptrdiff_t>(nn), P);
+            fact *= (k + 1);
         }
-        auto& E = aug2;
-        std::fill(E.begin(), E.end(), 0.0);
-        std::copy(X.begin(), X.end(), term.begin());
-        for (int i = 0; i < m2; ++i)
-            E[static_cast<size_t>(i * m2 + i)] = 1.0;
-        for (int k = 1; k <= 10; ++k) {
-            for (int x = 0; x < m2 * m2; ++x)
-                E[static_cast<size_t>(x)] += term[static_cast<size_t>(x)];
-            multiply(term.data(), X.data(), sq.data(), m2);
-            for (int x = 0; x < m2 * m2; ++x)
-                term[static_cast<size_t>(x)] = sq[static_cast<size_t>(x)] / static_cast<double>(k + 1);
-        }
-        const auto square = [&] {
-            multiply(E.data(), E.data(), term.data(), m2);
-            std::copy(term.begin(), term.end(), E.begin());
+        const auto twice = [&] {
+            // G2 first: it reads the old Phi and G1.
+            multiply(Phi, G2, sq.data(), n);
+            for (size_t i = 0; i < nn; ++i)
+                G2[i] += sq[i] + h * G1[i];
+            multiply(Phi, G1, sq.data(), n);
+            for (size_t i = 0; i < nn; ++i)
+                G1[i] += sq[i];
+            multiply(Phi, Phi, sq.data(), n);
+            std::copy(sq.begin(), sq.begin() + static_cast<std::ptrdiff_t>(nn), Phi);
+            h *= 2.0;
         };
         for (int k = 0; k < extra; ++k)
-            square();
+            twice();
         for (int level = kLevels; level >= 0; --level) {
-            double* phi = dy.phi.data() + static_cast<size_t>(level) * static_cast<size_t>(n * n);
-            double* gam = dy.gamma.data() + static_cast<size_t>(level) * static_cast<size_t>(n * n);
-            for (int r = 0; r < n; ++r)
-                for (int c = 0; c < n; ++c) {
-                    phi[r * n + c] = E[static_cast<size_t>(r * m2 + c)];
-                    gam[r * n + c] = E[static_cast<size_t>(r * m2 + n + c)];
-                }
+            const size_t off = static_cast<size_t>(level) * nn;
+            std::copy(Phi, Phi + nn, dy.phi.data() + off);
+            std::copy(G1, G1 + nn, dy.g1.data() + off);
+            std::copy(G2, G2 + nn, dy.g2.data() + off);
             if (level > 0)
-                square();
+                twice();
         }
+        ++m.dynBuilds;
     }
 
-    void refreshDyn(EngineStep& e, Dyn& dy, const Alg& al) {
-        if (dy.stamp == sample)
-            return;
-        dy.stamp = sample;
-        const double twoOverT = 2.0 / e.T_;
-        for (int k = 0; k < nc; ++k)
-            dy.b[static_cast<size_t>(k)] = -twoOverT * al.w0[static_cast<size_t>(k)];
-        for (int j = 0; j < nop; ++j) {
-            const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(j)]];
-            const int o = ampPort[static_cast<size_t>(j)];
-            const double r0 = OpAmpEngineLaw::alpha(oa, 1.0) * oa.openLoopGain *
-                              (al.v0[static_cast<size_t>(o + 1)] - al.v0[static_cast<size_t>(o + 2)]);
-            const double sr = OpAmpEngineLaw::maxDv(oa, 1.0);
-            const int mode = ampMode[static_cast<size_t>(j)];
-            dy.b[static_cast<size_t>(nc + j)] = mode == Follow ? r0 : mode == SlewUp ? sr : mode == SlewDown ? -sr : 0.0;
-        }
-        for (size_t q = 0; q < dy.guards.size(); ++q) {
-            const auto& gq = dy.guards[q];
-            double base = 0.0;
-            if (gq.kind == 0) {
-                const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(gq.index)]];
-                const int o = ampPort[static_cast<size_t>(gq.index)];
-                base = OpAmpEngineLaw::alpha(oa, 1.0) * oa.openLoopGain *
-                       (al.v0[static_cast<size_t>(o + 1)] - al.v0[static_cast<size_t>(o + 2)]);
-            } else if (gq.kind == 2) {
-                base = al.v0[static_cast<size_t>(gq.index)];
-            }
-            dy.gd[q] = gq.sign * base + gq.constant;
-        }
-    }
-
-    Dyn* dyn(EngineStep& e) {
-        Alg* al = alg(e);
-        if (!al)
-            return nullptr;
+    const ExactModule::Dyn* dyn(EngineStep& e, ExactModule& m, const ExactModule::Alg& al) {
         bool fresh = false;
-        const int slot = slotFor(dyns, dynKey(), fresh);
-        auto& dy = dyns[static_cast<size_t>(slot)];
+        auto& dy = m.dyns[static_cast<size_t>(m.slotFor(m.dyns, m.dynKey(), fresh))];
         if (fresh)
-            buildDyn(e, dy, *al);
-        refreshDyn(e, dy, *al);
+            buildDyn(e, m, dy, al);
         return &dy;
     }
 
-    // The mode the state is in: each diode on the segment its voltage selects, each op-amp on a rail it pushes
-    // against, slewing where its pole asks more than the slew rate, else following its pole.
-    bool settle(EngineStep& e, double* x) {
-        Alg* al = nullptr;
+    // The segment [tA, tE] of the sample: the affine network parts at both ends for the current linearisation.
+    void segment(ExactModule& m, const ExactModule::Alg& al) {
+        affineAt(m, al, m.tA, m.wA.data(), m.vwA.data());
+        affineAt(m, al, m.tE, m.wE.data(), m.vwE.data());
+        m.segAlg = &al;
+    }
+
+    // The input b and the guard offsets at both segment ends, for the current modes.
+    void inputs(const EngineStep& e, ExactModule& m, const ExactModule::Dyn& dy) {
+        const double twoOverT = 2.0 / e.T_;
+        for (int end = 0; end < 2; ++end) {
+            const double* w0 = end ? m.wE.data() : m.wA.data();
+            const double* vw = end ? m.vwE.data() : m.vwA.data();
+            double* b = end ? m.bE.data() : m.bA.data();
+            double* gd = end ? m.gdE.data() : m.gdA.data();
+            for (int k = 0; k < m.nc; ++k)
+                b[k] = -twoOverT * w0[k];
+            for (int j = 0; j < m.nop; ++j) {
+                const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(j)])]];
+                const int wp = m.ampWatch[static_cast<size_t>(2 * j)], wn = m.ampWatch[static_cast<size_t>(2 * j + 1)];
+                const double r0 = OpAmpEngineLaw::alpha(oa, 1.0) * oa.openLoopGain * (vw[wp] - vw[wn]);
+                const double sr = OpAmpEngineLaw::maxDv(oa, 1.0);
+                const int mode = m.ampMode[static_cast<size_t>(j)];
+                b[m.nc + j] = mode == Follow ? r0 : mode == SlewUp ? sr : mode == SlewDown ? -sr : 0.0;
+            }
+            for (size_t q = 0; q < dy.guards.size(); ++q) {
+                const auto& gq = dy.guards[q];
+                double base = 0.0;
+                if (gq.kind == 0) {
+                    const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(gq.index)])]];
+                    const int wp = m.ampWatch[static_cast<size_t>(2 * gq.index)], wn = m.ampWatch[static_cast<size_t>(2 * gq.index + 1)];
+                    base = OpAmpEngineLaw::alpha(oa, 1.0) * oa.openLoopGain * (vw[wp] - vw[wn]);
+                } else if (gq.kind == 2) {
+                    base = vw[gq.index];
+                }
+                gd[q] = gq.sign * base + gq.constant;
+            }
+        }
+    }
+
+    // Affine parts at grid time t inside the current segment (exact: they are affine in t there).
+    double segFrac(const ExactModule& m, long long t) const {
+        return m.tE > m.tA ? static_cast<double>(t - m.tA) / static_cast<double>(m.tE - m.tA) : 0.0;
+    }
+
+    void propagate(const EngineStep& e, const ExactModule& m, const ExactModule::Dyn& dy, const double* from, double* to,
+                   long long t, int level) const {
+        const int n = m.n;
+        const size_t off = static_cast<size_t>(level) * static_cast<size_t>(n * n);
+        const double* phi = dy.phi.data() + off;
+        const double* g1 = dy.g1.data() + off;
+        const double* g2 = dy.g2.data() + off;
+        const double span = static_cast<double>(m.tE - m.tA) * e.T_ / static_cast<double>(kFull);
+        const double f = segFrac(m, t);
+        double* b0 = m.pb0.data();
+        double* slope = m.pbs.data();
+        for (int c = 0; c < n; ++c) {
+            const double db = m.bE[static_cast<size_t>(c)] - m.bA[static_cast<size_t>(c)];
+            b0[c] = m.bA[static_cast<size_t>(c)] + f * db;
+            slope[c] = span > 0.0 ? db / span : 0.0;
+        }
+        for (int r = 0; r < n; ++r) {
+            double v = 0.0;
+            for (int c = 0; c < n; ++c)
+                v += phi[r * n + c] * from[c] + g1[r * n + c] * b0[c] + g2[r * n + c] * slope[c];
+            to[r] = v;
+        }
+    }
+
+    double guardAt(const ExactModule& m, const ExactModule::Dyn& dy, size_t q, const double* st, long long t) const {
+        const double f = segFrac(m, t);
+        double g = m.gdA[q] + f * (m.gdE[q] - m.gdA[q]);
+        const double* row = dy.g.data() + q * static_cast<size_t>(m.n);
+        for (int c = 0; c < m.n; ++c)
+            g += row[c] * st[c];
+        return g;
+    }
+    bool crossed(const ExactModule& m, const ExactModule::Dyn& dy, const double* st, long long t) const {
+        for (size_t q = 0; q < dy.guards.size(); ++q) {
+            const double g = guardAt(m, dy, q, st, t);
+            if (g < 0.0 && g < m.gStart[q])
+                return true;
+        }
+        return false;
+    }
+
+    // The mode the state is in at grid time t: each diode on the segment its voltage selects, each op-amp on a rail
+    // it pushes against, slewing where its pole asks more than the slew rate, else following its pole.
+    const ExactModule::Alg* settle(EngineStep& e, ExactModule& m, double* st, long long t) {
+        const ExactModule::Alg* al = nullptr;
+        std::vector<double>& w0 = m.x;
+        std::vector<double>& vw = m.lo;
         for (int pass = 0; pass < 8; ++pass) {
-            al = alg(e);
+            al = alg(m);
             if (!al)
-                return false;
+                return nullptr;
+            if (m.diodes.empty())
+                break;
+            affineAt(m, *al, t, w0.data(), vw.data());
             bool moved = false;
-            for (size_t d = 0; d < diodes.size(); ++d) {
-                const auto& dd = diodes[d];
-                double v = al->v0[static_cast<size_t>(dd.port)];
-                for (int c = 0; c < n; ++c)
-                    v += al->vs[static_cast<size_t>(dd.port * n + c)] * x[c];
-                int& k = seg[d];
+            for (size_t d = 0; d < m.diodes.size(); ++d) {
+                const auto& dd = m.diodes[d];
+                const int w = 2 * m.nop + static_cast<int>(d);
+                double v = vw[static_cast<size_t>(w)];
+                for (int c = 0; c < m.n; ++c)
+                    v += al->vs[static_cast<size_t>(w * m.n + c)] * st[c];
+                int& k = m.seg[d];
                 if (k > 0 && v < dd.bp[k - 1]) {
                     --k;
                     moved = true;
@@ -562,53 +795,237 @@ struct ExactSection {
             if (!moved)
                 break;
         }
-        al = alg(e);
+        al = alg(m);
+        if (!al)
+            return nullptr;
+        if (m.nop > 0) {
+            affineAt(m, *al, t, w0.data(), vw.data());
+            for (int j = 0; j < m.nop; ++j) {
+                const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(j)])]];
+                double& vp = st[m.nc + j];
+                vp = std::clamp(vp, oa.railLow(), oa.railHigh());
+                const double r = rate(e, m, *al, j, vw.data(), st), sr = OpAmpEngineLaw::maxDv(oa, 1.0);
+                m.ampMode[static_cast<size_t>(j)] = vp >= oa.railHigh() && r >= 0.0 ? RailHigh
+                                                    : vp <= oa.railLow() && r <= 0.0 ? RailLow
+                                                    : r >= sr                         ? SlewUp
+                                                    : r <= -sr                        ? SlewDown
+                                                                                      : Follow;
+            }
+        }
+        return al;
+    }
+
+    // The full module state at grid time t: x = Ws s + w0(t), and the local port voltages.
+    void fullState(ExactModule& m, const ExactModule::Alg& al, const double* st, long long t, bool ports) {
+        affineAt(m, al, t, m.x.data(), m.lo.data());
+        for (int u = 0; u < m.na; ++u) {
+            double v = m.x[static_cast<size_t>(u)];
+            for (int c = 0; c < m.n; ++c)
+                v += al.ws[static_cast<size_t>(u * m.n + c)] * st[c];
+            m.x[static_cast<size_t>(u)] = v;
+        }
+        if (!ports)
+            return;
+        for (int p = 0; p < m.K; ++p) {
+            const int gp = m.port[static_cast<size_t>(p)];
+            double v = m.qh[static_cast<size_t>(p)];
+            for (int k = 0; k < m.nc; ++k)
+                v += pr[static_cast<size_t>(gp * nc + m.cap[static_cast<size_t>(k)])] * m.x[static_cast<size_t>(k)];
+            for (int q = 0; q < m.nq; ++q)
+                v -= zData[gp * K + m.port[static_cast<size_t>(q)]] * m.x[static_cast<size_t>(m.nc + q)];
+            m.vP[static_cast<size_t>(p)] = v;
+        }
+    }
+
+    void record(ExactModule& m, const ExactModule::Alg& al, const double* st, long long t) {
+        if (m.exportPort.empty() || m.trajCount >= static_cast<int>(m.traj.size()))
+            return;
+        fullState(m, al, st, t, true);
+        auto& pt = m.traj[static_cast<size_t>(m.trajCount++)];
+        pt.t = t;
+        for (size_t k = 0; k < m.exportPort.size(); ++k)
+            pt.v[k] = m.vP[static_cast<size_t>(m.exportPort[k])];
+    }
+
+    // One march through the sample from s0 with the remainder ramp d0 -> d1: s ends at the sample end, x and vP
+    // hold the end state. Returns the number of latch flips (and their mean time) through `flips`.
+    bool march(EngineStep& e, ExactModule& m, int& flips, double& flipsAt) {
+        m.ampMode = m.ampMode0;
+        m.seg = m.seg0;
+        m.trajCount = 0;
+        double* s = m.s.data();
+        std::copy(m.s0.begin(), m.s0.end(), s);
+        long long t = 0;
+        size_t nextBp = 0;
+        m.tA = 0;
+        m.tE = m.bps.empty() ? kFull : m.bps[0];
+        const ExactModule::Alg* al = settle(e, m, s, t);
         if (!al)
             return false;
-        for (int j = 0; j < nop; ++j) {
-            const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(j)]];
-            double& vp = x[nc + j];
-            vp = std::clamp(vp, oa.railLow(), oa.railHigh());
-            const double r = rate(e, *al, j, x), sr = OpAmpEngineLaw::maxDv(oa, 1.0);
-            ampMode[static_cast<size_t>(j)] = vp >= oa.railHigh() && r >= 0.0 ? RailHigh
-                                              : vp <= oa.railLow() && r <= 0.0 ? RailLow
-                                              : r >= sr                         ? SlewUp
-                                              : r <= -sr                        ? SlewDown
-                                                                                : Follow;
+        segment(m, *al);
+        record(m, *al, s, t);
+        int events = 0;
+        flips = 0;
+        flipsAt = 0.0;
+        while (t < kFull) {
+            const ExactModule::Dyn* dy = dyn(e, m, *al);
+            if (m.segAlg != al)
+                segment(m, *al);
+            inputs(e, m, *dy);
+            for (size_t q = 0; q < dy->guards.size(); ++q)
+                m.gStart[q] = std::min(guardAt(m, *dy, q, s, t), 0.0);
+            bool hit = false;
+            while (t < m.tE && !hit) {
+                long long piece = std::min(kChunk, m.tE - t);
+                piece = floorPow2(piece);
+                propagate(e, m, *dy, s, m.s1.data(), t, levelOf(piece));
+                if (!crossed(m, *dy, m.s1.data(), t + piece)) {
+                    std::copy(m.s1.begin(), m.s1.end(), m.s.begin());
+                    t += piece;
+                    continue;
+                }
+                // Bisect on the grid: keep the last point before the switch, then step one grid unit past it.
+                std::copy(m.s.begin(), m.s.end(), m.lo.begin());
+                std::copy(m.lo.begin(), m.lo.end(), m.s2.begin());
+                long long tl = t;
+                while (piece > 1) {
+                    piece >>= 1;
+                    propagate(e, m, *dy, m.s2.data(), m.s1.data(), tl, levelOf(piece));
+                    if (!crossed(m, *dy, m.s1.data(), tl + piece)) {
+                        std::copy(m.s1.begin(), m.s1.end(), m.s2.begin());
+                        tl += piece;
+                    }
+                }
+                propagate(e, m, *dy, m.s2.data(), s, tl, kLevels);
+                t = tl + 1;
+                hit = true;
+            }
+            if (!hit) {
+                if (t >= kFull)
+                    break;
+                // Next segment of the boundary inputs.
+                ++nextBp;
+                m.tA = t;
+                m.tE = nextBp < m.bps.size() ? m.bps[nextBp] : kFull;
+                segment(m, *al);
+                record(m, *al, s, t);
+                continue;
+            }
+            if (++events > kMaxEvents)
+                return false;
+            for (size_t l = 0; l < latchAmpLocal.size(); ++l)
+                latchModes[l] = m.ampMode[static_cast<size_t>(latchAmpLocal[l])];
+            al = settle(e, m, s, t);
+            if (!al)
+                return false;
+            if (m.switching)
+                for (size_t l = 0; l < latchAmpLocal.size(); ++l) {
+                    const int was = latchModes[l];
+                    if ((was == RailHigh || was == RailLow) && m.ampMode[static_cast<size_t>(latchAmpLocal[l])] != was) {
+                        ++flips;
+                        flipsAt += static_cast<double>(t) / static_cast<double>(kFull);
+                    }
+                }
+            record(m, *al, s, t);
         }
+        fullState(m, *al, s, kFull, true);
+        record(m, *al, s, kFull);
+        // fullState again: record overwrote nothing it needs, but keep x/vP of the end state explicit.
+        fullState(m, *al, s, kFull, true);
         return true;
     }
+    std::vector<int> latchAmpLocal;  // latches of the switching module, as its local amps
 
-    void propagate(const Dyn& dy, const double* from, double* to, int level) const {
-        const double* phi = dy.phi.data() + static_cast<size_t>(level) * static_cast<size_t>(n * n);
-        const double* gam = dy.gamma.data() + static_cast<size_t>(level) * static_cast<size_t>(n * n);
-        for (int r = 0; r < n; ++r) {
-            double v = 0.0;
-            for (int c = 0; c < n; ++c)
-                v += phi[r * n + c] * from[c] + gam[r * n + c] * dy.b[static_cast<size_t>(c)];
-            to[r] = v;
+    double tolerance(double i) const { return 1e-6 * std::abs(i) + 1e-12; }
+
+    bool stepModule(EngineStep& e, ExactModule& m, int& flips, double& flipsAt) {
+        ++m.samples;
+        // Start state.
+        for (int k = 0; k < m.nc; ++k)
+            m.s0[static_cast<size_t>(k)] = e.capVolts_[static_cast<size_t>(m.cap[static_cast<size_t>(k)])];
+        for (int j = 0; j < m.nop; ++j)
+            m.s0[static_cast<size_t>(m.nc + j)] = e.opAmpVp_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(j)])]];
+        // The held rest of the circuit and this sample's sources.
+        for (int q = 0; q < m.nq; ++q) {
+            const int g = m.port[static_cast<size_t>(q)];
+            double v = qr[static_cast<size_t>(g)];
+            for (int k = 0; k < nc; ++k)
+                if (!m.inC[static_cast<size_t>(k)])
+                    v += pr[static_cast<size_t>(g * nc + k)] * aCur[static_cast<size_t>(k)];
+            for (int c = 0; c < K; ++c)
+                if (!m.inQ[static_cast<size_t>(c)])
+                    v -= zData[g * K + c] * iCur[static_cast<size_t>(c)];
+            m.qh[static_cast<size_t>(q)] = v;
         }
-    }
-
-    bool crossed(const Dyn& dy, const double* x, const double* start) const {
-        for (size_t q = 0; q < dy.guards.size(); ++q) {
-            double g = dy.gd[q];
-            for (int c = 0; c < n; ++c)
-                g += dy.g[q * static_cast<size_t>(n) + static_cast<size_t>(c)] * x[c];
-            if (g < 0.0 && g < start[q])
-                return true;
+        for (int k = 0; k < m.nc; ++k) {
+            const int g = m.cap[static_cast<size_t>(k)];
+            double v = qc[static_cast<size_t>(g)];
+            for (int c = 0; c < nc; ++c)
+                if (!m.inC[static_cast<size_t>(c)])
+                    v += pc[static_cast<size_t>(g * nc + c)] * aCur[static_cast<size_t>(c)];
+            for (int c = 0; c < K; ++c)
+                if (!m.inQ[static_cast<size_t>(c)])
+                    v -= xc[static_cast<size_t>(g * K + c)] * iCur[static_cast<size_t>(c)];
+            m.qch[static_cast<size_t>(k)] = v;
+        }
+        // Breakpoints: every point of the boundary inputs' trajectories inside the sample.
+        m.bps.clear();
+        for (int b = 0; b < m.nB; ++b) {
+            const auto& owner = modules[static_cast<size_t>(m.bOwner[static_cast<size_t>(b)])];
+            for (int k = 0; k < owner.trajCount; ++k) {
+                const long long t = owner.traj[static_cast<size_t>(k)].t;
+                if (t > 0 && t < kFull)
+                    m.bps.push_back(t);
+            }
+        }
+        std::sort(m.bps.begin(), m.bps.end());
+        m.bps.erase(std::unique(m.bps.begin(), m.bps.end()), m.bps.end());
+        m.ampMode0 = m.ampMode;
+        m.seg0 = m.seg;
+        std::vector<double>& vLin = m.dn;
+        for (int p = 0; p < m.K; ++p)
+            vLin[static_cast<size_t>(p)] = e.vvSafe_[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
+        if (m.switching) {
+            if (!m.tanValid)
+                tangentAt(e, m, vLin.data());
+            if (!march(e, m, flips, flipsAt))
+                return false;
+            ++m.passes;
+            return true;
+        }
+        if (!m.tanValid)
+            tangentAt(e, m, vLin.data());
+        remainder(e, m, vLin.data(), m.d0.data());
+        std::copy(m.d0.begin(), m.d0.end(), m.d1.begin());
+        for (int lin = 0; lin < kMaxRelinearise; ++lin) {
+            for (int pass = 0; pass < kMaxPasses; ++pass) {
+                if (!march(e, m, flips, flipsAt))
+                    return false;
+                ++m.passes;
+                remainder(e, m, m.vP.data(), m.e.data());
+                bool settled = true;
+                for (int p = 0; p < m.K; ++p) {
+                    const double dnew = m.e[static_cast<size_t>(p)];
+                    if (!(std::abs(dnew - m.d1[static_cast<size_t>(p)]) <= tolerance(m.x[static_cast<size_t>(m.nc + p)])))
+                        settled = false;
+                    m.d1[static_cast<size_t>(p)] = dnew;
+                }
+                if (settled) {
+                    // A tangent that needs more than two passes is refreshed for the next sample.
+                    if (pass >= 2)
+                        m.tanValid = false;
+                    return true;
+                }
+            }
+            // The remainder does not settle: relinearise at the end state and march again.
+            tangentAt(e, m, m.vP.data());
+            remainder(e, m, vLin.data(), m.d0.data());
+            std::fill(m.d1.begin(), m.d1.end(), 0.0);
         }
         return false;
     }
-    void guardValues(const Dyn& dy, const double* x, double* out) const {
-        for (size_t q = 0; q < dy.guards.size(); ++q) {
-            double g = dy.gd[q];
-            for (int c = 0; c < n; ++c)
-                g += dy.g[q * static_cast<size_t>(n) + static_cast<size_t>(c)] * x[c];
-            out[q] = std::min(g, 0.0);
-        }
-    }
-    std::vector<double> gStart;
+
+    const double* zData = nullptr;
 };
 
 EngineStep::ExactSectionPtr::ExactSectionPtr(const ExactSectionPtr& other)
@@ -625,36 +1042,191 @@ EngineStep::ExactSectionPtr& EngineStep::ExactSectionPtr::operator=(const ExactS
 EngineStep::ExactSectionPtr::~ExactSectionPtr() { delete section; }
 
 void EngineStep::detectExactSection() {
-    if (latches_.empty() || comp_.cap.empty() || K_ > 48 || !photoresistors_.empty() || lamp_.length)
+    if (latches_.empty() || comp_.cap.empty() || K_ > 96 || !photoresistors_.empty() || lamp_.length)
         return;
     auto x = std::make_unique<ExactSection>();
-    const int K = K_;
+    const int K = K_, N = N_;
+    // Modules: nodes joined by every element and device, cut at op-amp outputs.
+    std::vector<int> cutOwner(static_cast<size_t>(N), -1), parent(static_cast<size_t>(N));
+    std::iota(parent.begin(), parent.end(), 0);
+    const auto find = [&](int a) {
+        while (parent[static_cast<size_t>(a)] != a)
+            a = parent[static_cast<size_t>(a)] = parent[static_cast<size_t>(parent[static_cast<size_t>(a)])];
+        return a;
+    };
+    const auto free = [&](int a) { return a >= 0 && a < N && cutOwner[static_cast<size_t>(a)] < 0; };
+    const auto join = [&](int a, int b) {
+        if (free(a) && free(b))
+            parent[static_cast<size_t>(find(a))] = find(b);
+    };
+    for (size_t q = 0; q < comp_.opamp.size(); ++q) {
+        const int o = comp_.opamp[q].out.a;
+        if (o < 0 || o >= N || cutOwner[static_cast<size_t>(o)] >= 0)
+            return;
+        cutOwner[static_cast<size_t>(o)] = static_cast<int>(q);
+    }
+    for (int j = 0; j < P_; ++j)
+        join(net_.epA[static_cast<size_t>(j)], net_.epB[static_cast<size_t>(j)]);
+    for (const auto& v : comp_.vcvs) {
+        const int ends[4] = {v.outPort.a, v.outPort.b, v.inPort.a, v.inPort.b};
+        for (int a : ends)
+            for (int b : ends)
+                join(a, b);
+    }
+    // Each root device: its terminals (op-amps: their inputs) join.
+    std::vector<std::vector<int>> devNodes(rootDevices_.size());
     for (size_t d = 0; d < rootDevices_.size(); ++d) {
         const auto& dev = rootDevices_[d];
+        auto& nodes = devNodes[d];
+        for (int p = dev.portBase; p < dev.portBase + dev.numPorts; ++p)
+            for (int nd : net_.rp[static_cast<size_t>(p)])
+                if (nd >= 0 && nd < N && (dev.kind != DeviceKind::OpAmp || p != dev.portBase))
+                    nodes.push_back(nd);
+        for (int a : nodes)
+            for (int b : nodes)
+                join(a, b);
+    }
+    // Atoms: one per node class; a device or capacitor touching only cut or fixed nodes goes with an op-amp.
+    std::vector<int> atomOf(static_cast<size_t>(N), -1);
+    int atoms = 0;
+    for (int a = 0; a < N; ++a)
+        if (free(a)) {
+            const int r = find(a);
+            if (atomOf[static_cast<size_t>(r)] < 0)
+                atomOf[static_cast<size_t>(r)] = atoms++;
+            atomOf[static_cast<size_t>(a)] = atomOf[static_cast<size_t>(r)];
+        }
+    std::vector<int> ampAtom(comp_.opamp.size(), -1), devAtom(rootDevices_.size(), -1);
+    for (size_t d = 0; d < rootDevices_.size(); ++d) {
+        for (int nd : devNodes[d])
+            if (free(nd)) {
+                devAtom[d] = atomOf[static_cast<size_t>(nd)];
+                break;
+            }
+        if (devAtom[d] < 0)
+            devAtom[d] = atoms++;
+        if (rootDevices_[d].kind == DeviceKind::OpAmp)
+            ampAtom[rootDevices_[d].compIndex] = devAtom[d];
+    }
+    std::vector<std::pair<int, int>> edges;
+    const auto touch = [&](int nd, int atom) {
+        if (nd >= 0 && nd < N && cutOwner[static_cast<size_t>(nd)] >= 0)
+            edges.emplace_back(ampAtom[static_cast<size_t>(cutOwner[static_cast<size_t>(nd)])], atom);
+    };
+    const auto atomNear = [&](std::initializer_list<int> nodes) {
+        for (int nd : nodes)
+            if (free(nd))
+                return atomOf[static_cast<size_t>(nd)];
+        for (int nd : nodes)
+            if (nd >= 0 && nd < N && cutOwner[static_cast<size_t>(nd)] >= 0)
+                return ampAtom[static_cast<size_t>(cutOwner[static_cast<size_t>(nd)])];
+        return -1;
+    };
+    for (int j = 0; j < P_; ++j) {
+        const int a = net_.epA[static_cast<size_t>(j)], b = net_.epB[static_cast<size_t>(j)];
+        const int atom = atomNear({a, b});
+        if (atom < 0)
+            continue;
+        touch(a, atom);
+        touch(b, atom);
+        if (!free(a) && !free(b) && a >= 0 && b >= 0 && a < N && b < N) {
+            touch(a, ampAtom[static_cast<size_t>(cutOwner[static_cast<size_t>(b)])]);
+        }
+    }
+    for (const auto& v : comp_.vcvs) {
+        const int atom = atomNear({v.outPort.a, v.outPort.b, v.inPort.a, v.inPort.b});
+        for (int nd : {v.outPort.a, v.outPort.b, v.inPort.a, v.inPort.b})
+            touch(nd, atom);
+    }
+    for (size_t d = 0; d < rootDevices_.size(); ++d)
+        for (int p = rootDevices_[d].portBase; p < rootDevices_[d].portBase + rootDevices_[d].numPorts; ++p)
+            for (int nd : net_.rp[static_cast<size_t>(p)])
+                if (!(rootDevices_[d].kind == DeviceKind::OpAmp && p == rootDevices_[d].portBase))
+                    touch(nd, devAtom[d]);
+    // Strongly connected atoms form one module; modules in signal order.
+    const int A = atoms;
+    std::vector<char> reach(static_cast<size_t>(A * A), 0);
+    for (int a = 0; a < A; ++a)
+        reach[static_cast<size_t>(a * A + a)] = 1;
+    for (const auto& [a, b] : edges)
+        if (a >= 0 && b >= 0)
+            reach[static_cast<size_t>(a * A + b)] = 1;
+    for (int k = 0; k < A; ++k)
+        for (int i = 0; i < A; ++i)
+            if (reach[static_cast<size_t>(i * A + k)])
+                for (int j = 0; j < A; ++j)
+                    if (reach[static_cast<size_t>(k * A + j)])
+                        reach[static_cast<size_t>(i * A + j)] = 1;
+    std::vector<int> moduleOfAtom(static_cast<size_t>(A), -1);
+    std::vector<int> rep;
+    for (int a = 0; a < A; ++a) {
+        if (moduleOfAtom[static_cast<size_t>(a)] >= 0)
+            continue;
+        const int id = static_cast<int>(rep.size());
+        rep.push_back(a);
+        for (int b = a; b < A; ++b)
+            if (reach[static_cast<size_t>(a * A + b)] && reach[static_cast<size_t>(b * A + a)])
+                moduleOfAtom[static_cast<size_t>(b)] = id;
+    }
+    // Order: a module comes after every module that reaches it.
+    const int M0 = static_cast<int>(rep.size());
+    std::vector<int> order(static_cast<size_t>(M0));
+    std::iota(order.begin(), order.end(), 0);
+    std::vector<int> upstream(static_cast<size_t>(M0), 0);
+    for (int i = 0; i < M0; ++i)
+        for (int j = 0; j < M0; ++j)
+            if (i != j && reach[static_cast<size_t>(rep[static_cast<size_t>(j)] * A + rep[static_cast<size_t>(i)])])
+                ++upstream[static_cast<size_t>(i)];
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return upstream[static_cast<size_t>(a)] < upstream[static_cast<size_t>(b)]; });
+    std::vector<int> rank(static_cast<size_t>(M0));
+    for (int i = 0; i < M0; ++i)
+        rank[static_cast<size_t>(order[static_cast<size_t>(i)])] = i;
+
+    std::vector<ExactModule> mods(static_cast<size_t>(M0));
+    std::vector<int> devModule(rootDevices_.size());
+    for (size_t d = 0; d < rootDevices_.size(); ++d)
+        devModule[d] = rank[static_cast<size_t>(moduleOfAtom[static_cast<size_t>(devAtom[d])])];
+    for (size_t l = 0; l < latches_.size(); ++l)
+        for (size_t d = 0; d < rootDevices_.size(); ++d)
+            if (rootDevices_[d].kind == DeviceKind::OpAmp && rootDevices_[d].compIndex == latches_[l].amp)
+                mods[static_cast<size_t>(devModule[d])].switching = true;
+    x->K = K;
+    x->nc = static_cast<int>(comp_.cap.size());
+    x->nopAll = static_cast<int>(opAmps_.size());
+    std::vector<int> portModule(static_cast<size_t>(K), -1);
+    for (size_t d = 0; d < rootDevices_.size(); ++d) {
+        const auto& dev = rootDevices_[d];
+        auto& m = mods[static_cast<size_t>(devModule[d])];
+        for (int p = dev.portBase; p < dev.portBase + dev.numPorts; ++p) {
+            portModule[static_cast<size_t>(p)] = devModule[d];
+            m.port.push_back(p);
+        }
         switch (dev.kind) {
         case DeviceKind::OpAmp: {
             const OpAmpModel& oa = opAmps_[dev.compIndex];
             if (oa.softRails || oa.hasClassABOutput() || !(oa.slewRate > 0.0))
                 return;
-            x->ampIndex.push_back(dev.compIndex);
-            x->ampPort.push_back(dev.portBase);
             break;
         }
         case DeviceKind::Diode: {
-            const DiodeModel& m = comp_.diode[dev.compIndex].second;
-            if (m.stack || m.perveance > 0.0 || m.bv > 0.0)
+            const DiodeModel& dm = comp_.diode[dev.compIndex].second;
+            if (dm.stack || dm.perveance > 0.0 || dm.bv > 0.0)
                 return;
+            if (!m.switching) {
+                m.smooth.push_back(d);
+                break;
+            }
             // Off: the reverse line; on: tangents at a few currents. Their maximum is convex like the law itself.
-            ExactSection::Diode pwl{dev.portBase, 1, {}, {}, {}};
+            ExactModule::Diode pwl{dev.portBase, 1, {}, {}, {}};
             double i1 = 0.0, i2 = 0.0, di = 0.0;
-            m.eval(-1.0, i1, di);
-            m.eval(-2.0, i2, di);
+            dm.eval(-1.0, i1, di);
+            dm.eval(-2.0, i2, di);
             pwl.g[0] = i1 - i2;
             pwl.i0[0] = i1 + pwl.g[0];
             for (double amps : kDiodeTangentAmps) {
                 double v = 0.6, i = 0.0;
                 for (int it = 0; it < 100; ++it) {
-                    m.eval(v, i, di);
+                    dm.eval(v, i, di);
                     if (!(di > 0.0))
                         return;
                     const double dv = std::clamp((amps - i) / di, -0.1, 0.1);
@@ -662,7 +1234,7 @@ void EngineStep::detectExactSection() {
                     if (std::abs(dv) < 1e-13)
                         break;
                 }
-                m.eval(v, i, di);
+                dm.eval(v, i, di);
                 const int k = pwl.segs;
                 pwl.g[k] = di;
                 pwl.i0[k] = i - di * v;
@@ -671,36 +1243,193 @@ void EngineStep::detectExactSection() {
                     return;
                 ++pwl.segs;
             }
-            x->diodes.push_back(pwl);
+            m.diodes.push_back(pwl);
             break;
         }
         case DeviceKind::Bjt:
             if (!comp_.bjt[dev.compIndex].validModel)
                 return;
-            x->bjtDevs.push_back(d);
+            m.smooth.push_back(d);
+            break;
+        case DeviceKind::ControlledRes:
+            m.smooth.push_back(d);
             break;
         default:
             return;
         }
     }
+    // Section op-amps, in root order, and each module's own.
+    for (size_t d = 0; d < rootDevices_.size(); ++d) {
+        const auto& dev = rootDevices_[d];
+        if (dev.kind != DeviceKind::OpAmp)
+            continue;
+        const int j = static_cast<int>(x->ampIndex.size());
+        x->ampIndex.push_back(dev.compIndex);
+        x->ampPortG.push_back(dev.portBase);
+        x->ampModule.push_back(devModule[d]);
+        auto& m = mods[static_cast<size_t>(devModule[d])];
+        m.amp.push_back(j);
+    }
     if (x->ampIndex.size() != opAmps_.size())
         return;
+    for (size_t l = 0; l < latches_.size(); ++l) {
+        const int j = static_cast<int>(std::find(x->ampIndex.begin(), x->ampIndex.end(), latches_[l].amp) - x->ampIndex.begin());
+        x->latchAmp.push_back(j);
+        const auto& m = mods[static_cast<size_t>(x->ampModule[static_cast<size_t>(j)])];
+        x->latchAmpLocal.push_back(static_cast<int>(std::find(m.amp.begin(), m.amp.end(), j) - m.amp.begin()));
+    }
+    // Only one switching module is supported: latches report through it.
+    {
+        int switching = 0;
+        for (const auto& m : mods)
+            switching += m.switching ? 1 : 0;
+        if (switching != 1)
+            return;
+        for (size_t l = 0; l < latches_.size(); ++l)
+            if (!mods[static_cast<size_t>(x->ampModule[static_cast<size_t>(x->latchAmp[l])])].switching)
+                return;
+    }
+    const size_t nc = static_cast<size_t>(x->nc);
+    std::vector<int> capModule(nc, -1);
+    for (size_t k = 0; k < nc; ++k) {
+        const int j = capPorts_[k];
+        const int atom = atomNear({net_.epA[static_cast<size_t>(j)], net_.epB[static_cast<size_t>(j)]});
+        if (atom < 0)
+            return;
+        capModule[k] = rank[static_cast<size_t>(moduleOfAtom[static_cast<size_t>(atom)])];
+        mods[static_cast<size_t>(capModule[k])].cap.push_back(static_cast<int>(k));
+    }
+    // Boundaries: another module's op-amp output a module touches.
+    std::vector<std::vector<int>> exports(static_cast<size_t>(M0));
+    for (const auto& [a, b] : edges) {
+        if (a < 0 || b < 0)
+            continue;
+        const int from = rank[static_cast<size_t>(moduleOfAtom[static_cast<size_t>(a)])];
+        const int to = rank[static_cast<size_t>(moduleOfAtom[static_cast<size_t>(b)])];
+        if (from == to)
+            continue;
+        if (from > to)
+            return;  // not in signal order: cannot happen for strongly connected modules
+        // Which op-amp: every op-amp whose atom is `a`.
+        for (size_t j = 0; j < x->ampIndex.size(); ++j) {
+            if (ampAtom[x->ampIndex[j]] != a)
+                continue;
+            auto& m = mods[static_cast<size_t>(to)];
+            const int gp = x->ampPortG[j];
+            if (std::find(m.port.begin() + 0, m.port.end(), gp) != m.port.end())
+                continue;
+            m.bOwner.push_back(from);
+            auto& ex = exports[static_cast<size_t>(from)];
+            auto slot = std::find(ex.begin(), ex.end(), gp);
+            if (slot == ex.end()) {
+                ex.push_back(gp);
+                slot = ex.end() - 1;
+            }
+            m.bSlot.push_back(static_cast<int>(slot - ex.begin()));
+            m.port.push_back(gp);  // appended after P below
+        }
+    }
+    // Lay each module out: P ports, then B ports.
+    for (int mi = 0; mi < M0; ++mi) {
+        auto& m = mods[static_cast<size_t>(mi)];
+        m.nB = static_cast<int>(m.bOwner.size());
+        m.nq = static_cast<int>(m.port.size());
+        m.K = m.nq - m.nB;
+        m.nc = static_cast<int>(m.cap.size());
+        m.nop = static_cast<int>(m.amp.size());
+        m.n = m.nc + m.nop;
+        m.na = m.nc + m.nq;
+        m.localOf.assign(static_cast<size_t>(K), -1);
+        m.inQ.assign(static_cast<size_t>(K), 0);
+        m.inC.assign(nc, 0);
+        for (int q = 0; q < m.nq; ++q) {
+            m.inQ[static_cast<size_t>(m.port[static_cast<size_t>(q)])] = 1;
+            if (q < m.K)
+                m.localOf[static_cast<size_t>(m.port[static_cast<size_t>(q)])] = q;
+        }
+        for (int k : m.cap)
+            m.inC[static_cast<size_t>(k)] = 1;
+        for (int j : m.amp) {
+            const int lp = m.localOf[static_cast<size_t>(x->ampPortG[static_cast<size_t>(j)])];
+            m.ampPort.push_back(lp);
+            m.watch.push_back(lp + 1);
+            m.watch.push_back(lp + 2);
+        }
+        m.ampWatch.resize(static_cast<size_t>(2 * m.nop));
+        std::iota(m.ampWatch.begin(), m.ampWatch.end(), 0);
+        for (auto& dd : m.diodes) {
+            dd.port = m.localOf[static_cast<size_t>(dd.port)];
+            m.watch.push_back(dd.port);
+        }
+        m.nw = static_cast<int>(m.watch.size());
+        for (int gp : exports[static_cast<size_t>(mi)])
+            m.exportPort.push_back(m.localOf[static_cast<size_t>(gp)]);
+        const size_t n = static_cast<size_t>(m.n), na = static_cast<size_t>(m.na), km = static_cast<size_t>(m.K),
+                     nq = static_cast<size_t>(m.nq);
+        m.tanG.assign(km * km, 0.0);
+        m.tanI.assign(km, 0.0);
+        for (auto* v : {&m.s0, &m.s, &m.s1, &m.s2})
+            v->assign(n, 0.0);
+        m.lo.assign(std::max(n, static_cast<size_t>(m.nw)), 0.0);
+        m.x.assign(na, 0.0);
+        m.e.assign(std::max(na, km), 0.0);
+        m.qh.assign(nq, 0.0);
+        m.qch.assign(static_cast<size_t>(m.nc), 0.0);
+        for (auto* v : {&m.d0, &m.d1, &m.dn, &m.vP})
+            v->assign(km, 0.0);
+        m.wA.assign(na, 0.0);
+        m.wE.assign(na, 0.0);
+        m.vwA.assign(static_cast<size_t>(m.nw), 0.0);
+        m.vwE.assign(static_cast<size_t>(m.nw), 0.0);
+        m.bA.assign(n, 0.0);
+        m.bE.assign(n, 0.0);
+        m.pb0.assign(n, 0.0);
+        m.pbs.assign(n, 0.0);
+        const size_t maxGuards = 4 * static_cast<size_t>(m.nop) + 2 * m.diodes.size();
+        m.gdA.assign(maxGuards, 0.0);
+        m.gdE.assign(maxGuards, 0.0);
+        m.gStart.assign(maxGuards, 0.0);
+        m.traj.resize(kMaxEvents + 4 + 64);
+        for (auto& pt : m.traj)
+            pt.v.assign(m.exportPort.size(), 0.0);
+        m.bps.reserve(64 * 4);
+        m.algs.resize(kAlgSlots);
+        for (auto& al : m.algs) {
+            al.lu.assign(na * na, 0.0);
+            al.piv.assign(na, 0);
+            al.ws.assign(na * n, 0.0);
+            al.vs.assign(static_cast<size_t>(m.nw) * n, 0.0);
+            al.gd.assign(km * km, 0.0);
+            al.jd.assign(km, 0.0);
+            al.efix.assign(na, 0.0);
+        }
+        m.dyns.resize(kDynSlots);
+        for (auto& dy : m.dyns) {
+            dy.a.assign(n * n, 0.0);
+            dy.phi.assign((kLevels + 1) * n * n, 0.0);
+            dy.g1.assign((kLevels + 1) * n * n, 0.0);
+            dy.g2.assign((kLevels + 1) * n * n, 0.0);
+            dy.g.assign(maxGuards * n, 0.0);
+            dy.guards.reserve(maxGuards);
+        }
+        m.ampMode.assign(static_cast<size_t>(m.nop), Follow);
+        m.seg.assign(m.diodes.size(), 0);
+        m.ampMode0 = m.ampMode;
+        m.seg0 = m.seg;
+    }
+    // Every port and capacitor in exactly one module; drop modules with neither.
+    for (int p = 0; p < K; ++p)
+        if (portModule[static_cast<size_t>(p)] < 0)
+            return;
+    size_t biggest = 0;
+    for (const auto& m : mods)
+        biggest = std::max(biggest, static_cast<size_t>(std::max(m.n, std::max(m.nw, m.na))));
     auto& e = *x;
-    e.nc = static_cast<int>(comp_.cap.size());
-    e.K = K;
-    e.nop = static_cast<int>(e.ampIndex.size());
-    e.n = e.nc + e.nop;
-    e.na = e.nc + K;
-    e.capPort = capPorts_;
-    for (const auto& l : latches_)
-        e.latchAmp.push_back(static_cast<int>(std::find(e.ampIndex.begin(), e.ampIndex.end(), l.amp) - e.ampIndex.begin()));
-    const size_t n = static_cast<size_t>(e.n), na = static_cast<size_t>(e.na), k = static_cast<size_t>(K),
-                 nc = static_cast<size_t>(e.nc), nop = static_cast<size_t>(e.nop);
+    e.modules = std::move(mods);
+    const size_t k = static_cast<size_t>(K), nopAll = static_cast<size_t>(e.nopAll);
     e.ampG.assign(k * k, 0.0);
     e.ampI.assign(k, 0.0);
-    e.ampHv.assign(k * nop, 0.0);
-    e.tanG.assign(k * k, 0.0);
-    e.tanI.assign(k, 0.0);
+    e.ampHv.assign(k * nopAll, 0.0);
     e.pr.assign(k * nc, 0.0);
     e.pc.assign(nc * nc, 0.0);
     e.xc.assign(nc * k, 0.0);
@@ -712,57 +1441,52 @@ void EngineStep::detectExactSection() {
     e.vTmp.assign(k, 0.0);
     e.iTmp.assign(k, 0.0);
     e.jTmp.assign(k * k, 0.0);
-    for (auto* v : {&e.s, &e.s1, &e.s2, &e.lo})
-        v->assign(n, 0.0);
-    e.aug.assign(4 * n * n, 0.0);
-    e.aug2.assign(4 * n * n, 0.0);
-    e.term.assign(4 * n * n, 0.0);
-    e.sq.assign(4 * n * n, 0.0);
-    const size_t maxGuards = 4 * nop + 2 * e.diodes.size();
-    e.gStart.assign(maxGuards, 0.0);
-    e.algs.resize(kAlgSlots);
-    for (auto& al : e.algs) {
-        al.m.assign(na * na, 0.0);
-        al.minv.assign(na * na, 0.0);
-        al.ws.assign(na * n, 0.0);
-        al.vs.assign(k * n, 0.0);
-        al.gd.assign(k * k, 0.0);
-        al.jd.assign(k, 0.0);
-        al.w0.assign(na, 0.0);
-        al.e0.assign(na, 0.0);
-        al.v0.assign(k, 0.0);
-    }
-    e.dyns.resize(kDynSlots);
-    for (auto& dy : e.dyns) {
-        dy.a.assign(n * n, 0.0);
-        dy.phi.assign((kLevels + 1) * n * n, 0.0);
-        dy.gamma.assign((kLevels + 1) * n * n, 0.0);
-        dy.b.assign(n, 0.0);
-        dy.g.assign(maxGuards * n, 0.0);
-        dy.gd.assign(maxGuards, 0.0);
-        dy.guards.reserve(maxGuards);
-    }
-    e.ampMode.assign(nop, Follow);
+    e.aCur.assign(nc, 0.0);
+    e.iCur.assign(k, 0.0);
+    e.vCur.assign(k, 0.0);
+    for (auto* v : {&e.aug, &e.term, &e.sq, &e.t2, &e.t3, &e.t4})
+        v->assign(biggest * biggest, 0.0);
     e.latchModes.assign(e.latchAmp.size(), Follow);
-    e.seg.assign(e.diodes.size(), 0);
+    e.isBoundary.assign(k, 0);
+    for (const auto& ex : exports)
+        for (int gp : ex)
+            if (!e.isBoundary[static_cast<size_t>(gp)]) {
+                e.isBoundary[static_cast<size_t>(gp)] = 1;
+                e.boundary.push_back(gp);
+            }
+    e.nbAll = static_cast<int>(e.boundary.size());
+    e.zbb.assign(static_cast<size_t>(e.nbAll * e.nbAll), 0.0);
+    e.zbbPiv.assign(static_cast<size_t>(e.nbAll), 0);
+    e.bRhs.assign(static_cast<size_t>(e.nbAll), 0.0);
+    if (std::getenv("LWDF_EXACT_DIAG"))
+        for (size_t m = 0; m < e.modules.size(); ++m) {
+            const auto& md = e.modules[m];
+            std::fprintf(stderr, "exact module %zu: K=%d nB=%d nc=%d nop=%d smooth=%zu diodes=%zu switching=%d exports=%zu\n", m, md.K,
+                         md.nB, md.nc, md.nop, md.smooth.size(), md.diodes.size(), md.switching ? 1 : 0, md.exportPort.size());
+        }
     exact_.section = x.release();
 }
 
 void EngineStep::resetExactSection() noexcept {
     if (exact_)
-        exact_->stale = true;
+        for (auto& m : exact_->modules)
+            m.tanValid = false;
 }
 
 bool EngineStep::stepExactSection() {
     auto& x = *exact_.section;
-    const int n = x.n, nc = x.nc, K = x.K;
+    const int K = x.K, nc = x.nc;
     ++x.sample;
+    x.zData = Z_.data();
     if (x.revision != linearRebuilds())
         x.probe(*this);
     if (!x.ampReady)
         x.prepareAmps(*this);
-    if (x.stale)
-        x.tangents(*this);
+    // Held values: the last accepted capacitor waves and root currents.
+    std::copy(capState_.begin(), capState_.end(), x.capSaved.begin());
+    std::copy(iiSafe_.begin(), iiSafe_.end(), x.iCur.begin());
+    std::copy(capPrior_.begin(), capPrior_.end(), x.aCur.begin());
+    std::copy(vvSafe_.begin(), vvSafe_.end(), x.vCur.begin());
     // This sample's sources: the offsets of the root and capacitor voltages at zero waves and currents.
     std::fill(ii_.begin(), ii_.end(), 0.0);
     assembleDrive();
@@ -781,100 +1505,73 @@ bool EngineStep::stepExactSection() {
         x.qc[static_cast<size_t>(k)] = v;
     }
     const auto fallBack = [&] {
+        ++x.fallbacks;
         std::copy(iiSafe_.begin(), iiSafe_.end(), ii_.begin());
         return false;
     };
-    double* s = x.s.data();
-    for (int k = 0; k < nc; ++k)
-        s[k] = capVolts_[static_cast<size_t>(k)];
-    for (int j = 0; j < x.nop; ++j)
-        s[nc + j] = opAmpVp_[x.ampIndex[static_cast<size_t>(j)]];
-    if (!x.settle(*this, s))
-        return fallBack();
-    constexpr long long full = 1LL << kLevels, chunk = full >> kChunkLevel;
-    long long t = 0;
-    int events = 0, flips = 0;
+    int flips = 0;
     double flipsAt = 0.0;
-    while (t < full) {
-        const auto* dy = x.dyn(*this);
-        if (!dy)
+    for (auto& m : x.modules) {
+        if (m.na == 0)
+            continue;
+        int f = 0;
+        double fa = 0.0;
+        if (!x.stepModule(*this, m, f, fa)) {
+            for (auto& md : x.modules) {
+                md.ampMode = md.ampMode0;
+                md.seg = md.seg0;
+            }
             return fallBack();
-        x.guardValues(*dy, s, x.gStart.data());
-        bool hit = false;
-        while (t < full && !hit) {
-            const long long rest = full - t;
-            long long piece = rest >= chunk ? chunk : 1LL << (63 - __builtin_clzll(static_cast<unsigned long long>(rest)));
-            const auto levelOf = [](long long p) { return kLevels - (63 - __builtin_clzll(static_cast<unsigned long long>(p))); };
-            x.propagate(*dy, s, x.s1.data(), levelOf(piece));
-            if (!x.crossed(*dy, x.s1.data(), x.gStart.data())) {
-                std::copy(x.s1.begin(), x.s1.end(), x.s.begin());
-                t += piece;
-                continue;
-            }
-            // Bisect on the grid: keep the last point before the switch, then step one grid unit past it.
-            std::copy(x.s.begin(), x.s.end(), x.lo.begin());
-            while (piece > 1) {
-                piece >>= 1;
-                x.propagate(*dy, x.lo.data(), x.s2.data(), levelOf(piece));
-                if (!x.crossed(*dy, x.s2.data(), x.gStart.data())) {
-                    std::copy(x.s2.begin(), x.s2.end(), x.lo.begin());
-                    t += piece;
-                }
-            }
-            x.propagate(*dy, x.lo.data(), s, kLevels);
-            t += 1;
-            hit = true;
         }
-        if (!hit)
-            break;
-        if (++events > kMaxEvents)
-            return fallBack();
-        for (size_t l = 0; l < x.latchAmp.size(); ++l)
-            x.latchModes[l] = x.ampMode[static_cast<size_t>(x.latchAmp[l])];
-        if (!x.settle(*this, s))
-            return fallBack();
-        for (size_t l = 0; l < x.latchAmp.size(); ++l) {
-            const int was = x.latchModes[l];
-            if ((was == RailHigh || was == RailLow) && x.ampMode[static_cast<size_t>(x.latchAmp[l])] != was) {
-                ++flips;
-                flipsAt += static_cast<double>(t) / static_cast<double>(full);
-            }
+        flips += f;
+        flipsAt += fa;
+        for (int k = 0; k < m.nc; ++k)
+            x.aCur[static_cast<size_t>(m.cap[static_cast<size_t>(k)])] = m.x[static_cast<size_t>(k)];
+        for (int p = 0; p < m.K; ++p) {
+            const size_t g = static_cast<size_t>(m.port[static_cast<size_t>(p)]);
+            x.iCur[g] = m.x[static_cast<size_t>(m.nc + p)];
+            x.vCur[g] = m.vP[static_cast<size_t>(p)];
         }
+        for (int j = 0; j < m.nop; ++j)
+            spanVp_[x.ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(j)])]] = m.s[static_cast<size_t>(m.nc + j)];
+    }
+    // A boundary's current as the whole circuit now draws it at the voltage its owner reached.
+    if (x.nbAll > 0) {
+        for (int b = 0; b < x.nbAll; ++b) {
+            const int g = x.boundary[static_cast<size_t>(b)];
+            double v = x.qr[static_cast<size_t>(g)] - x.vCur[static_cast<size_t>(g)];
+            for (int k = 0; k < nc; ++k)
+                v += x.pr[static_cast<size_t>(g * nc + k)] * x.aCur[static_cast<size_t>(k)];
+            for (int c = 0; c < K; ++c)
+                if (!x.isBoundary[static_cast<size_t>(c)])
+                    v -= Z_[static_cast<size_t>(g * K + c)] * x.iCur[static_cast<size_t>(c)];
+            x.bRhs[static_cast<size_t>(b)] = v;
+        }
+        luSolve(x.zbb.data(), x.zbbPiv.data(), x.bRhs.data(), x.nbAll);
+        for (int b = 0; b < x.nbAll; ++b)
+            x.iCur[static_cast<size_t>(x.boundary[static_cast<size_t>(b)])] = x.bRhs[static_cast<size_t>(b)];
     }
     // Commit: the waves and currents of the end state, and the nodes the engine reads from them.
-    ExactSection::Alg* al = x.alg(*this);
-    if (!al)
-        return fallBack();
     std::copy(capState_.begin(), capState_.end(), capFrom_.begin());
-    for (int u = 0; u < x.na; ++u) {
-        double v = al->w0[static_cast<size_t>(u)];
-        for (int c = 0; c < n; ++c)
-            v += al->ws[static_cast<size_t>(u * n + c)] * s[c];
-        if (u < nc)
-            capState_[static_cast<size_t>(u)] = v;
-        else
-            ii_[static_cast<size_t>(u - nc)] = v;
-    }
-    for (int r = 0; r < K; ++r) {
-        double v = al->v0[static_cast<size_t>(r)];
-        for (int c = 0; c < n; ++c)
-            v += al->vs[static_cast<size_t>(r * n + c)] * s[c];
-        vv_[static_cast<size_t>(r)] = v;
-    }
+    std::copy(x.aCur.begin(), x.aCur.end(), capState_.begin());
+    std::copy(x.iCur.begin(), x.iCur.end(), ii_.begin());
+    std::copy(x.vCur.begin(), x.vCur.end(), vv_.begin());
     assembleDrive();
     openCircuitVoltages(false);
     reconstructNodes(false);
-    for (int j = 0; j < x.nop; ++j)
-        spanVp_[x.ampIndex[static_cast<size_t>(j)]] = s[nc + j];
     for (size_t l = 0; l < latches_.size(); ++l) {
         auto& latch = latches_[l];
-        const int mode = x.ampMode[static_cast<size_t>(x.latchAmp[l])];
+        const int j = x.latchAmp[l];
+        const auto& m = x.modules[static_cast<size_t>(x.ampModule[static_cast<size_t>(j)])];
+        const int lj = x.latchAmpLocal[l];
+        const int mode = m.ampMode[static_cast<size_t>(lj)];
         const OpAmpModel& oa = opAmps_[latch.amp];
         latch.moving = mode != RailHigh && mode != RailLow;
-        latch.dir = mode == RailHigh ? 1 : mode == RailLow ? -1 : s[nc + x.latchAmp[l]] >= 0.5 * (oa.railHigh() + oa.railLow()) ? 1 : -1;
+        latch.dir = mode == RailHigh ? 1 : mode == RailLow ? -1 : m.s[static_cast<size_t>(m.nc + lj)] >= 0.5 * (oa.railHigh() + oa.railLow()) ? 1 : -1;
     }
-    if (!x.tangentsHold(*this))
-        x.stale = true;
+    for (auto& m : x.modules)
+        if (m.switching && !x.tangentsHold(*this, m))
+            m.tanValid = false;
     switchEvents_ += flips;
     switchEventAt_ = flips > 0 ? flipsAt / flips : -1.0;
     split_ = true;
