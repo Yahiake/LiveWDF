@@ -82,8 +82,10 @@ TEST_CASE("A Lite fitted before a wire moved inside its section is refused", "[f
     auto cap = std::ranges::find_if(rig.components, [&](const auto& p) { return p.type == "cap" && rig.inSection(p, preamp); });
     cap->pins.begin()->second = std::prev(cap->pins.end())->second;
     rig.fingerprintSectionsAs(drawn);
-    CHECK(preamp.fingerprint == drawn.sectionFingerprint(preamp));
-    CHECK(preamp.fingerprint != rig.sectionFingerprint(preamp));
+    const auto sections = rig.sections();
+    const auto& played = *std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
+    CHECK(played.fingerprint == drawn.sectionFingerprint(played));
+    CHECK(played.fingerprint != rig.sectionFingerprint(played));
 }
 
 TEST_CASE("A device saved before its Lite shipped takes the factory file's Lite", "[format][sections]") {
