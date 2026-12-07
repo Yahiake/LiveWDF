@@ -1167,7 +1167,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (feed_[j] && j != chainJack && jackSources_[j] >= 0)
             cabled[cabledCount++] = {static_cast<size_t>(jackSources_[j]), feed_[j]};
     // Bipolar Preview is a function of the main input alone.
-    const bool tryBipolar = compiledPreview && previewPrepared_ && outputOnlyPreviewAllowed_ && !twoCores && dynamicsControl_ < 0
+    const bool tryBipolar = (compiledPreview ? previewPrepared_ : wdf::exact::routes() & wdf::exact::bipolar) && outputOnlyPreviewAllowed_ && !twoCores && dynamicsControl_ < 0
         && cabledCount == 0 && !linked && inIdx == inSourceIndex_;
     for (const auto& [knob, position] : lightKnobs_)
         if (dynamicsControl_ >= 0 || dynamicsWhole_) {

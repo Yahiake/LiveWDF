@@ -67,13 +67,13 @@ inline bool blockBound() {
     return bound;
 }
 
-/// Exact routes Preview prepares. LIVEWDF_EXACT_ROUTES=all or a comma list of these names also plays them in Fast and
+/// Exact routes Preview prepares, and two approximate ones (bipolar, lamp) to measure. LIVEWDF_EXACT_ROUTES=all or a comma list of these names also plays them in Fast and
 /// Accurate, so each can be null-tested against the mode's own solver before it is promoted; none installs the
 /// prepared transfer with no route on, the control for that test.
 namespace exact {
 enum Route : unsigned {
     pentode = 1, plan = 2, affine = 4, motion = 8, packed = 16, shared = 32, triode = 64,
-    zerorows = 128, optical = 256, mixed = 512, repair = 1024, none = 1u << 31
+    zerorows = 128, optical = 256, mixed = 512, repair = 1024, bipolar = 2048, lamp = 4096, none = 1u << 31
 };
 unsigned routes();
 }

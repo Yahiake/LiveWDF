@@ -229,7 +229,8 @@ protected:
         std::vector<double> held, input, lastGrid;
     } pipe_;
 
-    bool lampFolded() const noexcept { return lamp_.held > 0.0 && !lamp_.Z.empty() && loadedJunctionEnabled_; }
+    bool lampEnabled() const noexcept { return loadedJunctionEnabled_ || exactRoute(exact::lamp); }
+    bool lampFolded() const noexcept { return lamp_.held > 0.0 && !lamp_.Z.empty() && lampEnabled(); }
 
     solver::NewtonContext makeNewtonContext() {
         return solver::NewtonContext{
@@ -525,7 +526,7 @@ protected:
         ctx.reductions = !adjusted;
         auto newtonCtx = makeNewtonContext();
         BlockView view = slowLag ? BlockView{&lagBlocks_, &lagOrder_, lagCount_, lagHeld_.data()} : staticBlockView();
-        if ((lamp_.period && loadedJunctionEnabled_) || !lamp_.alone.empty()) {
+        if ((lamp_.period && lampEnabled()) || !lamp_.alone.empty()) {
             const auto& skip = lamp_.alone.empty() ? lamp_.frozen : lamp_.alone;
             lamp_.order.clear();
             for (int s = 0; s < view.count; ++s)
