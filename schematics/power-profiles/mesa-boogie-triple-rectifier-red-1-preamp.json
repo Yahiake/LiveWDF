@@ -1558,7 +1558,14 @@
     1.241791844367981,
     1.2358012199401855,
     1.3557161092758179
-   ]
+   ],
+   "pot_change": {
+    "taper": "Log",
+    "mid": 0.15,
+    "fitted_taper": "Log",
+    "fitted_mid": 0.0,
+    "reversed": false
+   }
   },
   {
    "name": "Red Treble",
@@ -1604,7 +1611,14 @@
     0.6975248456001282,
     0.8475081920623779,
     0.7909720540046692
-   ]
+   ],
+   "pot_change": {
+    "taper": "Log",
+    "mid": 0.15,
+    "fitted_taper": "Log",
+    "fitted_mid": 0.0,
+    "reversed": false
+   }
   },
   {
    "name": "Red Middle",
@@ -1650,7 +1664,14 @@
     0.8307162523269653,
     0.8898009061813354,
     0.9332682490348816
-   ]
+   ],
+   "pot_change": {
+    "taper": "Log",
+    "mid": 0.15,
+    "fitted_taper": "Log",
+    "fitted_mid": 0.0,
+    "reversed": false
+   }
   },
   {
    "name": "Red Presence",
