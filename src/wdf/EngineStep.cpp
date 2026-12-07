@@ -108,7 +108,7 @@ void EngineStep::detectSwitchLatches() {
             continue;
         // Positive feedback: the output's own swing moves its input difference the same way, so it switches.
         if ((Z_[(o + 1) * k + o] - Z_[(o + 2) * k + o]) / Z_[o * k + o] > 0.0) {
-            latches_.push_back({dev.compIndex, o, 1, 1, 0.0});
+            latches_.push_back({dev.compIndex, o, 1, 1, false, false, 0.0});
             opAmpAlpha_[dev.compIndex] = 0.0;
         }
     }
@@ -132,18 +132,15 @@ void EngineStep::resetSwitchLatches() noexcept {
     for (auto& l : latches_) {
         const OpAmpModel& oa = opAmps_[l.amp];
         l.dir = l.dirFrom = opAmpVp_[l.amp] >= 0.5 * (oa.railHigh() + oa.railLow()) ? 1 : -1;
+        l.moving = l.movingFrom = !atRail(l, opAmpVp_[l.amp]);
     }
     if (!latches_.empty())
         std::copy(capState_.begin(), capState_.end(), capVolts_.begin());
 }
 
-double EngineStep::slewed(const SwitchLatch& latch, double vp, double tau) const noexcept {
+bool EngineStep::atRail(const SwitchLatch& latch, double vp) const noexcept {
     const OpAmpModel& oa = opAmps_[latch.amp];
-    const double rail = latch.dir > 0 ? oa.railHigh() : oa.railLow(), rate = oa.slewRate * 1e6;
-    if (!(rate > 0.0) || !std::isfinite(rate))
-        return rail;
-    const double v = vp + latch.dir * rate * tau, near = 1e-9 * (oa.railHigh() - oa.railLow());
-    return latch.dir * (rail - v) <= near ? rail : v;
+    return std::abs(vp - (latch.dir > 0 ? oa.railHigh() : oa.railLow())) <= 1e-9 * (oa.railHigh() - oa.railLow());
 }
 
 // Latched circuits always take the joint Newton, which needs only the transfer and its reduced impedance, so a
@@ -159,8 +156,6 @@ void EngineStep::setStepLength(double tau) {
         opAmpAlpha_[i] = OpAmpEngineLaw::alpha(opAmps_[i], rate);
         opAmpMaxDv_[i] = OpAmpEngineLaw::maxDv(opAmps_[i], rate);
     }
-    for (const auto& l : latches_)
-        opAmpAlpha_[l.amp] = 0.0;
     auto context = makeTransferContext();
     engine::DenseTransfer::rebuildLinear(context);
     refreshSparseTransfer();
@@ -175,8 +170,9 @@ bool EngineStep::solveSpan(double tau, bool adjustedTransfer, int maxIter, doubl
     for (size_t k = 0; k < capPorts_.size(); ++k)
         capState_[k] = spanVolts_[k] + tau / (2.0 * comp_.cap[k].second) * spanAmps_[k];
     std::copy(spanVp_.begin(), spanVp_.end(), opAmpVp_.begin());
+    // Held, a latch is its rail; on the move, its own pole and slew, which a sub-step this short solves without a fold.
     for (const auto& l : latches_)
-        opAmpVp_[l.amp] = slewed(l, spanVp_[l.amp], tau);
+        opAmpAlpha_[l.amp] = l.moving ? OpAmpEngineLaw::alpha(opAmps_[l.amp], 1.0 / tau) : 0.0;
     std::copy(spanVv_.begin(), spanVv_.end(), vv_.begin());
     std::copy(spanIi_.begin(), spanIi_.end(), ii_.begin());
     assembleDrive();
@@ -204,29 +200,25 @@ void EngineStep::commitSpan() {
     std::copy(ii_.begin(), ii_.end(), spanIi_.begin());
 }
 
-// Fixed-step event location as EMT power-electronics simulators and Simulink do it: a latch whose drive changed sign
-// is located by regula falsi on that drive, the step is solved to the crossing, the latch flips, and the step goes on
-// from there; a slew reaching its rail is a breakpoint. Once a sample splits it marches in short trapezoid sub-steps,
-// shorter still while an output slews, so a diode switching inside a reset is integrated through, not jumped. A reset
-// shorter than a sample flips the same latch twice, so this runs to the sample end, at most `maxSpans` sub-steps.
+// Fixed-step event location as EMT power-electronics simulators and Simulink do it: a held latch whose drive changed
+// sign is located by regula falsi on that drive, the step is solved to the crossing, and the step goes on from there.
+// Once a sample splits it marches in short trapezoid sub-steps, and while a latch moves between its rails in steps short
+// enough for its own pole and slew, so its regeneration and a diode switching inside a reset are integrated, not
+// jumped. A reset shorter than a sample flips the same latch twice, so this runs to the sample end, at most `maxSpans`.
 void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double tol) {
-    constexpr int maxSpans = 96, perSample = 16, perSlew = 16;
+    constexpr int maxSpans = 128, perSample = 16, perSweep = 16;
     constexpr double settled = 1e-3;
     const auto drive = [](const SwitchLatch& l, const std::vector<double>& v) { return l.dir * (v[l.port + 1] - v[l.port + 2]); };
-    const auto slewing = [&](const SwitchLatch& l) {
-        const OpAmpModel& oa = opAmps_[l.amp];
-        return spanVp_[l.amp] != (l.dir > 0 ? oa.railHigh() : oa.railLow());
-    };
-    std::copy(vpFrom_.begin(), vpFrom_.end(), spanVp_.begin());
+    const auto crossed = [](double from, double to) { return (from > 0.0 && to <= 0.0) || (from <= 0.0 && to < 0.0); };
     bool event = false;
     for (auto& l : latches_) {
         l.g = drive(l, vvSafe_);
-        const double end = latchDrive(l);
-        event = event || slewing(l) || (l.g > 0.0 && end <= 0.0) || (l.g <= 0.0 && end < 0.0);
+        event = event || l.moving || crossed(l.g, latchDrive(l));
     }
     if (!event)
         return;
     split_ = true;
+    std::copy(vpFrom_.begin(), vpFrom_.end(), spanVp_.begin());
     std::copy(capState_.begin(), capState_.end(), capFrom_.begin());
     std::copy(vvSafe_.begin(), vvSafe_.end(), spanVv_.begin());
     std::copy(iiSafe_.begin(), iiSafe_.end(), spanIi_.begin());
@@ -242,20 +234,16 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
         double length = spans + 1 >= maxSpans ? 1.0 - t : std::min(1.0 - t, 1.0 / perSample);
         for (const auto& l : latches_) {
             const OpAmpModel& oa = opAmps_[l.amp];
-            const double sweep = (oa.railHigh() - oa.railLow()) / (oa.slewRate * 1e6 * T_);
-            if (slewing(l) && spans + 1 < maxSpans) {
-                length = std::min(length, sweep / perSlew);
-                const double reach = l.dir * ((l.dir > 0 ? oa.railHigh() : oa.railLow()) - spanVp_[l.amp]) / (oa.slewRate * 1e6 * T_);
-                if (reach > 0.0)
-                    length = std::min(length, reach);
-            }
+            if (l.moving && spans + 1 < maxSpans)
+                length = std::min({length, (oa.railHigh() - oa.railLow()) / (oa.slewRate * 1e6 * T_) / perSweep,
+                                   fs_ / (std::numbers::pi * oa.audioGainBandwidth())});
         }
         ok = solveSpan(length * T_, adjustedTransfer, maxIter, tol);
         SwitchLatch* flipped = nullptr;
         double at = t + length;
         for (auto& l : latches_) {
             const double end = latchDrive(l);
-            if (!((l.g > 0.0 && end <= 0.0) || (l.g <= 0.0 && end < 0.0)))
+            if (l.moving || !crossed(l.g, end))
                 continue;
             const double guess = l.g > 0.0 ? t + length * l.g / (l.g - end) : t;
             if (guess < at || !flipped) {
@@ -290,14 +278,20 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
         if (at > t)
             commitSpan();
         t = at;
-        if (flipped) {
-            flipped->dir = -flipped->dir;
-            ++switchEvents_;
-            flipsAt += t;
-            ++flips;
-        }
-        for (auto& l : latches_)
+        for (auto& l : latches_) {
+            if (&l == flipped) {
+                l.dir = -l.dir;
+                l.moving = true;
+                ++switchEvents_;
+                flipsAt += t;
+                ++flips;
+            } else if (l.moving) {
+                const OpAmpModel& oa = opAmps_[l.amp];
+                l.dir = spanVp_[l.amp] >= 0.5 * (oa.railHigh() + oa.railLow()) ? 1 : -1;
+                l.moving = !atRail(l, spanVp_[l.amp]);
+            }
             l.g = drive(l, spanVv_);
+        }
     }
     switchEventAt_ = flips > 0 ? flipsAt / flips : -1.0;
     if (ok) {
@@ -307,6 +301,8 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
     }
     lastConverged_ = ok;
     setStepLength(T_);
+    for (const auto& l : latches_)
+        opAmpAlpha_[l.amp] = 0.0;
     // The full step's transfer is rebuilt bit for bit, so plans made on it stay valid.
     linearRebuilds_ = revision;
     vvPrev_ = vv_;
@@ -323,8 +319,10 @@ const std::vector<double>& EngineStep::finishLatchedStep(const double* sourceVal
         if (split_)
             std::copy(capFrom_.begin(), capFrom_.end(), capState_.begin());
         std::copy(vpFrom_.begin(), vpFrom_.end(), opAmpVp_.begin());
-        for (auto& l : latches_)
+        for (auto& l : latches_) {
             l.dir = l.dirFrom;
+            l.moving = l.movingFrom;
+        }
         return out;
     }
     for (size_t k = 0; k < capVolts_.size(); ++k)
@@ -498,7 +496,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         std::copy(opAmpVp_.begin(), opAmpVp_.end(), vpFrom_.begin());
         for (auto& l : latches_) {
             l.dirFrom = l.dir;
-            opAmpVp_[l.amp] = slewed(l, vpFrom_[l.amp], T_);
+            l.movingFrom = l.moving;
         }
     }
 

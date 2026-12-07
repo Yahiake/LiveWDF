@@ -443,11 +443,12 @@ protected:
     bool tryTriodePreview() noexcept;
     bool seedOtherRails() noexcept;
 
-    // An instrument's comparators, each a latch outside Newton: within a mode its output is a known slew to the
-    // mode's rail, and a flip is located inside the sample and the sample split there (EngineStep.cpp).
+    // An instrument's comparators, each a latch outside Newton: held at its rail within a mode, its flip located
+    // inside the sample, and the sample split there; between flip and rail it follows its own law (EngineStep.cpp).
     struct SwitchLatch {
         size_t amp, port;
         int dir, dirFrom;
+        bool moving, movingFrom;
         double g;
     };
     std::vector<SwitchLatch> latches_;
@@ -458,7 +459,7 @@ protected:
     long long switchEvents_ = 0;
     void detectSwitchLatches();
     void resetSwitchLatches() noexcept;
-    double slewed(const SwitchLatch& latch, double vp, double tau) const noexcept;
+    bool atRail(const SwitchLatch& latch, double vp) const noexcept;
     double latchDrive(const SwitchLatch& latch) const noexcept {
         return latch.dir * (vv_[latch.port + 1] - vv_[latch.port + 2]);
     }
