@@ -106,6 +106,27 @@ void luSolveColumns(const double* a, const int* piv, double* b, int n) {
     }
 }
 
+// Solves M^T y = b with the same column-stored factor of P M = L U.
+void luSolveTransposedColumns(const double* a, const int* piv, double* b, int n) {
+    for (int i = 0; i < n; ++i) {
+        const double* ci = a + i * n;
+        double s = b[i];
+        for (int k = 0; k < i; ++k)
+            s -= ci[k] * b[k];
+        b[i] = s / ci[i];
+    }
+    for (int i = n - 1; i >= 0; --i) {
+        const double* ci = a + i * n;
+        double s = b[i];
+        for (int k = i + 1; k < n; ++k)
+            s -= ci[k] * b[k];
+        b[i] = s;
+    }
+    for (int c = n - 1; c >= 0; --c)
+        if (piv[c] != c)
+            std::swap(b[c], b[piv[c]]);
+}
+
 void multiply(const double* a, const double* b, double* out, int n) {
     for (int i = 0; i < n; ++i) {
         double* o = out + i * n;
@@ -136,6 +157,7 @@ struct ExactModule {
         std::uint64_t key = 0;
         long long gen = -1, used = 0;
         std::vector<double> lu, luT, ws, vs, gd, jd, efix;
+        std::vector<double> rows, rowsFix;  // the capacitor waves and watched voltages against the right-hand side
         std::vector<int> piv;
         long long efixStamp = -1;
     };
@@ -185,7 +207,7 @@ struct ExactModule {
     std::vector<int> ampMode, seg, ampMode0, seg0;
 
     // per sample
-    mutable std::vector<double> pb0, pbs;
+    mutable std::vector<double> pb0, pbs, rhs;
     std::vector<double> qh, qch, s0, s, s1, s2, lo, d0, d1, dn, x, vP, wA, wE, vwA, vwE, bA, bE, gdA, gdE, gStart, e, dStep;
     bool dStepValid = false;
     std::vector<Point> traj;
@@ -523,6 +545,22 @@ struct ExactSection {
                 al.vs[static_cast<size_t>(w * n + st)] = v;
             }
         }
+        // The rows the dynamics read, against the right-hand side: transposed solves, one per row.
+        const int nr = ncm + m.nw;
+        for (int o = 0; o < nr; ++o) {
+            double* y = al.rows.data() + o * na;
+            std::fill(y, y + na, 0.0);
+            if (o < ncm) {
+                y[o] = 1.0;
+            } else {
+                const int lw = m.watch[static_cast<size_t>(o - ncm)];
+                for (int k = 0; k < ncm; ++k)
+                    y[k] = m.prQ[static_cast<size_t>(lw * ncm + k)];
+                for (int u = 0; u < nA; ++u)
+                    y[ncm + u] = -m.zQ[static_cast<size_t>(lw * nA + u)];
+            }
+            luSolveTransposedColumns(al.luT.data(), al.piv.data(), y, na);
+        }
         al.efixStamp = -1;
         ++m.algBuilds;
         return true;
@@ -555,6 +593,14 @@ struct ExactSection {
                 al.efix[static_cast<size_t>(m.nActP + b)] = -m.qh[static_cast<size_t>(Km + b)];
             for (int k = 0; k < m.nc; ++k)
                 al.efix[static_cast<size_t>(m.nAct + k)] = -m.qch[static_cast<size_t>(k)];
+            const int nr = m.nc + m.nw;
+            for (int o = 0; o < nr; ++o) {
+                const double* y = al.rows.data() + o * m.na;
+                double v = o < m.nc ? 0.0 : m.qh[static_cast<size_t>(m.watch[static_cast<size_t>(o - m.nc)])];
+                for (int u = 0; u < m.na; ++u)
+                    v += y[u] * al.efix[static_cast<size_t>(u)];
+                al.rowsFix[static_cast<size_t>(o)] = v;
+            }
             al.efixStamp = sample;
         }
         return &al;
@@ -787,10 +833,35 @@ struct ExactSection {
     }
 
     // The segment [tA, tE] of the sample: the affine network parts at both ends for the current linearisation.
+    // The capacitor waves and watched voltages of the affine part at grid time t, from the dynamics' rows.
+    void affineRows(const ExactModule& m, const ExactModule::Alg& al, long long t, double* w0, double* vw) const {
+        const int nr = m.nc + m.nw, na = m.na;
+        const bool remainder = !m.smooth.empty() && !m.switching;
+        const double f = static_cast<double>(t) / static_cast<double>(kFull);
+        double* rhs = m.rhs.data();
+        for (int R = 0; R < m.nActP; ++R) {
+            const size_t r = static_cast<size_t>(m.act[static_cast<size_t>(R)]);
+            rhs[R] = remainder ? m.d0[r] + f * (m.d1[r] - m.d0[r]) : 0.0;
+        }
+        for (int b = 0; b < m.nB; ++b)
+            rhs[m.nActP + b] = boundaryAt(m, b, t);
+        const int nIn = m.nAct;
+        for (int o = 0; o < nr; ++o) {
+            const double* y = al.rows.data() + o * na;
+            double v = al.rowsFix[static_cast<size_t>(o)];
+            for (int u = 0; u < nIn; ++u)
+                v += y[u] * rhs[u];
+            if (o < m.nc)
+                w0[o] = v;
+            else
+                vw[o - m.nc] = v;
+        }
+    }
+
     void segment(ExactModule& m, const ExactModule::Alg& al) {
         ++m.segments;
-        affineAt(m, al, m.tA, m.wA.data(), m.vwA.data());
-        affineAt(m, al, m.tE, m.wE.data(), m.vwE.data());
+        affineRows(m, al, m.tA, m.wA.data(), m.vwA.data());
+        affineRows(m, al, m.tE, m.wE.data(), m.vwE.data());
         m.segAlg = &al;
     }
 
@@ -965,7 +1036,7 @@ struct ExactSection {
             for (int w = 0; w < m.nw; ++w)
                 m.lo[static_cast<size_t>(w)] = m.vwA[static_cast<size_t>(w)] + f * (m.vwE[static_cast<size_t>(w)] - m.vwA[static_cast<size_t>(w)]);
         } else {
-            affineAt(m, al, t, m.x.data(), m.lo.data());
+            affineRows(m, al, t, m.x.data(), m.lo.data());
         }
         auto& pt = m.traj[static_cast<size_t>(m.trajCount++)];
         pt.t = t;
@@ -1151,7 +1222,7 @@ struct ExactSection {
                 for (int p = 0; p < m.K; ++p) {
                     const double dnew = m.e[static_cast<size_t>(p)];
                     const double i = iTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
-                    if (!(std::abs(dnew - m.d1[static_cast<size_t>(p)]) <= 1e-5 * std::abs(i) + 1e-12))
+                    if (!(std::abs(dnew - m.d1[static_cast<size_t>(p)]) <= 1e-4 * std::abs(i) + 1e-11))
                         settled = false;
                     m.d1[static_cast<size_t>(p)] = dnew;
                 }
@@ -1560,6 +1631,7 @@ void EngineStep::detectExactSection() {
         m.bA.assign(n, 0.0);
         m.bE.assign(n, 0.0);
         m.pb0.assign(n, 0.0);
+        m.rhs.assign(na, 0.0);
         m.pbs.assign(n, 0.0);
         const size_t maxGuards = 4 * static_cast<size_t>(m.nop) + 2 * m.diodes.size();
         m.gdA.assign(maxGuards, 0.0);
@@ -1579,6 +1651,8 @@ void EngineStep::detectExactSection() {
             al.gd.assign(km * km, 0.0);
             al.jd.assign(km, 0.0);
             al.efix.assign(na, 0.0);
+            al.rows.assign((static_cast<size_t>(m.nc + m.nw)) * na, 0.0);
+            al.rowsFix.assign(static_cast<size_t>(m.nc + m.nw), 0.0);
         }
         m.dyns.resize(kDynSlots);
         for (auto& dy : m.dyns) {
