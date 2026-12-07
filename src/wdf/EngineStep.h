@@ -7,9 +7,12 @@
 
 #include "wdf/EngineCompile.h"
 
+#include <memory>
 #include <optional>
 
 namespace wdf {
+
+struct ExactSection;
 
 class EngineStep : public EngineCompile {
 public:
@@ -459,6 +462,15 @@ protected:
     long long switchEvents_ = 0;
     void detectSwitchLatches();
     void resetSwitchLatches() noexcept;
+    // A section whose devices are all piecewise linear is stepped exactly within each mode (EngineExact.cpp).
+    friend struct ExactSection;
+    struct ExactSectionDeleter {
+        void operator()(ExactSection* section) const noexcept;
+    };
+    std::unique_ptr<ExactSection, ExactSectionDeleter> exact_;
+    void detectExactSection();
+    void resetExactSection() noexcept;
+    bool stepExactSection();
     bool atRail(const SwitchLatch& latch, double vp) const noexcept;
     double latchDrive(const SwitchLatch& latch) const noexcept {
         return latch.dir * (vv_[latch.port + 1] - vv_[latch.port + 2]);

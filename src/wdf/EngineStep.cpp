@@ -126,6 +126,7 @@ void EngineStep::detectSwitchLatches() {
     vpFrom_.assign(amps, 0.0);
     spanVv_.assign(k, 0.0);
     spanIi_.assign(k, 0.0);
+    detectExactSection();
 }
 
 void EngineStep::resetSwitchLatches() noexcept {
@@ -136,6 +137,7 @@ void EngineStep::resetSwitchLatches() noexcept {
     }
     if (!latches_.empty())
         std::copy(capState_.begin(), capState_.end(), capVolts_.begin());
+    resetExactSection();
 }
 
 bool EngineStep::atRail(const SwitchLatch& latch, double vp) const noexcept {
@@ -578,6 +580,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             isCur_[rms.outputCurrentIndex] = rms.detector.outputCurrent();
     }
 
+    if (exact_ && !hasAdjustedLiveTransfer() && !pipelineReady() && stepExactSection()) {
+        tock(prof_.solve);
+        return finishLatchedStep(sourceValues, sourceCount, tPhase);
+    }
     if (loadedJunctionEnabled_ && affineNodes_.revision == linearRebuilds() &&
         tryAffineNodes(sourceValues, sourceCount, tol)) {
         tock(prof_.solve);
