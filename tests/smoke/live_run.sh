@@ -52,7 +52,7 @@ def state(element):  # juce::AudioProcessor::copyXmlToBinary
         part = next(part["properties"] for part in doc["components"] if part["id"] == throw.get("id"))
         part.setdefault("drawnSelect", part["select"])
         part["select"] = throw.get("select")
-    element.set("livewdf_json", json.dumps(doc))
+    element.set("livewdf_json", json.dumps(doc, ensure_ascii=False))
     xml = ET.tostring(element, encoding="utf-8", xml_declaration=False)
     return base64(b"VC2!" + struct.pack("<I", len(xml)) + xml + b"\0")
 setup = '<DEVICESETUP deviceType="JACK" audioOutputDeviceName="system" audioInputDeviceName="system" audioDeviceRate="48000.0" audioDeviceBufferSize="128"/>'
@@ -111,8 +111,8 @@ for app in "LiveWDF" "LiveWDF Rig"; do
         play "$binary" "$app" "$fixtures/$name.xml" "$home" 10 "$wait" || failed=1
         wait=3
         why=$(heard "$stereo" 1)
-        # The last report per device, as loading passes through others: a pedal or an amp's preamp without its Lite.
-        lost=$([[ $expect == lite ]] && grep '^Lites of ' "$home/app.log" | awk -F': ' '{ last[$1] = $2 } END { for (d in last) if (last[d] ~ /^none$|preamp none/) print d ": " last[d] }')
+        # The last report per device, as loading passes through others: a device or an amp's preamp without its Lite.
+        lost=$([[ $expect == lite ]] && grep '^Lites of ' "$home/app.log" | awk -F': ' '{ last[$1] = $2 } END { for (d in last) if (last[d] ~ /^none|preamp none/) print d ": " last[d] }')
         [[ $expect != lite ]] || grep -q '^Lites of ' "$home/app.log" || lost="no Lite reported"
         read -r rms peak bad xruns _ _ _ _ _ _ _ _ late gaps clicks side <<< "$got"
         info="level $rms dB, side $side dB, xruns $xruns, gaps $gaps, clicks $clicks"
