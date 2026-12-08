@@ -4,7 +4,7 @@
   <PARAM id="cab_enabled" value="0"/>
   <PARAM id="reverb_mix" value="0"/>
   <KNOB slot="amp" name="Cutoff" value="5"/>
-  <KNOB slot="amp" name="Resonance" value="8"/>
+  <KNOB slot="amp" name="Resonance" value="7.95"/>
   <KNOB slot="amp" name="Vel to level" value="3"/>
   <KNOB slot="amp" name="Vel to cutoff" value="10"/>
 </Parameters>
