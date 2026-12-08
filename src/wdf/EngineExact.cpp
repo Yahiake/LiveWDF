@@ -1164,7 +1164,13 @@ struct ExactSection {
             m.s0[static_cast<size_t>(m.nc + j)] = e.opAmpVp_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(j)])]];
         if (m.samples > 2)
             for (int k = 0; k < m.n; ++k)
-                m.drift = std::max(m.drift, std::abs(m.s0[static_cast<size_t>(k)] - m.s[static_cast<size_t>(k)]));
+                if (std::abs(m.s0[static_cast<size_t>(k)] - m.s[static_cast<size_t>(k)]) > m.drift) {
+                    m.drift = std::abs(m.s0[static_cast<size_t>(k)] - m.s[static_cast<size_t>(k)]);
+                    if (traceLeft > 0) {
+                        --traceLeft;
+                        std::fprintf(stderr, "drift module K=%d sample=%lld state %d: start %.9g end %.9g\n", m.K, sample, k, m.s0[static_cast<size_t>(k)], m.s[static_cast<size_t>(k)]);
+                    }
+                }
         // The held rest of the circuit and this sample's sources.
         for (int q = 0; q < m.nq; ++q) {
             const int g = m.port[static_cast<size_t>(q)];
