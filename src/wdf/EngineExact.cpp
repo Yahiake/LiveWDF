@@ -31,6 +31,7 @@ namespace {
 constexpr int kLevels = 20;      // switch times resolve to T / 2^20
 constexpr int kChunkLevel = 4;   // switching functions are checked every T / 16
 constexpr int kRefineDepth = 5;
+const double kRemTol = std::getenv("LWDF_EXACT_RTOL") ? std::atof(std::getenv("LWDF_EXACT_RTOL")) : 1e-4;
 const double kTrajTol = std::getenv("LWDF_EXACT_TOL") ? std::atof(std::getenv("LWDF_EXACT_TOL")) : 1e-3;
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
 constexpr int kAlgSlots = 32, kDynSlots = 64;
@@ -1540,9 +1541,9 @@ struct ExactSection {
                 for (int p = 0; p < m.K; ++p) {
                     const double dnew = m.e[static_cast<size_t>(p)];
                     const double i = iTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
-                    if (!(std::abs(dnew - m.d1[static_cast<size_t>(p)]) <= 1e-4 * std::abs(i) + 1e-11))
+                    if (!(std::abs(dnew - m.d1[static_cast<size_t>(p)]) <= kRemTol * std::abs(i) + 1e-11))
                         settled = false;
-                    worstEnd = std::max(worstEnd, std::abs(dnew - m.d1[static_cast<size_t>(p)]) / (1e-4 * std::abs(i) + 1e-11));
+                    worstEnd = std::max(worstEnd, std::abs(dnew - m.d1[static_cast<size_t>(p)]) / (kRemTol * std::abs(i) + 1e-11));
                 }
                 midState(m);
                 remainder(e, m, m.vPm.data(), m.em.data());
@@ -1550,9 +1551,9 @@ struct ExactSection {
                     const size_t q = static_cast<size_t>(p);
                     const double dm = 0.5 * (m.d0[q] + m.d1[q]) + 0.25 * m.kap[q];
                     const double i = iTmp[static_cast<size_t>(m.port[q])];
-                    if (!(std::abs(m.em[q] - dm) <= 1e-4 * std::abs(i) + 1e-11))
+                    if (!(std::abs(m.em[q] - dm) <= kRemTol * std::abs(i) + 1e-11))
                         settled = false;
-                    worstMid = std::max(worstMid, std::abs(m.em[q] - dm) / (1e-4 * std::abs(i) + 1e-11));
+                    worstMid = std::max(worstMid, std::abs(m.em[q] - dm) / (kRemTol * std::abs(i) + 1e-11));
                     m.d1[q] = m.e[q];
                     m.kap[q] = 4.0 * (m.em[q] - 0.5 * (m.d0[q] + m.d1[q]));
                 }
@@ -1571,11 +1572,15 @@ struct ExactSection {
                     return true;
                 }
             }
-            // The remainder does not settle: relinearise at the end state and march again.
-            tangentAt(e, m, m.vP.data());
+            // The remainder does not settle: relinearise at the middle of the last trajectory and go on from it.
+            tangentAt(e, m, m.vPm.data());
             remainder(e, m, vLin.data(), m.d0.data());
-            std::fill(m.d1.begin(), m.d1.end(), 0.0);
-            std::fill(m.kap.begin(), m.kap.end(), 0.0);
+            remainder(e, m, m.vP.data(), m.d1.data());
+            remainder(e, m, m.vPm.data(), m.em.data());
+            for (int p = 0; p < m.K; ++p) {
+                const size_t q = static_cast<size_t>(p);
+                m.kap[q] = 4.0 * (m.em[q] - 0.5 * (m.d0[q] + m.d1[q]));
+            }
         }
         return false;
     }
