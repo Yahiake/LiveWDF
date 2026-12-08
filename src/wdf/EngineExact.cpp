@@ -29,7 +29,7 @@ namespace {
 
 constexpr int kLevels = 20;      // switch times resolve to T / 2^20
 constexpr int kChunkLevel = 4;   // switching functions are checked every T / 16
-constexpr int kFineLevel = 6;
+constexpr int kRefineDepth = 5;
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
 constexpr int kAlgSlots = 32, kDynSlots = 64;
 constexpr int kMaxPasses = 4, kMaxRelinearise = 3;
@@ -208,7 +208,7 @@ struct ExactModule {
     std::vector<int> ampMode, seg, ampMode0, seg0;
 
     // per sample
-    mutable std::vector<double> pb0, pbs, rhs;
+    mutable std::vector<double> pb0, pbs, rhs, refineStates, refineValues;
     std::vector<double> qh, qch, s0, s, s1, s2, lo, d0, d1, dn, x, vP, wA, wE, vwA, vwE, bA, bE, gdA, gdE, gStart, e, dStep;
     bool dStepValid = false;
     std::vector<Point> traj;
@@ -1050,8 +1050,45 @@ struct ExactSection {
                 v += al.vs[static_cast<size_t>(w * m.n + c)] * st[c];
             pt.v[k] = v;
         }
-        if (m.switching && sample > 14000 && sample < 14010)
-            std::fprintf(stderr, "traj sample=%lld t=%lld v=%.9f inSeg=%d\n", sample, t, pt.v[0], inSegment ? 1 : 0);
+    }
+
+    // The exported voltages at grid time t inside the current segment.
+    void exported(const ExactModule& m, const ExactModule::Alg& al, const double* st, long long t, double* out) const {
+        const double f = segFrac(m, t);
+        for (size_t k = 0; k < m.exportWatch.size(); ++k) {
+            const size_t w = static_cast<size_t>(m.exportWatch[k]);
+            double v = m.vwA[w] + f * (m.vwE[w] - m.vwA[w]);
+            for (int c = 0; c < m.n; ++c)
+                v += al.vs[w * static_cast<size_t>(m.n) + static_cast<size_t>(c)] * st[c];
+            out[k] = v;
+        }
+    }
+
+    // Modules reading a switching module interpolate its exported voltages linearly between recorded points. Where
+    // the trajectory over a piece bends away from its chord by more than 10 uV (the exponential tail after a reset),
+    // record the piece's ends and halve it until it does not.
+    void refine(const EngineStep& e, ExactModule& m, const ExactModule::Dyn& dy, const ExactModule::Alg& al, const double* from,
+                long long t, long long piece, const double* to, int depth) {
+        if (piece < 2 || depth >= kRefineDepth)
+            return;
+        const size_t ne = m.exportPort.size();
+        double* mid = m.refineStates.data() + static_cast<size_t>(depth) * static_cast<size_t>(m.n);
+        double* v = m.refineValues.data() + static_cast<size_t>(depth) * 3 * ne;
+        propagate(e, m, dy, from, mid, t, levelOf(piece / 2));
+        exported(m, al, from, t, v);
+        exported(m, al, mid, t + piece / 2, v + ne);
+        exported(m, al, to, t + piece, v + 2 * ne);
+        bool bent = false;
+        for (size_t k = 0; k < ne; ++k)
+            bent |= std::abs(v[ne + k] - 0.5 * (v[k] + v[2 * ne + k])) > 1e-5;
+        if (!bent)
+            return;
+        if (m.trajCount == 0 || m.traj[static_cast<size_t>(m.trajCount - 1)].t != t)
+            record(m, al, from, t);
+        refine(e, m, dy, al, from, t, piece / 2, mid, depth + 1);
+        record(m, al, mid, t + piece / 2);
+        refine(e, m, dy, al, mid, t + piece / 2, piece / 2, to, depth + 1);
+        record(m, al, to, t + piece);
     }
 
     // One march through the sample from s0 with the remainder ramp d0 -> d1: s ends at the sample end, x and vP
@@ -1073,8 +1110,7 @@ struct ExactSection {
         if (m.segAlg != al)
             segment(m, *al);
         record(m, *al, s, t);
-        // After a switch the exported voltage settles along exponentials: modules reading it get it every T / 64.
-        const long long chunk = kFull >> m.chunkLevel, fine = kFull >> kFineLevel;
+        const long long chunk = kFull >> m.chunkLevel;
         int events = 0;
         flips = 0;
         flipsAt = 0.0;
@@ -1087,15 +1123,14 @@ struct ExactSection {
                 m.gStart[q] = std::min(guardAt(m, *dy, q, s, t), 0.0);
             bool hit = false;
             while (t < m.tE && !hit) {
-                const bool settling = events > 0 && !m.exportPort.empty();
-                long long piece = std::min(settling ? fine : chunk, m.tE - t);
+                long long piece = std::min(chunk, m.tE - t);
                 piece = floorPow2(piece);
                 propagate(e, m, *dy, s, m.s1.data(), t, levelOf(piece));
                 if (!crossed(m, *dy, m.s1.data(), t + piece)) {
+                    if (m.switching && !m.exportPort.empty())
+                        refine(e, m, *dy, *al, s, t, piece, m.s1.data(), 0);
                     std::copy(m.s1.begin(), m.s1.end(), m.s.begin());
                     t += piece;
-                    if (settling && t < m.tE)
-                        record(m, *al, s, t);
                     continue;
                 }
                 // Bisect on the grid: keep the last point before the switch, then step one grid unit past it.
@@ -1666,10 +1701,12 @@ void EngineStep::detectExactSection() {
         m.gdA.assign(maxGuards, 0.0);
         m.gdE.assign(maxGuards, 0.0);
         m.gStart.assign(maxGuards, 0.0);
-        m.traj.resize(2 * kMaxEvents + 4 + (1 << kFineLevel));
+        m.traj.resize(2 * kMaxEvents + 4 + 3 * (16 << kRefineDepth));
+        m.refineStates.assign(kRefineDepth * n, 0.0);
+        m.refineValues.assign(kRefineDepth * 3 * m.exportPort.size(), 0.0);
         for (auto& pt : m.traj)
             pt.v.assign(m.exportPort.size(), 0.0);
-        m.bps.reserve(64 * 4);
+        m.bps.reserve(m.traj.size() * 4);
         m.algs.resize(kAlgSlots);
         for (auto& al : m.algs) {
             al.lu.assign(na * na, 0.0);
