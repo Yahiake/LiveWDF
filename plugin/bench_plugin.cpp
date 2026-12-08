@@ -3603,14 +3603,16 @@ bool checkHeldMidi(const juce::File& voice) {
         if (b == 200)
             midi.addEvent(juce::MidiMessage::noteOff(1, 60), 64);
         std::atomic<bool> busy{false}, done{false};
-        std::jthread loader;
+        std::thread loader;
         if (b == 200)
-            loader = std::jthread([&] { const std::lock_guard lock(processor.engineMutex_); busy = true; while (!done) std::this_thread::yield(); });
+            loader = std::thread([&] { const std::lock_guard lock(processor.engineMutex_); busy = true; while (!done) std::this_thread::yield(); });
         while (b == 200 && !busy)
             std::this_thread::yield();
         block.clear();
         processor.processBlock(block, midi);
         done = true;
+        if (loader.joinable())
+            loader.join();
         const double level = block.getRMSLevel(0, 0, 128);
         held += b >= 150 && b < 200 ? level : 0.;
         released += b >= 450 ? level : 0.;
