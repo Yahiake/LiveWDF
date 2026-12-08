@@ -606,6 +606,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     if (compactLayout || LiveWDFPluginProcessor::phoneSettings)
         for (auto* control : std::initializer_list<juce::Component*>{&inputRoute_, &oversamplingCombo_, &stereoBtn_, &solveQualityCombo_})
             control->setVisible(false);
+    if (chain::synth)
+        for (auto* control : std::initializer_list<juce::Component*>{&inputRouteLabel_, &inputRoute_, &tunerBtn_})
+            control->setVisible(false);
 
     // The status line says what is playing, so the plugin is never a mystery.
     statusLabel_.setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
@@ -1776,7 +1779,7 @@ void LiveWDFPluginEditor::resized() {
     chain_.setBounds(bounds.removeFromTop(ChainView::heightFor(bounds.getWidth())));
     chainBottom_ = chain_.getBottom();
     auto chainEnds = chain_.getBounds().removeFromTop(ChainView::stripHeight).reduced(16, 12);
-    auto chainIn = chainEnds.removeFromLeft(170), chainOut = chainEnds.removeFromRight(190);
+    auto chainIn = chainEnds.removeFromLeft(chain::synth ? 0 : 170), chainOut = chainEnds.removeFromRight(190);
     auto quickRigs = chainEnds.withRight(chain_.getX() + chain_.knobsLeft() - 8);
     quickRigs = quickRigs.withSizeKeepingCentre(juce::jmin(quickRigs.getWidth(), 4 * 120), 36);
     for (auto& block : quickRigBtns_)

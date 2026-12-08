@@ -519,7 +519,7 @@ var guessedLook(const juce::String& name) {
         items.add(juce::JSON::parse(R"({"t":"grille","rect":[0.03,0.06,0.94,0.62],"pattern":"black"})"));
         items.add(juce::JSON::parse(R"({"t":"rect","rect":[0.03,0.71,0.94,0.24],"fill":"#2A2A2A"})"));
         row(0.83f, R"("d":20)");
-    } else if (folder == "studio") {
+    } else if (folder == "studio" || folder == "synths") {
         look->setProperty("form", "rack");
         look->setProperty("u", 2);
         look->setProperty("body", "#5B6168");
