@@ -1731,6 +1731,308 @@
         "rotation": 0,
         "flipped": false
       }
+    },
+    {
+      "id": "VEL",
+      "type": "src",
+      "values": {
+        "dc": 3.8,
+        "volts": 3.8
+      },
+      "properties": {
+        "cv": "velocity",
+        "label": "Velocity"
+      },
+      "visual": {
+        "x": 110,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G21",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 110,
+        "y": 86,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "L3",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "velocity"
+      },
+      "visual": {
+        "x": 112,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V51",
+      "type": "rail",
+      "values": {
+        "dc": 3.8
+      },
+      "properties": {
+        "label": "+3.8"
+      },
+      "visual": {
+        "x": 120,
+        "y": 88,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "PV1",
+      "type": "pot",
+      "values": {
+        "totalR": 10000.0,
+        "pos": 0.5
+      },
+      "properties": {
+        "label": "Velocity to level"
+      },
+      "visual": {
+        "x": 120,
+        "y": 84,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "L4",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "velocity"
+      },
+      "visual": {
+        "x": 122,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "QV1",
+      "type": "bjt",
+      "values": {},
+      "properties": {
+        "model": "2N3906"
+      },
+      "visual": {
+        "x": 130,
+        "y": 84,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V52",
+      "type": "rail",
+      "values": {
+        "dc": -15.0
+      },
+      "properties": {
+        "label": "-15"
+      },
+      "visual": {
+        "x": 131,
+        "y": 79,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "L5",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "env"
+      },
+      "visual": {
+        "x": 133,
+        "y": 89,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "L6",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "env"
+      },
+      "visual": {
+        "x": 144,
+        "y": 52,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VELC",
+      "type": "src",
+      "values": {
+        "dc": 15.0,
+        "volts": 15.0
+      },
+      "properties": {
+        "cv": "velocity",
+        "label": "Velocity (cutoff)"
+      },
+      "visual": {
+        "x": 140,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V53",
+      "type": "rail",
+      "values": {
+        "dc": -15.0
+      },
+      "properties": {
+        "label": "-15"
+      },
+      "visual": {
+        "x": 140,
+        "y": 86,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "L7",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "velc"
+      },
+      "visual": {
+        "x": 142,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V54",
+      "type": "rail",
+      "values": {
+        "dc": 0.0
+      },
+      "properties": {
+        "label": "0"
+      },
+      "visual": {
+        "x": 150,
+        "y": 88,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "PV2",
+      "type": "pot",
+      "values": {
+        "totalR": 10000.0,
+        "pos": 0.0
+      },
+      "properties": {
+        "label": "Velocity to cutoff"
+      },
+      "visual": {
+        "x": 150,
+        "y": 84,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "L8",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "velc"
+      },
+      "visual": {
+        "x": 152,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "QV2",
+      "type": "bjt",
+      "values": {},
+      "properties": {
+        "model": "2N3906"
+      },
+      "visual": {
+        "x": 160,
+        "y": 84,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V55",
+      "type": "rail",
+      "values": {
+        "dc": -15.0
+      },
+      "properties": {
+        "label": "-15"
+      },
+      "visual": {
+        "x": 161,
+        "y": 79,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "L9",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "cut"
+      },
+      "visual": {
+        "x": 163,
+        "y": 89,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "L10",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "cut"
+      },
+      "visual": {
+        "x": 93,
+        "y": 68,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
   "wires": [
@@ -2893,12 +3195,174 @@
           "y": 11
         }
       ]
+    },
+    {
+      "points": [
+        {
+          "x": 120,
+          "y": 86
+        },
+        {
+          "x": 120,
+          "y": 88
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 120,
+          "y": 80
+        },
+        {
+          "x": 120,
+          "y": 82
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 123,
+          "y": 84
+        },
+        {
+          "x": 127,
+          "y": 84
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 131,
+          "y": 79
+        },
+        {
+          "x": 131,
+          "y": 81
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 131,
+          "y": 87
+        },
+        {
+          "x": 131,
+          "y": 89
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 148,
+          "y": 44
+        },
+        {
+          "x": 146,
+          "y": 44
+        },
+        {
+          "x": 146,
+          "y": 52
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 140,
+          "y": 84
+        },
+        {
+          "x": 140,
+          "y": 86
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 150,
+          "y": 86
+        },
+        {
+          "x": 150,
+          "y": 88
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 150,
+          "y": 80
+        },
+        {
+          "x": 150,
+          "y": 82
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 153,
+          "y": 84
+        },
+        {
+          "x": 157,
+          "y": 84
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 161,
+          "y": 79
+        },
+        {
+          "x": 161,
+          "y": 81
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 161,
+          "y": 87
+        },
+        {
+          "x": 161,
+          "y": 89
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 91,
+          "y": 62
+        },
+        {
+          "x": 91,
+          "y": 68
+        }
+      ]
     }
   ],
   "layout": {
     "pots": [
       "Cutoff",
-      "Resonance"
+      "Resonance",
+      "Velocity to level",
+      "Velocity to cutoff"
     ]
   }
 }
