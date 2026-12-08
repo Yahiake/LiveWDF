@@ -31,7 +31,7 @@ namespace {
 constexpr int kLevels = 20;      // switch times resolve to T / 2^20
 constexpr int kChunkLevel = 4;   // switching functions are checked every T / 16
 constexpr int kRefineDepth = 5;
-const double kTrajTol = std::getenv("LWDF_EXACT_TOL") ? std::atof(std::getenv("LWDF_EXACT_TOL")) : 1e-4;
+const double kTrajTol = std::getenv("LWDF_EXACT_TOL") ? std::atof(std::getenv("LWDF_EXACT_TOL")) : 1e-3;
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
 constexpr int kAlgSlots = 32, kDynSlots = 64;
 constexpr int kMaxPasses = 4, kMaxRelinearise = 3;
@@ -1135,6 +1135,14 @@ struct ExactSection {
         return true;
     }
 
+    void pend(ExactModule& m, long long t, const double* v) {
+        if (m.pendN == static_cast<int>(m.pendT.size()) || !chordHolds(m, t, v))
+            flush(m);
+        m.pendT[static_cast<size_t>(m.pendN)] = t;
+        std::copy(v, v + m.exportPort.size(), m.pendV.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(m.pendN) * m.exportPort.size()));
+        ++m.pendN;
+    }
+
     // Records the newest pending point: the earlier ones were within the chord to it when it was added.
     void flush(ExactModule& m) {
         if (m.pendN > 0)
@@ -1185,11 +1193,7 @@ struct ExactSection {
                 return;
             }
         }
-        if (m.pendN == static_cast<int>(m.pendT.size()) || !chordHolds(m, t + piece, v1))
-            flush(m);
-        m.pendT[static_cast<size_t>(m.pendN)] = t + piece;
-        std::copy(v1, v1 + ne, m.pendV.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(m.pendN) * ne));
-        ++m.pendN;
+        pend(m, t + piece, v1);
         for (size_t k = 0; k < ne; ++k)
             m.slope[k] = (v1[k] - v0[k]) / h;
         m.slopeValid = true;
@@ -1291,7 +1295,14 @@ struct ExactSection {
             if (!hit) {
                 if (t >= kFull)
                     break;
-                record(m, *al, s, t);
+                // A segment end is a point only where the chord through it needs one.
+                if (!m.exportPort.empty()) {
+                    if (!m.switching) {
+                        exported(m, *al, s, t, m.fv.data() + m.exportPort.size());
+                        pend(m, t, m.fv.data() + m.exportPort.size());
+                    }
+                    m.slopeValid = false;
+                }
                 // Next segment of the boundary inputs.
                 ++nextBp;
                 m.tA = t;
@@ -1773,7 +1784,8 @@ void EngineStep::detectExactSection() {
         m.nc = static_cast<int>(m.cap.size());
         m.nop = static_cast<int>(m.amp.size());
         m.n = m.nc + m.nop;
-        m.chunkLevel = m.switching ? (std::getenv("LWDF_EXACT_CHUNK") ? std::atoi(std::getenv("LWDF_EXACT_CHUNK")) : kChunkLevel) : 2;
+        m.chunkLevel = m.switching ? (std::getenv("LWDF_EXACT_CHUNK") ? std::atoi(std::getenv("LWDF_EXACT_CHUNK")) : kChunkLevel)
+                                   : (std::getenv("LWDF_EXACT_SCHUNK") ? std::atoi(std::getenv("LWDF_EXACT_SCHUNK")) : 2);
         m.col.assign(static_cast<size_t>(m.nq), -1);
         for (int q = 0; q < m.nq; ++q)
             if (rootLayout_.redRow[static_cast<size_t>(m.port[static_cast<size_t>(q)])] >= 0) {
