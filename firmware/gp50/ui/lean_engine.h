@@ -1,0 +1,28 @@
+/* What the lean UI needs from the audio engine and the patch store. The GP-50 build sends these to the DSP
+ * (opengp5/nds32/lean_firmware.c); the UI never touches audio itself. Slot list and per-slot costs come from the
+ * patch and the model table (lean_models.h); measured costs, when the engine has them, in the status. */
+#ifndef LEAN_ENGINE_H
+#define LEAN_ENGINE_H
+#include "lean_models.h"
+
+typedef struct {
+    uint8_t loop_state, loop_can_undo, loop_undone;
+    uint32_t loop_pos, loop_len, loop_rec, loop_cap;   /* looper codec blocks (lean_looper_seconds) */
+    float tuner_hz;                                     /* 0: no clear pitch */
+    float in_peak, out_peak;                            /* 0..1 since the last status */
+    uint32_t slot_cycles[LEAN_SLOTS];                   /* measured worst, 0 = not measured */
+} lean_engine_status;
+
+void lean_engine_load(const lean_patch *p);
+void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value);
+void lean_engine_slot_on(unsigned slot, int on);
+void lean_engine_tempo(uint16_t bpm10);
+void lean_engine_expression(unsigned mode, uint8_t value);
+void lean_engine_looper(int cmd);                       /* enum lean_loop_cmd */
+void lean_engine_looper_levels(uint8_t rec, uint8_t play);
+void lean_engine_tuner(int on, int mute);
+void lean_engine_status_get(lean_engine_status *s);
+
+int lean_store_load(unsigned n, lean_patch *p);         /* 1: a saved patch was there */
+int lean_store_save(unsigned n, const lean_patch *p);   /* 0: saved */
+#endif

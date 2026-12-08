@@ -1,0 +1,52 @@
+# every lean screen, for tools/simulate.py --gp50 with the Strat DI as input
+0.3  shot gp50ui-play
+0.5  left turn 3
+0.6  para turn 1
+0.7  shot gp50ui-play-page2
+0.8  para turn -1
+1.0  para click
+1.1  shot gp50ui-chain
+1.2  para turn -1
+1.3  para click
+1.4  para turn 3
+1.5  shot gp50ui-pick
+1.6  para click
+1.7  shot gp50ui-pick-refused
+1.8  para click
+1.9  exit click
+2.0  exit click
+2.2  foot
+2.5  shot gp50ui-patch-down
+2.7  fs2 click
+3.0  fs2 click
+3.3  fs2 click
+3.5  shot gp50ui-patch-refused
+4.0  foot down
+4.02 fs2 down
+4.5  shot gp50ui-looper-hint
+5.2  foot up
+5.2  fs2 up
+5.3  shot gp50ui-looper-empty
+5.5  foot
+7.0  shot gp50ui-looper-record
+8.5  foot
+9.5  shot gp50ui-looper-play
+10.0 foot
+10.8 shot gp50ui-looper-overdub
+11.5 foot
+11.6 foot down
+12.7 foot up
+12.8 shot gp50ui-looper-undone
+13.0 fs2 click
+13.3 shot gp50ui-looper-stopped
+13.4 foot
+13.6 foot down
+13.62 fs2 down
+14.8 foot up
+14.8 fs2 up
+15.0 shot gp50ui-play-loop
+15.3 foot down
+15.32 fs2 down
+15.5 foot up
+15.5 fs2 up
+15.9 shot gp50ui-tuner-di

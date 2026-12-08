@@ -1,0 +1,34 @@
+/* GP-50 lean firmware: the on-device interface (rows E25, E29). Screens: play, chain, device picker, looper,
+ * tuner. Input comes as panel events, the picture goes into a 160 x 128 frame in the panel's own pixel format
+ * (gp5_color); the board layer sends the changed rows.
+ *
+ *   Play     L / M / R: the focused slot's knobs (three a page), PARA turn: next page, PARA push: chain
+ *   Chain    PARA turn: slot (it gets the focus), push: pick a device, hold: slot on/off; L / M / R: its knobs
+ *   Pick     PARA turn / push: choose; a device that does not fit the DSP budget is refused with a message
+ *   anywhere FS A / B: patch down / up, A + B short: tuner, A + B held 1 s: looper, DRUM: tap tempo,
+ *            SAVE: store the patch, EXIT: back to play
+ *   Looper   see lean_looper.h; PARA turn: patch down / up, L: record level, R: play level, A + B held: leave
+ *   Tuner    any footswitch: leave, PARA push: mute / bypass */
+#ifndef LEAN_UI_H
+#define LEAN_UI_H
+#include <stdint.h>
+
+#define LEAN_W 160
+#define LEAN_H 128
+#define LEAN_PATCHES 8u
+
+enum lean_knob_id { LEAN_LEFT, LEAN_MIDDLE, LEAN_RIGHT };
+enum lean_button_id { LEAN_BUTTON_DRUM, LEAN_BUTTON_EXIT, LEAN_BUTTON_GLOBAL, LEAN_BUTTON_SAVE };
+
+void lean_ui_init(void);
+void lean_ui_tick(uint32_t ms);                          /* every 10 ms */
+void lean_ui_footswitch(unsigned sw, int down, uint32_t ms);   /* 0 = A, 1 = B */
+void lean_ui_knob(unsigned knob, int detents);
+void lean_ui_para_turn(int detents);
+void lean_ui_para_click(void);
+void lean_ui_para_hold(void);
+void lean_ui_button(unsigned button, uint32_t ms);       /* pressed */
+void lean_ui_expression(uint8_t value);
+/* Draw the whole screen into fb when something changed; returns 1 if it did. */
+int lean_ui_render(uint16_t *fb);
+#endif
