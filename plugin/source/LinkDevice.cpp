@@ -125,8 +125,9 @@ void LinkDevice::pick(int slot, int model) {
                 v.refusal = gp50_get32(&r[14]) > gp50_get32(&r[18])
                     ? chosen.name + " refused: its " + juce::String(gp50_get32(&r[2]) / 1024) + " KB would need "
                           + juce::String(gp50_get32(&r[14]) / 1024) + " KB of the " + juce::String(gp50_get32(&r[18]) / 1024) + " KB DSP RAM"
-                    : chosen.name + " refused: it needs " + kilo(gp50_get32(&r[2])) + " cycles, the rig would take "
-                          + kilo(gp50_get32(&r[6])) + " of the " + kilo(gp50_get32(&r[10])) + " a block allows";
+                    : chosen.name + " does not fit: it needs " + kilo(gp50_get32(&r[2])) + " cycles and "
+                          + kilo(gp50_get32(&r[10]) - std::min(gp50_get32(&r[10]), gp50_get32(&r[6]) - gp50_get32(&r[2])))
+                          + " are left after the rest of the rig and the pedal's effects";
             else if (status != GP50_OK)
                 v.refusal = "Refused: " + statusText(status);
             ++v.version;
@@ -260,8 +261,8 @@ void LinkDevice::sendRig() {
                 v.upload = -1;
                 v.message = status == GP50_OK ? "This rig plays on the pedal" : juce::String();
                 v.refusal = status == GP50_OVER_BUDGET && r.size() >= 18
-                    ? "Sent and verified, but not switched: the rig takes " + kilo(gp50_get32(&r[2])) + " of the "
-                          + kilo(gp50_get32(&r[6])) + " cycles a block allows"
+                    ? "Sent and verified, but not switched: this rig needs " + kilo(gp50_get32(&r[2])) + " cycles and the pedal has "
+                          + kilo(gp50_get32(&r[6])) + " left after its effects"
                     : status == GP50_OK ? juce::String() : "Not switched: " + statusText(status);
             });
             return true;
@@ -509,6 +510,7 @@ LinkDevicePanel::LinkDevicePanel(LinkDevice& link) : link_(link) {
     refusal_.setColour(juce::Label::textColourId, juce::Colour(0xFFE77870));
     refusal_.setFont(editor::Fonts::semiBold(Ui::bodyFont));
     refusal_.setJustificationType(juce::Justification::topLeft);
+    refusal_.setMinimumHorizontalScale(1.0f);
     total_.chip = ram_.chip = true;
     total_.setTooltip("The pedal's DSP time per 64-sample block: every slot's worst case plus I/O and effects, against the 85 % line. The tick is the last block.");
     ram_.setTooltip("DSP RAM the slots' models take");
@@ -559,13 +561,13 @@ void LinkDevicePanel::rebuild(const LinkDevice::View& v) {
             const int id = row.device.getSelectedId();
             link_.pick(static_cast<int>(s), id == 999 ? -1 : id - 1);
         };
-        row.on.setVisible(used);
         row.on.setToggleState(used && v.slots[s].on, juce::dontSendNotification);
         row.on.setTooltip("On or bypassed; its budget stays reserved either way");
         row.on.onClick = [this, s, &row] { link_.setOn(static_cast<int>(s), row.on.getToggleState()); };
-        row.bar.setVisible(used);
         for (auto* child : std::initializer_list<juce::Component*>{&row.tag, &row.device, &row.on, &row.bar})
             addAndMakeVisible(child);
+        row.on.setVisible(used);
+        row.bar.setVisible(used);
     }
     patches_.clear(juce::dontSendNotification);
     patches_.addItemList(v.patches, 1);
@@ -581,7 +583,7 @@ void LinkDevicePanel::timerCallback() {
     const bool linked = v.state == LinkDevice::State::linked;
     connect_.setButtonText(v.target.isEmpty() ? "Connect" : "Disconnect");
     target_.setEnabled(v.target.isEmpty());
-    status_.setText(v.state == LinkDevice::State::idle ? "Not connected"
+    status_.setText(v.state == LinkDevice::State::idle ? "Not connected: choose the pedal's USB port or the simulator"
                     : v.message.isNotEmpty() ? v.message : linked ? v.device : juce::String(), juce::dontSendNotification);
     status_.setColour(juce::Label::textColourId, v.state == LinkDevice::State::lost ? juce::Colour(0xFFE3B85E) : glow::getColourTextPrimary());
     refusal_.setText(v.refusal, juce::dontSendNotification);
