@@ -1632,10 +1632,9 @@ struct ExactSection {
             for (size_t k = 0; k < ne; ++k)
                 bent |= std::abs(vm[k] - 0.5 * (v0[k] + v1[k])) > kTrajTol;
             if (bent) {
-                flush(m);
                 refine(e, m, dy, al, from, t, piece, to, 0);
                 exported(m, al, to, t + piece, v1);
-                append(m, t + piece, v1);
+                pend(m, t + piece, v1);
                 m.slopeValid = false;
                 return;
             }
@@ -1646,7 +1645,7 @@ struct ExactSection {
         m.slopeValid = true;
     }
 
-    // Records the interior points of a bending piece whose start is recorded.
+    // Offers the interior points of a bending piece to the trajectory, in time order.
     void refine(const EngineStep& e, ExactModule& m, const ExactModule::Dyn& dy, const ExactModule::Alg& al, const double* from,
                 long long t, long long piece, const double* to, int depth) {
         if (piece < 2 || depth >= kRefineDepth)
@@ -1665,7 +1664,7 @@ struct ExactSection {
             return;
         refine(e, m, dy, al, from, t, piece / 2, mid, depth + 1);
         exported(m, al, mid, t + piece / 2, v + ne);
-        append(m, t + piece / 2, v + ne);
+        pend(m, t + piece / 2, v + ne);
         refine(e, m, dy, al, mid, t + piece / 2, piece / 2, to, depth + 1);
     }
 
