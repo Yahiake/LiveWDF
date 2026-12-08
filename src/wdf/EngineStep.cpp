@@ -580,7 +580,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             isCur_[rms.outputCurrentIndex] = rms.detector.outputCurrent();
     }
 
-    if (exact_ && !hasAdjustedLiveTransfer() && !pipelineReady() && stepExactSection()) {
+    if (exact_ && !pipelineReady() && stepExactSection()) {
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }

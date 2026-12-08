@@ -336,7 +336,7 @@ struct ExactSection {
     std::vector<double> ampG, ampI, ampHv;  // K x K, K, K x nopAll
     std::vector<double> pr, pc, xc, qr, qc;
     std::vector<ExactModule> modules;
-    long long revision = -1, sample = 0;
+    long long revision = -1, liveRevision = -1, sample = 0;
     bool ampReady = false;
     // scratch
     std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4, t5;
@@ -376,10 +376,11 @@ struct ExactSection {
         std::copy(e.capState_.begin(), e.capState_.end(), capSaved.begin());
         std::fill(e.capState_.begin(), e.capState_.end(), 0.0);
         std::fill(e.ii_.begin(), e.ii_.end(), 0.0);
+        const bool adjusted = e.hasAdjustedLiveTransfer();
         const auto solve = [&] {
             e.assembleDrive();
-            e.openCircuitVoltages(false);
-            e.reconstructNodes(false);
+            e.openCircuitVoltages(adjusted);
+            e.reconstructNodes(adjusted);
         };
         solve();
         for (int r = 0; r < K; ++r)
@@ -398,7 +399,7 @@ struct ExactSection {
         solve();
         for (int r = 0; r < K; ++r) {
             e.ii_[static_cast<size_t>(r)] = 1.0;
-            e.reconstructNodes(false);
+            e.reconstructNodes(adjusted);
             e.ii_[static_cast<size_t>(r)] = 0.0;
             for (int k = 0; k < nc; ++k)
                 xc[static_cast<size_t>(k * K + r)] = cv[static_cast<size_t>(k)] - capVolts(e, k);
@@ -419,6 +420,7 @@ struct ExactSection {
         if (nbAll > 0 && !luFactor(zbb.data(), zbbPiv.data(), nbAll))
             nbAll = 0;
         revision = e.linearRebuilds();
+        liveRevision = e.liveControlRevision();
         for (auto& m : modules) {
             m.gen = ++m.genNext;
             m.tanValid = false;
@@ -2504,8 +2506,10 @@ bool EngineStep::stepExactSection() {
     auto& x = *exact_.section;
     const int K = x.K, nc = x.nc;
     ++x.sample;
-    if (x.revision != linearRebuilds())
+    // A knob turned while playing corrects the transfer in place: the modules read it again.
+    if (x.revision != linearRebuilds() || x.liveRevision != liveControlRevision())
         x.probe(*this);
+    const bool adjusted = hasAdjustedLiveTransfer();
     if (!x.ampReady)
         x.prepareAmps(*this);
     // Held values: the last accepted capacitor waves and root currents.
@@ -2516,8 +2520,8 @@ bool EngineStep::stepExactSection() {
     // This sample's sources: the offsets of the root and capacitor voltages at zero waves and currents.
     std::fill(ii_.begin(), ii_.end(), 0.0);
     assembleDrive();
-    openCircuitVoltages(false);
-    reconstructNodes(false);
+    openCircuitVoltages(adjusted);
+    reconstructNodes(adjusted);
     for (int r = 0; r < K; ++r) {
         double v = vOc_[static_cast<size_t>(r)];
         for (int k = 0; k < nc; ++k)
@@ -2587,8 +2591,8 @@ bool EngineStep::stepExactSection() {
     std::copy(x.iCur.begin(), x.iCur.end(), ii_.begin());
     std::copy(x.vCur.begin(), x.vCur.end(), vv_.begin());
     assembleDrive();
-    openCircuitVoltages(false);
-    reconstructNodes(false);
+    openCircuitVoltages(adjusted);
+    reconstructNodes(adjusted);
     for (size_t l = 0; l < latches_.size(); ++l) {
         auto& latch = latches_[l];
         const int j = x.latchAmp[l];
