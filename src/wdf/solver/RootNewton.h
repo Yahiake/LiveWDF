@@ -526,7 +526,7 @@ public:
                 break;
             }
             // SPICE-style per-node test: a step that no longer halves the residual may leave each row at its own rounding.
-            if (base >= tol && base > 0.5 * firstBase && rowsAtFloor(ctx, tol)) {
+            if (curValid && base >= tol && base > 0.5 * firstBase && rowsAtFloor(ctx, tol)) {
                 reached = true;
                 break;
             }
