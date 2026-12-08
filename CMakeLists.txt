@@ -172,6 +172,8 @@ if(LIVEWDF_FACTORY_SCHEMATICS AND COMMAND juce_add_binary_data)
     add_dependencies(LiveWDF_FactorySchematics LiveWDF_FactorySchematicsZip)
 endif()
 
+add_subdirectory(link)
+
 # --- Tests --------------------------------------------------------------------
 add_executable(livewdf_codegen tools/codegen/main.cpp)
 target_link_libraries(livewdf_codegen PRIVATE livewdf livewdf_options)
