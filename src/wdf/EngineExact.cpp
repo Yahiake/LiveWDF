@@ -267,7 +267,7 @@ struct ExactModule {
     std::vector<long long> pendT;
     int pendN = 0;
     bool slopeValid = false;
-    std::vector<double> qh, qch, s0, s, s1, s2, lo, d0, d1, dn, x, vP, wA, wE, vwA, vwE, bA, bE, gdA, gdE, gStart, e, dStep;
+    std::vector<double> qh, qch, s0, s, s1, s2, lo, d0, d1, dn, x, vP, wA, wE, vwA, vwE, bA, bE, gdA, gdE, gStart, e, iStep, iKap, vStep, vKap;
     bool dStepValid = false;
     // A smooth module's remainder is quadratic through the sample: d0 + (d1 - d0) f + kap f (1 - f), its middle value
     // read from the state at T / 2.
@@ -277,7 +277,7 @@ struct ExactModule {
     std::vector<long long> wins;
     double remF(long long t) const noexcept { return static_cast<double>(t - rw0) / static_cast<double>(rw1 - rw0); }
     double remSpan() const noexcept { return static_cast<double>(rw1 - rw0) / static_cast<double>(kFull); }
-    std::vector<double> kap, kapPrev, sMid, xm, vPm, em, wK, vwK, bK, gK;
+    std::vector<double> kap, sMid, xm, vPm, em, wK, vwK, bK, gK;
     const void* midAl = nullptr;
     // the march-free sample
     std::vector<double> bFix, bnd, bndKnot, dKnot, knotRhsBuf, knotB, vStart;
@@ -1914,7 +1914,7 @@ struct ExactSection {
                 m.ampMode0 = m.ampMode;
                 m.seg0 = m.seg;
             }
-            const bool ok = stepWindow(e, m, flips, flipsAt, vLin, nWin == 1);
+            const bool ok = stepWindow(e, m, flips, flipsAt, vLin);
             if (!ok || w + 1 == nWin) {
                 m.ampMode0 = m.ampModeS;
                 m.seg0 = m.segS;
@@ -1927,20 +1927,30 @@ struct ExactSection {
     }
 
     // One remainder window of a smooth module: the remainder quadratic through it, settled by fixed-point passes.
-    bool stepWindow(EngineStep& e, ExactModule& m, int& flips, double& flipsAt, std::vector<double>& vLin, bool whole) {
+    bool stepWindow(EngineStep& e, ExactModule& m, int& flips, double& flipsAt, std::vector<double>& vLin) {
         // The devices at the start (the last sample's end sweep when it ended here), the tangent that matches them,
         // the remainder there, then its end and middle values predicted from the last sample's.
         if (!(m.nowValid && std::equal(vLin.begin(), vLin.begin() + m.K, m.vP.begin())))
             sweep(e, m, vLin.data());
         chooseTangent(m, vLin.data());
         remainderNow(m, vLin.data(), m.d0.data());
-        const bool keep = m.dStepValid;
+        // The last window's step, bent by half its curvature (fewest second passes on the Mono Voice), as device
+        // currents and voltages, so it carries over a change of tangent.
         const double a = m.remSpan(), c = a * a;
-        for (int p = 0; p < m.K; ++p) {
-            const size_t q = static_cast<size_t>(p);
-            // The last sample's step, bent by half its curvature: fewest second passes on the Mono Voice.
-            m.d1[q] = m.d0[q] + (keep ? a * m.dStep[q] - c * m.kapPrev[q] : 0.0);
-            m.kap[q] = keep ? c * m.kapPrev[q] : 0.0;
+        std::copy(m.d0.begin(), m.d0.end(), m.d1.begin());
+        std::fill(m.kap.begin(), m.kap.end(), 0.0);
+        for (size_t d = 0; m.dStepValid && d < m.smooth.size(); ++d) {
+            const int l0 = m.smoothBase[d], np = m.smoothPorts[d];
+            for (int r = l0; r < l0 + np; ++r) {
+                double step = m.iStep[static_cast<size_t>(r)], bend = m.iKap[static_cast<size_t>(r)];
+                for (int col = l0; col < l0 + np; ++col) {
+                    const double g = m.tanG[static_cast<size_t>(r * m.K + col)];
+                    step -= g * m.vStep[static_cast<size_t>(col)];
+                    bend -= g * m.vKap[static_cast<size_t>(col)];
+                }
+                m.d1[static_cast<size_t>(r)] += a * step - c * bend;
+                m.kap[static_cast<size_t>(r)] = c * bend;
+            }
         }
         bool fast = fastSetup(e, m);
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
@@ -1976,12 +1986,25 @@ struct ExactSection {
                         fastRecord(m);
                         ++m.fastSamples;
                     }
-                    if (whole) {
-                        for (int p = 0; p < m.K; ++p)
-                            m.dStep[static_cast<size_t>(p)] = m.d1[static_cast<size_t>(p)] - m.d0[static_cast<size_t>(p)];
-                        std::copy(m.kap.begin(), m.kap.end(), m.kapPrev.begin());
-                        m.dStepValid = true;
+                    for (int p = 0; p < m.K; ++p) {
+                        const size_t q = static_cast<size_t>(p);
+                        m.vStep[q] = (m.vP[q] - vLin[q]) / a;
+                        m.vKap[q] = 4.0 * (m.vPm[q] - 0.5 * (vLin[q] + m.vP[q])) / c;
                     }
+                    for (size_t d = 0; d < m.smooth.size(); ++d) {
+                        const int l0 = m.smoothBase[d], np = m.smoothPorts[d];
+                        for (int r = l0; r < l0 + np; ++r) {
+                            double step = (m.d1[static_cast<size_t>(r)] - m.d0[static_cast<size_t>(r)]) / a, bend = m.kap[static_cast<size_t>(r)] / c;
+                            for (int col = l0; col < l0 + np; ++col) {
+                                const double g = m.tanG[static_cast<size_t>(r * m.K + col)];
+                                step += g * m.vStep[static_cast<size_t>(col)];
+                                bend += g * m.vKap[static_cast<size_t>(col)];
+                            }
+                            m.iStep[static_cast<size_t>(r)] = step;
+                            m.iKap[static_cast<size_t>(r)] = bend;
+                        }
+                    }
+                    m.dStepValid = true;
                     return true;
                 }
             }
@@ -2377,7 +2400,8 @@ void EngineStep::detectExactSection() {
         m.pzStart.reserve(static_cast<size_t>(m.na + 1));
         m.pzRow.reserve(static_cast<size_t>(m.na * m.K));
         m.pzVal.reserve(static_cast<size_t>(m.na * m.K));
-        m.dStep.assign(static_cast<size_t>(m.K), 0.0);
+        for (auto* v : {&m.iStep, &m.iKap, &m.vStep, &m.vKap})
+            v->assign(static_cast<size_t>(m.K), 0.0);
         m.quadratic = !m.switching && !m.smooth.empty();
         for (size_t d : m.smooth) {
             m.smoothBase.push_back(m.localOf[static_cast<size_t>(rootDevices_[d].portBase)]);
@@ -2393,7 +2417,7 @@ void EngineStep::detectExactSection() {
         }
         m.jNow.assign(kk * kk, 0.0);
         m.iNow.assign(kk, 0.0);
-        for (auto* v : {&m.kap, &m.kapPrev, &m.em, &m.vPm})
+        for (auto* v : {&m.kap, &m.em, &m.vPm})
             v->assign(static_cast<size_t>(m.K), 0.0);
         m.xm.assign(static_cast<size_t>(m.na), 0.0);
         m.wK.assign(static_cast<size_t>(m.nc), 0.0);
