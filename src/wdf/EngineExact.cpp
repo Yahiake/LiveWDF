@@ -1556,7 +1556,7 @@ struct ExactSection {
                     m.d1[q] = m.e[q];
                     m.kap[q] = 4.0 * (m.em[q] - 0.5 * (m.d0[q] + m.d1[q]));
                 }
-                if (traceLeft > 0 && m.K == 36 && sample > 20000 && sample < 20300) {
+                if (traceLeft > 0 && m.K == 36 && sample >= 94 && sample <= 98) {
                     --traceLeft;
                     std::fprintf(stderr, "pass sample=%lld lin=%d pass=%d end %.3g mid %.3g\n", sample, lin, pass, worstEnd, worstMid);
                 }
