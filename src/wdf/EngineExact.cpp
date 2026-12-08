@@ -218,7 +218,7 @@ struct ExactModule {
 
     // statistics
     long long samples = 0, rebuilds = 0, passes = 0, algBuilds = 0, dynBuilds = 0, levels = 0, marches = 0, events = 0, segments = 0, props = 0;
-    double ns = 0.0, nsAlg = 0.0, nsDyn = 0.0;
+    double ns = 0.0, nsAlg = 0.0, nsDyn = 0.0, drift = 0.0;
 
     std::uint64_t algKey() const noexcept {
         std::uint64_t k = 0;
@@ -282,10 +282,10 @@ struct ExactSection {
             return;
         for (size_t m = 0; m < modules.size(); ++m) {
             const auto& md = modules[m];
-            std::fprintf(stderr, "exact module %zu: K=%d nB=%d nc=%d nop=%d switching=%d samples=%lld rebuilds=%lld passes=%lld algs=%lld dyns=%lld levels=%lld events=%lld segments=%lld props=%lld us/sample=%.2f alg=%.2f dyn=%.2f\n",
+            std::fprintf(stderr, "exact module %zu: K=%d nB=%d nc=%d nop=%d switching=%d samples=%lld rebuilds=%lld passes=%lld algs=%lld dyns=%lld levels=%lld events=%lld segments=%lld props=%lld us/sample=%.2f alg=%.2f dyn=%.2f drift=%.3g\n",
                          m, md.K, md.nB, md.nc, md.nop, md.switching ? 1 : 0, md.samples, md.rebuilds, md.passes, md.algBuilds, md.dynBuilds,
                          md.levels, md.events, md.segments, md.props, md.ns / 1e3 / std::max<long long>(md.samples, 1), md.nsAlg / 1e3 / std::max<long long>(md.samples, 1),
-                         md.nsDyn / 1e3 / std::max<long long>(md.samples, 1));
+                         md.nsDyn / 1e3 / std::max<long long>(md.samples, 1), md.drift);
         }
         std::fprintf(stderr, "exact fallbacks=%lld\n", fallbacks);
     }
@@ -1162,6 +1162,9 @@ struct ExactSection {
             m.s0[static_cast<size_t>(k)] = e.capVolts_[static_cast<size_t>(m.cap[static_cast<size_t>(k)])];
         for (int j = 0; j < m.nop; ++j)
             m.s0[static_cast<size_t>(m.nc + j)] = e.opAmpVp_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(j)])]];
+        if (m.samples > 2)
+            for (int k = 0; k < m.n; ++k)
+                m.drift = std::max(m.drift, std::abs(m.s0[static_cast<size_t>(k)] - m.s[static_cast<size_t>(k)]));
         // The held rest of the circuit and this sample's sources.
         for (int q = 0; q < m.nq; ++q) {
             const int g = m.port[static_cast<size_t>(q)];
