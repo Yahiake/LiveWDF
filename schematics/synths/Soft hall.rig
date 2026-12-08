@@ -7,4 +7,6 @@
   <KNOB slot="amp" name="Resonance" value="2"/>
   <KNOB slot="amp" name="Vel to level" value="8"/>
   <KNOB slot="amp" name="Vel to cutoff" value="3"/>
+  <KNOB slot="amp" name="Attack" value="7.5"/>
+  <KNOB slot="amp" name="Release" value="7.5"/>
 </Parameters>

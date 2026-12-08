@@ -1056,12 +1056,17 @@
       }
     },
     {
-      "id": "R25",
-      "type": "res",
+      "id": "VR2",
+      "type": "varres",
       "values": {
-        "value": 10000.0
+        "maxR": 1000000.0,
+        "pos": 0.5,
+        "taperMid": 0.0099
       },
-      "properties": {},
+      "properties": {
+        "label": "Attack",
+        "taper": "Log"
+      },
       "visual": {
         "x": 144,
         "y": 40,
@@ -1084,12 +1089,17 @@
       }
     },
     {
-      "id": "R26",
-      "type": "res",
+      "id": "VR3",
+      "type": "varres",
       "values": {
-        "value": 100000.0
+        "maxR": 10000000.0,
+        "pos": 0.5,
+        "taperMid": 0.00999
       },
-      "properties": {},
+      "properties": {
+        "label": "Release",
+        "taper": "Log"
+      },
       "visual": {
         "x": 152,
         "y": 46,
@@ -1360,7 +1370,7 @@
       "properties": {},
       "visual": {
         "x": 152,
-        "y": 50,
+        "y": 54,
         "rotation": 0,
         "flipped": false
       }
@@ -2174,6 +2184,34 @@
         "rotation": 0,
         "flipped": false
       }
+    },
+    {
+      "id": "R32",
+      "type": "res",
+      "values": {
+        "value": 100.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 148,
+        "y": 40,
+        "rotation": 270,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R33",
+      "type": "res",
+      "values": {
+        "value": 100.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 152,
+        "y": 50,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
   "wires": [
@@ -2364,15 +2402,15 @@
     {
       "points": [
         {
-          "x": 146,
+          "x": 150,
           "y": 40
         },
         {
-          "x": 148,
+          "x": 152,
           "y": 40
         },
         {
-          "x": 148,
+          "x": 152,
           "y": 44
         }
       ]
@@ -3655,7 +3693,9 @@
       "Cutoff",
       "Resonance",
       "Vel to level",
-      "Vel to cutoff"
+      "Vel to cutoff",
+      "Attack",
+      "Release"
     ]
   }
 }
