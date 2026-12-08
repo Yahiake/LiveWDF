@@ -1627,7 +1627,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     wdf::LiveWDFDocument sectionDoc;
     if (section == AmpSection::preamp && !doc.makePreampDocument(sectionDoc, lastError_))
         return false;
-    if (section == AmpSection::powerAmp && !doc.makePowerAmpDocument(sectionDoc, lastError_))
+    if (section == AmpSection::powerAmp && !doc.makePowerAmpDocument(sectionDoc, lastError_, !(host_ && slotIndex_ == chain::ampSlot)))
         return false;
     const bool cutReady = section == AmpSection::both && (profileLoaded || loopSplit)
         && doc.makePreampDocument(sectionDoc, lastError_);

@@ -736,7 +736,7 @@ LiveWDFDocument LiveWDFDocument::linkedStereo() const {
     return linked;
 }
 
-bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const {
+bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error, bool positionLevel) const {
     const auto* tap = preampTap();
     if (tap == nullptr) {
         error = "The circuit has no preamp output";
@@ -784,7 +784,7 @@ bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::strin
     for (const auto& [own, shared] : {std::pair{"powerAmpFullScaleVolts", "fullScaleVolts"},
                                       std::pair{"powerAmpFastTrim", "fastTrim"},
                                       std::pair{"powerAmpPreviewTrim", "previewTrim"}})
-        if (const auto value = out.values.find(own); value != out.values.end())
+        if (const auto value = out.values.find(own); positionLevel && value != out.values.end())
             out.values[shared] = value->second;
     if (handoff->type == "cap") {
         // The preamp hand-off has already crossed this coupling capacitor. Keep
