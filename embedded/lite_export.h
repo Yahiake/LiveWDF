@@ -6,6 +6,7 @@
 #include "format/Json.h"
 
 #include <cstring>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,11 @@ inline std::vector<unsigned char> exportLite(const std::string& json, double rat
     for (const auto& knob : root["knobs"].arrVal)
         if (knob["pot_change"].isObject())
             return {};
+    for (auto& layer : std::span(player.layers_).first(static_cast<size_t>(player.layerCount_))) {
+        if (layer.knobbed)
+            layer.template follow<true>(player.control_.knobs, player.knobPositions_);
+        layer.foldKnobs(player.control_.knobs);
+    }
     const lite_player_blob_header header{LITE_PLAYER_MAGIC, LITE_PLAYER_VERSION, sizeof player};
     std::vector<unsigned char> blob(sizeof header + sizeof player);
     std::memcpy(blob.data(), &header, sizeof header);

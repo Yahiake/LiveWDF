@@ -189,14 +189,15 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
                 auto& band = layer.bands[static_cast<size_t>(section)];
                 const auto type = source["type"].asString("");
                 band.type = type == "low_cut" ? Band::Type::lowCut : type == "low_shelf" ? Band::Type::lowShelf : Band::Type::peak;
-                band.hz = source["freq_hz"].asDouble(1000.);
-                band.db = source["gain_db"].asDouble(0.);
-                band.q = source["q"].asDouble(.707);
-                band.lowest = source["freq_min"].asDouble(20.);
-                band.highest = source["freq_max"].asDouble(20000.);
+                band.hz = static_cast<decltype(band.hz)>(source["freq_hz"].asDouble(1000.));
+                band.db = static_cast<decltype(band.db)>(source["gain_db"].asDouble(0.));
+                band.q = static_cast<decltype(band.q)>(source["q"].asDouble(.707));
+                band.lowest = static_cast<decltype(band.lowest)>(source["freq_min"].asDouble(20.));
+                band.highest = static_cast<decltype(band.highest)>(source["freq_max"].asDouble(20000.));
                 for (size_t knob = 0; knob < source["knob_gain_db"].arrVal.size() && knob < band.knobDb.size(); ++knob) {
                     band.knobDb[knob] = number(source["knob_gain_db"][knob], 0.f);
                     band.knobOctaves[knob] = number(source["knob_octaves"][knob], 0.f);
+                    band.moves |= band.knobDb[knob] != 0.f || band.knobOctaves[knob] != 0.f;
                     layer.knobbed = true;
                 }
             }
@@ -234,13 +235,13 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         layer.overshootBeta *= static_cast<float>(rate / fittedRate);
         layer.edgeGain *= static_cast<float>(rate / fittedRate);
         layer.sagDecay = static_cast<float>(pole(layer.sagDecay, rate));
-        layer.rate = rate;
+        layer.rate = static_cast<decltype(layer.rate)>(rate);
         for (auto& set : std::span(layer.kfirTaps).first(size_t{1} << layer.kfirKnobCount))
             resampleTaps(set, kernel, rate);
         for (auto& branch : std::span(layer.taps).first(static_cast<size_t>(branches)))
             layer.kernelSize = resampleTaps(branch, kernel, rate);
         if (layer.knobbed)
-            layer.follow(next.control_.knobs, next.knobPositions_);
+            layer.template follow<true>(next.control_.knobs, next.knobPositions_);
     }
     if (const auto& skip = root["skip"]; skip.isObject()) {
         next.skipKnob_ = skip["knob"].asInt(-1);
