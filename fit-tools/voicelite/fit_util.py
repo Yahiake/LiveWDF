@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Fits and scores the utility module Lites against their teachers in $VOICELITE_OSC (see the data README):
 mixer (ngspice m_ac.txt, m_tr.txt), glide and sample-hold (engine renders g_*.npz), noise (ngspice nacd.txt AC + ntr.txt
-trnoise transient), lfo (ngspice l_*.txt). H_* cases are held out.
-usage: fit_util.py mixer|glide|noise|lfo  -> <type>.json, eval-<type>.txt, wav/<type>-*.wav"""
+trnoise transient), lfo (ngspice l_*.txt), ring-mod (ngspice r_*.txt). H_* cases are held out.
+usage: fit_util.py mixer|glide|noise|lfo|ringmod  -> <type>.json, eval-<type>.txt, wav/<type>-*.wav"""
 import json, math, os, pathlib, sys, wave
 import numpy as np
 import torch
@@ -13,6 +13,7 @@ from modules.mixer import Mixer, POT  # noqa: E402
 from modules.glide import Glide, SampleHold, track  # noqa: E402
 from modules.noise import Noise  # noqa: E402
 from modules.lfo import Lfo  # noqa: E402
+from modules.ring_mod import RingMod  # noqa: E402
 
 D = pathlib.Path(os.environ.get('VOICELITE_OSC', os.path.expanduser('~/Documents/livewdf-power-profile-data/synth-modules-2026-12-08/osc-util')))
 FS = 48000
@@ -87,7 +88,7 @@ def glide():
     CASE = {'p30': 0.3, 'p50': 0.5, 'p70': 0.7, 'p90': 0.9, 'H_p40': 0.4, 'H_p80': 0.8, 'H_p15': 0.15}
     t0 = 0.05
     fit, lines = [], []
-    for name, pos in CASE.items():
+    for name, pos in dict(CASE, off=0.0).items():
         if name not in cases:
             continue
         y = cases[name]['out']
@@ -96,21 +97,22 @@ def glide():
         i = (t > t0 + 1 / FS) & (t < sec / 2)
         f = lambda x, a, b, tau: a + (b - a) * np.exp(-x / tau)
         (a, b, tau), _ = curve_fit(f, t[i] - t0, y[i], p0=(2.0, 0.0, 0.1), maxfev=20000)
+        j = (t > sec / 2 + 1 / FS) & (y > 0.5 + 0.05)
+        (vd, _, taud), _ = curve_fit(f, t[j] - sec / 2, y[j], p0=(-2.0, 2.0, 2 * tau), maxfev=20000)
         r = 5e6 * min(max((10 ** pos - 1) / 9, 1e-4), 1.0)
-        fit.append((name, pos, r, tau, a))
-        lines.append(f'{name}: R {r:.0f} ohm tau {tau * 1e3:.2f} ms asymptote {a:.4f} V')
-    tr = np.array([(r, tau) for n, _, r, tau, _ in fit if not n.startswith('H_')])
+        if name == 'off':
+            tau_off, tau_off_d = tau, taud
+            continue
+        fit.append((name, pos, r, tau, a, taud, vd))
+        lines.append(f'{name}: R {r:.0f} ohm rising tau {tau * 1e3:.2f} ms to {a:.4f} V; falling tau {taud * 1e3:.2f} ms toward {vd:.3f} V')
+    tr = np.array([(r, tau, taud, vd) for n, _, r, tau, _, taud, vd in fit if not n.startswith('H_')])
     c, r0c = np.polyfit(tr[:, 0], tr[:, 1], 1)
-    off = cases['off']['out'] if 'off' in cases else None
-    y0 = cases['p30']['out']
-    gain = 1.0
-    offset = float(np.median(y0[int(0.04 * FS):int(0.049 * FS)]))
-    tau_off = 1e-4
-    if off is not None:
-        t = np.arange(len(off)) / FS
-        j = (t > t0) & (t < t0 + 0.01)
-        tau_off = max(float(np.sum(2.0 + offset - off[j]) / FS / 2.0), 1e-5)
-    p = {'c': float(c), 'r0': float(r0c / c), 'tau_off': tau_off, 'gain': gain, 'offset': offset, 'step': 0.0, 'droop': 0.0}
+    cdn, r0d = np.polyfit(tr[:, 0], tr[:, 2], 1)
+    off = cases['off']
+    k = np.arange(len(off['out'])) > int(0.06 * FS)
+    gain, offset = (float(x) for x in np.polyfit(off['key'][k], off['out'][k], 1))
+    p = {'c': float(c), 'r0': float(r0c / c), 'tau_off': tau_off, 'cd': float(cdn), 'r0d': float(r0d / cdn), 'vd': float(np.median(tr[:, 3])),
+         'tau_off_d': float(tau_off_d), 'gain': gain, 'offset': offset, 'step': 0.0, 'droop': 0.0}
     sh = cases.get('sh')
     if sh is not None:
         t = np.arange(len(sh['out'])) / FS
@@ -121,27 +123,29 @@ def glide():
         steps, droops = [], []
         for s in starts[1:-1]:
             e = ends[ends > s][0]
-            seg = sh['out'][s + 2:e]
-            droops.append(np.polyfit(np.arange(len(seg)) / FS, seg, 1)[0])
-            steps.append(sh['out'][s + 2] - sh['key'][s] - offset)
-        p['droop'], p['step'] = float(np.median(droops)), float(np.median(steps))
-        lines.append(f'sample-hold (40 Hz clock): hold step {p["step"] * 1e6:.1f} uV, droop {p["droop"] * 1e3:.4f} mV/s')
+            seg = sh['out'][s + 3:e]
+            droops.append(np.polyfit(np.arange(len(seg)) / FS, seg, 1)[0] / max(abs(np.diff(sh['key'][s - 5:s + 1]).mean() * FS), 1e-3))
+            steps.append(sh['out'][s + 3] - sh['out'][s - 1])
+        lines.append(f'sample-hold (40 Hz clock): output change across the hold instant median {np.median(np.abs(steps)) * 1e3:.3f} mV (the tracking lag), '
+                     f'hold-phase drift {np.median(np.abs(droops)) * 1e3:.3f} mV/s per V/s of input slope (feedthrough): both left at 0')
     m = Glide().load({'params': p})
     lines.append('params ' + json.dumps({k: round(v, 9) for k, v in p.items()}))
     terr, lerr = [], []
     os.makedirs(D / 'wav', exist_ok=True)
-    for name, pos, r, tau, a in fit:
+    for name, pos, r, tau, a, taud, vd in fit:
         y = cases[name]['out']
         n = len(y)
         key = cases[name]['key']
         gate = np.where(np.arange(n) / FS >= 0.01, 10.0, -10.0)
-        yl = m({'pitch': T(key), 'gate': T(gate)}, {'glide': T(np.full(n, pos)), 'glide_sw': T(np.ones(n))})[0]['out'][0].numpy()
-        tl = m.p['c'] * (r + m.p['r0'])
+        yl = track(key, gate, *m.tau(np.full(n, pos), np.ones(n)), m.p, c0=(y[0] - m.p['offset']) / m.p['gain'])[0]
+        tl, tld = m.p['c'] * (r + m.p['r0']), m.p['cd'] * (r + m.p['r0d'])
         e = 100 * (tl - tau) / tau
-        mx = 1e3 * np.max(np.abs(yl - y))
-        lines.append(f'{name}: tau err {e:+.2f}%  max |out err| {mx:.2f} mV')
+        e2 = 100 * (tld - taud) / taud
+        mx = 1e3 * np.max(np.abs(yl - y)[int(0.06 * FS):])
+        lines.append(f'{name}: rising tau err {e:+.2f}%  falling tau err {e2:+.2f}%  max |out err| {mx:.2f} mV')
         if name.startswith('H_'):
-            terr.append(abs(e)), lerr.append(mx)
+            terr += [abs(e), abs(e2)]
+            lerr.append(mx)
             wav(D / 'wav' / f'glide-{name}-teacher.wav', y), wav(D / 'wav' / f'glide-{name}-lite.wav', yl)
     if 'H_sh' in cases:
         h = cases['H_sh']
@@ -149,9 +153,9 @@ def glide():
         t = np.arange(n) / FS
         gate = np.where((t * 27) % 1.0 < 0.1, 10.0, -10.0)
         s = SampleHold().load({'params': p})
-        yl = s({'in': T(h['key']), 'clock': T(gate)}, {})[0]['out'][0].numpy()
-        mx = 1e3 * np.max(np.abs(yl - h['out']))
-        lines.append(f'H_sh (27 Hz clock, 4.5 Hz sine): max |out err| {mx:.3f} mV, held values median err {1e3 * np.median(np.abs(yl - h["out"])):.4f} mV')
+        yl = track(h['key'], gate, np.full(n, p['tau_off']), np.full(n, p['tau_off_d']), p, c0=(h['out'][0] - p['offset']) / p['gain'])[0]
+        e = np.abs(yl - h['out'])[int(0.06 * FS):]
+        lines.append(f'H_sh (27 Hz clock, 4.5 Hz sine): max |out err| {1e3 * e.max():.3f} mV, median {1e3 * np.median(e):.4f} mV')
         wav(D / 'wav' / 'sample-hold-H_sh-teacher.wav', h['out']), wav(D / 'wav' / 'sample-hold-H_sh-lite.wav', yl)
     lines.append(f'HELD-OUT glide tau err median {np.median(terr):.2f}% worst {np.max(terr):.2f}%; max out err median {np.median(lerr):.2f} mV')
     json.dump(m.export(), open(D / 'glide.json', 'w'))
@@ -184,13 +188,13 @@ def noise():
         fl, pl = welch(out[k][0].numpy(), FS, nperseg=2048)
         e = []
         for lo, hi in zip(bands[:-1], bands[1:]):
-            bt = np.trapz(pt[(ft >= lo) & (ft < hi)], ft[(ft >= lo) & (ft < hi)])
-            bl = np.trapz(pl[(fl >= lo) & (fl < hi)], fl[(fl >= lo) & (fl < hi)])
+            bt = np.trapezoid(pt[(ft >= lo) & (ft < hi)], ft[(ft >= lo) & (ft < hi)])
+            bl = np.trapezoid(pl[(fl >= lo) & (fl < hi)], fl[(fl >= lo) & (fl < hi)])
             if bt > 0 and bl > 0:
                 e.append(10 * np.log10(bl / bt))
         e = np.array(e)
-        rms_t = np.sqrt(np.trapz(pt[(ft > 20) & (ft < 20000)], ft[(ft > 20) & (ft < 20000)]))
-        rms_l = np.sqrt(np.trapz(pl[(fl > 20) & (fl < 20000)], fl[(fl > 20) & (fl < 20000)]))
+        rms_t = np.sqrt(np.trapezoid(pt[(ft > 20) & (ft < 20000)], ft[(ft > 20) & (ft < 20000)]))
+        rms_l = np.sqrt(np.trapezoid(pl[(fl > 20) & (fl < 20000)], fl[(fl > 20) & (fl < 20000)]))
         errs += list(np.abs(e))
         lines.append(f'{k}: third-octave band level err vs the trnoise transient median {np.median(np.abs(e)):.2f} dB worst {np.max(np.abs(e)):.2f} dB; '
                      f'rms 20-20k teacher {rms_t * 1e3:.1f} mV lite {rms_l * 1e3:.1f} mV ({20 * np.log10(rms_l / rms_t):+.2f} dB)')
@@ -250,6 +254,62 @@ def lfo():
     done('lfo', lines)
 
 
+def lines_db(y, fs, fx, fy, n=None):
+    """Levels (dB V peak) of the intermodulation lines |m fx + n fy| below 20 kHz (|m|, |n| <= 9) by projection (Hann)."""
+    w = np.hanning(len(y))
+    fr = sorted({abs(m * fx + k * fy) for m in range(-9, 10) for k in range(-9, 10)} - {0.0})
+    fr = [f for f in fr if f < 20000]
+    tt = np.arange(len(y)) / fs
+    return np.array(fr), np.array([20 * np.log10(2 * abs(np.sum(y * w * np.exp(-2j * np.pi * f * tt))) / w.sum() + 1e-12) for f in fr])
+
+
+def ringmod():
+    names = sorted(f.stem[2:] for f in D.glob('r_*.txt'))
+    data = {n: np.loadtxt(D / f'r_{n}.txt') for n in names}
+    fitn = [n for n in names if not n.startswith('H_')]
+    X = np.concatenate([data[n][2000::7, 1] for n in fitn]); Y = np.concatenate([data[n][2000::7, 3] for n in fitn])
+    O = np.concatenate([data[n][2000::7, 5] for n in fitn])
+    m = RingMod()
+
+    def res(q):
+        m.p = dict(k=q[0], vb=q[1], vl=q[1] + abs(q[2]) + 1e-3, sx=q[3], sy=q[4])
+        return m({'x': T(X), 'y': T(Y)}, {}, aa=False)[0]['out'][0].numpy() - O
+    r = least_squares(res, [1.0, 0.3, 0.5, 0.5, 1.0])
+    q = r.x
+    p = dict(k=float(q[0]), vb=float(q[1]), vl=float(q[1] + abs(q[2]) + 1e-3), sx=float(q[3]), sy=float(q[4]))
+    m.load({'params': p})
+    lines = [f'ring-mod: Parker four-path fit {json.dumps({a: round(b, 5) for a, b in p.items()})}; rms residual on the fit set {1e3 * np.sqrt(np.mean(r.fun ** 2)):.2f} mV']
+    errs = []
+    os.makedirs(D / 'wav', exist_ok=True)
+    for n in names:
+        a = data[n]
+        t, x, y, o = a[:, 0], a[:, 1], a[:, 3], a[:, 5]
+        k = t > 0.005
+        tl = np.arange(int(0.045 * FS)) / FS + 0.005
+        xl, yl = np.interp(tl, t, x), np.interp(tl, t, y)
+        out = m({'x': T(xl), 'y': T(yl)}, {})[0]['out'][0].numpy()
+        f, lt = lines_db(o[k], 1 / (t[1] - t[0]), 440, 1130)
+        _, ll = lines_db(out, FS, 440, 1130)
+        big = lt > lt.max() - 40
+        e = np.abs(ll - lt)[big]
+        lvl = 10 * np.log10(np.var(out) / np.var(o[k]))
+        S = np.abs(np.fft.rfft(out * np.hanning(len(out)))) ** 2
+        fr = np.fft.rfftfreq(len(out), 1 / FS)
+        near = np.zeros(len(fr), bool)
+        for ff in f:
+            near |= np.abs(fr - ff) < 3 * FS / len(out)
+        band = (fr > 20) & (fr < 20000)
+        alias = 10 * np.log10(S[band & ~near].sum() / S[band & near].sum())
+        lines.append(f'{n:8s} lines within 40 dB: median {np.median(e):.3f} dB worst {e.max():.2f} dB  level {lvl:+.3f} dB  non-line power {alias:.1f} dBc')
+        if n.startswith('H_'):
+            errs += list(e)
+            wav(D / 'wav' / f'ring-mod-{n}-teacher.wav', resample_poly(o[k], 1, 8))
+            wav(D / 'wav' / f'ring-mod-{n}-lite.wav', out)
+    lines.append(f'HELD-OUT line error median {np.median(errs):.3f} dB worst {np.max(errs):.2f} dB')
+    json.dump(m.export(), open(D / 'ring-mod.json', 'w'))
+    done('ring-mod', lines)
+
+
 if __name__ == '__main__':
     torch.set_num_threads(4)
-    {'mixer': mixer, 'glide': glide, 'noise': noise, 'lfo': lfo}[sys.argv[1]]()
+    {'mixer': mixer, 'glide': glide, 'noise': noise, 'lfo': lfo, 'ringmod': ringmod}[sys.argv[1]]()

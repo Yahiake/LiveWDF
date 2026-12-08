@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fits and scores the `wave-shapers` Lite against ngspice runs of the Minimoog oscillator board export (teacher until the
 engine plays the board). Files in $VOICELITE_OSC (o_<name>.txt: t saw t tri t rect t ramp at 384 kHz; sweep.txt pitch law).
-usage: fit_osc.py fit|eval  -> wave-shapers.json, eval-wave-shapers.txt, wav/<case>-{teacher,lite}.wav"""
+usage: fit_osc.py fit|eval|sync  -> wave-shapers.json, eval-wave-shapers.txt, eval-sync.txt, wav/<case>-{teacher,lite}.wav"""
 import json, os, pathlib, sys, wave
 import numpy as np
 import torch
@@ -114,8 +114,70 @@ def evaluate(m):
     print('\n'.join(lines))
 
 
+
+
+def sync_eval():
+    """Hard sync (syncrun.sh: osc 2 reset diode-ORed to osc 1's). Master = the fitted wave-shapers at note 48; the slave's
+    free-running pitch from its ramp slope, the reset delay from the master-to-slave reset times; scored at the master
+    period (the synced output repeats with it)."""
+    from modules.sync import Sync
+    blk = json.load(open(D / 'wave-shapers.json'))
+    m = WaveShapers().load(blk)
+    lines = ['case wave |harm err| median/max dB (within 40 dB) level dB alias dBc lite / Full point-sampled']
+    for name in ('p89', 'H_p70e'):
+        if not (D / f's_{name}.txt').exists():
+            continue
+        a = np.loadtxt(D / f's_{name}.txt')
+        t, saw1, saw2, tri2, rect2, ramp2 = a[:, 0], a[:, 1], a[:, 3], a[:, 5], a[:, 7], a[:, 11]
+        tm = WaveShapers.periods(t, saw1)[2:]
+        f0 = 1 / np.median(np.diff(tm))
+        jump = np.where(np.diff(saw2) > 0.5)[0]
+        ts = t[jump] + (t[1] - t[0]) * 0.5
+        delay = np.median([ts[ts >= x][0] - x for x in tm if np.any(ts >= x)])
+        slope = np.median(np.diff(ramp2)[np.abs(np.diff(ramp2)) < 0.05]) / (t[1] - t[0])
+        lo = np.percentile(ramp2, 0.5)
+        free = abs(slope) / 3.95
+        vs = float(np.interp(np.log2(free), m.p['law_l2f'], m.p['law_v']))
+        blk2 = json.loads(json.dumps(blk))
+        blk2['params']['delay_s'] = float(delay)
+        s = Sync().load(blk2)
+        N = int(0.25 * FS)
+        rng = 4 if name.endswith('e') else 3
+        vm = float(np.interp(np.log2(f0), m.p['law_l2f'], m.p['law_v']))
+        mv = torch.full((1, N), vm, dtype=torch.float64)
+        _, st = m({'pitch': mv, 'width': mv * 0 - 1.0}, {'range': mv * 0 + 0.6})
+        ev = st['events']
+        sync = torch.zeros(1, N, dtype=torch.float64)
+        sync[ev['b'], ev['n']] = ev['d']
+        vsl = torch.full((1, N), vs - (rng - 3), dtype=torch.float64)
+        out, _ = s({'pitch': vsl, 'width': vsl * 0 - 1.0, 'sync': sync}, {'range': vsl * 0 + rng / 5})
+        fl = 2 ** np.interp(vm, m.p['law_v'], m.p['law_l2f'])
+        sel = (t >= tm[0]) & (t < tm[-1])
+        lines.append(f'{name}: master {f0:.2f} Hz (lite {fl:.2f}), slave free {free:.2f} Hz (ratio {free / f0:.3f}), reset delay {delay * 1e6:.2f} us, slave ramp bottom {lo:.3f} V')
+        for wname, ty in (('saw', saw2), ('tri', tri2), ('pulse', rect2)):
+            yl = out[wname][0].numpy()[int(0.03 * FS):]
+            ht, _ = harmonics(ty[sel], 1 / (t[1] - t[0]), f0, True)
+            hl, al = harmonics(yl, FS, fl)
+            tp = ((t[sel] - tm[0]) * f0) % 1.0
+            o = np.argsort(tp)
+            _, at = harmonics(np.interp((np.arange(N) * f0 / FS) % 1.0, tp[o], ty[sel][o]), FS, f0)
+            k = min(len(ht), len(hl))
+            big = ht[:k] > np.max(ht[:k]) - 40
+            err = np.abs(hl[:k] - ht[:k])[big]
+            lvl = 10 * np.log10(np.var(yl) / np.var(ty[sel]))
+            lines.append(f'  {wname:5s} {np.median(err):.3f}/{np.max(err):.2f} dB  lvl {lvl:+.3f} dB  alias {al:.1f} / {at:.1f} dBc')
+            if name.startswith('H_'):
+                wav(D / 'wav' / f'sync-{name}-{wname}-teacher.wav', resample_poly(ty[sel], 1, 8))
+                wav(D / 'wav' / f'sync-{name}-{wname}-lite.wav', yl[:len(resample_poly(ty[sel], 1, 8))])
+    (D / 'eval-sync.txt').write_text('\n'.join(lines) + '\n')
+    print('\n'.join(lines))
+
+
 if __name__ == '__main__':
     torch.set_num_threads(4)
-    m = fit()
-    if sys.argv[1:] == ['eval']:
-        evaluate(m)
+    if sys.argv[1:] == ['sync']:
+        sync_eval()
+    else:
+        m = fit()
+        if sys.argv[1:] == ['eval']:
+            evaluate(m)

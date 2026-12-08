@@ -1,0 +1,259 @@
+#pragma once
+
+// Utility module Lites (fit-tools/voicelite/modules/{contour,glide,mixer,noise,lfo}.py): the player side of `contour`,
+// `glide`, `sample-hold`, `mixer`, `noise` and `lfo`, each the same per-sample arithmetic as its torch class.
+
+#include "VoiceLiteOsc.h"
+
+#include <cstdint>
+
+namespace livewdf::voicelite {
+
+namespace detail {
+inline std::vector<double> vec(const wdf::json::Value& v) {
+    std::vector<double> out;
+    for (const auto& x : v.arrVal) out.push_back(x.asDouble());
+    return out;
+}
+inline double logRheostat(double pos, double maxR) noexcept {
+    return maxR * std::clamp((std::pow(10., pos) - 1.) / 9., 1e-4, 1.);
+}
+} // namespace detail
+
+class Contour final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {"gate"}; }
+    std::vector<std::string> knobs() const override { return {"attack", "decay", "sustain", "decay_sw"}; }
+    std::vector<std::string> outputs() const override { return {"out"}; }
+
+    bool load(const wdf::json::Value& block, double sampleRate) override {
+        const auto& p = block["params"];
+        fs = sampleRate;
+        for (auto [k, dst] : {std::pair{"ca", &ca}, {"ra", &ra}, {"va", &va}, {"vth", &vth}, {"cd", &cd}, {"rd", &rd}, {"cr", &cr}, {"rr", &rr},
+                              {"s0", &s0}, {"s1", &s1}, {"s2", &s2}, {"on_delay", &onDelay}, {"off_delay", &offDelay}, {"tau_off", &tauOff}})
+            *dst = p[k].asDouble();
+        vr = detail::vec(p["vr"]), map = detail::vec(p["map"]);
+        return vr.size() == 4 && map.size() == 4 && ca > 0 && cd > 0 && cr > 0;
+    }
+
+    void reset(const double*, const double* knob) noexcept override {
+        c = rest(knob), stage = 0, gate = 0., timer = -1., target = 0;
+    }
+
+    void step(const double* in, const double* knob, double* out) noexcept override {
+        const bool on = in[0] > 2.5;
+        if (on != (gate > 2.5)) timer = (on ? onDelay : offDelay) * fs, target = on ? 1 : 3;
+        gate = in[0];
+        if (timer >= 0) {
+            timer -= 1;
+            if (timer < 0 && (target == 1 || stage != 0)) stage = target;
+        }
+        if (stage == 1) {
+            c = va + (c - va) * std::exp(-1. / (ca * (detail::logRheostat(knob[0], 1e6) + ra) * fs));
+            if (c >= vth) stage = 2;
+        } else if (stage == 2) {
+            const double tgt = s0 + s1 * knob[2] + s2 * knob[2] * knob[2];
+            c = tgt + (c - tgt) * std::exp(-1. / (cd * (detail::logRheostat(knob[1], 1e6) + rd) * fs));
+        } else if (stage == 3) {
+            const double tau = knob[3] > 0.5 ? cr * (detail::logRheostat(knob[1], 1e6) + rr) : tauOff;
+            const double r = rest(knob);
+            c = r + (c - r) * std::exp(-1. / (tau * fs));
+        } else {
+            c = rest(knob);
+        }
+        out[0] = map[0] + c * (map[1] + c * (map[2] + c * map[3]));
+    }
+
+private:
+    double rest(const double* knob) const noexcept {
+        return vr[0] + vr[1] * knob[2] + vr[2] * std::log10(detail::logRheostat(knob[0], 1e6)) + vr[3] * std::log10(detail::logRheostat(knob[1], 1e6));
+    }
+    std::vector<double> vr, map;
+    double fs = 48000., ca = 0., ra = 0., va = 0., vth = 0., cd = 0., rd = 0., cr = 0., rr = 0., s0 = 0., s1 = 0., s2 = 0.;
+    double onDelay = 0., offDelay = 0., tauOff = 0., c = 0., gate = 0., timer = -1.;
+    int stage = 0, target = 0;
+};
+
+/// `glide` (inputs pitch, gate; knobs glide, glide_sw) and `sample-hold` (inputs in, clock) share the S/H cap law.
+class Glide final : public Module {
+public:
+    explicit Glide(bool sampleHold = false) : hold(sampleHold) {}
+    std::vector<std::string> inputs() const override { return hold ? std::vector<std::string>{"in", "clock"} : std::vector<std::string>{"pitch", "gate"}; }
+    std::vector<std::string> knobs() const override { return hold ? std::vector<std::string>{} : std::vector<std::string>{"glide", "glide_sw"}; }
+    std::vector<std::string> outputs() const override { return {"out"}; }
+
+    bool load(const wdf::json::Value& block, double sampleRate) override {
+        const auto& p = block["params"];
+        fs = sampleRate;
+        for (auto [k, dst] : {std::pair{"c", &cu}, {"r0", &r0}, {"tau_off", &tauOff}, {"cd", &cdn}, {"r0d", &r0d}, {"vd", &vd},
+                              {"tau_off_d", &tauOffD}, {"gain", &gain}, {"offset", &offset}, {"step", &holdStep}, {"droop", &droop}})
+            *dst = p[k].asDouble();
+        return tauOff > 0 && tauOffD > 0 && gain != 0;
+    }
+    void reset(const double* in, const double*) noexcept override { c = in[0], g0 = in[1]; }
+
+    void step(const double* in, const double* knob, double* out) noexcept override {
+        const bool on = !hold && knob[1] > 0.5;
+        const double r = on ? detail::logRheostat(knob[0], 5e6) : 0.;
+        if (in[1] > 0 && in[0] >= c) {
+            c = in[0] + (c - in[0]) * std::exp(-1. / ((on ? cu * (r + r0) : tauOff) * fs));
+        } else if (in[1] > 0) {
+            c = std::max(in[0], vd + (c - vd) * std::exp(-1. / ((on ? cdn * (r + r0d) : tauOffD) * fs)));
+        } else {
+            if (g0 > 0) c += holdStep;
+            c += droop / fs;
+        }
+        g0 = in[1];
+        out[0] = gain * c + offset;
+    }
+
+private:
+    bool hold;
+    double fs = 48000., cu = 0., r0 = 0., tauOff = 0., cdn = 0., r0d = 0., vd = 0., tauOffD = 0., gain = 1., offset = 0., holdStep = 0., droop = 0.;
+    double c = 0., g0 = 0.;
+};
+
+/// Millman sum of four sources through their VOLUME pots and mix resistors into the filter input, then the odd curve.
+class Mixer final : public Module {
+public:
+    static constexpr double kPot = 25e3;
+    std::vector<std::string> inputs() const override { return {"in1", "in2", "in3", "in4"}; }
+    std::vector<std::string> knobs() const override { return {"vol1", "vol2", "vol3", "vol4", "on1", "on2", "on3", "on4"}; }
+    std::vector<std::string> outputs() const override { return {"out"}; }
+
+    bool load(const wdf::json::Value& block, double) override {
+        const auto& p = block["params"];
+        rs = detail::vec(p["rs"]), rm = detail::vec(p["rm"]);
+        rload = p["rload"].asDouble(), vk = p["vk"].asDouble(), a = p["a"].asDouble(2.);
+        return rs.size() == 4 && rm.size() == 4 && rload > 0;
+    }
+    void reset(const double*, const double*) noexcept override {}
+
+    void step(const double* in, const double* knob, double* out) noexcept override {
+        double num = 0., den = 1. / rload;
+        for (int i = 0; i < 4; ++i) {
+            const double p = std::clamp(knob[i], 1e-6, 1. - 1e-6);
+            const double ra = rs[i] + kPot * (1 - p), rb = kPot * p;
+            const double rth = ra * rb / (ra + rb) + rm[i];
+            num += knob[4 + i] * in[i] * rb / (ra + rb) / rth;
+            den += knob[4 + i] / rth;
+        }
+        const double x = num / den;
+        out[0] = vk <= 0 ? x : x / std::pow(1 + std::pow(std::abs(x / vk), a), 1 / a);
+    }
+
+private:
+    std::vector<double> rs, rm;
+    double rload = 1., vk = 0., a = 2.;
+};
+
+/// The noise source contract's generator (noise.py gauss) through one SOS cascade per output.
+class Noise final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {}; }
+    std::vector<std::string> outputs() const override { return {"white", "pink", "red"}; }
+
+    bool load(const wdf::json::Value& block, double) override {
+        const auto& p = block["params"];
+        sigma = p["sigma"].asDouble(), seed = static_cast<uint64_t>(p["seed"].asDouble(1.));
+        for (int o = 0; o < 3; ++o) {
+            sos[o].clear();
+            for (const auto& row : p[outputs()[o]].arrVal) sos[o].push_back(detail::vec(row));
+            for (const auto& s : sos[o])
+                if (s.size() != 6) return false;
+            z[o].assign(2 * sos[o].size(), 0.);
+        }
+        return sigma > 0;
+    }
+
+    void reset(const double*, const double*) noexcept override {
+        uint64_t x = seed + 0x9E3779B97F4A7C15ull;
+        x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+        x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+        state = (x ^ (x >> 31)) ? (x ^ (x >> 31)) : 1;
+        for (auto& v : z) std::fill(v.begin(), v.end(), 0.);
+    }
+
+    void step(const double*, const double*, double* out) noexcept override {
+        const double u1 = uniform(), u2 = uniform();
+        const double x = sigma * std::sqrt(-2 * std::log(u1)) * std::cos(2 * M_PI * u2);
+        for (int o = 0; o < 3; ++o) {
+            double y = x;
+            for (size_t s = 0; s < sos[o].size(); ++s) {
+                const auto& c = sos[o][s];
+                double* zz = &z[o][2 * s];
+                const double v = c[0] * y + zz[0];
+                zz[0] = c[1] * y - c[4] * v + zz[1];
+                zz[1] = c[2] * y - c[5] * v;
+                y = v;
+            }
+            out[o] = y;
+        }
+    }
+
+private:
+    double uniform() noexcept {
+        state ^= state >> 12;
+        state ^= state << 25;
+        state ^= state >> 27;
+        return (static_cast<double>((state * 0x2545F4914F6CDD1Dull) >> 11) + 0.5) / 9007199254740992.;
+    }
+    std::vector<std::vector<double>> sos[3];
+    std::vector<double> z[3];
+    double sigma = 0.;
+    uint64_t seed = 1, state = 1;
+};
+
+/// Integrator + Schmitt LFO: phase core on the RATE table, square steps and triangle corners band-limited (Blep).
+class Lfo final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {}; }
+    std::vector<std::string> knobs() const override { return {"rate"}; }
+    std::vector<std::string> outputs() const override { return {"tri", "square"}; }
+
+    bool load(const wdf::json::Value& block, double sampleRate) override {
+        const auto& p = block["params"];
+        fs = sampleRate;
+        rateK = detail::vec(p["rate_k"]), log2Period = detail::vec(p["log2_period"]);
+        c = p["c"].asDouble(), hi = p["hi"].asDouble(), lo = p["lo"].asDouble(), thi = p["thi"].asDouble(), tlo = p["tlo"].asDouble();
+        if (!blep.load(p) || rateK.size() < 2 || rateK.size() != log2Period.size() || c <= 0 || c >= 1) return false;
+        ring.assign(2 * static_cast<size_t>(blep.taps), 0.);
+        return true;
+    }
+    void reset(const double*, const double*) noexcept override { phase = 0., pos = 0, std::fill(ring.begin(), ring.end(), 0.); }
+
+    void step(const double*, const double* knob, double* out) noexcept override {
+        const double inc = std::exp2(-table(rateK, log2Period, knob[0])) / fs;
+        const double s1 = (tlo - thi) / c, s2 = (thi - tlo) / (1 - c);
+        const int T = blep.taps;
+        double* rt = ring.data();
+        double* rq = rt + T;
+        double p = phase + inc;
+        if (phase < c && p >= c) {
+            const double d = (c - phase) / inc;
+            blep.add(rt, pos, d, 0., (s2 - s1) * inc);
+            blep.add(rq, pos, d, lo - hi, 0.);
+        }
+        if (p >= 1.) {
+            const double d = (1. - phase) / inc;
+            blep.add(rt, pos, d, 0., (s1 - s2) * inc);
+            blep.add(rq, pos, d, hi - lo, 0.);
+            p -= 1.;
+        }
+        phase = p;
+        double pd = p - blep.delay * inc;
+        pd -= std::floor(pd);
+        out[0] = (pd < c ? thi + s1 * pd : tlo + s2 * (pd - c)) + rt[pos];
+        out[1] = (pd < c ? hi : lo) + rq[pos];
+        rt[pos] = rq[pos] = 0.;
+        pos = (pos + 1) % T;
+    }
+
+private:
+    Blep blep;
+    std::vector<double> rateK, log2Period, ring;
+    double fs = 48000., c = 0.5, hi = 0., lo = 0., thi = 0., tlo = 0., phase = 0.;
+    int pos = 0;
+};
+
+} // namespace livewdf::voicelite
