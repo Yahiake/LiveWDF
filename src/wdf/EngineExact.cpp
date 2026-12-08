@@ -287,6 +287,7 @@ struct ExactSection {
     std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4, t5;
     std::vector<int> latchModes;
     long long fallbacks = 0;
+    double predictCurve = std::getenv("LWDF_EXACT_PRED") ? std::atof(std::getenv("LWDF_EXACT_PRED")) : 0.0;
     int traceLeft = std::getenv("LWDF_EXACT_TRACE") ? std::atoi(std::getenv("LWDF_EXACT_TRACE")) : 0;
     int nbAll = 0;
     std::vector<int> boundary, zbbPiv;
@@ -1524,11 +1525,16 @@ struct ExactSection {
         const bool fresh = !m.tanValid;
         if (fresh)
             tangentAt(e, m, vLin.data());
-        remainder(e, m, vLin.data(), m.d0.data());
+        // The last sample ended where this one starts, on the same tangent: its end remainder is this start's.
+        const bool keep = !fresh && m.dStepValid;
+        if (keep && std::equal(vLin.begin(), vLin.begin() + m.K, m.vP.begin()))
+            std::copy(m.d1.begin(), m.d1.begin() + m.K, m.d0.begin());
+        else
+            remainder(e, m, vLin.data(), m.d0.data());
         for (int p = 0; p < m.K; ++p) {
-            const bool keep = !fresh && m.dStepValid;
-            m.d1[static_cast<size_t>(p)] = m.d0[static_cast<size_t>(p)] + (keep ? m.dStep[static_cast<size_t>(p)] : 0.0);
-            m.kap[static_cast<size_t>(p)] = keep ? m.kapPrev[static_cast<size_t>(p)] : 0.0;
+            const size_t q = static_cast<size_t>(p);
+            m.d1[q] = m.d0[q] + (keep ? m.dStep[q] - predictCurve * 2.0 * m.kapPrev[q] : 0.0);
+            m.kap[q] = keep ? m.kapPrev[q] : 0.0;
         }
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
             for (int pass = 0; pass < kMaxPasses; ++pass) {
