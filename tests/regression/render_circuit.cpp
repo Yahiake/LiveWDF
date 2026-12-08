@@ -24,7 +24,7 @@
 
 namespace {
 using wdf::json::Value;
-constexpr double sampleRate = 48000.0;
+double sampleRate = 48000.0;
 constexpr size_t blockSize = 128;
 
 Value readJson(const std::filesystem::path& path) {
@@ -158,6 +158,7 @@ void exportDeck(wdf::Circuit circuit, size_t input, const wdf::LiveWDFDocument& 
 int main(int argc, char** argv) try {
     if (argc != 5) throw std::runtime_error("render_circuit configuration.json accurate|fast|preview output-prefix render|export");
     const Value configuration = readJson(argv[1]);
+    sampleRate = configuration["sample_rate"].asDouble(48000.0);
     const std::string mode = argv[2];
     const bool accurate = mode == "accurate", preview = mode == "preview";
     if (!accurate && !preview && mode != "fast") throw std::runtime_error("Unknown mode");

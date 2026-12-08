@@ -298,9 +298,9 @@ struct ExactSection {
         for (size_t m = 0; m < modules.size(); ++m) {
             const auto& md = modules[m];
             const double ns = static_cast<double>(std::max<long long>(md.samples, 1));
-            std::fprintf(stderr, "phases module %zu (kcyc/sample, calls/sample): start %.2f tangent %.2f/%.2f remainder %.2f/%.2f march %.2f/%.2f settle %.2f fullState %.2f segment %.2f/%.2f\n", m,
+            std::fprintf(stderr, "phases module %zu (kcyc/sample, calls/sample): start %.2f tangent %.2f/%.2f remainder %.2f/%.2f march %.2f/%.2f settle %.2f fullState %.2f segment %.2f/%.2f dyn %.2f\n", m,
                          md.cyc[0] / ns / 1e3, md.cyc[1] / ns / 1e3, md.cnt[1] / ns, md.cyc[2] / ns / 1e3, md.cnt[2] / ns, md.cyc[3] / ns / 1e3, md.cnt[3] / ns,
-                         md.cyc[5] / ns / 1e3, md.cyc[4] / ns / 1e3, md.cyc[6] / ns / 1e3, md.cnt[6] / ns);
+                         md.cyc[5] / ns / 1e3, md.cyc[4] / ns / 1e3, md.cyc[6] / ns / 1e3, md.cnt[6] / ns, md.cyc[7] / ns / 1e3);
         }
         std::fprintf(stderr, "exact fallbacks=%lld\n", fallbacks);
     }
@@ -1227,7 +1227,9 @@ struct ExactSection {
         flips = 0;
         flipsAt = 0.0;
         while (t < kFull) {
+            const auto c2 = __rdtsc();
             const ExactModule::Dyn* dy = dyn(e, m, *al);
+            m.cyc[7] += __rdtsc() - c2;
             if (m.segAlg != al)
                 segment(m, *al);
             inputs(e, m, *dy);
