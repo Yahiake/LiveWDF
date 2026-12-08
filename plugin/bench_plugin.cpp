@@ -4089,7 +4089,7 @@ int checkHeldHelper(const juce::File& amp, const juce::File& wav) {
     static std::atomic<int> stalls{0};
     struct Render {
         std::vector<float> out;
-        std::vector<long long> standIn;
+        std::vector<long long> standIn, covered;
         double heldMs = 0.;
         bool realtime = true, twoCores = false;
     };
@@ -4134,6 +4134,7 @@ int checkHeldHelper(const juce::File& amp, const juce::File& wav) {
                 }
                 r.out.insert(r.out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
                 r.standIn.push_back(processor.standInLog()[1]);
+                r.covered.push_back(processor.standInLog()[2]);
             }
             r.twoCores = !processor.rightBusy_ && !processor.leftEngine_->pipelinePaused();
         }).join();
@@ -4154,9 +4155,14 @@ int checkHeldHelper(const juce::File& amp, const juce::File& wav) {
         return 1;
     const auto& in = heldRender.standIn;
     const long long heldStandIn = in[held] - in[held - 1];
-    bool backOnFull = false;
-    for (int b = held + 40; b < blocks; ++b)
-        backOnFull |= in[static_cast<size_t>(b)] == in[static_cast<size_t>(b - 1)];
+    // A loaded machine misses blocks of its own, so the Lite may only play within a hold and fade of the latest miss.
+    const int settle = static_cast<int>((LiveWDFPluginProcessor::kFallbackHold + LiveWDFPluginProcessor::kFallbackFadeOut) * kSampleRate / 128.) + 2;
+    bool backOnFull = true;
+    for (int b = held + 1, lastMiss = held; b < blocks; ++b) {
+        const auto i = static_cast<size_t>(b);
+        lastMiss = heldRender.covered[i] > heldRender.covered[i - 1] ? b : lastMiss;
+        backOnFull &= in[i] == in[i - 1] || b - lastMiss <= settle;
+    }
     const float handOvers = step(heldRender.out.data() + (held - 1) * 128, heldRender.out.data() + (held + 40) * 128);
     const float fullStep = step(full.out.data(), full.out.data() + full.out.size());
     std::printf("held stage 1 %d times, held block %.2f ms, its stand-in samples %lld, back on Full %d on two cores %d, "
