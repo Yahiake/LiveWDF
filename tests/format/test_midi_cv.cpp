@@ -7,7 +7,7 @@
 
 TEST_CASE("A note moves pitch and gate at its sample offset") {
     wdf::LiveWDFDocument doc;
-    doc.instrument.emplace();
+    doc.instrument = wdf::Instrument{};
     wdf::SchematicComponent pitch, gate;
     pitch.id = "KEY";
     gate.id = "GATE";
