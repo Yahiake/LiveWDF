@@ -140,15 +140,15 @@
 
   function fillVersions(box, releases) {
     const stables = releases.filter((r) => !r.prerelease).slice(1);
-    const nightly = releases.find((r) => r.prerelease && (r.tag_name === "nightly" || /^Nightly/i.test(r.name || "")));
+    const beta = releases.find((r) => r.prerelease && (["beta", "nightly"].includes(r.tag_name) || /^(Beta|Nightly)/i.test(r.name || "")));
     const row = (r, label) => el("li", {},
       el("a", { href: r.html_url, textContent: label }), el("span", { className: "file-meta", textContent: dateOf(r) }));
     const items = [];
-    if (nightly) items.push(el("li", {}, el("span", {}, el("a", { href: nightly.html_url, textContent: nightly.name }), " ",
-      el("span", { className: "badge", textContent: "Test build" })), el("span", { className: "file-meta", textContent: dateOf(nightly) })));
+    if (beta) items.push(el("li", {}, el("span", {}, el("a", { href: beta.html_url, textContent: beta.name }), " ",
+      el("span", { className: "badge", textContent: "Beta" })), el("span", { className: "file-meta", textContent: dateOf(beta) })));
     items.push(...stables.map((r) => row(r, `LiveWDF ${r.tag_name.replace(/^v/, "")}`)));
     box.replaceChildren(el("ul", { className: "file-list" }, ...items),
-      el("p", {}, "Each link opens the release with its downloads and notes. A nightly is built from the latest code for testing and may break. ",
+      el("p", {}, "Each link opens the release with its downloads and notes. A beta is the next release under test and may break. ",
         el("a", { href: RELEASES, textContent: "All releases on GitHub" })));
   }
 
@@ -171,11 +171,8 @@
     const versions = document.getElementById("version-list");
     try {
       const list = (await releases()).filter((r) => !r.draft);
-      let stable = list.find((r) => !r.prerelease);
+      const stable = list.find((r) => !r.prerelease);
       if (!stable) throw new Error("no stable release");
-      // Until 1.0.5 is published its build is only out as the 1.0.4 nightly; offer that one.
-      const upcoming = list.find((r) => r.tag_name === "v1.0.4");
-      if (upcoming && stable.tag_name === "v1.0.2") stable = upcoming;
       const files = filesOf(stable);
       const platform = await detectPlatform();
       installs.forEach((box) => fillInstall(box, stable, files, platform));

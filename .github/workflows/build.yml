@@ -6,6 +6,10 @@ on:
       version:
         required: true
         type: string
+      ref:
+        description: The commit to build, when the caller runs from another branch's workflow file
+        type: string
+        default: ""
   workflow_dispatch:
 
 permissions:
@@ -77,6 +81,7 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
           submodules: true
 
       - name: Version
@@ -188,6 +193,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/download-artifact@v8
         with:
@@ -213,7 +220,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y rpm
-          # Nightlies (1.0.5-nightly.20261207) must sort before the 1.0.5 release: deb 1.0.5~nightly20261207, rpm 1.0.5-0.nightly20261207.
+          # Betas (1.0.5-beta.20261207) must sort before the 1.0.5 release: deb 1.0.5~beta20261207, rpm 1.0.5-0.beta20261207.
           number=${VERSION%%-*}
           pre=$(printf %s "${VERSION#"$number"}" | tr -d .-)
           for arch in x86_64:amd64 aarch64:arm64 armv6:armhf; do
@@ -255,6 +262,8 @@ jobs:
     container: archlinux:base-devel
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/download-artifact@v8
         with:
@@ -269,7 +278,7 @@ jobs:
         run: |
           useradd -m builder
           cp packaging/arch/PKGBUILD LiveWDF-*-linux-x86_64.zip /home/builder/
-          # pacman sorts 1.0.5nightly20261207 before 1.0.5, and pkgver takes no hyphen.
+          # pacman sorts 1.0.5beta20261207 before 1.0.5, and pkgver takes no hyphen.
           pkgver=${VERSION%%-*}$(printf %s "${VERSION#"${VERSION%%-*}"}" | tr -d .-)
           sed -i "s/^pkgver=.*/pkgver=$pkgver/; s/^_ver=.*/_ver=$VERSION/; s/^sha256sums_x86_64=.*/sha256sums_x86_64=('$(sha256sum LiveWDF-*-linux-x86_64.zip | cut -d' ' -f1)')/" /home/builder/PKGBUILD
           chown -R builder /home/builder
