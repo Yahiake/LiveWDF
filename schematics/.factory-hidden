@@ -1,3 +1,5 @@
 # Paths are relative to Factory and remain available through Open File.
 synths/Mono Voice.livewdf
 synths/Test VCO.livewdf
+synths/SEM Filter.livewdf
+synths/OTA Cascade Filter.livewdf
