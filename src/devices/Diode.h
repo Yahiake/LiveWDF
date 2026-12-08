@@ -582,6 +582,8 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     // Diodes Inc. 1N4003 static SPICE parameters. CJO and TT are not used here.
     // https://www.diodes.com/spice/download/337/1N4003.spice.txt
     {"1N4003", 76.9e-12, 1.45, 0.042, 0.0, 200.0, 5.0e-6},
+    // 1N4004: the 1N4003 die in its 400 V grade.
+    {"1N4004", 76.9e-12, 1.45, 0.042, 0.0, 400.0, 5.0e-6},
     // MiSTer-Discrete circuits/parts/d1n34a.lib: typical germanium VF, no vendor card.
     {"1N34A",  2.6e-6, 1.6, 4.0, 1e6},
     {"1N5819", 1.0e-6, 1.0, 0.05, 1e6},
