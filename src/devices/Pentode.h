@@ -536,18 +536,6 @@ struct KorenPentode {
         return k;
     }
 
-    static KorenPentode sixL6GC(double count = 1.0) noexcept {
-        KorenPentode k;
-        k.mu = 8.7;
-        k.ex = 1.35;
-        k.kg1 = 1460.0;
-        k.kg2 = 4500.0;
-        k.kp = 48.0;
-        k.kvb = 12.0;
-        k.count = count;
-        return k;
-    }
-
     static KorenPentode el84(double count = 1.0) noexcept {
         KorenPentode k;
         k.mu = 19.0;
@@ -794,8 +782,6 @@ inline const Pentode kKT77 = Pentode::makeReefman(ReefmanPentode::kt77(1.0));
 /// Koren power pentodes (authentic 3-port model with active screen conduction)
 inline const Pentode kKorenEL34 = Pentode::makeKoren(KorenPentode::el34(1.0));
 inline const Pentode kKorenEL34Pair = Pentode::makeKoren(KorenPentode::el34(2.0));
-inline const Pentode kKoren6L6GC = Pentode::makeKoren(KorenPentode::sixL6GC(1.0));
-inline const Pentode kKoren6L6GCPair = Pentode::makeKoren(KorenPentode::sixL6GC(2.0));
 inline const Pentode kKorenEL84 = Pentode::makeKoren(KorenPentode::el84(1.0));
 inline const Pentode kKoren6V6S = Pentode::makeKoren(KorenPentode::sixV6S(1.0));
 inline const Pentode kKoren6550 = Pentode::makeKoren(KorenPentode::six550(1.0));
@@ -832,8 +818,6 @@ inline const NamedPentode kPentodeTable[] = {
     {"KT77", &kKT77},
     {"KOREN-EL34", &kKorenEL34},
     {"KOREN-EL34PAIR", &kKorenEL34Pair},
-    {"KOREN-6L6GC", &kKoren6L6GC},
-    {"KOREN-6L6GCPAIR", &kKoren6L6GCPair},
     {"KOREN-EL84", &kKorenEL84},
     {"KOREN-6V6S", &kKoren6V6S},
     {"KOREN-6550", &kKoren6550},

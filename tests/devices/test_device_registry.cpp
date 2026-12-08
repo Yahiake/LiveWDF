@@ -22,9 +22,9 @@
 TEST_CASE("Quadric triode tables are valid and complete")
 {
     REQUIRE(wdf::quadricTriodeTablesValid());
-    REQUIRE(wdf::kNumQuadricTriodes == 14);
+    REQUIRE(wdf::kNumQuadricTriodes == 13);
 
-    // Both tables carry the same 14 names in the same order, so a menu index
+    // Both tables carry the same 13 names in the same order, so a menu index
     // into one is a valid index into the other.
     for (int i = 0; i < wdf::kNumQuadricTriodes; ++i)
         REQUIRE(std::strcmp(wdf::kQuadricTriodeTable[i].name,
@@ -47,9 +47,9 @@ TEST_CASE("Quadric triode lookup by name")
     REQUIRE(ax7->kPg == Approx(wdf::kQuadric12AX7.kPg));
     REQUIRE(ax7->kP == Approx(wdf::kQuadric12AX7.kP));
 
-    const auto* ecc81 = wdf::quadricTriodeByName("ECC81");
-    REQUIRE(ecc81 != nullptr);
-    REQUIRE(ecc81->kP2 == Approx(1.429e-07));
+    const auto* at7 = wdf::quadricTriodeByName("12AT7");
+    REQUIRE(at7 != nullptr);
+    REQUIRE(at7->kP2 == Approx(1.429e-07));
 
     // The parallel pair is the same law with twice the current, so its
     // coefficients are exactly 2x the single-triode fit.
