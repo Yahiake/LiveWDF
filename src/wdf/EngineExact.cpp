@@ -779,9 +779,6 @@ struct ExactSection {
             for (int c = 0; c < na; ++c)
                 al.luT[static_cast<size_t>(c * na + r)] = M[static_cast<size_t>(r * na + c)];
         al.sp.build(al.luT.data(), na);
-        if (diag && m.K == 36 && m.algBuilds < 2)
-            std::fprintf(stderr, "factor module K=%d: L %zu U %zu nonzeros of %d each; pz %zu of %d\n", m.K, al.sp.lRow.size(), al.sp.uRow.size(), na * (na - 1) / 2,
-                         m.pzRow.size(), m.na * m.K);
         // Ws: a capacitor voltage drives its own row, a pole drives the op-amp rows.
         double* colv = m.e.data();
         for (int st = 0; st < n; ++st) {
