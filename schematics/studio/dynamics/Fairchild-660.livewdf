@@ -4,7 +4,7 @@
   "category": "Dynamics",
   "powerAmpProfile": "fairchild-660.json",
   "author": "LiveWDF",
-  "description": "Factory Fairchild 660 single-channel variable-mu signal path. Four matched 6386 sections per half are lumped from GE curves. The feedback path uses separate 12AX7, 12BH7A and push-pull 6V6 stages, a transformer and negative diode bridge. Transformer data, balanced threshold drive and control timing are nominal equivalents. The timing network is the drawn six-position time-constant switch. The 6V6 grids return to the -14 V sidechain bias line, whose value is read from the factory 670 drawing's measured voltages because the 660 sheet is illegible there. Metering, regulator and mains are omitted.",
+  "description": "Factory Fairchild 660 single-channel variable-mu signal path. Four matched 6386 sections per half are lumped from GE curves. The feedback path uses separate 12AX7, 12BH7A and push-pull 6V6 stages, a transformer and negative diode bridge. Transformer data, balanced threshold drive and control timing are nominal equivalents. The timing network is the drawn six-position time-constant switch. The 6V6 grid leaks return to the CR5 negative bias line; its -14 V and the 440 V unregulated supply are read from the factory 670 drawing's measured voltages because the 660 sheet gives none. The T3 feedback winding is a coupler across the bridge winding so it senses the core, not the plates. Metering, regulator and mains are omitted.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -841,11 +841,11 @@
       }
     },
     {
-      "id": "R27",
+      "id": "R25",
       "type": "res",
       "properties": {},
       "values": {
-        "value": 220000.0
+        "value": 330000.0
       },
       "visual": {
         "x": 136,
@@ -855,11 +855,11 @@
       }
     },
     {
-      "id": "R28",
+      "id": "R26",
       "type": "res",
       "properties": {},
       "values": {
-        "value": 220000.0
+        "value": 330000.0
       },
       "visual": {
         "x": 136,
@@ -897,7 +897,7 @@
       }
     },
     {
-      "id": "R27S",
+      "id": "R27",
       "type": "res",
       "properties": {},
       "values": {
@@ -911,7 +911,7 @@
       }
     },
     {
-      "id": "R28S",
+      "id": "R28",
       "type": "res",
       "properties": {},
       "values": {
@@ -993,10 +993,10 @@
       "id": "V250",
       "type": "rail",
       "properties": {
-        "label": "+340 V"
+        "label": "+440 V"
       },
       "values": {
-        "dc": 340
+        "dc": 440
       },
       "visual": {
         "x": 166,
@@ -1013,13 +1013,13 @@
       },
       "values": {
         "turnsPrimary": 1,
-        "turnsSecondary": 0.10526315789473684,
-        "Lm": 80,
+        "turnsSecondary": 0.42105263157894735,
+        "Lm": 1000,
         "leakage": 6e-05,
-        "dcrPrimary": 5000,
+        "dcrPrimary": 0.5,
         "dcrSecondary": 15,
-        "cp": 1e-10,
-        "rc": 30000
+        "cp": 1e-12,
+        "rc": 1000000000.0
       },
       "visual": {
         "x": 185,
@@ -1102,7 +1102,7 @@
       "id": "CR1A",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4003"
       },
       "values": {},
       "visual": {
@@ -1116,7 +1116,7 @@
       "id": "CR1B",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4003"
       },
       "values": {},
       "visual": {
@@ -1130,7 +1130,7 @@
       "id": "CR1C",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4003"
       },
       "values": {},
       "visual": {
@@ -1144,7 +1144,7 @@
       "id": "CR1D",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4003"
       },
       "values": {},
       "visual": {
@@ -1179,20 +1179,6 @@
         "x": 214,
         "y": 112,
         "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "RN",
-      "type": "res",
-      "properties": {},
-      "values": {
-        "value": 150
-      },
-      "visual": {
-        "x": 220,
-        "y": 87,
-        "rotation": 90,
         "flipped": false
       }
     },
@@ -1942,6 +1928,118 @@
       "visual": {
         "x": 276,
         "y": 29,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R59",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 47000.0
+      },
+      "visual": {
+        "x": 147,
+        "y": 78,
+        "rotation": 90,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C19",
+      "type": "cap",
+      "properties": {},
+      "values": {
+        "value": 2e-11
+      },
+      "visual": {
+        "x": 141,
+        "y": 78,
+        "rotation": 90,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R60",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 47000.0
+      },
+      "visual": {
+        "x": 146,
+        "y": 105,
+        "rotation": 90,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C20",
+      "type": "cap",
+      "properties": {},
+      "values": {
+        "value": 2e-11
+      },
+      "visual": {
+        "x": 140,
+        "y": 105,
+        "rotation": 90,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_T3_RY0",
+      "type": "net_label",
+      "properties": {
+        "name": "T3_RY"
+      },
+      "values": {},
+      "visual": {
+        "x": 185,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_T3_RY1",
+      "type": "net_label",
+      "properties": {
+        "name": "T3_RY"
+      },
+      "values": {},
+      "visual": {
+        "x": 184,
+        "y": 122,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_T3_BK0",
+      "type": "net_label",
+      "properties": {
+        "name": "T3_BK"
+      },
+      "values": {},
+      "visual": {
+        "x": 185,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_T3_BK1",
+      "type": "net_label",
+      "properties": {
+        "name": "T3_BK"
+      },
+      "values": {},
+      "visual": {
+        "x": 184,
+        "y": 128,
         "rotation": 0,
         "flipped": false
       }
@@ -3023,22 +3121,6 @@
     {
       "points": [
         {
-          "x": 182,
-          "y": 122
-        },
-        {
-          "x": 176,
-          "y": 122
-        },
-        {
-          "x": 176,
-          "y": 94
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 177,
           "y": 100
         },
@@ -3048,22 +3130,6 @@
         },
         {
           "x": 151,
-          "y": 109
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 182,
-          "y": 128
-        },
-        {
-          "x": 177,
-          "y": 128
-        },
-        {
-          "x": 177,
           "y": 109
         }
       ]
@@ -4173,6 +4239,102 @@
         {
           "x": 274,
           "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 151,
+          "y": 84
+        },
+        {
+          "x": 151,
+          "y": 78
+        },
+        {
+          "x": 149,
+          "y": 78
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 145,
+          "y": 78
+        },
+        {
+          "x": 143,
+          "y": 78
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 139,
+          "y": 78
+        },
+        {
+          "x": 136,
+          "y": 78
+        },
+        {
+          "x": 136,
+          "y": 87
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 151,
+          "y": 109
+        },
+        {
+          "x": 151,
+          "y": 105
+        },
+        {
+          "x": 148,
+          "y": 105
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 144,
+          "y": 105
+        },
+        {
+          "x": 142,
+          "y": 105
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 138,
+          "y": 105
+        },
+        {
+          "x": 138,
+          "y": 114
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 218,
+          "y": 87
+        },
+        {
+          "x": 222,
+          "y": 87
         }
       ]
     }
