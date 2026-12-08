@@ -79,7 +79,7 @@ jobs:
           sha256sum -- * > SHA256SUMS
           # Betas share the rolling tag `beta`, so they never take a vX.Y.Z number from the next release. The nightlies'
           # pre-releases go too, but a vX.Y.Z tag stays: the version script counts it.
-          previous=$(gh release list --json tagName,isPrerelease,name -q '.[] | select(.isPrerelease and (.name | test("^(Beta|Nightly)"))) | .tagName')
+          previous=$(gh release list --limit 100 --json tagName,isPrerelease,name -q '.[] | select(.isPrerelease and (.name | test("^(Beta|Nightly)"))) | .tagName')
           for tag in $previous; do gh release delete "$tag" --yes $([[ $tag == v* ]] || echo --cleanup-tag); done
           date=${VERSION##*.}
           gh release create beta * --prerelease --target "$SHA" --title "Beta ${VERSION%%-*} (${date:0:4}-${date:4:2}-${date:6:2})" --notes "Unsigned beta build $VERSION of ${SHA:0:7}."

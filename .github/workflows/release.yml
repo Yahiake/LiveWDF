@@ -30,7 +30,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUMP: ${{ inputs.bump }}
         run: |
-          released=$(gh release list --exclude-pre-releases --json tagName -q '.[].tagName' | grep -Fxf <(git tag --points-at HEAD) || true)
+          released=$(gh release list --exclude-pre-releases --limit 100 --json tagName -q '.[].tagName' | grep -Fxf <(git tag --points-at HEAD) || true)
           if [ -n "$released" ]; then
             echo "::error::$GITHUB_SHA is already released as $released"
             exit 1
