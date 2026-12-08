@@ -168,7 +168,6 @@ struct LitePlayer {
 
     std::array<Layer, maxLayers> layers_{};
     Control control_{};
-    Biquad bandLimit_{};
     std::array<float, maxKnobs> knobDefaults_{}, knobPositions_{};
     std::array<std::array<float, maxCurvePoints>, maxKnobs> knobCurves_{};
     std::array<int, maxKnobs> knobCurveSizes_{};
@@ -186,6 +185,9 @@ struct LitePlayer {
     bool bandLimited_ = false;
     std::array<float, maxCurvePoints> skipCurve_{};
     bool loaded_ = false, knobsMoved_ = false;
+    // Last, so the player ends without tail padding: GCC copies a base that has some through a stack temporary as large as
+    // the player, which overflows a loader thread's stack.
+    Biquad bandLimit_{};
 };
 
 // The fit's RBJ sections at the playing rate.
