@@ -297,7 +297,7 @@ def candidates(kind, ctl, start):
         rank = lambda c: next((i for i, g in enumerate(TONE) if any(w in c["name"].lower() for w in g)), None)
         tone = [j for j in knobs if rank(ctl[j]) is not None and j not in level]
         top = max((ctl[j].get("effect", 0.0) for j in tone), default=0.0)
-        tone = sorted(tone, key=lambda j: ctl[j].get("effect", 0.0) < top - TIE_DB)[:2]
+        tone = sorted(tone, key=lambda j: ctl[j].get("effect", 0.0) < top - TIE_DB)[:int(os.environ.get("AUTOLITE_KFIR_TONE", "2"))]
         env = dict(RECIPE["preamp"], KFIR_KNOBS=",".join(map(str, tone)) or "0")
         # A default inside the first step of the 17-point curve cannot be placed by it: warp the curve, let level knobs fade out.
         if any(0 < ctl[j]["default"] < 1 / (int(env["CURVE_POINTS"]) - 1) for j in knobs):

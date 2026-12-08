@@ -60,7 +60,7 @@ BIQUAD_SECTION_SPECS = (
 Q_MIN, Q_MAX, GDB_MIN, GDB_MAX = 0.3, 4.0, -18.0, 18.0
 BOUNDS = dict(clip_shape=(0.25, 8.0), clip_gate_threshold=(0.1, 1.5), clip_gate_sharpness=(1.0, 12.0),
               texture_amount=(0.0, 2.0), edge_texture_amount=(-1.0, 1.0), edge_texture_gain=(1.0, 12.0),
-              hysteresis_amount=(-1.5, 1.5), post_clip_low_leak=(0.0, 0.35), sag_amount=(-2.0, 2.0), sag_decay=(0.90, 0.9995))
+              hysteresis_amount=(-1.5, 1.5), post_clip_low_leak=(0.0, 0.35), sag_amount=(-2.0, 2.0), sag_decay=(0.90, float(os.environ.get("SAG_DECAY_MAX", "0.9995"))))
 CONTROL_BOUNDS = dict(low_input_gain=(0.25, 4.0), low_alpha=(0.90, 0.9999),
                       fast_env_alpha=(0.20, 0.99), slow_env_alpha=(0.90, 0.99995))
 CONTROL_DEFAULTS = dict(low_input_gain=0.3, low_alpha=0.97, fast_env_alpha=0.65, slow_env_alpha=0.985)
