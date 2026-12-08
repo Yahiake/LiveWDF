@@ -8,6 +8,9 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <new>
 #include <cmath>
 #include <span>
 #include <type_traits>
@@ -16,12 +19,36 @@
 namespace livewdf {
 
 /// How much a Lite holds; a profile that needs more does not load.
+/// How much a Lite holds; a profile that needs more does not load. A `sized` player holds its tables in the bytes after
+/// it, each as large as the profile needs, instead of at these sizes.
 struct LiteLimits {
     int branches, kernel, layers, biquads, knobs, knobControls;
+    bool sized = false;
 };
 inline constexpr LiteLimits desktopLiteLimits{4, 128, 8, 32, 12, 12 + 12 * 11 / 2};
-// Every shipped profile at 44.1 kHz, in about 30 KB of the DSP's RAM; knob pairs up to six knobs.
-inline constexpr LiteLimits deviceLiteLimits{1, 32, 8, 8, 12, 21};
+// Every shipped profile at 44.1 kHz; knob pairs up to six knobs.
+inline constexpr LiteLimits deviceLiteLimits{1, 32, 8, 8, 12, 21, true};
+
+/// Up to N values at an offset from itself, so the player and its tables stay valid as one block of bytes wherever it
+/// is copied (TensorFlow Lite Micro's flat buffer plays its model the same way).
+template <class T, size_t N>
+struct LiteSpan {
+    int32_t offset = 0;
+    uint32_t count = 0;
+    T* data() noexcept { return reinterpret_cast<T*>(reinterpret_cast<std::byte*>(this) + offset); }
+    const T* data() const noexcept { return reinterpret_cast<const T*>(reinterpret_cast<const std::byte*>(this) + offset); }
+    size_t size() const noexcept { return count; }
+    T* begin() noexcept { return data(); }
+    T* end() noexcept { return data() + count; }
+    const T* begin() const noexcept { return data(); }
+    const T* end() const noexcept { return data() + count; }
+    T& operator[](size_t index) noexcept { return data()[index]; }
+    const T& operator[](size_t index) const noexcept { return data()[index]; }
+    void fill(const T& value) noexcept { std::fill(begin(), end(), value); }
+};
+
+template <class T, size_t N, bool sized>
+using LiteTable = std::conditional_t<sized, LiteSpan<T, N>, std::array<T, N>>;
 
 namespace lite {
 
@@ -172,6 +199,8 @@ struct LitePlayer {
     static constexpr bool device = std::is_same_v<Real, float>;
 
     using Biquad = LiteBiquad<Real>;
+    template <class T, size_t N>
+    using Table = LiteTable<T, N, limits.sized>;
     // The control signals (low, fast and slow envelope) of each sample of a chunk.
     using Signals = std::array<std::array<float, chunk>, 3>;
 
@@ -179,7 +208,7 @@ struct LitePlayer {
     struct Band {
         enum class Type { peak, lowCut, lowShelf } type = Type::peak;
         Real hz = 1000., db = 0., q = .707, lowest = 20., highest = 20000.;
-        std::array<float, knobControls> knobDb{}, knobOctaves{};
+        Table<float, knobControls> knobDb{}, knobOctaves{};
         bool moves = false;
     };
 
@@ -187,11 +216,11 @@ struct LitePlayer {
         int branches = 0, kernelSize = 0, biquadCount = 0;
         bool fir = true, clip = true, biquad = false, rail = false;
         std::array<float, maxBranches> branchGain{}, branchBias{};
-        std::array<std::array<float, maxKernel>, maxBranches> taps{};
+        Table<std::array<float, maxKernel>, maxBranches> taps{};
         // The last kernelSize - 1 inputs, oldest first.
-        std::array<float, maxKernel - 1> history{};
-        std::array<Biquad, maxBiquads> biquads{};
-        std::array<std::array<float, sharedControls>, layerControls> controlMix{};
+        Table<float, maxKernel - 1> history{};
+        Table<Biquad, maxBiquads> biquads{};
+        Table<Table<float, sharedControls>, layerControls> controlMix{};
         // Device: per control row the three signal columns of controlMix and the knob columns' sum at the knobs.
         std::array<std::array<float, 4>, layerControls> folded{};
         float postClipLowLeak = 0.f, inputGain = 1.f, overshootBeta = 0.f;
@@ -205,17 +234,17 @@ struct LitePlayer {
         int rows = 4, columns = sharedControls;
         bool knobbed = false;
         Real rate = fittedRate;
-        std::array<Band, maxBiquads> bands{};
-        std::array<float, knobControls> knobLevelDb{};
+        Table<Band, maxBiquads> bands{};
+        Table<float, knobControls> knobLevelDb{};
         float knobLevel = 1.f;
         // A kfir layer's FIR taps mix one set per corner of its knobs, multilinearly by their positions.
         int kfirKnobCount = 0;
         std::array<int, maxKfirKnobs> kfirKnobs{};
-        std::array<std::array<float, maxKernel>, 1 << maxKfirKnobs> kfirTaps{};
+        Table<std::array<float, maxKernel>, 1 << maxKfirKnobs> kfirTaps{};
         // knob_clip: one knob's curves move the clip's drive (log), bias (added) and output (log).
         int clipKnob = -1;
         std::array<int, 3> clipPoints{};
-        std::array<std::array<float, maxCurvePoints>, 3> clipCurves{};
+        Table<Table<float, maxCurvePoints>, 3> clipCurves{};
         float clipDrive = 1.f, clipShift = 0.f, clipLevel = 1.f;
         // `exact` designs every section in double; the device's float design moves only the sections its knobs reach.
         template <bool exact = !device>
@@ -259,11 +288,11 @@ struct LitePlayer {
     // Rigs saved before a full-scale change keep their old value, so the Lite follows the document.
     void followFullScale(double volts) noexcept { gainScale_ *= fitFullScaleVolts_ > 0.f ? static_cast<float>(fitFullScaleVolts_ / volts) : 1.f; }
 
-    std::array<Layer, maxLayers> layers_{};
+    Table<Layer, maxLayers> layers_{};
     Control control_{};
     Biquad bandLimit_{};
     std::array<float, maxKnobs> knobDefaults_{}, knobPositions_{};
-    std::array<std::array<float, maxCurvePoints>, maxKnobs> knobCurves_{};
+    Table<Table<float, maxCurvePoints>, maxKnobs> knobCurves_{};
     std::array<int, maxKnobs> knobCurveSizes_{};
     float knobCurve(int index, float position) const noexcept;
     int layerCount_ = 0, knobCount_ = 0;
@@ -279,6 +308,33 @@ struct LitePlayer {
     bool bandLimited_ = false;
     std::array<float, maxCurvePoints> skipCurve_{};
     bool loaded_ = false, knobsMoved_ = false;
+    // A sized player's tables take `arenaBytes_` of the `arenaCapacity_` bytes after it.
+    uint32_t arenaBytes_ = 0, arenaCapacity_ = 0;
+    template <class T, size_t N>
+    bool size(std::array<T, N>&, size_t count) noexcept { return count <= N; }
+    template <class T, size_t N>
+    bool size(LiteSpan<T, N>& table, size_t count) noexcept {
+        const size_t at = (arenaBytes_ + alignof(T) - 1) / alignof(T) * alignof(T);
+        if (count > N || at + count * sizeof(T) > arenaCapacity_)
+            return false;
+        std::byte* const first = reinterpret_cast<std::byte*>(this) + sizeof(*this) + at;
+        for (size_t index = 0; index < count; ++index)
+            new (first + index * sizeof(T)) T{};
+        table.offset = static_cast<int32_t>(first - reinterpret_cast<std::byte*>(&table));
+        table.count = static_cast<uint32_t>(count);
+        arenaBytes_ = static_cast<uint32_t>(at + count * sizeof(T));
+        return true;
+    }
+    // Sizes and offsets of the image, so a blob from another layout cannot load.
+    static constexpr uint32_t layout() noexcept {
+        uint32_t hash = 2166136261u;
+        for (const size_t value : {sizeof(LitePlayer), sizeof(Layer), sizeof(Band), sizeof(Biquad), offsetof(LitePlayer, layers_),
+                                   offsetof(LitePlayer, control_), offsetof(LitePlayer, knobCurves_), offsetof(LitePlayer, arenaBytes_),
+                                   offsetof(Layer, taps), offsetof(Layer, biquads), offsetof(Layer, controlMix), offsetof(Layer, folded),
+                                   offsetof(Layer, bands), offsetof(Layer, kfirTaps), offsetof(Layer, clipCurves), offsetof(Band, knobDb)})
+            hash = (hash ^ static_cast<uint32_t>(value)) * 16777619u;
+        return hash;
+    }
 };
 
 // The fit's RBJ sections at the playing rate.
@@ -310,13 +366,13 @@ void LitePlayer<Real, limits>::Layer::follow(const std::array<float, knobControl
     }
     if constexpr (!exact) {
         float levelDb = 0.f;
-        for (size_t k = 0; k < knobs.size(); ++k)
+        for (size_t k = 0; k < knobLevelDb.size(); ++k)
             levelDb += knobLevelDb[k] * knobs[k];
         knobLevel = lite::exp2Approx(levelDb * (3.32192809f / 20.f));
         for (int index = 0; index < biquadCount; ++index)
             if (const auto& band = bands[static_cast<size_t>(index)]; band.moves) {
                 float db = band.db, octaves = 0.f;
-                for (size_t k = 0; k < knobs.size(); ++k) {
+                for (size_t k = 0; k < band.knobDb.size(); ++k) {
                     db += band.knobDb[k] * knobs[k];
                     octaves += band.knobOctaves[k] * knobs[k];
                 }
@@ -334,13 +390,13 @@ void LitePlayer<Real, limits>::Layer::follow(const std::array<float, knobControl
         return;
     }
     double levelDb = 0.;
-    for (size_t k = 0; k < knobs.size(); ++k)
+    for (size_t k = 0; k < knobLevelDb.size(); ++k)
         levelDb += knobLevelDb[k] * knobs[k];
     knobLevel = static_cast<float>(std::pow(10., levelDb / 20.));
     for (int index = 0; index < biquadCount; ++index) {
         const auto& band = bands[static_cast<size_t>(index)];
         double db = static_cast<double>(band.db), octaves = 0.;
-        for (size_t k = 0; k < knobs.size(); ++k) {
+        for (size_t k = 0; k < band.knobDb.size(); ++k) {
             db += band.knobDb[k] * knobs[k];
             octaves += band.knobOctaves[k] * knobs[k];
         }

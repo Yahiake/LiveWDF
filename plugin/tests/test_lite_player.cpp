@@ -16,7 +16,7 @@ int main() {
     livewdf::SuperSimplePowerAmp desktop;
     const auto blob = livewdf::exportLite(json.str(), rate);
     alignas(8) static unsigned char memory[1 << 16];
-    lite_player* device = blob.empty() || lite_player_size() > sizeof memory ? nullptr
+    lite_player* device = blob.empty() || lite_player_size(blob.data(), blob.size()) > sizeof memory ? nullptr
         : lite_player_load(memory, blob.data(), blob.size());
     if (!desktop.load(json.str(), rate) || device == nullptr)
         return 1;

@@ -5,8 +5,9 @@
 #include "SuperSimplePowerAmp.h"
 #include "format/Json.h"
 
+#include <cstddef>
 #include <cstring>
-#include <span>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -18,21 +19,26 @@ inline std::vector<unsigned char> exportLite(const std::string& json, double rat
     using Device = LitePlayer<float, deviceLiteLimits>;
     wdf::json::Value root;
     std::string error;
-    Device player;
+    // The player, then its tables as large as the profile needs: built in place and sent as one block.
+    constexpr size_t capacity = 1 << 16;
+    std::vector<std::max_align_t> memory((sizeof(Device) + capacity) / sizeof(std::max_align_t) + 1);
+    auto& player = *new (memory.data()) Device;
+    player.arenaCapacity_ = capacity;
     if (!wdf::json::Value::parse(json, root, error) || !root.isObject() || !loadLite(player, root, rate))
         return {};
     for (const auto& knob : root["knobs"].arrVal)
         if (knob["pot_change"].isObject())
             return {};
-    for (auto& layer : std::span(player.layers_).first(static_cast<size_t>(player.layerCount_))) {
+    for (auto& layer : player.layers_) {
         if (layer.knobbed)
             layer.template follow<true>(player.control_.knobs, player.knobPositions_);
         layer.foldKnobs(player.control_.knobs);
     }
-    const lite_player_blob_header header{LITE_PLAYER_MAGIC, LITE_PLAYER_VERSION, sizeof player};
-    std::vector<unsigned char> blob(sizeof header + sizeof player);
+    const lite_player_blob_header header{LITE_PLAYER_MAGIC, LITE_PLAYER_VERSION, Device::layout(),
+                                         static_cast<uint32_t>(sizeof(Device) + player.arenaBytes_)};
+    std::vector<unsigned char> blob(sizeof header + header.bytes);
     std::memcpy(blob.data(), &header, sizeof header);
-    std::memcpy(blob.data() + sizeof header, &player, sizeof player);
+    std::memcpy(blob.data() + sizeof header, &player, header.bytes);
     return blob;
 }
 
