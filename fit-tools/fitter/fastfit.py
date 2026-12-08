@@ -698,6 +698,11 @@ def load_profile_json(model: Model, path: Path) -> float:
             layer.output_gain_raw.fill_(math.log(d["output_gain"]))
             for name, default in LAYER_DEFAULTS.items():
                 getattr(layer, f"{name}_raw").fill_(raw_bounded(d.get(name, default), *BOUNDS[name]))
+            if "knob_clip" in d and getattr(layer, "kclip", None) is not None:  # a plain model (scoring) plays the K rows as before
+                layer.kclip.copy_(torch.tensor(d["knob_clip"]["curve"]))
+        if "skip" in data and getattr(model, "skip_taps", None) is not None:
+            model.skip_taps.copy_(torch.tensor(data["skip"]["taps"]))
+            model.skip_gain[0].copy_(torch.tensor(data["skip"]["gain_curve"]))
         for index, knob in enumerate(data.get("knobs", [])[:len(model.knobs)]):
             if "curve" in knob:
                 model.knob_curve[index] = F.interpolate(torch.tensor(knob["curve"])[None, None], CURVE_POINTS, mode="linear", align_corners=True)[0, 0]
