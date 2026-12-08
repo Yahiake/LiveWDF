@@ -2,7 +2,9 @@
 
 #include "VoiceLiteAdsr.h"
 #include "VoiceLiteLadder4.h"
+#include "VoiceLiteOsc.h"
 #include "VoiceLiteSawVco.h"
+#include "VoiceLiteUtil.h"
 #include "VoiceLiteVca.h"
 
 #include <algorithm>
@@ -15,6 +17,13 @@ std::map<std::string, Factory>& registry() {
         {"ladder4", [] { return std::make_unique<Ladder4>(); }},
         {"adsr", [] { return std::make_unique<Adsr>(); }},
         {"vca", [] { return std::make_unique<Vca>(); }},
+        {"wave-shapers", [] { return std::make_unique<WaveShapers>(); }},
+        {"contour", [] { return std::make_unique<Contour>(); }},
+        {"glide-hold", [] { return std::make_unique<Glide>(); }},
+        {"mixer", [] { return std::make_unique<Mixer>(); }},
+        {"noise", [] { return std::make_unique<Noise>(); }},
+        {"lfo", [] { return std::make_unique<Lfo>(); }},
+        {"ring-mod", [] { return std::make_unique<RingMod>(); }},
     };
     return types;
 }
@@ -48,7 +57,9 @@ bool Voice::load(const std::string& json, double sampleRate) {
             return false;
         Slot slot;
         slot.module = type->second();
-        if (!slot.module->load(block, sampleRate))
+        auto entry = block;
+        entry["tables"] = root["tables"];
+        if (!slot.module->load(entry, sampleRate))
             return false;
         slot.out = signals;
         for (const auto& name : slot.module->outputs())

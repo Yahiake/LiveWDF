@@ -74,7 +74,7 @@ public:
                                                                 + kink * (lookup(ramp_, x) - (x > 0. ? x : 0.));
             }
             if (events_.size() < kEvents)
-                events_.push_back({0, frac, jump, kink});
+                events_.push_back({frac, jump, kink});
         }
         ring_[static_cast<size_t>(at_ + lead_) & kMask] += naive(phase_);
         out[0] = ring_[static_cast<size_t>(at_) & kMask];

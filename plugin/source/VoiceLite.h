@@ -3,7 +3,7 @@
 // A synth voice's Lite (research/synth-module-lite-contract.md): one fitted module per module of the instrument, wired as
 // the instrument is wired. A profile of kind "voice" lists modules {id, type, params, knobs} and wires
 // {from: "module.output" | "midi.<cv>", to: "module.input"}; modules run once per sample in list order, so a wire to an
-// earlier module is a one-sample feedback. Everything is allocated in load(); step() and process() never allocate.
+// earlier module is a one-sample feedback. Shared tables (minBLEP) sit once in the profile's `tables`. Everything is allocated in load(); step() and process() never allocate.
 
 #include "format/Json.h"
 
@@ -16,10 +16,9 @@
 
 namespace livewdf::voicelite {
 
-/// A reset an oscillator reports for synced or sub oscillators: at `sample` of the current block, `fraction` of a sample
-/// after it, a jump of `step` volts and a slope change of `slope` volts per sample.
+/// A reset an oscillator reports for synced or sub oscillators, in the sample it happens: `fraction` of a sample into it,
+/// a jump of `step` volts and a slope change of `slope` volts per sample.
 struct Event {
-    int sample = 0;
     double fraction = 0., step = 0., slope = 0.;
 };
 
@@ -30,7 +29,8 @@ public:
     virtual std::vector<std::string> inputs() const = 0;
     virtual std::vector<std::string> knobs() const { return {}; }
     virtual std::vector<std::string> outputs() const = 0;
-    /// `block` is the module's profile entry; false on a missing or malformed parameter.
+    /// `block` is the module's profile entry plus the profile's shared `tables` (minBLEP); false on a missing or malformed
+    /// parameter.
     virtual bool load(const wdf::json::Value& block, double sampleRate) = 0;
     /// State at the DC operating point: `in` holds the inputs' DC levels, `out` receives this module's DC levels so
     /// the executor can reset the modules it feeds.

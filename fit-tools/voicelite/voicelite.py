@@ -351,7 +351,11 @@ def fit(s, train, small):
 def export(s, mods):
     doc = json.dumps(s['doc']['components'], sort_keys=True)
     profile = {'kind': 'voice', 'fingerprint': hashlib.sha256(doc.encode()).hexdigest()[:16], 'sampleRate': FS,
-               'modules': [dict(mods[m['id']].export(), id=m['id']) for m in s['modules']], 'wires': wires(s)}
+               'modules': [dict(mods[m['id']].export(), id=m['id']) for m in s['modules']], 'wires': wires(s), 'tables': {}}
+    for block in profile['modules']:  # minBLEP tables once per profile (contract 12-08 evening)
+        shared = {k[5:]: block['params'].pop(k) for k in list(block['params']) if k.startswith('blep_')}
+        if shared:
+            profile['tables']['blep'] = shared
     last = s['modules'][-1]
     profile['out'] = f"{last['id']}.{next(iter(last['outputs']))}"
     return profile
