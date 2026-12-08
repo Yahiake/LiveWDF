@@ -92,7 +92,8 @@ def stimulus(count, volts, kind='multitone', frequency=1000):
 def factory_documents(root):
     documents = {}
     for path in sorted((root / 'schematics').rglob('*.livewdf')):
-        if path.stem.endswith('(DSP)'):
+        # An instrument plays from notes, not from this audio stimulus.
+        if path.stem.endswith('(DSP)') or path.parent.name == 'synths':
             continue
         if path.stem in documents:
             raise RuntimeError(f'Duplicate factory circuit name: {path.stem}')

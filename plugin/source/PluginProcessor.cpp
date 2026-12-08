@@ -283,7 +283,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
 // ==============================================================================
 LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp)
     : AudioProcessor([&] {
-          const auto buses = BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), true)
+          const auto buses = BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), !chain::synth)
                                               .withOutput("Output", juce::AudioChannelSet::stereo(), true);
           // Off until the host routes something to it.
           return chain::rig && !host ? buses.withInput("Sidechain", juce::AudioChannelSet::stereo(), false) : buses;
@@ -1388,6 +1388,8 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
     if (inSrcIdx == -1 && !c.src.empty()) {
         inSrcIdx = 0; // Default to first source
     }
+    if (doc.instrument)
+        inSrcIdx = -1;
 
     baseSources.resize(c.src.size());
     for (size_t i = 0; i < c.src.size(); ++i) {
@@ -1443,6 +1445,8 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
             varyingSources.push_back(static_cast<std::size_t>(inSrcIdx));
         for (const auto& source : acSourcesOut)
             varyingSources.push_back(static_cast<std::size_t>(source.index));
+        for (const wdf::MidiCv cv(doc, c.src, fs); const auto& port : cv.ports())
+            varyingSources.push_back(port.source);
         try {
             auto reduced = c;
             if (wdf::collapseMatchedPentodes(reduced, varyingSources) != 0) {
@@ -1815,6 +1819,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             if (const auto at = std::ranges::find(sources, parts[j]->id, &wdf::Src::name); at != sources.end())
                 jackSources[j + 1] = static_cast<int>(at - sources.begin());
     }
+    wdf::MidiCv midiCv(playbackDoc, playbackDoc.instrument ? playbackDoc.toCircuit().src : std::vector<wdf::Src>{}, sampleRate_);
     std::unique_ptr<wdf::Engine> newStandby;
     std::vector<double> standbySources;
     int standbyIn = -1, standbyOut = -1;
@@ -1879,7 +1884,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             probeNodes.emplace_back(probe.second, idx);
     }
 
-    const bool outputOnly = acSources.empty() && !attemptedStereoLink_ &&
+    const bool outputOnly = acSources.empty() && !attemptedStereoLink_ && !doc.instrument &&
         std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
     // A switch that gates parts swaps in a circuit that plays at once: its knobs set and the settled transfer's plan and
     // Preview installed here, as the timer would install them ticks after the swap. The old circuit plays until the swap.
@@ -2013,6 +2018,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         setCost(doc.name);
         inSourceIndex_ = inSrcIdx;
         jackSources_ = jackSources;
+        std::swap(midiCv_, midiCv);
+        blep_.reset();
+        if (playbackDoc.instrument && std::getenv("LIVEWDF_SYNTH_BLEP"))
+            blep_.emplace().insert(0.0, 0.0);
         outNodeIndex_ = outIdx;
         linkIn_ = linkIn;
         linkOut_ = linkOut;

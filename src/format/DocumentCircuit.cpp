@@ -22,6 +22,7 @@ namespace wdf {
 
 Circuit LiveWDFDocument::toCircuit() const {
     Circuit c;
+    c.timesSwitchEvents = instrument.has_value();
     struct DocumentBucketBrigade {
         std::string input, output, clock, common, name;
         BucketBrigadeModel model;
@@ -142,6 +143,9 @@ Circuit LiveWDFDocument::toCircuit() const {
                                       : DiodeModel(getVal("isat", 1e-14), getVal("n", 1.0),
                                                    getVal("rs", 0.0), 1e6, getVal("bv", 0.0),
                                                    getVal("ibv", 1e-3), getVal("nbv", 0.0));
+                // A part whose reverse leakage carries a timing current (a VCO's reset diode) names its own floor.
+                if (const double rp = getVal("rp", dm.rp); rp != dm.rp)
+                    dm = DiodeModel(dm.isat, dm.n, dm.rs, rp, dm.bv, dm.ibv, dm.nbv);
                 c.addDiode(getPin("anode"), getPin("cathode"), dm, comp.id);
             } else if (comp.type == "triode") {
                 const std::string modelName = getProp("model", "12AX7");

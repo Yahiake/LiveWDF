@@ -12,11 +12,16 @@
 #ifndef LIVEWDF_RIG
 #define LIVEWDF_RIG 0
 #endif
+#ifndef LIVEWDF_SYNTH
+#define LIVEWDF_SYNTH 0
+#endif
 
 namespace livewdf::chain {
 
 /// LiveWDF Rig plays the whole chain; LiveWDF plays the amp slot alone.
 inline constexpr bool rig = LIVEWDF_RIG;
+/// LiveWDF Synth takes MIDI and plays instruments.
+inline constexpr bool synth = LIVEWDF_SYNTH;
 
 /// A factory circuit a slot offers, with its p99.9 cost per 128-sample block at 48 kHz in Preview at recorded level past
 /// the first two seconds; an amp's is its preamp, which is what it costs on Light, and powerUs is what Full adds, at its

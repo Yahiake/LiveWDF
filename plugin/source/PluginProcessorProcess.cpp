@@ -927,8 +927,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (ampPart == AmpPart::tail && !host_)
         return finishSplitAmp(buffer);
 
-    juce::ignoreUnused(midiMessages);
-
     const int numChannels = buffer.getNumChannels();
     const int numSamples = buffer.getNumSamples();
 
@@ -1019,6 +1017,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool wantStereo = stereoRequested && numChannels > 1;
 
     std::unique_lock<std::mutex> lock = tryLockEngine();
+    // A rig chunk would replay the host block's MIDI; slicing it per chunk comes with the Rig Synth.
+    const bool playsCv = lock.owns_lock() && !pipelineChunk_ && !midiCv_.ports().empty() && numSamples <= wdf::MidiCv::kMaxBlock;
+    if (playsCv) {
+        for (const auto event : midiMessages)
+            midiCv_.play(event.samplePosition, event.data, event.numBytes);
+        midiCv_.finish(numSamples);
+    }
+    const auto cvPorts = playsCv ? std::span(midiCv_.ports()) : std::span<const wdf::MidiCv::Port>{};
     const double presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
     const double inputScale = afterAmp_ ? afterAmpVolts_ : chainInput ? chainVolts : presetInput;
@@ -1380,7 +1386,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     float* standbyTap = fallbackTap && standbyEngine_ && !useHalfBand_ && !activeOversampler ? standbyTap_.getWritePointer(0) : nullptr;
     // With the standby preamp feeding the profile, a miss can stop both stages and solve the rest of the block later,
     // so the exact amp's state never skips a sample. Cabled and AC sources are not kept for that, so those amps hold instead.
-    const bool deferMisses = standbyTap && cabledCount == 0 && acSources_.empty() && static_cast<size_t>(blockSamples) <= deferred_.capacity();
+    const bool deferMisses = standbyTap && cabledCount == 0 && acSources_.empty() && !playsCv && static_cast<size_t>(blockSamples) <= deferred_.capacity();
     // The real power stage loads the cut to its own DC, so only the swing goes to the profile.
     auto lastTap = solveStart;
     const auto recordTap = [&](int s, double gainMakeup) {
@@ -1573,6 +1579,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                         setAcSources();
                     for (size_t j = 0; j < cabledCount; ++j)
                         sources[cabled[j].first] = cabled[j].second[s] * scale;
+                    for (const auto& port : cvPorts)
+                        sources[port.source] = port.buffer[static_cast<size_t>(s)];
                     if (powerAmpProfileActive_)
                         railsAt(sources, (s + 1.) / numSamples);
                     if (linked && last)
@@ -1600,6 +1608,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 setAcSources();
             for (size_t j = 0; j < cabledCount; ++j)
                 sources[cabled[j].first] = cabled[j].second[s / static_cast<size_t>(oversampling)] * scale;
+            for (const auto& port : cvPorts)
+                sources[port.source] = port.buffer[s / static_cast<size_t>(oversampling)];
             if (powerAmpProfileActive_)
                 railsAt(sources, (s + 1.) / (numSamples * oversampling));
             if (linked && last)
@@ -1615,6 +1625,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             data[s] = static_cast<float>(compensate(result.volts, gainMakeup)) * outputScale;
             if (linked && last)
                 rightData[s] = static_cast<float>(rightOut(result, gainMakeup)) * outputScale;
+            if (last && blep_) {
+                const double y = data[s], at = engine.lastSwitchEventAt();
+                if (at >= 0.0)
+                    blep_->insert(1.0 - at, y - blepLast_ - blepSlope_);
+                else
+                    blepSlope_ = y - blepLast_;
+                blepLast_ = y;
+                data[s] = static_cast<float>(blep_->next(y));
+            }
             peak = std::max(peak, std::abs(data[s]));
         }
         return peak;

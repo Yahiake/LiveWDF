@@ -11,6 +11,8 @@
 
 namespace wdf {
 
+struct ExactSection;
+
 class EngineStep : public EngineCompile {
 public:
     bool hasCompiledOptical() const noexcept { return sharedLamps_; }
@@ -143,6 +145,7 @@ public:
                 indState_[static_cast<size_t>(grp.indIndices[r])] = a;
             }
         }
+        resetSwitchLatches();
         saveRecoveryState(haveDc && K_ > 0);
         resetSolverHistory();
         if (!haveDc) {
@@ -170,6 +173,9 @@ public:
         loadedJunctionEnabled_ = enabled;
     }
     long long affineNodePreviewHits() const noexcept { return affineNodeHits_; }
+    long long switchEventCount() const noexcept { return switchEvents_; }
+    /// Where in the last sample (0..1) its comparator flips fell on average, or -1 without one.
+    double lastSwitchEventAt() const noexcept { return switchEventAt_; }
     bool hasLoadedJunctionPreview() const noexcept;
     long long loadedJunctionAttempts() const noexcept { return loadedJunctionAttempts_; }
     long long loadedJunctionHits() const noexcept { return loadedJunctionHits_; }
@@ -438,6 +444,53 @@ protected:
     AffineNodePlan affineNodes_;
     long long affineNodeHits_ = 0;
     bool tryTriodePreview() noexcept;
+    bool seedOtherRails() noexcept;
+
+    // An instrument's comparators, each a latch outside Newton: held at its rail within a mode, its flip located
+    // inside the sample, and the sample split there; between flip and rail it follows its own law (EngineStep.cpp).
+    struct SwitchLatch {
+        size_t amp, port;
+        int dir, dirFrom;
+        bool moving, movingFrom;
+        double g;
+    };
+    std::vector<SwitchLatch> latches_;
+    std::vector<int> capPorts_;
+    std::vector<double> capVolts_, capFrom_, capPrior_, spanVolts_, spanAmps_, spanVp_, spanVv_, spanIi_, vpFrom_;
+    double spanTau_ = 0.0, transferTau_ = 0.0, switchEventAt_ = -1.0;
+    bool split_ = false;
+    long long switchEvents_ = 0;
+    void detectSwitchLatches();
+    void resetSwitchLatches() noexcept;
+    // A section whose devices are all piecewise linear is stepped exactly within each mode (EngineExact.cpp).
+    friend struct ExactSection;
+    // Owns the section and copies it with the engine.
+    struct ExactSectionPtr {
+        ExactSection* section = nullptr;
+        ExactSectionPtr() = default;
+        ExactSectionPtr(const ExactSectionPtr& other);
+        ExactSectionPtr& operator=(const ExactSectionPtr& other);
+        ~ExactSectionPtr();
+        ExactSection* operator->() const noexcept { return section; }
+        explicit operator bool() const noexcept { return section != nullptr; }
+    };
+    ExactSectionPtr exact_;
+    void detectExactSection();
+    void resetExactSection() noexcept;
+    bool stepExactSection();
+    bool atRail(const SwitchLatch& latch, double vp) const noexcept;
+    double latchDrive(const SwitchLatch& latch) const noexcept {
+        return latch.dir * (vv_[latch.port + 1] - vv_[latch.port + 2]);
+    }
+    void setStepLength(double tau);
+    bool solveSpan(double tau, bool adjustedTransfer, int maxIter, double tol);
+    void commitSpan();
+    void splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double tol);
+    const std::vector<double>& finishLatchedStep(const double* sourceValues, size_t sourceCount,
+                                                 std::chrono::steady_clock::time_point phaseTime);
+    void assembleDrive() noexcept;
+    void openCircuitVoltages(bool adjustedTransfer) noexcept;
+    void reconstructNodes(bool adjustedTransfer) noexcept;
     int triodePreviewCooldown_ = 0;
     long long triodePreviewHits_ = 0;
 
