@@ -249,11 +249,11 @@ TEST_CASE("The Mono Voice keeps its 20 kHz harmonic within half a dB of ngspice 
     const auto circuit = document.toCircuit();
     std::vector<double> sources;
     for (const auto& source : circuit.src)
-        sources.push_back(source.name == "KEY" ? 1.0 : source.dc);
+        sources.push_back(source.name == "KEY" ? 3.0 : source.dc);
     const auto gate = std::ranges::find(circuit.src, std::string("GATE"), &wdf::Src::name) - circuit.src.begin();
-    // ngspice (engine op-amp law and BJT thermal voltage), note 48, gate from 0.05 s: harmonic 37 sits 57.66 dB
-    // under the fundamental over 0.25..0.44 s.
-    constexpr double fs = 48000.0, ngspiceDb = -57.66;
+    // ngspice (engine op-amp law and BJT thermal voltage), note 72, gate from 0.05 s: harmonic 33 (19.9 kHz) sits
+    // 56.33 dB under the fundamental over 0.25..0.44 s.
+    constexpr double fs = 48000.0, ngspiceDb = -56.33;
     wdf::Engine engine(circuit, fs);
     const int out = engine.nodeIndex(document.outputNet());
     std::vector<double> tail;
@@ -280,7 +280,7 @@ TEST_CASE("The Mono Voice keeps its 20 kHz harmonic within half a dB of ngspice 
         }
         return std::abs(sum);
     };
-    CHECK(std::abs(20.0 * std::log10(level(37) / level(1)) - ngspiceDb) < 0.5);
+    CHECK(std::abs(20.0 * std::log10(level(33) / level(1)) - ngspiceDb) < 0.5);
     REQUIRE(engine.stateRejectCount() == 0);
 }
 
