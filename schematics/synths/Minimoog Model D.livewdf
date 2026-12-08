@@ -23806,7 +23806,25 @@
   "wires": [],
   "layout": {
     "pots": [
-      "Tune"
+      "Tune",
+      "Osc 2 Frequency",
+      "Osc 3 Frequency",
+      "Osc 1 Volume",
+      "Osc 2 Volume",
+      "Osc 3 Volume",
+      "Cutoff",
+      "Emphasis",
+      "Amount of Contour",
+      "Filter Attack",
+      "Filter Decay",
+      "Filter Sustain",
+      "Loudness Attack",
+      "Loudness Decay",
+      "Loudness Sustain",
+      "Main Volume",
+      "Modulation Mix",
+      "Modulation Wheel",
+      "Pitch Wheel"
     ]
   }
 }
