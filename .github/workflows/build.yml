@@ -97,12 +97,12 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF -DLIVEWDF_VERSION=$VERSION ${{ matrix.cmake }}
 
       - name: Build
-        run: cmake --build build --config Release --parallel 4 --target LiveWDF_Plugin_VST3 LiveWDF_Plugin_Standalone LiveWDF_Rig_VST3 LiveWDF_Rig_Standalone LiveWDF_Editor
+        run: cmake --build build --config Release --parallel 4 --target LiveWDF_Plugin_VST3 LiveWDF_Plugin_Standalone LiveWDF_Rig_VST3 LiveWDF_Rig_Standalone LiveWDF_Synth_VST3 LiveWDF_Synth_Standalone LiveWDF_Editor
 
       - name: Sign macOS VST3
         if: runner.os == 'macOS'
         run: |
-          for vst3 in build/plugin/LiveWDF_Plugin_artefacts/Release/VST3/LiveWDF.vst3 "build/plugin/LiveWDF_Rig_artefacts/Release/VST3/LiveWDF Rig.vst3"; do
+          for vst3 in build/plugin/LiveWDF_Plugin_artefacts/Release/VST3/LiveWDF.vst3 "build/plugin/LiveWDF_Rig_artefacts/Release/VST3/LiveWDF Rig.vst3" "build/plugin/LiveWDF_Synth_artefacts/Release/VST3/LiveWDF Synth.vst3"; do
             codesign --force --deep --sign - "$vst3"
             codesign -dv --verbose=2 "$vst3"
             codesign --verify --deep --strict --verbose=2 "$vst3"
@@ -131,6 +131,8 @@ jobs:
           cp -R build/plugin/LiveWDF_Plugin_artefacts/Release/Standalone "$name"
           cp -R "build/plugin/LiveWDF_Rig_artefacts/Release/VST3/LiveWDF Rig.vst3" "$name/VST3"
           cp -R build/plugin/LiveWDF_Rig_artefacts/Release/Standalone/. "$name/Standalone"
+          cp -R "build/plugin/LiveWDF_Synth_artefacts/Release/VST3/LiveWDF Synth.vst3" "$name/VST3"
+          cp -R build/plugin/LiveWDF_Synth_artefacts/Release/Standalone/. "$name/Standalone"
           cp -R build/editor/LiveWDF_Editor_artefacts/Release "$name/Editor"
           cp LICENSE THIRD-PARTY-NOTICES.md "$name"
           if [ "${{ runner.os }}" = Linux ]; then cp packaging/linux/install.sh "$name"; fi
@@ -158,7 +160,7 @@ jobs:
           iscc /DVersion=$env:VERSION /DPlatform=${{ matrix.arch }} "/DSource=$PWD\$env:NAME" "/O$PWD" packaging\windows\livewdf.iss
           $p = Start-Process -Wait -PassThru "$env:NAME-setup.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
           if ($p.ExitCode) { throw "setup exited with $($p.ExitCode)" }
-          $files = "$env:ProgramFiles\LiveWDF\LiveWDF.exe", "$env:ProgramFiles\LiveWDF\LiveWDF Rig.exe", "$env:ProgramFiles\LiveWDF\LiveWDF Editor.exe", "$env:CommonProgramFiles\VST3\LiveWDF.vst3", "$env:CommonProgramFiles\VST3\LiveWDF Rig.vst3"
+          $files = "$env:ProgramFiles\LiveWDF\LiveWDF.exe", "$env:ProgramFiles\LiveWDF\LiveWDF Rig.exe", "$env:ProgramFiles\LiveWDF\LiveWDF Synth.exe", "$env:ProgramFiles\LiveWDF\LiveWDF Editor.exe", "$env:CommonProgramFiles\VST3\LiveWDF.vst3", "$env:CommonProgramFiles\VST3\LiveWDF Rig.vst3", "$env:CommonProgramFiles\VST3\LiveWDF Synth.vst3"
           if (($files | Test-Path) -contains $false) { throw "not installed: $files" }
           $p = Start-Process -Wait -PassThru "$env:ProgramFiles\LiveWDF\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES'
           if ($p.ExitCode) { throw "uninstaller exited with $($p.ExitCode)" }
@@ -168,18 +170,18 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           mkdir -p root/Applications root/Library/Audio/Plug-Ins/VST3 resources
-          cp -R "$NAME/Standalone/LiveWDF.app" "$NAME/Standalone/LiveWDF Rig.app" "$NAME/Editor/LiveWDF Editor.app" root/Applications/
-          cp -R "$NAME/VST3/LiveWDF.vst3" "$NAME/VST3/LiveWDF Rig.vst3" root/Library/Audio/Plug-Ins/VST3/
+          cp -R "$NAME/Standalone/LiveWDF.app" "$NAME/Standalone/LiveWDF Rig.app" "$NAME/Standalone/LiveWDF Synth.app" "$NAME/Editor/LiveWDF Editor.app" root/Applications/
+          cp -R "$NAME/VST3/LiveWDF.vst3" "$NAME/VST3/LiveWDF Rig.vst3" "$NAME/VST3/LiveWDF Synth.vst3" root/Library/Audio/Plug-Ins/VST3/
           cp LICENSE resources/LICENSE.txt
           # Without this the installer updates a copy found anywhere on disk instead of /Applications.
           pkgbuild --analyze --root root bundles.plist
-          for i in 0 1 2 3 4; do plutil -replace $i.BundleIsRelocatable -bool NO bundles.plist; done
+          for i in 0 1 2 3 4 5 6; do plutil -replace $i.BundleIsRelocatable -bool NO bundles.plist; done
           ! grep -A1 BundleIsRelocatable bundles.plist | grep -q '<true/>'
           pkgbuild --root root --component-plist bundles.plist --identifier com.yahia.livewdf --version "$VERSION" --install-location / livewdf.pkg
           sed "s/@ARCH@/${{ matrix.arch }}/" packaging/macos/distribution.xml > distribution.xml
           productbuild --distribution distribution.xml --resources resources --package-path . "$NAME.pkg"
           sudo installer -pkg "$NAME.pkg" -target /
-          ls -d /Applications/LiveWDF.app "/Applications/LiveWDF Rig.app" "/Applications/LiveWDF Editor.app" /Library/Audio/Plug-Ins/VST3/LiveWDF.vst3 "/Library/Audio/Plug-Ins/VST3/LiveWDF Rig.vst3"
+          ls -d /Applications/LiveWDF.app "/Applications/LiveWDF Rig.app" "/Applications/LiveWDF Synth.app" "/Applications/LiveWDF Editor.app" /Library/Audio/Plug-Ins/VST3/LiveWDF.vst3 "/Library/Audio/Plug-Ins/VST3/LiveWDF Rig.vst3" "/Library/Audio/Plug-Ins/VST3/LiveWDF Synth.vst3"
           pkgutil --pkg-info com.yahia.livewdf
 
       - uses: actions/upload-artifact@v7
@@ -240,6 +242,8 @@ jobs:
             contents=$(dpkg-deb --contents "$name.deb"); printf '%s\n' "$contents"
             printf '%s\n' "$contents" | grep -F 'livewdf-rig'
             printf '%s\n' "$contents" | grep -F 'LiveWDF Rig.vst3'
+            printf '%s\n' "$contents" | grep -F 'livewdf-synth'
+            printf '%s\n' "$contents" | grep -F 'LiveWDF Synth.vst3'
             rm -rf deb
             if [ "${arch%:*}" != armv6 ]; then
               rpmbuild -bb --target "${arch%:*}" --define "ver $VERSION" --define "rel $BUILD" --define "zip $PWD/$name" --define "_rpmdir $PWD" --define "_build_name_fmt %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" packaging/linux/livewdf.spec
@@ -247,6 +251,8 @@ jobs:
               contents=$(rpm -qlp "livewdf-$VERSION-"*".${arch%:*}.rpm"); printf '%s\n' "$contents"
               printf '%s\n' "$contents" | grep -F '/livewdf-rig'
               printf '%s\n' "$contents" | grep -F '/LiveWDF Rig.vst3'
+              printf '%s\n' "$contents" | grep -F '/livewdf-synth'
+              printf '%s\n' "$contents" | grep -F '/LiveWDF Synth.vst3'
               rpm -qRp "livewdf-$VERSION-"*".${arch%:*}.rpm"
             fi
           done
