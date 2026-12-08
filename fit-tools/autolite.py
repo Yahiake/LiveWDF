@@ -768,7 +768,7 @@ def section(slug, stem, doc, sid, kind, shipped_file, log, timing):
     for n in (n for n, v in scored.items() if n not in (best, "shipped", "derived") and plays(v)):
         runner = n if runner is None or better(scored[n], scored[runner]) else runner
     near = [n for n in {runner, "shipped"} if n in scored and n != best and best and abs(joint(scored[n], scored[best])) <= NOISE["joint"]]
-    again = [c for c in cands if near and c[0] in {best, *near} and c[3] == "poolfit.py"]  # finetune.py seeds itself: no second draw
+    again = [c for c in cands if near and os.environ.get("AUTOLITE_SEED2", "1") == "1" and c[0] in {best, *near} and c[3] == "poolfit.py"]  # finetune.py seeds itself: no second draw
     if again:
         log(f"[{sid}] {best} is within the noise bar of {', '.join(near)}: second seed of " + ", ".join(c[0] for c in again))
         more([(f"{n}-s1", dict(e, SEED="1"), d, sc, sh) for n, e, d, sc, sh in again])
