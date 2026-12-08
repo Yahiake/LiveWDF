@@ -454,8 +454,10 @@ public:
             bool stepHasJ = false;
             double ftNorm = 0.0;
             // Near a hard op-amp rail the fourth trial can still worsen the
-            // full residual. A few more backtracks avoid a discarded sample.
-            const int maxTrials = allowExtraBacktracking && compact && !ctx.opAmps.empty() ? 10 : 4;
+            // full residual. A few more backtracks avoid a discarded sample in
+            // Preview. Fast and Accurate always retry a failed pass, which gets
+            // past the rail in a few steps; there they only creep along it.
+            const int maxTrials = allowExtraBacktracking && compact && ctx.skipIdenticalRetry && !ctx.opAmps.empty() ? 10 : 4;
             int h = 0;
             for (; h < maxTrials; ++h) {
                 ++ctx.lineTrials;
