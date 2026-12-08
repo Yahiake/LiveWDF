@@ -2029,6 +2029,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (loopSplit_)
             slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
     }
+    // A power amp Lite plays the whole amp's output, which is the level the Power amp position is calibrated to.
     if (profileOnly)
         buffer.applyGain(static_cast<float>(inputScale / presetInput));
     if (powerAmpProfileActive_)
@@ -2045,8 +2046,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             else if (part.getNumChannels() > 1)
                 part.copyFrom(1, 0, part, 0, 0, part.getNumSamples());
         });
-    if (profileOnly)
-        buffer.applyGain(powerOnlyProfileGain_);
     if (fallback) {
         float* out = buffer.getWritePointer(0);
         if (!standIn) {
