@@ -27,17 +27,34 @@ near = None
 if os.environ.get("POOL_DEFAULT_FIRST"):  # from scratch the fit has to find clipping and gain before the knob mappings, or it lands off in level at every setting
     near = ((pos - torch.tensor([d for _, d in knobs])).abs().max(1).values < float(os.environ["POOL_DEFAULT_FIRST"])).nonzero().flatten()
     print("default first:", len(near), "of", len(x), "pieces near default", flush=True)
+SPECTRAL = os.environ.get("SPECTRAL", "mel")  # mel, or the fitter's own mrstft (loss grid row r50)
+fixed = torch.randperm(len(x), generator=torch.Generator().manual_seed(3))[:int(os.environ.get("FIXED", "256"))]
+def tail(a):
+    return a[:, SKIP:].reshape(-1, F.CHUNK)
+def shares(tag, m):
+    """Loss parts on the Adam stage's fixed pieces (with its row weights), plus the raw spectral distances the grid sets weights from."""
+    tgt = F.prepare_target(tail(y[fixed]), SPECTRAL)
+    if os.environ.get("LOWVOL_WEIGHT"):
+        tgt["row_w"] = torch.where(pos[fixed, 0] < 0.05, float(os.environ["LOWVOL_WEIGHT"]), 1.0).repeat_interleave(tail(y[fixed]).shape[0] // len(fixed))
+    with torch.no_grad():
+        p, t = tail(m(x[fixed], pos[fixed])), tgt["target"]
+        F.RECORD = True; F.PARTS.clear(); total = float(F.objective(p, tgt, m)); F.RECORD = False
+        l1 = torch.nn.functional.l1_loss
+        raw = dict(mel_raw=l1(F.mel_spectrogram(p), F.mel_spectrogram(t)), short_raw=sum(l1(F.log_power_stft(p, n), F.log_power_stft(t, n)) for n in (128, 256)) / 2,
+                   mrstft_raw=F.mrstft_loss(p, t), nam_mrstft_raw=F.nam_mrstft(F.LOSS["nam_gain"] * p, F.LOSS["nam_gain"] * t))
+    print("SHARES", tag, json.dumps({"total": total, **{k: float(v) for k, v in {**F.PARTS, **raw}.items()}}), flush=True)
+F.ON_START = lambda m: shares("start", m)
 settings = [(x[i, -F.CHUNK:], y[i, -F.CHUNK:], pos[i]) for i in (range(len(x)) if near is None else near.tolist())]  # the L-BFGS start sees one block per piece
 pattern = sys.argv[3].split(",") if len(sys.argv) > 3 else F.PREAMP_PATTERN
 if os.environ.get("STAGED"):  # stage 1: clips only, filters passed through, alignment-free loss; stage 2: filters, clips frozen
     it1, it2 = (int(v) for v in os.environ["STAGED"].split(","))
     F.PASSTHRU, F.NOALIGN, F.STAGE_TRAIN = True, True, "clip"
-    model = F.fit(settings, knobs, (), ((1, it1),), "mel", pattern=pattern)
+    model = F.fit(settings, knobs, (), ((1, it1),), SPECTRAL, pattern=pattern)
     F.PASSTHRU, F.NOALIGN, F.STAGE_TRAIN = False, False, "filters"
-    model = F.fit(settings, knobs, (), ((1, it2),), "mel", pattern=pattern, start=model)
+    model = F.fit(settings, knobs, (), ((1, it2),), SPECTRAL, pattern=pattern, start=model)
     F.STAGE_TRAIN = None
 else:
-    model = F.fit(settings, knobs, (), ((1, int(os.environ.get("POOL_ITERS", "60"))),), "mel", pattern=pattern)
+    model = F.fit(settings, knobs, (), ((1, int(os.environ.get("POOL_ITERS", "60"))),), SPECTRAL, pattern=pattern)
 def polarity_check(tag):  # the mel loss cannot tell an inverted fit; keep the sign that follows the target's waveform
     with torch.no_grad():
         pick = torch.arange(0, len(x), max(1, len(x) // 128))
@@ -59,10 +76,7 @@ if steps:  # minibatch Adam over the pool, NAM-style: a fresh random mix every s
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.Adam(params, lr=lr)
     gen = torch.Generator().manual_seed(7 + int(os.environ.get("SEED", "0")))
-    fixed = torch.randperm(len(x), generator=torch.Generator().manual_seed(3))[:int(os.environ.get("FIXED", "256"))]
-    def tail(a):
-        return a[:, SKIP:].reshape(-1, F.CHUNK)
-    fixed_t = F.prepare_target(tail(y[fixed]), "mel")
+    fixed_t = F.prepare_target(tail(y[fixed]), SPECTRAL)
     t0 = time.perf_counter()
     for step in range(steps):
         for group in opt.param_groups:
@@ -71,7 +85,7 @@ if steps:  # minibatch Adam over the pool, NAM-style: a fresh random mix every s
         if near is not None and step < 250:  # ramp from the near-default pieces to the whole pool
             pick = torch.where(torch.rand(batch, generator=gen) > step / 250, near[torch.randint(len(near), (batch,), generator=gen)], pick)
         opt.zero_grad()
-        tgt = F.prepare_target(tail(y[pick]), "mel")
+        tgt = F.prepare_target(tail(y[pick]), SPECTRAL)
         if os.environ.get("LOWVOL_WEIGHT"):  # pieces below Volume 0.05 count this much in the Adam stage
             tgt["row_w"] = torch.where(pos[pick, 0] < 0.05, float(os.environ["LOWVOL_WEIGHT"]), 1.0).repeat_interleave(tail(y[pick]).shape[0] // len(pick))
         loss = F.objective(tail(model(x[pick], pos[pick])), tgt, model)
@@ -81,6 +95,7 @@ if steps:  # minibatch Adam over the pool, NAM-style: a fresh random mix every s
             with torch.no_grad():
                 print(f"adam step {step} batch loss {loss.item():.5f} fixed {F.objective(tail(model(x[fixed], pos[fixed])), fixed_t, model).item():.5f} seconds {time.perf_counter() - t0:.1f}", flush=True)
 polarity_check("at the end")
+shares("end", model)
 gain = 1.0  # the model's own output gain carries the level
 torch.save((model, gain, knobs), out)
 print("saved", out, "gain", gain)

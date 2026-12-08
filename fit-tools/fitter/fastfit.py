@@ -45,7 +45,7 @@ PREAMP_PATTERN = ["biquad", "clip", "biquad", "clip", "biquad", "clip", "biquad"
 KERNEL_SIZE = 32
 CHUNK = 8192
 LOSS = dict(mse=0.2, edge=0.04, esr=0.03, mel=0.05, sat_wave=2.0, sat_edge=4.0, sat_thr=1.5, sat_soft=0.25,
-            mel_n_fft=8192, mel_hop=2048, mel_bins=256, mel_f_min=10.0, mel_f_max=24_000.0, late_tap=0.005, high_band=0.0, gap=0.0, bands=0.0, short=0.0, level=0.0, corner=0.0, dc=0.0)
+            mel_n_fft=8192, mel_hop=2048, mel_bins=256, mel_f_min=10.0, mel_f_max=24_000.0, late_tap=0.005, high_band=0.0, gap=0.0, bands=0.0, short=0.0, level=0.0, corner=0.0, dc=0.0, nam=0.0, nam_gain=1.0, nam_mrstft=5e-4)
 for _k, _v in os.environ.items():  # LOSS_EDGE=0.4 etc. override a weight
     if _k.startswith("LOSS_") and _k[5:].lower() in LOSS:
         LOSS[_k[5:].lower()] = float(_v)
@@ -80,6 +80,7 @@ TS_KNOBS = [int(i) for i in os.environ.get("TS_KNOBS", "1,2").split(",")]
 TS_VOLUME = int(os.environ["TS_VOLUME"]) if os.environ.get("TS_VOLUME") else None
 TS_INIT = os.environ.get("TS_INIT")
 WAVE_LOG = os.environ.get("WAVE_LOG") == "1"
+BIAS_MAX, GAIN_MAX = float(os.environ.get("BIAS_MAX", "1.5")), float(os.environ.get("GAIN_MAX", "64"))  # clip bias and input-gain bounds
 KFIR_TIE = os.environ.get("KFIR_TIE") == "1"  # the knob FIR plays one shared tap set (corner 0) until untied
 TS_SEG = 8
 TS_BILIN = torch.tensor([[1, 3, 3, 1], [1, 1, -1, -1], [1, -1, -1, 1], [1, -3, 3, -1]], dtype=torch.float64)  # (1-z)^k (1+z)^(3-k)
@@ -520,7 +521,7 @@ class Layer(nn.Module):
         return bounded(getattr(self, f"{name}_raw"), *BOUNDS[name])
 
     def gains(self):
-        return self.input_gain_raw.clamp(math.log(0.1), math.log(64.0)).exp(), self.output_gain_raw.clamp(math.log(1e-3), math.log(1e3)).exp()
+        return self.input_gain_raw.clamp(math.log(0.1), math.log(GAIN_MAX)).exp(), self.output_gain_raw.clamp(math.log(1e-3), math.log(1e3)).exp()
 
     def tstack_coefs(self, positions):
         p = ts_taper(self.ts_taper[:len(TS_KNOBS)], positions[:, TS_KNOBS]).double()
@@ -567,7 +568,7 @@ class Layer(nn.Module):
             p = torch.cat([torch.stack([input_gain, 1.5 * torch.sigmoid(self.overshoot_beta_raw),
                                         self.value("clip_gate_threshold"), self.value("clip_gate_sharpness"), self.value("clip_shape"),
                                         self.value("texture_amount"), self.value("post_clip_low_leak"), low_gain, low_alpha,
-                                        output_gain, 1.5 * torch.tanh(self.clip_bias_raw)]),
+                                        output_gain, BIAS_MAX * torch.tanh(self.clip_bias_raw)]),
                            mix.reshape(-1)])
             if CORNER:  # low gain and low alpha (entries 7, 8) belong to the shared control, not the layer
                 move = (corner_weights(self.positions[:, CORNER]) @ self.corner).double()
@@ -590,7 +591,7 @@ class Layer(nn.Module):
         driven = x * input_gain * torch.clamp(1.0 + drive_mod, min=0.25)
         slope = driven - F.pad(driven, (1, 0))[:, :-1]
         spiked = driven + 1.5 * torch.sigmoid(self.overshoot_beta_raw) * torch.clamp(1.0 + overshoot_mod, min=0.0) * slope
-        bias = rest_bias = 1.5 * torch.tanh(self.clip_bias_raw)
+        bias = rest_bias = BIAS_MAX * torch.tanh(self.clip_bias_raw)
         if "bias_env" in self.features:
             bias = bias + bias_mod
         if "sag" in self.features:
@@ -684,7 +685,7 @@ def load_profile_json(model: Model, path: Path) -> float:
             rows, columns = min(mix.shape[0], CONTROL_ROWS), min(mix.shape[1], layer.control_mix_raw.shape[1])
             layer.control_mix_raw[:rows, :columns] = mix[:rows, :columns]
             layer.input_gain_raw.fill_(math.log(d["input_gain"]))
-            layer.clip_bias_raw.fill_(math.atanh(max(-0.999999, min(0.999999, d.get("clip_bias", 0.0) / 1.5))))
+            layer.clip_bias_raw.fill_(math.atanh(max(-0.999999, min(0.999999, d.get("clip_bias", 0.0) / BIAS_MAX))))
             if "knob_level_db" in d:
                 n = min(len(d["knob_level_db"]), len(layer.level_mix))
                 layer.level_mix[:n] = torch.tensor(d["knob_level_db"][:n]) / LEVEL_DB
@@ -723,7 +724,7 @@ def export_profile_json(model: Model, gain_scale: float, path: Path) -> None:
             branch_gain=layer.branch_gain.tolist(), branch_bias=layer.branch_bias.tolist(),
             fir_taps=layer.fir_taps.squeeze(1).tolist(),
             input_gain=layer.gains()[0].item(), overshoot_beta=1.5 * sig(layer.overshoot_beta_raw),
-            output_gain=layer.gains()[1].item(), clip_bias=1.5 * math.tanh(layer.clip_bias_raw.item()),
+            output_gain=layer.gains()[1].item(), clip_bias=BIAS_MAX * math.tanh(layer.clip_bias_raw.item()),
             **(dict(knob_level_db=(layer.level_mix * LEVEL_DB).tolist()) if model.knobs and layer.mode == "biquad" else {}),
             **(dict(kfir_knobs=KFIR_KNOBS, kfir_taps=layer.kfir_taps.tolist()) if layer.mode == "kfir" else {}),
             layer_mode=layer.mode, fir_enabled=layer.mode == "fir", clip_enabled=layer.mode == "clip",
@@ -772,6 +773,32 @@ def mrstft_loss(pred, target):
     loss = loss + F.l1_loss(log_power_stft(low_p, 512)[:, :low_bins], log_power_stft(low_t, 512)[:, :low_bins])
     return loss
 
+RECORD, PARTS, ON_START = False, {}, None  # loss parts of the last objective() call (shares in the loss grid); hook before L-BFGS
+NAM_RESOLUTIONS = ((1024, 120, 600), (2048, 240, 1200), (512, 50, 240))  # auraloss MultiResolutionSTFTLoss() defaults: fft, hop, window
+
+
+def nam_mrstft(pred, target):
+    """auraloss MultiResolutionSTFTLoss() as upstream NAM calls it: per resolution spectral convergence plus mean |log magnitude|
+    difference (Hann, torch.stft centre/reflect, magnitude floored at sqrt(1e-8)), averaged over the resolutions."""
+    total = 0.0
+    for n_fft, hop, win in NAM_RESOLUTIONS:
+        p, t = ((s.real.square() + s.imag.square()).clamp(min=1e-8).sqrt()
+                for s in (torch.stft(a, n_fft, hop, win, hann(win), return_complex=True) for a in (pred, target)))
+        total = total + torch.linalg.norm(t - p) / torch.linalg.norm(t) + F.l1_loss(p.log(), t.log())
+    return total / len(NAM_RESOLUTIONS)
+
+
+def nam_objective(pred, tgt):
+    """Upstream NAM's loss: MSE + 5e-4 x MRSTFT on signals scaled so the pool's target sits at -18 dBFS (LOSS_NAM_GAIN).
+    POOL_BALANCE and LOWVOL_WEIGHT, when set, weigh the MSE per chunk as in the recipe (row namb)."""
+    p, t = LOSS["nam_gain"] * pred, LOSS["nam_gain"] * tgt["target"]
+    mse = (((p - t).square().mean(-1, keepdim=True) * tgt["scale"]).flatten() * tgt.get("row_w", 1.0)).mean()
+    spec = nam_mrstft(p, t)
+    if RECORD:
+        PARTS.update(mse=mse, mrstft=LOSS["nam_mrstft"] * spec)
+    return mse + LOSS["nam_mrstft"] * spec
+
+
 
 def prepare_target(target, spectral="mel"):
     """Target-only parts of the trainer's loss, folded into per-sample weights so each eval is two weighted squares."""
@@ -780,6 +807,7 @@ def prepare_target(target, spectral="mel"):
     n = target.numel()
     wave_w = (LOSS["mse"] * (1.0 + LOSS["sat_wave"] * gate) + LOSS["esr"] / torch.clamp(target.square().mean(), min=1.0e-4)) / n
     edge_w = LOSS["edge"] * (1.0 + LOSS["sat_edge"] * gate[..., 1:] * gate[..., :-1]) / (n - target.numel() // target.shape[-1])
+    scale = 1.0
     if BALANCE:
         # Each chunk weighs by its own level (floored), so quiet settings count as much as loud ones.
         power = target.square().mean(dim=-1, keepdim=True)
@@ -794,7 +822,7 @@ def prepare_target(target, spectral="mel"):
     level = 10 * torch.log10(total + floor[..., 0])
     gap_w = (level < level.amax(-1, keepdim=True) - 10).float().unsqueeze(-1)
     short = {f"short{n}": log_power_stft(target, n) for n in (128, 256)} if LOSS["short"] else {}
-    return dict(**short, level_db=10 * torch.log10(target.square().mean(-1) + 1e-10), target=target, wave_w=wave_w, edge_w=edge_w, diff=torch.diff(target), spec=spec, spectral=spectral,
+    return dict(**short, scale=scale, level_db=10 * torch.log10(target.square().mean(-1) + 1e-10), target=target, wave_w=wave_w, edge_w=edge_w, diff=torch.diff(target), spec=spec, spectral=spectral,
                 high=high_band_db(target), bands=bands, floor=floor, gap_w=gap_w)
 
 
@@ -829,6 +857,8 @@ def noalign_objective(pred, target):
 
 
 def objective(pred, tgt, model):
+    if LOSS["nam"]:
+        return nam_objective(pred, tgt)
     if NOALIGN:
         return noalign_objective(pred, tgt["target"])
     wave = (tgt["wave_w"] * (pred - tgt["target"]).square()).sum(-1)
@@ -852,6 +882,9 @@ def objective(pred, tgt, model):
     level = ((10 * torch.log10(pred.square().mean(-1) + 1e-10) - tgt["level_db"]).square() * rw).mean() if LOSS["level"] else 0.0
     # Offset per piece against the piece's own level: asymmetric clipping leaves one that the waveform term hardly weighs.
     dc = ((pred.mean(-1) - tgt["target"].mean(-1)).square() / torch.clamp(tgt["target"].square().mean(-1), min=1.0e-4)).mean() if LOSS["dc"] else 0.0
+    if RECORD:
+        PARTS.update(wave=wave, edge=edge, spec=LOSS["mel"] * spec, high=high, gap=gap, short=LOSS["short"] * short, level=LOSS["level"] * level,
+                     dc=LOSS["dc"] * dc, late_tap=LOSS["late_tap"] * late_tap_penalty(model))
     return LOSS["dc"] * dc + wave + edge + LOSS["mel"] * spec + high + gap + LOSS["short"] * short + LOSS["level"] * level + LOSS["late_tap"] * late_tap_penalty(model) + LOSS["corner"] * sum(
         layer.corner.square().sum() for layer in model.layers if hasattr(layer, "corner"))
 
@@ -1133,7 +1166,7 @@ def drive_start(pattern, knobs, data, log):
     the best-scoring kept."""
     x, k, tgt = data
     best, model = float("inf"), None
-    for drive in np.geomspace(0.25, 16.0, 13):
+    for drive in np.geomspace(*map(float, os.environ.get("DRIVE_GRID", "0.25,16").split(",")), 13):
         candidate = Model(pattern, knobs=knobs)
         for layer in candidate.layers:
             if layer.mode == "clip":
@@ -1214,6 +1247,12 @@ def fit(settings, knobs, inits=(), stages=((4, 60), (12, 60)), spectral="mel", l
         spectral_seed(model, settings, log)
     if not inits and start is None and os.environ.get("DRIVE_START"):
         model = drive_start(pattern, knobs, batches[0], log)
+    if not inits and start is None and os.environ.get("CLIP1_INIT"):  # first clip started hot: input gain, bias
+        g, b = map(float, os.environ["CLIP1_INIT"].split(","))
+        with torch.no_grad():
+            first = next(layer for layer in model.layers if layer.mode == "clip")
+            first.input_gain_raw.fill_(math.log(g)); first.clip_bias_raw.fill_(math.atanh(b / BIAS_MAX))
+            model.layers[-1].output_gain_raw += math.log(optimal_gain(model(batches[0][0], batches[0][1]), batches[0][2]["target"]))
     with torch.no_grad():
         # Polarity from the loudest quarter of the pieces at the lag where model and target line up best: near-silent
         # pieces and the section's own delay made the plain product a coin toss, and a fit cannot cross over later.
@@ -1225,6 +1264,8 @@ def fit(settings, knobs, inits=(), stages=((4, 60), (12, 60)), spectral="mel", l
             model.polarity = -model.polarity
     if os.environ.get("PRUNE") and start is None:
         prune(model, int(os.environ.get("PRUNE_EQ_LAYER", "2")))
+    if ON_START:
+        ON_START(model)
     params = [p for name, p in model.named_parameters() if p.requires_grad and stage_trains(model, name)]
     if mb:
         minibatch_fit(model, params, settings, hot, spectral, mb, log)
