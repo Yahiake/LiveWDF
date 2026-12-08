@@ -270,6 +270,7 @@ struct ExactSection {
     std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4;
     std::vector<int> latchModes;
     long long fallbacks = 0;
+    int freshEvery = std::getenv("LWDF_EXACT_FRESH") ? std::atoi(std::getenv("LWDF_EXACT_FRESH")) : 0;
     int traceLeft = std::getenv("LWDF_EXACT_TRACE") ? std::atoi(std::getenv("LWDF_EXACT_TRACE")) : 0;
     int nbAll = 0;
     std::vector<int> boundary, zbbPiv;
@@ -1226,7 +1227,15 @@ struct ExactSection {
                         settled = false;
                     m.d1[static_cast<size_t>(p)] = dnew;
                 }
+                if (settled && freshEvery == 2 && lin == 0) {
+                    tangentAt(e, m, m.vP.data());
+                    remainder(e, m, vLin.data(), m.d0.data());
+                    std::fill(m.d1.begin(), m.d1.end(), 0.0);
+                    break;
+                }
                 if (settled) {
+                    if (freshEvery)
+                        m.tanValid = false;
                     for (int p = 0; p < m.K; ++p)
                         m.dStep[static_cast<size_t>(p)] = m.d1[static_cast<size_t>(p)] - m.d0[static_cast<size_t>(p)];
                     m.dStepValid = true;
