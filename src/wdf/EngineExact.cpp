@@ -308,7 +308,6 @@ struct ExactSection {
     std::vector<int> latchModes;
     long long fallbacks = 0;
     bool diag = std::getenv("LWDF_EXACT_DIAG") != nullptr;
-    bool midOnce = std::getenv("LWDF_EXACT_MIDONCE") != nullptr;
     double predictCurve = std::getenv("LWDF_EXACT_PRED") ? std::atof(std::getenv("LWDF_EXACT_PRED")) : 0.0;
     int traceLeft = std::getenv("LWDF_EXACT_TRACE") ? std::atoi(std::getenv("LWDF_EXACT_TRACE")) : 0;
     int nbAll = 0;
@@ -1446,7 +1445,7 @@ struct ExactSection {
     }
 
     // One pass from d0, d1 and kap: the states and port voltages at T / 2 and T.
-    bool fastPass(const EngineStep& e, ExactModule& m, bool withMid) {
+    bool fastPass(const EngineStep& e, ExactModule& m) {
         const auto& al = *static_cast<const ExactModule::Alg*>(m.fastAl);
         const auto& dy = *static_cast<const ExactModule::Dyn*>(m.fastDyn);
         const int n = m.n, nA = m.nAct;
@@ -1479,8 +1478,7 @@ struct ExactSection {
         if (!guardsHold(e, m, al, dy, rhs + nA, m.sMid.data()) || !guardsHold(e, m, al, dy, rhs + 2 * nA, m.s.data()))
             return false;
         solveAt(m, al, rhs + 2 * nA, m.s.data(), m.x.data(), m.vP.data());
-        if (withMid)
-            solveAt(m, al, rhs + nA, m.sMid.data(), m.xm.data(), m.vPm.data());
+        solveAt(m, al, rhs + nA, m.sMid.data(), m.xm.data(), m.vPm.data());
         return true;
     }
 
@@ -1908,7 +1906,7 @@ struct ExactSection {
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
             for (int pass = 0; pass < kMaxPasses; ++pass) {
                 cf = __rdtsc();
-                if (fast && !fastPass(e, m, !midOnce || pass == 0))
+                if (fast && !fastPass(e, m))
                     fast = false;
                 m.cyc[9] += __rdtsc() - cf;
                 if (!fast && (!march(e, m, flips, flipsAt) || !m.midValid))
@@ -1928,15 +1926,13 @@ struct ExactSection {
                 if (!fast)
                     midState(m);
                 cf = __rdtsc();
-                const bool readMid = !midOnce || pass == 0;
-                if (readMid)
-                    remainder(e, m, m.vPm.data(), m.em.data());
+                remainder(e, m, m.vPm.data(), m.em.data());
                 m.cyc[10] += __rdtsc() - cf;
                 for (int p = 0; p < m.K; ++p) {
                     const size_t q = static_cast<size_t>(p);
                     const double dm = 0.5 * (m.d0[q] + m.d1[q]) + 0.25 * m.kap[q];
                     const double i = iTmp[static_cast<size_t>(m.port[q])];
-                    if (readMid && !(std::abs(m.em[q] - dm) <= kRemTol * std::abs(i) + 1e-11))
+                    if (!(std::abs(m.em[q] - dm) <= kRemTol * std::abs(i) + 1e-11))
                         settled = false;
                     worstMid = std::max(worstMid, std::abs(m.em[q] - dm) / (kRemTol * std::abs(i) + 1e-11));
                     m.d1[q] = m.e[q];
