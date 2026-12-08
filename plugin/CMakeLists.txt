@@ -98,6 +98,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/RealtimeHint.h
         source/RigPresets.cpp
         source/RigPresets.h
+        source/LinkDevice.cpp
+        source/LinkDevice.h
         source/PluginEditor.cpp
         source/PluginEditor.h
         gui/VintageKnob.cpp
@@ -120,6 +122,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         "${CMAKE_CURRENT_SOURCE_DIR}/source"
         "${CMAKE_CURRENT_SOURCE_DIR}/gui"
         "${CMAKE_CURRENT_SOURCE_DIR}/../src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../embedded"
     )
 
     # The schematic is not a plugin-specific drawing: it is the editor's canvas,
@@ -129,6 +132,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         LiveWDF_EditorCore
         LiveWDF_FactoryImpulseData
         livewdf
+        livewdf_link
         livewdf_options
         juce::juce_audio_processors
         juce::juce_audio_utils
@@ -150,6 +154,13 @@ if(LIVEWDF_BUILD_TESTS)
 
     add_executable(livewdf_lite_plan_test tests/test_lite_plan.cpp)
     add_test(NAME livewdf_lite_plan COMMAND livewdf_lite_plan_test)
+
+    add_executable(livewdf_lite_player_test tests/test_lite_player.cpp source/SuperSimplePowerAmp.cpp ../embedded/lite_player.cpp)
+    target_include_directories(livewdf_lite_player_test PRIVATE source ../src ../embedded)
+    target_compile_definitions(livewdf_lite_player_test PRIVATE
+        LITE_PROFILE="${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/fender-bassman-5f6-a-preamp.json")
+    target_link_libraries(livewdf_lite_player_test PRIVATE livewdf_options)
+    add_test(NAME livewdf_lite_player COMMAND livewdf_lite_player_test)
 
     add_executable(livewdf_split_reverb_test tests/test_split_reverb.cpp source/SplitReverb.cpp)
     target_compile_definitions(livewdf_split_reverb_test PRIVATE JUCE_USE_CURL=0)
