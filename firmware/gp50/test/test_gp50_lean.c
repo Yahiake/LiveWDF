@@ -1,0 +1,313 @@
+#include "../audio/lean_looper.h"
+#include "../audio/lean_tuner.h"
+#include "../ui/lean_footswitch.h"
+#include "../ui/lean_models.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+
+static uint32_t loop_words[882048 / 4];
+#define loop_mem ((uint8_t *)loop_words)
+#define PI 3.14159265358979
+static lean_looper L;
+
+static void run(unsigned blocks, float f, float amp, float *capture)
+{
+    static double phase;
+    float io[64];
+    for (unsigned b = 0; b < blocks; b++) {
+        for (unsigned n = 0; n < 64; n++) { io[n] = amp * (float)sin(phase); phase += 2.0 * PI * f / 44100.0; }
+        lean_looper_process(&L, io);
+        if (capture) memcpy(capture + 64u * b, io, sizeof io);
+    }
+}
+
+static double rms_diff(const float *a, const float *b, unsigned n)
+{
+    double e = 0.0, s = 0.0;
+    for (unsigned i = 0; i < n; i++) { e += (a[i] - b[i]) * (a[i] - b[i]); s += b[i] * b[i]; }
+    return 10.0 * log10(e / (s > 0.0 ? s : 1e-30) + 1e-30);
+}
+
+static void press(int cmd) { lean_looper_command(&L, cmd); lean_looper_command(&L, LEAN_LOOP_COMMIT); }
+
+static void test_looper_transitions(void)
+{
+    lean_looper_init(&L, loop_mem, sizeof loop_words);
+    CHECK(lean_looper_seconds(L.cap) > 20.0f);                  /* longer than stock */
+    lean_looper_command(&L, LEAN_LOOP_A_PRESS);
+    CHECK(L.state == LEAN_LOOP_RECORDING);
+    lean_looper_command(&L, LEAN_LOOP_CANCEL);
+    CHECK(L.state == LEAN_LOOP_EMPTY);
+    press(LEAN_LOOP_A_PRESS);
+    run(100, 220.0f, 0.5f, 0);
+    lean_looper_command(&L, LEAN_LOOP_A_PRESS);
+    CHECK(L.state == LEAN_LOOP_PLAYING && L.len == 100);
+    lean_looper_command(&L, LEAN_LOOP_CANCEL);
+    CHECK(L.state == LEAN_LOOP_RECORDING && L.len == 0);
+    run(100, 220.0f, 0.5f, 0);
+    press(LEAN_LOOP_A_PRESS);
+    CHECK(L.state == LEAN_LOOP_PLAYING && L.len == 200);
+    run(4, 0, 0, 0);
+    CHECK(!L.closing && L.layered);
+    lean_looper_command(&L, LEAN_LOOP_A_PRESS);
+    CHECK(L.state == LEAN_LOOP_OVERDUB && L.pending);
+    lean_looper_command(&L, LEAN_LOOP_CANCEL);
+    CHECK(L.state == LEAN_LOOP_PLAYING && L.ring_head == L.ring_tail);
+    press(LEAN_LOOP_A_PRESS);
+    lean_looper_command(&L, LEAN_LOOP_A_RELEASE);
+    CHECK(L.state == LEAN_LOOP_OVERDUB && !L.pending);
+    lean_looper_command(&L, LEAN_LOOP_A_PRESS);
+    CHECK(L.state == LEAN_LOOP_PLAYING);
+    lean_looper_command(&L, LEAN_LOOP_CANCEL);
+    CHECK(L.state == LEAN_LOOP_OVERDUB);
+    lean_looper_command(&L, LEAN_LOOP_B_PRESS);
+    CHECK(L.state == LEAN_LOOP_STOPPED);
+    lean_looper_command(&L, LEAN_LOOP_CANCEL);
+    CHECK(L.state == LEAN_LOOP_OVERDUB);
+    press(LEAN_LOOP_B_PRESS);
+    CHECK(L.state == LEAN_LOOP_STOPPED);
+    run(10, 0, 0, 0);
+    lean_looper_command(&L, LEAN_LOOP_A_PRESS);
+    CHECK(L.state == LEAN_LOOP_PLAYING && L.pos == 0);
+    lean_looper_command(&L, LEAN_LOOP_CANCEL);
+    CHECK(L.state == LEAN_LOOP_STOPPED);
+    press(LEAN_LOOP_A_PRESS);
+    lean_looper_command(&L, LEAN_LOOP_B_HOLD);
+    CHECK(L.state == LEAN_LOOP_EMPTY && L.len == 0 && !L.has_layer);
+
+    press(LEAN_LOOP_A_PRESS);
+    run(50, 220.0f, 0.5f, 0);
+    lean_looper_command(&L, LEAN_LOOP_B_PRESS);                  /* stop while recording keeps the loop */
+    CHECK(L.state == LEAN_LOOP_STOPPED && L.len == 50);
+    lean_looper_command(&L, LEAN_LOOP_CANCEL);
+    CHECK(L.state == LEAN_LOOP_RECORDING && L.len == 0);
+    press(LEAN_LOOP_B_PRESS);
+    CHECK(L.state == LEAN_LOOP_STOPPED && L.len == 50);
+}
+
+static void test_looper_audio(void)
+{
+    enum { LEN = 345 };                                         /* 0.5 s */
+    static float base[64 * LEN], both[64 * LEN], undone[64 * LEN], redone[64 * LEN], clip[64 * LEN];
+    lean_looper_init(&L, loop_mem, sizeof loop_words);
+    press(LEAN_LOOP_A_PRESS);
+    run(LEN, 220.0f, 0.4f, 0);
+    press(LEAN_LOOP_A_PRESS);
+    run(LEN - 1, 0, 0, 0);
+    run(LEN, 0, 0, base);                                        /* the loop alone, from block 1 */
+
+    float d, worst = 0.0f;
+    for (unsigned i = 64u * (LEN - 2u); i < 64u * LEN + 128u; i++) {   /* across the seam, wrapped */
+        float a = base[i % (64u * LEN)], b = base[(i + 1u) % (64u * LEN)];
+        d = fabsf(a - b);
+        if (d > worst) worst = d;
+    }
+    CHECK(worst < 0.03f);                                        /* a sine step is 0.0125 here; a click is ~0.5 */
+
+    lean_looper_command(&L, LEAN_LOOP_A_PRESS);                  /* overdub a fifth over one lap */
+    lean_looper_command(&L, LEAN_LOOP_COMMIT);
+    run(20, 330.0f, 0.4f, 0);
+    lean_looper_command(&L, LEAN_LOOP_A_RELEASE);
+    run(LEN - 20, 330.0f, 0.4f, 0);
+    press(LEAN_LOOP_A_PRESS);
+    CHECK(L.state == LEAN_LOOP_PLAYING && lean_looper_can_undo(&L));
+    run(LEN, 0, 0, both);
+    CHECK(rms_diff(both, base, 64u * LEN) > -3.0);
+    lean_looper_command(&L, LEAN_LOOP_A_HOLD);                   /* undo */
+    run(LEN, 0, 0, undone);
+    CHECK(rms_diff(undone, base, 64u * LEN) < -40.0);
+    lean_looper_command(&L, LEAN_LOOP_A_HOLD);                   /* redo */
+    run(LEN, 0, 0, redone);
+    CHECK(rms_diff(redone, both, 64u * LEN) < -40.0);
+
+    lean_looper_command(&L, LEAN_LOOP_A_PRESS);                  /* held: the new overdub is dropped, undo runs */
+    run(LEN, 440.0f, 0.4f, 0);
+    lean_looper_command(&L, LEAN_LOOP_A_HOLD);
+    lean_looper_command(&L, LEAN_LOOP_A_RELEASE);
+    CHECK(L.state == LEAN_LOOP_PLAYING && L.undone);
+    run(LEN, 0, 0, clip);
+    CHECK(rms_diff(clip, base, 64u * LEN) < -40.0);
+
+    lean_looper_command(&L, LEAN_LOOP_A_PRESS);                  /* overdub after undo: the undone layer is gone */
+    lean_looper_command(&L, LEAN_LOOP_COMMIT);
+    lean_looper_command(&L, LEAN_LOOP_A_RELEASE);
+    run(LEN, 0, 0, 0);
+    press(LEAN_LOOP_A_PRESS);
+    run(LEN, 0, 0, 0);
+    lean_looper_command(&L, LEAN_LOOP_A_HOLD);
+    run(LEN, 0, 0, clip);
+    CHECK(rms_diff(clip, base, 64u * LEN) < -40.0);
+
+    lean_looper_command(&L, LEAN_LOOP_B_HOLD);                   /* clear while playing */
+    run(LEN, 0, 0, clip);
+    float peak = 0.0f;
+    for (unsigned i = 64u * 10u; i < 64u * LEN; i++) peak = fmaxf(peak, fabsf(clip[i]));
+    CHECK(L.state == LEAN_LOOP_EMPTY && peak == 0.0f);
+}
+
+static void test_looper_long_loop_has_no_undo(void)
+{
+    lean_looper_init(&L, loop_mem, sizeof loop_words);
+    press(LEAN_LOOP_A_PRESS);
+    run(L.half + 10u, 220.0f, 0.3f, 0);
+    press(LEAN_LOOP_A_PRESS);
+    run(4, 0, 0, 0);
+    CHECK(!L.layered);
+    press(LEAN_LOOP_A_PRESS);
+    lean_looper_command(&L, LEAN_LOOP_A_RELEASE);
+    run(100, 330.0f, 0.3f, 0);
+    press(LEAN_LOOP_A_PRESS);
+    lean_looper_command(&L, LEAN_LOOP_A_HOLD);
+    CHECK(!L.undone && !lean_looper_can_undo(&L));
+}
+
+static void test_budget_refusal(void)
+{
+    lean_patch p;
+    int fits;
+    memset(&p, 0, sizeof p);
+    for (unsigned s = 0; s < LEAN_SLOTS; s++) p.slot[s].model = LEAN_NO_MODEL;
+    const char *rig[] = { "Noise Gate", "TS808", "Plexi", "Cab 4x12", "Digital Dly", "Hall" };
+    for (unsigned r = 0; r < 6; r++)
+        for (unsigned m = 0; m < lean_model_count; m++)
+            if (!strcmp(lean_model_table[m].name, rig[r])) lean_slot_set(&p.slot[lean_model_table[m].kind], m);
+    unsigned fuzz = 0, micro = 0;
+    for (unsigned m = 0; m < lean_model_count; m++) {
+        if (!strcmp(lean_model_table[m].name, "Fuzz Face")) fuzz = m;
+        if (!strcmp(lean_model_table[m].name, "Micro Amp")) micro = m;
+    }
+    CHECK(lean_budget_limit() == LEAN_BLOCK_CYCLES * (LEAN_HEADROOM_PCT - LEAN_LOOPER_RESERVE_PCT) / 100u);
+    CHECK(lean_patch_cycles(&p) <= lean_budget_limit());
+    lean_budget_try(&p, LEAN_DIST, fuzz, &fits);
+    CHECK(!fits);
+    lean_budget_try(&p, LEAN_DRIVE, micro, &fits);
+    CHECK(fits);
+    lean_budget_try(&p, LEAN_DRIVE, LEAN_NO_MODEL, &fits);
+    CHECK(fits);
+}
+
+static void test_footswitch_chords(void)
+{
+    lean_fs f;
+    int seq[16], n;
+#define DRAIN() do { n = 0; for (int e; (e = lean_fs_next(&f)) != LEAN_FS_NONE && n < 16;) seq[n++] = e; } while (0)
+    memset(&f, 0, sizeof f);
+    lean_fs_edge(&f, 0, 1, 1000); lean_fs_tick(&f, 1040); lean_fs_edge(&f, 1, 1, 1045);
+    lean_fs_tick(&f, 1300); lean_fs_edge(&f, 0, 0, 1350); lean_fs_edge(&f, 1, 0, 1360);
+    DRAIN();
+    CHECK(n == 3 && seq[0] == LEAN_FS_A_PRESS && seq[1] == LEAN_FS_CANCEL && seq[2] == LEAN_FS_CHORD_SHORT);
+    lean_fs_edge(&f, 1, 1, 2000); lean_fs_tick(&f, 2051); lean_fs_edge(&f, 1, 0, 2120);
+    DRAIN();
+    CHECK(n == 3 && seq[0] == LEAN_FS_B_PRESS && seq[1] == LEAN_FS_B_COMMIT && seq[2] == LEAN_FS_B_RELEASE);
+    lean_fs_edge(&f, 0, 1, 3000); lean_fs_tick(&f, 3060); lean_fs_edge(&f, 1, 1, 3060);   /* too late: no chord */
+    lean_fs_edge(&f, 1, 0, 3100); lean_fs_edge(&f, 0, 0, 3120);
+    DRAIN();
+    CHECK(n == 6 && seq[1] == LEAN_FS_A_COMMIT && seq[2] == LEAN_FS_B_PRESS);
+    lean_fs_edge(&f, 1, 1, 4000); lean_fs_edge(&f, 0, 1, 4020);
+    for (uint32_t t = 4030; t < 5200; t += 10) lean_fs_tick(&f, t);
+    lean_fs_edge(&f, 0, 0, 5300); lean_fs_edge(&f, 1, 0, 5310);
+    DRAIN();
+    CHECK(n == 4 && seq[1] == LEAN_FS_CANCEL && seq[2] == LEAN_FS_CHORD_HINT && seq[3] == LEAN_FS_CHORD_LONG);
+    lean_fs_edge(&f, 1, 1, 6000);
+    for (uint32_t t = 6010; t < 7600; t += 10) lean_fs_tick(&f, t);
+    DRAIN();
+    CHECK(n == 3 && seq[2] == LEAN_FS_B_HOLD);
+}
+
+/* hz after `seconds` of x: one more estimate than the smoother needs to settle */
+static float tune(const float *x, unsigned samples)
+{
+    lean_tuner t;
+    lean_tuner_init(&t);
+    for (unsigned i = 0; i + 64u <= samples; i += 64u) lean_tuner_process(&t, x + i);
+    return t.hz;
+}
+
+static float cents_off(float hz, float want) { return 1200.0f * log2f(hz / want); }
+
+static void test_tuner_synthetic(void)
+{
+    static float x[44100];
+    const float notes[] = { 30.87f, 41.20f, 55.0f, 82.41f, 110.0f, 146.83f, 196.0f, 246.94f, 329.63f, 659.26f, 1318.5f };
+    float worst = 0.0f;
+    for (unsigned k = 0; k < sizeof notes / sizeof *notes; k++)
+        for (int detune = -7; detune <= 7; detune += 7)
+            for (int pluck = 0; pluck < 2; pluck++) {
+                float f = notes[k] * exp2f((float)detune / 1200.0f);
+                for (unsigned i = 0; i < 44100u; i++) {
+                    double ph = 2.0 * PI * f * i / 44100.0, v = 0.0;
+                    if (pluck) for (int h = 1; h <= 12; h++) v += sin(h * ph + h) * exp(-0.3 * h - i * h / 44100.0) / h;
+                    else v = sin(ph);
+                    x[i] = (float)(0.3 * v);
+                }
+                float c = fabsf(cents_off(tune(x, 44100u), f));
+                if (!(c <= worst)) worst = c;
+                if (!(c <= 1.0f)) printf("  tuner %.2f Hz %s: %.2f cents off\n", f, pluck ? "pluck" : "sine", c);
+            }
+    printf("tuner synthetic: worst %.3f cents\n", worst);
+    CHECK(worst <= 1.0f);
+    memset(x, 0, sizeof x);
+    CHECK(tune(x, 44100u) == 0.0f);
+}
+
+static float *read_wav16(const char *path, unsigned *frames)
+{
+    FILE *f = fopen(path, "rb");
+    uint8_t h[12], c[8];
+    float *x = 0;
+    if (!f || fread(h, 1, 12, f) != 12) { if (f) fclose(f); return 0; }
+    while (fread(c, 1, 8, f) == 8) {
+        uint32_t n = c[4] | c[5] << 8 | c[6] << 16 | (uint32_t)c[7] << 24;
+        if (memcmp(c, "data", 4)) { fseek(f, (long)(n + (n & 1u)), SEEK_CUR); continue; }
+        int16_t *s = malloc(n);
+        *frames = (unsigned)fread(s, 2, n / 2u, f);
+        x = malloc(*frames * sizeof *x);
+        for (unsigned i = 0; i < *frames; i++) x[i] = s[i] / 32768.0f;
+        free(s);
+        break;
+    }
+    fclose(f);
+    return x;
+}
+
+static void test_tuner_di(const char *path)
+{
+    /* held notes in the Strat DI: the tuner's estimate number, and the median of the 1st..3rd harmonics' peaks in a
+     * zero-padded FFT of the three frames that estimate is smoothed over (numpy, offline) */
+    static const struct { uint32_t estimate; float hz; } notes[] = { { 98, 593.47f }, { 126, 593.21f }, { 176, 295.34f },
+                                                                     { 196, 293.63f } };
+    static lean_tuner t;
+    unsigned frames = 0, k = 0;
+    float *x = read_wav16(path, &frames);
+    CHECK(x != 0);
+    if (!x) return;
+    lean_tuner_init(&t);
+    for (unsigned i = 0; i + 64u <= frames && k < sizeof notes / sizeof *notes; i += 64u) {
+        lean_tuner_process(&t, x + i);
+        if (t.estimates != notes[k].estimate) continue;
+        float c = cents_off(t.hz, notes[k].hz);
+        printf("tuner DI estimate %u: %.2f Hz, reference %.2f Hz, %.2f cents\n", (unsigned)t.estimates, t.hz, notes[k].hz, c);
+        CHECK(fabsf(c) <= 3.0f);
+        k++;
+    }
+    CHECK(k == sizeof notes / sizeof *notes);
+    free(x);
+}
+
+int main(int argc, char **argv)
+{
+    test_looper_transitions();
+    test_looper_audio();
+    test_looper_long_loop_has_no_undo();
+    test_budget_refusal();
+    test_footswitch_chords();
+    test_tuner_synthetic();
+    if (argc > 1) test_tuner_di(argv[1]);
+    printf(failures ? "%d failures\n" : "all passed\n", failures);
+    return failures != 0;
+}
