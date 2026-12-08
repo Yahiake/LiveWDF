@@ -856,6 +856,11 @@ inline constexpr JfetModel kJ177 = JfetModel::fromSpice(
 inline constexpr JfetModel kE402 = JfetModel::fromSpice(
     2.2e-3 / (1.5 * 1.5), -1.5, 4.0e-3, 1.0, 1.0, 2.414e-12, 1.6e-12);
 
+// 2N4303 (Minimoog glide and sample-hold switches): IDSS 6.3 mA and VGS(off) -3.5 V,
+// the middle of its 4-10 mA and -2..-6 V limits; lambda and capacitances of the 2N5952.
+inline constexpr JfetModel k2N4303 = JfetModel::fromSpice(
+    6.3e-3 / (3.5 * 3.5), -3.5, 4.0e-3, 1.0, 1.0, 2.414e-12, 1.6e-12);
+
 struct JfetEntry {
     const char* name;
     JfetModel model;
@@ -882,6 +887,7 @@ inline constexpr JfetEntry kJfetTable[] = {
     {"J310",   kJ310},
     {"J202", kJ202},
     {"E402", kE402},
+    {"2N4303", k2N4303},
     // P-channel cards. The picker shows them alongside the N-channel cards;
     // selecting one is what makes a placed JFET a P-channel device.
     {"2N5460", k2N5460},
