@@ -210,14 +210,15 @@ class Ladder4(Module):
                 out.append((np.maximum(levels(y, c['lobes']), floor) - np.maximum(c['ldb'], floor)) / 10 / np.sqrt(len(c['ldb'])))
             return np.concatenate(out)
 
-        r = least_squares(resid, [math.log(self.p['drive'])] + [0.] * 4, loss='soft_l1', f_scale=0.05, x_scale='jac', max_nfev=60)
+        r = least_squares(resid, [math.log(self.p['drive'])] + [0.] * 4, loss='soft_l1', f_scale=0.05, x_scale='jac', max_nfev=60,
+                          bounds=([-10] + [math.log(1e-2)] * 4, [3] + [math.log(20.)] * 4))
         self.p['drive'], self.p['sat'] = math.exp(r.x[0]), np.exp(r.x[1:]).tolist()
         return r
 
     def export(self):
         p = {k: (np.asarray(v).tolist() if isinstance(v, (list, np.ndarray)) else float(v)) for k, v in self.p.items()}
-        p.update(res_knots_log=self.rk(), cut0=self.CUT0)
+        p.update(res_knots_log=self.rk(), cut0=self.CUT0, res_shift=self.RES_SHIFT)
         return {'type': self.type, 'params': p, 'knobs': {'cutoff': 'Cutoff', 'resonance': 'Resonance'}}
 
     def load(self, block):
-        self.p = {k: v for k, v in block['params'].items() if k not in ('res_knots_log', 'cut0')}
+        self.p = {k: v for k, v in block['params'].items() if k not in ('res_knots_log', 'cut0', 'res_shift')}

@@ -8,7 +8,8 @@ that module, an input on a `cv` source is a MIDI wire. Module types live in modu
   voicelite.py wires <spec>             the wiring the spec implies
 Data go to $VOICELITE_DATA/<document hash>/ (full/, small/, profile.json, scores.json, wav/). Renders are the long part
 (about an hour on six cores): run `all` detached. Env: VOICELITE_RENDER (render_circuit binary), VOICELITE_DATA,
-VOICELITE_CORES (default 16-21), VOICELITE_THREADS (torch threads, default 6), LIVEWDF_REPO (checkout for git show)."""
+VOICELITE_CORES (default 16-21), VOICELITE_THREADS (torch threads, default 6), LIVEWDF_REPO (checkout for git show),
+VOICELITE_REUSE=1 (score the run's existing profile.json instead of fitting)."""
 import hashlib, importlib, json, os, pathlib, shutil, subprocess, sys, tempfile, time
 import numpy as np
 
@@ -206,7 +207,7 @@ def render_voice(mods, midi, knobs):
     e = env.forward_np(gate)
     cut, res = knobs['Cutoff'], knobs['Resonance']
     filt = vcf.run_np(highpass(saw, vcf.p['in_tau_s'], vco_dc(vco, 0.0)), cut, res, kernel())
-    node, out = vca.forward_np(filt, e, in_start=float(vcf.offset(cut[0], res[0])))
+    node, out = vca.forward_np(filt, e, in_start=float(np.ravel(vcf.offset(cut[0], res[0]))[0]))
     return out, {'vco.saw': saw, 'env.env': e, 'vcf.out': filt, 'vca.node': node}
 
 
@@ -439,9 +440,13 @@ def main():
     ok = lambda c: not any(excluded(s, {k: np.atleast_1d(v) for k, v in dict(c['knobs'], **m).items()})
                            for m in [{}] + [mv[1] for mv in c.get('moves', [])])
     path = lambda d, c: str(s['run'] / d / f"{c['name']}.npz")
-    mods, _ = fit(s, [path('full', c) for c in train], [path('small', c) for c in small if c['name'].startswith('a-') and ok(c)])
-    profile = export(s, mods)
-    json.dump(profile, open(s['run'] / 'profile.json', 'w'))
+    if os.environ.get('VOICELITE_REUSE') and (s['run'] / 'profile.json').exists():  # re-score a fitted profile
+        mods = build(s)
+        for block in json.load(open(s['run'] / 'profile.json'))['modules']:
+            mods[block['id']].load(block)
+    else:
+        mods, _ = fit(s, [path('full', c) for c in train], [path('small', c) for c in small if c['name'].startswith('a-') and ok(c)])
+        json.dump(export(s, mods), open(s['run'] / 'profile.json', 'w'))
     level = [abs(20 * np.log10(np.abs(transfer(mods['vco'], path('small', b))['H'][:20]) /
                                np.abs(transfer(mods['vco'], path('small', dict(b, name='a' + b['name'][1:])))['H'][:20]))
                  + 20 * np.log10(s['small_signal']['check_ratio'])).max() for b in small if b['name'].startswith('b-') and ok(b)]
