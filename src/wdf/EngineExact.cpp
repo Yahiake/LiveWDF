@@ -1116,6 +1116,18 @@ struct ExactSection {
         m.pendN = 0;
     }
 
+    // The exported voltages at grid time t inside the current segment.
+    void exported(const ExactModule& m, const ExactModule::Alg& al, const double* st, long long t, double* out) const {
+        const double f = segFrac(m, t);
+        for (size_t k = 0; k < m.exportWatch.size(); ++k) {
+            const size_t w = static_cast<size_t>(m.exportWatch[k]);
+            double v = m.vwA[w] + f * (m.vwE[w] - m.vwA[w]);
+            for (int c = 0; c < m.n; ++c)
+                v += al.vs[w * static_cast<size_t>(m.n) + static_cast<size_t>(c)] * st[c];
+            out[k] = v;
+        }
+    }
+
     // Modules reading a switching module interpolate its exported voltages linearly between recorded points, so a
     // piece end is recorded where dropping it would put an earlier one more than kTrajTol off the chord, and a piece
     // that bends (an exponential right after a switch) is halved until its halves do not.
