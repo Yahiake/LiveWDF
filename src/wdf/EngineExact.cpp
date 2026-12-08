@@ -31,15 +31,15 @@ constexpr int kLevels = 20;      // switch times resolve to T / 2^20
 constexpr int kChunkLevel = 2;   // switching functions are checked every T / 4
 constexpr int kRefineDepth = 5;
 constexpr double kRemTol = 1e-4;   // a remainder settles to this fraction of its device's current
-// Without the last sample's step to start from (a window, the sample after one) the first pass stops much further
-// from the fixed point.
-constexpr double kColdRemTol = 1e-6;
+// A window starts from the last sample's step scaled to it, a poor guess across an edge, so its first pass stops much
+// further from the fixed point.
+constexpr double kWindowRemTol = 1e-6;
 constexpr double kTanTol = 0.25;   // a kept tangent serves while its conductances are within this of the devices'
 constexpr double kTrajTol = 1e-2;  // volts an exported trajectory's chord may leave it
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
 constexpr int kAlgSlots = 40, kDynSlots = 64, kTanSlots = 32;
 constexpr int kMaxPasses = 4, kMaxRelinearise = 3;
-constexpr long long kMinWindow = (1LL << kLevels) / 64;  // shorter remainder windows join the next
+constexpr int kWindows = 8;  // remainder windows in a sample where a boundary input bends
 // A switching diode's tangents an octave of current apart: the convex hull stays within 6% of the law between them.
 constexpr int kDiodeTangents = 11;
 constexpr double kDiodeFirstAmps = 3e-5;
@@ -1847,13 +1847,12 @@ struct ExactSection {
         m.rw0 = 0;
         m.rw1 = kFull;
         m.wins.assign(1, 0);
-        // A smooth module's remainder is quadratic between the points of its boundary inputs, where the inputs are
-        // linear: one quadratic across an edge (a VCO's reset) misses the devices' step and its error, set by where
-        // the edge falls in the sample, aliases (fs - k f0 combs under a resonant filter).
-        if (m.quadratic)
-            for (long long t : m.bps)
-                if (t - m.wins.back() >= kMinWindow && kFull - t >= kMinWindow)
-                    m.wins.push_back(t);
+        // Where a boundary input bends inside the sample (a VCO's reset) one quadratic remainder misses the devices'
+        // step, and its error, set by where the edge falls in the sample, aliases (an fs - k f0 comb under a resonant
+        // filter): such a sample holds the remainder quadratic over shorter windows.
+        if (m.quadratic && !m.bps.empty())
+            for (int k = 1; k < kWindows; ++k)
+                m.wins.push_back(kFull / kWindows * k);
         m.wins.push_back(kFull);
         if (m.quadratic)
             for (size_t w = 0; w + 1 < m.wins.size(); ++w)
@@ -1889,8 +1888,6 @@ struct ExactSection {
             if (!ok || w + 1 == nWin) {
                 m.ampMode0 = m.ampModeS;
                 m.seg0 = m.segS;
-                if (nWin > 1)
-                    m.dStepValid = false;
                 m.rw0 = 0;
                 m.rw1 = kFull;
                 return ok;
@@ -1907,15 +1904,16 @@ struct ExactSection {
             sweep(e, m, vLin.data());
         chooseTangent(m, vLin.data());
         remainderNow(m, vLin.data(), m.d0.data());
-        const bool keep = whole && m.dStepValid;
+        const bool keep = m.dStepValid;
+        const double a = m.remSpan(), c = a * a;
         for (int p = 0; p < m.K; ++p) {
             const size_t q = static_cast<size_t>(p);
             // The last sample's step, bent by half its curvature: fewest second passes on the Mono Voice.
-            m.d1[q] = m.d0[q] + (keep ? m.dStep[q] - m.kapPrev[q] : 0.0);
-            m.kap[q] = keep ? m.kapPrev[q] : 0.0;
+            m.d1[q] = m.d0[q] + (keep ? a * m.dStep[q] - c * m.kapPrev[q] : 0.0);
+            m.kap[q] = keep ? c * m.kapPrev[q] : 0.0;
         }
         bool fast = whole && fastSetup(e, m);
-        const double tol = keep ? kRemTol : kColdRemTol;
+        const double tol = keep && whole ? kRemTol : kWindowRemTol;
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
             for (int pass = 0; pass < kMaxPasses; ++pass) {
                 if (fast && !fastPass(e, m))
