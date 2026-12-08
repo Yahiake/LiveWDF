@@ -1535,12 +1535,14 @@ struct ExactSection {
                     return false;
                 ++m.passes;
                 remainder(e, m, m.vP.data(), m.e.data());
+                double worstEnd = 0.0, worstMid = 0.0;
                 bool settled = true;
                 for (int p = 0; p < m.K; ++p) {
                     const double dnew = m.e[static_cast<size_t>(p)];
                     const double i = iTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
                     if (!(std::abs(dnew - m.d1[static_cast<size_t>(p)]) <= 1e-4 * std::abs(i) + 1e-11))
                         settled = false;
+                    worstEnd = std::max(worstEnd, std::abs(dnew - m.d1[static_cast<size_t>(p)]) / (1e-4 * std::abs(i) + 1e-11));
                 }
                 midState(m);
                 remainder(e, m, m.vPm.data(), m.em.data());
@@ -1550,8 +1552,13 @@ struct ExactSection {
                     const double i = iTmp[static_cast<size_t>(m.port[q])];
                     if (!(std::abs(m.em[q] - dm) <= 1e-4 * std::abs(i) + 1e-11))
                         settled = false;
+                    worstMid = std::max(worstMid, std::abs(m.em[q] - dm) / (1e-4 * std::abs(i) + 1e-11));
                     m.d1[q] = m.e[q];
                     m.kap[q] = 4.0 * (m.em[q] - 0.5 * (m.d0[q] + m.d1[q]));
+                }
+                if (traceLeft > 0 && m.K == 36 && sample > 20000 && sample < 20300) {
+                    --traceLeft;
+                    std::fprintf(stderr, "pass sample=%lld lin=%d pass=%d end %.3g mid %.3g\n", sample, lin, pass, worstEnd, worstMid);
                 }
                 if (settled) {
                     for (int p = 0; p < m.K; ++p)
@@ -2116,6 +2123,10 @@ bool EngineStep::stepExactSection() {
         int f = 0;
         double fa = 0.0;
         if (!x.stepModule(*this, m, f, fa)) {
+            if (x.traceLeft > 0) {
+                --x.traceLeft;
+                std::fprintf(stderr, "fallback sample=%lld module K=%d midValid=%d passes=%lld\n", x.sample, m.K, m.midValid ? 1 : 0, m.passes);
+            }
             for (auto& md : x.modules) {
                 md.ampMode = md.ampMode0;
                 md.seg = md.seg0;
