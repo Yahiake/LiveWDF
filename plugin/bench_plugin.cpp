@@ -4589,6 +4589,7 @@ static bool checkOutputEffectsState() {
 
     juce::MemoryBlock saved;
     juce::String irName;
+    juce::AudioBuffer<float> played;
     {
         juce::TemporaryFile file(".wav");
         irName = file.getFile().getFileName();
@@ -4611,6 +4612,9 @@ static bool checkOutputEffectsState() {
             return false;
         source.getAPVTS().getParameter("cab_enabled")->setValueNotifyingHost(1.0f);
         source.getAPVTS().getParameter("reverb_mix")->setValueNotifyingHost(1.0f);
+        source.setNonRealtime(true);
+        source.prepareToPlay(sampleRate, blockSize);
+        played = render(source);
         source.getStateInformation(saved);
     }
     auto old = juce::ValueTree::fromXml(*juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize())));
@@ -4624,14 +4628,16 @@ static bool checkOutputEffectsState() {
     restored.prepareToPlay(sampleRate, blockSize);
     const auto audio = render(restored);
     const auto close = [](float value, float expected) { return std::abs(value - expected) < 1e-5f; };
+    // A user cab plays at its loudness makeup, the same before saving and after restoring.
+    const float makeup = played.getSample(0, 0) / 0.1875f;
     const bool customRestored = restored.getAPVTS().getRawParameterValue("circuit_bypass")->load() < 0.5f
         && restored.outputImpulseName(false) == irName && restored.outputImpulseName(true) == irName
         && restored.getTailLengthSeconds() > 0.0 && restored.getLatencySamples() == 0
-        && close(audio.getSample(0, 0), 0.1875f)
-        && close(audio.getSample(0, lateSample), 0.125f)
+        && makeup > 1.f && close(audio.getSample(0, 0), 0.1875f * makeup)
+        && close(audio.getSample(0, lateSample), 0.125f * makeup)
         && close(audio.getSample(1, lateSample), 0.0f)
-        && close(audio.getSample(1, lateSample + 1), 0.125f)
-        && close(audio.getSample(0, 2 * lateSample), 0.015625f);
+        && close(audio.getSample(1, lateSample + 1), 0.125f * makeup)
+        && close(audio.getSample(0, 2 * lateSample), 0.015625f * makeup);
     if (!customRestored)
         return false;
 
