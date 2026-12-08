@@ -58,7 +58,14 @@ class SallenKey(Module):
             h = gin / ((1 + s) ** 2 - K[:, None] * s)      # Sallen-Key with feedback K into the first capacitor
             loss = ((torch.log(h.abs()) - tgt) ** 2).mean()
             opt.zero_grad(); loss.backward(); opt.step()
-        Kk = np.interp(KNOB, [r['res'] for r in rr], K.detach().numpy())
+        # |H| cannot tell K from 4 - K, and past the onset the AC response is formal: fold to K <= 2 and take the rows
+        # below the onset, where K is linear in the wiper, to extend the table
+        pk = np.array([abs(H(r)[:, 0]).max() / abs(H(r)[0, 0]) for r in rr]); pos = np.array([r['res'] for r in rr])
+        d = np.where(pk > 1.0001, np.sqrt(2 - 2 * np.sqrt(np.clip(1 - 1 / pk ** 2, 0, 1))), 1.6)   # 2-pole peak = 1/(d sqrt(1 - d^2/4))
+        Kf = np.where(pk > 1.0001, 2 - d, K.detach().numpy().clip(max=2))
+        top = int(np.argmax(pk))   # the last row below the onset has the highest peak
+        a, b = np.polyfit(pos[top - 3:top + 1], Kf[top - 3:top + 1], 1)
+        Kk = np.where(np.array(KNOB) <= pos[top] + 1e-9, np.interp(KNOB, pos, Kf), a * np.array(KNOB) + b)
         with torch.no_grad():
             self.law.copy_(torch.tensor(lv)); self.kv.copy_(torch.tensor(kv)); self.gin.copy_(gin.detach())
             self.r.copy_(torch.tensor(Kk) / (self.kl + self.kn))
