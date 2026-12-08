@@ -14,7 +14,7 @@
       "id": "RIN",
       "type": "res",
       "values": {
-        "value": 100000.0
+        "value": 68000.0
       },
       "properties": {},
       "visual": {
@@ -56,7 +56,7 @@
       "id": "RPG1",
       "type": "res",
       "values": {
-        "value": 220
+        "value": 560
       },
       "properties": {},
       "visual": {
@@ -96,7 +96,7 @@
       "id": "RN1",
       "type": "res",
       "values": {
-        "value": 100000.0
+        "value": 68000.0
       },
       "properties": {},
       "visual": {
@@ -125,7 +125,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "n1"
+        "name": "m1"
       },
       "visual": {
         "x": 34,
@@ -138,7 +138,7 @@
       "id": "RNG1",
       "type": "res",
       "values": {
-        "value": 220
+        "value": 560
       },
       "properties": {},
       "visual": {
@@ -153,7 +153,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "n1"
+        "name": "m1"
       },
       "visual": {
         "x": 50,
@@ -205,7 +205,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "n1"
+        "name": "m1"
       },
       "visual": {
         "x": 63,
@@ -278,7 +278,7 @@
       "id": "C1",
       "type": "cap",
       "values": {
-        "value": 6.8e-10
+        "value": 1e-09
       },
       "properties": {},
       "visual": {
@@ -406,7 +406,7 @@
       "id": "RB1",
       "type": "res",
       "values": {
-        "value": 15000.0
+        "value": 1000.0
       },
       "properties": {},
       "visual": {
@@ -502,7 +502,7 @@
       "id": "RP2",
       "type": "res",
       "values": {
-        "value": 100000.0
+        "value": 68000.0
       },
       "properties": {},
       "visual": {
@@ -544,7 +544,7 @@
       "id": "RPG2",
       "type": "res",
       "values": {
-        "value": 220
+        "value": 560
       },
       "properties": {},
       "visual": {
@@ -584,7 +584,7 @@
       "id": "RN2",
       "type": "res",
       "values": {
-        "value": 100000.0
+        "value": 68000.0
       },
       "properties": {},
       "visual": {
@@ -613,7 +613,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "n2"
+        "name": "m2"
       },
       "visual": {
         "x": 50,
@@ -626,7 +626,7 @@
       "id": "RNG2",
       "type": "res",
       "values": {
-        "value": 220
+        "value": 560
       },
       "properties": {},
       "visual": {
@@ -641,7 +641,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "n2"
+        "name": "m2"
       },
       "visual": {
         "x": 66,
@@ -693,7 +693,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "n2"
+        "name": "m2"
       },
       "visual": {
         "x": 79,
@@ -766,7 +766,7 @@
       "id": "C2",
       "type": "cap",
       "values": {
-        "value": 6.8e-10
+        "value": 1e-09
       },
       "properties": {},
       "visual": {
@@ -894,7 +894,7 @@
       "id": "RB2",
       "type": "res",
       "values": {
-        "value": 15000.0
+        "value": 1000.0
       },
       "properties": {},
       "visual": {
@@ -990,7 +990,7 @@
       "id": "RP3",
       "type": "res",
       "values": {
-        "value": 100000.0
+        "value": 68000.0
       },
       "properties": {},
       "visual": {
@@ -1032,7 +1032,7 @@
       "id": "RPG3",
       "type": "res",
       "values": {
-        "value": 220
+        "value": 560
       },
       "properties": {},
       "visual": {
@@ -1072,7 +1072,7 @@
       "id": "RN3",
       "type": "res",
       "values": {
-        "value": 100000.0
+        "value": 68000.0
       },
       "properties": {},
       "visual": {
@@ -1101,7 +1101,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "n3"
+        "name": "m3"
       },
       "visual": {
         "x": 66,
@@ -1114,7 +1114,7 @@
       "id": "RNG3",
       "type": "res",
       "values": {
-        "value": 220
+        "value": 560
       },
       "properties": {},
       "visual": {
@@ -1129,7 +1129,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "n3"
+        "name": "m3"
       },
       "visual": {
         "x": 82,
@@ -1181,7 +1181,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "n3"
+        "name": "m3"
       },
       "visual": {
         "x": 95,
@@ -1254,7 +1254,7 @@
       "id": "C3",
       "type": "cap",
       "values": {
-        "value": 6.8e-10
+        "value": 1e-09
       },
       "properties": {},
       "visual": {
@@ -1382,7 +1382,7 @@
       "id": "RB3",
       "type": "res",
       "values": {
-        "value": 15000.0
+        "value": 1000.0
       },
       "properties": {},
       "visual": {
@@ -1478,7 +1478,7 @@
       "id": "RP4",
       "type": "res",
       "values": {
-        "value": 100000.0
+        "value": 68000.0
       },
       "properties": {},
       "visual": {
@@ -1520,7 +1520,7 @@
       "id": "RPG4",
       "type": "res",
       "values": {
-        "value": 220
+        "value": 560
       },
       "properties": {},
       "visual": {
@@ -1560,7 +1560,7 @@
       "id": "RN4",
       "type": "res",
       "values": {
-        "value": 100000.0
+        "value": 68000.0
       },
       "properties": {},
       "visual": {
@@ -1589,7 +1589,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "n4"
+        "name": "m4"
       },
       "visual": {
         "x": 82,
@@ -1602,7 +1602,7 @@
       "id": "RNG4",
       "type": "res",
       "values": {
-        "value": 220
+        "value": 560
       },
       "properties": {},
       "visual": {
@@ -1617,7 +1617,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "n4"
+        "name": "m4"
       },
       "visual": {
         "x": 98,
@@ -1669,7 +1669,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "n4"
+        "name": "m4"
       },
       "visual": {
         "x": 111,
@@ -1742,7 +1742,7 @@
       "id": "C4",
       "type": "cap",
       "values": {
-        "value": 6.8e-10
+        "value": 1e-09
       },
       "properties": {},
       "visual": {
@@ -1870,7 +1870,7 @@
       "id": "RB4",
       "type": "res",
       "values": {
-        "value": 15000.0
+        "value": 1000.0
       },
       "properties": {},
       "visual": {
@@ -2023,7 +2023,7 @@
       "id": "RK",
       "type": "res",
       "values": {
-        "value": 22000.0
+        "value": 15000.0
       },
       "properties": {},
       "visual": {
@@ -2052,7 +2052,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "n1"
+        "name": "m1"
       },
       "visual": {
         "x": 82,
