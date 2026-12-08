@@ -191,7 +191,7 @@ struct ExactModule {
         long long gen = -1, used = 0;
         std::vector<double> lu, luT, ws, vs, gd, jd, efix;
         std::vector<double> rows, rowsFix;  // the capacitor waves and watched voltages against the right-hand side
-        std::vector<int> piv;
+        std::vector<int> piv, gdStart, gdCol;  // the nonzeros of the active rows of gd
         SparseFactor sp;
         long long efixStamp = -1;
         std::vector<double> bw;  // a smooth module's dynamics input against the device and boundary rows, amps following
@@ -260,6 +260,7 @@ struct ExactModule {
     bool nowValid = false;
     std::vector<Alg> algs;
     std::vector<Dyn> dyns;
+    int algHint = 0, dynHint = 0;
     std::vector<int> ampMode, seg, ampMode0, seg0, ampModeS, segS;
 
     // per sample
@@ -308,15 +309,22 @@ struct ExactModule {
         return k;
     }
 
+    // The slot holding `key` for the current tangent, or the least recently used one to build in; `hint` is the last
+    // slot found, which samples mostly ask for again.
     template <class Slot>
-    int slotFor(std::vector<Slot>& slots, std::uint64_t key, bool& fresh) {
+    int slotFor(std::vector<Slot>& slots, std::uint64_t key, bool& fresh, int& hint) {
+        if (auto& sl = slots[static_cast<size_t>(hint)]; sl.gen == gen && sl.key == key) {
+            sl.used = ++clock;
+            fresh = false;
+            return hint;
+        }
         int pick = 0;
         for (int k = 0; k < static_cast<int>(slots.size()); ++k) {
             auto& sl = slots[static_cast<size_t>(k)];
             if (sl.gen == gen && sl.key == key) {
                 sl.used = ++clock;
                 fresh = false;
-                return k;
+                return hint = k;
             }
             if (sl.used < slots[static_cast<size_t>(pick)].used)
                 pick = k;
@@ -326,7 +334,7 @@ struct ExactModule {
         sl.gen = gen;
         sl.used = ++clock;
         fresh = true;
-        return pick;
+        return hint = pick;
     }
 };
 
@@ -704,6 +712,15 @@ struct ExactSection {
             G[p * static_cast<size_t>(Km) + p] += dd.g[k];
             al.jd[p] += dd.i0[k];
         }
+        al.gdStart.assign(1, 0);
+        al.gdCol.clear();
+        for (int R = 0; R < m.nActP; ++R) {
+            const int r = m.act[static_cast<size_t>(R)];
+            for (int c = 0; c < Km; ++c)
+                if (G[static_cast<size_t>(r * Km + c)] != 0.0)
+                    al.gdCol.push_back(c);
+            al.gdStart.push_back(static_cast<int>(al.gdCol.size()));
+        }
         auto& M = al.lu;
         std::fill(M.begin(), M.end(), 0.0);
         for (int R = 0; R < m.nActP; ++R) {
@@ -795,7 +812,7 @@ struct ExactSection {
 
     const ExactModule::Alg* alg(ExactModule& m) {
         bool fresh = false;
-        auto& al = m.algs[static_cast<size_t>(m.slotFor(m.algs, m.algKey(), fresh))];
+        auto& al = m.algs[static_cast<size_t>(m.slotFor(m.algs, m.algKey(), fresh, m.algHint))];
         if (fresh) {
             m.segAlg = nullptr;
             const auto t0 = std::chrono::steady_clock::now();
@@ -812,8 +829,10 @@ struct ExactSection {
             for (int R = 0; R < m.nActP; ++R) {
                 const int r = m.act[static_cast<size_t>(R)];
                 double v = al.jd[static_cast<size_t>(r)];
-                for (int c = 0; c < Km; ++c)
+                for (int k = al.gdStart[static_cast<size_t>(R)]; k < al.gdStart[static_cast<size_t>(R) + 1]; ++k) {
+                    const int c = al.gdCol[static_cast<size_t>(k)];
                     v += al.gd[static_cast<size_t>(r * Km + c)] * m.qh[static_cast<size_t>(c)];
+                }
                 al.efix[static_cast<size_t>(R)] = v;
             }
             for (int b = 0; b < m.nB; ++b)
@@ -1093,7 +1112,7 @@ struct ExactSection {
 
     const ExactModule::Dyn* dyn(EngineStep& e, ExactModule& m, const ExactModule::Alg& al) {
         bool fresh = false;
-        auto& dy = m.dyns[static_cast<size_t>(m.slotFor(m.dyns, m.dynKey(), fresh))];
+        auto& dy = m.dyns[static_cast<size_t>(m.slotFor(m.dyns, m.dynKey(), fresh, m.dynHint))];
         if (fresh) {
             const auto t0 = std::chrono::steady_clock::now();
             buildDyn(e, m, dy, al);
@@ -2496,6 +2515,8 @@ void EngineStep::detectExactSection() {
             al.gd.assign(km * km, 0.0);
             al.jd.assign(km, 0.0);
             al.efix.assign(na, 0.0);
+            al.gdStart.reserve(km + 1);
+            al.gdCol.reserve(km * km);
             al.rows.assign((static_cast<size_t>(m.nc + m.nw)) * na, 0.0);
             al.rowsFix.assign(static_cast<size_t>(m.nc + m.nw), 0.0);
             al.bw.assign(n * static_cast<size_t>(m.nAct), 0.0);
