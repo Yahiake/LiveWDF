@@ -862,6 +862,14 @@ private:
             rightEngine_->setDeadline(std::chrono::steady_clock::time_point::max());
         }
     }
+    // Audio thread: the timer holds the engine for microseconds, a load for much longer, so wait out only the first
+    // instead of playing the block dry.
+    std::unique_lock<std::mutex> tryLockEngine() const noexcept {
+        std::unique_lock lock(engineMutex_, std::defer_lock);
+        for (const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(20);
+             !lock.try_lock() && std::chrono::steady_clock::now() < until;) {}
+        return lock;
+    }
     // Every other holder of engineMutex_ waits for a helper the audio thread left finishing past the cutoff.
     std::unique_lock<std::mutex> lockEngines() noexcept {
         std::unique_lock lock(engineMutex_);
