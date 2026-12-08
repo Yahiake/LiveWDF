@@ -1,7 +1,7 @@
 /* gp50_link_sim: a simulated GP-50 on 127.0.0.1:<port> or on a pseudo-terminal, for the Rig app's "Link device"
  * without a pedal. stdin takes pedal-side actions: "knob <slot> <knob> <0..10000>", "load <patch>".
- * --rate <bytes/s> throttles what the pedal reads, --drop-after <bytes> cuts the link once, --cost-scale scales the
- * simulated model costs. */
+ * --rate <bytes/s> throttles what the pedal reads, --drop-after <bytes> cuts the link once, --cycles-per-slot (default 2.0) turns the
+ * simulated models' emulated slot counts into cycles. */
 #define _XOPEN_SOURCE 700
 #define _DEFAULT_SOURCE
 
@@ -44,9 +44,9 @@ static void command(char* line) {
 
 int main(int argc, char** argv) {
     int port = 7650, pty = 0, listen_fd = -1, i, dropped = 0, stdin_open = 1;
-    double rate = 0, cost_scale = 1, allowance = 0;
+    double rate = 0, cycles_per_slot = 2, allowance = 0;
     long drop_after = -1, received = 0;
-    uint32_t last = now_ms();
+    uint32_t last = now_ms(), down_until = 0;
     char line[128];
     size_t line_length = 0;
     for (i = 1; i < argc; ++i) {
@@ -58,14 +58,14 @@ int main(int argc, char** argv) {
             rate = atof(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--drop-after"))
             drop_after = atol(argv[++i]);
-        else if (i + 1 < argc && !strcmp(argv[i], "--cost-scale"))
-            cost_scale = atof(argv[++i]);
+        else if (i + 1 < argc && !strcmp(argv[i], "--cycles-per-slot"))
+            cycles_per_slot = atof(argv[++i]);
         else {
-            fprintf(stderr, "usage: %s [--port N | --pty] [--rate B/s] [--drop-after B] [--cost-scale X]\n", argv[0]);
+            fprintf(stderr, "usage: %s [--port N | --pty] [--rate B/s] [--drop-after B] [--cycles-per-slot X]\n", argv[0]);
             return 2;
         }
     }
-    gp50_sim_init(&sim, (uint32_t)(cost_scale * 1000));
+    gp50_sim_init(&sim, (uint32_t)(cycles_per_slot * 1000));
     sim.emit = emit;
     if (pty) {
         struct termios mode;
@@ -93,8 +93,9 @@ int main(int argc, char** argv) {
     }
     fflush(stdout);
     for (;;) {
-        struct pollfd p[3] = {{stdin_open ? STDIN_FILENO : -1, POLLIN, 0}, {link_fd >= 0 ? link_fd : listen_fd, POLLIN, 0}};
         const uint32_t now = now_ms();
+        struct pollfd p[2] = {{stdin_open ? STDIN_FILENO : -1, POLLIN, 0},
+                              {link_fd >= 0 ? link_fd : (int32_t)(now - down_until) < 0 ? -1 : listen_fd, POLLIN, 0}};
         uint8_t buffer[512];
         allowance = rate > 0 ? allowance + rate * (now - last) / 1000.0 : sizeof buffer;
         if (allowance > sizeof buffer)
@@ -122,6 +123,7 @@ int main(int argc, char** argv) {
             const ssize_t n = read(link_fd, buffer, (size_t)allowance);
             if (n <= 0 || (drop_after >= 0 && !dropped && received + n > drop_after && !pty)) {
                 dropped |= n > 0;
+                down_until = now + 3000; /* the pedal stays away a while, as a link out of range does */
                 close(link_fd);
                 link_fd = -1;
                 fprintf(stderr, "sim: link %s after %ld bytes\n", n > 0 ? "cut" : "closed", received);

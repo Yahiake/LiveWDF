@@ -7,6 +7,7 @@
 #include "gui/glow/LoadGlyphs.h"
 #include "gui/glow/SchematicConstants.h"
 #include "lite_export.h"
+#include "rig_budget.h"
 
 #include <juce_cryptography/juce_cryptography.h>
 
@@ -327,7 +328,7 @@ bool LinkDevice::readEdit(gp50::Client& client) {
 
 bool LinkDevice::snapshot(gp50::Client& client) {
     std::vector<uint8_t> r;
-    if (client.call(GP50_HELLO, std::array<uint8_t, 2>{GP50_PROTO_MAJOR, GP50_PROTO_MINOR}, &r) != GP50_OK || r.size() < 60)
+    if (client.call(GP50_HELLO, std::array<uint8_t, 2>{GP50_PROTO_MAJOR, GP50_PROTO_MINOR}, &r) != GP50_OK || r.size() < 68)
         return false;
     View fresh;
     for (uint8_t first = 0;;) {
@@ -348,6 +349,9 @@ bool LinkDevice::snapshot(gp50::Client& client) {
                  + juce::String(fw & 0xFF) + ", protocol " + juce::String(r[0]) + "." + juce::String(r[1])
                  + (gp50_get32(&r[2]) & 0x80000000u ? " (simulated)" : "");
         v.rate = static_cast<int>(gp50_get32(&r[20]));
+        v.block = gp50_get32(&r[14]);
+        v.reserve = gp50_get32(&r[60]);
+        v.ramLimit = gp50_get32(&r[64]);
         v.models = fresh.models;
         v.patches = fresh.patches;
     });
@@ -523,18 +527,29 @@ void LinkDevicePanel::rebuild(const LinkDevice::View& v) {
     shownVersion_ = v.version;
     rows_.clear();
     const bool linked = v.state == LinkDevice::State::linked;
+    // The pedal's own admission rule over this rig with one slot swapped, so the list marks what it would refuse.
+    const auto fitWith = [&v](size_t slot, const LinkDevice::Model& model) {
+        const rig_budget budget{v.block, v.reserve, v.ramLimit};
+        std::vector<rig_cost> costs;
+        for (size_t s = 0; s < std::max(v.slots.size(), slot + 1); ++s) {
+            const auto found = s < v.slots.size() ? std::ranges::find(v.models, v.slots[s].key, &LinkDevice::Model::key) : v.models.end();
+            costs.push_back(s == slot ? rig_cost{model.cycles, model.ram}
+                            : found != v.models.end() ? rig_cost{found->cycles, found->ram} : rig_cost{0, 0});
+        }
+        return rig_fits(&budget, costs.data(), static_cast<unsigned>(costs.size()));
+    };
     for (size_t s = 0; linked && s <= v.slots.size() && s < GP50_SLOTS_MAX; ++s) {
         auto& row = rows_.emplace_back();
         const bool used = s < v.slots.size();
-        const uint32_t own = used ? std::ranges::find(v.models, v.slots[s].key, &LinkDevice::Model::key) != v.models.end()
-            ? std::ranges::find(v.models, v.slots[s].key, &LinkDevice::Model::key)->cycles : 0 : 0;
         row.tag.setText(juce::String(s + 1), juce::dontSendNotification);
         row.tag.setJustificationType(juce::Justification::centred);
         row.device.setTextWhenNothingSelected(used ? "Unknown model" : "Add a device...");
         for (size_t m = 0; m < v.models.size(); ++m) {
-            const bool over = v.total - own + v.models[m].cycles > v.limit;
+            const auto fit = fitWith(s, v.models[m]);
             row.device.addItem(v.models[m].name + (v.models[m].user ? "  (yours)" : "") + "  " + kilo(v.models[m].cycles)
-                                   + (over ? "  over budget" : ""), static_cast<int>(m) + 1);
+                                   + (fit.fits ? "" : fit.total_cycles > fit.limit_cycles ? "  - over by " + kilo(fit.total_cycles - fit.limit_cycles)
+                                                                                         : "  - no RAM left"),
+                               static_cast<int>(m) + 1);
             if (used && v.models[m].key == v.slots[s].key)
                 row.device.setSelectedId(static_cast<int>(m) + 1, juce::dontSendNotification);
         }

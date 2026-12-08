@@ -31,7 +31,7 @@ public:
         juce::StringArray patches;
         std::vector<Slot> slots;
         int revision = 0, rate = 44100, version = 0; // version: bumped when models, patches or slots change
-        uint32_t limit = 0, total = 0, last = 0, ram = 0, ramLimit = 0;
+        uint32_t block = 0, reserve = 0, limit = 0, total = 0, last = 0, ram = 0, ramLimit = 0; // from hello and budget
         double upload = -1; // share sent while a rig goes up
     };
 

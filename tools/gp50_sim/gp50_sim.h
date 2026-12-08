@@ -35,7 +35,7 @@ typedef struct gp50_sim {
     uint8_t staging[GP50_SIM_STAGING];
     gp50_receiver receiver;
     gp50_decoder decoder;
-    uint32_t cost_scale_milli, now, next_push, late, noise;
+    uint32_t cycles_per_slot_milli, now, next_push, late, noise;
     uint32_t last[GP50_SLOTS_MAX], worst[GP50_SLOTS_MAX];
     uint16_t push_ms;
     uint8_t mask, seq, pending_knobs;
@@ -44,7 +44,7 @@ typedef struct gp50_sim {
     void* user;
 } gp50_sim;
 
-void gp50_sim_init(gp50_sim* sim, uint32_t cost_scale_milli);
+void gp50_sim_init(gp50_sim* sim, uint32_t cycles_per_slot_milli);
 void gp50_sim_input(gp50_sim* sim, const uint8_t* bytes, size_t count);
 /* Budget and meter pushes that are due at `now_ms`. */
 void gp50_sim_tick(gp50_sim* sim, uint32_t now_ms);

@@ -155,8 +155,11 @@ private:
 TEST_CASE("gp50 client uploads to the simulated pedal through faults and a cut link, and over-budget picks are refused", "[link]") {
     using namespace livewdf::gp50;
     auto sim = std::make_unique<gp50_sim>();
-    gp50_sim_init(sim.get(), 1000);
-    const lite_player_blob_header header{LITE_PLAYER_MAGIC, LITE_PLAYER_VERSION, 12000};
+    gp50_sim_init(sim.get(), 2000);
+    lite_player_blob_header header{};
+    header.magic = LITE_PLAYER_MAGIC;
+    header.version = LITE_PLAYER_VERSION;
+    header.bytes = 12000;
     std::vector<uint8_t> blob(sizeof header + header.bytes);
     std::memcpy(blob.data(), &header, sizeof header);
     for (size_t i = sizeof header; i < blob.size(); ++i)
@@ -178,7 +181,7 @@ TEST_CASE("gp50 client uploads to the simulated pedal through faults and a cut l
     REQUIRE(sim->models == 13);
     REQUIRE(std::equal(blob.begin(), blob.end(), sim->store));
 
-    // The edit buffer plays a TS808; the biggest Lite next to it is over the 85 % line and nothing changes.
+    // The edit buffer plays a TS808; the biggest Lite next to it does not fit and nothing changes.
     const auto revision = sim->edit.revision;
     std::array<uint8_t, 2 + GP50_KEY_BYTES> pick{GP50_SLOT_DEVICE, 1};
     std::memcpy(&pick[2], sim->model[11].key, GP50_KEY_BYTES);

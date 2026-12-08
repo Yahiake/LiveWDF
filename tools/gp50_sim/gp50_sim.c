@@ -1,28 +1,29 @@
 #include "gp50_sim.h"
 
 #include "lite_player.h"
+#include "rig_budget.h"
 
 #include <string.h>
 
-#define BUDGET_CYCLES 278464u  /* per 64 samples at 44.1 kHz, from hardware block counts */
-#define LIMIT_CYCLES 236694u   /* 85 % of it: the fit rule's headroom (proposal, owner to confirm) */
-#define FIXED_CYCLES 38000u    /* I/O, cab, delay and reverb, emulated */
-#define DSP_RAM (96u * 1024u)  /* large RAM left for plans once cab, delay and reverb leave the DSP */
-#define LITE_CYCLES 142000u    /* E22's median Lite, what a freshly uploaded one is costed at until benched */
+#define BUDGET_CYCLES 278464u /* per 64 samples at 44.1 kHz, from hardware block counts */
+#define FIXED_SLOTS 68300u     /* cab 38k, hall 24.8k, delay 3.6k, gate 1.9k emulated slots: fixed on this pedal */
+#define DSP_RAM (96u * 1024u)  /* large RAM left for models once cab, delay and reverb leave the DSP */
+#define LITE_SLOTS 51000u      /* what a freshly uploaded Lite is costed at until it is benched */
 
+/* Emulated Thumb slots per block (E22, 42k-60k per Lite), times the unmeasured cycles per slot. */
 static const struct {
     const char* name;
-    uint32_t cycles;
+    uint32_t slots;
     uint8_t knobs;
 } factory[] = {
-    {"MXR Micro Amp", 107000, 1},     {"DOD 250", 118000, 2},          {"Ibanez TS808", 124000, 3},
-    {"Boss SD-1", 128000, 3},         {"Klon Centaur", 131000, 3},     {"Champ 5F1 pre", 139000, 1},
-    {"Orange Squeezer", 142000, 1},   {"Deluxe power", 145000, 1},     {"JCM800 power", 151000, 2},
-    {"LA-2A", 160000, 2},             {"Bassman pre", 177000, 4},      {"Hiwatt DR103 pre", 196000, 5},
+    {"MXR Micro Amp", 42000, 1},      {"DOD 250", 44000, 2},           {"Ibanez TS808", 46000, 3},
+    {"Boss SD-1", 47000, 3},          {"Klon Centaur", 48000, 3},      {"Champ 5F1 pre", 50000, 1},
+    {"Orange Squeezer", 51000, 1},    {"Deluxe power", 52000, 1},      {"JCM800 power", 54000, 2},
+    {"LA-2A", 56000, 2},              {"Bassman pre", 58000, 4},       {"Hiwatt DR103 pre", 60000, 5},
 };
 
-static uint32_t scaled(const gp50_sim* sim, uint32_t cycles) {
-    return (uint32_t)((uint64_t)cycles * sim->cost_scale_milli / 1000u);
+static uint32_t scaled(const gp50_sim* sim, uint32_t slots) {
+    return (uint32_t)((uint64_t)slots * sim->cycles_per_slot_milli / 1000u);
 }
 
 static gp50_sim_model* find(gp50_sim* sim, const uint8_t* key) {
@@ -54,42 +55,45 @@ static void edit_changed(gp50_sim* sim) {
     event(sim, GP50_SUB_CHANGES, body, 3);
 }
 
-/* Worst-case cycles and plan RAM of a patch; every slot counts, so switching one on never breaks the budget. */
-static int cost(gp50_sim* sim, const gp50_patch* patch, uint32_t* cycles, uint32_t* ram) {
+/* The shared admission rule (rig_budget.h) over every slot, on or off, so switching one on never breaks it. */
+static int cost(gp50_sim* sim, const gp50_patch* patch, rig_fit* fit) {
+    const rig_budget budget = {BUDGET_CYCLES, scaled(sim, FIXED_SLOTS), DSP_RAM};
+    rig_cost slots[GP50_SLOTS_MAX];
     int s;
-    *cycles = scaled(sim, FIXED_CYCLES);
-    *ram = 0;
     for (s = 0; s < patch->slots; ++s) {
         const gp50_sim_model* model = find(sim, patch->slot[s].key);
         if (model == NULL)
             return GP50_NOT_FOUND;
-        *cycles += model->cycles;
-        *ram += model->ram;
+        slots[s].cycles = model->cycles;
+        slots[s].ram_bytes = model->ram;
     }
-    return *cycles > LIMIT_CYCLES || *ram > DSP_RAM ? GP50_OVER_BUDGET : GP50_OK;
+    *fit = rig_fits(&budget, slots, patch->slots);
+    return fit->fits ? GP50_OK : GP50_OVER_BUDGET;
 }
 
-static size_t put_fit(uint8_t* at, uint32_t cycles, uint32_t ram) {
-    gp50_put32(at, cycles);
-    gp50_put32(at + 4, LIMIT_CYCLES);
-    gp50_put32(at + 8, ram);
+static size_t put_fit(uint8_t* at, const rig_fit* fit) {
+    gp50_put32(at, fit->total_cycles);
+    gp50_put32(at + 4, fit->limit_cycles);
+    gp50_put32(at + 8, fit->total_ram);
     gp50_put32(at + 12, DSP_RAM);
     return 16;
 }
 
 static size_t budget_body(gp50_sim* sim, uint8_t* out) {
-    uint32_t total = 0, last = scaled(sim, FIXED_CYCLES), ram;
+    rig_fit fit;
+    uint32_t last = 0;
     int s;
-    cost(sim, &sim->edit, &total, &ram);
+    memset(&fit, 0, sizeof fit);
+    cost(sim, &sim->edit, &fit);
     out[0] = sim->edit.slots;
-    gp50_put32(out + 1, LIMIT_CYCLES);
-    gp50_put32(out + 5, scaled(sim, FIXED_CYCLES));
+    gp50_put32(out + 1, fit.limit_cycles);
+    gp50_put32(out + 5, scaled(sim, FIXED_SLOTS));
     for (s = 0; s < sim->edit.slots; ++s)
         last += sim->last[s];
-    gp50_put32(out + 9, total);
+    gp50_put32(out + 9, fit.total_cycles);
     gp50_put32(out + 13, last);
     gp50_put32(out + 17, sim->late);
-    gp50_put32(out + 21, ram);
+    gp50_put32(out + 21, fit.total_ram);
     gp50_put32(out + 25, DSP_RAM);
     for (s = 0; s < sim->edit.slots; ++s) {
         gp50_put32(out + 29 + 8 * s, sim->last[s]);
@@ -109,12 +113,12 @@ static void default_slot(gp50_sim* sim, gp50_slot* slot, const uint8_t* key) {
         slot->knob[k] = GP50_KNOB_FULL / 2;
 }
 
-void gp50_sim_init(gp50_sim* sim, uint32_t cost_scale_milli) {
+void gp50_sim_init(gp50_sim* sim, uint32_t cycles_per_slot_milli) {
     static const char* const names[] = {"Clean boost", "Crunch", "Lead", "Squash"};
     static const int picks[] = {0, 2, 4, 6};
     size_t i;
     memset(sim, 0, sizeof *sim);
-    sim->cost_scale_milli = cost_scale_milli;
+    sim->cycles_per_slot_milli = cycles_per_slot_milli;
     sim->receiver.store = sim->staging;
     sim->receiver.capacity = GP50_SIM_STAGING;
     sim->noise = 12345;
@@ -127,8 +131,8 @@ void gp50_sim_init(gp50_sim* sim, uint32_t cost_scale_milli) {
         strncpy(model->name, factory[i].name, GP50_NAME_BYTES);
         model->kind = GP50_KIND_LITE;
         model->knobs = factory[i].knobs;
-        model->cycles = scaled(sim, factory[i].cycles);
-        model->ram = 38300;
+        model->cycles = scaled(sim, factory[i].slots);
+        model->ram = 16384;
     }
     for (i = 0; i < 4; ++i) {
         gp50_patch* patch = &sim->patch[sim->patches++];
@@ -140,8 +144,7 @@ void gp50_sim_init(gp50_sim* sim, uint32_t cost_scale_milli) {
     sim->edit = sim->patch[1];
 }
 
-static int slot_op(gp50_sim* sim, const uint8_t* args, size_t count, uint32_t* slot_cycles, uint32_t* cycles,
-                   uint32_t* ram) {
+static int slot_op(gp50_sim* sim, const uint8_t* args, size_t count, uint32_t* slot_cycles, rig_fit* fit) {
     gp50_patch next = sim->edit;
     const uint8_t op = args[0], s = args[1];
     static const uint8_t empty[GP50_KEY_BYTES];
@@ -171,7 +174,7 @@ static int slot_op(gp50_sim* sim, const uint8_t* args, size_t count, uint32_t* s
         return GP50_BAD_ARG;
     }
     *slot_cycles = op == GP50_SLOT_DEVICE && find(sim, args + 2) != NULL ? find(sim, args + 2)->cycles : 0;
-    if ((status = cost(sim, &next, cycles, ram)) != GP50_OK)
+    if ((status = cost(sim, &next, fit)) != GP50_OK)
         return status;
     ++next.revision;
     sim->edit = next;
@@ -183,14 +186,15 @@ static int slot_op(gp50_sim* sim, const uint8_t* args, size_t count, uint32_t* s
 static int write_patch(gp50_sim* sim, uint8_t n, uint16_t base, uint8_t session, uint8_t* fit) {
     gp50_patch patch;
     gp50_patch* target = n == GP50_EDIT_BUFFER ? &sim->edit : n < sim->patches ? &sim->patch[n] : NULL;
-    uint32_t cycles = 0, ram = 0;
+    rig_fit result;
     int status;
+    memset(&result, 0, sizeof result);
     if (!sim->receiver.committed || sim->receiver.kind != GP50_KIND_PATCH || sim->receiver.session != session)
         return GP50_BAD_ARG;
     if ((status = gp50_patch_decode(&patch, sim->staging, sim->receiver.length)) != GP50_OK)
         return status;
-    status = cost(sim, &patch, &cycles, &ram);
-    put_fit(fit, cycles, ram);
+    status = cost(sim, &patch, &result);
+    put_fit(fit, &result);
     if (status != GP50_OK)
         return status;
     if (target == NULL) {
@@ -264,7 +268,7 @@ static int commit(gp50_sim* sim, uint8_t session) {
     model->knobs = sim->pending_knobs;
     model->kind = GP50_KIND_LITE;
     model->user = 1;
-    model->cycles = scaled(sim, LITE_CYCLES);
+    model->cycles = scaled(sim, LITE_SLOTS);
     model->ram = r->length;
     model->offset = sim->store_used;
     memcpy(sim->store + sim->store_used, sim->staging, r->length);
@@ -311,7 +315,9 @@ static void call(gp50_sim* sim, uint8_t index, const uint8_t* p, size_t count) {
         memcpy(out + 39, "SIM00001", 8);
         memset(out + 47, 0, GP50_NAME_BYTES);
         memcpy(out + 47, "GP-50 LiveWDF", 13);
-        n = 63;
+        gp50_put32(out + 63, scaled(sim, FIXED_SLOTS));
+        gp50_put32(out + 67, DSP_RAM);
+        n = 71;
         break;
     case GP50_CATALOG: {
         const int first = argc >= 2 ? gp50_get16(args) : 0;
@@ -383,11 +389,13 @@ static void call(gp50_sim* sim, uint8_t index, const uint8_t* p, size_t count) {
         n = 5;
         break;
     case GP50_SLOT: {
-        uint32_t slot_cycles = 0, cycles = 0, ram = 0;
-        status = argc >= 2 ? slot_op(sim, args, argc, &slot_cycles, &cycles, &ram) : GP50_BAD_ARG;
+        uint32_t slot_cycles = 0;
+        rig_fit fit;
+        memset(&fit, 0, sizeof fit);
+        status = argc >= 2 ? slot_op(sim, args, argc, &slot_cycles, &fit) : GP50_BAD_ARG;
         gp50_put16(out + 3, sim->edit.revision);
         gp50_put32(out + 5, slot_cycles);
-        n = 9 + put_fit(out + 9, cycles, ram);
+        n = 9 + put_fit(out + 9, &fit);
         break;
     }
     case GP50_DELETE_MODEL:
@@ -482,12 +490,12 @@ void gp50_sim_turn(gp50_sim* sim, int slot, int knob, int value) {
 }
 
 int gp50_sim_load(gp50_sim* sim, int n) {
-    uint32_t cycles, ram;
+    rig_fit fit;
     uint16_t revision = sim->edit.revision;
     int status;
     if (n < 0 || n >= sim->patches)
         return GP50_NOT_FOUND;
-    if ((status = cost(sim, &sim->patch[n], &cycles, &ram)) != GP50_OK)
+    if ((status = cost(sim, &sim->patch[n], &fit)) != GP50_OK)
         return status;
     sim->edit = sim->patch[n];
     sim->edit.revision = (uint16_t)(revision + 1);

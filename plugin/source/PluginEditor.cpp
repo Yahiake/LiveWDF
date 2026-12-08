@@ -650,17 +650,26 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         settingsBtn_.triggerClick();
         juce::Timer::callAfterDelay(5000, [] { juce::ModalComponentManager::getInstance()->cancelAllModalComponents(); });
     }
-    // Tests open the link sheet in a given state: "<target> [pick <slot> <model> | send]".
-    if (const char* link = std::getenv("LIVEWDF_OPEN_LINK"); link != nullptr && chain::rig)
-        juce::Timer::callAfterDelay(1500, [this, words = juce::StringArray::fromTokens(link, false)] {
+    // Tests open the link sheet in a given state: "<target>;<seconds> pick <slot> <model>;<seconds> send;<seconds> turn <unit> <knob> <0..1>".
+    if (const char* link = std::getenv("LIVEWDF_OPEN_LINK"); link != nullptr && chain::rig) {
+        const auto steps = juce::StringArray::fromTokens(link, ";", "");
+        juce::Timer::callAfterDelay(1500, [this, target = steps[0]] {
             showLinkDevice();
-            if (words[0].isNotEmpty())
-                link_->connect(words[0]);
-            if (words[1] == "pick")
-                link_->pick(words[2].getIntValue(), words[3].getIntValue());
-            if (words[1] == "send")
-                link_->sendRig();
+            if (target.isNotEmpty())
+                link_->connect(target);
         });
+        for (int i = 1; i < steps.size(); ++i)
+            juce::Timer::callAfterDelay(1500 + juce::roundToInt(steps[i].upToFirstOccurrenceOf(" ", false, false).getFloatValue() * 1000),
+                                        [this, words = juce::StringArray::fromTokens(steps[i], false)] {
+                if (words[1] == "pick")
+                    link_->pick(words[2].getIntValue(), words[3].getIntValue());
+                if (words[1] == "send")
+                    link_->sendRig();
+                if (words[1] == "turn")
+                    if (auto* knob = processor_.slot(words[2].getIntValue()).knobParameters().getParameter(processor_.slot(words[2].getIntValue()).potParameterId(words[3].getIntValue())))
+                        knob->setValueNotifyingHost(words[4].getFloatValue());
+            });
+    }
 }
 
 juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDocument& doc) const {
