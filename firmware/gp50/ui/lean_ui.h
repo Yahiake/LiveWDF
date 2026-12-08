@@ -15,7 +15,6 @@
 
 #define LEAN_W 160
 #define LEAN_H 128
-#define LEAN_PATCHES 8u
 
 enum lean_knob_id { LEAN_LEFT, LEAN_MIDDLE, LEAN_RIGHT };
 enum lean_button_id { LEAN_BUTTON_DRUM, LEAN_BUTTON_EXIT, LEAN_BUTTON_GLOBAL, LEAN_BUTTON_SAVE };

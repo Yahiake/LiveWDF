@@ -23,18 +23,6 @@ static const char *const exp_name[LEAN_EXP_MODES] = { "Volume", "Wah", "Off" };
 static const char *const loop_word[] = { "EMPTY", "RECORD", "PLAY", "OVERDUB", "STOPPED" };
 static const char *const note_name[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
-/* Stub factory bank: model names per slot, until patches come from the store or the Rig app. */
-static const struct { const char *name; const char *models[6]; } factory[LEAN_PATCHES] = {
-    { "Clean Deluxe", { "Deluxe", "Chorus", "Cab 1x12", "Spring" } },
-    { "Plexi Crunch", { "Noise Gate", "TS808", "Plexi", "Cab 4x12", "Digital Dly", "Hall" } },
-    { "5150 Lead", { "Noise Gate", "TS808", "5150", "Cab 4x12", "Digital Dly" } },
-    { "Fuzz AC15", { "Fuzz Face", "AC15", "Cab 1x12", "Spring" } },
-    { "Muff Wall", { "Big Muff", "Plexi", "Cab 4x12", "Hall" } },
-    { "Ambient", { "Dyna Comp", "Deluxe", "Chorus", "Cab 1x12", "Tape Echo", "Hall" } },
-    { "Klon AC15", { "Klon", "AC15", "Cab 1x12", "Tape Echo" } },
-    { "Empty", { 0 } },
-};
-
 static struct {
     lean_patch patch;
     lean_fs fs;
@@ -47,24 +35,7 @@ static struct {
 
 static void patch_label(char *s);
 
-static unsigned model_by_name(const char *name)
-{
-    for (unsigned m = 0; m < lean_model_count; m++) if (!strcmp(lean_model_table[m].name, name)) return m;
-    return LEAN_NO_MODEL;
-}
-
-static void factory_patch(unsigned n, lean_patch *p)
-{
-    memset(p, 0, sizeof *p);
-    strncpy(p->name, factory[n].name, sizeof p->name - 1u);
-    p->level = 200;
-    p->bpm10 = 1200;
-    for (unsigned s = 0; s < LEAN_SLOTS; s++) p->slot[s].model = LEAN_NO_MODEL;
-    for (unsigned i = 0; i < 6u && factory[n].models[i]; i++) {
-        unsigned m = model_by_name(factory[n].models[i]);
-        lean_slot_set(&p->slot[lean_model_table[m].kind], m);
-    }
-}
+static void factory_patch(unsigned n, lean_patch *p) { *p = lean_factory[n]; }
 
 static void fmt_u(char *s, unsigned v)
 {
@@ -122,8 +93,8 @@ static int load(unsigned n)
 static void step_patch(int dir)
 {
     ui.msg_until = 0;                                    /* only the first refused patch is named */
-    for (unsigned i = 1; i <= LEAN_PATCHES; i++)
-        if (load((ui.patch_no + LEAN_PATCHES + (unsigned)(dir * (int)i)) % LEAN_PATCHES)) break;
+    for (unsigned i = 1; i <= lean_factory_count; i++)
+        if (load((ui.patch_no + lean_factory_count + (unsigned)(dir * (int)i)) % lean_factory_count)) break;
     if (ui.msg_until) { char *e = put(ui.msg[2], "skipped, now "); patch_label(e); }
 }
 
@@ -131,8 +102,7 @@ void lean_ui_init(void)
 {
     memset(&ui, 0, sizeof ui);
     ui.rec_level = ui.play_level = 100;
-    ui.patch_no = 1;
-    if (!load(1)) load(0);
+    if (!load(0)) load(1);
     ui.dirty = 1;
 }
 
@@ -441,7 +411,7 @@ static void draw_play(void)
     text(3, 0, &gp5_font_sans_16, s, MINT);
     e = put_u(s, (ui.patch.bpm10 + 5u) / 10u);
     put(e, " BPM");
-    text_right(157, 2, &gp5_font_sans_12, s, DIM);
+    text_right(157, 2, &gp5_font_sans_12, ui.st.loading ? "loading" : s, ui.st.loading ? AMBER : DIM);
     loop_strip(17);
     const gp5_font_t *f = fit(ui.patch.name, 154, &gp5_font_sans_24);
     text_center(80, 21 + (24 - f->h) / 2, f, ui.patch.name, FG);
@@ -482,7 +452,7 @@ static void slot_cost(char *s, unsigned model, int plus)
 {
     char *e = s;
     if (plus) *e++ = '+';
-    e = put_u(e, lean_cycles_pct(lean_model_table[model].worst_cycles));
+    e = put_u(e, lean_cycles_pct(lean_model_cycles(model)));
     put(e, "%");
 }
 
@@ -507,13 +477,19 @@ static void draw_chain(void)
         const lean_slot *sl = &ui.patch.slot[row];
         text(4, y + 1, &gp5_font_sans_12, lean_kind_name[row], DIM);
         if (sl->model == LEAN_NO_MODEL) { text(48, y + 1, &gp5_font_sans_12, "-", DIM); continue; }
-        text_clip(48, y + 1, &gp5_font_sans_12, lean_model_table[sl->model].name, 74, sl->on ? FG : DIM);
-        if (sl->on) slot_cost(s, sl->model, 0);
-        else strcpy(s, "off");
-        text_right(156, y + 1, &gp5_font_sans_12, s, sl->on ? DIM : AMBER);
+        text_clip(48, y + 1, &gp5_font_sans_12, lean_model_table[sl->model].name, 64, sl->on ? FG : DIM);
+        if (!sl->on) { text_right(156, y + 1, &gp5_font_sans_12, "off", AMBER); continue; }
+        slot_cost(s, sl->model, 0);
+        text_right(ui.st.slot_cycles[row] ? 134 : 156, y + 1, &gp5_font_sans_12, s, DIM);
+        if (!ui.st.slot_cycles[row]) continue;
+        put_u(s, lean_cycles_pct(ui.st.slot_cycles[row]));
+        text_right(156, y + 1, &gp5_font_sans_12, s, MINT);
     }
     fill(0, 110, LEAN_W, 1, FAINT);
     footer_budget(lean_patch_cycles(&ui.patch), lean_patch_cycles(&ui.patch));
+    uint32_t measured = 0;
+    for (unsigned i = 0; i < LEAN_SLOTS; i++) measured += ui.st.slot_cycles[i];
+    if (measured) fill(30, 125, (int)((uint64_t)92 * measured / LEAN_BLOCK_CYCLES), 2, MINT);
 }
 
 static void draw_pick(void)

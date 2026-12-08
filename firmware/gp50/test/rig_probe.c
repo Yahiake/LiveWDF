@@ -1,0 +1,44 @@
+/* The lean firmware's DSP half as a probe for test/rig_emu.py: built for the Cortex-M4F (run in Unicorn, which counts
+ * the instruction slots the firmware's own cycle counters then read) and for the computer (the reference). */
+#include <stdint.h>
+#include <string.h>
+#include "gp5_dsp.h"
+
+uint8_t probe_frame[512], probe_reply[256];
+uint32_t probe_frame_len, probe_reply_len;
+int32_t probe_in[GP5_BLOCK], probe_left[GP5_BLOCK], probe_right[GP5_BLOCK];
+
+#ifndef GP5_HOST                               /* the platform's own, as responder.c has them */
+void *memset(void *d, int c, unsigned int n) { volatile uint8_t *p = d; while (n--) *p++ = (uint8_t)c; return d; }
+void *memcpy(void *d, const void *s, unsigned int n)
+{
+    volatile uint8_t *p = d; const volatile uint8_t *q = s;
+    while (n--) *p++ = *q++;
+    return d;
+}
+void *memmove(void *d, const void *s, unsigned int n)
+{
+    volatile uint8_t *p = d; const volatile uint8_t *q = s;
+    if (p <= q) while (n--) *p++ = *q++;
+    else { p += n; q += n; while (n--) *--p = *--q; }
+    return d;
+}
+#endif
+static void gp5_reply(const uint8_t *p, uint32_t n) { memcpy(probe_reply, p, n); probe_reply_len = n; }
+static void gp5_ack(void) {}
+static void gp5_log(const char *fmt, ...) { (void)fmt; }
+static uint32_t gp5_get32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+#ifndef GP5_HOST                               /* rig_emu.py keeps the emulated slot count here (Unicorn has no DWT) */
+#undef GP5_CYCLE_COUNT
+#define GP5_CYCLE_COUNT() (*(volatile uint32_t *)0x20007F00u)
+#endif
+#include "firmware.h"
+
+void probe_init(void) { fw_init(); }
+uint32_t probe_command(void)
+{
+    probe_reply_len = 0;
+    fw_command((uint32_t)(probe_frame[0] | probe_frame[1] << 8), probe_frame, probe_frame_len);
+    return probe_reply_len;
+}
+void probe_block(void) { fw_process(probe_in, probe_left, probe_right); }

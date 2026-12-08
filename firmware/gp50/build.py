@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Build the lean LiveWDF GP-50 firmware into one flashable image (control app with the model pack + DSP rig).
+
+  firmware/gp50/build.py OPENGP5_TREE OUT.bin [--costs measured.json] [--keep-elf DSP.elf]
+
+Packs the models (tools/pack_models.py), compiles the Lite player for the DSP the way the cycle bench measured it
+(image B, E23: -O3, its code and newlib's memcpy copied into the 128 KB bank as GP5_CODE_RAM) and for the simulator,
+then runs the fork's platform/build_firmware.sh --gp50-package with USB audio. Env GP5_SIM_DSP_OBJECTS for
+tools/simulate.py is printed at the end."""
+import argparse, os, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TREE = HERE.parents[1]
+ARM = ['-mcpu=cortex-m4', '-mthumb', '-mfpu=fpv4-sp-d16', '-mfloat-abi=hard']
+PLAYER = ['-std=c++20', '-O3', '-fno-exceptions', '-fno-rtti', '-ffunction-sections', '-fdata-sections', '-fno-math-errno',
+          f'-I{TREE}/plugin/source']
+
+
+def run(*cmd, **kw):
+    r = subprocess.run(list(map(str, cmd)), text=True, capture_output=True, **kw)
+    if r.returncode:
+        sys.exit(f'{cmd[0]} failed:\n{r.stdout[-2000:]}{r.stderr[-2000:]}')
+    return r.stdout
+
+
+def player_object(work):
+    """the Lite player for the DSP with newlib's memcpy, all of it GP5_CODE_RAM (the bench's image B)"""
+    work.mkdir(parents=True, exist_ok=True)
+    lib = Path(run('arm-none-eabi-gcc', *ARM, '-print-file-name=libc.a').strip())
+    run('arm-none-eabi-g++', *ARM, *PLAYER, '-c', TREE / 'embedded/lite_player.cpp', '-o', work / 'lp.o')
+    run('arm-none-eabi-ar', 'x', lib, 'libc_a-memcpy.o', cwd=work)
+    for o in ('lp.o', 'libc_a-memcpy.o'):              # the platform's own memcpy is a byte loop in flash
+        run('arm-none-eabi-objcopy', '--redefine-sym', 'memcpy=lite_memcpy', work / o)
+    run('arm-none-eabi-ld', '-r', '-o', work / 'lite_all.o', work / 'lp.o', work / 'libc_a-memcpy.o')
+    sections = re.findall(r'^\s*\d+\s+(\S+)', run('arm-none-eabi-objdump', '-h', work / 'lite_all.o'), re.M)
+    hot = [s for s in sections if s.startswith(('.text', '.rodata'))]
+    run('arm-none-eabi-objcopy', *[f'--rename-section={s}=.code_ram{s}' for s in hot], work / 'lite_all.o', work / 'lite_hot.o')
+    return work / 'lite_hot.o'
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('opengp5', type=Path)
+    ap.add_argument('out', type=Path)
+    ap.add_argument('--costs', type=Path)
+    ap.add_argument('--keep-elf', type=Path)
+    a = ap.parse_args()
+    work = Path(tempfile.mkdtemp(prefix='gp50rig-build-'))
+    try:
+        pack = [sys.executable, HERE / 'tools/pack_models.py', work / 'pack'] + (['--costs', a.costs] if a.costs else [])
+        print(run(*pack), end='')
+        hot = player_object(work)
+        sim = HERE / 'opengp5/build'
+        sim.mkdir(exist_ok=True)
+        run('c++', *PLAYER, '-fPIC', '-O2', '-c', TREE / 'embedded/lite_player.cpp', '-o', sim / 'lite_player_host.o')
+        env = dict(os.environ, GP5_DSP_OBJECTS=str(hot), GP50_USB_AUDIO='1',
+                   SOURCE_DATE_EPOCH=os.environ.get('SOURCE_DATE_EPOCH', '1796770000'))
+        if a.keep_elf:
+            env['GP5_KEEP_ELF'] = str(a.keep_elf.resolve())
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run(['bash', 'platform/build_firmware.sh', '--gp50-package', str(HERE / 'opengp5'), str(a.out.resolve())],
+                           cwd=a.opengp5, env=env, text=True, capture_output=True)
+        print(r.stdout[-3000:], r.stderr[-3000:], sep='\n')
+        if r.returncode:
+            sys.exit(r.returncode)
+        shutil.copy(work / 'pack/manifest.json', a.out.with_suffix('.manifest.json'))
+        print(f'simulator: GP5_SIM_DSP_OBJECTS={sim / "lite_player_host.o"}')
+    finally:
+        shutil.rmtree(work)
+
+
+if __name__ == '__main__':
+    main()

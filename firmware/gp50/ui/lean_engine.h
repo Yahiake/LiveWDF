@@ -10,7 +10,8 @@ typedef struct {
     uint32_t loop_pos, loop_len, loop_rec, loop_cap;   /* looper codec blocks (lean_looper_seconds) */
     float tuner_hz;                                     /* 0: no clear pitch */
     float in_peak, out_peak;                            /* 0..1 since the last status */
-    uint32_t slot_cycles[LEAN_SLOTS];                   /* measured worst, 0 = not measured */
+    uint32_t slot_cycles[LEAN_SLOTS];                   /* measured worst per block, 0 = not measured */
+    uint8_t loading;                                    /* model data on its way to the DSP */
 } lean_engine_status;
 
 void lean_engine_load(const lean_patch *p);

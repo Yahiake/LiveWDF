@@ -1,11 +1,11 @@
 {
   "id": "livewdf-lean",
   "name": "LiveWDF lean",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "LiveWDF",
   "url": "https://github.com/Yahiake/LiveWDF",
   "licence": "AGPL-3.0",
-  "description": "The lean LiveWDF GP-50 interface with a stub rig, the looper and the tuner, for the OpenGP5 simulator.",
-  "platform": "0.8",
-  "audio": { "link": true, "link_words": 16 }
+  "description": "The lean LiveWDF GP-50 firmware: a rig of LiveWDF Lite models, cab, delay and hall, the looper and the tuner.",
+  "platform": "1.1",
+  "usb_audio": true
 }

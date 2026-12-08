@@ -1,11 +1,34 @@
-/* Setting ids (control -> DSP, 0x7F10) and status words (DSP -> control, audio link) of the lean firmware. */
+/* Control -> DSP link of the lean firmware. Settings (0x7F10 id, value) carry the looper, tuner, tempo and EXP; the
+ * rig goes as frames (the platform's fw_take_frame): model data into a slot's arena, the slot's state, a hold that
+ * mutes the output while a patch loads, and the status query the control side polls (the GP-50 has no audio link). */
 #ifndef LEAN_LINK_H
 #define LEAN_LINK_H
 
 #define LEAN_LOOP_BYTES 882048u          /* stock's loop region 0x29000000..0x290d757f */
 
-enum { LEAN_ID_SLOT = 0x100, LEAN_ID_LOOPER = 0x300, LEAN_ID_LOOP_LEVELS, LEAN_ID_TUNER, LEAN_ID_TEMPO, LEAN_ID_EXP };
-enum { LEAN_FIELD_MODEL, LEAN_FIELD_ON, LEAN_FIELD_KNOB };    /* LEAN_ID_SLOT + slot * 16 + field */
-enum { LEAN_LINK_LOOP, LEAN_LINK_POS, LEAN_LINK_LEN, LEAN_LINK_REC, LEAN_LINK_CAP, LEAN_LINK_TUNER,
-       LEAN_LINK_IN_PEAK, LEAN_LINK_OUT_PEAK };
+enum { LEAN_ID_LOOPER = 0x300, LEAN_ID_LOOP_LEVELS, LEAN_ID_TUNER, LEAN_ID_TEMPO, LEAN_ID_EXP };
+
+/* frames: [cmd u16][len u16] then the fields */
+enum {
+    LEAN_CMD_BLOB_BEGIN = 0x7F20,        /* slot u8, engine u8, model u8, 0, bytes u32: the slot stops playing */
+    LEAN_CMD_BLOB_DATA,                  /* slot u8, 0, 0, 0, offset u32, data */
+    LEAN_CMD_BLOB_END,                   /* slot u8: the data is checked and the slot plays again */
+    LEAN_CMD_SLOT,                       /* slot, model, on, engine, knob[LEAN_KNOBS] */
+    LEAN_CMD_HOLD,                       /* 1: fade the output out until 0 */
+    LEAN_CMD_STATUS,                     /* [1: start the worst counts again] -> LEAN_STATUS_WORDS u32 */
+};
+#define LEAN_BLOB_CHUNK 384u             /* data bytes per frame: the platform's frames carry 400 */
+
+enum lean_engine { LEAN_ENGINE_LITE, LEAN_ENGINE_CAB, LEAN_ENGINE_GATE, LEAN_ENGINE_DELAY, LEAN_ENGINE_HALL };
+
+/* status words: looper, tuner, peaks, worst block, late blocks, slots ready (bits), then per slot last and worst cycles */
+enum { LEAN_ST_LOOP, LEAN_ST_POS, LEAN_ST_LEN, LEAN_ST_REC, LEAN_ST_CAP, LEAN_ST_TUNER, LEAN_ST_IN_PEAK,
+       LEAN_ST_OUT_PEAK, LEAN_ST_TOTAL_WORST, LEAN_ST_LATE, LEAN_ST_READY, LEAN_ST_SLOT };
+#define LEAN_STATUS_WORDS (LEAN_ST_SLOT + 2u * 8u)
+
+/* the cab's model data after its 16-byte header {magic, version, sections, bytes}: direct gain, then per section the
+ * trapezoidal SVF's g1 g2 g3 and its band-pass and low-pass weights (Bank 2008's fixed-pole parallel filter) */
+#define LEAN_BLOB_HEADER 16u
+#define LEAN_CAB_MAGIC 0x4243574Cu       /* "LWCB" */
+#define LEAN_CAB_SECTIONS 32u
 #endif

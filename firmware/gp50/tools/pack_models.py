@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Pack the GP-50 lean firmware's models and factory patches into the control app (lean_pack.c).
+
+  pack_models.py OUT_DIR [--costs measured.json]
+
+Lites are exported from schematics/power-profiles with the device player's exporter (lite_host export), cabs are
+fitted from plugin/assets/ir/cabinet as a fixed-pole parallel filter of SVF sections (Bank 2008, E23's recommendation),
+each Lite's output gain is set from a render of take-143950 through the float player. Costs are worst emulated slots
+per block: the E23 cost table for Lites, the rig's own measurement (rig_emu.py) for the rest and wherever --costs
+has a number. Writes firmware/gp50/opengp5/nds32/lean_pack.c (in git) and lean_pack_data.c (not), OUT_DIR/manifest.json and
+OUT_DIR/blobs/. Fails when a factory patch does not
+fit the budget rule (lean_models.c)."""
+import argparse, json, struct, subprocess, sys
+from pathlib import Path
+import numpy as np
+from scipy.io import wavfile
+from scipy.signal import resample_poly
+
+TREE = Path(__file__).resolve().parents[3]
+FS = 44100
+COST_TABLE = Path.home() / 'Documents/livewdf-power-profile-data/gp50-port-2026-12-08/budget/lite-budget-ff4c8b9e/table.csv'
+DI = Path.home() / 'Documents/livewdf-power-profile-data/validation-inputs-2026-12-02/take-143950.f32'
+KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
+LITE, CAB, GATE, DELAY, HALL = range(5)
+CAB_SECTIONS = 24
+CYCLES_PER_KSLOT, RESERVE_SLOTS, BLOCK, HEADROOM = 2590, 14400 + 1013, 278464, 850
+
+# (shown name, kind, profile) — chosen from the E23 cost table and the E22 float-vs-desktop nulls: the cheapest, best
+# nulling and best known of each kind
+LITES = [
+    ('Champ 5F1', 'Amp', 'fender-tweed-champ-5f1-input-1-preamp'),
+    ('DC30 Ch1', 'Amp', 'matchless-dc30-channel-1-preamp'),
+    ('AC15', 'Amp', 'vox-ac15-no-3-ef86-normal-preamp'),
+    ('Tweed Deluxe', 'Amp', 'fender-tweed-deluxe-5e3-instrument-preamp'),
+    ('Princeton', 'Amp', 'fender-princeton-reverb-aa1164-preamp'),
+    ('Twin Reverb', 'Amp', 'fender-twin-reverb-ab763-preamp'),
+    ('Plexi 1959', 'Amp', 'marshall-1959-super-lead-jumped-preamp'),
+    ('JCM800', 'Amp', 'marshall-jcm800-2203-preamp'),
+    ('5150 Lead', 'Amp', 'peavey-5150-lead-preamp'),
+    ('SLO-100', 'Amp', 'soldano-slo-100-preamp'),
+    ('Princeton PA', 'Power', 'fender-princeton-reverb-aa1164'),
+    ('Twin PA', 'Power', 'fender-twin-reverb-ab763'),
+    ('Tweed Dlx PA', 'Power', 'fender-tweed-deluxe-5e3-instrument'),
+    ('JCM800 PA', 'Power', 'marshall-jcm800-2203'),
+    ('AC15 PA', 'Power', 'vox-ac15-no-3-ef86-normal'),
+    ('Rangemaster', 'Drive', 'dallas-rangemaster-treble-booster'),
+    ('DOD 250', 'Drive', 'dod-250-overdrive-preamp-gray'),
+    ('Bluesbreaker', 'Drive', 'marshall-bluesbreaker-mk-i'),
+    ('SD-1', 'Drive', 'boss-sd-1-super-overdrive'),
+    ('Klon', 'Drive', 'klon-centaur'),
+    ('RAT', 'Drive', 'pro-co-rat-lm308'),
+    ('DS-1', 'Drive', 'boss-ds-1a-distortion'),
+    ('Big Muff', 'Drive', 'ehx-big-muff-pi-rams-head-violet'),
+    ('Micro Amp', 'Drive', 'mxr-micro-amp'),
+    ('Neve 1073', 'EQ', 'neve-1073-line-preamp-eh10023'),
+    ('Series 600', 'EQ', 'soundcraft-series-600-mono-input'),
+    ('API 312', 'EQ', 'api-312-preamp-vp312-rev-a'),
+]
+CABS = [('4x12 Green', 'air-marshall-greenback-sm57.wav'), ('1x12 Deluxe', 'air-deluxe-p12q-sm57.wav'),
+        ('2x12 V30', 'air-v30-212-sm57.wav'), ('8x10 Bass', 'air-ampeg-810-md421.wav')]
+# engine, kind, knobs (name, default 0..255), slots until measured (E23: gate, delay; cab 24 sections; hall 6 lines /4)
+RIG = [('Noise Gate', 'Gate', GATE, [('Thresh', 128)], 1875),
+       ('Delay', 'Delay', DELAY, [('Mix', 70), ('Fdbk', 90), ('Time', 150)], 3622),
+       ('Hall', 'Reverb', HALL, [('Mix', 60), ('Decay', 70)], 8502)]
+CAB_SLOTS = 19965
+
+FACTORY = [
+    ('Champ Clean', ['Champ 5F1', '1x12 Deluxe', 'Delay']),
+    ('Tweed Crunch', ['Tweed Deluxe', '1x12 Deluxe']),
+    ('AC15 Chime', ['AC15', '2x12 V30']),
+    ('Princeton', ['Princeton', '1x12 Deluxe', 'Delay']),
+    ('Plexi', ['Plexi 1959', '4x12 Green']),
+    ('JCM800', ['JCM800', '4x12 Green', 'Delay']),
+    ('5150 Lead', ['Noise Gate', '5150 Lead', '4x12 Green']),
+    ('SLO Lead', ['SLO-100', '2x12 V30']),
+    ('Muff Wall', ['Big Muff', '4x12 Green', 'Delay']),
+    ('DOD Drive', ['DOD 250', '2x12 V30', 'Delay']),
+    ('Bass DI', ['Neve 1073', '8x10 Bass']),
+]
+
+
+def run(*cmd, **kw):
+    return subprocess.run(list(map(str, cmd)), check=True, text=True, capture_output=True, **kw).stdout
+
+
+def svf(g, k):
+    a1 = 1 / (1 + g * (g + k))
+    return a1, g * a1, g * a1 * g
+
+
+def fit_cab(path):
+    rate, x = wavfile.read(path)
+    x = x.astype(float) if x.ndim == 1 else x[:, 0].astype(float)
+    if rate != FS:
+        x = resample_poly(x, FS, rate)
+    nf = 1 << 16
+    w = 2 * np.pi * np.geomspace(20, 20000, 2000) / FS
+    target_full = np.fft.rfft(minimum_phase(x), nf)
+    target = target_full[np.round(w / (2 * np.pi) * nf).astype(int)]
+    theta = 2 * np.pi * np.geomspace(20, 20000, CAB_SECTIONS) / FS
+    radius = np.exp(-np.gradient(theta) / 2)
+    sections, cols = [], [np.ones_like(w, dtype=complex)]
+    for r, t in zip(radius, theta):
+        p = r * np.exp(1j * t)
+        sp = (p - 1) / (p + 1)                # the analogue pole of the bilinear map (normalised)
+        g = abs(sp)
+        k = -2 * sp.real / g
+        bp, lp = impulse_basis(g, k, w)
+        sections.append((g, k))
+        cols += [bp, lp]
+    m = np.array(cols).T
+    coef, *_ = np.linalg.lstsq(np.vstack([m.real, m.imag]), np.concatenate([target.real, target.imag]), rcond=None)
+    peak = np.max(np.abs(m @ coef))
+    coef /= peak
+    data = struct.pack('<f', coef[0])
+    for i, (g, k) in enumerate(sections):
+        data += struct.pack('<5f', *svf(g, k), coef[1 + 2 * i], coef[2 + 2 * i])
+    return struct.pack('<4I', 0x4243574C, 1, CAB_SECTIONS, 16 + len(data)) + data, (sections, coef)
+
+
+def impulse_basis(g, k, w, n=1 << 15):
+    """the frequency responses of the section's v1 and v2 outputs, from its impulse response in double (exactly the
+    recursion the DSP runs, so the fit sees what plays)"""
+    g1, g2, g3 = svf(g, k)
+    s1 = s2 = 0.0
+    v1o, v2o = np.zeros(n), np.zeros(n)
+    x = np.zeros(n)
+    x[0] = 1
+    for i in range(n):
+        v3 = x[i] - s2
+        v1 = g1 * s1 + g2 * v3
+        v2 = s2 + g2 * s1 + g3 * v3
+        s1, s2 = 2 * v1 - s1, 2 * v2 - s2
+        v1o[i], v2o[i] = v1, v2
+        if i > 64 and abs(v1) + abs(v2) < 1e-12 and abs(s1) + abs(s2) < 1e-12:
+            break
+    nf = 1 << 16
+    idx = np.round(w / (2 * np.pi) * nf).astype(int)
+    return np.fft.rfft(v1o, nf)[idx], np.fft.rfft(v2o, nf)[idx]
+
+
+def minimum_phase(h):
+    n = 1 << 15
+    spectrum = np.log(np.maximum(np.abs(np.fft.fft(h, n)), 1e-9))
+    cep = np.fft.ifft(spectrum).real
+    fold = np.zeros(n)
+    fold[0], fold[1:n // 2], fold[n // 2] = cep[0], 2 * cep[1:n // 2], cep[n // 2]
+    return np.fft.ifft(np.exp(np.fft.fft(fold))).real[:len(h)]
+
+
+def cycles(slots):
+    return (slots * CYCLES_PER_KSLOT + 999) // 1000
+
+
+def limit():
+    return BLOCK * HEADROOM // 1000 - cycles(RESERVE_SLOTS)
+
+
+def c_str(s):
+    return '"' + s.replace('"', '') + '"'
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('out', type=Path)
+    ap.add_argument('--costs', type=Path, help='measured worst slots per model name (rig_emu.py)')
+    a = ap.parse_args()
+    out = a.out
+    (out / 'blobs').mkdir(parents=True, exist_ok=True)
+    measured = json.loads(a.costs.read_text()) if a.costs else {}
+    host = out / 'lite_host'
+    if not host.exists():
+        run('g++', '-std=c++20', '-O1', f'-I{TREE}/plugin/source', f'-I{TREE}/src', f'-I{TREE}/embedded',
+            TREE / 'firmware/gp50/tools/lite_host.cpp', TREE / 'embedded/lite_player.cpp', '-o', host)
+    table = {r.split(',')[0]: r.split(',') for r in COST_TABLE.read_text().splitlines()[1:]}
+    profiles = TREE / 'schematics/power-profiles'
+    refused = run(host, 'export', FS, out / 'blobs', *[profiles / f'{p}.json' for _, _, p in LITES])
+    if refused.strip():
+        sys.exit(refused)
+    di = np.fromfile(DI, dtype=np.float32)
+    di = resample_poly(di[:48000 * 4], 147, 160).astype(np.float32)
+    di = di[:len(di) // 64 * 64]
+    di.tofile(out / 'di-44k1.f32')
+
+    models = []
+    for name, kind, profile in LITES:
+        blob = (out / 'blobs' / f'{profile}.lite').read_bytes()
+        prof = json.loads((profiles / f'{profile}.json').read_text())
+        knobs = []
+        for kn in prof.get('knobs', [])[:6]:
+            d = kn.get('default', 0.5)
+            if isinstance(kn.get('pot_change'), dict) and kn['pot_change'].get('reversed'):
+                d = 1 - d
+            knobs.append((kn['name'], int(round(255 * min(max(d, 0), 1)))))
+        run(host, 'play', out / 'blobs' / f'{profile}.lite', out / 'di-44k1.f32', out / 'ref.f32',
+            *[f'{v / 255:.6f}' for _, v in knobs])
+        y = np.fromfile(out / 'ref.f32', dtype=np.float32)
+        rms = float(np.sqrt(np.mean(y.astype(float) ** 2)))
+        slots = measured.get(name, int(table[profile][6]))
+        models.append(dict(name=name, kind=kind, engine=LITE, slots=slots, ram=len(blob) - 16, data=blob, file=f'blobs/{profile}.lite',
+                           gain=0.05 / rms, knobs=knobs, source=profile))
+    for name, ir in CABS:
+        data, _ = fit_cab(TREE / 'plugin/assets/ir/cabinet' / ir)
+        (out / 'blobs' / f'{Path(ir).stem}.cab').write_bytes(data)
+        models.append(dict(name=name, kind='Cab', engine=CAB, slots=measured.get(name, CAB_SLOTS), ram=0, data=data,
+                           file=f'blobs/{Path(ir).stem}.cab',
+                           gain=1.0, knobs=[('Level', 128)], source=ir))
+    for name, kind, engine, knobs, slots in RIG:
+        models.append(dict(name=name, kind=kind, engine=engine, slots=measured.get(name, slots), ram=0, data=b'',
+                           gain=1.0, knobs=knobs, source='rig'))
+    models.sort(key=lambda m: (KINDS.index(m['kind']), m['slots']))
+    index = {m['name']: i for i, m in enumerate(models)}
+
+    patches, report = [], []
+    for pname, names in FACTORY:
+        slots = [None] * len(KINDS)
+        for n in names:
+            m = models[index[n]]
+            slots[KINDS.index(m['kind'])] = index[n]
+        total = sum(cycles(models[i]['slots']) for i in slots if i is not None)
+        report.append((pname, total, 100.0 * total / limit()))
+        patches.append((pname, slots))
+
+    data, offsets = b'', []
+    for m in models:
+        offsets.append(len(data))
+        data += m['data'] + bytes(-len(m['data']) % 8)
+    c = ['/* generated by firmware/gp50/tools/pack_models.py: the lean firmware\'s models and factory patches; the model data',
+         ' * itself (lean_pack_data.c) is written by the same run at build time */', '#include "../../ui/lean_models.h"', '',
+         f'extern const uint8_t lean_pack_data[{len(data)}];', '',
+         'const lean_model lean_model_table[] = {']
+    for i, m in enumerate(models):
+        names = ', '.join(c_str(n) for n, _ in m['knobs']) or '0'
+        defaults = ', '.join(str(v) for _, v in m['knobs']) or '0'
+        where = f'lean_pack_data + {offsets[i]}, {len(m["data"])}u' if m['data'] else '0, 0u'
+        c.append(f'    {{ {c_str(m["name"])}, {KINDS.index(m["kind"])}, {m["engine"]}, {len(m["knobs"])}, {m["slots"]}u, '
+                 f'{m["ram"]}u, {m["gain"]:.9e}f, {where}, {{ {names} }}, {{ {defaults} }} }},')
+    c += ['};', 'const unsigned lean_model_count = sizeof lean_model_table / sizeof lean_model_table[0];', '',
+          'const lean_patch lean_factory[] = {']
+    for pname, slots in patches:
+        body = []
+        for i in slots:
+            if i is None:
+                body.append('{ LEAN_NO_MODEL, 0, { 0 } }')
+            else:
+                body.append('{ %d, 1, { %s } }' % (i, ', '.join(str(v) for _, v in models[i]['knobs']) or '0'))
+        c.append(f'    {{ {c_str(pname)}, 0, 200, 1200, {{ {", ".join(body)} }} }},')
+    c += ['};', 'const unsigned lean_factory_count = sizeof lean_factory / sizeof lean_factory[0];', '']
+    fw = TREE / 'firmware/gp50/opengp5/nds32'
+    (fw / 'lean_pack.c').write_text('\n'.join(c))
+    (fw / 'lean_pack_data.c').write_text(
+        '/* generated by firmware/gp50/tools/pack_models.py (not in git): the model data of lean_pack.c */\n#include <stdint.h>\n'
+        f'__attribute__((aligned(8))) const uint8_t lean_pack_data[{len(data)}] = {{\n'
+        + ',\n'.join(','.join(str(b) for b in data[i:i + 32]) for i in range(0, len(data), 32)) + '\n};\n')
+    manifest = dict(version=1, cycles_per_kslot=CYCLES_PER_KSLOT, limit_cycles=limit(),
+                    models=[dict(name=m['name'], kind=m['kind'], engine=m['engine'], slots=m['slots'], file=m.get('file'),
+                                 cycles=cycles(m['slots']), ram=m['ram'], bytes=len(m['data']), gain=m['gain'],
+                                 knobs=m['knobs'], source=m['source']) for m in models],
+                    patches=[dict(name=p, models=[models[i]['name'] for i in s if i is not None], cycles=t,
+                                  percent_of_limit=round(pc, 1)) for (p, s), (_, t, pc) in zip(patches, report)],
+                    pack_bytes=sum(len(m['data']) for m in models))
+    (out / 'manifest.json').write_text(json.dumps(manifest, indent=1))
+    for p, t, pc in report:
+        print(f'{p:14} {t:7} cycles {pc:5.1f} % of the limit')
+    print(f'{len(models)} models, {manifest["pack_bytes"]} bytes of model data')
+    if any(t > limit() for _, t, _ in report):
+        sys.exit('a factory patch does not fit the budget')
+
+
+if __name__ == '__main__':
+    main()

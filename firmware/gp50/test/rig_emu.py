@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Run the lean firmware's DSP rig on an emulated Cortex-M4F (Unicorn) and on the computer, on the packed models.
+
+  rig_emu.py OPENGP5_TREE OUT_DIR [--seconds S]
+
+For every factory patch and for every model alone in its slot: the frames the control side sends (lean_firmware.c's
+order: hold, model data, slot states, hold off), then take-143950 (44.1 kHz, volts / 1.2 V full scale) block by block,
+a knob move on every slot half-way. Reported: the firmware's own per-slot cycle counters (in the emulator they read
+the emulated instruction count, so they are slots), the patch's worst block, the null of the M4 output against the
+same source built for the computer, and the DSP RAM. Writes OUT_DIR/rig_emu.json and OUT_DIR/measured.json (worst
+slots per model, pack_models.py --costs). Needs unicorn (a venv), numpy, arm-none-eabi-gcc."""
+import argparse, ctypes, json, math, struct, subprocess, sys
+from pathlib import Path
+import numpy as np
+from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_BLOCK, UC_HOOK_MEM_READ
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
+
+HERE = Path(__file__).resolve().parent
+FW = HERE.parent
+TREE = FW.parents[1]
+sys.path.insert(0, str(FW))
+import build                                                # noqa: E402  (the DSP player objects, as the image has them)
+
+KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
+CMD_BEGIN, CMD_DATA, CMD_END, CMD_SLOT, CMD_HOLD, CMD_STATUS = range(0x7F20, 0x7F26)
+ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 11
+CHUNK = 384
+STOP = 0x20006BF0
+
+
+def run(*cmd, **kw):
+    r = subprocess.run(list(map(str, cmd)), text=True, capture_output=True, **kw)
+    if r.returncode:
+        sys.exit(f'{cmd[0]} failed:\n{r.stdout[-3000:]}{r.stderr[-3000:]}')
+    return r.stdout
+
+
+def frame(cmd, body):
+    return struct.pack('<HH', cmd, 4 + len(body)) + body
+
+
+def patch_frames(pack, models, slots, knobs):
+    """lean_firmware.c's frames for a patch: slots[kind] = model index or None"""
+    out = [frame(CMD_HOLD, b'\1')]
+    for s, i in enumerate(slots):
+        if i is None or not models[i]['file']:
+            continue
+        data = (pack / models[i]['file']).read_bytes()
+        out.append(frame(CMD_BEGIN, struct.pack('<BBBBI', s, models[i]['engine'], i, 0, len(data))))
+        out += [frame(CMD_DATA, struct.pack('<BBBBI', s, 0, 0, 0, at) + data[at:at + CHUNK]) for at in range(0, len(data), CHUNK)]
+        out.append(frame(CMD_END, bytes([s])))
+    for s, i in enumerate(slots):
+        out.append(slot_frame(models, s, i, knobs[s]))
+    return out + [frame(CMD_HOLD, b'\0')]
+
+
+def slot_frame(models, s, i, knobs):
+    m = models[i] if i is not None else None
+    gain = 10 ** ((knobs[0] - 128) * 12 / 128 / 20) if m and m['engine'] == 1 else (m['gain'] if m else 1.0)
+    return frame(CMD_SLOT, bytes([s, 0xFF if i is None else i, 1, m['engine'] if m else 0]) + bytes(knobs) + struct.pack('<f', gain))
+
+
+class M4:
+    def __init__(self, elf):
+        self.sym = {l.split()[0]: int(l.split()[2], 16) for l in run('arm-none-eabi-nm', '-P', elf).splitlines() if len(l.split()) > 2}
+        self.cpu = cpu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
+        for base, size in ((0x4000, 0x40000), (0x20000000, 0x8000), (0x10000000, 0x20000), (0x29000000, 0xE0000), (0xE0000000, 0x10000)):
+            cpu.mem_map(base, size)
+        cpu.mem_write(0xE000ED88, struct.pack('<I', 0xF00000))          # the FPU on
+        heads = run('arm-none-eabi-objdump', '-h', elf)
+        for name, size, vma in __import__('re').findall(r'^\s*\d+\s+(\.\S+)\s+([0-9a-f]+)\s+([0-9a-f]+)', heads, __import__('re').M):
+            if name in ('.text', '.data', '.code_ram'):
+                tmp = Path(elf).with_name(Path(elf).stem + name.replace('.', '_') + '.bin')
+                run('arm-none-eabi-objcopy', '-O', 'binary', '-j', name, elf, tmp)
+                cpu.mem_write(int(vma, 16), tmp.read_bytes())
+        self.count = 0
+        self.sizes = {}
+        cpu.hook_add(UC_HOOK_BLOCK, self.block)
+        cpu.hook_add(UC_HOOK_MEM_READ, self.cyccnt, begin=0x20007F00, end=0x20007F03)
+
+    def block(self, _, address, length, __):
+        n = self.sizes.get((address, length))
+        if n is None:                                     # Thumb-2: a halfword from 0xE800 up starts a 32-bit one
+            code, at, n = bytes(self.cpu.mem_read(address, length)), 0, 0
+            while at < length:
+                at += 4 if (code[at + 1] & 0xF8) >= 0xE8 else 2
+                n += 1
+            self.sizes[(address, length)] = n
+        self.count += n
+
+    def cyccnt(self, uc, *_):
+        uc.mem_write(0x20007F00, struct.pack('<I', self.count & 0xFFFFFFFF))
+
+    def call(self, name):
+        start = self.count
+        self.cpu.reg_write(UC_ARM_REG_SP, STOP)
+        self.cpu.reg_write(UC_ARM_REG_LR, STOP | 1)
+        self.cpu.emu_start(self.sym[name] | 1, STOP, count=100_000_000)
+        assert self.cpu.reg_read(UC_ARM_REG_PC) == STOP, name
+        return self.count - start
+
+    def command(self, f):
+        self.cpu.mem_write(self.sym['probe_frame'], f)
+        self.cpu.mem_write(self.sym['probe_frame_len'], struct.pack('<I', len(f)))
+        self.call('probe_command')
+        n = struct.unpack('<I', self.cpu.mem_read(self.sym['probe_reply_len'], 4))[0]
+        return bytes(self.cpu.mem_read(self.sym['probe_reply'], n))
+
+    def block_io(self, x):
+        self.cpu.mem_write(self.sym['probe_in'], x.tobytes())
+        slots = self.call('probe_block')
+        return slots, [np.frombuffer(self.cpu.mem_read(self.sym[f'probe_{s}'], 256), np.int32).copy() for s in ('left', 'right')]
+
+
+class Host:
+    def __init__(self, so):
+        self.lib = ctypes.CDLL(str(so))
+        self.frame = (ctypes.c_uint8 * 512).in_dll(self.lib, 'probe_frame')
+        self.frame_len = ctypes.c_uint32.in_dll(self.lib, 'probe_frame_len')
+        self.reply = (ctypes.c_uint8 * 256).in_dll(self.lib, 'probe_reply')
+        self.io = {s: (ctypes.c_int32 * 64).in_dll(self.lib, f'probe_{s}') for s in ('in', 'left', 'right')}
+        self.lib.probe_command.restype = ctypes.c_uint32
+
+    def call(self, name):
+        getattr(self.lib, name)()
+
+    def command(self, f):
+        ctypes.memmove(self.frame, f, len(f))
+        self.frame_len.value = len(f)
+        return bytes(self.reply[:self.lib.probe_command()])
+
+    def block_io(self, x):
+        ctypes.memmove(self.io['in'], x.tobytes(), 256)
+        self.lib.probe_block()
+        return 0, [np.frombuffer(bytes(self.io[s]), np.int32).copy() for s in ('left', 'right')]
+
+
+def play(target, frames, models, slots, knobs, signal):
+    target.call('probe_init')
+    for f in frames:
+        target.command(f)
+    target.command(frame(CMD_STATUS, b'\1'))
+    worst, out = 0, []
+    half = len(signal) // 64 // 2
+    for b in range(len(signal) // 64):
+        if b == half:                                     # every slot's first knob moves
+            for s, i in enumerate(slots):
+                k = list(knobs[s])
+                k[0] = (k[0] + 64) % 256
+                target.command(slot_frame(models, s, i, k))
+        c, lr = target.block_io(signal[b * 64:(b + 1) * 64])
+        worst = max(worst, c)
+        out.append(np.stack(lr))
+    r = target.command(frame(CMD_STATUS, b'\0'))
+    w = struct.unpack(f'<{(len(r) - 4) // 4}I', r[4:])
+    return worst, np.concatenate(out, axis=1).astype(np.float64) / 2 ** 31, w
+
+
+def null_db(a, b):
+    return 10 * math.log10(max(np.sum((a - b) ** 2), 1e-300) / max(np.sum(a ** 2), 1e-300))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('opengp5', type=Path)
+    ap.add_argument('out', type=Path)
+    ap.add_argument('--seconds', type=float, default=3.0)
+    ap.add_argument('--only', help='comma-separated patch names')
+    a = ap.parse_args()
+    out = a.out
+    out.mkdir(parents=True, exist_ok=True)
+    pack = out / 'pack'
+    run(sys.executable, FW / 'tools/pack_models.py', pack)
+    manifest = json.loads((pack / 'manifest.json').read_text())
+    models = manifest['models']
+    index = {m['name']: i for i, m in enumerate(models)}
+    hot = build.player_object(out / 'player')
+    plat = a.opengp5 / 'platform/dsp'
+    inc = [f'-I{plat}', f'-I{FW / "opengp5/dsp"}', f'-I{FW / "opengp5"}', '-DGP50_BOARD', '-DGP5_FIRMWARE']
+    elf = out / 'rig_probe.elf'
+    run('arm-none-eabi-gcc', *build.ARM, '-O2', '-ffreestanding', '-fno-math-errno', '-nostdlib', '-nostartfiles',
+        '-ffunction-sections', '-fdata-sections', *inc, f'-Wl,-T,{HERE / "rig_probe.ld"}', '-Wl,--gc-sections',
+        '-Wl,-u,probe_init,-u,probe_command,-u,probe_block', HERE / 'rig_probe.c', plat / 'gp5_math.c', hot, '-lgcc', '-o', elf)
+    so = out / 'rig_probe_host.so'
+    run('c++', *build.PLAYER, '-fPIC', '-O2', '-c', TREE / 'embedded/lite_player.cpp', '-o', out / 'lite_player_host.o')
+    run('cc', '-std=gnu99', '-O2', '-fPIC', '-shared', '-DGP5_HOST', *inc, HERE / 'rig_probe.c', plat / 'gp5_math.c',
+        out / 'lite_player_host.o', '-o', so)
+    sizes = dict((n, int(s, 16)) for n, s in __import__('re').findall(r'^\s*\d+\s+(\.\S+)\s+([0-9a-f]+)', run('arm-none-eabi-objdump', '-h', elf), __import__('re').M))
+    m4, host = M4(elf), Host(so)
+    x = np.fromfile(pack / 'di-44k1.f32', np.float32)[:int(a.seconds * 44100) // 64 * 64]
+    signal = np.clip(np.round(x.astype(np.float64) / 1.2 * 2 ** 31), -2 ** 31, 2 ** 31 - 1).astype(np.int32)
+    defaults = lambda i: [v for _, v in models[i]['knobs']] + [0] * (6 - len(models[i]['knobs'])) if i is not None else [0] * 6
+    result = dict(ram=dict(text=sizes.get('.text'), vars=sizes.get('.data', 0) + sizes.get('.bss', 0),
+                           large=sizes.get('.large'), code_ram=sizes.get('.code_ram')), patches=[], models=[])
+    measured = {}
+    runs = [('patch', p['name'], p['models']) for p in manifest['patches'] if not a.only or p['name'] in a.only.split(',')]
+    runs += [('model', m['name'], [m['name']]) for m in models] if not a.only else []
+    for what, name, names in runs:
+        slots = [None] * 8
+        for n in names:
+            slots[KINDS.index(models[index[n]]['kind'])] = index[n]
+        knobs = [defaults(i) for i in slots]
+        frames = patch_frames(pack, models, slots, knobs)
+        worst, y_m4, w = play(m4, frames, models, slots, knobs, signal)
+        _, y_host, _ = play(host, frames, models, slots, knobs, signal)
+        per_slot = {KINDS[s]: w[ST_SLOT + 2 * s + 1] for s in range(8) if slots[s] is not None}
+        row = dict(name=name, models=names, block_worst_slots=worst, slots_worst=per_slot, ready=w[ST_READY],
+                   rig_worst_slots=w[ST_TOTAL], null_db=round(null_db(y_host, y_m4), 1),
+                   peak_dbfs=round(20 * math.log10(max(np.max(np.abs(y_m4)), 1e-9)), 1),
+                   rms_dbfs=round(10 * math.log10(max(np.mean(y_m4 ** 2), 1e-18)), 1))
+        if what == 'model':
+            measured[name] = max(per_slot.values())
+            result['models'].append(row)
+        else:
+            result['patches'].append(row)
+        print(json.dumps(row), flush=True)
+    (out / 'rig_emu.json').write_text(json.dumps(result, indent=1))
+    if measured:
+        (out / 'measured.json').write_text(json.dumps(measured, indent=1))
+
+
+if __name__ == '__main__':
+    main()

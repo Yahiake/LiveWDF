@@ -1,30 +1,31 @@
-/* GP-50 lean firmware: the models stored on the pedal, the patch format, and the DSP budget arithmetic.
- * Budget rule (gp50-link-device.md §3, owner 12-03): a patch is admitted when its slots' worst-case cycles plus
- * the fixed I/O cost and the looper reserve stay under LEAN_HEADROOM_PCT of a block; a patch or a pick that does
- * not fit is refused, never loaded with slots bypassed. A slot that is switched off keeps its cost reserved, so
- * switching it on never needs a check. */
+/* GP-50 lean firmware: the models stored on the pedal (lean_pack.c, written by tools/pack_models.py), the patch format,
+ * and the DSP budget. Admission is embedded/rig_budget.h's rig_fits (owner 12-03: a patch or a pick that does not fit
+ * is refused, never loaded with slots bypassed); a slot that is switched off keeps its cost reserved, so switching it on
+ * never needs a check. Costs are the cost table's worst emulated slots per block times the cycles per slot measured on
+ * the pedal with the hot code in the 128 KB bank (E23, 12-08); the reserve is the looper's worst block (E29) and the
+ * block I/O, in the same units. */
 #ifndef LEAN_MODELS_H
 #define LEAN_MODELS_H
 #include <stdint.h>
 
 #define LEAN_BLOCK_CYCLES 278464u       /* DSP cycles per 64 samples at 44.1 kHz */
-#define LEAN_HEADROOM_PCT 85u
-/* The looper may start at any moment (gp50-looper-tuner.md §3). Its worst block, overdub with a layer merge at 12-bit,
- * is 14.4k Thumb slots on the emulated M4: 9 % of a block at the guessed 1.6 cycles a slot, rounded up. */
-#define LEAN_LOOPER_RESERVE_PCT 9u
-#define LEAN_IO_CYCLES 6000u            /* stub: codec, link and level, until the DWT count on the pedal */
+#define LEAN_CYCLES_PER_KSLOT 2590u     /* cycles per 1000 emulated slots, code and state in the 128 KB bank */
+#define LEAN_RESERVE_SLOTS (14400u + 1013u)   /* looper overdub with a layer merge (E29) + block I/O (E23) */
+#define LEAN_RAM_ARENA 8192u            /* per Lite slot */
 
-enum lean_kind { LEAN_GATE, LEAN_COMP, LEAN_DRIVE, LEAN_DIST, LEAN_AMP, LEAN_MOD, LEAN_EQ, LEAN_CAB, LEAN_DELAY,
-                 LEAN_REVERB, LEAN_KINDS };
-#define LEAN_SLOTS LEAN_KINDS           /* the fixed Lite-only slot order, one slot per kind */
+enum lean_kind { LEAN_GATE, LEAN_DRIVE, LEAN_AMP, LEAN_POWER, LEAN_EQ, LEAN_CAB, LEAN_DELAY, LEAN_REVERB, LEAN_KINDS };
+#define LEAN_SLOTS LEAN_KINDS           /* the fixed slot order, one slot per kind */
 #define LEAN_KNOBS 6u
 #define LEAN_NO_MODEL 0xFFu
 
 typedef struct {
     const char *name;
-    uint8_t kind;
-    uint8_t knobs;
-    uint32_t worst_cycles;              /* per block; stub until the Lite budget stream measures them */
+    uint8_t kind, engine, knobs;
+    uint32_t slots;                     /* worst emulated slots per block */
+    uint32_t ram;
+    float gain;                         /* a Lite's output to the rig's digital level */
+    const uint8_t *data;                /* model data sent to the DSP (Lite blob, cab sections), or 0 */
+    uint32_t bytes;
     const char *knob_name[LEAN_KNOBS];  /* the three most useful first: L / M / R */
     uint8_t knob_default[LEAN_KNOBS];
 } lean_model;
@@ -45,10 +46,13 @@ typedef struct {
 
 extern const lean_model lean_model_table[];
 extern const unsigned lean_model_count;
+extern const lean_patch lean_factory[];
+extern const unsigned lean_factory_count;
 extern const char *const lean_kind_name[LEAN_KINDS];
 
+uint32_t lean_model_cycles(unsigned model);               /* 0 for none */
 uint32_t lean_budget_limit(void);                         /* cycles a patch may take */
-uint32_t lean_patch_cycles(const lean_patch *p);          /* slots + I/O */
+uint32_t lean_patch_cycles(const lean_patch *p);
 /* The cycles p would take with `model` (or LEAN_NO_MODEL) in `slot`; *fits says whether it is admitted. */
 uint32_t lean_budget_try(const lean_patch *p, unsigned slot, unsigned model, int *fits);
 unsigned lean_cycles_pct(uint32_t cycles);                /* percent of a block, rounded up */
