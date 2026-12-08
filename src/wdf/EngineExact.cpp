@@ -29,6 +29,7 @@ namespace {
 
 constexpr int kLevels = 20;      // switch times resolve to T / 2^20
 constexpr int kChunkLevel = 4;   // switching functions are checked every T / 16
+constexpr int kFineLevel = 6;
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
 constexpr int kAlgSlots = 32, kDynSlots = 64;
 constexpr int kMaxPasses = 4, kMaxRelinearise = 3;
@@ -270,7 +271,6 @@ struct ExactSection {
     std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4;
     std::vector<int> latchModes;
     long long fallbacks = 0;
-    int dense = std::getenv("LWDF_EXACT_DENSE") ? std::atoi(std::getenv("LWDF_EXACT_DENSE")) : 0;
     int freshEvery = std::getenv("LWDF_EXACT_FRESH") ? std::atoi(std::getenv("LWDF_EXACT_FRESH")) : 0;
     int traceLeft = std::getenv("LWDF_EXACT_TRACE") ? std::atoi(std::getenv("LWDF_EXACT_TRACE")) : 0;
     int nbAll = 0;
@@ -1070,7 +1070,8 @@ struct ExactSection {
         if (m.segAlg != al)
             segment(m, *al);
         record(m, *al, s, t);
-        const long long chunk = kFull >> (m.switching && dense > 1 ? dense : m.chunkLevel);
+        // After a switch the exported voltage settles along exponentials: modules reading it get it every T / 64.
+        const long long chunk = kFull >> m.chunkLevel, fine = kFull >> kFineLevel;
         int events = 0;
         flips = 0;
         flipsAt = 0.0;
@@ -1083,13 +1084,14 @@ struct ExactSection {
                 m.gStart[q] = std::min(guardAt(m, *dy, q, s, t), 0.0);
             bool hit = false;
             while (t < m.tE && !hit) {
-                long long piece = std::min(chunk, m.tE - t);
+                const bool settling = events > 0 && !m.exportPort.empty();
+                long long piece = std::min(settling ? fine : chunk, m.tE - t);
                 piece = floorPow2(piece);
                 propagate(e, m, *dy, s, m.s1.data(), t, levelOf(piece));
                 if (!crossed(m, *dy, m.s1.data(), t + piece)) {
                     std::copy(m.s1.begin(), m.s1.end(), m.s.begin());
                     t += piece;
-                    if (dense && t < m.tE)
+                    if (settling && t < m.tE)
                         record(m, *al, s, t);
                     continue;
                 }
@@ -1658,7 +1660,7 @@ void EngineStep::detectExactSection() {
         m.gdA.assign(maxGuards, 0.0);
         m.gdE.assign(maxGuards, 0.0);
         m.gStart.assign(maxGuards, 0.0);
-        m.traj.resize(kMaxEvents + 4 + 64);
+        m.traj.resize(2 * kMaxEvents + 4 + (1 << kFineLevel));
         for (auto& pt : m.traj)
             pt.v.assign(m.exportPort.size(), 0.0);
         m.bps.reserve(64 * 4);
