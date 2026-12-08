@@ -258,6 +258,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
                 juce::ParameterID{id + "_pot_" + juce::String(i), 4}, name + "Pot " + juce::String(i + 1),
                 juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f, dial));
     }
+    if (chain::synth && juce::PluginHostType::getPluginLoadedAs() == wrapperType_Standalone)
+        params.push_back(std::make_unique<juce::AudioParameterBool>(
+            juce::ParameterID{"computer_keyboard", 1}, "Computer keyboard", false,
+            juce::AudioParameterBoolAttributes().withAutomatable(false)));
 
     return { params.begin(), params.end() };
 }

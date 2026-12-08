@@ -693,6 +693,9 @@ LiveWDFPluginEditor::~LiveWDFPluginEditor() {
         factoryIrCredits_->dismiss();
     setLookAndFeel(nullptr);
     stopTimer();
+    keyboard_.releaseAll();
+    if (keyboardWindow_ != nullptr)
+        keyboardWindow_->removeKeyListener(&keyboard_);
 }
 
 void LiveWDFPluginEditor::updateScopeScales() {
@@ -981,21 +984,28 @@ void LiveWDFPluginEditor::showRigPresets(int block) {
 
 // The settings sheet holds the standalone window's audio settings; the state saves itself, so its Options menu goes.
 void LiveWDFPluginEditor::parentHierarchyChanged() {
-    if (auto* window = findParentComponentOfClass<juce::StandaloneFilterWindow>())
+    if (auto* window = findParentComponentOfClass<juce::StandaloneFilterWindow>()) {
         for (auto* child : window->getChildren())
             if (auto* button = dynamic_cast<juce::TextButton*>(child); button != nullptr && button->getButtonText() == "Options")
                 button->setVisible(false);
+        if (keyboardWindow_ == nullptr && (keyboard_.on = processor_.getAPVTS().getRawParameterValue("computer_keyboard")) != nullptr) {
+            keyboard_.midi = &window->getPluginHolder()->player.getMidiMessageCollector();
+            window->addKeyListener(&keyboard_);
+            keyboardWindow_ = window;
+        }
+    }
 }
 
 void LiveWDFPluginEditor::showSettings() {
     // Recalibrate CPU, the standalone's audio settings, every block's Lite switch, the host's export choices,
-    // the app's USB audio settings, About.
+    // the app's USB audio settings, the standalone synth's computer keyboard, About.
     struct Sheet final : juce::Component, juce::Timer {
         explicit Sheet(LiveWDFPluginEditor& owner) : processor(owner.processor_) {
             static constexpr std::pair<const char*, const char*> exports[] = {
                 {"accurate_export", "Accurate when the host renders offline"},
                 {"export_4x", "4x Polyphase when the host renders offline"},
-                {"report_latency", "Report oversampling delay to the host"}};
+                {"report_latency", "Report oversampling delay to the host"},
+                {"computer_keyboard", "Play notes on the computer keyboard"}};
             liteTitle.setText("Preview configuration", juce::dontSendNotification);
             addAndMakeVisible(liteTitle);
             // The blocks in chain order, an amp's preamp and power amp apart, under one row that sets them all.
@@ -1025,6 +1035,8 @@ void LiveWDFPluginEditor::showSettings() {
             blocks.setScrollBarsShown(true, false);
             addAndMakeVisible(blocks);
             for (size_t i = 0; !compactLayout && i < exportChoices.size(); ++i) {
+                if (owner.processor_.getAPVTS().getParameter(exports[i].first) == nullptr)
+                    continue;
                 exportChoices[i].button.setButtonText(exports[i].second);
                 exportChoices[i].attachment = std::make_unique<ButtonAttachment>(owner.processor_.getAPVTS(), exports[i].first,
                                                                                  exportChoices[i].button);
@@ -1042,7 +1054,8 @@ void LiveWDFPluginEditor::showSettings() {
                                                                      juce::StandalonePluginHolder::getInstance() ? &audio : nullptr})
                 if (child != nullptr)
                     addAndMakeVisible(child);
-            const int rows = 3 + audio.isVisible() + static_cast<int>(lite.size()) + (compactLayout ? 0 : static_cast<int>(exportChoices.size()));
+            const int rows = 3 + audio.isVisible() + static_cast<int>(lite.size())
+                           + static_cast<int>(std::ranges::count_if(exportChoices, [](const auto& c) { return c.button.isVisible(); }));
             setSize(juce::jmin(360, owner.getWidth() - 2 * Ui::gutter), juce::jmin(owner.getHeight() - 4 * Ui::globalButton,
                     rows * (Ui::gap + Ui::globalButton) + Ui::gap + (hostSettings != nullptr ? hostSettings->getHeight() + Ui::gap : 0)));
             timerCallback();
@@ -1105,7 +1118,7 @@ void LiveWDFPluginEditor::showSettings() {
         juce::Viewport blocks;
         juce::Component list;
         struct ExportChoice { juce::ToggleButton button; std::unique_ptr<ButtonAttachment> attachment; };
-        std::array<ExportChoice, 3> exportChoices;
+        std::array<ExportChoice, 4> exportChoices;
     };
     juce::CallOutBox::launchAsynchronously(std::make_unique<Sheet>(*this), settingsBtn_.getBounds(), this);
 }
@@ -1526,6 +1539,8 @@ void LiveWDFPluginEditor::refreshSolveQuality() {
 }
 
 void LiveWDFPluginEditor::timerCallback() {
+    if (!keyboard_.enabled() || getPeer() == nullptr || !getPeer()->isFocused())
+        keyboard_.releaseAll();
     if (processor_.loading())
         return;
     refreshOutputSelectors();
