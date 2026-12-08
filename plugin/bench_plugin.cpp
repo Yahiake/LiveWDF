@@ -712,7 +712,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         return 1;
     }
     if (cabinet.isNotEmpty()) {
-        if (!processor.selectFactoryOutputImpulse(false, cabinet)) {
+        const juce::File user(juce::File::isAbsolutePath(cabinet) ? cabinet : juce::String());
+        if (user.existsAsFile() ? !processor.loadOutputImpulse(false, user) : !processor.selectFactoryOutputImpulse(false, cabinet)) {
             std::fprintf(stderr, "Unknown factory cabinet %s\n", cabinet.toRawUTF8());
             return 1;
         }
