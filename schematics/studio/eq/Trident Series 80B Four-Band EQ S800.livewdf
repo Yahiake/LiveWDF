@@ -548,7 +548,7 @@
       "properties": {},
       "type": "res",
       "values": {
-        "value": 6800
+        "value": 12000
       },
       "visual": {
         "flipped": false,
@@ -582,7 +582,7 @@
       "properties": {},
       "type": "res",
       "values": {
-        "value": 6800
+        "value": 12000
       },
       "visual": {
         "flipped": false,
@@ -1198,7 +1198,7 @@
       }
     }
   ],
-  "description": "Series 80/80B four-band equalizer traced from Joel Cameron’s DIY Series 80-Type Equaliser, draft three (14 February 2008), cross-checked against the May 2008 S800 V2 board. Signal enters C4 after the line receiver and leaves the 50 Hz low-cut section before the balanced line driver. Both shelving controls share IC2. Both swept mid controls share IC3 and retain the interaction between the original bands. Each dual 100 kΩ reverse-log control tunes its TL071 active RC filter. Small-signal boost maxima span approximately 100 Hz–1.4 kHz and 0.98–14.1 kHz. The low-mid end resistors are 6.8 kΩ like the high mid's, for the manual's 100 Hz–1.5 kHz; the trace's 12 kΩ gave only 95–840 Hz. EQ bypass opens the shelf summing path and grounds the mid injection return. Source impedance is 47 Ω. R35 preserves the 15 kΩ load of the following balanced driver. Supply is ±18 V. Component values and lead designations refer to this documented S800 implementation.",
+  "description": "Series 80/80B four-band equalizer from the Trident Series 80 input module drawing ED3182 issue 2 (26-10-79) and its component schedule; the layout follows Joel Cameron’s DIY Series 80-Type Equaliser, draft three (14 February 2008). Signal enters C4 after the line receiver and leaves the 50 Hz low-cut section before the balanced line driver. Both shelving controls share IC2. Both swept mid controls share IC3 and retain the interaction between the original bands. Each dual 100 kΩ reverse-log control tunes its TL071 active RC filter. Small-signal boost maxima span approximately 95–840 Hz and 0.98–14.1 kHz; the low-mid R50/R57 are 12 kΩ on the schedule, so the low mid does not reach the reissue manual's 1.5 kHz. EQ bypass opens the shelf summing path and grounds the mid injection return. Source impedance is 47 Ω. R35 preserves the 15 kΩ load of the following balanced driver. Supply is ±18 V. Component values and lead designations refer to this documented S800 implementation.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",

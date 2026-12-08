@@ -8686,24 +8686,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10416652222646171,
-        "mean": -0.0002596241887044272,
-        "peak": 0.3075896943821075,
-        "max_step": 0.07614859030892074,
-        "band_375": 0.0961225643846519,
-        "band_1500": 0.05730863828370017,
-        "band_6000": 0.03881518312303648
+        "ac_rms": 0.10417951605810305,
+        "mean": -0.0002596842334377211,
+        "peak": 0.30758497233543175,
+        "max_step": 0.07614628316446731,
+        "band_375": 0.09614892753381934,
+        "band_1500": 0.057297905144835265,
+        "band_6000": 0.03881255245366151
       },
       "wave_bounds": {
-        "ac_rms": 0.10416652222646171,
-        "mean": -0.0002596241887044272,
-        "peak": 0.3075896943821075,
-        "max_step": 0.07614859030892074
+        "ac_rms": 0.10417951605810305,
+        "mean": -0.0002596842334377211,
+        "peak": 0.30758497233543175,
+        "max_step": 0.07614628316446731
       },
-      "circuit_sha256": "537aff127dc47d6bdce46f01f82529087f6395b4c9ece6844e4250784e44a18e",
+      "circuit_sha256": "426f127946efb1020f4d7bae9d9adb3c25f526b5f5750a746fa8759bf19abab7",
       "case": "Trident Series 80B Four-Band EQ S800",
-      "wave": "b28d4c4056f575f39bb715e420ecb57ab0867f67d9a806eb3cc4be2386d469c4.f32.gz",
-      "wave_sha256": "b28d4c4056f575f39bb715e420ecb57ab0867f67d9a806eb3cc4be2386d469c4",
+      "wave": "99b2ec962d3cadce5e5bacf146a2c8d91030fc24937cd42c8eb9d53096703d54.f32.gz",
+      "wave_sha256": "99b2ec962d3cadce5e5bacf146a2c8d91030fc24937cd42c8eb9d53096703d54",
       "reference_stride": 7
     },
     "Trident Series 80B Four-Band EQ S800/fast": {
@@ -8720,24 +8720,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.1041665222263239,
-        "mean": -0.0002596241887077948,
-        "peak": 0.3075896943808617,
-        "max_step": 0.07614859030909171,
-        "band_375": 0.09612256438454392,
-        "band_1500": 0.05730863828359871,
-        "band_6000": 0.038815183122986575
+        "ac_rms": 0.10417951605811879,
+        "mean": -0.000259684233439511,
+        "peak": 0.3075849723363312,
+        "max_step": 0.07614628316456998,
+        "band_375": 0.09614892753382198,
+        "band_1500": 0.057297905144869925,
+        "band_6000": 0.038812552453659874
       },
       "wave_bounds": {
-        "ac_rms": 0.1041665222263239,
-        "mean": -0.0002596241887077948,
-        "peak": 0.3075896943808617,
-        "max_step": 0.07614859030909171
+        "ac_rms": 0.10417951605811879,
+        "mean": -0.000259684233439511,
+        "peak": 0.3075849723363312,
+        "max_step": 0.07614628316456998
       },
-      "circuit_sha256": "537aff127dc47d6bdce46f01f82529087f6395b4c9ece6844e4250784e44a18e",
+      "circuit_sha256": "426f127946efb1020f4d7bae9d9adb3c25f526b5f5750a746fa8759bf19abab7",
       "case": "Trident Series 80B Four-Band EQ S800",
-      "wave": "b28d4c4056f575f39bb715e420ecb57ab0867f67d9a806eb3cc4be2386d469c4.f32.gz",
-      "wave_sha256": "b28d4c4056f575f39bb715e420ecb57ab0867f67d9a806eb3cc4be2386d469c4",
+      "wave": "99b2ec962d3cadce5e5bacf146a2c8d91030fc24937cd42c8eb9d53096703d54.f32.gz",
+      "wave_sha256": "99b2ec962d3cadce5e5bacf146a2c8d91030fc24937cd42c8eb9d53096703d54",
       "reference_stride": 7
     },
     "Trident Series 80B Four-Band EQ S800/preview": {
@@ -8754,24 +8754,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10416652222625739,
-        "mean": -0.00025962418870889407,
-        "peak": 0.3075896943811205,
-        "max_step": 0.07614859030901683,
-        "band_375": 0.09612256438448886,
-        "band_1500": 0.05730863828355718,
-        "band_6000": 0.038815183122949834
+        "ac_rms": 0.10417951605819502,
+        "mean": -0.00025968423344054455,
+        "peak": 0.30758497233573906,
+        "max_step": 0.07614628316463216,
+        "band_375": 0.09614892753390397,
+        "band_1500": 0.057297905144893344,
+        "band_6000": 0.03881255245369179
       },
       "wave_bounds": {
-        "ac_rms": 0.10416652222625739,
-        "mean": -0.00025962418870889407,
-        "peak": 0.3075896943811205,
-        "max_step": 0.07614859030901683
+        "ac_rms": 0.10417951605819502,
+        "mean": -0.00025968423344054455,
+        "peak": 0.30758497233573906,
+        "max_step": 0.07614628316463216
       },
-      "circuit_sha256": "537aff127dc47d6bdce46f01f82529087f6395b4c9ece6844e4250784e44a18e",
+      "circuit_sha256": "426f127946efb1020f4d7bae9d9adb3c25f526b5f5750a746fa8759bf19abab7",
       "case": "Trident Series 80B Four-Band EQ S800",
-      "wave": "b28d4c4056f575f39bb715e420ecb57ab0867f67d9a806eb3cc4be2386d469c4.f32.gz",
-      "wave_sha256": "b28d4c4056f575f39bb715e420ecb57ab0867f67d9a806eb3cc4be2386d469c4",
+      "wave": "99b2ec962d3cadce5e5bacf146a2c8d91030fc24937cd42c8eb9d53096703d54.f32.gz",
+      "wave_sha256": "99b2ec962d3cadce5e5bacf146a2c8d91030fc24937cd42c8eb9d53096703d54",
       "reference_stride": 7
     },
     "UREI 545 Parametric Equalizer/accurate": {
@@ -19384,8 +19384,8 @@
     }
   },
   "provenance": {
-    "declared_core_revision": "8e52b095c9acfba8a22b66bcff6e22c3c2c54c67",
-    "renderer_sha256": "f64100dca99d881c6bc0cdd8ad6c418b3e1cc7b25336345c0403bf1cca6deae7",
+    "declared_core_revision": "fb7bf3fccebf24f9e901f789b9c4cd49a4754c62",
+    "renderer_sha256": "80b73462da6bd1247434fcc976203619f0d8b9bd8e8c9abad4c7a2bbd19e962a",
     "sample_rate": 48000,
     "block_size": 128,
     "oversampling": 1,
