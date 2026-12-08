@@ -197,7 +197,7 @@ void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buff
 }
 
 void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept {
-    const std::unique_lock lock(engineMutex_, std::try_to_lock);
+    const auto lock = tryLockEngine();
     if (!lock.owns_lock())
         return lockMissed();
     if (echoDevice())
@@ -1018,8 +1018,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 
     const bool wantStereo = stereoRequested && numChannels > 1;
 
-    // Try to acquire engine lock (never block audio thread)
-    std::unique_lock<std::mutex> lock(engineMutex_, std::try_to_lock);
+    std::unique_lock<std::mutex> lock = tryLockEngine();
     const double presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
     const double inputScale = afterAmp_ ? afterAmpVolts_ : chainInput ? chainVolts : presetInput;
