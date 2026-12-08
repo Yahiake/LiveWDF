@@ -144,7 +144,7 @@ Buffer cabinetImpulse() {
 // The factory cabs' makeup keeps the loudness (BS.1770, gated) of amp DI renders through the cab equal to without it.
 // A user cab gets the same from the spectrum of that programme: the factory amps alone at defaults on the five DI
 // fixtures in Preview, K-weighted, as each third-octave band's share of the power, bands centred on 20 Hz * 2^(b/3).
-constexpr std::array<double, 31> programmeShare = {4.58e-05, 0.0002449, 0.000647, 0.0006853, 0.000901, 0.002108, 0.02288, 0.1119, 0.01549, 0.03515, 0.0465, 0.04634, 0.1439, 0.09641, 0.04187, 0.1036, 0.05058, 0.05591, 0.02555, 0.04312, 0.05328, 0.02835, 0.03426, 0.01011, 0.01413, 0.00403, 0.002415, 0.00176, 0.001458, 0.002229, 0.004222};
+constexpr std::array<double, 31> programmeShare = {3.611e-05, 0.0001582, 0.000378, 0.000436, 0.0006258, 0.00142, 0.01851, 0.1017, 0.01309, 0.03471, 0.04677, 0.04802, 0.1372, 0.102, 0.041, 0.1043, 0.05278, 0.05849, 0.02537, 0.04953, 0.05835, 0.03195, 0.03413, 0.01144, 0.01325, 0.004646, 0.002817, 0.001896, 0.001364, 0.001461, 0.002259};
 
 float userCabinetMakeupDb(const Buffer& ir, double rate) {
     const int length = std::min(ir.getNumSamples(), 1 << 17);
