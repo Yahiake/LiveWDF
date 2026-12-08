@@ -207,6 +207,8 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_power_amp COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf"
         --check-power-amp)
+    add_test(NAME livewdf_amp_cuts COMMAND LiveWDF_PluginBench --check-amp-cuts "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     add_test(NAME livewdf_power_amp_profile COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
         --check-power-amp)

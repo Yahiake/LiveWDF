@@ -235,30 +235,36 @@ def run():
                 dest = work / f'{i}.f32'
                 mode = [*(['--fast-live'] if args.fast_live else []),
                         *(['--live-preview'] if args.live_preview or args.loudness else [])]
+                stages = [['--preamp-only'] if args.preamp_only else []]
+                if args.power_amp_chain:
+                    # The bench plays at the matched level, which the Power amp position reads at preampFullScaleVolts.
+                    stages = [['--preamp-only'], ['--power-amp-only']]
+
+                def play(load, source, stages):
+                    for n, stage in enumerate(stages):
+                        target = dest if n == len(stages) - 1 else work / f'{i}.tap.f32'
+                        result = subprocess.run([str(bench), str(load), '--calibration-render', str(source), str(target),
+                                                 *mode, *stage], capture_output=True, timeout=300, text=True)
+                        if result.returncode:
+                            raise RuntimeError((result.stderr or result.stdout)[-350:])
+                        source = target
+                    return np.fromfile(dest, dtype='=f4')
+
                 if args.loudness:
                     peaks = {}
                     for clip in inputs:
-                        subprocess.run([str(bench), str(load), '--calibration-render', str(work / (clip + '.f32')),
-                                        str(dest), *mode], capture_output=True, timeout=300, check=True)
-                        y = np.fromfile(dest, dtype='=f4')
+                        if args.power_amp_chain:
+                            row[clip + '_target_LUFS'] = lufs(play(path, work / (clip + '.f32'), [[]]))
+                        y = play(load, work / (clip + '.f32'), stages)
                         if len(y) != len(inputs[clip]) or not np.all(np.isfinite(y)):
                             raise ValueError(f'invalid render of {clip}')
                         row[clip + '_LUFS'], peaks[clip] = lufs(y), db(np.max(np.abs(y)))
                     clip = max(peaks, key=peaks.get)
-                    return {**row, 'status': 'measured', 'measured_output_divisor_V': volts, 'max_output_peak_dBFS': peaks[clip],
-                            'loudest_peak_clip': clip, 'mean_LUFS': np.mean([row[c + '_LUFS'] for c in inputs])}
-                source = work / (profile + '.f32')
-                stages = [['--preamp-only'] if args.preamp_only else []]
-                if args.power_amp_chain:
-                    stages = [['--preamp-only', '--chain-output'], ['--power-amp-only', '--chain-input']]
-                for n, stage in enumerate(stages):
-                    target = dest if n == len(stages) - 1 else work / f'{i}.tap.f32'
-                    result = subprocess.run([str(bench), str(load), '--calibration-render', str(source), str(target),
-                                             *mode, *stage], capture_output=True, timeout=300, text=True)
-                    if result.returncode:
-                        raise RuntimeError((result.stderr or result.stdout)[-350:])
-                    source = target
-                values = np.fromfile(dest, dtype='=f4')
+                    target = {'target_LUFS': np.mean([row.pop(c + '_target_LUFS') for c in inputs])} if args.power_amp_chain else {}
+                    return {**row, **target, 'status': 'measured', 'measured_output_divisor_V': volts,
+                            'max_output_peak_dBFS': peaks[clip], 'loudest_peak_clip': clip,
+                            'mean_LUFS': np.mean([row[c + '_LUFS'] for c in inputs])}
+                values = play(load, work / (profile + '.f32'), stages)
                 row.update(measure(inputs[profile], values, gate, volts, vin, args.verify))
                 if args.fast_live or args.live_preview:
                     # A mode whose level differs takes this as its fastTrim or previewTrim beside fullScaleVolts.
@@ -285,12 +291,12 @@ def run():
             writer.writeheader()
             rows = list(pool.map(render, enumerate(paths)))
             if args.loudness:
-                # The median keeps the bank's overall level where it was.
+                # The median keeps the bank's overall level where it was; the Power amp position follows its own amp in Both.
                 goal = float(np.median([r['mean_LUFS'] for r in rows if 'mean_LUFS' in r]))
                 for r in rows:
                     if 'mean_LUFS' in r:
-                        r.update(target_LUFS=goal, recommended_output_divisor_V=r['measured_output_divisor_V'] *
-                                 10**((r['mean_LUFS'] - goal) / 20))
+                        r.setdefault('target_LUFS', goal)
+                        r['recommended_output_divisor_V'] = r['measured_output_divisor_V'] * 10**((r['mean_LUFS'] - r['target_LUFS']) / 20)
             for row in rows:
                 writer.writerow({k: f'{v:.8g}' if isinstance(v, float) else v for k, v in row.items()})
                 target.flush()
