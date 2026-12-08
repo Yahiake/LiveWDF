@@ -40,9 +40,18 @@ uint16_t gp50_get16(const uint8_t* at) { return (uint16_t)(at[0] | at[1] << 8); 
 
 uint32_t gp50_get32(const uint8_t* at) { return gp50_get16(at) | (uint32_t)gp50_get16(at + 2) << 16; }
 
+static uint8_t* nibbles(uint8_t* out, const uint8_t* bytes, size_t count) {
+    size_t i;
+    for (i = 0; i < count; ++i) {
+        *out++ = bytes[i] >> 4;
+        *out++ = bytes[i] & 0x0F;
+    }
+    return out;
+}
+
 size_t gp50_encode(uint8_t frame_class, uint8_t index, const uint8_t* payload, size_t length, uint8_t* out) {
     uint8_t head[4];
-    size_t n = 1, i;
+    uint8_t* end;
     if (length > GP50_PAYLOAD_MAX)
         return 0;
     head[0] = 0;
@@ -51,13 +60,9 @@ size_t gp50_encode(uint8_t frame_class, uint8_t index, const uint8_t* payload, s
     head[3] = (uint8_t)length;
     head[0] = gp50_crc8(gp50_crc8(0, head, 4), payload, length);
     out[0] = 0xF0;
-    for (i = 0; i < 4 + length; ++i) {
-        const uint8_t byte = i < 4 ? head[i] : payload[i - 4];
-        out[n++] = byte >> 4;
-        out[n++] = byte & 0x0F;
-    }
-    out[n++] = 0xF7;
-    return n;
+    end = nibbles(nibbles(out + 1, head, 4), payload, length);
+    *end++ = 0xF7;
+    return (size_t)(end - out);
 }
 
 void gp50_decoder_init(gp50_decoder* decoder) { memset(decoder, 0, sizeof *decoder); }
