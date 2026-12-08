@@ -2233,7 +2233,7 @@ void EngineStep::detectExactSection() {
         int switching = 0;
         for (const auto& m : mods)
             switching += m.switching ? 1 : 0;
-        if (switching != 1)
+        if (switching != (latches_.empty() ? 0 : 1))
             return;
         for (size_t l = 0; l < latches_.size(); ++l)
             if (!mods[static_cast<size_t>(x->ampModule[static_cast<size_t>(x->latchAmp[l])])].switching)
