@@ -16,10 +16,11 @@ float number(const wdf::json::Value& value, float fallback) {
     return value.isNumber() ? static_cast<float>(value.asDouble()) : fallback;
 }
 
-template <size_t Size>
-int readNumbers(const wdf::json::Value& values, std::array<float, Size>& into) {
+// Into a table of the player, sized to the values first when the player is sized.
+template <class Player, class Numbers>
+int readNumbers(Player& player, const wdf::json::Value& values, Numbers& into) {
     const size_t count = values.arrVal.size();
-    if (count < 2 || count > Size)
+    if (count < 2 || !player.size(into, count) || count > into.size())
         return 0;
     for (size_t index = 0; index < count; ++index)
         into[index] = number(values[index], 0.f);
@@ -60,8 +61,7 @@ template <class Player>
 bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
     using Band = typename Player::Band;
     constexpr int maxBranches = Player::maxBranches, maxKernel = Player::maxKernel, maxLayers = Player::maxLayers;
-    constexpr int maxKnobs = Player::maxKnobs, maxBiquads = Player::maxBiquads, maxKfirKnobs = Player::maxKfirKnobs;
-    constexpr int layerControls = Player::layerControls, sharedControls = Player::sharedControls;
+    constexpr int maxKnobs = Player::maxKnobs, maxKfirKnobs = Player::maxKfirKnobs;
     const int branches = root["branches"].asInt(2);
     const int kernel = root["kernel_size"].asInt(16);
     const int count = root["num_layers"].asInt(1);
@@ -71,6 +71,8 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         || static_cast<int>(layerJson.arrVal.size()) != count)
         return false;
 
+    if (!next.size(next.layers_, static_cast<size_t>(count)))
+        return false;
     next.layerCount_ = count;
     next.gainScale_ = number(root["gain_scale"], 1.f);
     next.fitFullScaleVolts_ = number(root["fit_full_scale_volts"], 0.f);
@@ -83,11 +85,13 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         if (knobs.arrVal.size() > static_cast<size_t>(maxKnobs))
             return false;
         next.knobCount_ = static_cast<int>(knobs.arrVal.size());
+        if (!next.size(next.knobCurves_, knobs.arrVal.size()))
+            return false;
         for (int index = 0; index < next.knobCount_; ++index) {
             next.knobDefaults_[static_cast<size_t>(index)] = number(knobs[static_cast<size_t>(index)]["default"], 0.f);
             next.knobPositions_[static_cast<size_t>(index)] = next.knobDefaults_[static_cast<size_t>(index)];
             next.knobCurveSizes_[static_cast<size_t>(index)] =
-                readNumbers(knobs[static_cast<size_t>(index)]["curve"], next.knobCurves_[static_cast<size_t>(index)]);
+                readNumbers(next, knobs[static_cast<size_t>(index)]["curve"], next.knobCurves_[static_cast<size_t>(index)]);
             if (next.knobCurveSizes_[static_cast<size_t>(index)] == 0)
                 return false;
         }
@@ -122,7 +126,8 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         layer.clip = mode == "clip" || mode == "full";
         layer.rail = mode == "rail";
         layer.biquad = mode == "biquad" || layer.rail;
-        if (!layer.fir && !layer.clip && !layer.biquad)
+        if ((!layer.fir && !layer.clip && !layer.biquad) || !next.size(layer.taps, static_cast<size_t>(branches))
+            || !next.size(layer.history, layer.fir ? size_t{maxKernel - 1} : 0) || !next.size(layer.controlMix, layer.clip ? static_cast<size_t>(layer.rows) : 0))
             return false;
         const auto& gains = value["branch_gain"];
         const auto& biases = value["branch_bias"];
@@ -148,7 +153,7 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
             const auto& sets = value["kfir_taps"];
             layer.kfirKnobCount = static_cast<int>(knobs.arrVal.size());
             if (branches != 1 || layer.kfirKnobCount < 1 || layer.kfirKnobCount > maxKfirKnobs
-                || sets.arrVal.size() != size_t{1} << layer.kfirKnobCount)
+                || sets.arrVal.size() != size_t{1} << layer.kfirKnobCount || !next.size(layer.kfirTaps, sets.arrVal.size()))
                 return false;
             for (int k = 0; k < layer.kfirKnobCount; ++k) {
                 layer.kfirKnobs[static_cast<size_t>(k)] = knobs[static_cast<size_t>(k)].asInt(-1);
@@ -165,18 +170,20 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
             next.knobsMoved_ = true;
         }
         const auto& mixes = value["control_mix"];
-        if (mixes.isArray())
-            for (int output = 0; output < layerControls && output < static_cast<int>(mixes.arrVal.size()); ++output)
-                for (int source = 0; source < sharedControls
-                     && mixes[static_cast<size_t>(output)].isArray()
-                     && source < static_cast<int>(mixes[static_cast<size_t>(output)].arrVal.size()); ++source)
-                    layer.controlMix[static_cast<size_t>(output)][static_cast<size_t>(source)] =
-                        number(mixes[static_cast<size_t>(output)][static_cast<size_t>(source)], 0.f);
+        for (size_t output = 0; output < layer.controlMix.size(); ++output) {
+            auto& row = layer.controlMix[output];
+            if (!next.size(row, static_cast<size_t>(layer.columns)))
+                return false;
+            if (!mixes.isArray() || output >= mixes.arrVal.size() || !mixes[output].isArray())
+                continue;
+            for (size_t source = 0; source < row.size() && source < mixes[output].arrVal.size(); ++source)
+                row[source] = number(mixes[output][source], 0.f);
+        }
 
         const auto& sections = value["biquad_sections"];
         if (layer.biquad) {
-            if (!sections.isArray() || sections.arrVal.empty()
-                || sections.arrVal.size() > static_cast<size_t>(maxBiquads))
+            if (!sections.isArray() || sections.arrVal.empty() || !next.size(layer.biquads, sections.arrVal.size())
+                || !next.size(layer.bands, sections.arrVal.size()))
                 return false;
             layer.biquadCount = static_cast<int>(sections.arrVal.size());
             for (int section = 0; section < layer.biquadCount; ++section) {
@@ -189,16 +196,22 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
                 auto& band = layer.bands[static_cast<size_t>(section)];
                 const auto type = source["type"].asString("");
                 band.type = type == "low_cut" ? Band::Type::lowCut : type == "low_shelf" ? Band::Type::lowShelf : Band::Type::peak;
-                band.hz = source["freq_hz"].asDouble(1000.);
-                band.db = source["gain_db"].asDouble(0.);
-                band.q = source["q"].asDouble(.707);
-                band.lowest = source["freq_min"].asDouble(20.);
-                band.highest = source["freq_max"].asDouble(20000.);
-                for (size_t knob = 0; knob < source["knob_gain_db"].arrVal.size() && knob < band.knobDb.size(); ++knob) {
+                band.hz = static_cast<decltype(band.hz)>(source["freq_hz"].asDouble(1000.));
+                band.db = static_cast<decltype(band.db)>(source["gain_db"].asDouble(0.));
+                band.q = static_cast<decltype(band.q)>(source["q"].asDouble(.707));
+                band.lowest = static_cast<decltype(band.lowest)>(source["freq_min"].asDouble(20.));
+                band.highest = static_cast<decltype(band.highest)>(source["freq_max"].asDouble(20000.));
+                const size_t knobs = std::min(source["knob_gain_db"].arrVal.size(), static_cast<size_t>(Player::knobControls));
+                for (size_t knob = 0; knob < knobs; ++knob)
+                    band.moves |= number(source["knob_gain_db"][knob], 0.f) != 0.f || number(source["knob_octaves"][knob], 0.f) != 0.f;
+                // A sized player keeps no knob columns for a section they do not move.
+                if (!next.size(band.knobDb, band.moves ? knobs : 0) || !next.size(band.knobOctaves, band.moves ? knobs : 0))
+                    return false;
+                for (size_t knob = 0; knob < knobs && knob < band.knobDb.size(); ++knob) {
                     band.knobDb[knob] = number(source["knob_gain_db"][knob], 0.f);
                     band.knobOctaves[knob] = number(source["knob_octaves"][knob], 0.f);
-                    layer.knobbed = true;
                 }
+                layer.knobbed |= knobs > 0;
             }
         }
         layer.postClipLowLeak = number(value["post_clip_low_leak"], 0.f);
@@ -217,14 +230,17 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         layer.hysteresis = number(value["hysteresis_amount"], 0.f);
         layer.edgeAmount = number(value["edge_texture_amount"], 0.f);
         layer.edgeGain = number(value["edge_texture_gain"], 4.f);
+        if (!next.size(layer.knobLevelDb, std::min(value["knob_level_db"].arrVal.size(), static_cast<size_t>(Player::knobControls))))
+            return false;
         for (size_t knob = 0; knob < value["knob_level_db"].arrVal.size() && knob < layer.knobLevelDb.size(); ++knob)
             layer.knobLevelDb[knob] = number(value["knob_level_db"][knob], 0.f);
         if (const auto& knobClip = value["knob_clip"]; knobClip.isObject()) {
             layer.clipKnob = knobClip["knob"].asInt(-1);
-            if (!layer.clip || layer.clipKnob < 0 || layer.clipKnob >= next.knobCount_ || knobClip["curve"].arrVal.size() != 3)
+            if (!layer.clip || layer.clipKnob < 0 || layer.clipKnob >= next.knobCount_ || knobClip["curve"].arrVal.size() != 3
+                || !next.size(layer.clipCurves, 3))
                 return false;
             for (size_t curve = 0; curve < 3; ++curve)
-                if ((layer.clipPoints[curve] = readNumbers(knobClip["curve"][curve], layer.clipCurves[curve])) == 0)
+                if ((layer.clipPoints[curve] = readNumbers(next, knobClip["curve"][curve], layer.clipCurves[curve])) == 0)
                     return false;
             layer.knobbed = next.knobsMoved_ = true;
         }
@@ -234,18 +250,18 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         layer.overshootBeta *= static_cast<float>(rate / fittedRate);
         layer.edgeGain *= static_cast<float>(rate / fittedRate);
         layer.sagDecay = static_cast<float>(pole(layer.sagDecay, rate));
-        layer.rate = rate;
-        for (auto& set : std::span(layer.kfirTaps).first(size_t{1} << layer.kfirKnobCount))
+        layer.rate = static_cast<decltype(layer.rate)>(rate);
+        for (auto& set : std::span(layer.kfirTaps).first(layer.kfirKnobCount > 0 ? size_t{1} << layer.kfirKnobCount : 0))
             resampleTaps(set, kernel, rate);
         for (auto& branch : std::span(layer.taps).first(static_cast<size_t>(branches)))
             layer.kernelSize = resampleTaps(branch, kernel, rate);
         if (layer.knobbed)
-            layer.follow(next.control_.knobs, next.knobPositions_);
+            layer.template follow<true>(next.control_.knobs, next.knobPositions_);
     }
     if (const auto& skip = root["skip"]; skip.isObject()) {
         next.skipKnob_ = skip["knob"].asInt(-1);
-        next.skipSize_ = readNumbers(skip["taps"], next.skipTaps_);
-        next.skipPoints_ = readNumbers(skip["gain_curve"], next.skipCurve_);
+        next.skipSize_ = readNumbers(next, skip["taps"], next.skipTaps_);
+        next.skipPoints_ = readNumbers(next, skip["gain_curve"], next.skipCurve_);
         if (next.skipKnob_ < 0 || next.skipKnob_ >= next.knobCount_ || next.skipSize_ == 0 || next.skipPoints_ == 0)
             return false;
         if (rate != fittedRate)
