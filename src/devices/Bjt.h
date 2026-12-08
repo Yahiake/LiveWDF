@@ -70,6 +70,7 @@ struct BjtModel {
     double nrVt = 0.0;
     double alphaF = 0.0;
     double alphaR = 0.0;
+    double logInvIs = 0.0;  // ln(1 + 1/Is), the limiter threshold in thermal voltages
 
     // Junction limiters for the engine's DC Newton step (`pnjlim`). These are
     // solver infrastructure, not model parameters: they hold the same Is and
@@ -90,6 +91,7 @@ struct BjtModel {
         nrVt = Nr * Vt;
         alphaF = Bf / (Bf + 1.0);
         alphaR = Br / (Br + 1.0);
+        logInvIs = std::log1p(1.0 / Is);
         diode = DiodeModel(Is, Nf, 0.0);
         diodeBc = DiodeModel(Is, Nr, 0.0);
     }
@@ -146,7 +148,7 @@ struct BjtModel {
     // -------------------------------------------------------------------------
     double compensateJunction(double v, double nVt) const noexcept {
         if (!(nVt > 0.0) || !(Is > 0.0) || v <= 0.0) return v;
-        const double thr = nVt * std::log1p(1.0 / Is);
+        const double thr = nVt * logInvIs;
         if (v <= thr) return v;
         return nVt * std::log1p(v / (thr * Is));
     }
