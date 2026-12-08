@@ -15,7 +15,7 @@ on:
         default: false
 
 concurrency:
-  group: tests-${{ github.event.pull_request.number || github.sha }}
+  group: tests-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -71,7 +71,8 @@ jobs:
             [[ $desktop == false ]] || audit=default
           fi
           printf '%s\n' "linux=$linux" "desktop=$desktop" "lint=$lint" "full=$full" "audit=$audit" | tee -a "$GITHUB_OUTPUT"
-          printf 'files<<EOF\n%s\nEOF\n' "$files" >> "$GITHUB_OUTPUT"
+          delimiter=$(cat /proc/sys/kernel/random/uuid)
+          printf 'files<<%s\n%s\n%s\n' "$delimiter" "$files" "$delimiter" >> "$GITHUB_OUTPUT"
 
   lint:
     needs: changes
