@@ -89,49 +89,6 @@ void luSolve(const double* a, const int* piv, double* b, int n) {
     }
 }
 
-// The same solve on a factor stored by columns: every update is a contiguous axpy.
-void luSolveColumns(const double* a, const int* piv, double* b, int n) {
-    for (int c = 0; c < n; ++c)
-        if (piv[c] != c)
-            std::swap(b[c], b[piv[c]]);
-    for (int c = 0; c < n; ++c) {
-        const double bc = b[c];
-        if (bc == 0.0)
-            continue;
-        const double* lc = a + c * n;
-        for (int r = c + 1; r < n; ++r)
-            b[r] -= lc[r] * bc;
-    }
-    for (int c = n - 1; c >= 0; --c) {
-        const double* uc = a + c * n;
-        const double bc = b[c] / uc[c];
-        b[c] = bc;
-        for (int r = 0; r < c; ++r)
-            b[r] -= uc[r] * bc;
-    }
-}
-
-// Solves M^T y = b with the same column-stored factor of P M = L U.
-void luSolveTransposedColumns(const double* a, const int* piv, double* b, int n) {
-    for (int i = 0; i < n; ++i) {
-        const double* ci = a + i * n;
-        double s = b[i];
-        for (int k = 0; k < i; ++k)
-            s -= ci[k] * b[k];
-        b[i] = s / ci[i];
-    }
-    for (int i = n - 1; i >= 0; --i) {
-        const double* ci = a + i * n;
-        double s = b[i];
-        for (int k = i + 1; k < n; ++k)
-            s -= ci[k] * b[k];
-        b[i] = s;
-    }
-    for (int c = n - 1; c >= 0; --c)
-        if (piv[c] != c)
-            std::swap(b[c], b[piv[c]]);
-}
-
 void multiply(const double* a, const double* b, double* out, int n) {
     for (int i = 0; i < n; ++i) {
         double* o = out + i * n;
@@ -146,6 +103,77 @@ void multiply(const double* a, const double* b, double* out, int n) {
         }
     }
 }
+
+// The nonzeros of a factor P M = L U by column: a module's network is a sparse chain (a ladder's stages), so its solves
+// touch only these.
+struct SparseFactor {
+    std::vector<int> lStart, lRow, uStart, uRow;
+    std::vector<double> lVal, uVal, diag;
+
+    void build(const double* luT, int n) {
+        lStart.assign(1, 0);
+        uStart.assign(1, 0);
+        lRow.clear();
+        uRow.clear();
+        lVal.clear();
+        uVal.clear();
+        diag.resize(static_cast<size_t>(n));
+        for (int c = 0; c < n; ++c) {
+            const double* col = luT + c * n;
+            for (int r = 0; r < c; ++r)
+                if (col[r] != 0.0) {
+                    uRow.push_back(r);
+                    uVal.push_back(col[r]);
+                }
+            diag[static_cast<size_t>(c)] = col[c];
+            for (int r = c + 1; r < n; ++r)
+                if (col[r] != 0.0) {
+                    lRow.push_back(r);
+                    lVal.push_back(col[r]);
+                }
+            lStart.push_back(static_cast<int>(lRow.size()));
+            uStart.push_back(static_cast<int>(uRow.size()));
+        }
+    }
+
+    void solve(const int* piv, double* b, int n) const {
+        for (int c = 0; c < n; ++c)
+            if (piv[c] != c)
+                std::swap(b[c], b[piv[c]]);
+        for (int c = 0; c < n; ++c) {
+            const double bc = b[c];
+            if (bc == 0.0)
+                continue;
+            for (int k = lStart[static_cast<size_t>(c)]; k < lStart[static_cast<size_t>(c) + 1]; ++k)
+                b[lRow[static_cast<size_t>(k)]] -= lVal[static_cast<size_t>(k)] * bc;
+        }
+        for (int c = n - 1; c >= 0; --c) {
+            const double bc = b[c] / diag[static_cast<size_t>(c)];
+            b[c] = bc;
+            for (int k = uStart[static_cast<size_t>(c)]; k < uStart[static_cast<size_t>(c) + 1]; ++k)
+                b[uRow[static_cast<size_t>(k)]] -= uVal[static_cast<size_t>(k)] * bc;
+        }
+    }
+
+    // M^T y = b.
+    void solveTransposed(const int* piv, double* b, int n) const {
+        for (int i = 0; i < n; ++i) {
+            double s = b[i];
+            for (int k = uStart[static_cast<size_t>(i)]; k < uStart[static_cast<size_t>(i) + 1]; ++k)
+                s -= uVal[static_cast<size_t>(k)] * b[uRow[static_cast<size_t>(k)]];
+            b[i] = s / diag[static_cast<size_t>(i)];
+        }
+        for (int i = n - 1; i >= 0; --i) {
+            double s = b[i];
+            for (int k = lStart[static_cast<size_t>(i)]; k < lStart[static_cast<size_t>(i) + 1]; ++k)
+                s -= lVal[static_cast<size_t>(k)] * b[lRow[static_cast<size_t>(k)]];
+            b[i] = s;
+        }
+        for (int c = n - 1; c >= 0; --c)
+            if (piv[c] != c)
+                std::swap(b[c], b[piv[c]]);
+    }
+};
 
 int levelOf(long long piece) { return kLevels - (63 - __builtin_clzll(static_cast<unsigned long long>(piece))); }
 long long floorPow2(long long v) { return 1LL << (63 - __builtin_clzll(static_cast<unsigned long long>(v))); }
@@ -164,6 +192,7 @@ struct ExactModule {
         std::vector<double> lu, luT, ws, vs, gd, jd, efix;
         std::vector<double> rows, rowsFix;  // the capacitor waves and watched voltages against the right-hand side
         std::vector<int> piv;
+        SparseFactor sp;
         long long efixStamp = -1;
         std::vector<double> bw;  // a smooth module's dynamics input against the device and boundary rows, amps following
         bool bwReady = false;
@@ -197,6 +226,8 @@ struct ExactModule {
     std::vector<double> heldWeight;
     std::vector<double> prQ, zQ, pcC, xcC;  // the module's rows of the transfer, contiguous
     std::vector<double> pzT;                // [pr, -Z] of the module's ports by unknown, for port voltages
+    std::vector<int> pzStart, pzRow;        // its nonzeros by unknown
+    std::vector<double> pzVal;
     std::vector<int> port;                // local q (P then B) -> global port
     std::vector<int> cap;                 // local -> global capacitor
     std::vector<int> amp;                 // local amp -> section amp
@@ -435,6 +466,19 @@ struct ExactSection {
                 m.pzT[static_cast<size_t>(k * m.nq + q)] = m.prQ[static_cast<size_t>(q * m.nc + k)];
             for (int u = 0; u < m.nAct; ++u)
                 m.pzT[static_cast<size_t>((m.nc + u) * m.nq + q)] = -m.zQ[static_cast<size_t>(q * m.nAct + u)];
+        }
+        m.pzStart.assign(1, 0);
+        m.pzRow.clear();
+        m.pzVal.clear();
+        for (int u = 0; u < m.na; ++u) {
+            for (int p = 0; p < m.K; ++p) {
+                const double v = m.pzT[static_cast<size_t>(u * m.nq + p)];
+                if (v != 0.0) {
+                    m.pzRow.push_back(p);
+                    m.pzVal.push_back(v);
+                }
+            }
+            m.pzStart.push_back(static_cast<int>(m.pzRow.size()));
         }
         for (int k = 0; k < m.nc; ++k) {
             const int g = m.cap[static_cast<size_t>(k)];
@@ -730,6 +774,7 @@ struct ExactSection {
         for (int r = 0; r < na; ++r)
             for (int c = 0; c < na; ++c)
                 al.luT[static_cast<size_t>(c * na + r)] = M[static_cast<size_t>(r * na + c)];
+        al.sp.build(al.luT.data(), na);
         // Ws: a capacitor voltage drives its own row, a pole drives the op-amp rows.
         double* colv = m.e.data();
         for (int st = 0; st < n; ++st) {
@@ -741,7 +786,7 @@ struct ExactSection {
                 for (int R = 0; R < m.nActP; ++R)
                     colv[R] = ampHv[static_cast<size_t>(m.port[static_cast<size_t>(m.act[static_cast<size_t>(R)])] * nopAll + j)];
             }
-            luSolveColumns(al.luT.data(), al.piv.data(), colv, na);
+            al.sp.solve(al.piv.data(), colv, na);
             for (int u = 0; u < na; ++u)
                 al.ws[static_cast<size_t>(u * n + st)] = colv[u];
         }
@@ -772,7 +817,7 @@ struct ExactSection {
                 for (int u = 0; u < nA; ++u)
                     y[ncm + u] = -m.zQ[static_cast<size_t>(lw * nA + u)];
             }
-            luSolveTransposedColumns(al.luT.data(), al.piv.data(), y, na);
+            al.sp.solveTransposed(al.piv.data(), y, na);
         }
         al.efixStamp = -1;
         al.bwReady = false;
@@ -849,7 +894,7 @@ struct ExactSection {
         }
         for (int b = 0; b < m.nB; ++b)
             w0[m.nActP + b] += boundaryAt(m, b, t);
-        luSolveColumns(al.luT.data(), al.piv.data(), w0, na);
+        al.sp.solve(al.piv.data(), w0, na);
         for (int w = 0; w < m.nw; ++w) {
             const int lw = m.watch[static_cast<size_t>(w)];
             const double* prw = m.prQ.data() + lw * ncm;
@@ -1322,14 +1367,16 @@ struct ExactSection {
                 v += wsu[c] * st[c];
             m.x[static_cast<size_t>(u)] = v;
         }
-        const int Km = m.K, nq = m.nq;
-        double* vP = m.vP.data();
-        std::copy(m.qh.begin(), m.qh.begin() + Km, vP);
+        portVolts(m, m.x.data(), m.vP.data());
+    }
+
+    // The local port voltages from the unknowns x: the held part plus the nonzero [pr, -Z] couplings.
+    void portVolts(const ExactModule& m, const double* x, double* vP) const {
+        std::copy(m.qh.begin(), m.qh.begin() + m.K, vP);
         for (int u = 0; u < m.na; ++u) {
-            const double xu = m.x[static_cast<size_t>(u)];
-            const double* colu = m.pzT.data() + u * nq;
-            for (int p = 0; p < Km; ++p)
-                vP[p] += colu[p] * xu;
+            const double xu = x[u];
+            for (int k = m.pzStart[static_cast<size_t>(u)]; k < m.pzStart[static_cast<size_t>(u) + 1]; ++k)
+                vP[m.pzRow[static_cast<size_t>(k)]] += m.pzVal[static_cast<size_t>(k)] * xu;
         }
     }
 
@@ -1340,7 +1387,7 @@ struct ExactSection {
         std::copy(al.efix.begin(), al.efix.begin() + m.na, x);
         for (int u = 0; u < m.nAct; ++u)
             x[u] += rhs[u];
-        luSolveColumns(al.luT.data(), al.piv.data(), x, m.na);
+        al.sp.solve(al.piv.data(), x, m.na);
         for (int u = 0; u < m.na; ++u) {
             const double* wsu = al.ws.data() + u * m.n;
             double v = x[u];
@@ -1348,13 +1395,7 @@ struct ExactSection {
                 v += wsu[c] * st[c];
             x[u] = v;
         }
-        std::copy(m.qh.begin(), m.qh.begin() + m.K, vP);
-        for (int u = 0; u < m.na; ++u) {
-            const double xu = x[u];
-            const double* colu = m.pzT.data() + u * m.nq;
-            for (int p = 0; p < m.K; ++p)
-                vP[p] += colu[p] * xu;
-        }
+        portVolts(m, x, vP);
     }
 
     void knotRhs(const ExactModule& m, const double* d, const double* bnd, double* rhs) const {
@@ -1540,13 +1581,7 @@ struct ExactSection {
                 v += wsu[c] * m.sMid[static_cast<size_t>(c)];
             m.xm[static_cast<size_t>(u)] = v;
         }
-        std::copy(m.qh.begin(), m.qh.begin() + m.K, m.vPm.begin());
-        for (int u = 0; u < m.na; ++u) {
-            const double xu = m.xm[static_cast<size_t>(u)];
-            const double* colu = m.pzT.data() + u * m.nq;
-            for (int p = 0; p < m.K; ++p)
-                m.vPm[static_cast<size_t>(p)] += colu[p] * xu;
-        }
+        portVolts(m, m.xm.data(), m.vPm.data());
     }
 
     // A point of the exported trajectory, from the watched rows of the current segment.
@@ -2354,6 +2389,9 @@ void EngineStep::detectExactSection() {
         m.pcC.assign(static_cast<size_t>(m.nc * m.nc), 0.0);
         m.xcC.assign(static_cast<size_t>(m.nc * m.nAct), 0.0);
         m.pzT.assign(static_cast<size_t>(m.na * m.nq), 0.0);
+        m.pzStart.reserve(static_cast<size_t>(m.na + 1));
+        m.pzRow.reserve(static_cast<size_t>(m.na * m.K));
+        m.pzVal.reserve(static_cast<size_t>(m.na * m.K));
         m.dStep.assign(static_cast<size_t>(m.K), 0.0);
         m.quadratic = !m.switching && !m.smooth.empty();
         for (size_t d : m.smooth) {
@@ -2423,6 +2461,13 @@ void EngineStep::detectExactSection() {
         m.algs.resize(kAlgSlots);
         for (auto& al : m.algs) {
             al.lu.assign(na * na, 0.0);
+            for (auto* v : {&al.sp.lRow, &al.sp.uRow})
+                v->reserve(na * na);
+            for (auto* v : {&al.sp.lVal, &al.sp.uVal})
+                v->reserve(na * na);
+            al.sp.lStart.reserve(na + 1);
+            al.sp.uStart.reserve(na + 1);
+            al.sp.diag.reserve(na);
             al.luT.assign(na * na, 0.0);
             al.piv.assign(na, 0);
             al.ws.assign(na * n, 0.0);
