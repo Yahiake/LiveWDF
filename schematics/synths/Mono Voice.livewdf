@@ -108,7 +108,9 @@
     {
       "id": "D2",
       "type": "diode",
-      "values": {},
+      "values": {
+        "rp": 10000000000.0
+      },
       "properties": {
         "model": "1N4148"
       },
