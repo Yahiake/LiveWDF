@@ -10,12 +10,22 @@ set -uo pipefail
 dir="${1:?Pass the build directory or an extracted release}" starts="${2:-8}"
 here=$(cd "$(dirname "$0")" && pwd)
 fixtures=$here/../fixtures/live-run schematics=$here/../../schematics clip=$here/../fixtures/guitarjam-di/strat-neck-middle-di.wav
-[[ -n "${LIVE_RUN_XVFB:-}" ]] || LIVE_RUN_XVFB=1 exec xvfb-run -a -e /dev/stderr "$0" "$@"
+[[ -n "${LIVE_RUN_XVFB:-}" ]] || LIVE_RUN_XVFB=1 LIVE_RUN_OUTER_DISPLAY=${DISPLAY:-} exec xvfb-run -a -e /dev/stderr "$0" "$@"
 ulimit -c 0
 
 sandbox=$(mktemp -d)
 trap 'pkill -P $$; rm -rf "$sandbox"' EXIT
-unset JACK_DEFAULT_SERVER PIPEWIRE_REMOTE PULSE_SERVER DBUS_SESSION_BUS_ADDRESS
+unset JACK_DEFAULT_SERVER PIPEWIRE_REMOTE PULSE_SERVER DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY XDG_RUNTIME_DIR
+# The apps never start in the desktop session: only on the virtual display with a private runtime dir.
+private() {
+    echo "  DISPLAY=${DISPLAY:-} XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-}" >&2
+    local display=${DISPLAY:-}
+    if [[ ${display%.*} == :0 || ${display%.*} == "${LIVE_RUN_OUTER_DISPLAY:-none}" || ${XDG_RUNTIME_DIR:-} == /run/user/$(id -u) ]] ||
+        ! pgrep -f "^Xvfb ${display%.*}( |$)" > /dev/null; then
+        echo "FAIL refusing to run in the desktop session" >&2; exit 1
+    fi
+}
+XDG_RUNTIME_DIR=$sandbox private
 # Our client is the sound card the saved device names, so it is there before the app opens it.
 export PIPEWIRE_QUANTUM=128/48000 JACK_NO_START_SERVER=1 LIVE_DI_NAME=system
 cc -O2 -o "$sandbox/live_di" "$here/live_di.c" -ljack -lm || exit 1
@@ -56,14 +66,16 @@ play() { # app, product, fixture, home, seconds of clip, seconds to wait
     local app=$1 home=$4 server pid status=0
     mkdir -p "$home/.config" "$home/run" && chmod 700 "$home/run"
     session "$3" "$home/.config/$2.settings" || return 1
-    export XDG_RUNTIME_DIR=$home/run
-    HOME="$home" XDG_CONFIG_HOME="$home/.config" pipewire > "$home/pipewire.log" 2>&1 &
+    export XDG_RUNTIME_DIR=$home/run HOME=$home XDG_CONFIG_HOME=$home/.config XDG_CACHE_HOME=$home/.cache XDG_DATA_HOME=$home/.local/share
+    rm -f "$home/run/pipewire-0" "$home/run/pipewire-0.lock"
+    pipewire > "$home/pipewire.log" 2>&1 &
     server=$!
     for ((tick = 0; tick < 40; ++tick)); do [[ -S $home/run/pipewire-0 ]] && break; sleep 0.25; done
     LIVE_DI_SECONDS=$5 LIVE_DI_STEREO=$stereo pw-jack "$sandbox/live_di" "" "$clip" "$home/out.f32" "$6" > "$home/got" 2> "$home/live_di.log" &
     local client=$!
     sleep 1
-    HOME="$home" XDG_CONFIG_HOME="$home/.config" pw-jack "$app" > "$home/app.log" 2>&1 &
+    private
+    pw-jack "$app" > "$home/app.log" 2>&1 &
     pid=$!
     wait "$client" || echo "  no recording: $(cat "$home/live_di.log")" >&2
     got=$(cat "$home/got")
