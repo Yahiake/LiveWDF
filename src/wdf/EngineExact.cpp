@@ -1,6 +1,7 @@
 #include "wdf/EngineStep.h"
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -175,8 +176,8 @@ struct SparseFactor {
     }
 };
 
-int levelOf(long long piece) { return kLevels - (63 - __builtin_clzll(static_cast<unsigned long long>(piece))); }
-long long floorPow2(long long v) { return 1LL << (63 - __builtin_clzll(static_cast<unsigned long long>(v))); }
+int levelOf(long long piece) { return kLevels - (std::bit_width(static_cast<unsigned long long>(piece)) - 1); }
+long long floorPow2(long long v) { return 1LL << (std::bit_width(static_cast<unsigned long long>(v)) - 1); }
 
 }  // namespace
 
