@@ -124,7 +124,7 @@ def sync_eval():
     blk = json.load(open(D / 'wave-shapers.json'))
     m = WaveShapers().load(blk)
     lines = ['case wave |harm err| median/max dB (within 40 dB) level dB alias dBc lite / Full point-sampled']
-    for name in ('p89', 'H_p70e'):
+    for name in ('p11', 'H_p70e'):
         if not (D / f's_{name}.txt').exists():
             continue
         a = np.loadtxt(D / f's_{name}.txt')

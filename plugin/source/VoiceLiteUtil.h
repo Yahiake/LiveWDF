@@ -256,4 +256,31 @@ private:
     int pos = 0;
 };
 
+/// Static diode-ring map out = F(x, y): bilinear table on a square grid (ring_mod.py).
+class RingMod final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {"x", "y"}; }
+    std::vector<std::string> outputs() const override { return {"out"}; }
+
+    bool load(const wdf::json::Value& block, double) override {
+        const auto& p = block["params"];
+        grid = detail::vec(p["grid"]), tab = detail::vec(p["table"]);
+        return grid.size() >= 2 && tab.size() == grid.size() * grid.size();
+    }
+    void reset(const double*, const double*) noexcept override {}
+
+    void step(const double* in, const double*, double* out) noexcept override {
+        const auto n = static_cast<int>(grid.size());
+        const double h = grid[1] - grid[0];
+        const double ix = std::clamp((in[0] - grid[0]) / h, 0., n - 1.000001), iy = std::clamp((in[1] - grid[0]) / h, 0., n - 1.000001);
+        const int i = static_cast<int>(ix), j = static_cast<int>(iy);
+        const double wx = ix - i, wy = iy - j;
+        auto at = [&](int a, int b) { return tab[static_cast<size_t>(a * n + b)]; };
+        out[0] = at(i, j) * (1 - wx) * (1 - wy) + at(i + 1, j) * wx * (1 - wy) + at(i, j + 1) * (1 - wx) * wy + at(i + 1, j + 1) * wx * wy;
+    }
+
+private:
+    std::vector<double> grid, tab;
+};
+
 } // namespace livewdf::voicelite

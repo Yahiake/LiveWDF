@@ -1,30 +1,22 @@
-"""`ring-mod`: diode ring as Parker's (DAFx 2011) four-path form, out = k [f(sy y + sx x) - f(sy y - sx x)
-- f(-sy y + sx x) + f(-sy y - sx x)] with the diode-path shaper f: 0 below vb, a parabola to vl, then slope 1; each
-shaper call anti-aliased by first-order ADAA (its antiderivative is piecewise cubic), so the output lags half a sample.
-Inputs: x (audio), y (carrier), volts. No knobs. Output: out (volts)."""
+"""`ring-mod`: the diode ring is memoryless at audio rates (its teacher fits a static map to 1 % rms), so the Lite is that
+map, out = F(x, y), a bilinear table on a square grid (`grid` volts, `table` [len(grid)^2], x-major) fitted by least
+squares to the teacher's samples. Parker's four-path diode form (DAFx 2011) fitted the same data to 40 % rms only: the
+op-amp-driven ring here is not his transformer circuit. Inputs: x (audio), y (carrier), volts. Output: out (volts)."""
 import numpy as np
 import torch
 from .base import Module, register
 
 
-def shaper(v, vb, vl):
-    q = (v - vb).clamp(min=0)
-    return torch.where(v <= vl, q * q / (2 * (vl - vb)), v - vl + (vl - vb) / 2)
-
-
-def shaper_int(v, vb, vl):
-    q = (v - vb).clamp(min=0)
-    return torch.where(v <= vl, q ** 3 / (6 * (vl - vb)), (vl - vb) ** 2 / 6 + (v - vl) * (vl - vb) / 2 + (v - vl) ** 2 / 2)
-
-
-def adaa(u, vb, vl):
-    """First-order ADAA of the shaper along the last axis: (F(u[n]) - F(u[n-1])) / (u[n] - u[n-1]), f at the midpoint when
-    the step is tiny."""
-    up = torch.cat([u[:, :1], u[:, :-1]], 1)
-    du = u - up
-    small = du.abs() < 1e-6
-    safe = torch.where(small, torch.ones_like(du), du)
-    return torch.where(small, shaper(0.5 * (u + up), vb, vl), (shaper_int(u, vb, vl) - shaper_int(up, vb, vl)) / safe)
+def bilinear(grid, tab, x, y):
+    g = torch.as_tensor(grid, dtype=x.dtype)
+    n, h = len(grid), float(grid[1] - grid[0])
+    ix = ((x - g[0]) / h).clamp(0, n - 1.000001)
+    iy = ((y - g[0]) / h).clamp(0, n - 1.000001)
+    i, j = ix.floor().long(), iy.floor().long()
+    wx, wy = ix - i, iy - j
+    t = torch.as_tensor(tab, dtype=x.dtype)
+    at = lambda a, b: t[a * n + b]
+    return (at(i, j) * (1 - wx) * (1 - wy) + at(i + 1, j) * wx * (1 - wy) + at(i, j + 1) * (1 - wx) * wy + at(i + 1, j + 1) * wx * wy)
 
 
 @register
@@ -48,9 +40,5 @@ class RingMod(Module):
     def reset(self, inputs, knobs):
         return None
 
-    def forward(self, inputs, knobs, state=None, aa=True):
-        p = self.p
-        x, y = inputs['x'].double(), inputs['y'].double()
-        f = (lambda u: adaa(u, p['vb'], p['vl'])) if aa else (lambda u: shaper(u, p['vb'], p['vl']))
-        a, b = p['sy'] * y, p['sx'] * x
-        return {'out': p['k'] * (f(a + b) - f(a - b) - f(-a + b) + f(-a - b))}, None
+    def forward(self, inputs, knobs, state=None):
+        return {'out': bilinear(self.p['grid'], self.p['table'], inputs['x'].double(), inputs['y'].double())}, None

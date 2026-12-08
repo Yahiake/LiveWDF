@@ -59,17 +59,18 @@ class Noise(Module):
 
     @staticmethod
     def fit_sos(f, mag, fs=48000.0, order=6, fmax=20000.0, iters=2500):
-        """Real poles and zeros (the board is an RC network) as log corner frequencies, r = exp(-2 pi fc / fs), plus a gain,
-        fitted with Adam to the dB magnitude over 5 Hz..fmax; returned as second-order sections pairing them."""
+        """Real poles (the board is an RC network) as log corner frequencies, r = exp(-2 pi fc / fs), real zeros anywhere in
+        (-1, 1) (tanh, so they can sit near Nyquist), plus a gain, fitted with Adam to the dB magnitude over 5 Hz..fmax;
+        returned as second-order sections pairing them."""
         sel = (f >= 5) & (f <= fmax)
         z = torch.exp(-1j * torch.as_tensor(2 * np.pi * f[sel] / fs))
         target = torch.as_tensor(20 * np.log10(mag[sel]))
         lf = torch.log(torch.as_tensor(np.geomspace(5, 30000, 2 * order)))
-        prm = torch.cat([lf[1::2], lf[0::2], target.mean().reshape(1)]).clone().requires_grad_(True)
+        prm = torch.cat([lf[1::2], torch.atanh(torch.exp(-2 * np.pi * torch.exp(lf[0::2]) / fs).clamp(max=0.999)), target.mean().reshape(1)]).clone().requires_grad_(True)
         opt = torch.optim.Adam([prm], lr=0.01)
 
         def resp(prm):
-            rp, rz = torch.exp(-2 * np.pi * torch.exp(prm[:order]) / fs), torch.exp(-2 * np.pi * torch.exp(prm[order:2 * order]) / fs)
+            rp, rz = torch.exp(-2 * np.pi * torch.exp(prm[:order]) / fs), torch.tanh(prm[order:2 * order])
             h = torch.zeros(len(z), dtype=torch.float64) + prm[-1]
             for i in range(order):
                 h = h + 20 * torch.log10((1 - rz[i] * z).abs() / (1 - rp[i] * z).abs())

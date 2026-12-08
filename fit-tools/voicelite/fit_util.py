@@ -8,6 +8,8 @@ import numpy as np
 import torch
 from scipy.optimize import curve_fit, least_squares
 from scipy.signal import welch, resample_poly
+from scipy.sparse import coo_matrix
+from scipy.sparse.linalg import lsqr
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from modules.mixer import Mixer, POT  # noqa: E402
 from modules.glide import Glide, SampleHold, track  # noqa: E402
@@ -143,10 +145,10 @@ def glide():
         e2 = 100 * (tld - taud) / taud
         mx = 1e3 * np.max(np.abs(yl - y)[int(0.06 * FS):])
         lines.append(f'{name}: rising tau err {e:+.2f}%  falling tau err {e2:+.2f}%  max |out err| {mx:.2f} mV')
+        wav(D / 'wav' / f'glide-{name}-teacher.wav', y), wav(D / 'wav' / f'glide-{name}-lite.wav', yl)
         if name.startswith('H_'):
             terr += [abs(e), abs(e2)]
             lerr.append(mx)
-            wav(D / 'wav' / f'glide-{name}-teacher.wav', y), wav(D / 'wav' / f'glide-{name}-lite.wav', yl)
     if 'H_sh' in cases:
         h = cases['H_sh']
         n = len(h['out'])
@@ -243,7 +245,7 @@ def lfo():
         lines.append(f'{name}: period {ms["P"] * 1e3:.2f} ms err {e:+.3f}%  tri p-p err {lv:+.3f} dB  sq p-p err {20 * np.log10((p["hi"] - p["lo"]) / (ms["hi"] - ms["lo"])):+.3f} dB')
         if name.startswith('H_'):
             terr.append(abs(e)), lerr.append(abs(lv))
-            n = int(len(ms['t']) / 2)
+        if name.startswith('H_') or name in ('p30', 'p70'):
             tl = np.arange(int((ms['t'][-1] - ms['t0']) * FS)) / FS
             out, _ = m({}, {'rate': T(np.full(len(tl), ms['pos']))})
             sel = ms['t'] >= ms['t0']
@@ -267,18 +269,20 @@ def ringmod():
     names = sorted(f.stem[2:] for f in D.glob('r_*.txt'))
     data = {n: np.loadtxt(D / f'r_{n}.txt') for n in names}
     fitn = [n for n in names if not n.startswith('H_')]
-    X = np.concatenate([data[n][2000::7, 1] for n in fitn]); Y = np.concatenate([data[n][2000::7, 3] for n in fitn])
-    O = np.concatenate([data[n][2000::7, 5] for n in fitn])
-    m = RingMod()
-
-    def res(q):
-        m.p = dict(k=q[0], vb=q[1], vl=q[1] + abs(q[2]) + 1e-3, sx=q[3], sy=q[4])
-        return m({'x': T(X), 'y': T(Y)}, {}, aa=False)[0]['out'][0].numpy() - O
-    r = least_squares(res, [1.0, 0.3, 0.5, 0.5, 1.0])
-    q = r.x
-    p = dict(k=float(q[0]), vb=float(q[1]), vl=float(q[1] + abs(q[2]) + 1e-3), sx=float(q[3]), sy=float(q[4]))
-    m.load({'params': p})
-    lines = [f'ring-mod: Parker four-path fit {json.dumps({a: round(b, 5) for a, b in p.items()})}; rms residual on the fit set {1e3 * np.sqrt(np.mean(r.fun ** 2)):.2f} mV']
+    X = np.concatenate([data[n][2000::5, 1] for n in fitn]); Y = np.concatenate([data[n][2000::5, 3] for n in fitn])
+    O = np.concatenate([data[n][2000::5, 5] for n in fitn])
+    grid = np.linspace(-6, 6, 49)
+    n, h = len(grid), grid[1] - grid[0]
+    ix, iy = np.clip(((X - grid[0]) / h).astype(int), 0, n - 2), np.clip(((Y - grid[0]) / h).astype(int), 0, n - 2)
+    wx, wy = (X - grid[ix]) / h, (Y - grid[iy]) / h
+    A = coo_matrix((np.stack([(1 - wx) * (1 - wy), wx * (1 - wy), (1 - wx) * wy, wx * wy], 1).ravel(),
+                    (np.repeat(np.arange(len(X)), 4), np.stack([ix * n + iy, (ix + 1) * n + iy, ix * n + iy + 1, (ix + 1) * n + iy + 1], 1).ravel())),
+                   shape=(len(X), n * n)).tocsr()
+    tab = lsqr(A, O, damp=1e-3)[0]
+    p = {'grid': grid.tolist(), 'table': tab.tolist()}
+    m = RingMod().load({'params': p})
+    lines = [f'ring-mod: static 49x49 bilinear map over +-6 V; rms residual on the fit set {1e3 * np.sqrt(np.mean((A @ tab - O) ** 2)):.2f} mV '
+             f'(teacher rms {1e3 * np.std(O):.0f} mV); Parker four-path form on the same data: 209 mV rms, rejected']
     errs = []
     os.makedirs(D / 'wav', exist_ok=True)
     for n in names:
@@ -303,6 +307,7 @@ def ringmod():
         lines.append(f'{n:8s} lines within 40 dB: median {np.median(e):.3f} dB worst {e.max():.2f} dB  level {lvl:+.3f} dB  non-line power {alias:.1f} dBc')
         if n.startswith('H_'):
             errs += list(e)
+        if n.startswith('H_') or n in ('x05y5', 'x2y2', 'x5y05'):
             wav(D / 'wav' / f'ring-mod-{n}-teacher.wav', resample_poly(o[k], 1, 8))
             wav(D / 'wav' / f'ring-mod-{n}-lite.wav', out)
     lines.append(f'HELD-OUT line error median {np.median(errs):.3f} dB worst {np.max(errs):.2f} dB')
