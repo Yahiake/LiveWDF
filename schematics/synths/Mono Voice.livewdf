@@ -38,7 +38,7 @@
       "id": "R1",
       "type": "res",
       "values": {
-        "value": 9587.0
+        "value": 9603.0
       },
       "properties": {},
       "visual": {
@@ -118,6 +118,76 @@
         "x": 32,
         "y": 32,
         "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "L3",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "comp"
+      },
+      "visual": {
+        "x": 26,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D3",
+      "type": "diode",
+      "values": {
+        "rp": 10000000000.0
+      },
+      "properties": {
+        "model": "1N4148"
+      },
+      "visual": {
+        "x": 24,
+        "y": 28,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R28",
+      "type": "res",
+      "values": {
+        "value": 55000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 24,
+        "y": 32,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C23",
+      "type": "cap",
+      "values": {
+        "value": 1e-06
+      },
+      "properties": {},
+      "visual": {
+        "x": 12,
+        "y": 49,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G21",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 12,
+        "y": 53,
+        "rotation": 0,
         "flipped": false
       }
     },
@@ -2891,6 +2961,42 @@
         {
           "x": 155,
           "y": 11
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 24,
+          "y": 34
+        },
+        {
+          "x": 18,
+          "y": 34
+        },
+        {
+          "x": 18,
+          "y": 41
+        },
+        {
+          "x": 16,
+          "y": 41
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 12,
+          "y": 47
+        },
+        {
+          "x": 14,
+          "y": 47
+        },
+        {
+          "x": 14,
+          "y": 44
         }
       ]
     }
