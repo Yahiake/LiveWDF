@@ -113,8 +113,6 @@ void multiply(const double* a, const double* b, double* out, int n) {
 struct SparseFactor {
     std::vector<int> lStart, lRow, uStart, uRow;
     std::vector<double> lVal, uVal, diag;
-    std::vector<int> q;               // the factored matrix is M Q: its column i is M's column q[i]
-    mutable std::vector<double> tmp;
 
     void build(const double* luT, int n) {
         lStart.assign(1, 0);
@@ -143,13 +141,6 @@ struct SparseFactor {
     }
 
     void solve(const int* piv, double* b, int n) const {
-        solveFactored(piv, b, n);
-        std::copy(b, b + n, tmp.begin());
-        for (int i = 0; i < n; ++i)
-            b[q[static_cast<size_t>(i)]] = tmp[static_cast<size_t>(i)];
-    }
-
-    void solveFactored(const int* piv, double* b, int n) const {
         for (int c = 0; c < n; ++c)
             if (piv[c] != c)
                 std::swap(b[c], b[piv[c]]);
@@ -170,9 +161,6 @@ struct SparseFactor {
 
     // M^T y = b.
     void solveTransposed(const int* piv, double* b, int n) const {
-        std::copy(b, b + n, tmp.begin());
-        for (int i = 0; i < n; ++i)
-            b[i] = tmp[static_cast<size_t>(q[static_cast<size_t>(i)])];
         for (int i = 0; i < n; ++i) {
             double s = b[i];
             for (int k = uStart[static_cast<size_t>(i)]; k < uStart[static_cast<size_t>(i) + 1]; ++k)
@@ -784,13 +772,6 @@ struct ExactSection {
                         std::fputc(M[static_cast<size_t>(r * na + c)] != 0.0 ? 'x' : '.', stderr);
                     std::fputc('\n', stderr);
                 }
-        }
-        // Each device row's own current and each capacitor row's own wave on the diagonal: the ladder's chain stays a band.
-        for (int r = 0; r < na; ++r) {
-            double* row = M.data() + r * na;
-            std::copy(row, row + na, al.sp.tmp.begin());
-            for (int i = 0; i < na; ++i)
-                row[i] = al.sp.tmp[static_cast<size_t>(al.sp.q[static_cast<size_t>(i)])];
         }
         if (!luFactor(M.data(), al.piv.data(), na))
             return false;
@@ -2492,10 +2473,6 @@ void EngineStep::detectExactSection() {
             for (auto* v : {&al.sp.lVal, &al.sp.uVal})
                 v->reserve(na * na);
             al.sp.lStart.reserve(na + 1);
-            al.sp.tmp.assign(na, 0.0);
-            al.sp.q.resize(na);
-            for (size_t i = 0; i < na; ++i)
-                al.sp.q[i] = static_cast<int>(i < na - static_cast<size_t>(m.nc) ? i + static_cast<size_t>(m.nc) : i - (na - static_cast<size_t>(m.nc)));
             al.sp.uStart.reserve(na + 1);
             al.sp.diag.reserve(na);
             al.luT.assign(na * na, 0.0);
