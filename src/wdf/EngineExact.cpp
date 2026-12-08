@@ -8,7 +8,6 @@
 #include <cstdlib>
 #include <memory>
 #include <numeric>
-#include <x86intrin.h>
 
 // An instrument stepped exactly, module by module. Each module is a linear ODE ds/dt = A s + b(t) in its capacitor
 // voltages and op-amp poles once its devices are fixed: an op-amp follows its pole, slews or sits on a rail, a
@@ -31,9 +30,9 @@ namespace {
 constexpr int kLevels = 20;      // switch times resolve to T / 2^20
 constexpr int kChunkLevel = 2;   // switching functions are checked every T / 4
 constexpr int kRefineDepth = 5;
-const double kRemTol = std::getenv("LWDF_EXACT_RTOL") ? std::atof(std::getenv("LWDF_EXACT_RTOL")) : 1e-4;
-const double kTanTol = std::getenv("LWDF_EXACT_GTOL") ? std::atof(std::getenv("LWDF_EXACT_GTOL")) : 0.25;
-const double kTrajTol = std::getenv("LWDF_EXACT_TOL") ? std::atof(std::getenv("LWDF_EXACT_TOL")) : 1e-2;
+constexpr double kRemTol = 1e-4;   // a remainder settles to this fraction of its device's current
+constexpr double kTanTol = 0.25;   // a kept tangent serves while its conductances are within this of the devices'
+constexpr double kTrajTol = 1e-2;  // volts an exported trajectory's chord may leave it
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
 constexpr int kAlgSlots = 40, kDynSlots = 64, kTanSlots = 32;
 constexpr int kMaxPasses = 4, kMaxRelinearise = 3;
@@ -285,8 +284,7 @@ struct ExactModule {
 
     // statistics
     long long samples = 0, rebuilds = 0, passes = 0, algBuilds = 0, dynBuilds = 0, levels = 0, marches = 0, events = 0, segments = 0, props = 0;
-    double ns = 0.0, nsAlg = 0.0, nsDyn = 0.0, drift = 0.0;
-    unsigned long long cyc[12] = {}, cnt[12] = {};
+    double ns = 0.0, nsAlg = 0.0, nsDyn = 0.0;
 
     std::uint64_t algKey() const noexcept {
         std::uint64_t k = 0;
@@ -339,8 +337,6 @@ struct ExactSection {
     std::vector<int> latchModes;
     long long fallbacks = 0;
     bool diag = std::getenv("LWDF_EXACT_DIAG") != nullptr;
-    double predictCurve = std::getenv("LWDF_EXACT_PRED") ? std::atof(std::getenv("LWDF_EXACT_PRED")) : 0.0;
-    int traceLeft = std::getenv("LWDF_EXACT_TRACE") ? std::atoi(std::getenv("LWDF_EXACT_TRACE")) : 0;
     int nbAll = 0;
     std::vector<int> boundary, zbbPiv;
     std::vector<char> isBoundary;
@@ -351,17 +347,10 @@ struct ExactSection {
             return;
         for (size_t m = 0; m < modules.size(); ++m) {
             const auto& md = modules[m];
-            std::fprintf(stderr, "exact module %zu: K=%d nB=%d nc=%d nop=%d switching=%d samples=%lld rebuilds=%lld passes=%lld algs=%lld dyns=%lld levels=%lld events=%lld segments=%lld props=%lld us/sample=%.2f alg=%.2f dyn=%.2f drift=%.3g\n",
+            std::fprintf(stderr, "exact module %zu: K=%d nB=%d nc=%d nop=%d switching=%d samples=%lld rebuilds=%lld passes=%lld algs=%lld dyns=%lld levels=%lld events=%lld segments=%lld props=%lld us/sample=%.2f alg=%.2f dyn=%.2f\n",
                          m, md.K, md.nB, md.nc, md.nop, md.switching ? 1 : 0, md.samples, md.rebuilds, md.passes, md.algBuilds, md.dynBuilds,
                          md.levels, md.events, md.segments, md.props, md.ns / 1e3 / std::max<long long>(md.samples, 1), md.nsAlg / 1e3 / std::max<long long>(md.samples, 1),
-                         md.nsDyn / 1e3 / std::max<long long>(md.samples, 1), md.drift);
-        }
-        for (size_t m = 0; m < modules.size(); ++m) {
-            const auto& md = modules[m];
-            const double ns = static_cast<double>(std::max<long long>(md.samples, 1));
-            std::fprintf(stderr, "phases module %zu held %zu/%zu (kcyc/sample, calls/sample): start %.2f tangent %.2f/%.2f remainder %.2f/%.2f march %.2f/%.2f settle %.2f fullState %.2f segment %.2f/%.2f dyn %.2f bps %.2f fastSetup %.2f fastPass %.2f midRem %.2f choose %.2f\n", m,
-                         md.heldIndex.size(), static_cast<size_t>(md.nq + md.nc) * (md.outCaps.size() + md.outPorts.size()), md.cyc[0] / ns / 1e3, md.cyc[1] / ns / 1e3, md.cnt[1] / ns, md.cyc[2] / ns / 1e3, md.cnt[2] / ns, md.cyc[3] / ns / 1e3, md.cnt[3] / ns,
-                         md.cyc[5] / ns / 1e3, md.cyc[4] / ns / 1e3, md.cyc[6] / ns / 1e3, md.cnt[6] / ns, md.cyc[7] / ns / 1e3, md.cnt[4] / ns, md.cyc[8] / ns / 1e3, md.cyc[9] / ns / 1e3, md.cyc[10] / ns / 1e3, md.cyc[11] / ns / 1e3);
+                         md.nsDyn / 1e3 / std::max<long long>(md.samples, 1));
         }
         for (size_t m = 0; m < modules.size(); ++m)
             if (modules[m].quadratic)
@@ -524,12 +513,6 @@ struct ExactSection {
 
     // The smooth devices' tangent at local port voltages `v`.
     void tangentAt(EngineStep& e, ExactModule& m, const double* v) {
-        const auto c0 = __rdtsc();
-        tangentAtTimed(e, m, v);
-        m.cyc[1] += __rdtsc() - c0;
-        ++m.cnt[1];
-    }
-    void tangentAtTimed(EngineStep& e, ExactModule& m, const double* v) {
         std::fill(m.tanG.begin(), m.tanG.end(), 0.0);
         std::fill(m.tanI.begin(), m.tanI.end(), 0.0);
         for (int p = 0; p < m.K; ++p)
@@ -565,7 +548,6 @@ struct ExactSection {
 
     // The smooth devices' currents and Jacobian blocks at local port voltages `v`, into iNow and jNow.
     void sweep(EngineStep& e, ExactModule& m, const double* v) {
-        const auto c0 = __rdtsc();
         for (int p = 0; p < m.K; ++p)
             vTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])] = v[p];
         for (size_t d : m.smooth) {
@@ -579,8 +561,6 @@ struct ExactSection {
             }
         }
         m.nowValid = true;
-        m.cyc[2] += __rdtsc() - c0;
-        ++m.cnt[2];
     }
 
     // The swept currents beyond the current tangent at `v`.
@@ -652,7 +632,6 @@ struct ExactSection {
         m.tanValid = true;
         m.gen = ++m.genNext;
         ++m.rebuilds;
-        ++m.cnt[1];
         auto* slot = &m.tans[0];
         for (auto& t : m.tans)
             if (t.used < slot->used)
@@ -665,12 +644,6 @@ struct ExactSection {
 
     // The smooth devices' current beyond their tangent at local port voltages `v`.
     void remainder(EngineStep& e, ExactModule& m, const double* v, double* delta) {
-        const auto c0 = __rdtsc();
-        remainderTimed(e, m, v, delta);
-        m.cyc[2] += __rdtsc() - c0;
-        ++m.cnt[2];
-    }
-    void remainderTimed(EngineStep& e, ExactModule& m, const double* v, double* delta) {
         for (int p = 0; p < m.K; ++p) {
             vTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])] = v[p];
             delta[p] = 0.0;
@@ -752,22 +725,6 @@ struct ExactSection {
                 row[c] = m.pcC[static_cast<size_t>(k * ncm + c)];
             for (int u = 0; u < nA; ++u)
                 row[ncm + u] = -m.xcC[static_cast<size_t>(k * nA + u)];
-        }
-        if (diag && m.algBuilds == 0) {
-            int nz = 0, zq = 0, pq = 0;
-            for (int i = 0; i < na * na; ++i)
-                nz += M[static_cast<size_t>(i)] != 0.0;
-            for (double z : m.zQ)
-                zq += z != 0.0;
-            for (double z : m.prQ)
-                pq += z != 0.0;
-            std::fprintf(stderr, "alg module K=%d na=%d: M nonzeros %d of %d, zQ %d of %zu, prQ %d of %zu\n", m.K, na, nz, na * na, zq, m.zQ.size(), pq, m.prQ.size());
-            if (m.K == 36)
-                for (int r = 0; r < na; ++r) {
-                    for (int c = 0; c < na; ++c)
-                        std::fputc(M[static_cast<size_t>(r * na + c)] != 0.0 ? 'x' : '.', stderr);
-                    std::fputc('\n', stderr);
-                }
         }
         if (!luFactor(M.data(), al.piv.data(), na))
             return false;
@@ -1149,12 +1106,6 @@ struct ExactSection {
     }
 
     void segment(ExactModule& m, const ExactModule::Alg& al) {
-        const auto c0 = __rdtsc();
-        segmentTimed(m, al);
-        m.cyc[6] += __rdtsc() - c0;
-        ++m.cnt[6];
-    }
-    void segmentTimed(ExactModule& m, const ExactModule::Alg& al) {
         ++m.segments;
         affineRows(m, al, m.tA, m.wA.data(), m.vwA.data());
         affineRows(m, al, m.tE, m.wE.data(), m.vwE.data());
@@ -1723,13 +1674,6 @@ struct ExactSection {
     // One march through the sample from s0 with the remainder ramp d0 -> d1: s ends at the sample end, x and vP
     // hold the end state. Returns the number of latch flips (and their mean time) through `flips`.
     bool march(EngineStep& e, ExactModule& m, int& flips, double& flipsAt) {
-        const auto c0 = __rdtsc();
-        const bool ok = marchTimed(e, m, flips, flipsAt);
-        m.cyc[3] += __rdtsc() - c0;
-        ++m.cnt[3];
-        return ok;
-    }
-    bool marchTimed(EngineStep& e, ExactModule& m, int& flips, double& flipsAt) {
         m.ampMode = m.ampMode0;
         m.seg = m.seg0;
         m.trajCount = 0;
@@ -1743,9 +1687,7 @@ struct ExactSection {
         m.tA = 0;
         m.tE = m.bps.empty() ? kFull : m.bps[0];
         m.segAlg = nullptr;
-        auto c1 = __rdtsc();
         const ExactModule::Alg* al = settle(e, m, s, t);
-        m.cyc[5] += __rdtsc() - c1;
         if (!al)
             return false;
         if (m.segAlg != al)
@@ -1756,9 +1698,7 @@ struct ExactSection {
         flips = 0;
         flipsAt = 0.0;
         while (t < kFull) {
-            const auto c2 = __rdtsc();
             const ExactModule::Dyn* dy = dyn(e, m, *al);
-            m.cyc[7] += __rdtsc() - c2;
             if (m.segAlg != al)
                 segment(m, *al);
             inputs(e, m, *dy);
@@ -1819,13 +1759,6 @@ struct ExactSection {
                 continue;
             }
             ++m.events;
-            if (traceLeft > 0 && !m.switching) {
-                --traceLeft;
-                for (size_t q = 0; q < dy->guards.size(); ++q)
-                    std::fprintf(stderr, "event module K=%d sample=%lld t=%lld guard %zu kind=%d idx=%d sign=%g g=%.6g start=%.6g mode=%d\n", m.K, sample, t, q,
-                                 dy->guards[q].kind, dy->guards[q].index, dy->guards[q].sign, guardAt(m, *dy, q, s, t), m.gStart[q],
-                                 m.nop ? m.ampMode[0] : -1);
-            }
             if (++events > kMaxEvents)
                 return false;
             for (size_t l = 0; l < latchAmpLocal.size(); ++l)
@@ -1851,9 +1784,7 @@ struct ExactSection {
             }
         }
         record(m, *al, s, kFull);
-        c1 = __rdtsc();
         fullState(m, *al, s, kFull);
-        m.cyc[4] += __rdtsc() - c1;
         return true;
     }
     std::vector<int> latchAmpLocal;  // latches of the switching module, as its local amps
@@ -1873,16 +1804,6 @@ struct ExactSection {
             m.s0[static_cast<size_t>(k)] = e.capVolts_[static_cast<size_t>(m.cap[static_cast<size_t>(k)])];
         for (int j = 0; j < m.nop; ++j)
             m.s0[static_cast<size_t>(m.nc + j)] = e.opAmpVp_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(j)])]];
-        if (m.samples > 2)
-            for (int k = 0; k < m.n; ++k)
-                if (std::abs(m.s0[static_cast<size_t>(k)] - m.s[static_cast<size_t>(k)]) > m.drift) {
-                    m.drift = std::abs(m.s0[static_cast<size_t>(k)] - m.s[static_cast<size_t>(k)]);
-                    if (traceLeft > 0) {
-                        --traceLeft;
-                        std::fprintf(stderr, "drift module K=%d sample=%lld state %d: start %.9g end %.9g\n", m.K, sample, k, m.s0[static_cast<size_t>(k)], m.s[static_cast<size_t>(k)]);
-                    }
-                }
-        const auto c0 = __rdtsc();
         // The held rest of the circuit and this sample's sources.
         for (int r = 0; r < m.nq + m.nc; ++r) {
             double v = r < m.nq ? qr[static_cast<size_t>(m.port[static_cast<size_t>(r)])] : qc[static_cast<size_t>(m.cap[static_cast<size_t>(r - m.nq)])];
@@ -1909,18 +1830,8 @@ struct ExactSection {
             m.bps.push_back(kFull / 2);
         std::sort(m.bps.begin(), m.bps.end());
         m.bps.erase(std::unique(m.bps.begin(), m.bps.end()), m.bps.end());
-        m.cnt[4] += m.bps.size();
-        if (m.nB > 0 && traceLeft > 0 && !m.bps.empty() && sample > 20000) {
-            --traceLeft;
-            const auto& owner = modules[static_cast<size_t>(m.bOwner[0])];
-            std::fprintf(stderr, "bps module K=%d sample=%lld:", m.K, sample);
-            for (int k = 0; k < owner.trajCount; ++k)
-                std::fprintf(stderr, " %lld:%.6f", owner.traj[static_cast<size_t>(k)].t, owner.traj[static_cast<size_t>(k)].v[0]);
-            std::fprintf(stderr, "\n");
-        }
         m.ampMode0 = m.ampMode;
         m.seg0 = m.seg;
-        m.cyc[0] += __rdtsc() - c0;
         std::vector<double>& vLin = m.dn;
         for (int p = 0; p < m.K; ++p)
             vLin[static_cast<size_t>(p)] = e.vvSafe_[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
@@ -1932,66 +1843,47 @@ struct ExactSection {
             ++m.passes;
             return true;
         }
-        if (m.K == 36 && std::getenv("LWDF_EXACT_DUMP")) {
-            static FILE* dump = std::fopen(std::getenv("LWDF_EXACT_DUMP"), "wb");
-            std::fwrite(vLin.data(), sizeof(double), static_cast<size_t>(m.K), dump);
-        }
         // The devices at the start (the last sample's end sweep when it ended here), the tangent that matches them,
         // the remainder there, then its end and middle values predicted from the last sample's.
-        auto cf0 = __rdtsc();
         if (!(m.nowValid && std::equal(vLin.begin(), vLin.begin() + m.K, m.vP.begin())))
             sweep(e, m, vLin.data());
-        cf0 = __rdtsc();
         chooseTangent(m, vLin.data());
-        m.cyc[11] += __rdtsc() - cf0;
         remainderNow(m, vLin.data(), m.d0.data());
         const bool keep = m.dStepValid;
         for (int p = 0; p < m.K; ++p) {
             const size_t q = static_cast<size_t>(p);
-            m.d1[q] = m.d0[q] + (keep ? m.dStep[q] - predictCurve * 2.0 * m.kapPrev[q] : 0.0);
+            // The last sample's step, bent by half its curvature: fewest second passes on the Mono Voice.
+            m.d1[q] = m.d0[q] + (keep ? m.dStep[q] - m.kapPrev[q] : 0.0);
             m.kap[q] = keep ? m.kapPrev[q] : 0.0;
         }
-        auto cf = __rdtsc();
         bool fast = fastSetup(e, m);
-        m.cyc[8] += __rdtsc() - cf;
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
             for (int pass = 0; pass < kMaxPasses; ++pass) {
-                cf = __rdtsc();
                 if (fast && !fastPass(e, m))
                     fast = false;
-                m.cyc[9] += __rdtsc() - cf;
                 if (!fast && (!march(e, m, flips, flipsAt) || !m.midValid))
                     return false;
                 ++m.passes;
                 sweep(e, m, m.vP.data());
                 remainderNow(m, m.vP.data(), m.e.data());
-                double worstEnd = 0.0, worstMid = 0.0;
                 bool settled = true;
                 for (int p = 0; p < m.K; ++p) {
                     const double dnew = m.e[static_cast<size_t>(p)];
                     const double i = iTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
                     if (!(std::abs(dnew - m.d1[static_cast<size_t>(p)]) <= kRemTol * std::abs(i) + 1e-11))
                         settled = false;
-                    worstEnd = std::max(worstEnd, std::abs(dnew - m.d1[static_cast<size_t>(p)]) / (kRemTol * std::abs(i) + 1e-11));
                 }
                 if (!fast)
                     midState(m);
-                cf = __rdtsc();
                 remainder(e, m, m.vPm.data(), m.em.data());
-                m.cyc[10] += __rdtsc() - cf;
                 for (int p = 0; p < m.K; ++p) {
                     const size_t q = static_cast<size_t>(p);
                     const double dm = 0.5 * (m.d0[q] + m.d1[q]) + 0.25 * m.kap[q];
                     const double i = iTmp[static_cast<size_t>(m.port[q])];
                     if (!(std::abs(m.em[q] - dm) <= kRemTol * std::abs(i) + 1e-11))
                         settled = false;
-                    worstMid = std::max(worstMid, std::abs(m.em[q] - dm) / (kRemTol * std::abs(i) + 1e-11));
                     m.d1[q] = m.e[q];
                     m.kap[q] = 4.0 * (m.em[q] - 0.5 * (m.d0[q] + m.d1[q]));
-                }
-                if (traceLeft > 0 && m.K == 36 && sample >= 20000 && sample <= 20090) {
-                    --traceLeft;
-                    std::fprintf(stderr, "pass sample=%lld lin=%d pass=%d end %.3g mid %.3g\n", sample, lin, pass, worstEnd, worstMid);
                 }
                 if (settled) {
                     if (fast) {
@@ -2595,10 +2487,6 @@ bool EngineStep::stepExactSection() {
         int f = 0;
         double fa = 0.0;
         if (!x.stepModule(*this, m, f, fa)) {
-            if (x.traceLeft > 0) {
-                --x.traceLeft;
-                std::fprintf(stderr, "fallback sample=%lld module K=%d midValid=%d passes=%lld\n", x.sample, m.K, m.midValid ? 1 : 0, m.passes);
-            }
             for (auto& md : x.modules) {
                 md.ampMode = md.ampMode0;
                 md.seg = md.seg0;
