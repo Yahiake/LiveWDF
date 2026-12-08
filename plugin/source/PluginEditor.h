@@ -22,6 +22,7 @@
 namespace livewdf {
 
 class RigPresetPanel;
+class LinkDevice;
 
 class LiveWDFPluginEditor : public juce::AudioProcessorEditor,
                             public juce::Timer,
@@ -155,6 +156,8 @@ private:
     juce::TextButton moreBtn_; // the phone's rare actions: load a file, reload
     juce::TextButton settingsBtn_{juce::String::fromUTF8("\u2022\u2022\u2022")};
     void showSettings();
+    void showLinkDevice();
+    std::unique_ptr<LinkDevice> link_; // the GP-50 link outlives its sheet, so knobs keep following while it is closed
     std::unique_ptr<editor::PresetLibraryPanel> browser_;
     std::unique_ptr<RigPresetPanel> rigPresetPage_; // the phone's rig presets, a page of their own
     void closeBrowser();

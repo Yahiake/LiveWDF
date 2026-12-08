@@ -98,6 +98,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/RealtimeHint.h
         source/RigPresets.cpp
         source/RigPresets.h
+        source/LinkDevice.cpp
+        source/LinkDevice.h
         source/PluginEditor.cpp
         source/PluginEditor.h
         gui/VintageKnob.cpp
@@ -120,6 +122,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         "${CMAKE_CURRENT_SOURCE_DIR}/source"
         "${CMAKE_CURRENT_SOURCE_DIR}/gui"
         "${CMAKE_CURRENT_SOURCE_DIR}/../src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../embedded"
     )
 
     # The schematic is not a plugin-specific drawing: it is the editor's canvas,
@@ -129,6 +132,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         LiveWDF_EditorCore
         LiveWDF_FactoryImpulseData
         livewdf
+        livewdf_link
         livewdf_options
         juce::juce_audio_processors
         juce::juce_audio_utils
