@@ -224,13 +224,7 @@ struct ProbeMarker {
 inline constexpr int kLiveWDFVersion = 3;
 
 inline bool validNetLabelName(const std::string& name, const std::string& groundName = "0") {
-    if (name.empty() || name == groundName || name == "in" || name == "out")
-        return false;
-    if (name[0] != 'n' || name.size() == 1)
-        return true;
-    return !std::all_of(name.begin() + 1, name.end(), [](char c) {
-        return c >= '0' && c <= '9';
-    });
+    return !name.empty() && name != groundName && name != "in" && name != "out";
 }
 
 /// A part of the sheet that can play a Light model instead of being solved. Parts join it by
@@ -550,7 +544,7 @@ struct LiveWDFDocument {
             const auto labelName = comp.properties.find("name");
             if (labelName == comp.properties.end() || !validNetLabelName(labelName->second, groundNode))
                 warnings.emplace_back(comp.id, "Net label " + comp.id +
-                    " needs a name other than ground, in, out, or n<digits>");
+                    " needs a name other than ground, in, or out");
             else if (counts[labelName->second] == 1)
                 warnings.emplace_back(comp.id, "Net label '" + labelName->second + "' occurs only once");
         }

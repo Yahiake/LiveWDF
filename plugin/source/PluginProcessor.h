@@ -606,7 +606,7 @@ private:
     static constexpr int kFallbackCheck = 16;
     static constexpr double kOutputReserve = 150e-6; // the output effects' slow blocks over their running mean
     static constexpr double kFallbackBudget = .75, kFallbackFadeIn = .005, kFallbackHold = .05, kFallbackFadeOut = .01;
-    static constexpr double kCutGainMax = 4.; // +12 dB: a compressor's makeup, never a burst from a near-silent fit
+    static constexpr double kCutGainDecay = 1. - 1. / 128; // long enough that a low note's phase shift averages out
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
     // The preamp alone with its stand-in load, as the profile learned it: it feeds the profile while the
@@ -630,7 +630,6 @@ private:
     int railCount_ = 0;
     void followRail(const float* out, int numSamples) noexcept;
     std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
-    float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;
     std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
     float fallbackPhase_ = 0.f;
@@ -772,6 +771,7 @@ private:
     juce::AudioBuffer<float> dryBuffer_;
     juce::AudioBuffer<float> cutInput_;
     double cutGain_ = 0.;
+    std::array<double, 3> cutSums_{};
     std::array<float, 2> cutEnd_{}, cutOffset_{};
     int cutFade_ = 0, cutEased_ = 0;
     unsigned long long cutFor_ = ~0ull;

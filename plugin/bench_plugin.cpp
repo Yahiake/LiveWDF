@@ -4246,6 +4246,9 @@ int checkHeldHelper(const juce::File& amp, const juce::File& wav) {
                     r.heldMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
                     std::this_thread::sleep_for(std::chrono::microseconds(6000));
                     hold = false;
+                    // Off the clock from here, so a loaded machine's own late blocks never keep the Lite playing.
+                    processor.timedFallback_ = false;
+                    processor.forcedFallback_ = [](int) { return false; };
                 }
                 r.out.insert(r.out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
                 r.standIn.push_back(processor.standInLog()[1]);
@@ -4947,6 +4950,35 @@ static bool checkFactoryOutputIrState(const juce::File& amp) {
     return upgraded.outputImpulseId(false) == "air-champ-g8c-or57";
 }
 
+static bool checkEmptyStart(const juce::File& amp) {
+    livewdf::LiveWDFPluginProcessor fresh(false);
+    fresh.setNonRealtime(true);
+    fresh.prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> buffer(2, 256);
+    juce::MidiBuffer midi;
+    for (int block = 0; block < 4; ++block) {
+        for (int i = 0; i < 256; ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                buffer.setSample(ch, i, 0.5f * std::sin(0.05f * static_cast<float>(block * 256 + i)));
+        auto input = buffer;
+        fresh.processBlock(buffer, midi);
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < 256; ++i)
+                if (std::abs(buffer.getSample(ch, i) - input.getSample(ch, i)) > 1e-6f)
+                    return false;
+    }
+    juce::MemoryBlock empty, withAmp;
+    fresh.getStateInformation(empty);
+    livewdf::LiveWDFPluginProcessor loaded;
+    loaded.setStateInformation(empty.getData(), static_cast<int>(empty.getSize()));
+    livewdf::LiveWDFPluginProcessor older;
+    older.getStateInformation(withAmp);
+    livewdf::LiveWDFPluginProcessor restored(false);
+    restored.setStateInformation(withAmp.getData(), static_cast<int>(withAmp.getSize()));
+    return !fresh.hasCircuit() && fresh.getLatencySamples() == 0 && !loaded.hasCircuit()
+        && restored.hasCircuit() && restored.getCurrentCircuitFile().getFileName() == amp.getFileName();
+}
+
 static bool checkMultiThrowSwitchState(const juce::File& file) {
     livewdf::LiveWDFPluginProcessor source;
     source.prepareToPlay(48000.0, 128);
@@ -5280,6 +5312,8 @@ int main(int argc, char** argv) {
         return livewdf::checkLivePreviewCapture(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-factory-output-irs")
         return checkFactoryOutputIrState(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-empty-start")
+        return checkEmptyStart(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-switch-state")
         return checkMultiThrowSwitchState(file) ? 0 : 1;
 

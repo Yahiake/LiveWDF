@@ -239,6 +239,11 @@ TEST_CASE("Two equal net labels join the same circuit as a wire", "[connectivity
     CHECK(named.res[0].b == "feedback");
     CHECK(named.res[0].value == wired.res[0].value);
     CHECK(named.cap[0].value == wired.cap[0].value);
+
+    labels.components[4].properties["name"] = labels.components[5].properties["name"] = "n1";
+    const auto numbered = loaded(labels).toCircuit();
+    CHECK(numbered.res[0].b == "n1");
+    CHECK(numbered.cap[0].a == "n1");
 }
 
 TEST_CASE("A net label used once is a warning", "[connectivity][net-label]") {
@@ -251,6 +256,5 @@ TEST_CASE("A net label used once is a warning", "[connectivity][net-label]") {
     CHECK(warnings[0].first == "NET1");
     CHECK(warnings[0].second.find("only once") != std::string::npos);
     CHECK_FALSE(validNetLabelName("0"));
-    CHECK_FALSE(validNetLabelName("n12"));
     CHECK(validNetLabelName("Feedback"));
 }
