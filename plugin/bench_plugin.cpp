@@ -3061,6 +3061,44 @@ int runRuntimeCheck(const juce::File& file) {
 
 namespace livewdf {
 
+// Each factory amp's Preamp position into its own Power amp position plays as loud as the amp in Both, so a cut
+// calibration that went stale when its tap or circuit changed fails here.
+bool checkAmpCuts(const juce::File& amps, const juce::File& wav) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    juce::AudioBuffer<float> clip(2, 750 * 128);
+    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
+        return false;
+    clip.copyFrom(1, 0, clip, 0, 0, clip.getNumSamples());
+    using Section = LiveWDFPluginProcessor::AmpSection;
+    bool ok = true;
+    for (const auto& amp : amps.findChildFiles(juce::File::findFiles, false, "*.livewdf")) {
+        const auto play = [&](Section section, juce::AudioBuffer<float> audio) {
+            LiveWDFPluginProcessor processor(false);
+            prepareCalibrationProcessor(processor, false, false, static_cast<float>(section), false, 128);
+            if (!processor.loadCircuitFromFile(amp) || processor.getCurrentDocument().preampTap() == nullptr)
+                return juce::AudioBuffer<float>();
+            setCalibrationLevels(processor, false, false);
+            juce::MidiBuffer midi;
+            for (int at = 0; at < audio.getNumSamples(); at += 128) {
+                juce::AudioBuffer<float> block(audio.getArrayOfWritePointers(), 2, at, 128);
+                processor.processBlock(block, midi);
+            }
+            return audio;
+        };
+        const auto both = play(Section::both, clip);
+        if (both.getNumSamples() == 0)
+            continue;
+        const auto chain = play(Section::powerAmp, play(Section::preamp, clip));
+        const double db = chain.getNumSamples() == 0 ? 99. : juce::Decibels::gainToDecibels(chain.getRMSLevel(0, 0, chain.getNumSamples()))
+            - juce::Decibels::gainToDecibels(both.getRMSLevel(0, 0, both.getNumSamples()));
+        std::printf("%-40s Preamp into Power amp %+.2f dB against Both\n", amp.getFileNameWithoutExtension().toRawUTF8(), db);
+        ok &= std::abs(db) <= .5;
+    }
+    return ok;
+}
+
 bool checkPowerAmp(const juce::File& file) {
     LiveWDFPluginProcessor processor;
     if (processor.getCurrentDocument().name != "Marshall JCM800 2203 - High Input")
@@ -5129,6 +5167,8 @@ int main(int argc, char** argv) {
         return checkExternalImpedanceDefaults() ? 0 : 1;
     if (argc == 3 && std::string(argv[1]) == "--check-rigs-load-on-phone-stack")
         return checkRigsLoadOnPhoneStack(juce::File(argv[2])) ? 0 : 1;
+    if (argc == 4 && std::string(argv[1]) == "--check-amp-cuts")
+        return livewdf::checkAmpCuts(juce::File(argv[2]), juce::File(argv[3])) ? 0 : 1;
     if (argc == 2 && std::string(argv[1]) == "--check-single-leg-pot")
         return checkSingleLegPot() ? 0 : 1;
     if (argc == 2 && std::string(argv[1]) == "--check-knob-curve-length")
