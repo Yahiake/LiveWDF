@@ -1342,6 +1342,10 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
             return load;
         };
     }
+    browser_->onLoadFile = [this] {
+        closeBrowser();
+        openCircuitFileChooser();
+    };
     browser_->setFactoryFolder(FactorySchematics::folder());
     browser_->setCurrentFile(circuit().getCurrentCircuitFile());
     auto view = factoryView_;
@@ -1349,10 +1353,6 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
     view.search = {};
     browser_->setView(view);
     browser_->onDismiss = [this] { closeBrowser(); };
-    browser_->onLoadFile = [this] {
-        closeBrowser();
-        openCircuitFileChooser();
-    };
     browser_->onPresetChosen = [this](const juce::File& file) {
         loadCircuitFile(file, [safe = juce::Component::SafePointer(this), view = browser_->view(), order = browser_->visibleFactoryOrder()](bool loaded) {
             if (safe != nullptr && loaded) {
