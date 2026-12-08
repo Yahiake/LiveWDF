@@ -145,7 +145,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{"output_master", 1}, "Output Master",
-        juce::NormalisableRange<float>(-48.0f, 18.0f, 0.1f), 3.0f,
+        juce::NormalisableRange<float>(-48.0f, 18.0f, 0.1f), 0.0f,
         juce::AudioParameterFloatAttributes().withLabel("dB")));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -319,13 +319,11 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         2, 3, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
 
     FactorySchematics::listDsp = chain::rig;
-    if (loadDefaultAmp) {
-        if (const auto installed = FactorySchematics::ensureInstalled(); installed.failed())
-            juce::Logger::writeToLog("Factory schematics: " + installed.getErrorMessage());
-        else
-            loadCircuitFromFile(FactorySchematics::folder().getChildFile("amps")
-                .getChildFile("Marshall JCM800 2203 - High Input.livewdf"));
-    }
+    if (const auto installed = FactorySchematics::ensureInstalled(); installed.failed())
+        juce::Logger::writeToLog("Factory schematics: " + installed.getErrorMessage());
+    else if (loadDefaultAmp)
+        loadCircuitFromFile(FactorySchematics::folder().getChildFile("amps")
+            .getChildFile("Marshall JCM800 2203 - High Input.livewdf"));
 }
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
@@ -3018,7 +3016,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 if (wdf::LiveWDFDocument drawn; factory && file.isAChildOf(FactorySchematics::folder())
                     && wdf::LiveWDFDocument::fromJson(file.loadFileAsString().toStdString(), drawn, err))
                     doc.followFactory(drawn);
-                const bool loaded = loadCircuitDocument(doc, false);
+                const bool loaded = doc.components.empty() ? (clearCircuit(), true) : loadCircuitDocument(doc, false);
                 if (loaded && documentChanged)
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
                 // The file it came from, so the editor steps on from it and Reload re-reads it.
@@ -3356,5 +3354,5 @@ juce::AudioProcessorEditor* LiveWDFPluginProcessor::createEditor() {
 // JUCE Plugin Entry Point
 // ==============================================================================
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
-    return new livewdf::LiveWDFPluginProcessor();
+    return new livewdf::LiveWDFPluginProcessor(false);
 }
