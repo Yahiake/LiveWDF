@@ -43,11 +43,15 @@ jobs:
           FULL_AUDIT: ${{ inputs.full_audit }}
         run: |
           linux=true desktop=true lint=false full=false audit=default files=
+          # Removed files and the old name of a renamed one count too. An API error or a truncated list leaves files empty,
+          # and an empty list gets the broad set.
           if [[ -n $PR ]]; then
-            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | select(.status != "removed") | .filename')
+            # The pull request API lists at most 3000 files.
+            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)') || files=
+            (($(grep -c . <<< "$files") < 3000)) || files=
           elif [[ $GITHUB_REF == refs/heads/main && $BEFORE =~ [1-9a-f] ]]; then
-            # The compare API lists at most 300 files, so a longer list stays unread and the push gets the light CI.
-            files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq 'select(.files | length < 300) | .files[] | select(.status != "removed") | .filename')
+            # The compare API lists at most 300 files.
+            files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq 'select(.files | length < 300) | .files[] | .filename, (.previous_filename // empty)') || files=
           fi
           if [[ $GITHUB_REF == refs/heads/staging || $GITHUB_REF == refs/heads/release/* || $BASE == staging || $FULL_AUDIT == true ]]; then
             full=true lint=true audit=all
@@ -146,7 +150,7 @@ jobs:
             # The devices whose schematic or fitted profile the pull request changed.
             mapfile -t circuits < <(while read -r file; do
                 case $file in
-                  schematics/*.livewdf) echo "$file" ;;
+                  schematics/*.livewdf) [[ ! -e $file ]] || echo "$file" ;;
                   schematics/power-profiles/*) grep -lF "\"$(basename "$file")\"" schematics/*/*.livewdf schematics/*/*/*.livewdf 2>/dev/null ;;
                 esac
               done <<< "$FILES" | sort -u)
