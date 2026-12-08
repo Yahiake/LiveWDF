@@ -187,6 +187,4 @@ private:
     double s1_ = 0., s2_ = 0., d1_ = 0., d2_ = 0., y_ = 0.;
 };
 
-};
-
 } // namespace livewdf::voicelite
