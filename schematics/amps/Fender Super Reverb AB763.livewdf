@@ -15,6 +15,13 @@
       "type": "preamp",
       "model": {
         "file": "fender-super-reverb-ab763-preamp.json"
+      },
+      "tremolo": {
+        "switch": "VIBRATO",
+        "gain": "LDR",
+        "parts": [
+          "INTENSITY"
+        ]
       }
     }
   ],
@@ -1183,7 +1190,7 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 43.534635,
-        "powerAmpFullScaleVolts": 32.349264,
+        "powerAmpFullScaleVolts": 29.999726,
         "powerAmpPreviewTrim": 0.99725117,
         "previewTrim": 0.99670436
       },

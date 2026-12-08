@@ -461,13 +461,16 @@ void detectDynamics(const Graph& g, std::vector<ProfileSection>& found) {
     for (const auto& [control, rectifiers] : rectifiersOf) {
         // Grow each rectifier's branch a net at a time, never into the audio core, while the audio
         // still runs from jack to jack without it (with the control net held); a diode left touching
-        // the audio is a clipper. The sidechain is the union.
+        // the audio is a clipper. The sidechain is the union, and each growth keeps the audio running
+        // without what the others took: a sidechain fed from a passive stretch of the audio path (the
+        // 33609 taps the T1 secondary) is otherwise eaten from both ends.
         Marks side(count, false);
         const auto blocked = g.only(control);
+        const auto withSide = [&](Marks m) { for (int i = 0; i < count; ++i) m[i] = m[i] || side[i]; return m; };
         for (const int r : rectifiers) {
             Marks grown(count, false), tried(nets, false);
             grown[r] = true;
-            if (!g.reachesOut(blocked, grown))
+            if (!g.reachesOut(blocked, withSide(grown)))
                 continue;
             for (std::queue<int> frontier(std::deque<int>(g.links[r].begin(), g.links[r].end())); !frontier.empty(); frontier.pop()) {
                 const int n = frontier.front();
@@ -477,7 +480,7 @@ void detectDynamics(const Graph& g, std::vector<ProfileSection>& found) {
                 auto trial = grown;
                 for (const int i : g.partsOn[n])
                     trial[i] = true;
-                if (std::ranges::any_of(g.partsOn[n], [&](int i) { return core[i]; }) || !g.reachesOut(blocked, trial))
+                if (std::ranges::any_of(g.partsOn[n], [&](int i) { return core[i]; }) || !g.reachesOut(blocked, withSide(trial)))
                     continue;
                 grown = std::move(trial);
                 for (const int i : g.partsOn[n])

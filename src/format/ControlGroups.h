@@ -12,6 +12,7 @@
 // behaviour (two unlabelled pots are two knobs) without inventing a name.
 
 #include <algorithm>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -87,6 +88,17 @@ inline std::vector<LiveControlGroup> potControlGroups(const LiveWDFDocument& doc
     }
 
     return groups;
+}
+
+/// A stepped pot's wiper position at each detent, from its `stops` property; empty for a smooth pot.
+/// The knob's travel is split evenly between the detents, as a rotary switch's is.
+inline std::vector<double> potStops(const SchematicComponent& part) {
+    std::vector<double> stops;
+    const auto it = part.properties.find("stops");
+    std::istringstream text(it != part.properties.end() ? it->second : std::string());
+    for (std::string stop; std::getline(text, stop, '|');)
+        stops.push_back(std::stod(stop));
+    return stops;
 }
 
 /// Group the document's SPDTs by their visible name. A bank of changeovers

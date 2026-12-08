@@ -100,8 +100,7 @@ bool EngineStep::seedOtherRails() noexcept {
 }
 
 void EngineStep::detectSwitchLatches() {
-    const char* force = std::getenv("LWDF_FORCE_EXACT");
-    const bool forced = force && *force == '1';
+    const bool forced = forceExact == true;
     if (!(circuit_.timesSwitchEvents || forced) || !comp_.ind.empty() || K_ == 0)
         return;
     const size_t k = static_cast<size_t>(K_);
@@ -366,7 +365,7 @@ void EngineStep::assembleDrive() noexcept {
         for (const auto& e : xeRows2_) {
             uData[e.node] = e.val0 * wData[e.col0] + e.val1 * wData[e.col1];
         }
-        const bool packed = loadedJunctionEnabled_ && hasPackedDrivePlan();
+        const bool packed = (loadedJunctionEnabled_ || exactRoute(exact::packed)) && hasPackedDrivePlan();
         if (packed)
             detail::assignDrivePanels(packedDrive_.panels.data(), packedDrive_.panels.size(),
                 packedDrive_.nodes.data(), packedDrive_.values.data(), xeCols_.data(), wData, uData);
@@ -587,13 +586,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
-    if (loadedJunctionEnabled_ && affineNodes_.revision == linearRebuilds() &&
+    if ((loadedJunctionEnabled_ || exactRoute(exact::affine)) && affineNodes_.revision == linearRebuilds() &&
         tryAffineNodes(sourceValues, sourceCount, tol)) {
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
     const bool adjustedTransfer = hasAdjustedLiveTransfer();
-    const bool compiled = circuitPlanEnabled_ && circuitPlanRevision_ == linearRebuilds() && !adjustedTransfer;
+    const bool compiled = (circuitPlanEnabled_ || exactRoute(exact::plan)) && circuitPlanRevision_ == linearRebuilds() && !adjustedTransfer;
     if (compiled && !driveCoefficients_.empty() && applyCompiledDrive(sourceValues, sourceCount)) {
         tock(prof_.offsets);
     } else {
@@ -626,7 +625,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const bool pipeline = pipelineReady();
     plainBjtsActive_ = (plainBjtsEnabled_ || loadedJunctionEnabled_) && plainBjtsRevision_ == linearRebuilds();
     const bool loadedRoot = !pipeline && !folded && loadedJunctionEnabled_ && hasLoadedJunctionPreview() && tryLoadedJunctionRoot();
-    const bool movingAffine = !pipeline && !folded && !loadedRoot && adjustedTransfer && loadedJunctionEnabled_ && affineNodes_.motion &&
+    const bool movingAffine = !pipeline && !folded && !loadedRoot && adjustedTransfer && (loadedJunctionEnabled_ || exactRoute(exact::motion)) && affineNodes_.motion &&
                               affineNodes_.revision == linearRebuilds() && tryAffineMotion(tol);
     const bool compiledRoot = movingAffine || (!pipeline && !folded && !loadedRoot && compiled && maxIter >= 4 &&
                               (!rootFactors_.empty() || !affineRoot_.rows.empty()) && explicitRootsAllowed_ &&
@@ -688,7 +687,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     // A comparator past its fold: the root on the rail it held is gone, and Newton started there cannot leave the
     // clamp. As switched-circuit simulators iterate a switch's state, start once more with it on its other rail.
-    if (K_ > 0 && !lastConverged_ && !folded && !pipeline && seedOtherRails()) {
+    if (K_ > 0 && !lastConverged_ && !folded && !pipeline && !latches_.empty() && seedOtherRails()) {
         solveRootsNewtonPass(maxIter, tol, false, true);
         if (lastConverged_)
             vvPrev_ = vv_;

@@ -837,6 +837,13 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
                 return juce::jlimit(0.0, 1.0, (text.getDoubleValue() - unit.offset) / (unit.step * unit.steps));
             };
             slider.updateText();
+        } else if (const auto part = std::ranges::find(doc.components, potGroups[i].members.front().id, &wdf::SchematicComponent::id);
+                   part != doc.components.end() && part->properties.contains("steps")) {
+            auto& slider = knob->slider();
+            slider.textFromValueFunction = [steps = juce::StringArray::fromTokens(juce::String(part->properties.at("steps")), "|", "")](double position) {
+                return steps[juce::roundToInt(juce::jlimit(0.0, 1.0, position) * (steps.size() - 1))];
+            };
+            slider.updateText();
         }
 
         knob->setViewportIgnoreDragFlag(compactLayout);
@@ -1002,7 +1009,7 @@ void LiveWDFPluginEditor::parentHierarchyChanged() {
 }
 
 void LiveWDFPluginEditor::showSettings() {
-    // Recalibrate CPU, the standalone's audio settings, every block's Lite switch, the host's export choices,
+    // Recalibrate CPU, the standalone's audio settings, Noise and hum, every block's Lite switch, the host's export choices,
     // the app's USB audio settings, the standalone synth's computer keyboard, About.
     struct Sheet final : juce::Component, juce::Timer {
         explicit Sheet(LiveWDFPluginEditor& owner) : processor(owner.processor_) {
@@ -1047,6 +1054,8 @@ void LiveWDFPluginEditor::showSettings() {
                                                                                  exportChoices[i].button);
                 addAndMakeVisible(exportChoices[i].button);
             }
+            noiseHumAttachment = std::make_unique<ButtonAttachment>(owner.processor_.getAPVTS(), "noise_hum", noiseHum);
+            noiseHum.setTooltip("Mains hum of amps with a drawn supply, in Accurate. Off: the supply still sags, without ripple.");
             recalibrate.onClick = [] { Calibration::start(true); };
             audio.onClick = [] { juce::StandalonePluginHolder::getInstance()->showAudioSettingsDialog(); };
             about.onClick = [this, safe = juce::Component::SafePointer(&owner)] {
@@ -1055,11 +1064,11 @@ void LiveWDFPluginEditor::showSettings() {
                 if (safe != nullptr)
                     editor::AboutDialog::show(safe, editor::AboutDialog::Mode::Plugin);
             };
-            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &about, hostSettings,
+            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &noiseHum, &about, hostSettings,
                                                                      juce::StandalonePluginHolder::getInstance() ? &audio : nullptr})
                 if (child != nullptr)
                     addAndMakeVisible(child);
-            const int rows = 3 + audio.isVisible() + static_cast<int>(lite.size())
+            const int rows = 4 + audio.isVisible() + static_cast<int>(lite.size())
                            + static_cast<int>(std::ranges::count_if(exportChoices, [](const auto& c) { return c.button.isVisible(); }));
             setSize(juce::jmin(360, owner.getWidth() - 2 * Ui::gutter), juce::jmin(owner.getHeight() - 4 * Ui::globalButton,
                     rows * (Ui::gap + Ui::globalButton) + Ui::gap + (hostSettings != nullptr ? hostSettings->getHeight() + Ui::gap : 0)));
@@ -1088,6 +1097,7 @@ void LiveWDFPluginEditor::showSettings() {
             recalibrate.setBounds(area.removeFromTop(Ui::globalButton));
             if (audio.isVisible())
                 audio.setBounds(next());
+            noiseHum.setBounds(next());
             liteTitle.setBounds(next());
             about.setBounds(area.removeFromBottom(Ui::globalButton));
             area.removeFromBottom(Ui::gap);
@@ -1109,6 +1119,8 @@ void LiveWDFPluginEditor::showSettings() {
             }
         }
         juce::TextButton recalibrate, audio{"Audio / MIDI settings..."}, about{"About"};
+        juce::ToggleButton noiseHum{"Noise and hum"};
+        std::unique_ptr<ButtonAttachment> noiseHumAttachment;
         juce::Label liteTitle;
         LiveWDFPluginProcessor& processor;
         struct LiteRow {

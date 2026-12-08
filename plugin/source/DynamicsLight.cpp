@@ -225,7 +225,7 @@ double DynamicsLight::Biquad::settle(double x) noexcept {
     return y;
 }
 
-double DynamicsLight::process(double input) noexcept {
+double DynamicsLight::rectify(double input) noexcept {
     // The sense pin starts at its operating point, not at zero: settle the filters there so the first samples
     // do not read a step and open the gain element before anything plays.
     if (!settled_ && input != 0.) {
@@ -235,7 +235,10 @@ double DynamicsLight::process(double input) noexcept {
     const double driven = gain_ * peak_.process(highPass_.process(input));
     const double clipped = clip_ * std::tanh(driven / clip_);
     const double over = (std::sqrt(clipped * clipped + 1.e-8) - diode_) * sharpness_;
-    const double rectified = (over > 30. ? over : std::log1p(std::exp(over))) / sharpness_;
+    return (over > 30. ? over : std::log1p(std::exp(over))) / sharpness_;
+}
+
+double DynamicsLight::follow(double rectified) noexcept {
     level_ += (rectified > level_ ? attackMix_ : releaseMix_) * (rectified - level_);
     double control = quiescent_;
     for (size_t j = 0; j < knots_.size(); ++j) {

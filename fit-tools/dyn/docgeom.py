@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 
-LIBRARY = Path("/home/jopdorp/development/LiveWDF-wt-profiles-dyn/src/format/PartLibrary.cpp")
+LIBRARY = Path(__file__).resolve().parents[2] / "src/format/PartLibrary.cpp"
 
 
 def _frames():

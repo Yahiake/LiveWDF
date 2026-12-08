@@ -245,7 +245,14 @@
       0.19032379428313334,
       0.47056821037946617,
       0.4041039023398253
-     ]
+     ],
+     "pot_change": {
+      "taper": "Log",
+      "mid": 0.15,
+      "fitted_taper": "Log",
+      "fitted_mid": 0.0,
+      "reversed": false
+     }
     }
    ]
   },
@@ -427,7 +434,14 @@
       0.06891328682691653,
       0.6019923468051404,
       1.4029112877815992
-     ]
+     ],
+     "pot_change": {
+      "taper": "RevLog",
+      "mid": 0.15,
+      "fitted_taper": "RevLog",
+      "fitted_mid": 0.0,
+      "reversed": false
+     }
     }
    ]
   },

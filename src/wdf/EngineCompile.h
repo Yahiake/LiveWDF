@@ -113,10 +113,13 @@ public:
         if (adjustableTransfer_.ready())
             return;
         adjustableResistors_.clear();
-        for (const auto* indices : {&potResA_, &potResB_, &varResResIndex_})
-            for (const int index : *indices)
+        for (const auto& indices : potRes_)
+            for (const int index : indices)
                 if (index >= 0)
                     adjustableResistors_.push_back(index);
+        for (const int index : varResResIndex_)
+            if (index >= 0)
+                adjustableResistors_.push_back(index);
         std::sort(adjustableResistors_.begin(), adjustableResistors_.end());
         adjustableResistors_.erase(std::unique(adjustableResistors_.begin(), adjustableResistors_.end()),
                                    adjustableResistors_.end());
@@ -232,7 +235,7 @@ protected:
 
     engine::ParametersContext makeParametersContext() {
         return engine::ParametersContext{
-            circuit_, comp_, net_, potResA_, potResB_, varResResIndex_
+            circuit_, comp_, net_, potRes_, varResResIndex_
         };
     }
 

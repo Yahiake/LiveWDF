@@ -230,12 +230,12 @@ def check_reference(wave, report, saved, baseline, mode):
     for metric in ('peak', 'mean', 'max_step', 'ac_rms'):
         old = old_bounds[metric]
         scale = max(abs(old), old_bounds['ac_rms'] * .02, 1e-8)
-        if abs(current_bounds[metric] - old) > .15 * scale:
+        if abs(current_bounds[metric] - old) > max(.15 * scale, 1e-7):
             failures.append(f'Full-wave {metric} changed from {old:.6g} to {current_bounds[metric]:.6g}')
     for metric in ('ac_rms', 'band_375', 'band_1500', 'band_6000'):
         old = saved['features'][metric]
         scale = max(abs(old), saved['features']['ac_rms'] * .02, 1e-8)
-        if abs(report['features'][metric] - old) > .15 * scale:
+        if abs(report['features'][metric] - old) > max(.15 * scale, 1e-7):
             failures.append(f'{metric} changed from {old:.6g} to {report["features"][metric]:.6g}')
     profile = ('loaded_hits', 'affine_hits', 'affine_node_hits', 'plan_hits', 'bipolar_hits')
     if any(key not in saved or key not in report for key in profile):

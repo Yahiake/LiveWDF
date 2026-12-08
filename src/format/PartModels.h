@@ -62,16 +62,13 @@ std::vector<std::string> propertyChoices(const std::string& type, const std::str
 
 /// The text the inspector shows for a stored choice value.
 ///
-/// Most choices are stored exactly as they are shown. Grid conduction is the
-/// exception: the file format stores `"true"`/`"false"`, while the picker says
-/// `"On"`/`"Off"`. Keeping the translation here means the inspector never has
-/// to know which property is special.
+/// Most choices are stored exactly as they are shown. A zener model is the
+/// exception: the file stores `1N746`, the picker says `1N746 (3.3 V)`.
 std::string choiceDisplayText(const std::string& key, const std::string& stored);
 
 /// The canonical value to store for the text chosen in an inspector picker.
 ///
-/// The inverse of `choiceDisplayText`; identity for every key except grid
-/// conduction.
+/// The inverse of `choiceDisplayText`.
 std::string choiceStorageText(const std::string& key, const std::string& displayed);
 
 /// True when a transformer's `model` picker says the low-level card is the

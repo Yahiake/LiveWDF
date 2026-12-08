@@ -123,7 +123,8 @@ inline Circuit foldDiodeStacks(Circuit c) {
         if (const auto& d = c.diode[k]; d.model.perveance == 0.0 && !d.model.stack)
             elements.push_back({d.a, d.b, {StackLaw::Kind::Diode, d.model, 0.0, {}}, true, {k}, {}, d.name});
     std::set<std::string> live;
-    for (const auto& pot : c.pots) live.insert({pot.name + "_1", pot.name + "_2"});
+    for (const auto& pot : c.pots)
+        for (int k = 0; k < pot.segmentCount(); ++k) live.insert(pot.segmentName(k));
     for (const auto& vr : c.varRes) live.insert(vr.name);
     // A leak is a megohm or more; a gigaohm is an open switch throw, which the switch can close.
     for (int k = 0; k < static_cast<int>(c.res.size()); ++k)

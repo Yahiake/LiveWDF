@@ -60,6 +60,16 @@ std::string LiveWDFDocument::toJson() const {
                     entry["fingerprint"] = section.fingerprint;
                 for (const auto& [name, position] : section.when)
                     entry["when"][name] = position;
+                if (const auto& trem = section.tremolo; !trem.sw.empty()) {
+                    entry["tremolo"]["switch"] = trem.sw;
+                    entry["tremolo"]["gain"] = trem.gain;
+                    if (!trem.bias.empty())
+                        entry["tremolo"]["bias"] = trem.bias;
+                    json::Value parts(json::Type::Array);
+                    for (const auto& part : trem.parts)
+                        parts.arrVal.push_back(json::Value(part));
+                    entry["tremolo"]["parts"] = std::move(parts);
+                }
                 sectionsJson.arrVal.push_back(std::move(entry));
             }
             root["profileSections"] = std::move(sectionsJson);
@@ -364,6 +374,10 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             section.fingerprint = entry["fingerprint"].asString();
             for (const auto& [name, position] : entry["when"].objVal)
                 section.when[name] = position.asInt();
+            const auto& trem = entry["tremolo"];
+            section.tremolo = {trem["switch"].asString(), trem["gain"].asString(), trem["bias"].asString(), {}};
+            for (const auto& part : trem["parts"].arrVal)
+                section.tremolo.parts.push_back(part.asString());
             if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics" && section.type != "drive" && section.type != "modulation")) {
                 error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq, dynamics, drive or modulation";
                 return false;
@@ -583,7 +597,7 @@ bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) con
             return drawn == part.properties.end() || drawn->second == std::to_string(switchResPosition(part));
         }
         return section.type == "power-amp" || !part.properties.contains("enabledBy") || isPowerAmpPart(part) || gatedByWhen(part)
-            || partEnabled(part) == inSection(part, section);
+            || partEnabled(part) == inSection(part, section) || part.properties.at("enabledBy") == section.tremolo.sw;
     });
 }
 
@@ -625,16 +639,17 @@ std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) c
     return hex.str();
 }
 
-void LiveWDFDocument::fingerprintSectionsAs(const LiveWDFDocument& drawn) {
-    for (const auto& section : drawn.profileSections)
-        if (std::ranges::none_of(profileSections, [&](const ProfileSection& saved) {
-                return saved.modelFile == section.modelFile && saved.modelInline == section.modelInline;
-            }))
-            profileSections.push_back(section);
-    for (auto& section : profileSections)
-        if (const auto there = std::ranges::find(drawn.profileSections, section.id, &ProfileSection::id);
-            section.fingerprint.empty() && there != drawn.profileSections.end())
-            section.fingerprint = drawn.sectionFingerprint(*there);
+void LiveWDFDocument::followFactory(const LiveWDFDocument& drawn) {
+    auto played = drawn;
+    for (auto& part : played.components)
+        if (const auto saved = std::ranges::find(components, part.id, &SchematicComponent::id);
+            saved != components.end() && saved->properties.contains("select")) {
+            part.properties.try_emplace("drawnSelect", std::to_string(switchResPosition(part)));
+            part.properties["select"] = saved->properties.at("select");
+        }
+    std::ranges::copy_if(profileSections, std::back_inserter(played.profileSections),
+                         [](const ProfileSection& section) { return !section.modelInline.empty(); });
+    *this = std::move(played);
 }
 
 bool LiveWDFDocument::hasAcPowerSupply() const {
@@ -705,7 +720,32 @@ bool LiveWDFDocument::makeDynamicsLightDocument(const std::vector<std::string>& 
     return fromJson(drawing.toJson(), light, error);
 }
 
-bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const {
+LiveWDFDocument LiveWDFDocument::linkedStereo() const {
+    const auto shared = [](const SchematicComponent& part) { return part.type == "rail" || onChannel(part, "both"); };
+    std::set<std::string> common{groundNode};
+    for (const auto& part : components)
+        if (shared(part))
+            for (const auto& [pin, net] : part.pins)
+                common.insert(net);
+    auto linked = *this;
+    for (const auto& part : components) {
+        if (shared(part))
+            continue;
+        auto& right = linked.components.emplace_back(part);
+        right.id += "_R";
+        for (auto& [pin, net] : right.pins)
+            if (!net.empty() && !common.contains(net))
+                net += "_R";
+        if (part.type == "in" || part.type == "out")
+            right.properties["channel"] = "R";
+        // A control gangs by its label, so an unlabelled one takes its left twin's id.
+        if (part.type == "pot" || part.type == "varres" || part.type == "switch_res")
+            right.properties.try_emplace("label", part.id);
+    }
+    return linked;
+}
+
+bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error, bool positionLevel) const {
     const auto* tap = preampTap();
     if (tap == nullptr) {
         error = "The circuit has no preamp output";
@@ -753,7 +793,7 @@ bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::strin
     for (const auto& [own, shared] : {std::pair{"powerAmpFullScaleVolts", "fullScaleVolts"},
                                       std::pair{"powerAmpFastTrim", "fastTrim"},
                                       std::pair{"powerAmpPreviewTrim", "previewTrim"}})
-        if (const auto value = out.values.find(own); value != out.values.end())
+        if (const auto value = out.values.find(own); positionLevel && value != out.values.end())
             out.values[shared] = value->second;
     if (handoff->type == "cap") {
         // The preamp hand-off has already crossed this coupling capacitor. Keep

@@ -8,7 +8,8 @@
   <PARAM id="modulation_bypass" value="1"/>
   <KNOB slot="gate" name="Threshold" value="4"/>
   <KNOB slot="gate" name="Decay" value="3"/>
-  <KNOB slot="amp" name="GAIN" value="7.01"/>
+  <KNOB slot="amp" name="Orange Gain" value="7.01"/>
+  <KNOB slot="amp" name="Red Gain" value="7.01"/>
   <KNOB slot="amp" name="Orange Treble" value="6"/>
   <KNOB slot="amp" name="Orange Bass" value="6.41"/>
   <KNOB slot="amp" name="Orange Middle" value="4"/>

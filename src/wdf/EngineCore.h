@@ -67,6 +67,18 @@ inline bool blockBound() {
     return bound;
 }
 
+/// Exact routes Preview prepares, and two approximate ones (bipolar, lamp) to measure. Fast and Accurate play packed,
+/// triode and optical; Accurate also plan, affine, motion, shared and zerorows, unscreened: each certifies its own residual. LIVEWDF_EXACT_ROUTES=all
+/// or a comma list of these names plays that list in both modes instead, so a route can be null-tested against the mode's own
+/// solver before it is promoted; none installs the prepared transfer with no route on, the control for that test.
+namespace exact {
+enum Route : unsigned {
+    pentode = 1, plan = 2, affine = 4, motion = 8, packed = 16, shared = 32, triode = 64,
+    zerorows = 128, optical = 256, mixed = 512, repair = 1024, bipolar = 2048, lamp = 4096, none = 1u << 31
+};
+unsigned routes(bool fast);
+}
+
 /// Level 1 of the engine: topology and state.
 class EngineCore : public state::DenseState, public state::DenseDiagnostics {
     friend class engine::DenseDc;
@@ -618,13 +630,10 @@ protected:
         // it, which allocates and is exactly the kind of work a parameter update
         // must not do. A missing backing resistor stays -1 and the move is
         // refused, as before.
-        potResA_.assign(circuit_.pots.size(), -1);
-        potResB_.assign(circuit_.pots.size(), -1);
-        for (size_t i = 0; i < circuit_.pots.size(); ++i) {
-            const auto& pot = circuit_.pots[i];
-            potResA_[i] = resIndexByNameCore(pot.name + "_1");
-            potResB_[i] = resIndexByNameCore(pot.name + "_2");
-        }
+        potRes_.assign(circuit_.pots.size(), {-1, -1, -1, -1, -1});
+        for (size_t i = 0; i < circuit_.pots.size(); ++i)
+            for (int k = 0; k < circuit_.pots[i].segmentCount(); ++k)
+                potRes_[i][k] = resIndexByNameCore(circuit_.pots[i].segmentName(k));
         varResResIndex_.assign(circuit_.varRes.size(), -1);
         for (size_t i = 0; i < circuit_.varRes.size(); ++i)
             varResResIndex_[i] = resIndexByNameCore(circuit_.varRes[i].name);
@@ -1190,7 +1199,8 @@ protected:
     };
     std::vector<RmsDetectorConnection> rmsDetectors_;
     /// Resistor indices a pot/rheostat writes, resolved in the constructor.
-    std::vector<int> potResA_, potResB_, varResResIndex_;
+    std::vector<std::array<int, 5>> potRes_;
+    std::vector<int> varResResIndex_;
     std::vector<Pentode> pentodes_;
     std::vector<OpAmpModel> opAmps_;
     // Runtime state for the op-amp three-port law. `opAmpVp_` is the internal
@@ -1236,6 +1246,8 @@ protected:
     solver::SharedNewtonColumns sharedNewtonColumns_;
     solver::TriodeDomainTransfer triodeDomainTransfer_;
     bool loadedJunctionEnabled_ = false;
+    unsigned exactRoutes_ = exact::routes(true);
+    bool exactRoute(unsigned route) const noexcept { return exactRoutes_ & route; }
     std::vector<RootDevice> rootDevices_;
     std::vector<NewtonBlock> newtonBlocks_;
     /// Experimental runtime partition, selected per sample when enabled. It has

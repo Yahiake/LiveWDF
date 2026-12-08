@@ -16,6 +16,16 @@
       "model": {
         "file": "fender-dual-showman-ab763-preamp.json"
       }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "fender-dual-showman-ab763-bright-0-preamp.json"
+      },
+      "when": {
+        "Bright": 0
+      }
     }
   ],
   "components": [
@@ -338,6 +348,21 @@
       }
     },
     {
+      "id": "BRIGHT",
+      "properties": {
+        "label": "Bright",
+        "select": "1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 59,
+        "y": 16
+      }
+    },
+    {
       "id": "VIdle",
       "properties": {
         "label": "Vibrato channel, idle",
@@ -449,7 +474,7 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 73.176702,
-        "powerAmpFullScaleVolts": 31.162645,
+        "powerAmpFullScaleVolts": 57.351847,
         "powerAmpPreviewTrim": 1.0109831,
         "previewTrim": 1.0046558
       },
@@ -1569,22 +1594,6 @@
         },
         {
           "x": 66,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 58,
-          "y": 13
-        },
-        {
-          "x": 58,
-          "y": 20
-        },
-        {
-          "x": 59,
           "y": 20
         }
       ]
@@ -2866,6 +2875,30 @@
         {
           "x": 70,
           "y": 40
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 58,
+          "y": 13
+        },
+        {
+          "x": 58,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 59,
+          "y": 18
+        },
+        {
+          "x": 59,
+          "y": 20
         }
       ]
     }

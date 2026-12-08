@@ -14,6 +14,7 @@ and writes the sidechain profile (fit_dyn.py) with these under "whole".
 """
 import json
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -25,10 +26,10 @@ import torch
 from fit_dyn import Biquad, rbj
 from render_dyn import GRIDS
 
-DATA = Path("/home/jopdorp/Documents/livewdf-power-profile-data/dynamics")
-FASTFIT = Path("/home/jopdorp/Documents/livewdf-power-profile-data/light-every-amp-tools/fastfit.py")
-PY = "/home/jopdorp/development/rpi-pedal-buildroot/.venv/bin/python"
-SHIPPED = Path("/home/jopdorp/development/LiveWDF-wt-dynlight/schematics/power-profiles")  # the fitted sidechains
+DATA = Path(os.environ.get("LIVEWDF_FIT_DATA", Path.home() / "Documents/livewdf-power-profile-data")) / "dynamics"
+FASTFIT = Path(__file__).resolve().parents[1] / "fitter/fastfit.py"
+PY = os.environ.get("AUTOLITE_PY", str(Path.home() / "development/rpi-pedal-buildroot/.venv/bin/python"))
+SHIPPED = Path(__file__).resolve().parents[2] / "schematics/power-profiles"  # the fitted sidechains
 RATE = 48000
 
 # Per device: the knob that sets the input gain, the one that sets the sense gain (each with the fraction of its pot
@@ -48,7 +49,7 @@ WHOLE = {
 def photo_cells(slug, parts):
     """The document's photoresistor cells as DynamicsLight reads them."""
     from docgeom import LIGHT
-    doc = json.loads((Path("/home/jopdorp/development/LiveWDF-wt-dynlight/schematics") / LIGHT[slug]["file"]).read_text())
+    doc = json.loads((Path(__file__).resolve().parents[2] / "schematics" / LIGHT[slug]["file"]).read_text())
     cells = []
     for part in doc["components"]:
         if part["id"] in parts:

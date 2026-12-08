@@ -57,6 +57,13 @@ struct SchematicComponent {
     VisualPlacement visual;
 };
 
+/// A part's `channel`: "R" for the right lane's `in` or `out` of a stereo netlist, "both" for a part the two lanes
+/// of a linked stereo unit share.
+inline bool onChannel(const SchematicComponent& part, const char* channel) {
+    const auto it = part.properties.find("channel");
+    return it != part.properties.end() && it->second == channel;
+}
+
 // ---------------------------------------------------------------------------
 // A source's mode: DC or AC.
 //
@@ -112,7 +119,7 @@ inline std::vector<std::string> sourceValueKeys(SourceMode mode) {
 inline constexpr double kSpdtClosedOhms = 0.01;
 inline constexpr double kSpdtOpenOhms = 1.0e9;
 inline constexpr int kMinSwitchThrows = 2;
-inline constexpr int kMaxSwitchThrows = 8;
+inline constexpr int kMaxSwitchThrows = 16;
 
 inline int switchResThrowCount(const SchematicComponent& part) {
     const auto it = part.properties.find("throws");
@@ -237,6 +244,12 @@ struct ProfileSection {
     std::vector<std::string> held;  // rails frozen across the cut
     std::string modelFile, modelInline, fingerprint;
     std::map<std::string, int> when{};  // switch label -> throw the model was fitted at; none: the drawn throws
+    // A tremolo the Lite plays beside it, fitted with it off: the parts `sw` gates plus `parts` run exactly, and `gain` (an
+    // LDR shunting a pot's wiper, or part:pin at a grid biased from the rail `bias`) sets the gain at the cut.
+    struct Tremolo {
+        std::string sw, gain, bias;
+        std::vector<std::string> parts;
+    } tremolo{};
     // Found at load, never saved: members when no part names the section, the ungated switches
     // inside (fitted per position, each a discrete knob), and why a Lite buys little or was refused.
     std::vector<std::string> parts{}, switches{};
@@ -316,42 +329,48 @@ struct LiveWDFDocument {
     // a hand-written file looks like.
     // -------------------------------------------------------------------------
 
-    /// The component of type `type`, or nullptr when the sheet has none.
-    const SchematicComponent* terminal(const std::string& type) const {
+    /// The component of type `type` on the left (or only) lane, or on the
+    /// right lane, or nullptr when the sheet has none.
+    const SchematicComponent* terminal(const std::string& type, bool right = false) const {
         for (const auto& comp : components)
-            if (comp.type == type)
+            if (comp.type == type && onChannel(comp, "R") == right)
                 return &comp;
         return nullptr;
     }
 
     /// The net the audio enters: the Input terminal's pin, or the fallback
     /// name when the sheet has no Input terminal.
-    std::string inputNet() const {
-        if (const auto* in = terminal("in")) {
+    std::string inputNet(bool right = false) const {
+        if (const auto* in = terminal("in", right)) {
             const auto it = in->pins.find("sig");
             if (it != in->pins.end() && !it->second.empty())
                 return it->second;
         }
-        return inputNode;
+        return right ? std::string{} : inputNode;
     }
 
     /// The net the audio leaves: the Output terminal's pin, or the fallback
     /// name when the sheet has no Output terminal.
-    std::string outputNet() const {
-        if (const auto* out = terminal("out")) {
+    std::string outputNet(bool right = false) const {
+        if (const auto* out = terminal("out", right)) {
             const auto it = out->pins.find("sig");
             if (it != out->pins.end() && !it->second.empty())
                 return it->second;
         }
-        return outputNode;
+        return right ? std::string{} : outputNode;
     }
 
     /// The id of the Input terminal, or "" when the sheet has none. The plugin
     /// needs it because the Input converts to a *source* named after it, and a
     /// source is what the engine drives.
-    std::string inputId() const {
-        const auto* in = terminal("in");
+    std::string inputId(bool right = false) const {
+        const auto* in = terminal("in", right);
         return in ? in->id : std::string{};
+    }
+
+    /// A sheet whose parts after a stereo unit's link point carry `channel: both` can play as the linked unit.
+    bool linkable() const {
+        return std::ranges::any_of(components, [](const auto& part) { return onChannel(part, "both"); });
     }
 
     /// The parts that are joined to nothing at all -- an island.
@@ -691,19 +710,25 @@ struct LiveWDFDocument {
     /// A fitted section stands for its parts as they were switched: every switch-gated part outside the power amp
     /// must be in the section exactly while it is switched in (a vibrato switched on plays Full), and every ungated
     /// switch inside must be at the throw it was drawn with, which is the one the shipped profiles were fitted at, or at the
-    /// throw the section's `when` names.
+    /// throw the section's `when` names. A tremolo's parts play beside the Lite, so its switch may be on.
     bool sectionSwitchedAsFitted(const ProfileSection& section) const;
     /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
     std::string sectionFingerprint(const ProfileSection& section) const;
-    /// Sections without a fingerprint take the one of the same section in `drawn`, the circuit their Lites were fitted on.
-    /// A Lite `drawn` has and this circuit lacks, as when it was saved before that Lite shipped, is taken on too.
-    void fingerprintSectionsAs(const LiveWDFDocument& drawn);
+    /// This saved copy of a factory circuit becomes `drawn`, the factory file as it ships now, so its Lites fit the circuit
+    /// they were fitted on. The copy keeps its switch throws and the Lites it fitted itself.
+    void followFactory(const LiveWDFDocument& drawn);
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
-    bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const;
+    /// `positionLevel`: the Power amp position's own output calibration (powerAmp*), fitted to the chain's hand-off; an amp
+    /// split at its loop hands over the preamp's volts and plays at the whole amp's level.
+    bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error, bool positionLevel = true) const;
     /// The drawing without a dynamics device's heavy sidechain, with a rail on its gain element's control pin.
     bool makeDynamicsLightDocument(const std::vector<std::string>& removed, const std::string& controlPart,
                                    int controlPin, double volts, const std::string& railId,
                                    LiveWDFDocument& light, std::string& error) const;
+    /// Both lanes of a linked stereo unit as one netlist, the way the hardware links them: every part but rails
+    /// and those marked `channel: both` gets a right-lane copy, joined to the left only on the nets shared parts,
+    /// rails and ground are on. The copy's `in` and `out` are the right channel's.
+    LiveWDFDocument linkedStereo() const;
 
     /// One source's AC settings: how big the swing is, and how fast it moves.
     struct SourceAc {

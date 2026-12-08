@@ -17,9 +17,9 @@
 #include "BbdLite.h"
 #include "ModulationLite.h"
 #include "SectionModel.h"
+#include "TremoloLite.h"
 #include "format/LiveWDFFile.h"
 #include "format/MidiCv.h"
-#include "dsp/MinBlep.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
 #include "gui/DualOscilloscope.h"
@@ -413,6 +413,7 @@ private:
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
+    friend bool checkHeldMidi(const juce::File& voice);
     friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     juce::AudioProcessorValueTreeState apvts_;
@@ -457,13 +458,16 @@ private:
     const float* sidechain_ = nullptr;
     static constexpr size_t kJacks = 3;
     // Set by the host: the tap each input jack reads plus one, a byte each, and in the top byte the jack the chain feeds.
-    // The amp's power section: the tap its input reads plus one, and in the next byte whether its Loop Send is cabled.
+    // The amp's power section: the tap its input reads plus one, and in the next byte whether its Loop Send is cabled and
+    // whether the tap is a cable into Power Amp In.
     std::atomic<std::uint32_t> feeds_{0};
+    static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
     std::array<int, kJacks> jackSources_{-1, -1, -1};
     wdf::MidiCv midiCv_;
-    // LIVEWDF_SYNTH_BLEP: band-limit the instrument output's steps at the comparator flips the engine located.
-    std::optional<wdf::MinBlep> blep_;
-    double blepLast_ = 0.0, blepSlope_ = 0.0;
+    // MIDI of blocks that could not play it, the engine busy or the block too long, played at the next block's start.
+    struct HeldMidi { std::array<std::uint8_t, 3> bytes; int size; };
+    std::array<HeldMidi, 512> heldMidi_{};
+    size_t heldMidiCount_ = 0;
     // This chunk's cable audio per input jack, from where this slot is in the block.
     std::array<const float*, kJacks> feed_{};
     int blockAt_ = 0;
@@ -497,6 +501,7 @@ private:
     bool slotPlaying(int index) const noexcept;
     bool unitPlaying(int unit) const noexcept;
     bool loopHas(const chain::Order& order, bool playing) const noexcept;
+    bool powerAmpIn() const noexcept;
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
     void playDsp(juce::AudioBuffer<float>& buffer) noexcept;
@@ -506,7 +511,7 @@ private:
     int ampAt_ = chain::ampSlot, cabAt_ = chain::cabUnit, gainAt_ = -1;
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
-    bool attemptedLoopSplit_ = false, loopSplit_ = false, loopAtPreamp_ = false;
+    bool attemptedLoopSplit_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
     bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;
@@ -615,7 +620,7 @@ private:
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
     std::unique_ptr<SectionModel> lightLeft_ = std::make_unique<SectionModel>(), lightRight_ = std::make_unique<SectionModel>();
-    int dynamicsControl_ = -1, dynamicsSense_ = -1;
+    int dynamicsControl_ = -1, dynamicsSense_ = -1, dynamicsSenseRight_ = -1;
     bool dynamicsWhole_ = false;
     bool powerAmpProfileActive_ = false, attemptedProfileActive_ = false;
     bool powerAmpProfileAvailable_ = false;
@@ -718,6 +723,7 @@ private:
         bool stereo = false;
         bool compilePreview = false;
     };
+    std::pair<unsigned long long, long long> exactRoutesPrepared_{~0ull, -1};
     std::future<SettledTransfer> settledTransferJob_;
     std::atomic<SettledTransfer*> pendingSettledTransfer_{nullptr}, retiredSettledTransfer_{nullptr};
     bool settledTransferPublished_ = false;
@@ -764,6 +770,9 @@ private:
 
     int inSourceIndex_ = -1;
     int outNodeIndex_ = -1;
+    /// A linked stereo unit's right input and output in its one engine, or -1.
+    int linkIn_ = -1, linkOut_ = -1;
+    bool attemptedStereoLink_ = false;
 
     /// The voltage the circuit makes at its output when the input is at full
     /// scale, read off the Output terminal.
@@ -812,6 +821,7 @@ private:
         const std::atomic<float>* knob = nullptr;
         juce::SmoothedValue<double> position;
         const wdf::PortImpedanceRange* impedance = nullptr;
+        std::vector<double> stops;
         double targetPosition() const;
     };
     struct PotTarget { int group; int index; bool varRes; };
@@ -830,7 +840,7 @@ private:
     int potControlCount_ = 0;
     int samplesUntilPotUpdate_ = 0;
     bool potsMoving_ = false;
-    bool rightIdle_ = false, rightStale_ = false;
+    bool rightIdle_ = false, rightStale_ = false, rightFollowsLeft_ = false;
     std::atomic<bool> liveControlUpdateFailed_{false};
     std::atomic<bool> gatedSwitchChanged_{false};
     // A circuit whose cards differ per mode rebuilds on a mode switch.
@@ -842,6 +852,7 @@ private:
     // from the full engine, leaving Lite hands them back, so the sweep is the same one in Lite and Full.
     ModulationLite modulation_, modulationRight_;
     BbdLite bbd_, bbdRight_;
+    std::unique_ptr<TremoloLite> tremolo_;
     std::unique_ptr<wdf::Engine> lfoEngine_;
     std::vector<double> lfoSources_;
     int lfoOut_ = -1, lfoFullOut_ = -1, lfoColorGroup_ = -1;
@@ -895,6 +906,14 @@ private:
             pipeAbort_.store(false, std::memory_order_relaxed);
             rightEngine_->setDeadline(std::chrono::steady_clock::time_point::max());
         }
+    }
+    // Audio thread: the timer holds the engine for microseconds, a load for much longer, so wait out only the first
+    // instead of playing the block dry.
+    std::unique_lock<std::mutex> tryLockEngine() const noexcept {
+        std::unique_lock lock(engineMutex_, std::defer_lock);
+        for (const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(20);
+             !lock.try_lock() && std::chrono::steady_clock::now() < until;) {}
+        return lock;
     }
     // Every other holder of engineMutex_ waits for a helper the audio thread left finishing past the cutoff.
     std::unique_lock<std::mutex> lockEngines() noexcept {

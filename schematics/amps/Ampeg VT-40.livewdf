@@ -16,6 +16,56 @@
       "model": {
         "file": "ampeg-vt-40-preamp.json"
       }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "ampeg-vt-40-sensitivity-0-preamp.json"
+      },
+      "when": {
+        "Sensitivity": 0
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "ampeg-vt-40-sensitivity-2-preamp.json"
+      },
+      "when": {
+        "Sensitivity": 2
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "ampeg-vt-40-ultra-high-1-preamp.json"
+      },
+      "when": {
+        "Ultra-High": 1
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "ampeg-vt-40-preamp.json"
+      },
+      "when": {
+        "Midrange Select": 0
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "ampeg-vt-40-preamp.json"
+      },
+      "when": {
+        "Midrange Select": 2
+      }
     }
   ],
   "components": [
@@ -350,12 +400,14 @@
       "id": "Bass",
       "properties": {
         "label": "Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "VT-40 drawing: VR103 1M LOG; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000.0
+        "pos": 0.5811999894823117,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -368,12 +420,14 @@
       "id": "Treble",
       "properties": {
         "label": "Treble",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "VT-40 drawing: VR104 1M LOG; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000.0
+        "pos": 0.5811999894823117,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -699,7 +753,7 @@
       "properties": {},
       "type": "ind",
       "values": {
-        "value": 1.2
+        "value": 0.1
       },
       "visual": {
         "flipped": false,
@@ -1442,8 +1496,8 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 431.8042,
-        "powerAmpFullScaleVolts": 474.31638,
-        "powerAmpPreviewTrim": 0.9285663
+        "powerAmpFullScaleVolts": 431.58677,
+        "powerAmpPreviewTrim": 1.0204998
       },
       "visual": {
         "flipped": false,
@@ -1609,18 +1663,6 @@
       }
     },
     {
-      "id": "GND C106 b",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 124,
-        "y": 86
-      }
-    },
-    {
       "id": "GND R102 b",
       "properties": {},
       "type": "gnd",
@@ -1775,9 +1817,348 @@
         "x": 280,
         "y": 40
       }
+    },
+    {
+      "id": "NL sens R2",
+      "properties": {
+        "name": "SENS R2"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 30,
+        "y": 40
+      }
+    },
+    {
+      "id": "NL sens C",
+      "properties": {
+        "name": "SENS C"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 25,
+        "y": 44
+      }
+    },
+    {
+      "id": "NL sens K",
+      "properties": {
+        "name": "SENS K"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 30,
+        "y": 33
+      }
+    },
+    {
+      "id": "SENSITIVITY",
+      "properties": {
+        "label": "Sensitivity",
+        "steps": "Low|Mid|High",
+        "select": "1",
+        "throws": "3"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 304,
+        "y": 12
+      }
+    },
+    {
+      "id": "Sensitivity R2",
+      "properties": {
+        "name": "SENS R2"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 304,
+        "y": 8
+      }
+    },
+    {
+      "id": "Sensitivity K",
+      "properties": {
+        "name": "SENS K"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 306,
+        "y": 8
+      }
+    },
+    {
+      "id": "Sensitivity C",
+      "properties": {
+        "name": "SENS C"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 304,
+        "y": 16
+      }
+    },
+    {
+      "id": "NL vol top",
+      "properties": {
+        "name": "VOL TOP"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 36,
+        "y": 22
+      }
+    },
+    {
+      "id": "NL vol wiper",
+      "properties": {
+        "name": "VOL WIPER"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 43,
+        "y": 28
+      }
+    },
+    {
+      "id": "Ultra-High top",
+      "properties": {
+        "name": "VOL TOP"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 302,
+        "y": 22
+      }
+    },
+    {
+      "id": "C102",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 1.2e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 302,
+        "y": 22
+      }
+    },
+    {
+      "id": "ULTRA HIGH",
+      "properties": {
+        "label": "Ultra-High",
+        "select": "0"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 305,
+        "y": 26
+      }
+    },
+    {
+      "id": "Ultra-High wiper",
+      "properties": {
+        "name": "VOL WIPER"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 305,
+        "y": 30
+      }
+    },
+    {
+      "id": "NL mid 3",
+      "properties": {
+        "name": "MID 3"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 126,
+        "y": 84
+      }
+    },
+    {
+      "id": "NL mid tap3",
+      "properties": {
+        "name": "MID TAP3"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 130,
+        "y": 74
+      }
+    },
+    {
+      "id": "Midrange tap 3",
+      "properties": {
+        "name": "MID TAP3"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 300,
+        "y": 38
+      }
+    },
+    {
+      "id": "L102",
+      "properties": {},
+      "type": "ind",
+      "values": {
+        "value": 0.2
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 300,
+        "y": 42
+      }
+    },
+    {
+      "id": "R103",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 296,
+        "y": 46
+      }
+    },
+    {
+      "id": "GND R103 b",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 296,
+        "y": 50
+      }
+    },
+    {
+      "id": "C107",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 1.5e-07
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 304,
+        "y": 46
+      }
+    },
+    {
+      "id": "L103",
+      "properties": {},
+      "type": "ind",
+      "values": {
+        "value": 0.5
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 300,
+        "y": 46
+      }
+    },
+    {
+      "id": "MIDRANGE SELECT",
+      "properties": {
+        "label": "Midrange Select",
+        "steps": "1|2|3",
+        "select": "1",
+        "throws": "3"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 304,
+        "y": 54
+      }
+    },
+    {
+      "id": "Midrange select 3",
+      "properties": {
+        "name": "MID 3"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 306,
+        "y": 50
+      }
+    },
+    {
+      "id": "GND midrange select",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 304,
+        "y": 58
+      }
     }
   ],
-  "description": "Ampeg VT-40 (1971) Channel One, from the factory drawing and Joe Piazza's redraws. V1 with the Input Sens switch in its middle position and Ultra-High off, the PEC 6470000 Bass and Treble with the B-22X values of the same part, the 6K11 loop with the Midrange control and its toroid at the centre select position, the 12DW7 follower and driver, the 12AU7 floating paraphase and two 7027A into 8 Ω. Reverb is at zero and Channel Two is idle. Source: https://www.drtube.com/schematics/ampeg/vt40.gif",
+  "description": "Ampeg VT-40 (1971) Channel One, from the factory drawing and Joe Piazza's redraws. V1 with the Sensitivity and Ultra-High switches, the PEC 6470000 Bass and Treble with the B-22X values of the same part, the 6K11 loop with the Midrange control and the Midrange Select toroid, its taps at the SVT's 100, 300 and 800 mH, the 12DW7 follower and driver, the 12AU7 floating paraphase and two 7027A into 8 Ω. Reverb is at zero and Channel Two is idle. Source: https://www.drtube.com/schematics/ampeg/vt40.gif",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -2211,22 +2592,6 @@
         {
           "x": 28,
           "y": 24
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 23,
-          "y": 40
-        },
-        {
-          "x": 28,
-          "y": 40
-        },
-        {
-          "x": 28,
-          "y": 40
         }
       ]
     },
@@ -3715,6 +4080,66 @@
         {
           "x": 158,
           "y": 21
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 304,
+          "y": 22
+        },
+        {
+          "x": 306,
+          "y": 22
+        },
+        {
+          "x": 306,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 296,
+          "y": 44
+        },
+        {
+          "x": 304,
+          "y": 44
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 300,
+          "y": 48
+        },
+        {
+          "x": 300,
+          "y": 50
+        },
+        {
+          "x": 302,
+          "y": 50
+        },
+        {
+          "x": 302,
+          "y": 52
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 304,
+          "y": 48
+        },
+        {
+          "x": 304,
+          "y": 52
         }
       ]
     }

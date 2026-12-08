@@ -1297,12 +1297,13 @@
       "properties": {
         "label": "Low",
         "taper": "Log",
-        "taperNote": "Rev C pot board unreadable: 50k Log ganged rheostat with 4k7, 4k7..55k spans the manual 70-800 Hz, CW = more low; taper letter unverifiable, kept"
+        "taperNote": "Rev C pot board unreadable: 50k audio ganged rheostat with 4k7, 4k7..55k spans the manual 70-800 Hz, CW = more low; letter unverifiable, real audio track taperMid .15, pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.54,
-        "totalR": 50000
+        "pos": 0.6052756489345501,
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1401,12 +1402,13 @@
       "properties": {
         "label": "Low",
         "taper": "Log",
-        "taperNote": "Rev C pot board unreadable: second Low gang, same as VRLowA, kept"
+        "taperNote": "Rev C pot board unreadable: second Low gang, same law and pos as VRLowA"
       },
       "type": "pot",
       "values": {
-        "pos": 0.54,
-        "totalR": 50000
+        "pos": 0.6052756489345501,
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1609,12 +1611,13 @@
       "properties": {
         "label": "Level",
         "taper": "RevLog",
-        "taperNote": "Rev C pot board unreadable: 250k RevLog volume divider, CW = louder; letter unverifiable, kept"
+        "taperNote": "Rev C pot board unreadable: 250k reverse-audio volume divider, CW = louder; letter unverifiable, real C track taperMid .15, pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.56,
-        "totalR": 250000
+        "pos": 0.45570459042691436,
+        "totalR": 250000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -2007,12 +2010,13 @@
       "properties": {
         "label": "Rate",
         "taper": "RevLog",
-        "taperNote": "Rev C pot board unreadable: 730k RevLog rheostat with 29k4 (about 26:1 span), CW = faster; reconstructed value, generic law kept since the letter is unknown"
+        "taperNote": "Rev C pot board unreadable: 730k reverse-audio rheostat with 29k4 (about 26:1 span), CW = faster; value reconstructed (manual gives no Hz), real C track taperMid .15, pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 730000
+        "pos": 0.41880001051768834,
+        "totalR": 730000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,

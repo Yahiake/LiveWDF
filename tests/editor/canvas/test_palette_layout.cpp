@@ -216,7 +216,7 @@ TEST_CASE("Model-bearing parts are listed once per registry model",
             INFO("row: " << spec.model);
             CHECK(spec.modelProperty == family.property);
             CHECK_FALSE(spec.model.empty());
-            CHECK(spec.paletteLabel() == spec.model);
+            CHECK(spec.paletteLabel() == choiceDisplayText(spec.modelProperty, spec.model));
 
             // Every row must name a model the engine can resolve.
             CHECK(std::find(models.begin(), models.end(), spec.model) != models.end());

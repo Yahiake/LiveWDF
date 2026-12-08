@@ -1,0 +1,3560 @@
+{
+  "author": "LiveWDF User",
+  "category": "Amp",
+  "components": [
+    {
+      "id": "IN1",
+      "properties": {},
+      "type": "in",
+      "values": {
+        "referenceMillivoltsRms": 77.5
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -4,
+        "y": 10
+      }
+    },
+    {
+      "id": "R1",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 68000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 8,
+        "y": -3
+      }
+    },
+    {
+      "id": "R2",
+      "properties": {
+        "label": "R2"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 11,
+        "y": 0
+      }
+    },
+    {
+      "id": "V1",
+      "properties": {
+        "model": "12AX7A"
+      },
+      "type": "triode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 17,
+        "y": -3
+      }
+    },
+    {
+      "id": "R3",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 680
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 14,
+        "y": 4
+      }
+    },
+    {
+      "id": "C1",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 0.00025
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 20,
+        "y": 4
+      }
+    },
+    {
+      "id": "GND1",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 17,
+        "y": 10
+      }
+    },
+    {
+      "id": "GND2",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 11,
+        "y": 6
+      }
+    },
+    {
+      "id": "R4",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 17,
+        "y": -10
+      }
+    },
+    {
+      "id": "VDC1",
+      "properties": {},
+      "type": "rail",
+      "values": {
+        "dc": 330
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 17,
+        "y": -14
+      }
+    },
+    {
+      "id": "C2",
+      "properties": {
+        "label": "C2"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 20,
+        "y": -7
+      }
+    },
+    {
+      "id": "POT1",
+      "properties": {
+        "label": "Normal",
+        "taper": "Linear"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 1000000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 23,
+        "y": -4
+      }
+    },
+    {
+      "id": "R5",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 470000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 30,
+        "y": -4
+      }
+    },
+    {
+      "id": "GND3",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 23,
+        "y": 2
+      }
+    },
+    {
+      "id": "V2",
+      "properties": {
+        "model": "12AX7A"
+      },
+      "type": "triode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 39,
+        "y": 10
+      }
+    },
+    {
+      "id": "C4",
+      "properties": {
+        "label": "C4"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-05
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 36,
+        "y": 17
+      }
+    },
+    {
+      "id": "R6",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 820
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 42,
+        "y": 17
+      }
+    },
+    {
+      "id": "GND4",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 39,
+        "y": 23
+      }
+    },
+    {
+      "id": "R7",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 39,
+        "y": 3
+      }
+    },
+    {
+      "id": "V3",
+      "properties": {
+        "model": "12AX7A"
+      },
+      "type": "triode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 45,
+        "y": 6
+      }
+    },
+    {
+      "id": "R8",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 45,
+        "y": 13
+      }
+    },
+    {
+      "id": "GND5",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 45,
+        "y": 19
+      }
+    },
+    {
+      "id": "VDC2",
+      "properties": {},
+      "type": "rail",
+      "values": {
+        "dc": 330
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 39,
+        "y": -1
+      }
+    },
+    {
+      "id": "R9",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 56000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 48,
+        "y": 13
+      }
+    },
+    {
+      "id": "C5",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 2.7e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 51,
+        "y": 10
+      }
+    },
+    {
+      "id": "POT2",
+      "properties": {
+        "label": "Treble",
+        "taper": "Linear"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 250000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 54,
+        "y": 13
+      }
+    },
+    {
+      "id": "POT3",
+      "properties": {
+        "label": "Bass",
+        "taper": "Linear"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 1000000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 54,
+        "y": 19
+      }
+    },
+    {
+      "id": "POT4",
+      "properties": {
+        "label": "Mid Range",
+        "taper": "Linear"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 25000
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 54,
+        "y": 25
+      }
+    },
+    {
+      "id": "C6",
+      "properties": {
+        "label": "C6"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 51,
+        "y": 16
+      }
+    },
+    {
+      "id": "C7",
+      "properties": {
+        "label": "C6"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 48,
+        "y": 22
+      }
+    },
+    {
+      "id": "GND6",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 54,
+        "y": 31
+      }
+    },
+    {
+      "id": "POT5",
+      "properties": {
+        "label": "Master Volume",
+        "taper": "Linear"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 1000000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 61,
+        "y": 16
+      }
+    },
+    {
+      "id": "GND7",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 61,
+        "y": 22
+      }
+    },
+    {
+      "id": "C8",
+      "properties": {
+        "label": "C8",
+        "preampTap": "a"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08,
+        "preampFullScaleVolts": 82.821999
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 68,
+        "y": 16
+      }
+    },
+    {
+      "id": "V4",
+      "properties": {
+        "model": "12AX7A",
+        "powerAmp": "1"
+      },
+      "type": "triode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 75,
+        "y": 16
+      }
+    },
+    {
+      "id": "V5",
+      "properties": {
+        "model": "12AX7A",
+        "powerAmp": "1"
+      },
+      "type": "triode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 81,
+        "y": 16
+      }
+    },
+    {
+      "id": "R10",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 470
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 78,
+        "y": 23
+      }
+    },
+    {
+      "id": "R11",
+      "properties": {
+        "label": "R11",
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 4700
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 78,
+        "y": 29
+      }
+    },
+    {
+      "id": "R12",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 75,
+        "y": 26
+      }
+    },
+    {
+      "id": "R13",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 81,
+        "y": 26
+      }
+    },
+    {
+      "id": "C9",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1e-07
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 84,
+        "y": 29
+      }
+    },
+    {
+      "id": "R14",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 10000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 78,
+        "y": 35
+      }
+    },
+    {
+      "id": "GND8",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 78,
+        "y": 41
+      }
+    },
+    {
+      "id": "C10",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 84,
+        "y": 35
+      }
+    },
+    {
+      "id": "POT6",
+      "properties": {
+        "label": "Presence",
+        "taper": "RevLog",
+        "powerAmp": "1"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 25000
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 180,
+        "x": 84,
+        "y": 41
+      }
+    },
+    {
+      "id": "GND9",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 84,
+        "y": 47
+      }
+    },
+    {
+      "id": "R15",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 82000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 75,
+        "y": -3
+      }
+    },
+    {
+      "id": "R16",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 120000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 81,
+        "y": 9
+      }
+    },
+    {
+      "id": "C11",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.7e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 78,
+        "y": 12
+      }
+    },
+    {
+      "id": "VDC3",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "rail",
+      "values": {
+        "dc": 400
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 78,
+        "y": -7
+      }
+    },
+    {
+      "id": "C12",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.5e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 85,
+        "y": 12
+      }
+    },
+    {
+      "id": "R17",
+      "properties": {
+        "label": "R2"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 11,
+        "y": 26
+      }
+    },
+    {
+      "id": "V6",
+      "properties": {
+        "model": "12AX7A"
+      },
+      "type": "triode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 17,
+        "y": 23
+      }
+    },
+    {
+      "id": "GND11",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 11,
+        "y": 32
+      }
+    },
+    {
+      "id": "R19",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 17,
+        "y": 16
+      }
+    },
+    {
+      "id": "VDC4",
+      "properties": {},
+      "type": "rail",
+      "values": {
+        "dc": 330
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 17,
+        "y": 12
+      }
+    },
+    {
+      "id": "C14",
+      "properties": {
+        "label": "C2"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 20,
+        "y": 19
+      }
+    },
+    {
+      "id": "POT7",
+      "properties": {
+        "label": "Brite",
+        "taper": "Linear"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 1000000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 23,
+        "y": 22
+      }
+    },
+    {
+      "id": "R20",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 470000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 30,
+        "y": 22
+      }
+    },
+    {
+      "id": "GND12",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 23,
+        "y": 28
+      }
+    },
+    {
+      "id": "C15",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 30,
+        "y": 16
+      }
+    },
+    {
+      "id": "R21",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 68000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 8,
+        "y": 23
+      }
+    },
+    {
+      "id": "C3",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.5e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 85,
+        "y": 0
+      }
+    },
+    {
+      "id": "R22",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 9
+      }
+    },
+    {
+      "id": "R23",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 88,
+        "y": 3
+      }
+    },
+    {
+      "id": "VDC5",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "rail",
+      "values": {
+        "dc": -55
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 85,
+        "y": 6
+      }
+    },
+    {
+      "id": "XP1",
+      "properties": {
+        "model": "KOREN-6550",
+        "powerAmp": "1"
+      },
+      "type": "pentode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 98,
+        "y": -1
+      }
+    },
+    {
+      "id": "R24",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 91,
+        "y": 0
+      }
+    },
+    {
+      "id": "R25",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 1500
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 105,
+        "y": -1
+      }
+    },
+    {
+      "id": "GND13",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 95,
+        "y": 6
+      }
+    },
+    {
+      "id": "R26",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 47
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 102,
+        "y": -5
+      }
+    },
+    {
+      "id": "XP2",
+      "properties": {
+        "model": "KOREN-6550",
+        "powerAmp": "1"
+      },
+      "type": "pentode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 98,
+        "y": -14
+      }
+    },
+    {
+      "id": "R27",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 1500
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 105,
+        "y": -14
+      }
+    },
+    {
+      "id": "GND14",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 98,
+        "y": -7
+      }
+    },
+    {
+      "id": "R28",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 47
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 102,
+        "y": -18
+      }
+    },
+    {
+      "id": "R29",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 91,
+        "y": -13
+      }
+    },
+    {
+      "id": "XP3",
+      "properties": {
+        "model": "KOREN-6550",
+        "powerAmp": "1"
+      },
+      "type": "pentode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 180,
+        "x": 98,
+        "y": 26
+      }
+    },
+    {
+      "id": "R30",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 90,
+        "x": 91,
+        "y": 25
+      }
+    },
+    {
+      "id": "R31",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 1500
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 90,
+        "x": 105,
+        "y": 26
+      }
+    },
+    {
+      "id": "GND15",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 180,
+        "x": 98,
+        "y": 19
+      }
+    },
+    {
+      "id": "R32",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 47
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 90,
+        "x": 102,
+        "y": 30
+      }
+    },
+    {
+      "id": "XP4",
+      "properties": {
+        "model": "KOREN-6550",
+        "powerAmp": "1"
+      },
+      "type": "pentode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 180,
+        "x": 98,
+        "y": 13
+      }
+    },
+    {
+      "id": "R33",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 1500
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 90,
+        "x": 105,
+        "y": 13
+      }
+    },
+    {
+      "id": "R34",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 47
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 90,
+        "x": 102,
+        "y": 17
+      }
+    },
+    {
+      "id": "R35",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 90,
+        "x": 91,
+        "y": 12
+      }
+    },
+    {
+      "id": "VDC6",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "rail",
+      "values": {
+        "dc": 500
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 106,
+        "y": 6
+      }
+    },
+    {
+      "id": "T1",
+      "properties": {
+        "model": "Real — Auto",
+        "powerAmp": "1"
+      },
+      "type": "transformer_ct",
+      "values": {
+        "turnsPrimary": 17.320508075688775,
+        "turnsSecondary": 1
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 115,
+        "y": 6
+      }
+    },
+    {
+      "id": "R36",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 8
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 119,
+        "y": 6
+      }
+    },
+    {
+      "id": "GND16",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 119,
+        "y": 12
+      }
+    },
+    {
+      "id": "OUT1",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "out",
+      "values": {
+        "fullScaleVolts": 232.032586,
+        "powerAmpFullScaleVolts": 185.97565
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 122,
+        "y": 3
+      }
+    },
+    {
+      "id": "INPUT NORMAL",
+      "type": "switch_res",
+      "values": {},
+      "properties": {
+        "label": "Input",
+        "throws": "3",
+        "select": "1",
+        "steps": "Brite|Jumped|Normal"
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 3,
+        "y": -5
+      }
+    },
+    {
+      "id": "INPUT BRITE",
+      "type": "switch_res",
+      "values": {},
+      "properties": {
+        "label": "Input",
+        "throws": "3",
+        "select": "1",
+        "steps": "Brite|Jumped|Normal"
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 3,
+        "y": 21
+      }
+    },
+    {
+      "id": "V1 cathode label",
+      "properties": {
+        "name": "V1 cathode"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 17,
+        "y": 3
+      }
+    },
+    {
+      "id": "V6 cathode label",
+      "properties": {
+        "name": "V1 cathode"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 17,
+        "y": 29
+      }
+    },
+    {
+      "id": "R37",
+      "type": "res",
+      "values": {
+        "value": 15556.349186104044
+      },
+      "properties": {
+        "powerAmp": "1"
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 74,
+        "y": 32
+      }
+    },
+    {
+      "id": "NFB tail label",
+      "properties": {
+        "name": "NFB"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 70,
+        "y": 32
+      }
+    },
+    {
+      "id": "NFB out label",
+      "properties": {
+        "name": "NFB"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 120,
+        "y": -1
+      }
+    },
+    {
+      "id": "C8 grid label",
+      "properties": {
+        "name": "C8 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 70,
+        "y": 14
+      }
+    },
+    {
+      "id": "R-PI-Load",
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "properties": {
+        "preampOnly": "1"
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 64,
+        "y": 25
+      }
+    },
+    {
+      "id": "R-PI-Load label",
+      "properties": {
+        "name": "C8 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 64,
+        "y": 21
+      }
+    },
+    {
+      "id": "GND-PI-Load",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 64,
+        "y": 29
+      }
+    }
+  ],
+  "description": "Sunn Model T (1973): Input plays the Brite input, the Normal input or both jumped (Brite Out patched to Normal In). Two 12AX7 input stages with Brite and Normal volumes, the Brite one with 470 pF across its mixing resistor, a 12AX7 gain stage and cathode follower into Bass, Mid and Treble, Master Volume, a 12AX7 long-tail splitter with Presence and four fixed-bias 6550s.",
+  "io": {
+    "groundNode": "0",
+    "inputNode": "in",
+    "outputNode": "out"
+  },
+  "layout": {
+    "pots": [
+      "Brite",
+      "Normal",
+      "Bass",
+      "Mid Range",
+      "Treble",
+      "Master Volume",
+      "Presence"
+    ],
+    "switches": [
+      "Input"
+    ]
+  },
+  "name": "Sunn Model T",
+  "version": 3,
+  "wires": [
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": 0
+        },
+        {
+          "x": 17,
+          "y": 1
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 14,
+          "y": 1
+        },
+        {
+          "x": 20,
+          "y": 1
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 20,
+          "y": 1
+        },
+        {
+          "x": 20,
+          "y": 2
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 14,
+          "y": 1
+        },
+        {
+          "x": 14,
+          "y": 2
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 14,
+          "y": 6
+        },
+        {
+          "x": 14,
+          "y": 7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 14,
+          "y": 7
+        },
+        {
+          "x": 20,
+          "y": 7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 20,
+          "y": 7
+        },
+        {
+          "x": 20,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": 7
+        },
+        {
+          "x": 17,
+          "y": 8
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 10,
+          "y": -3
+        },
+        {
+          "x": 14,
+          "y": -3
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 11,
+          "y": -3
+        },
+        {
+          "x": 11,
+          "y": -2
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 11,
+          "y": 2
+        },
+        {
+          "x": 11,
+          "y": 4
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": -8
+        },
+        {
+          "x": 17,
+          "y": -6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": -12
+        },
+        {
+          "x": 17,
+          "y": -14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": -7
+        },
+        {
+          "x": 18,
+          "y": -7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 22,
+          "y": -7
+        },
+        {
+          "x": 23,
+          "y": -7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 23,
+          "y": -7
+        },
+        {
+          "x": 23,
+          "y": -6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 23,
+          "y": -2
+        },
+        {
+          "x": 23,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 26,
+          "y": -4
+        },
+        {
+          "x": 28,
+          "y": -4
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 36,
+          "y": 19
+        },
+        {
+          "x": 36,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 36,
+          "y": 20
+        },
+        {
+          "x": 42,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 42,
+          "y": 20
+        },
+        {
+          "x": 42,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 39,
+          "y": 20
+        },
+        {
+          "x": 39,
+          "y": 21
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 36,
+          "y": 15
+        },
+        {
+          "x": 36,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 36,
+          "y": 14
+        },
+        {
+          "x": 42,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 42,
+          "y": 14
+        },
+        {
+          "x": 42,
+          "y": 15
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 39,
+          "y": 13
+        },
+        {
+          "x": 39,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 45,
+          "y": 15
+        },
+        {
+          "x": 45,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 39,
+          "y": 5
+        },
+        {
+          "x": 39,
+          "y": 7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 39,
+          "y": 6
+        },
+        {
+          "x": 42,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 45,
+          "y": 9
+        },
+        {
+          "x": 45,
+          "y": 11
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 39,
+          "y": 1
+        },
+        {
+          "x": 39,
+          "y": -1
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 39,
+          "y": 0
+        },
+        {
+          "x": 45,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 45,
+          "y": 0
+        },
+        {
+          "x": 45,
+          "y": 3
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 45,
+          "y": 10
+        },
+        {
+          "x": 49,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 48,
+          "y": 10
+        },
+        {
+          "x": 48,
+          "y": 11
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 53,
+          "y": 10
+        },
+        {
+          "x": 54,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 54,
+          "y": 10
+        },
+        {
+          "x": 54,
+          "y": 11
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 54,
+          "y": 15
+        },
+        {
+          "x": 54,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 48,
+          "y": 15
+        },
+        {
+          "x": 48,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 48,
+          "y": 16
+        },
+        {
+          "x": 49,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 53,
+          "y": 16
+        },
+        {
+          "x": 54,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 54,
+          "y": 16
+        },
+        {
+          "x": 58,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 58,
+          "y": 16
+        },
+        {
+          "x": 58,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 58,
+          "y": 19
+        },
+        {
+          "x": 57,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 54,
+          "y": 21
+        },
+        {
+          "x": 54,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 48,
+          "y": 24
+        },
+        {
+          "x": 48,
+          "y": 25
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 48,
+          "y": 25
+        },
+        {
+          "x": 51,
+          "y": 25
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 54,
+          "y": 27
+        },
+        {
+          "x": 54,
+          "y": 29
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 57,
+          "y": 13
+        },
+        {
+          "x": 61,
+          "y": 13
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 61,
+          "y": 13
+        },
+        {
+          "x": 61,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 61,
+          "y": 18
+        },
+        {
+          "x": 61,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 64,
+          "y": 16
+        },
+        {
+          "x": 66,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 70,
+          "y": 16
+        },
+        {
+          "x": 72,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 71,
+          "y": 16
+        },
+        {
+          "x": 71,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 71,
+          "y": 26
+        },
+        {
+          "x": 73,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 77,
+          "y": 26
+        },
+        {
+          "x": 79,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 78,
+          "y": 25
+        },
+        {
+          "x": 78,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 78,
+          "y": 26
+        },
+        {
+          "x": 78,
+          "y": 27
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 84,
+          "y": 16
+        },
+        {
+          "x": 85,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 85,
+          "y": 16
+        },
+        {
+          "x": 85,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 85,
+          "y": 26
+        },
+        {
+          "x": 83,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 84,
+          "y": 26
+        },
+        {
+          "x": 84,
+          "y": 27
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 78,
+          "y": 31
+        },
+        {
+          "x": 78,
+          "y": 33
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 78,
+          "y": 32
+        },
+        {
+          "x": 84,
+          "y": 32
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 84,
+          "y": 31
+        },
+        {
+          "x": 84,
+          "y": 33
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 78,
+          "y": 37
+        },
+        {
+          "x": 78,
+          "y": 39
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 84,
+          "y": 37
+        },
+        {
+          "x": 84,
+          "y": 39
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 84,
+          "y": 38
+        },
+        {
+          "x": 88,
+          "y": 38
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 88,
+          "y": 38
+        },
+        {
+          "x": 88,
+          "y": 41
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 87,
+          "y": 41
+        },
+        {
+          "x": 88,
+          "y": 41
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 84,
+          "y": 43
+        },
+        {
+          "x": 84,
+          "y": 45
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 75,
+          "y": 19
+        },
+        {
+          "x": 75,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 75,
+          "y": 20
+        },
+        {
+          "x": 81,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 81,
+          "y": 20
+        },
+        {
+          "x": 81,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 78,
+          "y": 20
+        },
+        {
+          "x": 78,
+          "y": 21
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 81,
+          "y": 11
+        },
+        {
+          "x": 81,
+          "y": 13
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 75,
+          "y": -1
+        },
+        {
+          "x": 75,
+          "y": 13
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 75,
+          "y": 12
+        },
+        {
+          "x": 76,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 80,
+          "y": 12
+        },
+        {
+          "x": 81,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 75,
+          "y": -5
+        },
+        {
+          "x": 75,
+          "y": -6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 75,
+          "y": -6
+        },
+        {
+          "x": 81,
+          "y": -6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 81,
+          "y": -6
+        },
+        {
+          "x": 81,
+          "y": 7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 78,
+          "y": -6
+        },
+        {
+          "x": 78,
+          "y": -7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 81,
+          "y": 12
+        },
+        {
+          "x": 83,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 87,
+          "y": 12
+        },
+        {
+          "x": 89,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": 12
+        },
+        {
+          "x": 17,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": 18
+        },
+        {
+          "x": 17,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": 19
+        },
+        {
+          "x": 18,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 22,
+          "y": 19
+        },
+        {
+          "x": 23,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 23,
+          "y": 19
+        },
+        {
+          "x": 23,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 23,
+          "y": 24
+        },
+        {
+          "x": 23,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 10,
+          "y": 23
+        },
+        {
+          "x": 14,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 11,
+          "y": 23
+        },
+        {
+          "x": 11,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 11,
+          "y": 28
+        },
+        {
+          "x": 11,
+          "y": 30
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": 26
+        },
+        {
+          "x": 17,
+          "y": 27
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 26,
+          "y": 22
+        },
+        {
+          "x": 28,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 28,
+          "y": 16
+        },
+        {
+          "x": 27,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 27,
+          "y": 16
+        },
+        {
+          "x": 27,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 32,
+          "y": 16
+        },
+        {
+          "x": 33,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 33,
+          "y": -4
+        },
+        {
+          "x": 33,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 33,
+          "y": 22
+        },
+        {
+          "x": 32,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 32,
+          "y": -4
+        },
+        {
+          "x": 33,
+          "y": -4
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 33,
+          "y": 10
+        },
+        {
+          "x": 36,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 75,
+          "y": 0
+        },
+        {
+          "x": 83,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 87,
+          "y": 0
+        },
+        {
+          "x": 89,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 88,
+          "y": 0
+        },
+        {
+          "x": 88,
+          "y": 1
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 88,
+          "y": 5
+        },
+        {
+          "x": 88,
+          "y": 7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 88,
+          "y": 11
+        },
+        {
+          "x": 88,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 88,
+          "y": 6
+        },
+        {
+          "x": 85,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 101,
+          "y": -1
+        },
+        {
+          "x": 103,
+          "y": -1
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 93,
+          "y": 0
+        },
+        {
+          "x": 95,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 98,
+          "y": 2
+        },
+        {
+          "x": 98,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 89,
+          "y": -13
+        },
+        {
+          "x": 88,
+          "y": -13
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 88,
+          "y": -13
+        },
+        {
+          "x": 88,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 93,
+          "y": -13
+        },
+        {
+          "x": 95,
+          "y": -13
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 98,
+          "y": -11
+        },
+        {
+          "x": 98,
+          "y": -9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 98,
+          "y": -17
+        },
+        {
+          "x": 98,
+          "y": -18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 98,
+          "y": -18
+        },
+        {
+          "x": 100,
+          "y": -18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 101,
+          "y": -14
+        },
+        {
+          "x": 103,
+          "y": -14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 98,
+          "y": -4
+        },
+        {
+          "x": 98,
+          "y": -5
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 98,
+          "y": -5
+        },
+        {
+          "x": 101,
+          "y": -5
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 97,
+          "y": 6
+        },
+        {
+          "x": 98,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 93,
+          "y": 12
+        },
+        {
+          "x": 95,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 88,
+          "y": 12
+        },
+        {
+          "x": 88,
+          "y": 25
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 88,
+          "y": 25
+        },
+        {
+          "x": 89,
+          "y": 25
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 93,
+          "y": 25
+        },
+        {
+          "x": 95,
+          "y": 25
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 98,
+          "y": 21
+        },
+        {
+          "x": 98,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 98,
+          "y": 29
+        },
+        {
+          "x": 98,
+          "y": 30
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 98,
+          "y": 30
+        },
+        {
+          "x": 100,
+          "y": 30
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 98,
+          "y": 16
+        },
+        {
+          "x": 98,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 98,
+          "y": 17
+        },
+        {
+          "x": 100,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 101,
+          "y": 26
+        },
+        {
+          "x": 103,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 101,
+          "y": 13
+        },
+        {
+          "x": 103,
+          "y": 13
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 107,
+          "y": -14
+        },
+        {
+          "x": 108,
+          "y": -14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 108,
+          "y": -14
+        },
+        {
+          "x": 108,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 108,
+          "y": -1
+        },
+        {
+          "x": 107,
+          "y": -1
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 107,
+          "y": 13
+        },
+        {
+          "x": 108,
+          "y": 13
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 107,
+          "y": 26
+        },
+        {
+          "x": 108,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 108,
+          "y": 6
+        },
+        {
+          "x": 106,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 108,
+          "y": 6
+        },
+        {
+          "x": 112,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 104,
+          "y": -18
+        },
+        {
+          "x": 111,
+          "y": -18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 111,
+          "y": -18
+        },
+        {
+          "x": 111,
+          "y": 3
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 111,
+          "y": 3
+        },
+        {
+          "x": 112,
+          "y": 3
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 104,
+          "y": 30
+        },
+        {
+          "x": 111,
+          "y": 30
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 111,
+          "y": 30
+        },
+        {
+          "x": 111,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 111,
+          "y": 9
+        },
+        {
+          "x": 112,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 104,
+          "y": 17
+        },
+        {
+          "x": 111,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 104,
+          "y": -5
+        },
+        {
+          "x": 111,
+          "y": -5
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 119,
+          "y": 8
+        },
+        {
+          "x": 119,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 118,
+          "y": 9
+        },
+        {
+          "x": 119,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 118,
+          "y": 3
+        },
+        {
+          "x": 120,
+          "y": 3
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 119,
+          "y": 3
+        },
+        {
+          "x": 119,
+          "y": 4
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": -2,
+          "y": 10
+        },
+        {
+          "x": 0,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 0,
+          "y": -8
+        },
+        {
+          "x": 0,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 3,
+          "y": -3
+        },
+        {
+          "x": 6,
+          "y": -3
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 3,
+          "y": -7
+        },
+        {
+          "x": 3,
+          "y": -8
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 5,
+          "y": -7
+        },
+        {
+          "x": 5,
+          "y": -8
+        },
+        {
+          "x": 0,
+          "y": -8
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 3,
+          "y": 23
+        },
+        {
+          "x": 6,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 1,
+          "y": 19
+        },
+        {
+          "x": 0,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 3,
+          "y": 19
+        },
+        {
+          "x": 3,
+          "y": 18
+        },
+        {
+          "x": 0,
+          "y": 18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 76,
+          "y": 32
+        },
+        {
+          "x": 78,
+          "y": 32
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 120,
+          "y": 3
+        },
+        {
+          "x": 120,
+          "y": 1
+        }
+      ]
+    }
+  ],
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "sunn-model-t.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "sunn-model-t-preamp.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "sunn-model-t-input-2-preamp.json"
+      },
+      "when": {
+        "Input": 2
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "sunn-model-t-input-0-preamp.json"
+      },
+      "when": {
+        "Input": 0
+      }
+    }
+  ],
+  "powerAmpProfile": "sunn-model-t.json"
+}

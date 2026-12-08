@@ -96,16 +96,20 @@ constexpr std::pair<std::string_view, const char*> cabinetSuggestions[] = {
     {"Marshall JTM45", "air-marshall-greenback-sm57"},
     {"Marshall Major", "air-marshall-greenback-sm57"},
     {"Marshall Valvestate", "air-g12t75-212-sm57"},
+    {"Matchless DC30", "air-vox-blue-sm57"},
     {"Mesa Boogie Dual Rectifier", "air-mesa-recto-v30-sm57"},
     {"Mesa Boogie Mark IIC+", "air-mesa-recto-v30-sm57"},
     {"Mesa Boogie Triple Rectifier", "air-mesa-recto-v30-sm57"},
+    {"Mike Morin Preamp", "air-v30-212-sm57"},
     {"Orange OR100", "air-orange-ppc412-sm57"},
     {"Orange OR120", "air-orange-ppc412-sm57"},
     {"Orange Rockerverb 50w", "air-orange-ppc412-sm57"},
+    {"Orange Thunderverb 50w", "air-orange-ppc412-sm57"},
     {"Peavey 5150", "air-v30-212-sm57"},
     {"Peavey Decade", "air-champ-g8c-or57"},
     {"Roland JC-120", "air-roland-jc77-sm57"},
     {"Soldano SLO-100", "air-v30-212-sm57"},
+    {"Sunn Model T", "air-marshall-greenback-sm57"},
     {"Vox AC15", "air-vox-blue-sm57"},
     {"Vox AC30", "air-vox-blue-sm57"},
 };
@@ -135,6 +139,37 @@ Buffer cabinetImpulse() {
     std::copy(half.begin(), half.end(), buffer.getWritePointer(0));
     std::reverse_copy(half.begin(), half.end(), buffer.getWritePointer(0, static_cast<int>(half.size())));
     return buffer;
+}
+
+// The factory cabs' makeup keeps the loudness (BS.1770, gated) of amp DI renders through the cab equal to without it.
+// A user cab gets the same from the spectrum of that programme: the factory amps alone at defaults on the five DI
+// fixtures in Preview, K-weighted, as each third-octave band's share of the power, bands centred on 20 Hz * 2^(b/3).
+constexpr std::array<double, 31> programmeShare = {3.611e-05, 0.0001582, 0.000378, 0.000436, 0.0006258, 0.00142, 0.01851, 0.1017, 0.01309, 0.03471, 0.04677, 0.04802, 0.1372, 0.102, 0.041, 0.1043, 0.05278, 0.05849, 0.02537, 0.04953, 0.05835, 0.03195, 0.03413, 0.01144, 0.01325, 0.004646, 0.002817, 0.001896, 0.001364, 0.001461, 0.002259};
+
+float userCabinetMakeupDb(const Buffer& ir, double rate) {
+    const int length = std::min(ir.getNumSamples(), 1 << 17);
+    const int order = juce::roundToInt(std::ceil(std::log2(std::max(length, 1 << 14)))) + 1;
+    juce::dsp::FFT fft(order);
+    const int size = 1 << order;
+    std::vector<float> data(2 * static_cast<size_t>(size));
+    std::array<double, programmeShare.size()> power{}, bins{};
+    for (int channel = 0; channel < ir.getNumChannels(); ++channel) {
+        std::fill(data.begin(), data.end(), 0.0f);
+        std::copy_n(ir.getReadPointer(channel), length, data.begin());
+        fft.performFrequencyOnlyForwardTransform(data.data(), true);
+        for (int k = 1; k <= size / 2; ++k) {
+            const auto band = std::lround(3.0 * std::log2(k * rate / size / 20.0));
+            if (band < 0 || band >= static_cast<long>(power.size()))
+                continue;
+            power[static_cast<size_t>(band)] += static_cast<double>(data[static_cast<size_t>(k)]) * data[static_cast<size_t>(k)];
+            bins[static_cast<size_t>(band)] += 1.0;
+        }
+    }
+    double gain = 0.0;
+    for (size_t band = 0; band < power.size(); ++band)
+        if (bins[band] > 0.0)
+            gain += programmeShare[band] * power[band] / bins[band];
+    return gain > 0.0 ? static_cast<float>(-10.0 * std::log10(gain)) : 0.0f;
 }
 
 Buffer hallImpulse(double rate) {
@@ -684,6 +719,8 @@ bool OutputEffects::loadImpulse(bool room, const juce::File& path) {
         auto impulse = decode(std::move(wave), path.getFileName());
         if (impulse.wave.isEmpty())
             return false;
+        if (!room)
+            impulse.makeupDb = userCabinetMakeupDb(impulse.samples, impulse.sampleRate);
         setImpulse(room, std::move(impulse));
         return true;
     } catch (const std::exception&) {
@@ -727,6 +764,8 @@ void OutputEffects::restore(juce::ValueTree& state) {
         const auto name = state[nameKey].toString();
         const auto factory = state[factoryKey].toString();
         auto impulse = data.getBinaryData() ? decode(*data.getBinaryData(), name) : factoryImpulse(room, factory);
+        if (!room && data.getBinaryData())
+            impulse.makeupDb = userCabinetMakeupDb(impulse.samples, impulse.sampleRate);
         state.removeProperty(waveKey, nullptr);
         state.removeProperty(nameKey, nullptr);
         state.removeProperty(factoryKey, nullptr);

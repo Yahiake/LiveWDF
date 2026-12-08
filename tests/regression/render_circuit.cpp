@@ -99,6 +99,9 @@ void prepareFast(wdf::Engine& engine, const wdf::Circuit& circuit,
     engine.useCircuitPlan(true);
     engine.useCompiledOptical(compiled);
     engine.useLoadedJunctionPreview(compiled);
+    engine.useTriodePreview(compiled);
+    engine.useSlowLag(compiled);
+    engine.usePlainBjts(compiled);
 }
 
 void swapWaveBytes(std::vector<double>& wave) {
@@ -156,6 +159,7 @@ void exportDeck(wdf::Circuit circuit, size_t input, const wdf::LiveWDFDocument& 
 } // namespace
 
 int main(int argc, char** argv) try {
+    wdf::EngineStep::switchesFromEnvironment();
     if (argc != 5) throw std::runtime_error("render_circuit configuration.json accurate|fast|preview output-prefix render|export");
     const Value configuration = readJson(argv[1]);
     sampleRate = configuration["sample_rate"].asDouble(48000.0);
@@ -182,7 +186,7 @@ int main(int argc, char** argv) try {
     }
     // An instrument has no audio input; its sources are played through "drive".
     const auto source = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name);
-    if (source == circuit.src.end() && !accurate) throw std::runtime_error("Circuit has no audio input");
+    if (source == circuit.src.end() && !(accurate && document.instrument)) throw std::runtime_error("Circuit has no audio input");
     const auto input = static_cast<size_t>(source - circuit.src.begin());
     if (std::string(argv[4]) == "export") {
         exportDeck(circuit, input, document, configuration, prefix);
