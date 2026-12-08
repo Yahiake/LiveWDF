@@ -489,12 +489,13 @@ static void draw_chain(void)
         const lean_slot *sl = &ui.patch.slot[row];
         text(4, y + 1, &gp5_font_sans_12, lean_kind_name[row], DIM);
         if (sl->model == LEAN_NO_MODEL) { text(48, y + 1, &gp5_font_sans_12, "-", DIM); continue; }
-        text_clip(48, y + 1, &gp5_font_sans_12, lean_model_table[sl->model].name, 64, sl->on ? FG : DIM);
+        uint32_t measured = ui.st.slot_cycles[row];          /* table % dim, the DSP's measured % mint beside it */
+        text_clip(48, y + 1, &gp5_font_sans_12, lean_model_table[sl->model].name, measured ? 54 : 74, sl->on ? FG : DIM);
         if (!sl->on) { text_right(156, y + 1, &gp5_font_sans_12, "off", AMBER); continue; }
         slot_cost(s, sl->model, 0);
-        text_right(ui.st.slot_cycles[row] ? 134 : 156, y + 1, &gp5_font_sans_12, s, DIM);
-        if (!ui.st.slot_cycles[row]) continue;
-        put_u(s, lean_cycles_pct(ui.st.slot_cycles[row]));
+        text_right(measured ? 128 : 156, y + 1, &gp5_font_sans_12, s, DIM);
+        if (!measured) continue;
+        put(put_u(s, lean_cycles_pct(measured)), "%");
         text_right(156, y + 1, &gp5_font_sans_12, s, MINT);
     }
     fill(0, 110, LEAN_W, 1, FAINT);

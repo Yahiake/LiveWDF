@@ -8,7 +8,8 @@
 #define LEAN_LOOP_BYTES 882048u          /* stock's loop region 0x29000000..0x290d757f */
 
 enum { LEAN_ID_LOOPER = 0x300, LEAN_ID_LOOP_LEVELS, LEAN_ID_TUNER, LEAN_ID_TEMPO, LEAN_ID_EXP,
-       LEAN_ID_TEST };                   /* 1: the test signal (test_input) instead of the guitar, from its start */
+       LEAN_ID_TEST,                     /* 1: the test signal (test_input) instead of the guitar, from its start */
+       LEAN_ID_LEVEL };                  /* the patch's output level, 128 = unity */
 
 /* frames: [cmd u16][len u16] then the fields */
 enum {

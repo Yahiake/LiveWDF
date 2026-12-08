@@ -160,6 +160,7 @@ void lean_engine_load(const lean_patch *p)
     rig_want = *p;
     status_reset = 1;
     send(LEAN_ID_TEMPO, p->bpm10);
+    send(LEAN_ID_LEVEL, p->level);
 }
 
 void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value)

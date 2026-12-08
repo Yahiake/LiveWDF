@@ -100,6 +100,7 @@ static int fw_command(uint32_t cmd, const uint8_t *payload, uint32_t n)
     if (id == LEAN_ID_LOOPER) lean_looper_command(&looper, (int)v);
     else if (id == LEAN_ID_LOOP_LEVELS) { looper.rec_level = (float)(v & 255u) / 100.0f; looper.play_level = (float)(v >> 8) / 100.0f; }
     else if (id == LEAN_ID_TEST) { test_on = (uint8_t)v; test_n = 0; }
+    else if (id == LEAN_ID_LEVEL) rig_level = (float)v / 128.0f;
     else if (id == LEAN_ID_TUNER) {
         if ((v & 1u) && !tuner_on) lean_tuner_init(&tuner);
         tuner_on = (uint8_t)(v & 1u);

@@ -166,13 +166,15 @@ def main():
     ap.add_argument('out', type=Path)
     ap.add_argument('--seconds', type=float, default=3.0)
     ap.add_argument('--only', help='comma-separated patch names')
+    ap.add_argument('--patches', action='store_true', help='the factory patches only')
     ap.add_argument('--test-signal', action='store_true', help='the DSP\'s own test signal, no knob moves: writes '
                     'OUT_DIR/ref-<patch>.f32 (stereo, the computer build) for the pedal check (hw_check.py)')
     a = ap.parse_args()
     out = a.out
     out.mkdir(parents=True, exist_ok=True)
     pack = out / 'pack'
-    run(sys.executable, FW / 'tools/pack_models.py', pack)
+    costs = out / 'measured.json'
+    run(sys.executable, FW / 'tools/pack_models.py', pack, '--costs', costs if costs.exists() else FW / 'tools/measured.json')
     manifest = json.loads((pack / 'manifest.json').read_text())
     models = manifest['models']
     index = {m['name']: i for i, m in enumerate(models)}
@@ -194,15 +196,18 @@ def main():
     defaults = lambda i: [v for _, v in models[i]['knobs']] + [0] * (6 - len(models[i]['knobs'])) if i is not None else [0] * 6
     result = dict(ram=dict(text=sizes.get('.text'), vars=sizes.get('.data', 0) + sizes.get('.bss', 0),
                            large=sizes.get('.large'), code_ram=sizes.get('.code_ram')), patches=[], models=[])
-    measured = {}
+    measured = json.loads((out / 'measured.json').read_text()) if (out / 'measured.json').exists() else {}
     runs = [('patch', p['name'], p['models']) for p in manifest['patches'] if not a.only or p['name'] in a.only.split(',')]
-    runs += [('model', m['name'], [m['name']]) for m in models] if not a.only and not a.test_signal else []
+    level = {p['name']: p['level'] for p in manifest['patches']}
+    runs += [('model', m['name'], [m['name']]) for m in models] if not (a.only or a.patches or a.test_signal) else []
     for what, name, names in runs:
         slots = [None] * 8
         for n in names:
             slots[KINDS.index(models[index[n]]['kind'])] = index[n]
         knobs = [defaults(i) for i in slots]
         frames = patch_frames(pack, models, slots, knobs)
+        if what == 'patch' and a.test_signal:             # the level the pedal plays it at (the rms run measures at unity)
+            frames.append(frame(CMD_SET, struct.pack('<HI', 0x306, level[name])))
         sig = np.zeros_like(signal) if a.test_signal else signal
         worst, y_m4, w = play(m4, frames, models, slots, knobs, sig, a.test_signal, not a.test_signal)
         _, y_host, _ = play(host, frames, models, slots, knobs, sig, a.test_signal, not a.test_signal)
@@ -214,10 +219,12 @@ def main():
                    peak_dbfs=round(20 * math.log10(max(np.max(np.abs(y_m4)), 1e-9)), 1),
                    rms_dbfs=round(10 * math.log10(max(np.mean(y_m4 ** 2), 1e-18)), 1))
         if what == 'model':
-            measured[name] = max(per_slot.values())
+            measured.setdefault('slots', {})[name] = max(per_slot.values())
             result['models'].append(row)
         else:
             result['patches'].append(row)
+            if not a.test_signal:
+                measured.setdefault('patch_rms', {})[name] = row['rms_dbfs']
         print(json.dumps(row), flush=True)
     (out / ('rig_emu_test.json' if a.test_signal else 'rig_emu.json')).write_text(json.dumps(result, indent=1))
     if measured:

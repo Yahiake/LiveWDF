@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pack the GP-50 lean firmware's models and factory patches into the control app (lean_pack.c).
 
-  pack_models.py OUT_DIR [--costs measured.json]
+  pack_models.py OUT_DIR [--costs measured.json]       (rig_emu.py writes it; tools/measured.json is the default)
 
 Lites are exported from schematics/power-profiles with the device player's exporter (lite_host export), cabs are
 fitted from plugin/assets/ir/cabinet as a fixed-pole parallel filter of SVF sections (Bank 2008, E23's recommendation),
@@ -23,6 +23,7 @@ DI = Path.home() / 'Documents/livewdf-power-profile-data/validation-inputs-2026-
 KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
 LITE, CAB, GATE, DELAY, HALL = range(5)
 CAB_SECTIONS = 24
+TARGET_DBFS = -20                               # every factory patch's rms on take-143950, by its level
 CYCLES_PER_KSLOT, RESERVE_SLOTS, BLOCK, HEADROOM = 2590, 14400 + 1013, 278464, 850
 
 # (shown name, kind, profile) — chosen from the E23 cost table and the E22 float-vs-desktop nulls: the cheapest, best
@@ -65,14 +66,15 @@ RIG = [('Noise Gate', 'Gate', GATE, [('Thresh', 128)], 1875),
 CAB_SLOTS = 19965
 
 FACTORY = [
-    ('Champ Clean', ['Champ 5F1', '1x12 Deluxe', 'Delay']),
+    ('Champ Clean', ['Champ 5F1', '1x12 Deluxe', 'Delay', 'Hall']),
     ('Tweed Crunch', ['Tweed Deluxe', '1x12 Deluxe']),
-    ('AC15 Chime', ['AC15', '2x12 V30']),
+    ('AC15 Chime', ['AC15', '2x12 V30', 'Delay']),
     ('Princeton', ['Princeton', '1x12 Deluxe', 'Delay']),
+    ('Twin Clean', ['Twin Reverb', '1x12 Deluxe', 'Delay']),
     ('Plexi', ['Plexi 1959', '4x12 Green']),
     ('JCM800', ['JCM800', '4x12 Green', 'Delay']),
     ('5150 Lead', ['Noise Gate', '5150 Lead', '4x12 Green']),
-    ('SLO Lead', ['SLO-100', '2x12 V30']),
+    ('SLO Lead', ['SLO-100', '2x12 V30', 'Delay']),
     ('Muff Wall', ['Big Muff', '4x12 Green', 'Delay']),
     ('DOD Drive', ['DOD 250', '2x12 V30', 'Delay']),
     ('Bass DI', ['Neve 1073', '8x10 Bass']),
@@ -171,11 +173,12 @@ def c_str(s):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('out', type=Path)
-    ap.add_argument('--costs', type=Path, help='measured worst slots per model name (rig_emu.py)')
+    ap.add_argument('--costs', type=Path, default=Path(__file__).with_name('measured.json'),
+                    help='worst slots per model and rms per patch, measured by test/rig_emu.py (default: measured.json here)')
     a = ap.parse_args()
     out = a.out
     (out / 'blobs').mkdir(parents=True, exist_ok=True)
-    measured = json.loads(a.costs.read_text()) if a.costs else {}
+    measured = json.loads(a.costs.read_text()) if a.costs.exists() else {}
     host = out / 'lite_host'
     if not host.exists():
         run('g++', '-std=c++20', '-O1', f'-I{TREE}/plugin/source', f'-I{TREE}/src', f'-I{TREE}/embedded',
@@ -204,17 +207,17 @@ def main():
             *[f'{v / 255:.6f}' for _, v in knobs])
         y = np.fromfile(out / 'ref.f32', dtype=np.float32)
         rms = float(np.sqrt(np.mean(y.astype(float) ** 2)))
-        slots = measured.get(name, int(table[profile][6]))
+        slots = measured.get('slots', {}).get(name, int(table[profile][6]))
         models.append(dict(name=name, kind=kind, engine=LITE, slots=slots, ram=len(blob) - 16, data=blob, file=f'blobs/{profile}.lite',
                            gain=0.05 / rms, knobs=knobs, source=profile))
     for name, ir in CABS:
         data, _ = fit_cab(TREE / 'plugin/assets/ir/cabinet' / ir)
         (out / 'blobs' / f'{Path(ir).stem}.cab').write_bytes(data)
-        models.append(dict(name=name, kind='Cab', engine=CAB, slots=measured.get(name, CAB_SLOTS), ram=0, data=data,
+        models.append(dict(name=name, kind='Cab', engine=CAB, slots=measured.get('slots', {}).get(name, CAB_SLOTS), ram=0, data=data,
                            file=f'blobs/{Path(ir).stem}.cab',
                            gain=1.0, knobs=[('Level', 128)], source=ir))
     for name, kind, engine, knobs, slots in RIG:
-        models.append(dict(name=name, kind=kind, engine=engine, slots=measured.get(name, slots), ram=0, data=b'',
+        models.append(dict(name=name, kind=kind, engine=engine, slots=measured.get('slots', {}).get(name, slots), ram=0, data=b'',
                            gain=1.0, knobs=knobs, source='rig'))
     models.sort(key=lambda m: (KINDS.index(m['kind']), m['slots']))
     index = {m['name']: i for i, m in enumerate(models)}
@@ -245,6 +248,7 @@ def main():
                  f'{m["ram"]}u, {m["gain"]:.9e}f, {where}, {{ {names} }}, {{ {defaults} }} }},')
     c += ['};', 'const unsigned lean_model_count = sizeof lean_model_table / sizeof lean_model_table[0];', '',
           'const lean_patch lean_factory[] = {']
+    levels = []
     for pname, slots in patches:
         body = []
         for i in slots:
@@ -252,7 +256,10 @@ def main():
                 body.append('{ LEAN_NO_MODEL, 0, { 0 } }')
             else:
                 body.append('{ %d, 1, { %s } }' % (i, ', '.join(str(v) for _, v in models[i]['knobs']) or '0'))
-        c.append(f'    {{ {c_str(pname)}, 0, 200, 1200, {{ {", ".join(body)} }} }},')
+        rms = measured.get('patch_rms', {}).get(pname)
+        level = 128 if rms is None else min(255, round(128 * 10 ** ((TARGET_DBFS - rms) / 20)))
+        c.append(f'    {{ {c_str(pname)}, 0, {level}, 1200, {{ {", ".join(body)} }} }},')
+        levels.append(level)
     c += ['};', 'const unsigned lean_factory_count = sizeof lean_factory / sizeof lean_factory[0];', '']
     fw = TREE / 'firmware/gp50/opengp5/nds32'
     (fw / 'lean_pack.c').write_text('\n'.join(c))
@@ -264,8 +271,8 @@ def main():
                     models=[dict(name=m['name'], kind=m['kind'], engine=m['engine'], slots=m['slots'], file=m.get('file'),
                                  cycles=cycles(m['slots']), ram=m['ram'], bytes=len(m['data']), gain=m['gain'],
                                  knobs=m['knobs'], source=m['source']) for m in models],
-                    patches=[dict(name=p, models=[models[i]['name'] for i in s if i is not None], cycles=t,
-                                  percent_of_limit=round(pc, 1)) for (p, s), (_, t, pc) in zip(patches, report)],
+                    patches=[dict(name=p, models=[models[i]['name'] for i in s if i is not None], cycles=t, level=lv,
+                                  percent_of_limit=round(pc, 1)) for (p, s), (_, t, pc), lv in zip(patches, report, levels)],
                     pack_bytes=sum(len(m['data']) for m in models))
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=1))
     for p, t, pc in report:
