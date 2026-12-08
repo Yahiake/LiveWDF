@@ -100,15 +100,15 @@ int main(int argc, char** argv) {
     fflush(stdout);
     for (;;) {
         const uint32_t now = now_ms();
-        struct pollfd p[2] = {{stdin_open ? STDIN_FILENO : -1, POLLIN, 0},
-                              {link_fd >= 0 ? link_fd : (int32_t)(now - down_until) < 0 ? -1 : listen_fd, POLLIN, 0}};
+        struct pollfd p[3] = {{stdin_open ? STDIN_FILENO : -1, POLLIN, 0}, {link_fd, POLLIN, 0},
+                              {(int32_t)(now - down_until) < 0 ? -1 : listen_fd, POLLIN, 0}};
         uint8_t buffer[512];
         allowance = rate > 0 ? allowance + rate * (now - last) / 1000.0 : sizeof buffer;
         if (allowance > sizeof buffer)
             allowance = sizeof buffer;
         last = now;
         gp50_sim_tick(&sim, now);
-        if (poll(p, 2, rate > 0 && allowance < 1 ? 1 : 5) <= 0)
+        if (poll(p, 3, rate > 0 && allowance < 1 ? 1 : 5) <= 0)
             continue;
         if (p[0].revents & POLLIN) {
             const ssize_t n = read(STDIN_FILENO, line + line_length, 1);
@@ -120,12 +120,13 @@ int main(int argc, char** argv) {
                 line_length = 0;
             }
         }
-        if (!(p[1].revents & (POLLIN | POLLHUP)))
-            continue;
-        if (link_fd < 0) {
+        if (p[2].revents & POLLIN) {
+            /* The newest connection wins: an app that reconnects supersedes the link it gave up on. */
+            if (link_fd >= 0)
+                close(link_fd);
             link_fd = accept(listen_fd, NULL, NULL);
             fprintf(stderr, "sim: app linked\n");
-        } else if (allowance >= 1) {
+        } else if ((p[1].revents & (POLLIN | POLLHUP)) && allowance >= 1) {
             const ssize_t n = read(link_fd, buffer, (size_t)allowance);
             if (n <= 0 || (drop_after >= 0 && !dropped && received + n > drop_after && !pty)) {
                 dropped |= n > 0;
