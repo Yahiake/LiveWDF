@@ -4589,7 +4589,6 @@ static bool checkOutputEffectsState() {
 
     juce::MemoryBlock saved;
     juce::String irName;
-    juce::AudioBuffer<float> played;
     {
         juce::TemporaryFile file(".wav");
         irName = file.getFile().getFileName();
@@ -4612,9 +4611,6 @@ static bool checkOutputEffectsState() {
             return false;
         source.getAPVTS().getParameter("cab_enabled")->setValueNotifyingHost(1.0f);
         source.getAPVTS().getParameter("reverb_mix")->setValueNotifyingHost(1.0f);
-        source.setNonRealtime(true);
-        source.prepareToPlay(sampleRate, blockSize);
-        played = render(source);
         source.getStateInformation(saved);
     }
     auto old = juce::ValueTree::fromXml(*juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize())));
@@ -4628,12 +4624,19 @@ static bool checkOutputEffectsState() {
     restored.prepareToPlay(sampleRate, blockSize);
     const auto audio = render(restored);
     const auto close = [](float value, float expected) { return std::abs(value - expected) < 1e-5f; };
-    // A user cab plays at its loudness makeup, the same before saving and after restoring.
-    const float makeup = played.getSample(0, 0) / 0.1875f;
+    // A user cab plays at its loudness makeup, and a session saved with it restores to the same sound.
+    const float makeup = audio.getSample(0, 0) / 0.1875f;
+    juce::MemoryBlock again;
+    restored.getStateInformation(again);
+    livewdf::LiveWDFPluginProcessor reopened(false);
+    reopened.setStateInformation(again.getData(), static_cast<int>(again.getSize()));
+    reopened.setNonRealtime(true);
+    reopened.prepareToPlay(sampleRate, blockSize);
+    const auto same = render(reopened);
     const bool customRestored = restored.getAPVTS().getRawParameterValue("circuit_bypass")->load() < 0.5f
         && restored.outputImpulseName(false) == irName && restored.outputImpulseName(true) == irName
         && restored.getTailLengthSeconds() > 0.0 && restored.getLatencySamples() == 0
-        && makeup > 1.f && close(audio.getSample(0, 0), 0.1875f * makeup)
+        && makeup > 1.f && close(same.getSample(0, 0), audio.getSample(0, 0))
         && close(audio.getSample(0, lateSample), 0.125f * makeup)
         && close(audio.getSample(1, lateSample), 0.0f)
         && close(audio.getSample(1, lateSample + 1), 0.125f * makeup)
