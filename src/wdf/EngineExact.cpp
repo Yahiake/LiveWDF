@@ -32,9 +32,10 @@ constexpr int kLevels = 20;      // switch times resolve to T / 2^20
 constexpr int kChunkLevel = 4;   // switching functions are checked every T / 16
 constexpr int kRefineDepth = 5;
 const double kRemTol = std::getenv("LWDF_EXACT_RTOL") ? std::atof(std::getenv("LWDF_EXACT_RTOL")) : 1e-4;
+const double kTanTol = std::getenv("LWDF_EXACT_GTOL") ? std::atof(std::getenv("LWDF_EXACT_GTOL")) : 0.25;
 const double kTrajTol = std::getenv("LWDF_EXACT_TOL") ? std::atof(std::getenv("LWDF_EXACT_TOL")) : 1e-3;
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
-constexpr int kAlgSlots = 32, kDynSlots = 64;
+constexpr int kAlgSlots = 40, kDynSlots = 64, kTanSlots = 32;
 constexpr int kMaxPasses = 4, kMaxRelinearise = 3;
 // A switching diode's tangents an octave of current apart: the convex hull stays within 6% of the law between them.
 constexpr int kDiodeTangents = 11;
@@ -203,6 +204,7 @@ struct ExactModule {
     std::vector<int> exportPort;          // local P ports other modules read
     std::vector<int> exportWatch;         // their watch rows
     std::vector<size_t> smooth;           // root devices held at a tangent
+    std::vector<int> smoothBase, smoothPorts;  // their first local port and port count
     std::vector<Diode> diodes;
     std::vector<char> inQ, inC;           // global port / cap membership
     std::vector<int> localOf;             // global port -> local P index or -1
@@ -210,6 +212,16 @@ struct ExactModule {
     std::vector<double> tanG, tanI;       // K x K, K
     bool tanValid = false;
     long long gen = 0, clock = 0;
+    // Tangents kept for reuse, with their network builds in the slots below under the same generation: a smooth module
+    // takes the one whose conductances match the devices' at the sample start, or builds one there.
+    struct TanSlot {
+        long long gen = -1, used = 0;
+        std::vector<double> G, I;
+    };
+    std::vector<TanSlot> tans;
+    long long genNext = 0, tanClock = 0, tanKeeps = 0, tanHits = 0;
+    std::vector<double> jNow, iNow;  // the smooth devices' Jacobian blocks and currents at the last swept voltages
+    bool nowValid = false;
     std::vector<Alg> algs;
     std::vector<Dyn> dyns;
     std::vector<int> ampMode, seg, ampMode0, seg0;
@@ -311,6 +323,9 @@ struct ExactSection {
                          md.heldIndex.size(), static_cast<size_t>(md.nq + md.nc) * (md.outCaps.size() + md.outPorts.size()), md.cyc[0] / ns / 1e3, md.cyc[1] / ns / 1e3, md.cnt[1] / ns, md.cyc[2] / ns / 1e3, md.cnt[2] / ns, md.cyc[3] / ns / 1e3, md.cnt[3] / ns,
                          md.cyc[5] / ns / 1e3, md.cyc[4] / ns / 1e3, md.cyc[6] / ns / 1e3, md.cnt[6] / ns, md.cyc[7] / ns / 1e3, md.cnt[4] / ns);
         }
+        for (size_t m = 0; m < modules.size(); ++m)
+            if (modules[m].quadratic)
+                std::fprintf(stderr, "tangents module %zu: kept %lld reused %lld built %lld\n", m, modules[m].tanKeeps, modules[m].tanHits, modules[m].rebuilds);
         std::fprintf(stderr, "exact fallbacks=%lld\n", fallbacks);
     }
 
@@ -369,8 +384,11 @@ struct ExactSection {
             nbAll = 0;
         revision = e.linearRebuilds();
         for (auto& m : modules) {
-            ++m.gen;
+            m.gen = ++m.genNext;
             m.tanValid = false;
+            m.nowValid = false;
+            for (auto& t : m.tans)
+                t.gen = -1;
         }
     }
 
@@ -477,8 +495,117 @@ struct ExactSection {
             }
         }
         m.tanValid = true;
-        ++m.gen;
+        m.gen = ++m.genNext;
         ++m.rebuilds;
+        if (!m.tans.empty()) {
+            auto* slot = &m.tans[0];
+            for (auto& t : m.tans)
+                if (t.used < slot->used)
+                    slot = &t;
+            slot->gen = m.gen;
+            slot->used = ++m.tanClock;
+            std::copy(m.tanG.begin(), m.tanG.end(), slot->G.begin());
+            std::copy(m.tanI.begin(), m.tanI.end(), slot->I.begin());
+        }
+    }
+
+    // The smooth devices' currents and Jacobian blocks at local port voltages `v`, into iNow and jNow.
+    void sweep(EngineStep& e, ExactModule& m, const double* v) {
+        const auto c0 = __rdtsc();
+        for (int p = 0; p < m.K; ++p)
+            vTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])] = v[p];
+        for (size_t d : m.smooth) {
+            const auto& dev = e.rootDevices_[d];
+            e.currentsForDevice(dev, vTmp.data(), iTmp.data(), jTmp.data());
+            const int l0 = m.localOf[static_cast<size_t>(dev.portBase)];
+            for (int r = 0; r < dev.numPorts; ++r) {
+                m.iNow[static_cast<size_t>(l0 + r)] = iTmp[static_cast<size_t>(dev.portBase + r)];
+                for (int c = 0; c < dev.numPorts; ++c)
+                    m.jNow[static_cast<size_t>((l0 + r) * m.K + l0 + c)] = jTmp[static_cast<size_t>((dev.portBase + r) * K + dev.portBase + c)];
+            }
+        }
+        m.nowValid = true;
+        m.cyc[2] += __rdtsc() - c0;
+        ++m.cnt[2];
+    }
+
+    // The swept currents beyond the current tangent at `v`.
+    void remainderNow(const ExactModule& m, const double* v, double* delta) const {
+        for (size_t d = 0; d < m.smooth.size(); ++d) {
+            const int l0 = m.smoothBase[d], np = m.smoothPorts[d];
+            for (int lr = l0; lr < l0 + np; ++lr) {
+                double lin = m.tanI[static_cast<size_t>(lr)];
+                for (int c = l0; c < l0 + np; ++c)
+                    lin += m.tanG[static_cast<size_t>(lr * m.K + c)] * v[c];
+                delta[lr] = m.iNow[static_cast<size_t>(lr)] - lin;
+            }
+        }
+    }
+
+    // How far a tangent's conductances are from the swept ones, relative to the larger of each device's.
+    double mismatch(const ExactModule& m, const std::vector<double>& G) const {
+        double worst = 0.0;
+        for (size_t d = 0; d < m.smooth.size(); ++d) {
+            const int l0 = m.smoothBase[d], np = m.smoothPorts[d];
+            double scale = 1e-12, err = 0.0;
+            for (int r = l0; r < l0 + np; ++r)
+                for (int c = l0; c < l0 + np; ++c) {
+                    const size_t i = static_cast<size_t>(r * m.K + c);
+                    scale = std::max(scale, std::max(std::abs(m.jNow[i]), std::abs(G[i])));
+                    err = std::max(err, std::abs(m.jNow[i] - G[i]));
+                }
+            worst = std::max(worst, err / scale);
+        }
+        return worst;
+    }
+
+    // Keeps the current tangent, takes a kept one, or builds one from the sweep at `v`, whichever first matches.
+    void chooseTangent(ExactModule& m, const double* v) {
+        if (m.tanValid && mismatch(m, m.tanG) <= kTanTol) {
+            ++m.tanKeeps;
+            return;
+        }
+        ExactModule::TanSlot* best = nullptr;
+        double bestErr = kTanTol;
+        for (auto& t : m.tans)
+            if (t.gen >= 0 && t.gen != m.gen) {
+                const double err = mismatch(m, t.G);
+                if (err <= bestErr) {
+                    bestErr = err;
+                    best = &t;
+                }
+            }
+        if (best) {
+            std::copy(best->G.begin(), best->G.end(), m.tanG.begin());
+            std::copy(best->I.begin(), best->I.end(), m.tanI.begin());
+            best->used = ++m.tanClock;
+            m.gen = best->gen;
+            m.tanValid = true;
+            ++m.tanHits;
+            return;
+        }
+        std::copy(m.jNow.begin(), m.jNow.end(), m.tanG.begin());
+        for (size_t d = 0; d < m.smooth.size(); ++d) {
+            const int l0 = m.smoothBase[d], np = m.smoothPorts[d];
+            for (int r = l0; r < l0 + np; ++r) {
+                double i0 = m.iNow[static_cast<size_t>(r)];
+                for (int c = l0; c < l0 + np; ++c)
+                    i0 -= m.tanG[static_cast<size_t>(r * m.K + c)] * v[c];
+                m.tanI[static_cast<size_t>(r)] = i0;
+            }
+        }
+        m.tanValid = true;
+        m.gen = ++m.genNext;
+        ++m.rebuilds;
+        ++m.cnt[1];
+        auto* slot = &m.tans[0];
+        for (auto& t : m.tans)
+            if (t.used < slot->used)
+                slot = &t;
+        slot->gen = m.gen;
+        slot->used = ++m.tanClock;
+        std::copy(m.tanG.begin(), m.tanG.end(), slot->G.begin());
+        std::copy(m.tanI.begin(), m.tanI.end(), slot->I.begin());
     }
 
     // The smooth devices' current beyond their tangent at local port voltages `v`.
@@ -1525,16 +1652,13 @@ struct ExactSection {
             static FILE* dump = std::fopen(std::getenv("LWDF_EXACT_DUMP"), "wb");
             std::fwrite(vLin.data(), sizeof(double), static_cast<size_t>(m.K), dump);
         }
-        // The remainder at the start, then its end value predicted from the last sample's ramp.
-        const bool fresh = !m.tanValid;
-        if (fresh)
-            tangentAt(e, m, vLin.data());
-        // The last sample ended where this one starts, on the same tangent: its end remainder is this start's.
-        const bool keep = !fresh && m.dStepValid;
-        if (keep && std::equal(vLin.begin(), vLin.begin() + m.K, m.vP.begin()))
-            std::copy(m.d1.begin(), m.d1.begin() + m.K, m.d0.begin());
-        else
-            remainder(e, m, vLin.data(), m.d0.data());
+        // The devices at the start (the last sample's end sweep when it ended here), the tangent that matches them,
+        // the remainder there, then its end and middle values predicted from the last sample's.
+        if (!(m.nowValid && std::equal(vLin.begin(), vLin.begin() + m.K, m.vP.begin())))
+            sweep(e, m, vLin.data());
+        chooseTangent(m, vLin.data());
+        remainderNow(m, vLin.data(), m.d0.data());
+        const bool keep = m.dStepValid;
         for (int p = 0; p < m.K; ++p) {
             const size_t q = static_cast<size_t>(p);
             m.d1[q] = m.d0[q] + (keep ? m.dStep[q] - predictCurve * 2.0 * m.kapPrev[q] : 0.0);
@@ -1545,7 +1669,8 @@ struct ExactSection {
                 if (!march(e, m, flips, flipsAt) || !m.midValid)
                     return false;
                 ++m.passes;
-                remainder(e, m, m.vP.data(), m.e.data());
+                sweep(e, m, m.vP.data());
+                remainderNow(m, m.vP.data(), m.e.data());
                 double worstEnd = 0.0, worstMid = 0.0;
                 bool settled = true;
                 for (int p = 0; p < m.K; ++p) {
@@ -1576,14 +1701,12 @@ struct ExactSection {
                         m.dStep[static_cast<size_t>(p)] = m.d1[static_cast<size_t>(p)] - m.d0[static_cast<size_t>(p)];
                     std::copy(m.kap.begin(), m.kap.end(), m.kapPrev.begin());
                     m.dStepValid = true;
-                    // A tangent that needs a third pass is refreshed for the next sample.
-                    if (pass >= 2)
-                        m.tanValid = false;
                     return true;
                 }
             }
             // The remainder does not settle: relinearise at the middle of the last trajectory and go on from it.
             tangentAt(e, m, m.vPm.data());
+            m.nowValid = false;
             remainder(e, m, vLin.data(), m.d0.data());
             remainder(e, m, m.vP.data(), m.d1.data());
             remainder(e, m, m.vPm.data(), m.em.data());
@@ -1967,6 +2090,20 @@ void EngineStep::detectExactSection() {
         m.pzT.assign(static_cast<size_t>(m.na * m.nq), 0.0);
         m.dStep.assign(static_cast<size_t>(m.K), 0.0);
         m.quadratic = !m.switching && !m.smooth.empty();
+        for (size_t d : m.smooth) {
+            m.smoothBase.push_back(m.localOf[static_cast<size_t>(rootDevices_[d].portBase)]);
+            m.smoothPorts.push_back(rootDevices_[d].numPorts);
+        }
+        const size_t kk = static_cast<size_t>(m.K);
+        if (m.quadratic) {
+            m.tans.resize(kTanSlots);
+            for (auto& t : m.tans) {
+                t.G.assign(kk * kk, 0.0);
+                t.I.assign(kk, 0.0);
+            }
+        }
+        m.jNow.assign(kk * kk, 0.0);
+        m.iNow.assign(kk, 0.0);
         for (auto* v : {&m.kap, &m.kapPrev, &m.em, &m.vPm})
             v->assign(static_cast<size_t>(m.K), 0.0);
         m.xm.assign(static_cast<size_t>(m.na), 0.0);
