@@ -57,11 +57,14 @@ class Svf2(Module):
         fr = torch.tensor(rr[0]['f']); band = (fr > 20) & (fr < 20000)
         tgt = torch.tensor(np.array([np.log(abs(H(r)[:, 0])) for r in rr]))[:, band]
         wc = torch.tensor([f0(np.array(r['f']), H(r)) for r in rr])[:, None]
-        d = torch.tensor([2.0 - 0.2 * i for i in range(len(rr))], dtype=torch.float64, requires_grad=True)
+        peak = np.array([abs(H(r)[:, 0]).max() / abs(H(r)[0, 0]) for r in rr])
+        d0 = np.where(peak > 1.0001, np.sqrt(2 - 2 * np.sqrt(np.clip(1 - 1 / peak ** 2, 0, 1))), 1.6)   # 2-pole LP: peak = 1/(d sqrt(1 - d^2/4))
+        ld = torch.tensor(np.log(d0), dtype=torch.float64, requires_grad=True)
         a = torch.tensor(0.45, dtype=torch.float64, requires_grad=True)
-        opt = torch.optim.Adam([d, a], lr=0.02)
+        opt = torch.optim.Adam([ld, a], lr=0.02)
         s = 1j * fr[band][None, :] / wc
         for _ in range(1500):
+            d = ld.exp()
             h = a / (s * s + d[:, None] * s + 1)
             loss = ((torch.log(h.abs()) - tgt) ** 2).mean()
             opt.zero_grad(); loss.backward(); opt.step()

@@ -10,7 +10,7 @@ import numpy as np
 import torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from modules.base import REGISTRY  # noqa: E402
-import modules.ota4, modules.svf2, modules.sallen_key  # noqa: E402,F401
+import modules.ota4, modules.svf2, modules.sallen_key, modules.diode_ladder  # noqa: E402,F401
 torch.set_num_threads(int(os.environ.get('FILTER_THREADS', 4)))
 FS = 48000
 
