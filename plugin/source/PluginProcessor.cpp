@@ -1833,7 +1833,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     railFollow.push_back({static_cast<size_t>(rail - sources.begin()), rail->dc, k->second * fullScale * fullScale,
                                           part.values.at("sagAttack"), part.values.at("sagRelease"), part.values.at("sagSmoothing"), rail->dc, rail->dc});
     }
-    // An Output on a net the circuit leaves floating (an open switch throw) has no voltage: say so instead of playing dry.
+    // An Output that touches nothing has no voltage: say so instead of playing the dry input.
     if (outIdx < 0 && (section != AmpSection::both || playbackDoc.terminal("out"))) {
         lastError_ = section == AmpSection::preamp ? "The preamp output is not connected"
                    : section == AmpSection::powerAmp ? "The power amp output is not connected"
