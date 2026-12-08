@@ -44,7 +44,8 @@ jobs:
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           if [ -z "$(git tag --points-at HEAD --list 'v[0-9]*' beta)" ]; then
-            version=$(tools/next_version.sh patch)-beta.$(date -u +%Y%m%d)
+            # The beta carries the final number, so a release of this commit republishes these very files.
+            version=$(tools/next_version.sh patch)
             echo "version=$version" >> "$GITHUB_OUTPUT"
           fi
 
@@ -81,5 +82,4 @@ jobs:
           # pre-releases go too, but a vX.Y.Z tag stays: the version script counts it.
           previous=$(gh release list --limit 100 --json tagName,isPrerelease,name -q '.[] | select(.isPrerelease and (.name | test("^(Beta|Nightly)"))) | .tagName')
           for tag in $previous; do gh release delete "$tag" --yes $([[ $tag == v* ]] || echo --cleanup-tag); done
-          date=${VERSION##*.}
-          gh release create beta * --prerelease --target "$SHA" --title "Beta ${VERSION%%-*} (${date:0:4}-${date:4:2}-${date:6:2})" --notes "Unsigned beta build $VERSION of ${SHA:0:7}."
+          gh release create beta * --prerelease --target "$SHA" --title "Beta $VERSION ($(date -u +%F))" --notes "Unsigned beta build $VERSION of ${SHA:0:7}."
