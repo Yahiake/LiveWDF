@@ -258,6 +258,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
                 juce::ParameterID{id + "_pot_" + juce::String(i), 4}, name + "Pot " + juce::String(i + 1),
                 juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f, dial));
     }
+    if (chain::synth && juce::PluginHostType::getPluginLoadedAs() == wrapperType_Standalone)
+        params.push_back(std::make_unique<juce::AudioParameterBool>(
+            juce::ParameterID{"computer_keyboard", 1}, "Computer keyboard", false,
+            juce::AudioParameterBoolAttributes().withAutomatable(false)));
 
     return { params.begin(), params.end() };
 }
@@ -303,12 +307,13 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         2, 3, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
 
     FactorySchematics::listDsp = chain::rig;
+    FactorySchematics::listSynths = chain::synth;
     if (loadDefaultAmp) {
         if (const auto installed = FactorySchematics::ensureInstalled(); installed.failed())
             juce::Logger::writeToLog("Factory schematics: " + installed.getErrorMessage());
         else
-            loadCircuitFromFile(FactorySchematics::folder().getChildFile("amps")
-                .getChildFile("Marshall JCM800 2203 - High Input.livewdf"));
+            loadCircuitFromFile(FactorySchematics::folder().getChildFile(
+                chain::synth ? "synths/Mono Voice.livewdf" : "amps/Marshall JCM800 2203 - High Input.livewdf"));
     }
 }
 
@@ -319,6 +324,8 @@ LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     lockEngines();
     delete pendingSettledTransfer_.exchange(nullptr);
     delete retiredSettledTransfer_.exchange(nullptr);
+    if (auto* standalone = juce::StandalonePluginHolder::getInstance())
+        standalone->deviceManager.removeMidiInputDeviceCallback({}, &liveMidi);
 }
 
 bool LiveWDFPluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
