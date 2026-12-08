@@ -135,7 +135,7 @@ def jobs():
         s = ("done" if "Complete" in cond else "failed" if "Failed" in cond else "rendering" if running("initContainerStatuses")
              else "fitting" if running("containerStatuses") else "queued")
         res[n] = [s, now - ts(j["metadata"]["creationTimestamp"]), j["metadata"]["annotations"]["kq/doc"]]
-    for l in x('cd /kq/jobs && for j in *; do [ -f $j/meta.json ] && echo "$j $(stat -c %Y $j/meta.json) $(cut -c1-3 $j/fit.rc 2>/dev/null | head -c3)"; done').stdout.decode().splitlines():
+    for l in x('cd /kq/jobs && for j in *; do [ -f $j/meta.json ] && echo "$j $(stat -c %Y $j/meta.json) $(cut -d" " -f1 $j/fit.rc 2>/dev/null)"; done').stdout.decode().splitlines():
         n, t, *rc = l.split()
         if n not in res:
             res[n] = ["done" if rc == ["0"] else "failed" if rc else "gone", now - int(t), ""]
