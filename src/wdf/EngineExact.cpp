@@ -36,7 +36,7 @@ constexpr double kTrajTol = 1e-2;  // volts an exported trajectory's chord may l
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
 constexpr int kAlgSlots = 40, kDynSlots = 64, kTanSlots = 32;
 constexpr int kMaxPasses = 4, kMaxRelinearise = 3;
-constexpr int kWindows = 8;  // remainder windows in a sample where a boundary input bends
+constexpr int kWindowLevel = 3;  // remainder windows of T / 8 from where a boundary input bends in a sample
 // A switching diode's tangents an octave of current apart: the convex hull stays within 6% of the law between them.
 constexpr int kDiodeTangents = 11;
 constexpr double kDiodeFirstAmps = 3e-5;
@@ -205,7 +205,9 @@ struct ExactModule {
         std::uint64_t key = 0;
         long long gen = -1, used = 0;
         std::vector<double> a, phi, g1, g2, g3, g;
-        std::vector<double> quad;  // s(h) = Phi s0 + C0 b(0) + Cm b(T/2) + C1 b(T) for b quadratic, h = T then T/2
+        // s(h) = Phi s0 + C0 b(0) + Cm b(W/2) + C1 b(W) for b quadratic over a window W = T / 2^L, h = W then W/2, by L
+        std::vector<double> quad;
+        std::vector<char> quadHave;
         std::vector<Guard> guards;
         std::vector<char> have;  // levels computed so far
         double norm = 0.0;
@@ -281,6 +283,7 @@ struct ExactModule {
     std::vector<double> bFix, bnd, bndKnot, dKnot, knotRhsBuf, knotB, vStart;
     const void* fastAl = nullptr;
     const void* fastDyn = nullptr;
+    const double* fastQuad = nullptr;
     long long fastSamples = 0;
     std::vector<Point> traj;
     int trajCount = 0;
@@ -1056,25 +1059,36 @@ struct ExactSection {
             G3 = Q3;
             h *= 2.0;
         }
-        if (m.quadratic) {
-            // b(tau) = b0 + (-3 b0 + 4 bm - b1) tau / T + (2 b0 - 4 bm + 2 b1) tau^2 / T^2 through the sample's knots.
-            const double T = e.T_;
-            for (int level = 0; level < 2; ++level) {
-                const size_t off = static_cast<size_t>(level) * nn;
-                const double* P1 = dy.g1.data() + off;
-                const double* P2 = dy.g2.data() + off;
-                const double* P3 = dy.g3.data() + off;
-                double* C0 = dy.quad.data() + static_cast<size_t>(level * 3) * nn;
-                double* Cm = C0 + nn;
-                double* C1 = Cm + nn;
-                for (size_t i = 0; i < nn; ++i) {
-                    C0[i] = P1[i] - 3.0 * P2[i] / T + 2.0 * P3[i] / (T * T);
-                    Cm[i] = 4.0 * P2[i] / T - 4.0 * P3[i] / (T * T);
-                    C1[i] = -P2[i] / T + 2.0 * P3[i] / (T * T);
-                }
+        std::fill(dy.quadHave.begin(), dy.quadHave.end(), 0);
+        ++m.dynBuilds;
+    }
+
+    // The quadratic-input step over a window at level L: b(tau) = b0 + (-3 b0 + 4 bm - b1) tau / W
+    // + (2 b0 - 4 bm + 2 b1) tau^2 / W^2 through the window's knots.
+    const double* quadAt(const EngineStep& e, const ExactModule& m, const ExactModule::Dyn& dy, int L) {
+        const size_t nn = static_cast<size_t>(m.n * m.n);
+        auto& d = const_cast<ExactModule::Dyn&>(dy);
+        double* Q = d.quad.data() + static_cast<size_t>(L * 6) * nn;
+        if (d.quadHave[static_cast<size_t>(L)])
+            return Q;
+        const double W = e.T_ / std::ldexp(1.0, L);
+        for (int level = L; level < L + 2; ++level) {
+            ensureLevel(e, m, dy, level);
+            const size_t off = static_cast<size_t>(level) * nn;
+            const double* P1 = dy.g1.data() + off;
+            const double* P2 = dy.g2.data() + off;
+            const double* P3 = dy.g3.data() + off;
+            double* C0 = Q + static_cast<size_t>((level - L) * 3) * nn;
+            double* Cm = C0 + nn;
+            double* C1 = Cm + nn;
+            for (size_t i = 0; i < nn; ++i) {
+                C0[i] = P1[i] - 3.0 * P2[i] / W + 2.0 * P3[i] / (W * W);
+                Cm[i] = 4.0 * P2[i] / W - 4.0 * P3[i] / (W * W);
+                C1[i] = -P2[i] / W + 2.0 * P3[i] / (W * W);
             }
         }
-        ++m.dynBuilds;
+        d.quadHave[static_cast<size_t>(L)] = 1;
+        return Q;
     }
 
     const ExactModule::Dyn* dyn(EngineStep& e, ExactModule& m, const ExactModule::Alg& al) {
@@ -1407,14 +1421,16 @@ struct ExactSection {
 
     // Prepares the sample's fixed parts; false when the march is needed.
     bool fastSetup(EngineStep& e, ExactModule& m) {
-        if (!m.bps.empty() && !(m.bps.size() == 1 && m.bps[0] == kFull / 2))
-            return false;
+        const long long mid = (m.rw0 + m.rw1) / 2;
+        for (auto it = std::upper_bound(m.bps.begin(), m.bps.end(), m.rw0); it != m.bps.end() && *it < m.rw1; ++it)
+            if (*it != mid)
+                return false;
         m.ampMode = m.ampMode0;
         std::copy(m.s0.begin(), m.s0.end(), m.s.begin());
-        m.tA = 0;
-        m.tE = kFull / 2;
+        m.tA = m.rw0;
+        m.tE = mid;
         m.segAlg = nullptr;
-        const ExactModule::Alg* al = settle(e, m, m.s.data(), 0);
+        const ExactModule::Alg* al = settle(e, m, m.s.data(), m.rw0);
         if (!al)
             return false;
         for (int j = 0; j < m.nop; ++j)
@@ -1450,12 +1466,13 @@ struct ExactSection {
                                                      (al->rowsFix[static_cast<size_t>(m.nc + wp)] - al->rowsFix[static_cast<size_t>(m.nc + wn)]);
         }
         for (int b = 0; b < m.nB; ++b) {
-            m.bnd[static_cast<size_t>(3 * b)] = boundaryAt(m, b, 0);
-            m.bnd[static_cast<size_t>(3 * b + 1)] = boundaryAt(m, b, kFull / 2);
-            m.bnd[static_cast<size_t>(3 * b + 2)] = boundaryAt(m, b, kFull);
+            m.bnd[static_cast<size_t>(3 * b)] = boundaryAt(m, b, m.rw0);
+            m.bnd[static_cast<size_t>(3 * b + 1)] = boundaryAt(m, b, mid);
+            m.bnd[static_cast<size_t>(3 * b + 2)] = boundaryAt(m, b, m.rw1);
         }
         m.fastAl = al;
         m.fastDyn = dy;
+        m.fastQuad = quadAt(e, m, *dy, levelOf(m.rw1 - m.rw0));
         return true;
     }
 
@@ -1478,10 +1495,11 @@ struct ExactSection {
             knotRhs(m, m.dKnot.data(), bn, rhs + k * nA);
             knotInput(e, m, al, rhs + k * nA, b + k * n);
         }
-        for (int level = 0; level < 2; ++level) {
-            const double* P = dy.phi.data() + static_cast<size_t>(level) * nn;
-            const double* C = dy.quad.data() + static_cast<size_t>(level * 3) * nn;
-            double* out = level == 0 ? m.s.data() : m.sMid.data();
+        const int L = levelOf(m.rw1 - m.rw0);
+        for (int half = 0; half < 2; ++half) {
+            const double* P = dy.phi.data() + static_cast<size_t>(L + half) * nn;
+            const double* C = m.fastQuad + static_cast<size_t>(half * 3) * nn;
+            double* out = half == 0 ? m.s.data() : m.sMid.data();
             for (int r = 0; r < n; ++r) {
                 double v = 0.0;
                 for (int c = 0; c < n; ++c)
@@ -1502,26 +1520,32 @@ struct ExactSection {
         if (m.exportPort.empty())
             return;
         const size_t ne = m.exportPort.size();
-        m.trajCount = 0;
-        m.pendN = 0;
         double* v = m.fv.data();
-        const auto& al = *static_cast<const ExactModule::Alg*>(m.fastAl);
-        for (size_t k = 0; k < ne; ++k) {
-            const int w = m.exportWatch[k];
-            const double* y = al.rows.data() + (m.nc + w) * m.na;
-            double vk = al.rowsFix[static_cast<size_t>(m.nc + w)];
-            for (int u = 0; u < m.nAct; ++u)
-                vk += y[u] * m.knotRhsBuf[static_cast<size_t>(u)];
-            for (int c = 0; c < m.n; ++c)
-                vk += al.vs[static_cast<size_t>(w * m.n + c)] * m.s0[static_cast<size_t>(c)];
-            v[k] = vk;
+        if (m.rw0 == 0) {
+            m.trajCount = 0;
+            m.pendN = 0;
+            const auto& al = *static_cast<const ExactModule::Alg*>(m.fastAl);
+            for (size_t k = 0; k < ne; ++k) {
+                const int w = m.exportWatch[k];
+                const double* y = al.rows.data() + (m.nc + w) * m.na;
+                double vk = al.rowsFix[static_cast<size_t>(m.nc + w)];
+                for (int u = 0; u < m.nAct; ++u)
+                    vk += y[u] * m.knotRhsBuf[static_cast<size_t>(u)];
+                for (int c = 0; c < m.n; ++c)
+                    vk += al.vs[static_cast<size_t>(w * m.n + c)] * m.s0[static_cast<size_t>(c)];
+                v[k] = vk;
+            }
+            append(m, 0, v);
         }
-        append(m, 0, v);
         for (size_t k = 0; k < ne; ++k)
             v[k] = m.vPm[static_cast<size_t>(m.exportPort[k])];
-        pend(m, kFull / 2, v);
+        pend(m, (m.rw0 + m.rw1) / 2, v);
         for (size_t k = 0; k < ne; ++k)
             v[k] = m.vP[static_cast<size_t>(m.exportPort[k])];
+        if (m.rw1 < kFull) {
+            pend(m, m.rw1, v);
+            return;
+        }
         if (m.pendN > 0 && !chordHolds(m, kFull, v))
             flush(m);
         m.pendN = 0;
@@ -1848,10 +1872,17 @@ struct ExactSection {
         m.wins.assign(1, 0);
         // Where a boundary input bends inside the sample (a VCO's reset) one quadratic remainder misses the devices'
         // step, and its error, set by where the edge falls in the sample, aliases (an fs - k f0 comb under a resonant
-        // filter): such a sample holds the remainder quadratic over shorter windows.
-        if (m.quadratic && !m.bps.empty())
-            for (int k = 1; k < kWindows; ++k)
-                m.wins.push_back(kFull / kWindows * k);
+        // filter): such a sample holds the remainder quadratic over windows of T / 8 from the first bend on, and
+        // over the fewest aligned power-of-two windows before it.
+        if (m.quadratic && !m.bps.empty()) {
+            const long long w = kFull >> kWindowLevel, edge = m.bps.front() / w * w;
+            for (long long t = 0; t < edge;) {
+                t += floorPow2(t == 0 ? edge : std::min(t & -t, edge - t));
+                m.wins.push_back(t);
+            }
+            for (long long t = edge + w; t < kFull; t += w)
+                m.wins.push_back(t);
+        }
         m.wins.push_back(kFull);
         if (m.quadratic)
             for (size_t w = 0; w + 1 < m.wins.size(); ++w)
@@ -1911,7 +1942,7 @@ struct ExactSection {
             m.d1[q] = m.d0[q] + (keep ? a * m.dStep[q] - c * m.kapPrev[q] : 0.0);
             m.kap[q] = keep ? c * m.kapPrev[q] : 0.0;
         }
-        bool fast = whole && fastSetup(e, m);
+        bool fast = fastSetup(e, m);
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
             for (int pass = 0; pass < kMaxPasses; ++pass) {
                 if (fast && !fastPass(e, m))
@@ -2441,7 +2472,8 @@ void EngineStep::detectExactSection() {
             dy.g1.assign((kLevels + 1) * n * n, 0.0);
             dy.g2.assign((kLevels + 1) * n * n, 0.0);
             dy.g3.assign((kLevels + 1) * n * n, 0.0);
-            dy.quad.assign(6 * n * n, 0.0);
+            dy.quad.assign(6 * (kWindowLevel + 1) * n * n, 0.0);
+            dy.quadHave.assign(kWindowLevel + 1, 0);
             dy.g.assign(maxGuards * n, 0.0);
             dy.guards.reserve(maxGuards);
             dy.have.assign(kLevels + 1, 0);
