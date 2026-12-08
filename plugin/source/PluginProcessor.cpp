@@ -198,6 +198,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         juce::ParameterID{"export_4x", 1}, "4x export", true));
 
     params.push_back(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID{"noise_hum", 1}, "Noise and hum", true,
+        juce::AudioParameterBoolAttributes().withAutomatable(false)));
+
+    params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{"compiled_preview", 1}, "Compiled Preview", true));
 
     params.push_back(std::make_unique<juce::AudioParameterBool>(
@@ -550,7 +554,7 @@ void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
 
 // Every slot plays at the chain's solve quality, oversampling and Full or Light.
 void LiveWDFPluginProcessor::syncSlotSettings() {
-    static constexpr const char* shared[] = {"stereo", "oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x",
+    static constexpr const char* shared[] = {"stereo", "oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x", "noise_hum",
                                              "compiled_preview", "report_latency", "lite_preamp", "lite_power_amp", "lite_eqs",
                                              "lite_dynamics", "lite_drives", "lite_modulation"};
     for (auto& slot : slots_)
@@ -866,10 +870,12 @@ bool LiveWDFPluginProcessor::powerAmpProfileControlsAtDefaults() const {
     });
 }
 
-// The drawn mains supply with its ripple only in Accurate. Fast uses its sagging DC equivalent; Preview holds every
-// supply node at its idle voltage, because the filter chain otherwise couples the stages and costs more than fixed rails.
+// The drawn mains supply with its ripple only in Accurate with Noise and hum on. Fast and Accurate without hum use the
+// sagging DC equivalent; Preview holds every supply node at its idle voltage, because the filter chain otherwise couples
+// the stages and costs more than fixed rails.
 LiveWDFPluginProcessor::MainsSupply LiveWDFPluginProcessor::mainsSupplyRequested() const {
-    if (shouldForceAccurate() || *apvts_.getRawParameterValue("solve_quality") <= 0.5f)
+    if (*apvts_.getRawParameterValue("noise_hum") > 0.5f
+        && (shouldForceAccurate() || *apvts_.getRawParameterValue("solve_quality") <= 0.5f))
         return MainsSupply::drawn;
     return compiledPreviewRequested() ? MainsSupply::stiff : MainsSupply::sagging;
 }
