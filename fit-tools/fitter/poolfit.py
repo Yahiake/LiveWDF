@@ -46,7 +46,13 @@ def shares(tag, m):
 F.ON_START = lambda m: shares("start", m)
 settings = [(x[i, -F.CHUNK:], y[i, -F.CHUNK:], pos[i]) for i in (range(len(x)) if near is None else near.tolist())]  # the L-BFGS start sees one block per piece
 pattern = sys.argv[3].split(",") if len(sys.argv) > 3 else F.PREAMP_PATTERN
-if os.environ.get("STAGED"):  # stage 1: clips only, filters passed through, alignment-free loss; stage 2: filters, clips frozen
+if os.environ.get("START"):  # fine-tune a shipped Lite (Adam only): the env names its profile JSON, the recipe env its shape
+    from holdout import load
+    model = load(os.environ["START"])[0]
+    if os.environ.get("PRUNE"):
+        F.prune(model, int(os.environ.get("PRUNE_EQ_LAYER", "2")))
+    F.KFIR_TIE = False
+elif os.environ.get("STAGED"):  # stage 1: clips only, filters passed through, alignment-free loss; stage 2: filters, clips frozen
     it1, it2 = (int(v) for v in os.environ["STAGED"].split(","))
     F.PASSTHRU, F.NOALIGN, F.STAGE_TRAIN = True, True, "clip"
     model = F.fit(settings, knobs, (), ((1, it1),), SPECTRAL, pattern=pattern)

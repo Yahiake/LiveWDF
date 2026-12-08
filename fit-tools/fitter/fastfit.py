@@ -60,7 +60,7 @@ BIQUAD_SECTION_SPECS = (
 Q_MIN, Q_MAX, GDB_MIN, GDB_MAX = 0.3, 4.0, -18.0, 18.0
 BOUNDS = dict(clip_shape=(0.25, 8.0), clip_gate_threshold=(0.1, 1.5), clip_gate_sharpness=(1.0, 12.0),
               texture_amount=(0.0, 2.0), edge_texture_amount=(-1.0, 1.0), edge_texture_gain=(1.0, 12.0),
-              hysteresis_amount=(-1.5, 1.5), post_clip_low_leak=(0.0, 0.35), sag_amount=(-2.0, 2.0), sag_decay=(0.90, 0.9995))
+              hysteresis_amount=(-1.5, 1.5), post_clip_low_leak=(0.0, 0.35), sag_amount=(-2.0, 2.0), sag_decay=(0.90, float(os.environ.get("SAG_DECAY_MAX", "0.9995"))))
 CONTROL_BOUNDS = dict(low_input_gain=(0.25, 4.0), low_alpha=(0.90, 0.9999),
                       fast_env_alpha=(0.20, 0.99), slow_env_alpha=(0.90, 0.99995))
 CONTROL_DEFAULTS = dict(low_input_gain=0.3, low_alpha=0.97, fast_env_alpha=0.65, slow_env_alpha=0.985)
@@ -698,6 +698,11 @@ def load_profile_json(model: Model, path: Path) -> float:
             layer.output_gain_raw.fill_(math.log(d["output_gain"]))
             for name, default in LAYER_DEFAULTS.items():
                 getattr(layer, f"{name}_raw").fill_(raw_bounded(d.get(name, default), *BOUNDS[name]))
+            if "knob_clip" in d and getattr(layer, "kclip", None) is not None:  # a plain model (scoring) plays the K rows as before
+                layer.kclip.copy_(torch.tensor(d["knob_clip"]["curve"]))
+        if "skip" in data and getattr(model, "skip_taps", None) is not None:
+            model.skip_taps.copy_(torch.tensor(data["skip"]["taps"]))
+            model.skip_gain[0].copy_(torch.tensor(data["skip"]["gain_curve"]))
         for index, knob in enumerate(data.get("knobs", [])[:len(model.knobs)]):
             if "curve" in knob:
                 model.knob_curve[index] = F.interpolate(torch.tensor(knob["curve"])[None, None], CURVE_POINTS, mode="linear", align_corners=True)[0, 0]
@@ -817,7 +822,7 @@ def prepare_target(target, spectral="mel"):
     # Gaps and decays: frames 10 dB or more under the chunk's loudest weigh fully in a per-band dB error, so the
     # quiet tail between notes keeps its level and colour; the floor sits 70 dB under the loudest frame.
     total = torch.stft(target, 1024, 512, window=hann(1024), return_complex=True).abs().square().sum(1)
-    floor = (total.amax(-1, keepdim=True) * 1e-7).unsqueeze(-1)
+    floor = (total.amax(-1, keepdim=True) * 1e-7).clamp(min=torch.finfo(target.dtype).tiny).unsqueeze(-1)  # a silent chunk: log10(0) and a nan gradient
     bands = band_db(target, floor)
     level = 10 * torch.log10(total + floor[..., 0])
     gap_w = (level < level.amax(-1, keepdim=True) - 10).float().unsqueeze(-1)

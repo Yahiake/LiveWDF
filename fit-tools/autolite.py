@@ -297,7 +297,7 @@ def candidates(kind, ctl, start):
         rank = lambda c: next((i for i, g in enumerate(TONE) if any(w in c["name"].lower() for w in g)), None)
         tone = [j for j in knobs if rank(ctl[j]) is not None and j not in level]
         top = max((ctl[j].get("effect", 0.0) for j in tone), default=0.0)
-        tone = sorted(tone, key=lambda j: ctl[j].get("effect", 0.0) < top - TIE_DB)[:2]
+        tone = sorted(tone, key=lambda j: ctl[j].get("effect", 0.0) < top - TIE_DB)[:int(os.environ.get("AUTOLITE_KFIR_TONE", "2"))]
         env = dict(RECIPE["preamp"], KFIR_KNOBS=",".join(map(str, tone)) or "0")
         # A default inside the first step of the 17-point curve cannot be placed by it: warp the curve, let level knobs fade out.
         if any(0 < ctl[j]["default"] < 1 / (int(env["CURVE_POINTS"]) - 1) for j in knobs):
@@ -506,6 +506,8 @@ def heldout(pool, kind):
     keep = torch.cat([idx[torch.randperm(len(idx), generator=torch.Generator().manual_seed(5))[:int(env["POOL_FLATTEN"])]]
                       for b in bins.unique() for idx in [(bins == b).nonzero().flatten()]])
     held = np.setdiff1d(np.arange(len(x)), keep.numpy())
+    if not len(held):
+        raise RuntimeError(f"{pool}: no held-out pieces, POOL_FLATTEN={env['POOL_FLATTEN']} keeps all {len(x)} (no level bin holds more)")
     tabs = [(json.load(open(f"{pool}/{t}controls.json")), np.load(f"{pool}/{t}positions.npy")) for t in ("pre_", "") if os.path.exists(f"{pool}/{t}controls.json")]
     ids = [m for ctl, _ in tabs for c in ctl if not c.get("switch") for m in c["members"]]
     rows = [[pos[i, j] for ctl, pos in tabs for j, c in enumerate(ctl) if not c.get("switch") for _ in c["members"]] for i in held]
@@ -766,7 +768,7 @@ def section(slug, stem, doc, sid, kind, shipped_file, log, timing):
     for n in (n for n, v in scored.items() if n not in (best, "shipped", "derived") and plays(v)):
         runner = n if runner is None or better(scored[n], scored[runner]) else runner
     near = [n for n in {runner, "shipped"} if n in scored and n != best and best and abs(joint(scored[n], scored[best])) <= NOISE["joint"]]
-    again = [c for c in cands if near and c[0] in {best, *near} and c[3] == "poolfit.py"]  # finetune.py seeds itself: no second draw
+    again = [c for c in cands if near and os.environ.get("AUTOLITE_SEED2", "1") == "1" and c[0] in {best, *near} and c[3] == "poolfit.py"]  # finetune.py seeds itself: no second draw
     if again:
         log(f"[{sid}] {best} is within the noise bar of {', '.join(near)}: second seed of " + ", ".join(c[0] for c in again))
         more([(f"{n}-s1", dict(e, SEED="1"), d, sc, sh) for n, e, d, sc, sh in again])
