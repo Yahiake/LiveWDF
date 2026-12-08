@@ -5,6 +5,9 @@
 set -uo pipefail
 if [ "${2:-}" = -- ]; then
     cd "$1" || exit 2; shift 2
+    # one fit at a time, started only while the node has spare cores and memory, so kfit, krender and ktest keep it first
+    exec 9> /tmp/kq-fit.lock && flock 9 || exit 1
+    while [ "$(awk '{print int($1)}' /proc/loadavg)" -ge "$(nproc --all)" ] || [ "$(awk '/MemAvailable/ {print int($2 / 1048576)}' /proc/meminfo)" -lt 6 ]; do sleep 30; done
     args=(); for a; do [ "$a" = python ] && a=$AUTOLITE_PY; args+=("$a"); done
     exec env OMP_NUM_THREADS=$KQ_FIT_THREADS MKL_NUM_THREADS=$KQ_FIT_THREADS nice -n 19 "${args[@]}"
 fi
