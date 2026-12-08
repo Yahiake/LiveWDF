@@ -3,7 +3,7 @@ on the nets the product resolves from the drawing (modgraph.resolve), so the aut
   detect(doc) -> [dict(parts, sense nets, control net, rectifiers, gain elements)]"""
 import collections, os, re, subprocess, sys
 
-sys.path.insert(0, os.path.expanduser("~/Documents/livewdf-power-profile-data/fit-tools"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import modgraph  # noqa: E402  (resolve: the render tool's nets action)
 
 PASSIVE = {"res", "cap", "ind", "diode", "varres", "ctrlres", "pot"}
@@ -31,16 +31,18 @@ def detector(t): return t in ("rmsdet", "dbx209")
 
 def pin_names():
     """Part type -> pin names in library order (a profile addresses pins by this index)."""
-    src = subprocess.run(["git", "-C", os.path.expanduser("~/development/LiveWDF"), "show", "origin/integration/rig:src/format/PartLibrary.cpp"],
+    src = subprocess.run(["git", "-C", os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "show", os.environ.get("AUTODYN_REF", "origin/main") + ":src/format/PartLibrary.cpp"],
                          capture_output=True, text=True, check=True).stdout
-    return {m[1]: re.findall(r'"([^"]*)"', m[2]) for m in re.finditer(r'\{"(\w+)",\s*"[^"]*",\s*"[^"]*",\s*\{([^}]*)\}', src)}
+    names = {m[1]: re.findall(r'"([^"]*)"', m[2]) for m in re.finditer(r'\{"(\w+)",\s*"[^"]*",\s*"[^"]*",\s*\{([^}]*)\}', src)}
+    names["switch_res"] = ["in"] + [f"out{chr(65 + i)}" for i in range(26)]  # a stepped switch has a pin per throw (PartLibrary pinNames)
+    return names
 
 
 class Graph:
     def __init__(self, doc):
         self.parts = P = doc["components"]
         self.raw, inp, outp = modgraph.resolve(doc)
-        ground = doc.get("groundNode") or "0"
+        self.ground = ground = doc.get("groundNode") or "0"
         self.netOf, self.pins = {}, []
         for c in P:
             self.pins.append([(pin, self.netOf.setdefault(name, len(self.netOf))) for pin, name in self.raw.get(c["id"], {}).items()
@@ -257,10 +259,12 @@ def detect(doc):
                             prev[m] = f; q.append(m)
     found = []
     for ctl, rects in rect_of.items():
+        # each rectifier's growth must keep the audio path together with what the others took: a sidechain fed from a passive
+        # stretch of the audio path (the 33609 taps the T1 secondary) is otherwise eaten from both ends
         side, blocked = set(), {ctl}
         for r in rects:
             grown, tried = {r}, set()
-            if not g.reaches_out(blocked, grown):
+            if not g.reaches_out(blocked, grown | side):
                 continue
             fr = collections.deque(g.links[r])
             while fr:
@@ -269,7 +273,7 @@ def detect(doc):
                     continue
                 tried.add(n)
                 trial = grown | set(g.on[n])
-                if any(core[i] for i in g.on[n]) or not g.reaches_out(blocked, trial):
+                if any(core[i] for i in g.on[n]) or not g.reaches_out(blocked, trial | side):
                     continue
                 grown = trial
                 for i in g.on[n]:
@@ -294,6 +298,47 @@ def detect(doc):
 
 
 LINEAR = {"res", "cap", "ind", "pot", "varres", "ctrlres", "switch_res"}
+SENSING = {"vcvs": ("in",), "opamp": ("pos", "neg"), "idealopamp": ("pos", "neg"), "ca3080": ("pos", "neg", "bias"), "vca": ("control",),
+           "that2180": ("ecPlus", "ecMinus"), "dbx200": ("pi", "ni")}
+DRIVES = {"rail": "pos", "in": "sig", "vcvs": "out", "opamp": "out", "idealopamp": "out", "ca3080": "out", "vca": "out", "that2180": "out"}
+
+
+def floating(g, kept, gone, control):
+    """The kept parts that the cut leaves on an island with no ground, rail or source in it: the engine skips a part only when
+    every pin is on a net of its own, so a stretch of passives the removed parts held up (Manley RDET1, FATSO R050/R051) makes
+    its linear network singular. They go with the removed parts; they reach nothing, so the audio path does not change."""
+    root = {}
+
+    def find(n):
+        while root.setdefault(n, n) != n:
+            root[n] = root[root[n]]; n = root[n]
+        return n
+    ref = find(g.ground)
+    find(control)
+    root[find(control)] = ref
+    for i, c in enumerate(g.parts):
+        if i in gone or c["type"] in ("net_label", "scope"):
+            continue
+        pins = {pin: n for pin, n in g.raw.get(c["id"], {}).items() if n and pin not in SENSING.get(c["type"], ())}
+        nets = list(pins.values())
+        for n in nets[1:]:
+            root[find(n)] = find(nets[0])
+        if DRIVES.get(c["type"]) in pins:
+            root[find(pins[DRIVES[c["type"]]])] = find(g.ground)
+    return {i for i in kept if g.raw.get(g.parts[i]["id"]) and all(find(n) != find(g.ground) for n in g.raw[g.parts[i]["id"]].values() if n)}
+
+
+def undriven(g, gone):
+    """Gain control nets the kept parts only sense, with nothing left to set their volts."""
+    sensed, driven = set(), {g.ground}
+    for i, c in enumerate(g.parts):
+        if i not in gone:
+            for pin, n in g.raw.get(c["id"], {}).items():
+                if pin not in SENSING.get(c["type"], ()):
+                    driven.add(n)
+                elif c["type"] in GAIN and control_pin(c["type"], pin):
+                    sensed.add(n)
+    return sensed - driven - {""}
 
 
 def cut(doc):
@@ -305,7 +350,11 @@ def cut(doc):
         return None
     d, typ = found[0], g.typ
     side = set(d["idx"])
-    gone = {i for i in side if typ(i) not in LINEAR}
+    gone, ctl_net = {i for i in side if typ(i) not in LINEAR}, d["control"]
+    # a gain element whose control the cut leaves undriven (the dbx 902's M1 behind the removed GateIToV) takes the rail itself
+    sensed = undriven(g, gone | floating(g, side - gone, gone, ctl_net)) - {ctl_net}
+    ctl_net = sensed.pop() if len(sensed) == 1 else ctl_net
+    gone |= floating(g, side - gone, gone, ctl_net)
     listens = {n for i in gone for pin, n in g.pins[i] if pin in INS or typ(i) == "diode" or g.rectifier(i)}
     start = [g.netOf[s] for s in d["sense"]]
     seen, q = set(start), collections.deque(start)
@@ -318,14 +367,14 @@ def cut(doc):
         for i in g.on[n]:
             if i in side and i not in gone:
                 for m in g.links[i]:
-                    if m not in seen and m != g.netOf[d["control"]]:
+                    if m not in seen and m != g.netOf[ctl_net]:
                         seen.add(m); q.append(m)
     names = pin_names()
     kept = lambda n, prefer=(): sorted(((g.parts[i]["id"], names[typ(i)].index(pin)) for i in range(len(g.parts)) if i not in gone
                                         for pin, m in g.pins[i] if m == n and typ(i) not in ("gnd", "net_label", "in", "out", "scope")),
                                        key=lambda p: (p[0] not in prefer, p))[0]
-    ctl = g.netOf[d["control"]]
-    return dict(d, idx=None, removed=[g.parts[i]["id"] for i in sorted(gone)], sense_net=g.name[sense if sense is not None else start[0]],
+    ctl = g.netOf[ctl_net]
+    return dict(d, control=ctl_net, idx=None, removed=[g.parts[i]["id"] for i in sorted(gone)], sense_net=g.name[sense if sense is not None else start[0]],
                 sense_pin=kept(sense if sense is not None else start[0]), control_pin=kept(ctl, d["gains"]),
                 knobs=sorted({g.props(i).get("label") or g.parts[i]["id"] for i in side
                               if "pos" in g.parts[i].get("values", {}) and g.props(i).get("internal") != "true"}))

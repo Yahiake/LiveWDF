@@ -10,14 +10,14 @@ import collections, fcntl, glob, hashlib, json, os, re, shutil, sqlite3, subproc
 import numpy as np
 
 H = os.path.expanduser("~")
-DATA = f"{H}/Documents/livewdf-power-profile-data"
+DATA = os.environ.get("LIVEWDF_FIT_DATA", f"{H}/Documents/livewdf-power-profile-data")
 OUT = os.environ.get("AUTOMOD_OUT", f"{DATA}/automatic-modulation-2026-12-04")
 BBD = f"{DATA}/bbd-lite-tools-2026-12-03"          # the other agent's tools: called, never edited
-REPO = f"{H}/development/LiveWDF"
-PY = f"{H}/development/rpi-pedal-buildroot/.venv/bin/python"
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PY = os.environ.get("AUTOLITE_PY", f"{H}/development/rpi-pedal-buildroot/.venv/bin/python")
 CORES = os.environ.get("AUTOMOD_CORES", "16-21")
 LEVEL_TRUE_DB = 3.0  # a device's first Lite: worst level miss at any scored setting and input (my bar, not the owner's)
-SCR = os.environ.get("AUTOMOD_SCRATCH", os.path.expanduser("~/Documents/livewdf-power-profile-data/automatic-modulation-2026-12-04/data/run"))
+SCR = os.environ.get("AUTOMOD_SCRATCH", f"{DATA}/automatic-modulation-2026-12-04/data/run")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import modgraph  # noqa: E402
@@ -475,7 +475,7 @@ def calibrate(doc, g, desc, render, out):
 
 def bbd_tool(desc, name):
     """The BBD tools, or for a chipless section device (tremolo) the automod copies that add the control-gain layer."""
-    return f"{BBD}/{name}" if desc["chips"] else f"{HERE}/automod_{name}"
+    return f"{BBD}/{name}" if desc.get("chips", True) else f"{HERE}/automod_{name}"
 
 
 def bbd_lite(path, ref, doc, g, desc, slug, log, timing):
@@ -649,7 +649,7 @@ def db_rows(slug, desc, fits, scored, best, shipped_file, machine, sha, al):
                                    f"machine={machine.get(name, 'laptop')}",
                                    f"note=autolite_mod candidate {name}; " + ("PICK" if best == name else f"not picked (pick: {best})"))
             results(ids[name], scored[name], f"{OUT}/{slug}/scores/{name}.csv")
-        subprocess.run(["python3", f"{DATA}/litesdb.py", "render"], capture_output=True)
+        subprocess.run(["python3", f"{HERE}/litesdb.py", "render"], capture_output=True)
         return ids
     for name, fpath in fits.items():
         fit = json.load(open(fpath))
@@ -661,7 +661,7 @@ def db_rows(slug, desc, fits, scored, best, shipped_file, machine, sha, al):
                                   "shape=" + ", ".join(fits), f"command_or_log={OUT}/{slug}/autolite_mod.log", "machine=laptop (scoring)",
                                   "note=autolite_mod automatic composite; " + ("PICK" if best == "new" else f"not picked (pick: {best})"))
     results(ids["composite"], scored["new"], f"{OUT}/{slug}/scores/new.csv")
-    subprocess.run(["python3", f"{DATA}/litesdb.py", "render"], capture_output=True)
+    subprocess.run(["python3", f"{HERE}/litesdb.py", "render"], capture_output=True)
     return ids
 
 
@@ -926,9 +926,9 @@ def allpass_lite(path, ref, doc, g, desc, slug, log, timing):
 
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[2] == "--cut-only":
-        doc = json.loads(git("show", f"origin/integration/rig:{sys.argv[1]}"))
+        doc = json.loads(git("show", f"origin/main:{sys.argv[1]}"))
         print(json.dumps(describe(doc, modgraph.Graph(doc)), indent=1))
     else:
-        ref = os.environ.get("AUTOMOD_REF") or git("rev-parse", "origin/integration/rig").decode().strip()
+        ref = os.environ.get("AUTOMOD_REF") or git("rev-parse", "origin/main").decode().strip()
         rec = run(sys.argv[1], ref)
         print("not a modulation or delay device" if rec is None else json.dumps(rec.get("timing")))
