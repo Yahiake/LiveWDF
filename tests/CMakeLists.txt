@@ -209,3 +209,8 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(livewdf_test_delayed_codegen PRIVATE livewdf_test_support)
     add_test(NAME livewdf_test_delayed_codegen COMMAND livewdf_test_delayed_codegen "${delayed_fixture}")
 endif()
+
+add_executable(livewdf_rig_budget_test embedded/test_rig_budget.c)
+target_include_directories(livewdf_rig_budget_test PRIVATE "${PROJECT_SOURCE_DIR}/embedded")
+set_target_properties(livewdf_rig_budget_test PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+add_test(NAME livewdf_rig_budget COMMAND livewdf_rig_budget_test)
