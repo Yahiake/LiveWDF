@@ -1370,7 +1370,7 @@ struct ExactSection {
         std::sort(m.bps.begin(), m.bps.end());
         m.bps.erase(std::unique(m.bps.begin(), m.bps.end()), m.bps.end());
         m.cnt[4] += m.bps.size();
-        if (m.nB > 0 && traceLeft > 0 && m.bps.size() > 2 && sample > 20000) {
+        if (m.nB > 0 && traceLeft > 0 && !m.bps.empty() && sample > 20000) {
             --traceLeft;
             const auto& owner = modules[static_cast<size_t>(m.bOwner[0])];
             std::fprintf(stderr, "bps module K=%d sample=%lld:", m.K, sample);
