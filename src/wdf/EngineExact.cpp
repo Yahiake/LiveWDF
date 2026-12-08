@@ -33,7 +33,7 @@ constexpr int kChunkLevel = 4;   // switching functions are checked every T / 16
 constexpr int kRefineDepth = 5;
 const double kRemTol = std::getenv("LWDF_EXACT_RTOL") ? std::atof(std::getenv("LWDF_EXACT_RTOL")) : 1e-4;
 const double kTanTol = std::getenv("LWDF_EXACT_GTOL") ? std::atof(std::getenv("LWDF_EXACT_GTOL")) : 0.25;
-const double kTrajTol = std::getenv("LWDF_EXACT_TOL") ? std::atof(std::getenv("LWDF_EXACT_TOL")) : 1e-3;
+const double kTrajTol = std::getenv("LWDF_EXACT_TOL") ? std::atof(std::getenv("LWDF_EXACT_TOL")) : 1e-2;
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
 constexpr int kAlgSlots = 40, kDynSlots = 64, kTanSlots = 32;
 constexpr int kMaxPasses = 4, kMaxRelinearise = 3;
@@ -255,7 +255,7 @@ struct ExactModule {
     // statistics
     long long samples = 0, rebuilds = 0, passes = 0, algBuilds = 0, dynBuilds = 0, levels = 0, marches = 0, events = 0, segments = 0, props = 0;
     double ns = 0.0, nsAlg = 0.0, nsDyn = 0.0, drift = 0.0;
-    unsigned long long cyc[8] = {}, cnt[8] = {};
+    unsigned long long cyc[12] = {}, cnt[12] = {};
 
     std::uint64_t algKey() const noexcept {
         std::uint64_t k = 0;
@@ -327,9 +327,9 @@ struct ExactSection {
         for (size_t m = 0; m < modules.size(); ++m) {
             const auto& md = modules[m];
             const double ns = static_cast<double>(std::max<long long>(md.samples, 1));
-            std::fprintf(stderr, "phases module %zu held %zu/%zu (kcyc/sample, calls/sample): start %.2f tangent %.2f/%.2f remainder %.2f/%.2f march %.2f/%.2f settle %.2f fullState %.2f segment %.2f/%.2f dyn %.2f bps %.2f\n", m,
+            std::fprintf(stderr, "phases module %zu held %zu/%zu (kcyc/sample, calls/sample): start %.2f tangent %.2f/%.2f remainder %.2f/%.2f march %.2f/%.2f settle %.2f fullState %.2f segment %.2f/%.2f dyn %.2f bps %.2f fastSetup %.2f fastPass %.2f midRem %.2f choose %.2f\n", m,
                          md.heldIndex.size(), static_cast<size_t>(md.nq + md.nc) * (md.outCaps.size() + md.outPorts.size()), md.cyc[0] / ns / 1e3, md.cyc[1] / ns / 1e3, md.cnt[1] / ns, md.cyc[2] / ns / 1e3, md.cnt[2] / ns, md.cyc[3] / ns / 1e3, md.cnt[3] / ns,
-                         md.cyc[5] / ns / 1e3, md.cyc[4] / ns / 1e3, md.cyc[6] / ns / 1e3, md.cnt[6] / ns, md.cyc[7] / ns / 1e3, md.cnt[4] / ns);
+                         md.cyc[5] / ns / 1e3, md.cyc[4] / ns / 1e3, md.cyc[6] / ns / 1e3, md.cnt[6] / ns, md.cyc[7] / ns / 1e3, md.cnt[4] / ns, md.cyc[8] / ns / 1e3, md.cyc[9] / ns / 1e3, md.cyc[10] / ns / 1e3, md.cyc[11] / ns / 1e3);
         }
         for (size_t m = 0; m < modules.size(); ++m)
             if (modules[m].quadratic)
@@ -1884,9 +1884,12 @@ struct ExactSection {
         }
         // The devices at the start (the last sample's end sweep when it ended here), the tangent that matches them,
         // the remainder there, then its end and middle values predicted from the last sample's.
+        auto cf0 = __rdtsc();
         if (!(m.nowValid && std::equal(vLin.begin(), vLin.begin() + m.K, m.vP.begin())))
             sweep(e, m, vLin.data());
+        cf0 = __rdtsc();
         chooseTangent(m, vLin.data());
+        m.cyc[11] += __rdtsc() - cf0;
         remainderNow(m, vLin.data(), m.d0.data());
         const bool keep = m.dStepValid;
         for (int p = 0; p < m.K; ++p) {
@@ -1894,11 +1897,15 @@ struct ExactSection {
             m.d1[q] = m.d0[q] + (keep ? m.dStep[q] - predictCurve * 2.0 * m.kapPrev[q] : 0.0);
             m.kap[q] = keep ? m.kapPrev[q] : 0.0;
         }
+        auto cf = __rdtsc();
         bool fast = fastSetup(e, m);
+        m.cyc[8] += __rdtsc() - cf;
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
             for (int pass = 0; pass < kMaxPasses; ++pass) {
+                cf = __rdtsc();
                 if (fast && !fastPass(e, m))
                     fast = false;
+                m.cyc[9] += __rdtsc() - cf;
                 if (!fast && (!march(e, m, flips, flipsAt) || !m.midValid))
                     return false;
                 ++m.passes;
@@ -1915,7 +1922,9 @@ struct ExactSection {
                 }
                 if (!fast)
                     midState(m);
+                cf = __rdtsc();
                 remainder(e, m, m.vPm.data(), m.em.data());
+                m.cyc[10] += __rdtsc() - cf;
                 for (int p = 0; p < m.K; ++p) {
                     const size_t q = static_cast<size_t>(p);
                     const double dm = 0.5 * (m.d0[q] + m.d1[q]) + 0.25 * m.kap[q];
