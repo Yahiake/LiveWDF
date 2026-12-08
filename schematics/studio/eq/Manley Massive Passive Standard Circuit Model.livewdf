@@ -304,7 +304,7 @@
     {
       "id": "V_M1_A",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7"
       },
       "type": "triode",
       "values": {},
@@ -1765,7 +1765,7 @@
     {
       "id": "V_M2_A",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7"
       },
       "type": "triode",
       "values": {},

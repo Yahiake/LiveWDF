@@ -188,7 +188,9 @@ static std::string renamedModel(const std::string& name) {
         {"1S2075-LowLeakage", "1S2075"}, {"1N4002-LowLeakage", "1N4002"},
         {"RC4558-Class-AB", "RC4558"}, {"NJM4558-Class-AB", "JRC4558"},
         {"TL082-Class-AB", "TL082"}, {"LM741-Class-AB", "LM741"},
-        {"ECC81", "12AT7"}, {"KOREN-6L6GC", "6L6GC"}, {"KOREN-6L6GCPAIR", "6L6GCPAIR"}};
+        {"12AX7A", "12AX7"}, {"12AX7ASYL", "12AX7"}, {"7025", "12AX7"}, {"ECC83", "12AX7"}, {"ECC81", "12AT7"},
+        {"KOREN-EL34", "EL34"}, {"KOREN-EL34PAIR", "EL34PAIR"}, {"KOREN-6L6GC", "6L6GC"},
+        {"KOREN-6L6GCPAIR", "6L6GCPAIR"}, {"KOREN-EL84", "EL84"}, {"KOREN-6V6S", "6V6S"}};
     const auto it = renamed.find(name);
     return it == renamed.end() ? name : it->second;
 }

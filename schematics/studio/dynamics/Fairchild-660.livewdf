@@ -559,7 +559,7 @@
       "id": "V5A",
       "type": "triode",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7"
       },
       "values": {},
       "visual": {
@@ -573,7 +573,7 @@
       "id": "V5B",
       "type": "triode",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7"
       },
       "values": {},
       "visual": {

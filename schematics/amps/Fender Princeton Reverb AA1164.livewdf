@@ -99,7 +99,7 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "7025"
+        "model": "12AX7"
       },
       "type": "triode",
       "values": {},
@@ -155,7 +155,7 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "7025"
+        "model": "12AX7"
       },
       "type": "triode",
       "values": {},

@@ -536,30 +536,6 @@ struct KorenPentode {
         return k;
     }
 
-    static KorenPentode el84(double count = 1.0) noexcept {
-        KorenPentode k;
-        k.mu = 19.0;
-        k.ex = 1.35;
-        k.kg1 = 500.0;
-        k.kg2 = 4200.0;
-        k.kp = 60.0;
-        k.kvb = 24.0;
-        k.count = count;
-        return k;
-    }
-
-    static KorenPentode sixV6S(double count = 1.0) noexcept {
-        KorenPentode k;
-        k.mu = 12.0;
-        k.ex = 1.30;
-        k.kg1 = 800.0;
-        k.kg2 = 4500.0;
-        k.kp = 50.0;
-        k.kvb = 25.0;
-        k.count = count;
-        return k;
-    }
-
     static KorenPentode six550(double count = 1.0) noexcept {
         KorenPentode k;
         k.mu = 7.9;
@@ -779,11 +755,7 @@ inline const Pentode kKT66 = Pentode::makeReefman(ReefmanPentode::kt66(1.0));
 /// KT77: Reefman DerkD power pentode model (EL34 parameters).
 inline const Pentode kKT77 = Pentode::makeReefman(ReefmanPentode::kt77(1.0));
 
-/// Koren power pentodes (authentic 3-port model with active screen conduction)
-inline const Pentode kKorenEL34 = Pentode::makeKoren(KorenPentode::el34(1.0));
-inline const Pentode kKorenEL34Pair = Pentode::makeKoren(KorenPentode::el34(2.0));
-inline const Pentode kKorenEL84 = Pentode::makeKoren(KorenPentode::el84(1.0));
-inline const Pentode kKoren6V6S = Pentode::makeKoren(KorenPentode::sixV6S(1.0));
+/// Koren power pentode (authentic 3-port model with active screen conduction)
 inline const Pentode kKoren6550 = Pentode::makeKoren(KorenPentode::six550(1.0));
 
 /// Philips EF86 transfer fit at its 250 V plate and 140 V screen reference.
@@ -816,10 +788,6 @@ inline const NamedPentode kPentodeTable[] = {
     {"6V6SPAIR", &k6V6SPair},
     {"KT66", &kKT66},
     {"KT77", &kKT77},
-    {"KOREN-EL34", &kKorenEL34},
-    {"KOREN-EL34PAIR", &kKorenEL34Pair},
-    {"KOREN-EL84", &kKorenEL84},
-    {"KOREN-6V6S", &kKoren6V6S},
     {"KOREN-6550", &kKoren6550},
     {"EF86", &kEF86},
     {"6AS6", &k6AS6},

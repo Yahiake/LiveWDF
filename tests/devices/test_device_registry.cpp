@@ -2,11 +2,14 @@
 
 #include <cmath>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 
 #include "devices/CoupledInductors.h"
 #include "devices/Pentode.h"
 #include "devices/QuadricTriode.h"
 #include "devices/Triode.h"
+#include "format/Document.h"
 
 // Phase 1 increment 6 (step A0): the device registry.
 //
@@ -22,9 +25,9 @@
 TEST_CASE("Quadric triode tables are valid and complete")
 {
     REQUIRE(wdf::quadricTriodeTablesValid());
-    REQUIRE(wdf::kNumQuadricTriodes == 13);
+    REQUIRE(wdf::kNumQuadricTriodes == 9);
 
-    // Both tables carry the same 13 names in the same order, so a menu index
+    // Both tables carry the same 9 names in the same order, so a menu index
     // into one is a valid index into the other.
     for (int i = 0; i < wdf::kNumQuadricTriodes; ++i)
         REQUIRE(std::strcmp(wdf::kQuadricTriodeTable[i].name,
@@ -180,5 +183,38 @@ TEST_CASE("Coupled inductors compile and stamp a valid conductance matrix")
         const double b = ci.w[r].reflected();
         REQUIRE(b == Approx(-a));
         REQUIRE(0.5 * (a + b) == Approx(0.0).margin(1e-12));
+    }
+}
+
+TEST_CASE("Removed tube card ids load as their one card")
+{
+    std::ifstream file("schematics/amps/Fender Princeton Reverb AA1164.livewdf");
+    std::stringstream text;
+    text << file.rdbuf();
+    const std::pair<const char*, const char*> renamed[] = {
+        {"12AX7A", "12AX7"}, {"12AX7ASYL", "12AX7"}, {"7025", "12AX7"}, {"ECC83", "12AX7"}, {"ECC81", "12AT7"},
+        {"KOREN-EL34", "EL34"}, {"KOREN-EL34PAIR", "EL34PAIR"}, {"KOREN-6L6GC", "6L6GC"},
+        {"KOREN-6L6GCPAIR", "6L6GCPAIR"}, {"KOREN-EL84", "EL84"}, {"KOREN-6V6S", "6V6S"}};
+    for (const auto& [old, card] : renamed) {
+        INFO(old);
+        const bool pentode = wdf::findPentodeByName(card) != nullptr;
+        std::string json = text.str();
+        const std::string from = pentode ? "\"model\": \"6V6\"" : "\"model\": \"12AX7\"";
+        int replaced = 0;
+        for (auto at = json.find(from); at != std::string::npos; at = json.find(from, at), ++replaced)
+            json.replace(at, from.size(), std::string("\"model\": \"") + old + "\"");
+        wdf::LiveWDFDocument doc;
+        std::string error;
+        REQUIRE(wdf::LiveWDFDocument::fromJson(json, doc, error));
+        CHECK(std::ranges::count(doc.components, std::string(card), [](const auto& c) {
+            return c.properties.count("model") ? c.properties.at("model") : std::string();
+        }) >= replaced);
+        const auto circuit = doc.toCircuit();
+        if (pentode)
+            CHECK(std::ranges::count(circuit.pent, *wdf::findPentodeByName(card), &wdf::Pent::model) == replaced);
+        else
+            CHECK(std::ranges::count_if(circuit.tri, [&](const wdf::Tri& t) {
+                return t.model.p.kP2 == wdf::quadricTriodeByName(card)->kP2;
+            }) >= replaced);
     }
 }

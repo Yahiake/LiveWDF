@@ -95,7 +95,7 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "7025"
+        "model": "12AX7"
       },
       "type": "triode",
       "values": {},
@@ -151,7 +151,7 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "7025"
+        "model": "12AX7"
       },
       "type": "triode",
       "values": {},
@@ -352,7 +352,7 @@
       "id": "VIdle",
       "properties": {
         "label": "Idle channel",
-        "model": "7025"
+        "model": "12AX7"
       },
       "type": "triode",
       "values": {},
@@ -484,7 +484,7 @@
     {
       "id": "V4B",
       "properties": {
-        "model": "7025"
+        "model": "12AX7"
       },
       "type": "triode",
       "values": {},
@@ -541,7 +541,7 @@
       "id": "V4A",
       "properties": {
         "label": "Reverb return idle",
-        "model": "7025"
+        "model": "12AX7"
       },
       "type": "triode",
       "values": {},
