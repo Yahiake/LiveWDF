@@ -51,14 +51,36 @@ bool Voice::load(const std::string& json, double sampleRate) {
         signal[std::string("midi.") + midiNames[i]] = static_cast<int>(i);
     }
     int signals = static_cast<int>(midiNames.size());
+    // An oscillator declares the samples its output lags its core ("lag"); MIDI into every other module is delayed by
+    // the largest lag so control paths stay aligned with the audio.
+    for (const auto& block : root["modules"].arrVal)
+        next.lag_ = std::max(next.lag_, block["lag"].asInt(0));
+    if (next.lag_ >= kMaxLag)
+        return false;
+    for (size_t i = 0; i < midiNames.size(); ++i)
+        next.midiDelayed_[i] = signals++;
     for (const auto& block : root["modules"].arrVal) {
         const auto type = registry().find(block["type"].asString());
         if (type == registry().end())
             return false;
         Slot slot;
         slot.module = type->second();
+        slot.lagged = block["lag"].asInt(0) > 0;
         auto entry = block;
         entry["tables"] = root["tables"];
+        // a consumer that sums its inputs through source resistances ("rs") takes them from the sources' declared rout
+        if (auto& rs = entry["params"]["rs"]; rs.arrVal.size() == slot.module->inputs().size()) {
+            const auto inputs = slot.module->inputs();
+            for (size_t i = 0; i < inputs.size(); ++i)
+                for (const auto& wire : root["wires"].arrVal) {
+                    const auto from = wire["from"].asString(), dot = from.substr(0, from.find('.'));
+                    if (wire["to"].asString() != block["id"].asString() + "." + inputs[i])
+                        continue;
+                    for (const auto& source : root["modules"].arrVal)
+                        if (source["id"].asString() == dot && source["rout"][from.substr(dot.size() + 1)].type == wdf::json::Type::Number)
+                            rs.arrVal[i] = source["rout"][from.substr(dot.size() + 1)];
+                }
+        }
         if (!slot.module->load(entry, sampleRate))
             return false;
         slot.out = signals;
@@ -85,6 +107,8 @@ bool Voice::load(const std::string& json, double sampleRate) {
                     if (found == signal.end())
                         return false;
                     source = found->second;
+                    if (source < static_cast<int>(midiNames.size()) && !next.slots_[m].lagged && next.lag_ > 0)
+                        source = next.midiDelayed_[static_cast<size_t>(source)];
                 }
             next.slots_[m].in.push_back(source);
         }
@@ -112,6 +136,9 @@ void Voice::setKnob(const std::string& label, double position) noexcept {
 void Voice::reset() noexcept {
     // signals_ holds DC levels during the reset, in module order (the instrument's modules feed forward)
     std::fill(signals_.begin(), signals_.end(), 0.);
+    for (auto& line : delayLine_)
+        line.fill(0.);
+    at_ = 0;
     for (auto& slot : slots_) {
         for (size_t i = 0; i < slot.in.size(); ++i)
             inScratch_[i] = signals_[static_cast<size_t>(slot.in[i])];
@@ -123,8 +150,13 @@ void Voice::reset() noexcept {
 
 void Voice::process(const float* const* midi, double* out, int samples) noexcept {
     for (int n = 0; n < samples; ++n) {
-        for (size_t i = 0; i < midiNames.size(); ++i)
-            signals_[static_cast<size_t>(midiSignal_[i])] = midi[i] ? midi[i][n] : 0.;
+        for (size_t i = 0; i < midiNames.size(); ++i) {
+            const double value = midi[i] ? midi[i][n] : 0.;
+            signals_[static_cast<size_t>(midiSignal_[i])] = value;
+            signals_[static_cast<size_t>(midiDelayed_[i])] = delayLine_[i][static_cast<size_t>((at_ + kMaxLag - lag_) % kMaxLag)];
+            delayLine_[i][static_cast<size_t>(at_)] = value;
+        }
+        at_ = (at_ + 1) % kMaxLag;
         for (auto& slot : slots_) {
             for (size_t i = 0; i < slot.in.size(); ++i)
                 inScratch_[i] = signals_[static_cast<size_t>(slot.in[i])];

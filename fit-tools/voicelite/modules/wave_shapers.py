@@ -49,7 +49,7 @@ class WaveShapers(Module):
     def export(self):
         p = {k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in self.p.items()}
         p.update(blep_taps=blep.TAPS, blep_over=blep.OVER, blep_delay=blep.DELAY, blep_step=blep.S_TAB.tolist(), blep_ramp=blep.A_TAB.tolist())
-        return {'type': self.type, 'params': p,
+        return {'type': self.type, 'params': p, 'lag': int(round(blep.DELAY)),
                 'knobs': {'range': 'steps ' + ' '.join(str(r) for r in self.RANGES)}}
 
     def _t(self, k, x):

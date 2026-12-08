@@ -26,7 +26,7 @@ class Lfo(Module):
 
     def export(self):
         p = dict(self.p, blep_taps=blep.TAPS, blep_over=blep.OVER, blep_delay=blep.DELAY, blep_step=blep.S_TAB.tolist(), blep_ramp=blep.A_TAB.tolist())
-        return {'type': self.type, 'params': p, 'knobs': {'rate': 'table rate_k -> log2 period'}}
+        return {'type': self.type, 'params': p, 'knobs': {'rate': 'table rate_k -> log2 period'}, 'lag': int(round(blep.DELAY))}
 
     def reset(self, inputs, knobs):
         return {'phase': torch.zeros(knobs['rate'].shape[0], dtype=torch.float64)}

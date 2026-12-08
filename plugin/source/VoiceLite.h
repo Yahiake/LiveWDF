@@ -60,15 +60,19 @@ public:
     std::string fingerprint;
 
 private:
+    static constexpr int kMaxLag = 16;
     struct Slot {
         std::unique_ptr<Module> module;
+        bool lagged = false;       // an oscillator with a declared output lag: its MIDI is not delayed
         std::vector<int> in, knob; // indexes into signals_ / knobs_
         int out = 0;               // first output's index in signals_
     };
     std::vector<Slot> slots_;
     std::vector<double> signals_, knobs_, inScratch_, knobScratch_;
     std::map<std::string, int> knobIndex_;
-    std::array<int, midiNames.size()> midiSignal_{};
+    std::array<int, midiNames.size()> midiSignal_{}, midiDelayed_{};
+    std::array<std::array<double, kMaxLag>, midiNames.size()> delayLine_{};
+    int lag_ = 0, at_ = 0;
     int output_ = -1;
 };
 

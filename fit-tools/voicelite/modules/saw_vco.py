@@ -165,7 +165,7 @@ class SawVco(Module):
         return out[:n]
 
     def export(self):
-        return {'type': self.type, 'params': {k: v for k, v in self.p.items() if k != 'measured'}, 'knobs': {}}
+        return {'type': self.type, 'params': {k: v for k, v in self.p.items() if k != 'measured'}, 'knobs': {}, 'lag': self.lead}
 
     def load(self, block):
         self.p = dict(block['params'])

@@ -204,7 +204,7 @@ def render_voice(mods, midi, knobs):
     pitch = midi['pitch'].astype(np.float32).astype(float)
     gate = midi['gate'].astype(np.float32).astype(float)
     saw = vco.render(pitch, reset_volts=0.0)
-    e = env.forward_np(gate)
+    e = env.forward_np(np.concatenate([np.zeros(vco.lead), gate[:len(gate) - vco.lead]]))  # the executor's CV alignment
     cut, res = knobs['Cutoff'], knobs['Resonance']
     filt = vcf.run_np(highpass(saw, vcf.p['in_tau_s'], vco_dc(vco, 0.0)), cut, res, kernel())
     node, out = vca.forward_np(filt, e, in_start=float(np.ravel(vcf.offset(cut[0], res[0]))[0]))

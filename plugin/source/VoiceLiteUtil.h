@@ -219,7 +219,7 @@ public:
         fs = sampleRate;
         rateK = detail::vec(p["rate_k"]), log2Period = detail::vec(p["log2_period"]);
         c = p["c"].asDouble(), hi = p["hi"].asDouble(), lo = p["lo"].asDouble(), thi = p["thi"].asDouble(), tlo = p["tlo"].asDouble();
-        if (!blep.load(p) || rateK.size() < 2 || rateK.size() != log2Period.size() || c <= 0 || c >= 1) return false;
+        if (!blep.load(block["tables"]["blep"]) || rateK.size() < 2 || rateK.size() != log2Period.size() || c <= 0 || c >= 1) return false;
         ring.assign(2 * static_cast<size_t>(blep.taps), 0.);
         return true;
     }
