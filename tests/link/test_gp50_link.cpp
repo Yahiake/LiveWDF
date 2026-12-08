@@ -1,9 +1,15 @@
 #include <catch2.hpp>
 
-#include "gp50_link.h"
+#include "gp50_client.h"
+#include "gp50_sim.h"
+#include "lite_player.h"
 
 #include <algorithm>
+#include <condition_variable>
 #include <cstdint>
+#include <cstring>
+#include <mutex>
+#include <set>
 #include <vector>
 
 namespace {
@@ -79,4 +85,106 @@ TEST_CASE("gp50 uploads resend lost and reordered chunks and resume after a drop
         gp50_sender_ack(&sender, gp50_receiver_chunk(&receiver, offset, blob.data() + offset, count));
     REQUIRE(gp50_receiver_commit(&receiver) == GP50_OK);
     REQUIRE(std::equal(blob.begin(), blob.end(), store.begin()));
+}
+
+namespace {
+
+// The simulated pedal behind a 20-byte link that loses, corrupts and reorders frames and can be cut.
+class FaultyLink final : public livewdf::gp50::Transport {
+public:
+    FaultyLink(gp50_sim& sim, std::set<int> lost, std::set<int> corrupt, std::set<int> late, int cutAt)
+        : sim_(sim), lost_(std::move(lost)), corrupt_(std::move(corrupt)), late_(std::move(late)), cutAt_(cutAt) {}
+    bool open() override {
+        sim_.user = this;
+        sim_.emit = [](void* self, const uint8_t* bytes, size_t count) {
+            auto& link = *static_cast<FaultyLink*>(self);
+            link.in_.insert(link.in_.end(), bytes, bytes + count);
+            link.ready_.notify_all();
+        };
+        return true;
+    }
+    void close() override {}
+    int read(uint8_t* buffer, int capacity, int timeoutMs) override {
+        std::unique_lock lock(mutex_);
+        ready_.wait_for(lock, std::chrono::milliseconds(timeoutMs), [&] { return !in_.empty() || cut_; });
+        if (in_.empty())
+            return cut_ ? -1 : 0;
+        const auto n = std::min<size_t>(static_cast<size_t>(capacity), in_.size());
+        std::copy_n(in_.begin(), n, buffer);
+        in_.erase(in_.begin(), in_.begin() + static_cast<long>(n));
+        return static_cast<int>(n);
+    }
+    bool write(const uint8_t* bytes, int count) override {
+        REQUIRE(count <= mtu());
+        const std::lock_guard lock(mutex_);
+        for (int i = 0; i < count && !cut_; ++i) {
+            frame_.push_back(bytes[i]);
+            if (bytes[i] != 0xF7)
+                continue;
+            if (++frames_ == cutAt_) {
+                cut_ = true;
+                ready_.notify_all();
+            } else if (corrupt_.contains(frames_)) {
+                frame_[frame_.size() / 2] ^= 0x01;
+            }
+            if (late_.contains(frames_))
+                held_ = frame_;
+            else if (!cut_ && !lost_.contains(frames_)) {
+                gp50_sim_input(&sim_, frame_.data(), frame_.size());
+                gp50_sim_input(&sim_, held_.data(), held_.size());
+                held_.clear();
+            }
+            frame_.clear();
+        }
+        return !cut_;
+    }
+    int mtu() const override { return 20; }
+
+private:
+    gp50_sim& sim_;
+    std::set<int> lost_, corrupt_, late_;
+    int cutAt_, frames_ = 0;
+    bool cut_ = false;
+    std::vector<uint8_t> frame_, held_, in_;
+    std::mutex mutex_;
+    std::condition_variable ready_;
+};
+
+} // namespace
+
+TEST_CASE("gp50 client uploads to the simulated pedal through faults and a cut link, and over-budget picks are refused", "[link]") {
+    using namespace livewdf::gp50;
+    auto sim = std::make_unique<gp50_sim>();
+    gp50_sim_init(sim.get(), 1000);
+    const lite_player_blob_header header{LITE_PLAYER_MAGIC, LITE_PLAYER_VERSION, 12000};
+    std::vector<uint8_t> blob(sizeof header + header.bytes);
+    std::memcpy(blob.data(), &header, sizeof header);
+    for (size_t i = sizeof header; i < blob.size(); ++i)
+        blob[i] = static_cast<uint8_t>(i * 7);
+    const std::array<uint8_t, GP50_KEY_BYTES> key{9, 9, 9, 9, 1, 2, 3, 4};
+
+    Client first(std::make_unique<FaultyLink>(*sim, std::set{8}, std::set{12}, std::set{15}, 40));
+    REQUIRE(first.start());
+    REQUIRE(first.call(GP50_HELLO, std::array<uint8_t, 2>{GP50_PROTO_MAJOR, GP50_PROTO_MINOR}) == GP50_OK);
+    REQUIRE(first.upload(GP50_KIND_LITE, blob, key, 2, "My boost", {}) == linkLost);
+    first.stop();
+
+    Client second(std::make_unique<FaultyLink>(*sim, std::set<int>{}, std::set<int>{}, std::set<int>{}, -1));
+    REQUIRE(second.start());
+    uint32_t resumedAt = 0;
+    REQUIRE(second.upload(GP50_KIND_LITE, blob, key, 2, "My boost",
+                          [&](uint32_t done, uint32_t) { resumedAt = resumedAt ? resumedAt : done; }) == GP50_OK);
+    REQUIRE(resumedAt > 4000);
+    REQUIRE(sim->models == 13);
+    REQUIRE(std::equal(blob.begin(), blob.end(), sim->store));
+
+    // The edit buffer plays a TS808; the biggest Lite next to it is over the 85 % line and nothing changes.
+    const auto revision = sim->edit.revision;
+    std::array<uint8_t, 2 + GP50_KEY_BYTES> pick{GP50_SLOT_DEVICE, 1};
+    std::memcpy(&pick[2], sim->model[11].key, GP50_KEY_BYTES);
+    std::vector<uint8_t> reply;
+    REQUIRE(second.call(GP50_SLOT, pick, &reply) == GP50_OVER_BUDGET);
+    REQUIRE(gp50_get32(&reply[6]) > gp50_get32(&reply[10]));
+    REQUIRE(sim->edit.revision == revision);
+    REQUIRE(sim->edit.slots == 1);
 }
