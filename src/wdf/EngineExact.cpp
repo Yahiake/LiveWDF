@@ -269,7 +269,7 @@ struct ExactModule {
     // A smooth module's remainder is quadratic through the sample: d0 + (d1 - d0) f + kap f (1 - f), its middle value
     // read from the state at T / 2.
     bool quadratic = false, midValid = false;
-    std::vector<double> kap, kapPrev, sMid, xm, vPm, em, wK, vwK, bK, gK;
+    std::vector<double> kap, kapPrev, sMid, xm, vPm, em, wK, vwK, bK, gK, fPrev, gPrev;
     const void* midAl = nullptr;
     // the march-free sample
     std::vector<double> bFix, bnd, bndKnot, dKnot, knotRhsBuf, knotB, vStart;
@@ -1876,14 +1876,33 @@ struct ExactSection {
                 if (!fast)
                     midState(m);
                 remainder(e, m, m.vPm.data(), m.em.data());
+                // Anderson mixing of depth one (Walker & Ni 2011) on the end and middle remainders: near the
+                // resonance's self-oscillation the plain iteration contracts slowly.
+                double fd = 0.0, dd = 0.0;
                 for (int p = 0; p < m.K; ++p) {
                     const size_t q = static_cast<size_t>(p);
                     const double dm = 0.5 * (m.d0[q] + m.d1[q]) + 0.25 * m.kap[q];
-                    const double i = iTmp[static_cast<size_t>(m.port[q])];
-                    if (!(std::abs(m.em[q] - dm) <= kRemTol * std::abs(i) + 1e-11))
+                    const double w = 1.0 / (kRemTol * std::abs(iTmp[static_cast<size_t>(m.port[q])]) + 1e-11);
+                    if (!(std::abs(m.em[q] - dm) * w <= 1.0))
                         settled = false;
-                    m.d1[q] = m.e[q];
-                    m.kap[q] = 4.0 * (m.em[q] - 0.5 * (m.d0[q] + m.d1[q]));
+                    const double f1 = (m.e[q] - m.d1[q]) * w, fm = (m.em[q] - dm) * w;
+                    if (pass > 0) {
+                        const double g1 = f1 - m.fPrev[q], gm = fm - m.fPrev[m.K + q];
+                        fd += f1 * g1 + fm * gm;
+                        dd += g1 * g1 + gm * gm;
+                    }
+                    m.fPrev[q] = f1;
+                    m.fPrev[m.K + q] = fm;
+                }
+                const double gamma = pass > 0 && dd > 0.0 ? fd / dd : 0.0;
+                for (int p = 0; p < m.K; ++p) {
+                    const size_t q = static_cast<size_t>(p);
+                    const double d1 = m.e[q] - gamma * (m.e[q] - m.gPrev[q]);
+                    const double dm = m.em[q] - gamma * (m.em[q] - m.gPrev[m.K + q]);
+                    m.gPrev[q] = m.e[q];
+                    m.gPrev[m.K + q] = m.em[q];
+                    m.d1[q] = d1;
+                    m.kap[q] = 4.0 * (dm - 0.5 * (m.d0[q] + d1));
                 }
                 if (settled) {
                     if (fast) {
@@ -2302,6 +2321,8 @@ void EngineStep::detectExactSection() {
         m.iNow.assign(kk, 0.0);
         for (auto* v : {&m.kap, &m.kapPrev, &m.em, &m.vPm})
             v->assign(static_cast<size_t>(m.K), 0.0);
+        m.fPrev.assign(static_cast<size_t>(2 * m.K), 0.0);
+        m.gPrev.assign(static_cast<size_t>(2 * m.K), 0.0);
         m.xm.assign(static_cast<size_t>(m.na), 0.0);
         m.wK.assign(static_cast<size_t>(m.nc), 0.0);
         m.vwK.assign(static_cast<size_t>(m.nw), 0.0);
