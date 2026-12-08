@@ -3586,6 +3586,39 @@ bool checkKeyedGate(const juce::File& file) {
     return false;
 }
 
+// A note-off in a block that misses the engine lock still closes the gate: the next block plays it.
+bool checkHeldMidi(const juce::File& voice) {
+    LiveWDFPluginProcessor processor(false);
+    processor.timedFallback_ = false;
+    processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    processor.prepareToPlay(kSampleRate, 128);
+    if (!processor.loadCircuitFromFile(voice))
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    double held = 0., released = 0.;
+    for (int b = 0; b < 500; ++b) {
+        juce::MidiBuffer midi;
+        if (b == 10)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+        if (b == 200)
+            midi.addEvent(juce::MidiMessage::noteOff(1, 60), 64);
+        std::atomic<bool> busy{false}, done{false};
+        std::jthread loader;
+        if (b == 200)
+            loader = std::jthread([&] { const std::lock_guard lock(processor.engineMutex_); busy = true; while (!done) std::this_thread::yield(); });
+        while (b == 200 && !busy)
+            std::this_thread::yield();
+        block.clear();
+        processor.processBlock(block, midi);
+        done = true;
+        const double level = block.getRMSLevel(0, 0, 128);
+        held += b >= 150 && b < 200 ? level : 0.;
+        released += b >= 450 ? level : 0.;
+    }
+    std::printf("held %.1f dB, released %.1f dB\n", 20. * std::log10(held / 50. + 1e-20), 20. * std::log10(released / 50. + 1e-20));
+    return released < 1e-2 * held;
+}
+
 // The amp's jacks play what the chain plays without them: Power Amp In cabled from the rig input is the amp's power
 // section alone, and Loop Send into a device and the device into Loop Return is that device in the amp's loop. Cabled
 // (the loop's device, or a pedal into Power Amp In), the realtime pipeline plays what one thread plays offline.
@@ -5249,6 +5282,8 @@ int main(int argc, char** argv) {
         return livewdf::checkPowerAmp(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-keyed-gate")
         return livewdf::checkKeyedGate(file) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-held-midi")
+        return livewdf::checkHeldMidi(file) ? 0 : 1;
     if (argc == 5 && (std::string(argv[2]) == "--check-power-amp-in" || std::string(argv[2]) == "--check-loop-cables"))
         return livewdf::checkAmpJacks(file, juce::File(argv[3]), juce::File(argv[4]), std::string(argv[2]) == "--check-loop-cables") ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-gain-reduction")
