@@ -1624,8 +1624,8 @@ struct ExactSection {
         exported(m, al, from, t, v0);
         exported(m, al, to, t + piece, v1);
         const double h = static_cast<double>(piece);
-        bool check = !m.slopeValid;
-        for (size_t k = 0; k < ne && !check; ++k)
+        bool check = !m.slopeValid && piece > 1;
+        for (size_t k = 0; k < ne && !check && piece > 1; ++k)
             check = std::abs((v1[k] - v0[k]) / h - m.slope[k]) * h * 0.125 > kTrajTol;
         if (check) {
             double* mid = m.refineStates.data();
