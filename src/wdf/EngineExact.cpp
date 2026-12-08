@@ -44,16 +44,12 @@ constexpr long long kFull = 1LL << kLevels, kChunk = kFull >> kChunkLevel;
 
 enum AmpMode : int { Follow, SlewUp, SlewDown, RailHigh, RailLow };
 
-// Threshold partial pivoting (SuperLU's and UMFPACK's rule): the diagonal stays the pivot while it is at least a tenth
-// of the column's largest entry, so a banded network keeps its band and its factor stays sparse.
 bool luFactor(double* a, int* piv, int n) {
     for (int c = 0; c < n; ++c) {
         int p = c;
         for (int r = c + 1; r < n; ++r)
             if (std::abs(a[r * n + c]) > std::abs(a[p * n + c]))
                 p = r;
-        if (std::abs(a[c * n + c]) >= 0.1 * std::abs(a[p * n + c]))
-            p = c;
         piv[c] = p;
         if (!(std::abs(a[p * n + c]) > 0.0))
             return false;
