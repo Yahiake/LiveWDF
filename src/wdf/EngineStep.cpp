@@ -1,4 +1,5 @@
 #include "wdf/EngineStep.h"
+#include <cstdlib>
 
 namespace wdf {
 
@@ -99,7 +100,9 @@ bool EngineStep::seedOtherRails() noexcept {
 }
 
 void EngineStep::detectSwitchLatches() {
-    if (!circuit_.timesSwitchEvents || !comp_.ind.empty() || K_ == 0)
+    const char* force = std::getenv("LWDF_FORCE_EXACT");
+    const bool forced = force && *force == '1';
+    if (!(circuit_.timesSwitchEvents || forced) || !comp_.ind.empty() || K_ == 0)
         return;
     const size_t k = static_cast<size_t>(K_);
     for (const auto& dev : rootDevices_) {
@@ -112,7 +115,7 @@ void EngineStep::detectSwitchLatches() {
             opAmpAlpha_[dev.compIndex] = 0.0;
         }
     }
-    if (latches_.empty())
+    if (latches_.empty() && !forced)
         return;
     transferTau_ = T_;
     const size_t caps = comp_.cap.size(), amps = opAmps_.size();
@@ -135,7 +138,7 @@ void EngineStep::resetSwitchLatches() noexcept {
         l.dir = l.dirFrom = opAmpVp_[l.amp] >= 0.5 * (oa.railHigh() + oa.railLow()) ? 1 : -1;
         l.moving = l.movingFrom = !atRail(l, opAmpVp_[l.amp]);
     }
-    if (!latches_.empty())
+    if (!latches_.empty() || exact_)
         std::copy(capState_.begin(), capState_.end(), capVolts_.begin());
     resetExactSection();
 }
@@ -313,7 +316,7 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
 
 const std::vector<double>& EngineStep::finishLatchedStep(const double* sourceValues, size_t sourceCount,
                                                          std::chrono::steady_clock::time_point phaseTime) {
-    if (latches_.empty())
+    if (latches_.empty() && !exact_)
         return finishStep(sourceValues, sourceCount, phaseTime);
     std::copy(capState_.begin(), capState_.end(), capPrior_.begin());
     const auto& out = finishStep(sourceValues, sourceCount, phaseTime);
