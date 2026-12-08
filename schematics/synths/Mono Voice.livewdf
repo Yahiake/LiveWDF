@@ -760,7 +760,7 @@
       "id": "R14",
       "type": "res",
       "values": {
-        "value": 10000.0
+        "value": 100000.0
       },
       "properties": {},
       "visual": {
@@ -774,7 +774,7 @@
       "id": "R15",
       "type": "res",
       "values": {
-        "value": 10000.0
+        "value": 3000000.0
       },
       "properties": {},
       "visual": {
@@ -788,7 +788,7 @@
       "id": "R16",
       "type": "res",
       "values": {
-        "value": 10000.0
+        "value": 100000.0
       },
       "properties": {},
       "visual": {
@@ -816,7 +816,7 @@
       "id": "R17",
       "type": "res",
       "values": {
-        "value": 10000.0
+        "value": 3000000.0
       },
       "properties": {},
       "visual": {
@@ -828,17 +828,44 @@
     },
     {
       "id": "VR1",
-      "type": "varres",
+      "type": "pot",
       "values": {
-        "maxR": 100000.0,
-        "pos": 0.5
+        "totalR": 10000.0,
+        "pos": 0.25
       },
       "properties": {
-        "label": "Resonance"
+        "label": "Resonance",
+        "taper": "Linear"
       },
       "visual": {
         "x": 124,
         "y": 30,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C23",
+      "type": "cap",
+      "values": {
+        "value": 1e-05
+      },
+      "properties": {},
+      "visual": {
+        "x": 127,
+        "y": 34,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G22",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 124,
+        "y": 34,
         "rotation": 0,
         "flipped": false
       }
@@ -1865,7 +1892,7 @@
       }
     },
     {
-      "id": "G22",
+      "id": "G23",
       "type": "gnd",
       "values": {},
       "properties": {},
@@ -2702,15 +2729,19 @@
       "points": [
         {
           "x": 91,
-          "y": 6
+          "y": 13
         },
         {
-          "x": 91,
-          "y": 3
+          "x": 94,
+          "y": 13
+        },
+        {
+          "x": 94,
+          "y": 0
         },
         {
           "x": 116,
-          "y": 3
+          "y": 0
         },
         {
           "x": 116,
@@ -2998,11 +3029,15 @@
       "points": [
         {
           "x": 109,
-          "y": 7
+          "y": 13
         },
         {
-          "x": 116,
-          "y": 7
+          "x": 112,
+          "y": 13
+        },
+        {
+          "x": 112,
+          "y": 8
         },
         {
           "x": 116,
@@ -3065,15 +3100,11 @@
     {
       "points": [
         {
-          "x": 118,
-          "y": 38
+          "x": 127,
+          "y": 30
         },
         {
-          "x": 124,
-          "y": 38
-        },
-        {
-          "x": 124,
+          "x": 127,
           "y": 32
         }
       ]
@@ -3599,6 +3630,22 @@
         {
           "x": 91,
           "y": 68
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 127,
+          "y": 36
+        },
+        {
+          "x": 127,
+          "y": 38
+        },
+        {
+          "x": 118,
+          "y": 38
         }
       ]
     }
