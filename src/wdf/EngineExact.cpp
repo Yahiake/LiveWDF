@@ -271,6 +271,7 @@ struct ExactSection {
     std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4;
     std::vector<int> latchModes;
     long long fallbacks = 0;
+    int splitTest = std::getenv("LWDF_EXACT_SPLIT") ? std::atoi(std::getenv("LWDF_EXACT_SPLIT")) : 0;
     int freshEvery = std::getenv("LWDF_EXACT_FRESH") ? std::atoi(std::getenv("LWDF_EXACT_FRESH")) : 0;
     int traceLeft = std::getenv("LWDF_EXACT_TRACE") ? std::atoi(std::getenv("LWDF_EXACT_TRACE")) : 0;
     int nbAll = 0;
@@ -1205,6 +1206,9 @@ struct ExactSection {
                     m.bps.push_back(t);
             }
         }
+        if (splitTest > 0 && !m.switching)
+            for (long long t = kFull >> splitTest; t < kFull; t += kFull >> splitTest)
+                m.bps.push_back(t);
         std::sort(m.bps.begin(), m.bps.end());
         m.bps.erase(std::unique(m.bps.begin(), m.bps.end()), m.bps.end());
         m.ampMode0 = m.ampMode;
