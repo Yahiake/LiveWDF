@@ -15,6 +15,9 @@ permissions:
 
 jobs:
   version:
+    permissions:
+      contents: read
+      actions: read
     if: >-
       github.repository == 'Yahiake/LiveWDF' && (github.event_name == 'workflow_dispatch'
       || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
@@ -30,8 +33,16 @@ jobs:
 
       - name: Upcoming patch as a beta, unless staging is unchanged since the last release or beta
         id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          sha=$(git rev-parse HEAD)
+          # A manual run builds the staging tip, so it needs a passed Tests run of that commit first.
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch && -z $(gh run list --workflow tests.yml --commit "$sha" --status success --limit 1 --json databaseId -q '.[].databaseId') ]]; then
+            echo "::error::Tests have not passed on staging's ${sha:0:7} yet"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
           if [ -z "$(git tag --points-at HEAD --list 'v[0-9]*' beta)" ]; then
             version=$(tools/next_version.sh patch)-beta.$(date -u +%Y%m%d)
             echo "version=$version" >> "$GITHUB_OUTPUT"
