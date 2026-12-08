@@ -1516,6 +1516,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection));
     storeLiteFitted(doc);
     const bool lightLoaded = fitted && !device && lightSection->type != "eq" && lightSection->type != "modulation"
+        && lightSection->type != "voice"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection))
         && newLight.load(lightSection->type, lightJson, sampleRate_);
@@ -1656,6 +1657,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 lightKnobs.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
         newDynamics->prepare(dynamicsWhole ? sampleRate_ : effectiveFs);
     }
+    // A synth voice's Lite: loaded with the document's other Lites; it plays once the synth's MIDI path hands it the CV.
+    livewdf::voicelite::Voice newVoice;
+    const bool voiceLoaded = fitted && lightSection->type == "voice" && newVoice.load(lightJson, sampleRate_);
     ModulationLite newModulation;
     BbdLite newBbd;
     const bool bbd = fitted && lightSection->type == "modulation" && factor == 1 && newBbd.load(lightJson, playbackDoc.toCircuit(), sampleRate_);
@@ -1873,6 +1877,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsSense_ = dynamicsSense;
         dynamicsWhole_ = dynamicsWhole;
         std::swap(modulation_, newModulation);
+        std::swap(voiceLite_, newVoice);
+        voiceLiteLoaded_ = voiceLoaded;
         std::swap(bbd_, newBbd);
         std::swap(modulationRight_, modulationRight);
         std::swap(bbdRight_, bbdRight);

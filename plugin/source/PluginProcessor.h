@@ -15,6 +15,7 @@
 #include "LiteAdapt.h"
 #include "BbdLite.h"
 #include "ModulationLite.h"
+#include "VoiceLite.h"
 #include "SectionModel.h"
 #include "format/LiveWDFFile.h"
 #include "format/MidiCv.h"
@@ -807,6 +808,8 @@ private:
     // A modulation device's LFO part, solved beside the pedal while the Lite is heard. Entering Lite takes its states
     // from the full engine, leaving Lite hands them back, so the sweep is the same one in Lite and Full.
     ModulationLite modulation_, modulationRight_;
+    livewdf::voicelite::Voice voiceLite_;
+    bool voiceLiteLoaded_ = false;
     BbdLite bbd_, bbdRight_;
     std::unique_ptr<wdf::Engine> lfoEngine_;
     std::vector<double> lfoSources_;

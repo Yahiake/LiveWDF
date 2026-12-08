@@ -34,7 +34,8 @@ def spec(path, ref=None):
     text = subprocess.run(['git', '-C', str(REPO), 'show', f"{ref}:{s['document']}"], capture_output=True, check=True,
                           text=True).stdout if ref else open(REPO / s['document']).read()
     s['doc'] = json.loads(text)
-    s['run'] = DATA / hashlib.sha256(text.encode()).hexdigest()[:12]
+    circuit = json.dumps([s['doc']['components'], s['doc']['wires']], sort_keys=True)  # the drawing, not its profile entries
+    s['run'] = DATA / hashlib.sha256(circuit.encode()).hexdigest()[:12]
     s['run'].mkdir(parents=True, exist_ok=True)
     (s['run'] / 'document.livewdf').write_text(text)
     return s

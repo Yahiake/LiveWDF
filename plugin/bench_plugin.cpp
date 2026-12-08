@@ -14,9 +14,11 @@
 #include "source/ChainView.h"
 #include "source/PluginEditor.h"
 #include "source/SplitReverb.h"
+#include "source/VoiceLite.h"
 
 #include "format/AcSource.h"
 #include "format/Document.h"
+#include "format/MidiCv.h"
 #include "format/PortImpedance.h"
 #include "compiler/Compiler.h"
 #include "runtime/Runtime.h"
@@ -5043,8 +5045,66 @@ static int deviceSheet(int argc, char** argv) {
     return 0;
 }
 
+// --voice-lite <document> <out.wav>: plays a phrase (notes 48 55 60 67 55, 0.4 s each, Cutoff swept 0.5 -> 0.85) through the
+// document's voice Lite (its "voice" profile section, schematics/power-profiles) fed by the plugin's MidiCv; prints the
+// per-block cost and writes the output (volts over the document's full scale) as 16-bit WAV.
+static int voiceLiteBench(int, char** argv) {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    if (!doc.loadFromFile(argv[2], error)) {
+        std::fprintf(stderr, "%s\n", error.c_str());
+        return 1;
+    }
+    const auto section = std::ranges::find(doc.profileSections, "voice", &wdf::ProfileSection::type);
+    const auto json = section == doc.profileSections.end() ? std::string()
+        : !section->modelInline.empty() ? section->modelInline
+        : juce::File::getCurrentWorkingDirectory().getChildFile("schematics/power-profiles").getChildFile(section->modelFile).loadFileAsString().toStdString();
+    constexpr double fs = 48000.;
+    constexpr int block = 128;
+    livewdf::voicelite::Voice voice;
+    if (!voice.load(json, fs)) {
+        std::fprintf(stderr, "no voice Lite profile\n");
+        return 1;
+    }
+    const auto circuit = doc.toCircuit();
+    wdf::MidiCv cv(doc, circuit.src, fs);
+    const int notes[] = {48, 55, 60, 67, 55}, noteSamples = static_cast<int>(0.4 * fs), total = noteSamples * 6;
+    std::vector<float> out(static_cast<size_t>(total));
+    std::vector<double> volts(block), cost;
+    for (int start = 0; start < total; start += block) {
+        for (int i = 0; i < 5; ++i)
+            for (const auto [at, on] : {std::pair{i * noteSamples, true}, std::pair{i * noteSamples + noteSamples * 9 / 10, false}})
+                if (at >= start && at < start + block) {
+                    const std::uint8_t bytes[] = {static_cast<std::uint8_t>(on ? 0x90 : 0x80), static_cast<std::uint8_t>(notes[i]), 100};
+                    cv.play(at - start, bytes, 3);
+                }
+        cv.finish(block);
+        const float* midi[6]{};
+        for (const auto& port : cv.ports())
+            midi[static_cast<size_t>(port.kind)] = port.buffer.data();
+        voice.setKnob("Cutoff", 0.5 + 0.35 * start / total);
+        const auto t0 = std::chrono::steady_clock::now();
+        voice.process(midi, volts.data(), block);
+        cost.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count());
+        for (int n = 0; n < block && start + n < total; ++n)
+            out[static_cast<size_t>(start + n)] = static_cast<float>(volts[static_cast<size_t>(n)] / doc.outputFullScaleVolts());
+    }
+    std::ranges::sort(cost);
+    std::printf("voice Lite per %d-sample block: p50 %.1f us p99 %.1f us (%.1f ns/sample)\n", block, cost[cost.size() / 2],
+                cost[cost.size() * 99 / 100], cost[cost.size() / 2] * 1e3 / block);
+    juce::AudioBuffer<float> buffer(1, total);
+    buffer.copyFrom(0, 0, out.data(), total);
+    const juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile(argv[3]);
+    file.deleteFile();
+    std::unique_ptr<juce::AudioFormatWriter> writer(juce::WavAudioFormat().createWriterFor(new juce::FileOutputStream(file), fs, 1, 16, {}, 0));
+    return writer != nullptr && writer->writeFromAudioSampleBuffer(buffer, 0, total) ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI init;
+
+    if (argc == 4 && std::string(argv[1]) == "--voice-lite")
+        return voiceLiteBench(argc, argv);
 
     if (argc >= 5 && std::string(argv[1]) == "--ui-snapshot")
         return uiSnapshot(argc, argv);
