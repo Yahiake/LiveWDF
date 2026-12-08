@@ -3363,5 +3363,5 @@ juce::AudioProcessorEditor* LiveWDFPluginProcessor::createEditor() {
 // ==============================================================================
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
     // An instrument without a voice plays nothing, so only the Synth starts on its default.
-    return new livewdf::LiveWDFPluginProcessor(chain::synth);
+    return new livewdf::LiveWDFPluginProcessor(livewdf::chain::synth);
 }
