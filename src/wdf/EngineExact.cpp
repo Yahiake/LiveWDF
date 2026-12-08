@@ -31,8 +31,9 @@ constexpr int kLevels = 20;      // switch times resolve to T / 2^20
 constexpr int kChunkLevel = 2;   // switching functions are checked every T / 4
 constexpr int kRefineDepth = 5;
 constexpr double kRemTol = 1e-4;   // a remainder settles to this fraction of its device's current
-// A window starts without the last sample's prediction, so its first pass stops much further from the fixed point.
-constexpr double kWindowRemTol = 1e-6;
+// Without the last sample's step to start from (a window, the sample after one) the first pass stops much further
+// from the fixed point.
+constexpr double kColdRemTol = 1e-6;
 constexpr double kTanTol = 0.25;   // a kept tangent serves while its conductances are within this of the devices'
 constexpr double kTrajTol = 1e-2;  // volts an exported trajectory's chord may leave it
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
@@ -1914,7 +1915,7 @@ struct ExactSection {
             m.kap[q] = keep ? m.kapPrev[q] : 0.0;
         }
         bool fast = whole && fastSetup(e, m);
-        const double tol = whole ? kRemTol : kWindowRemTol;
+        const double tol = keep ? kRemTol : kColdRemTol;
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
             for (int pass = 0; pass < kMaxPasses; ++pass) {
                 if (fast && !fastPass(e, m))
