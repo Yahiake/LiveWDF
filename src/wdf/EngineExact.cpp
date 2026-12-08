@@ -35,7 +35,7 @@ constexpr double kTanTol = 0.25;   // a kept tangent serves while its conductanc
 constexpr double kTrajTol = 1e-2;  // volts an exported trajectory's chord may leave it
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
 constexpr int kAlgSlots = 40, kDynSlots = 64, kTanSlots = 32;
-constexpr int kMaxPasses = 4, kMaxRelinearise = 3;
+constexpr int kMaxPasses = 6, kMaxRelinearise = 2;
 constexpr int kWindowLevel = 3;  // remainder windows of T / 8 from where a boundary input bends in a sample
 // A switching diode's tangents an octave of current apart: the convex hull stays within 6% of the law between them.
 constexpr int kDiodeTangents = 11;
@@ -1954,6 +1954,7 @@ struct ExactSection {
         }
         bool fast = fastSetup(e, m);
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
+            double lastWorst = 0.0;
             for (int pass = 0; pass < kMaxPasses; ++pass) {
                 if (fast && !fastPass(e, m))
                     fast = false;
@@ -1963,10 +1964,13 @@ struct ExactSection {
                 sweep(e, m, m.vP.data());
                 remainderNow(m, m.vP.data(), m.e.data());
                 bool settled = true;
+                double worst = 0.0;  // the largest miss in tolerances
                 for (int p = 0; p < m.K; ++p) {
                     const double dnew = m.e[static_cast<size_t>(p)];
                     const double i = iTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
-                    if (!(std::abs(dnew - m.d1[static_cast<size_t>(p)]) <= kRemTol * std::abs(i) + 1e-11))
+                    const double miss = std::abs(dnew - m.d1[static_cast<size_t>(p)]) / (kRemTol * std::abs(i) + 1e-11);
+                    worst = std::max(worst, miss);
+                    if (!(miss <= 1.0))
                         settled = false;
                 }
                 if (!fast)
@@ -1976,7 +1980,9 @@ struct ExactSection {
                     const size_t q = static_cast<size_t>(p);
                     const double dm = 0.5 * (m.d0[q] + m.d1[q]) + 0.25 * m.kap[q];
                     const double i = iTmp[static_cast<size_t>(m.port[q])];
-                    if (!(std::abs(m.em[q] - dm) <= kRemTol * std::abs(i) + 1e-11))
+                    const double miss = std::abs(m.em[q] - dm) / (kRemTol * std::abs(i) + 1e-11);
+                    worst = std::max(worst, miss);
+                    if (!(miss <= 1.0))
                         settled = false;
                     m.d1[q] = m.e[q];
                     m.kap[q] = 4.0 * (m.em[q] - 0.5 * (m.d0[q] + m.d1[q]));
@@ -2007,6 +2013,11 @@ struct ExactSection {
                     m.dStepValid = true;
                     return true;
                 }
+                // Passes shrink the miss geometrically: relinearise as soon as the rate says the last pass would miss.
+                const double rate = worst / lastWorst;
+                if (pass > 0 && !(rate < 1.0 && pass + 1 + std::log(worst) / -std::log(rate) <= kMaxPasses))
+                    break;
+                lastWorst = worst;
             }
             // The remainder does not settle: relinearise at the middle of the last trajectory and go on from it.
             tangentAt(e, m, m.vPm.data());
