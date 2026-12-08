@@ -6,6 +6,7 @@
 // LIVE_DI_STEREO plays the other inputs a quarter second late, so a stereo app's sides differ.
 #include <jack/jack.h>
 #include <math.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,8 +14,8 @@
 
 static jack_port_t *play[2], *rec[2];
 static float *clip, *out;
-static volatile double pos = -1e18;  // silent until the app is found
-static double step, spread;
+static double pos = -1e18, lead, step, spread;  // silent until the app is found and main sets start
+static atomic_int start;
 static long length, frames, total;
 static volatile int xruns;
 
@@ -23,6 +24,7 @@ static float at(double p) {
     return p >= 0 && k + 1 < length ? clip[k] + (float)(p - k) * (clip[k + 1] - clip[k]) : 0.f;
 }
 static int process(jack_nframes_t n, void *) {
+    if (atomic_exchange(&start, 0)) pos = lead;
     float *o[2] = {jack_port_get_buffer(play[0], n), jack_port_get_buffer(play[1], n)}, *in[2] = {jack_port_get_buffer(rec[0], n), jack_port_get_buffer(rec[1], n)};
     for (jack_nframes_t i = 0; i < n; ++i, pos += step) {
         o[0][i] = at(pos), o[1][i] = at(pos - spread);
@@ -75,11 +77,14 @@ int main(int argc, char **argv) {
     const char *ins[9], *outs[9];
     for (int tries = 0; !(ports(c, argv[1], JackPortIsInput, ins) && ports(c, argv[1], JackPortIsOutput, outs)); ++tries, usleep(100000))
         if (tries == 300) return fprintf(stderr, "live_di: no app with audio ports\n"), 1;
-    pos = -rate * step * (argc > 4 ? atof(argv[4]) : .5);  // silence first, so the app is settled and the connections are in place
+    const double wait = argc > 4 ? atof(argv[4]) : .5;
+    lead = -rate * step * wait;  // silence first, so the app is settled and the connections are in place
+    atomic_store(&start, 1);
     for (int i = 0; ins[i]; ++i) jack_connect(c, jack_port_name(play[i > 0 && spread > 0]), ins[i]);
     for (int i = 0; i < 2; ++i) jack_connect(c, outs[outs[1] ? i : 0], jack_port_name(rec[i]));
-    while (frames < total) {
+    for (int ticks = 0; frames < total; ++ticks) {
         usleep(100000);
+        if (ticks > 10 * (total / rate + wait + 30)) return fprintf(stderr, "live_di: no recording after %d s\n", ticks / 10), 1;
         if (!ports(c, argv[1], JackPortIsOutput, outs)) return fprintf(stderr, "live_di: the app left the graph after %.1f s\n", frames / rate), 1;
     }
     jack_client_close(c);
