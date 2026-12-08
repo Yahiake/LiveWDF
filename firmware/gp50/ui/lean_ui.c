@@ -613,11 +613,26 @@ static void draw_tuner(void)
     } else text_center(80, 111, &gp5_font_sans_12, "A=440   any switch: exit", DIM);
 }
 
+/* A popup dims everything under it to a sixteenth, so the screen behind stays a shape and never reads as text. */
+static void popup(int y, int h, uint32_t edge)
+{
+    for (unsigned i = 0; i < LEAN_W * LEAN_H; i++) {
+        uint16_t p = fb[i];
+#ifdef UI_PANEL                                          /* the panel's pixels are byte-swapped 5-6-5 */
+        p = (uint16_t)((p >> 8) | (p << 8));
+        p = (uint16_t)((p >> 4) & 0x0861u);
+        fb[i] = (uint16_t)((p >> 8) | (p << 8));
+#else
+        fb[i] = (uint16_t)((p >> 4) & 0x0861u);
+#endif
+    }
+    fill(0, y, LEAN_W, h, edge);
+    fill(2, y + 2, LEAN_W - 4, h - 4, 0x101010);
+}
+
 static void draw_message(void)
 {
-    uint32_t edge = ui.msg_bad ? RED : MINT;
-    fill(0, 32, LEAN_W, 66, edge);
-    fill(2, 34, LEAN_W - 4, 62, 0x101010);
+    popup(32, 66, ui.msg_bad ? RED : MINT);
     text_center(80, 38, fit(ui.msg[0], 150, &gp5_font_sans_16), ui.msg[0], ui.msg_bad ? RED : FG);
     text_center(80, 58, fit(ui.msg[1], 150, &gp5_font_sans_12), ui.msg[1], FG);
     text_center(80, 75, fit(ui.msg[2], 150, &gp5_font_sans_12), ui.msg[2], DIM);
@@ -637,8 +652,7 @@ int lean_ui_render(uint16_t *frame)
     case S_TUNER: draw_tuner(); break;
     }
     if (ui.hint) {
-        fill(14, 50, 132, 28, AMBER);
-        fill(15, 51, 130, 26, 0x101010);
+        popup(48, 32, AMBER);
         text_center(80, 56, &gp5_font_sans_12, ui.screen == S_LOOPER ? "hold: leave looper" : "hold: looper", AMBER);
     }
     if (ui.msg_until) draw_message();
