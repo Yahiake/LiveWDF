@@ -171,7 +171,7 @@ struct ExactModule {
     struct Dyn {
         std::uint64_t key = 0;
         long long gen = -1, used = 0;
-        std::vector<double> a, phi, g1, g2, g;
+        std::vector<double> a, phi, g1, g2, g3, g;
         std::vector<Guard> guards;
         std::vector<char> have;  // levels computed so far
         double norm = 0.0;
@@ -220,6 +220,11 @@ struct ExactModule {
     bool slopeValid = false;
     std::vector<double> qh, qch, s0, s, s1, s2, lo, d0, d1, dn, x, vP, wA, wE, vwA, vwE, bA, bE, gdA, gdE, gStart, e, dStep;
     bool dStepValid = false;
+    // A smooth module's remainder is quadratic through the sample: d0 + (d1 - d0) f + kap f (1 - f), its middle value
+    // read from the state at T / 2.
+    bool quadratic = false, midValid = false;
+    std::vector<double> kap, kapPrev, sMid, xm, vPm, em, wK, vwK, bK, gK;
+    const void* midAl = nullptr;
     std::vector<Point> traj;
     int trajCount = 0;
     std::vector<long long> bps;
@@ -278,11 +283,9 @@ struct ExactSection {
     long long revision = -1, sample = 0;
     bool ampReady = false;
     // scratch
-    std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4;
+    std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4, t5;
     std::vector<int> latchModes;
     long long fallbacks = 0;
-    int splitTest = std::getenv("LWDF_EXACT_SPLIT") ? std::atoi(std::getenv("LWDF_EXACT_SPLIT")) : 0;
-    int freshEvery = std::getenv("LWDF_EXACT_FRESH") ? std::atoi(std::getenv("LWDF_EXACT_FRESH")) : 0;
     int traceLeft = std::getenv("LWDF_EXACT_TRACE") ? std::atoi(std::getenv("LWDF_EXACT_TRACE")) : 0;
     int nbAll = 0;
     std::vector<int> boundary, zbbPiv;
@@ -680,11 +683,11 @@ struct ExactSection {
     void affineAt(const ExactModule& m, const ExactModule::Alg& al, long long t, double* w0, double* vw) {
         const int na = m.na, ncm = m.nc, nA = m.nAct;
         std::copy(al.efix.begin(), al.efix.begin() + na, w0);
-        if (!m.smooth.empty() && !m.switching) {
+        if (m.quadratic) {
             const double f = static_cast<double>(t) / static_cast<double>(kFull);
             for (int R = 0; R < m.nActP; ++R) {
                 const size_t r = static_cast<size_t>(m.act[static_cast<size_t>(R)]);
-                w0[R] += m.d0[r] + f * (m.d1[r] - m.d0[r]);
+                w0[R] += m.d0[r] + f * (m.d1[r] - m.d0[r]) + m.kap[r] * f * (1.0 - f);
             }
         }
         for (int b = 0; b < m.nB; ++b)
@@ -713,8 +716,9 @@ struct ExactSection {
         return OpAmpEngineLaw::alpha(oa, 1.0) * (oa.openLoopGain * vd - st[m.nc + j]);
     }
 
-    // Phi, G1, G2 at level `level` straight from ten Taylor terms of A h; the step must be short enough.
-    double taylor(const EngineStep& e, const ExactModule& m, ExactModule::Dyn& dy, int level, double* Phi, double* G1, double* G2) {
+    // Phi, G1, G2, G3 at level `level` straight from ten Taylor terms of A h; the step must be short enough.
+    // G_k = integral over [0, h] of e^{A (h - tau)} tau^(k-1) dtau.
+    double taylor(const EngineStep& e, const ExactModule& m, ExactModule::Dyn& dy, int level, double* Phi, double* G1, double* G2, double* G3) {
         const int n = m.n;
         const size_t nn = static_cast<size_t>(n * n);
         const double h = e.T_ / std::ldexp(1.0, level);
@@ -726,15 +730,18 @@ struct ExactSection {
         std::fill(Phi, Phi + nn, 0.0);
         std::fill(G1, G1 + nn, 0.0);
         std::fill(G2, G2 + nn, 0.0);
+        std::fill(G3, G3 + nn, 0.0);
         for (int i = 0; i < n; ++i)
             P[i * n + i] = 1.0;
         double fact = 1.0;  // k!
         for (int k = 0; k <= 10; ++k) {
-            const double c0 = 1.0 / fact, c1 = h / (fact * (k + 1)), c2 = h * h / (fact * (k + 1) * (k + 2));
+            const double c0 = 1.0 / fact, c1 = h / (fact * (k + 1)), c2 = h * h / (fact * (k + 1) * (k + 2)),
+                         c3 = 2.0 * h * h * h / (fact * (k + 1) * (k + 2) * (k + 3));
             for (size_t i = 0; i < nn; ++i) {
                 Phi[i] += c0 * P[i];
                 G1[i] += c1 * P[i];
                 G2[i] += c2 * P[i];
+                G3[i] += c3 * P[i];
             }
             if (k == 10)
                 break;
@@ -753,7 +760,7 @@ struct ExactSection {
         auto& d = const_cast<ExactModule::Dyn&>(dy);
         ++const_cast<ExactModule&>(m).levels;
         const size_t off = static_cast<size_t>(level) * static_cast<size_t>(m.n * m.n);
-        taylor(e, m, d, level, d.phi.data() + off, d.g1.data() + off, d.g2.data() + off);
+        taylor(e, m, d, level, d.phi.data() + off, d.g1.data() + off, d.g2.data() + off, d.g3.data() + off);
     }
 
     void buildDyn(EngineStep& e, ExactModule& m, ExactModule::Dyn& dy, const ExactModule::Alg& al) {
@@ -829,9 +836,10 @@ struct ExactSection {
                     row[c] = gq.sign * al.vs[static_cast<size_t>(gq.index * n + c)];
             }
         }
-        // e^{A h} and its first two input integrals for h = T / 2^k. Pieces are at most T / 16, so the levels
+        // e^{A h} and its input integrals for h = T / 2^k. Pieces are at most T / 16, so the levels
         // from the shortest step that ten Taylor terms resolve up to T / 16 are doubled up from it:
-        // Phi(2h) = Phi^2, G1(2h) = G1 + Phi G1, G2(2h) = Phi G2 + G2 + h G1. Finer levels come on demand.
+        // Phi(2h) = Phi^2, G1(2h) = G1 + Phi G1, G2(2h) = Phi G2 + G2 + h G1, G3(2h) = Phi G3 + G3 + 2h G2 + h^2 G1.
+        // Finer levels come on demand.
         double norm = 0.0;
         for (int c = 0; c < n; ++c) {
             double sum = 0.0;
@@ -853,11 +861,18 @@ struct ExactSection {
         double* Phi = at(dy.phi, t2, start);
         double* G1 = at(dy.g1, t3, start);
         double* G2 = at(dy.g2, t4, start);
-        double h = taylor(e, m, dy, start, Phi, G1, G2);
+        double* G3 = at(dy.g3, t5, start);
+        double h = taylor(e, m, dy, start, Phi, G1, G2, G3);
         for (int level = start - 1; level >= m.chunkLevel; --level) {
             double* P = at(dy.phi, t2, level);
             double* Q1 = at(dy.g1, t3, level);
             double* Q2 = at(dy.g2, t4, level);
+            double* Q3 = at(dy.g3, t5, level);
+            if (m.quadratic) {
+                multiply(Phi, G3, Q3, n);
+                for (size_t i = 0; i < nn; ++i)
+                    Q3[i] += G3[i] + 2.0 * h * G2[i] + h * h * G1[i];
+            }
             multiply(Phi, G2, Q2, n);
             multiply(Phi, G1, Q1, n);
             for (size_t i = 0; i < nn; ++i) {
@@ -870,6 +885,7 @@ struct ExactSection {
             Phi = P;
             G1 = Q1;
             G2 = Q2;
+            G3 = Q3;
             h *= 2.0;
         }
         ++m.dynBuilds;
@@ -890,12 +906,11 @@ struct ExactSection {
     // The capacitor waves and watched voltages of the affine part at grid time t, from the dynamics' rows.
     void affineRows(const ExactModule& m, const ExactModule::Alg& al, long long t, double* w0, double* vw) const {
         const int nr = m.nc + m.nw, na = m.na;
-        const bool remainder = !m.smooth.empty() && !m.switching;
         const double f = static_cast<double>(t) / static_cast<double>(kFull);
         double* rhs = m.rhs.data();
         for (int R = 0; R < m.nActP; ++R) {
             const size_t r = static_cast<size_t>(m.act[static_cast<size_t>(R)]);
-            rhs[R] = remainder ? m.d0[r] + f * (m.d1[r] - m.d0[r]) : 0.0;
+            rhs[R] = m.quadratic ? m.d0[r] + f * (m.d1[r] - m.d0[r]) + m.kap[r] * f * (1.0 - f) : 0.0;
         }
         for (int b = 0; b < m.nB; ++b)
             rhs[m.nActP + b] = boundaryAt(m, b, t);
@@ -956,6 +971,41 @@ struct ExactSection {
                 gd[q] = gq.sign * base + gq.constant;
             }
         }
+        if (!m.quadratic)
+            return;
+        // Inside a segment the bump exceeds its chord by kap (f - fA)(fE - f): its response through the network.
+        const auto& al = *m.segAlg;
+        const int nr = m.nc + m.nw;
+        for (int o = 0; o < nr; ++o) {
+            const double* y = al.rows.data() + o * m.na;
+            double v = 0.0;
+            for (int R = 0; R < m.nActP; ++R)
+                v += y[R] * m.kap[static_cast<size_t>(m.act[static_cast<size_t>(R)])];
+            if (o < m.nc)
+                m.wK[static_cast<size_t>(o)] = v;
+            else
+                m.vwK[static_cast<size_t>(o - m.nc)] = v;
+        }
+        for (int k = 0; k < m.nc; ++k)
+            m.bK[static_cast<size_t>(k)] = -twoOverT * m.wK[static_cast<size_t>(k)];
+        for (int j = 0; j < m.nop; ++j) {
+            const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(j)])]];
+            const int wp = m.ampWatch[static_cast<size_t>(2 * j)], wn = m.ampWatch[static_cast<size_t>(2 * j + 1)];
+            m.bK[static_cast<size_t>(m.nc + j)] = m.ampMode[static_cast<size_t>(j)] == Follow
+                ? OpAmpEngineLaw::alpha(oa, 1.0) * oa.openLoopGain * (m.vwK[static_cast<size_t>(wp)] - m.vwK[static_cast<size_t>(wn)]) : 0.0;
+        }
+        for (size_t q = 0; q < dy.guards.size(); ++q) {
+            const auto& gq = dy.guards[q];
+            double base = 0.0;
+            if (gq.kind == 0) {
+                const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(gq.index)])]];
+                const int wp = m.ampWatch[static_cast<size_t>(2 * gq.index)], wn = m.ampWatch[static_cast<size_t>(2 * gq.index + 1)];
+                base = OpAmpEngineLaw::alpha(oa, 1.0) * oa.openLoopGain * (m.vwK[static_cast<size_t>(wp)] - m.vwK[static_cast<size_t>(wn)]);
+            } else if (gq.kind == 2) {
+                base = m.vwK[static_cast<size_t>(gq.index)];
+            }
+            m.gK[q] = gq.sign * base;
+        }
     }
 
     // Affine parts at grid time t inside the current segment (exact: they are affine in t there).
@@ -981,6 +1031,24 @@ struct ExactSection {
             b0[c] = m.bA[static_cast<size_t>(c)] + f * db;
             slope[c] = span > 0.0 ? db / span : 0.0;
         }
+        if (m.quadratic) {
+            const double fA = static_cast<double>(m.tA) / static_cast<double>(kFull), fE = static_cast<double>(m.tE) / static_cast<double>(kFull);
+            const double fq = static_cast<double>(t) / static_cast<double>(kFull);
+            const double q0 = (fq - fA) * (fE - fq), q1 = (fA + fE - 2.0 * fq) / e.T_;
+            for (int c = 0; c < n; ++c) {
+                b0[c] += m.bK[static_cast<size_t>(c)] * q0;
+                slope[c] += m.bK[static_cast<size_t>(c)] * q1;
+            }
+            const double* g3 = dy.g3.data() + off;
+            const double q2 = -1.0 / (e.T_ * e.T_);
+            for (int r = 0; r < n; ++r) {
+                double v = 0.0;
+                for (int c = 0; c < n; ++c)
+                    v += phi[r * n + c] * from[c] + g1[r * n + c] * b0[c] + g2[r * n + c] * slope[c] + g3[r * n + c] * m.bK[static_cast<size_t>(c)] * q2;
+                to[r] = v;
+            }
+            return;
+        }
         for (int r = 0; r < n; ++r) {
             double v = 0.0;
             for (int c = 0; c < n; ++c)
@@ -992,6 +1060,10 @@ struct ExactSection {
     double guardAt(const ExactModule& m, const ExactModule::Dyn& dy, size_t q, const double* st, long long t) const {
         const double f = segFrac(m, t);
         double g = m.gdA[q] + f * (m.gdE[q] - m.gdA[q]);
+        if (m.quadratic) {
+            const double fq = static_cast<double>(t) / static_cast<double>(kFull);
+            g += m.gK[q] * (fq - static_cast<double>(m.tA) / static_cast<double>(kFull)) * (static_cast<double>(m.tE) / static_cast<double>(kFull) - fq);
+        }
         const double* row = dy.g.data() + q * static_cast<size_t>(m.n);
         for (int c = 0; c < m.n; ++c)
             g += row[c] * st[c];
@@ -1082,6 +1154,26 @@ struct ExactSection {
             const double* colu = m.pzT.data() + u * nq;
             for (int p = 0; p < Km; ++p)
                 vP[p] += colu[p] * xu;
+        }
+    }
+
+    // The local port voltages at T / 2 from the state the march kept there.
+    void midState(ExactModule& m) {
+        const auto& al = *static_cast<const ExactModule::Alg*>(m.midAl);
+        affineAt(m, al, kFull / 2, m.xm.data(), m.lo.data());
+        for (int u = 0; u < m.na; ++u) {
+            double v = m.xm[static_cast<size_t>(u)];
+            const double* wsu = al.ws.data() + u * m.n;
+            for (int c = 0; c < m.n; ++c)
+                v += wsu[c] * m.sMid[static_cast<size_t>(c)];
+            m.xm[static_cast<size_t>(u)] = v;
+        }
+        std::copy(m.qh.begin(), m.qh.begin() + m.K, m.vPm.begin());
+        for (int u = 0; u < m.na; ++u) {
+            const double xu = m.xm[static_cast<size_t>(u)];
+            const double* colu = m.pzT.data() + u * m.nq;
+            for (int p = 0; p < m.K; ++p)
+                m.vPm[static_cast<size_t>(p)] += colu[p] * xu;
         }
     }
 
@@ -1235,6 +1327,7 @@ struct ExactSection {
         m.ampMode = m.ampMode0;
         m.seg = m.seg0;
         m.trajCount = 0;
+        m.midValid = false;
         m.pendN = 0;
         m.slopeValid = false;
         double* s = m.s.data();
@@ -1295,6 +1388,11 @@ struct ExactSection {
             if (!hit) {
                 if (t >= kFull)
                     break;
+                if (m.quadratic && t == kFull / 2) {
+                    std::copy(m.s.begin(), m.s.end(), m.sMid.begin());
+                    m.midAl = al;
+                    m.midValid = true;
+                }
                 // A segment end is a point only where the chord through it needs one.
                 if (!m.exportPort.empty()) {
                     if (!m.switching) {
@@ -1394,9 +1492,8 @@ struct ExactSection {
                     m.bps.push_back(t);
             }
         }
-        if (splitTest > 0 && !m.switching)
-            for (long long t = kFull >> splitTest; t < kFull; t += kFull >> splitTest)
-                m.bps.push_back(t);
+        if (m.quadratic)
+            m.bps.push_back(kFull / 2);
         std::sort(m.bps.begin(), m.bps.end());
         m.bps.erase(std::unique(m.bps.begin(), m.bps.end()), m.bps.end());
         m.cnt[4] += m.bps.size();
@@ -1427,11 +1524,14 @@ struct ExactSection {
         if (fresh)
             tangentAt(e, m, vLin.data());
         remainder(e, m, vLin.data(), m.d0.data());
-        for (int p = 0; p < m.K; ++p)
-            m.d1[static_cast<size_t>(p)] = m.d0[static_cast<size_t>(p)] + (!fresh && m.dStepValid ? m.dStep[static_cast<size_t>(p)] : 0.0);
+        for (int p = 0; p < m.K; ++p) {
+            const bool keep = !fresh && m.dStepValid;
+            m.d1[static_cast<size_t>(p)] = m.d0[static_cast<size_t>(p)] + (keep ? m.dStep[static_cast<size_t>(p)] : 0.0);
+            m.kap[static_cast<size_t>(p)] = keep ? m.kapPrev[static_cast<size_t>(p)] : 0.0;
+        }
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
             for (int pass = 0; pass < kMaxPasses; ++pass) {
-                if (!march(e, m, flips, flipsAt))
+                if (!march(e, m, flips, flipsAt) || !m.midValid)
                     return false;
                 ++m.passes;
                 remainder(e, m, m.vP.data(), m.e.data());
@@ -1441,19 +1541,22 @@ struct ExactSection {
                     const double i = iTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
                     if (!(std::abs(dnew - m.d1[static_cast<size_t>(p)]) <= 1e-4 * std::abs(i) + 1e-11))
                         settled = false;
-                    m.d1[static_cast<size_t>(p)] = dnew;
                 }
-                if (settled && freshEvery == 2 && lin == 0) {
-                    tangentAt(e, m, m.vP.data());
-                    remainder(e, m, vLin.data(), m.d0.data());
-                    std::fill(m.d1.begin(), m.d1.end(), 0.0);
-                    break;
+                midState(m);
+                remainder(e, m, m.vPm.data(), m.em.data());
+                for (int p = 0; p < m.K; ++p) {
+                    const size_t q = static_cast<size_t>(p);
+                    const double dm = 0.5 * (m.d0[q] + m.d1[q]) + 0.25 * m.kap[q];
+                    const double i = iTmp[static_cast<size_t>(m.port[q])];
+                    if (!(std::abs(m.em[q] - dm) <= 1e-4 * std::abs(i) + 1e-11))
+                        settled = false;
+                    m.d1[q] = m.e[q];
+                    m.kap[q] = 4.0 * (m.em[q] - 0.5 * (m.d0[q] + m.d1[q]));
                 }
                 if (settled) {
-                    if (freshEvery)
-                        m.tanValid = false;
                     for (int p = 0; p < m.K; ++p)
                         m.dStep[static_cast<size_t>(p)] = m.d1[static_cast<size_t>(p)] - m.d0[static_cast<size_t>(p)];
+                    std::copy(m.kap.begin(), m.kap.end(), m.kapPrev.begin());
                     m.dStepValid = true;
                     // A tangent that needs a third pass is refreshed for the next sample.
                     if (pass >= 2)
@@ -1465,6 +1568,7 @@ struct ExactSection {
             tangentAt(e, m, m.vP.data());
             remainder(e, m, vLin.data(), m.d0.data());
             std::fill(m.d1.begin(), m.d1.end(), 0.0);
+            std::fill(m.kap.begin(), m.kap.end(), 0.0);
         }
         return false;
     }
@@ -1840,6 +1944,13 @@ void EngineStep::detectExactSection() {
         m.xcC.assign(static_cast<size_t>(m.nc * m.nAct), 0.0);
         m.pzT.assign(static_cast<size_t>(m.na * m.nq), 0.0);
         m.dStep.assign(static_cast<size_t>(m.K), 0.0);
+        m.quadratic = !m.switching && !m.smooth.empty();
+        for (auto* v : {&m.kap, &m.kapPrev, &m.em, &m.vPm})
+            v->assign(static_cast<size_t>(m.K), 0.0);
+        m.xm.assign(static_cast<size_t>(m.na), 0.0);
+        m.wK.assign(static_cast<size_t>(m.nc), 0.0);
+        m.vwK.assign(static_cast<size_t>(m.nw), 0.0);
+        m.bK.assign(static_cast<size_t>(m.nc + m.nop), 0.0);
         const size_t n = static_cast<size_t>(m.n), na = static_cast<size_t>(m.na), km = static_cast<size_t>(m.K),
                      nq = static_cast<size_t>(m.nq);
         m.tanG.assign(km * km, 0.0);
@@ -1866,6 +1977,8 @@ void EngineStep::detectExactSection() {
         m.gdA.assign(maxGuards, 0.0);
         m.gdE.assign(maxGuards, 0.0);
         m.gStart.assign(maxGuards, 0.0);
+        m.gK.assign(maxGuards, 0.0);
+        m.sMid.assign(n, 0.0);
         m.traj.resize(2 * kMaxEvents + 4 + 3 * (16 << kRefineDepth));
         m.refineStates.assign((kRefineDepth + 1) * n, 0.0);
         m.fv.assign(7 * m.exportPort.size(), 0.0);
@@ -1894,6 +2007,7 @@ void EngineStep::detectExactSection() {
             dy.phi.assign((kLevels + 1) * n * n, 0.0);
             dy.g1.assign((kLevels + 1) * n * n, 0.0);
             dy.g2.assign((kLevels + 1) * n * n, 0.0);
+            dy.g3.assign((kLevels + 1) * n * n, 0.0);
             dy.g.assign(maxGuards * n, 0.0);
             dy.guards.reserve(maxGuards);
             dy.have.assign(kLevels + 1, 0);
@@ -1930,7 +2044,7 @@ void EngineStep::detectExactSection() {
     e.aCur.assign(nc, 0.0);
     e.iCur.assign(k, 0.0);
     e.vCur.assign(k, 0.0);
-    for (auto* v : {&e.aug, &e.term, &e.sq, &e.t2, &e.t3, &e.t4})
+    for (auto* v : {&e.aug, &e.term, &e.sq, &e.t2, &e.t3, &e.t4, &e.t5})
         v->assign(biggest * biggest, 0.0);
     e.latchModes.assign(e.latchAmp.size(), Follow);
     e.isBoundary.assign(k, 0);
