@@ -1800,7 +1800,7 @@
         "pos": 0.5
       },
       "properties": {
-        "label": "Velocity to level"
+        "label": "Vel to level"
       },
       "visual": {
         "x": 120,
@@ -1953,7 +1953,7 @@
         "pos": 0.0
       },
       "properties": {
-        "label": "Velocity to cutoff"
+        "label": "Vel to cutoff"
       },
       "visual": {
         "x": 150,
@@ -3361,8 +3361,8 @@
     "pots": [
       "Cutoff",
       "Resonance",
-      "Velocity to level",
-      "Velocity to cutoff"
+      "Vel to level",
+      "Vel to cutoff"
     ]
   }
 }

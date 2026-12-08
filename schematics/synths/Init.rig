@@ -5,6 +5,6 @@
   <PARAM id="reverb_mix" value="0"/>
   <KNOB slot="amp" name="Cutoff" value="7"/>
   <KNOB slot="amp" name="Resonance" value="5"/>
-  <KNOB slot="amp" name="Velocity to level" value="0"/>
-  <KNOB slot="amp" name="Velocity to cutoff" value="0"/>
+  <KNOB slot="amp" name="Vel to level" value="0"/>
+  <KNOB slot="amp" name="Vel to cutoff" value="0"/>
 </Parameters>
