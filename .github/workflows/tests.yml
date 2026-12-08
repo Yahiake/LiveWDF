@@ -207,8 +207,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-x64, runner: windows-2025, cmake: -A x64 }
-          - { os: macos-arm64, runner: macos-15 }
+          - { os: windows-x64, runner: windows-2025, cmake: -A x64 "-DCMAKE_VS_GLOBALS=CLToolExe=cl.exe;CLToolPath=C:/ccache;TrackFileAccess=false;UseMultiToolTask=true;DebugInformationFormat=OldStyle" }
+          - { os: macos-arm64, runner: macos-15, cmake: -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
@@ -222,12 +222,14 @@ jobs:
         with:
           submodules: true
 
+      # The Visual Studio generator ignores compiler launchers, so MSBuild runs ccache under cl.exe's name.
       - name: Install ccache
-        if: matrix.os == 'macos-arm64'
-        run: brew install ccache
+        run: |
+          if [[ $RUNNER_OS == macOS ]]; then brew install ccache; exit; fi
+          choco install ccache -y --no-progress
+          mkdir -p /c/ccache && cp "$(find /c/ProgramData/chocolatey/lib/ccache -name ccache.exe | head -1)" /c/ccache/cl.exe
 
       - uses: actions/cache/restore@v6
-        if: matrix.os == 'macos-arm64'
         with:
           path: .ccache
           key: ccache-${{ runner.os }}-${{ github.sha }}
@@ -236,12 +238,12 @@ jobs:
       - name: Build
         id: build
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF ${{ matrix.cmake }} ${{ matrix.os == 'macos-arm64' && '-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache' || '' }}
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF ${{ matrix.cmake }}
           cmake --build build --config Release --parallel 4 --target LiveWDF_Editor LiveWDF_Plugin_Standalone LiveWDF_Rig_Standalone LiveWDF_Plugin_VST3 LiveWDF_Rig_VST3
-          if [[ "${{ matrix.os }}" == macos-arm64 ]]; then ccache -s; fi
+          ccache -s
 
       - uses: actions/cache/save@v6
-        if: ${{ !cancelled() && matrix.os == 'macos-arm64' }}
+        if: ${{ !cancelled() }}
         with:
           path: .ccache
           key: ccache-${{ runner.os }}-${{ github.sha }}
