@@ -322,7 +322,7 @@ std::vector<std::string> EqLight::seriesOpAmps(const wdf::LiveWDFDocument& doc) 
     // The nets each part joins; a switch joins its common to the selected throw only.
     std::vector<std::vector<std::string>> links;
     for (const auto& part : doc.components)
-        if (!supply(part)) {
+        if (!supply(part) && doc.partEnabled(part)) {
             auto& nets = links.emplace_back();
             for (const auto& [pin, net] : part.pins)
                 if (part.type != "switch_res" || pin == "in" || pin == wdf::switchResThrowPin(wdf::switchResPosition(part)))
@@ -343,7 +343,7 @@ std::vector<std::string> EqLight::seriesOpAmps(const wdf::LiveWDFDocument& doc) 
     };
     std::vector<std::pair<size_t, std::string>> series;
     for (const auto& part : doc.components)
-        if (const auto out = part.pins.find("out"); part.type == "opamp" && out != part.pins.end())
+        if (const auto out = part.pins.find("out"); part.type == "opamp" && out != part.pins.end() && doc.partEnabled(part))
             if (const auto reached = reach(out->second); !reached.contains(doc.outputNet()))
                 series.emplace_back(reached.size(), part.id);
     std::ranges::sort(series);
