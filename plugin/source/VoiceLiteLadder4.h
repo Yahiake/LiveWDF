@@ -27,7 +27,7 @@ public:
                 r.push_back(x.asDouble());
             return r;
         };
-        res_ = read(p["res_knots_log"]);
+        res_ = read(p["res_knots"]);
         const std::array<std::pair<const char*, std::vector<double>*>, 6> tables{
             {{"a", &a_}, {"gamma", &gamma_}, {"kr", &kr_}, {"delta", &delta_}, {"c", &c_}, {"eps", &eps_}}};
         for (const auto& [name, values] : tables) {
@@ -42,7 +42,6 @@ public:
             offset_.push_back(read(row));
         const auto sat = read(p["sat"]);
         cut0_ = p["cut0"].asDouble();
-        resShift_ = p["res_shift"].asDouble();
         drive_ = p["drive"].asDouble();
         fpRatio_ = p["fp_ratio"].asDouble();
         fzRatio_ = p["fz_ratio"].asDouble();
@@ -133,10 +132,10 @@ private:
         lastCut_ = cut;
         lastRes_ = res;
         lastCv_ = cv;
-        const double r = std::log(res + resShift_), l = std::log(std::max(cut - cut0_, 1e-3));
-        const auto at = [&](const std::vector<double>& t) { return table(res_, t, r); };
+        const double l = std::log(std::max(cut - cut0_, 1e-3));
+        const auto at = [&](const std::vector<double>& t) { return table(res_, t, res); };
         const double fc = std::min(std::exp(at(a_) + at(gamma_) * l + std::numbers::ln2 * octavesPerVolt_ * cv), 4. * rate_);
-        k_ = std::exp(at(kr_) + at(delta_) * l);
+        k_ = at(kr_) * std::exp(at(delta_) * l);
         gain_ = std::exp(at(c_) + at(eps_) * l) / drive_;
         const auto stage = matched(fc), lead = matched(fc * fpRatio_), lag = matched(fc * fzRatio_);
         g_ = stage.k / (1. - stage.k);
@@ -149,7 +148,7 @@ private:
     std::vector<double> res_, a_, gamma_, kr_, delta_, c_, eps_, offsetCut_, offsetRes_;
     std::vector<std::vector<double>> offset_;
     std::array<double, 4> sat_{}, s_{}, d_{};
-    double rate_ = 48000., cut0_ = 0., resShift_ = 0., drive_ = 1., fpRatio_ = 1., fzRatio_ = 1., octavesPerVolt_ = 1.;
+    double rate_ = 48000., cut0_ = 0., drive_ = 1., fpRatio_ = 1., fzRatio_ = 1., octavesPerVolt_ = 1.;
     double hpB0_ = 1., hpA1_ = 0., hpStart_ = 0., hpZ_ = 0., u1_ = 0., v1_ = 0., w1_ = 0.;
     double lastCut_ = NAN, lastRes_ = NAN, lastCv_ = NAN, g_ = 0., c1_ = 0., k_ = 0., gain_ = 1., offsetNow_ = 0.;
     double kp_ = 1., bp_ = 0., pp_ = 0., kz_ = 1., bz_ = 0., pz_ = 0.;

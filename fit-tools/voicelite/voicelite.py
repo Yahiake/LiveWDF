@@ -95,6 +95,7 @@ def cases(s):
         c, r = float(rng.choice(g['held_cutoff'])), float(rng.choice(g['held_resonance']))
         held.append(dict(name=f'h-n{n}-c{c}-r{r}', note=n, knobs=knob(c, r), **base))
     held += [sweep(*a) for a in g['held_sweeps']]
+    held += [dict(name=f'hso-n{n}-c{c}-r{r}', note=n, knobs=knob(c, r), **base) for n, c, r in g.get('held_selfosc', [])]
     small = [dict(name=f'{tag}-c{c:.2f}-r{r}', note=24, knobs=knob(c, r), seconds=1.0, gate_on=2.0, gate_off=2.0)
              for tag in ('a', 'b') for c in g['small_cutoff'] for r in g['resonance']]
     small += [dict(name=f'ha-c{c:.2f}-r{r}', note=24, knobs=knob(c, r), seconds=1.0, gate_on=2.0, gate_off=2.0)
@@ -301,7 +302,24 @@ def score(case, nodes, out, lite, vco, window=(0.5, 0.98)):
             'outside_full_db': float(of), 'outside_lite_db': float(ol), 'cents': float(1200 * np.log2(f_lite / f_full)),
             'env_err_pct': (100 * (tl - tf) / np.maximum(tf, 1e-9)).round(2).tolist(),
             'level_db': float(20 * np.log10(rms(out[w]) / rms(nodes['out'][w]))),
-            'peak_harm_full': pf + 1, 'peak_harm_lite': pl + 1, 'peak_gain_err_db': float(gl[pf] - gf[pf])}
+            'peak_harm_full': pf + 1, 'peak_harm_lite': pl + 1, 'peak_gain_err_db': float(gl[pf] - gf[pf]),
+            **self_oscillation(nodes['out'][w], out[w], f_full, float(f_lite))}
+
+
+def self_oscillation(full, lite, f_full, f_lite):
+    """The strongest component off the harmonics (a self-oscillation, scored spectrally only: its phase is free): its
+    frequency error in cents and level error in dB, Lite against Full, and Full's level re its total."""
+    rows = []
+    for x, f0 in ((full, f_full), (lite, f_lite)):
+        f, p = spectrum(x)
+        off = np.ones(len(p), bool)
+        for h in range(1, int(FS / 2 / f0) + 2):
+            off &= np.abs(f - h * f0) > 4.5 * f[1]
+        i = int(np.argmax(np.where(off & (f > 20), p, 0)))
+        lobe = np.abs(f - f[i]) <= 4.5 * f[1]
+        rows.append((f[i], 10 * np.log10(p[lobe].sum() + 1e-300), 10 * np.log10(p.sum())))
+    (ff, lf, tf), (fl, ll, _) = rows
+    return {'osc_hz_full': float(ff), 'osc_cents': float(1200 * np.log2(fl / ff)), 'osc_db': float(ll - lf), 'osc_level_full_db': float(lf - tf)}
 
 
 def score_sweep(case, nodes, out, lite, vco, span=4096):
@@ -422,12 +440,15 @@ def summary(rows, keys):
 
 
 def report(voice, module, linear_held):
+    selfosc = [r for r in voice if r['name'].startswith('hso-')]
+    voice = [r for r in voice if not r['name'].startswith('hso-')]
     flat = [dict(r, **{f'env_{i}': v for i, v in enumerate(r.get('env_err_pct', []))}) for r in voice]
     lines = summary(flat, ['harm_med_db', 'harm_max_db', 'outside_full_db', 'outside_lite_db', 'cents', 'level_db', 'level_db_maxabs',
                            'peak_gain_err_db', 'env_0', 'env_1', 'env_2', 'env_3', 'env_4'])
     for tag in ('vco', 'ladder4', 'vca'):
         rows = [{'name': r['name'], 'med': r[tag][0], 'max': r[tag][1], 'out_full': r[tag][2], 'out_lite': r[tag][3]} for r in module]
         lines.append(f'{tag} | ' + ' ; '.join(summary(rows, ['med', 'max', 'out_full', 'out_lite'])))
+    lines.append('self-oscillation (spectral only) | ' + ' ; '.join(summary(selfosc, ['osc_cents', 'osc_db', 'osc_level_full_db'])))
     rows = [dict(r, name=f"c{r['cut']:.2f}-r{r['res']}") for r in linear_held]
     lines.append('ladder4 small-signal held-out | ' + ' ; '.join(summary(rows, ['med', 'max', 'peak_err_db', 'fc_cents'])))
     return '\n'.join(lines)

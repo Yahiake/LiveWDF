@@ -6,9 +6,9 @@ Full's filter is an analog response sampled without frequency warping, so each s
 one-pole (Massberg 2011 / Vicanek: pole matched, DC and Nyquist magnitude matched) instead of a bilinear integrator: as an
 open-loop section y = G*w + s, s' = y + C1*w (TPT is G = C1 = g). After the loop a first-order lead-lag (pole fp, zero fz,
 both a fixed ratio of the cutoff) shapes the output; out = gain*leadlag(y4) + offset(cutoff, resonance).
-Maps (one shared parameter set, fitted to Full's small-signal transfers), each linear in L = log(cut - cut0) with a
-slope and intercept that are tables over log(res + res_shift) (the feedback divider's 1/(R + R0) law):
-log fc = a(res) + gamma(res)*L, log k = kr(res) + delta(res)*L, log(drive*gain) = c(res) + eps(res)*L. The `cutoff_cv` input adds octaves_per_volt octaves per volt
+Maps (one shared parameter set, fitted to Full's small-signal transfers), each with a slope in L = log(cut - cut0) and
+tables over the Resonance knob (knots from the voice spec, `res_knots`):
+log fc = a(res) + gamma(res)*L, k = kr(res)*exp(delta(res)*L), log(drive*gain) = c(res) + eps(res)*L. The `cutoff_cv` input adds octaves_per_volt octaves per volt
 (keyboard tracking, envelope, velocity). The output offset is a table of Full's DC levels, not fed back: the feedback's DC
 shift is already inside the small-signal maps, feeding it back again would count it twice."""
 import math
@@ -92,30 +92,25 @@ class Ladder4(Module):
     inputs = ('in', 'cutoff_cv')
     knobs = ('cutoff', 'resonance')
     outputs = ('out',)
-    RES = [0.02, 0.05, 0.15, 0.4, 0.9]
-    RES_SHIFT = 0.057
     CUT0 = 0.65 / 15  # the cutoff pot's wiper voltage where the tail current starts
 
     def __init__(self, spec=None):
         super().__init__(spec)
+        self.RES = list(self.spec.get('res_knots', [0., 0.25, 0.5, 0.7, 0.85]))
         n = len(self.RES)
-        self.p = {'a': [math.log(13000.)] * n, 'gamma': [1.0] * n, 'kr': [math.log(0.5)] * n, 'delta': [1.0] * n,
+        self.p = {'a': [math.log(13000.)] * n, 'gamma': [1.0] * n, 'kr': [4. * r for r in self.RES], 'delta': [0.] * n,
                   'c': [math.log(0.03)] * n, 'eps': [1.0] * n, 'fp_ratio': 6.1, 'fz_ratio': 1.35, 'drive': 0.19, 'sat': [1.] * 4,
                   'in_tau_s': 1e-6 * 101e3, 'octaves_per_volt': 1.0, 'offset_cut': [0.1, 0.9], 'offset_res': [0.02, 0.9],
                   'offset': [[0.5, 0.5], [0.5, 0.5]]}
-
-    def rk(self):
-        return [math.log(r + self.RES_SHIFT) for r in self.RES]
 
     def maps(self, cut, res, cv=0.0, p=None):
         """Per sample (numpy): fc, k, drive*gain."""
         p = p or self.p
         cut, res = np.asarray(cut, float), np.asarray(res, float)
         lc = np.log(np.maximum(cut - self.CUT0, 1e-3))
-        r = np.log(res + self.RES_SHIFT)
-        tab = lambda v: np.interp(r, self.rk(), v)
+        tab = lambda v: np.interp(res, self.RES, v)
         fc = np.exp(tab(p['a']) + tab(p['gamma']) * lc + math.log(2) * p['octaves_per_volt'] * np.asarray(cv, float))
-        k = np.exp(tab(p['kr']) + tab(p['delta']) * lc)
+        k = tab(p['kr']) * np.exp(tab(p['delta']) * lc)
         c = np.exp(tab(p['c']) + tab(p['eps']) * lc)
         return np.minimum(fc, 4 * FS), k, c
 
@@ -217,8 +212,9 @@ class Ladder4(Module):
 
     def export(self):
         p = {k: (np.asarray(v).tolist() if isinstance(v, (list, np.ndarray)) else float(v)) for k, v in self.p.items()}
-        p.update(res_knots_log=self.rk(), cut0=self.CUT0, res_shift=self.RES_SHIFT)
+        p.update(res_knots=self.RES, cut0=self.CUT0)
         return {'type': self.type, 'params': p, 'knobs': {'cutoff': 'Cutoff', 'resonance': 'Resonance'}}
 
     def load(self, block):
-        self.p = {k: v for k, v in block['params'].items() if k not in ('res_knots_log', 'cut0', 'res_shift')}
+        self.p = {k: v for k, v in block['params'].items() if k not in ('res_knots', 'cut0')}
+        self.RES = list(block['params']['res_knots'])
