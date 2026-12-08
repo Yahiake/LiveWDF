@@ -1,6 +1,7 @@
 #include "VoiceLite.h"
 
 #include "VoiceLiteAdsr.h"
+#include "VoiceLiteFilters.h"
 #include "VoiceLiteLadder4.h"
 #include "VoiceLiteOsc.h"
 #include "VoiceLiteSawVco.h"
@@ -24,6 +25,9 @@ std::map<std::string, Factory>& registry() {
         {"noise", [] { return std::make_unique<Noise>(); }},
         {"lfo", [] { return std::make_unique<Lfo>(); }},
         {"ring-mod", [] { return std::make_unique<RingMod>(); }},
+        {"ota4", [] { return std::make_unique<Ota4>(); }},
+        {"svf2", [] { return std::make_unique<Svf2>(); }},
+        {"sallen-key", [] { return std::make_unique<SallenKey>(); }},
     };
     return types;
 }
