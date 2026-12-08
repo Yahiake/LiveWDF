@@ -1,0 +1,21 @@
+#!/bin/bash
+# kq-job render|fit <document>: one step of a cluster queue Job (README "Cluster queue"), autolite.py of the checkout at $AUTOLITE_REF.
+# render runs autolite with a runner that gives every fit back (75): the pools and Full references land on the volume, then it stops.
+# kq-job <dir> -- <command...>: autolite's runner contract inside the fit step, the fit runs in this pod.
+set -uo pipefail
+if [ "${2:-}" = -- ]; then
+    cd "$1" || exit 2; shift 2
+    args=(); for a; do [ "$a" = python ] && a=$AUTOLITE_PY; args+=("$a"); done
+    exec env OMP_NUM_THREADS=$KQ_FIT_THREADS MKL_NUM_THREADS=$KQ_FIT_THREADS nice -n 19 "${args[@]}"
+fi
+mode=$1 doc=$2 J=/kq/jobs/$KQ_JOB
+# autolite and gen_pool pin renders to the laptop's E-cores through its slot tool; in a pod the cgroup limit does that
+mkdir -p /tmp/kqbin && printf '#!/bin/sh\nshift 2; exec "$@"\n' > /tmp/kqbin/taskset && printf '#!/bin/sh\nshift; exec "$@"\n' > /tmp/kqbin/livewdf-slot &&
+    chmod +x /tmp/kqbin/* && export PATH=/tmp/kqbin:$PATH || exit 1
+[ -f $J/dbmax ] || python3 -c 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("select max(id) from fit").fetchone()[0])' \
+    "$LIVEWDF_FIT_DATA/lites.sqlite3" > $J/dbmax || exit 1
+runner=$0; [ $mode = render ] && runner="sh -c 'exit 75'"
+cd /kq/src/$AUTOLITE_REF/fit-tools && AUTOLITE_RUNNER=$runner $AUTOLITE_PY -u autolite.py "$doc" 2>&1 | tee -a $J/$mode.log
+rc=${PIPESTATUS[0]}; [ $mode = render ] && [ $rc = 75 ] && rc=0
+echo "$rc $(date -Is)" > $J/$mode.rc
+exit $rc
