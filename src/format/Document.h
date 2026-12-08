@@ -709,7 +709,9 @@ struct LiveWDFDocument {
     /// they were fitted on. The copy keeps its switch throws and the Lites it fitted itself.
     void followFactory(const LiveWDFDocument& drawn);
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
-    bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const;
+    /// `positionLevel`: the Power amp position's own output calibration (powerAmp*), fitted to the chain's hand-off; an amp
+    /// split at its loop hands over the preamp's volts and plays at the whole amp's level.
+    bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error, bool positionLevel = true) const;
     /// The drawing without a dynamics device's heavy sidechain, with a rail on its gain element's control pin.
     bool makeDynamicsLightDocument(const std::vector<std::string>& removed, const std::string& controlPart,
                                    int controlPin, double volts, const std::string& railId,
