@@ -1792,7 +1792,12 @@ struct ExactSection {
                 }
             if (m.segAlg != al)
                 segment(m, *al);
-            record(m, *al, s, t);
+            // A switch bends the exported voltage at most: its point is kept where the chord needs it.
+            if (!m.exportPort.empty()) {
+                exported(m, *al, s, t, m.fv.data() + m.exportPort.size());
+                pend(m, t, m.fv.data() + m.exportPort.size());
+                m.slopeValid = false;
+            }
         }
         record(m, *al, s, kFull);
         c1 = __rdtsc();
