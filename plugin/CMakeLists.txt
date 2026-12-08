@@ -151,6 +151,13 @@ if(LIVEWDF_BUILD_TESTS)
     add_executable(livewdf_lite_plan_test tests/test_lite_plan.cpp)
     add_test(NAME livewdf_lite_plan COMMAND livewdf_lite_plan_test)
 
+    add_executable(livewdf_lite_player_test tests/test_lite_player.cpp source/SuperSimplePowerAmp.cpp ../embedded/lite_player.cpp)
+    target_include_directories(livewdf_lite_player_test PRIVATE source ../src ../embedded)
+    target_compile_definitions(livewdf_lite_player_test PRIVATE
+        LITE_PROFILE="${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/fender-bassman-5f6-a-preamp.json")
+    target_link_libraries(livewdf_lite_player_test PRIVATE livewdf_options)
+    add_test(NAME livewdf_lite_player COMMAND livewdf_lite_player_test)
+
     add_executable(livewdf_split_reverb_test tests/test_split_reverb.cpp source/SplitReverb.cpp)
     target_compile_definitions(livewdf_split_reverb_test PRIVATE JUCE_USE_CURL=0)
     target_link_libraries(livewdf_split_reverb_test PRIVATE livewdf_options juce::juce_dsp)
