@@ -422,8 +422,10 @@ private:
     const float* sidechain_ = nullptr;
     static constexpr size_t kJacks = 3;
     // Set by the host: the tap each input jack reads plus one, a byte each, and in the top byte the jack the chain feeds.
-    // The amp's power section: the tap its input reads plus one, and in the next byte whether its Loop Send is cabled.
+    // The amp's power section: the tap its input reads plus one, and in the next byte whether its Loop Send is cabled and
+    // whether the tap is a cable into Power Amp In.
     std::atomic<std::uint32_t> feeds_{0};
+    static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
     std::array<int, kJacks> jackSources_{-1, -1, -1};
     // This chunk's cable audio per input jack, from where this slot is in the block.
     std::array<const float*, kJacks> feed_{};
@@ -458,6 +460,7 @@ private:
     bool slotPlaying(int index) const noexcept;
     bool unitPlaying(int unit) const noexcept;
     bool loopHas(const chain::Order& order, bool playing) const noexcept;
+    bool powerAmpIn() const noexcept;
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
     void playDsp(juce::AudioBuffer<float>& buffer) noexcept;
@@ -467,7 +470,7 @@ private:
     int ampAt_ = chain::ampSlot, cabAt_ = chain::cabUnit, gainAt_ = -1;
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
-    bool attemptedLoopSplit_ = false, loopSplit_ = false, loopAtPreamp_ = false;
+    bool attemptedLoopSplit_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
     bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;

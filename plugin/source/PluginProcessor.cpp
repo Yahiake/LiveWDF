@@ -576,6 +576,11 @@ bool LiveWDFPluginProcessor::unitPlaying(int unit) const noexcept {
 
 // Without `playing`, a loaded circuit counts even while bypassed, so a bypass toggle never rebuilds the amp. A cable at
 // the amp's loop or power jacks needs its cut as much as a device in its loop does.
+// A cable into Power Amp In plays the power section at the Power amp position's own level, not the split amp's.
+bool LiveWDFPluginProcessor::powerAmpIn() const noexcept {
+    return chain::rig && !host_ && (slots_[chain::ampSlot]->feeds_.load(std::memory_order_relaxed) & powerAmpInFeed);
+}
+
 bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) const noexcept {
     if (!chain::rig || host_)
         return false;
@@ -1004,7 +1009,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         (*apvts_.getRawParameterValue("grid_current") > 0.5f) != attemptedGridCurrent_ ||
         attemptedStereoLink_ != (*apvts_.getRawParameterValue("stereo") > 0.5f && currentDoc_.linkable()) ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
-        || attemptedLoopSplit_ != loopHas(chainOrder(), false) || gatedSwitchChanged) {
+        || attemptedLoopSplit_ != loopHas(chainOrder(), false) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged) {
         const juce::File circuitFile = currentFile_;
         if (!loadCircuitDocument(currentDoc_, false, gatedSwitchChanged)) {
             if (gatedSwitchChanged) {
@@ -1521,6 +1526,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const auto section = hasPowerAmp ? requestedSection : AmpSection::both;
     // Record what this load tries before it can fail, so the timer tries a failing change once and not every tick.
     attemptedLoopSplit_ = loopHas(chainOrder(), false);
+    attemptedPowerAmpIn_ = powerAmpIn();
     attemptedOversamplingChoice_ = effectiveOversamplingChoice();
     attemptedGridCurrent_ = *apvts_.getRawParameterValue("grid_current") > 0.5f;
     attemptedStereoLink_ = *apvts_.getRawParameterValue("stereo") > 0.5f && doc.linkable();
@@ -1627,7 +1633,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     wdf::LiveWDFDocument sectionDoc;
     if (section == AmpSection::preamp && !doc.makePreampDocument(sectionDoc, lastError_))
         return false;
-    if (section == AmpSection::powerAmp && !doc.makePowerAmpDocument(sectionDoc, lastError_, !(host_ && slotIndex_ == chain::ampSlot)))
+    if (section == AmpSection::powerAmp && !doc.makePowerAmpDocument(sectionDoc, lastError_, !(host_ && slotIndex_ == chain::ampSlot && !(feeds_ & powerAmpInFeed))))
         return false;
     const bool cutReady = section == AmpSection::both && (profileLoaded || loopSplit)
         && doc.makePreampDocument(sectionDoc, lastError_);
@@ -2381,7 +2387,7 @@ void LiveWDFPluginProcessor::routeCables() {
         if (to == chain::ampSlot) {
             const auto power = plugged(to, "Power Amp In");
             const bool send = std::ranges::any_of(cables, [&](const Cable& c) { return c.from == sendSource + to && cablePlays(c, order); });
-            slots_[chain::ampSlot]->feeds_.store((power > 0 ? power : plugged(to, "Loop Return")) | (send ? 1u << 8 : 0u),
+            slots_[chain::ampSlot]->feeds_.store((power > 0 ? power | powerAmpInFeed : plugged(to, "Loop Return")) | (send ? 1u << 8 : 0u),
                                                  std::memory_order_relaxed);
             continue;
         }
