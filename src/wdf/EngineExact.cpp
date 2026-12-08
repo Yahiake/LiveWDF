@@ -1521,6 +1521,10 @@ struct ExactSection {
             ++m.passes;
             return true;
         }
+        if (m.K == 36 && std::getenv("LWDF_EXACT_DUMP")) {
+            static FILE* dump = std::fopen(std::getenv("LWDF_EXACT_DUMP"), "wb");
+            std::fwrite(vLin.data(), sizeof(double), static_cast<size_t>(m.K), dump);
+        }
         // The remainder at the start, then its end value predicted from the last sample's ramp.
         const bool fresh = !m.tanValid;
         if (fresh)
