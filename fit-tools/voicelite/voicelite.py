@@ -102,6 +102,19 @@ def cases(s):
     return train, held, small
 
 
+def midi_curves(case, n):
+    """Pitch volts and gate volts of a case: one held note, or a played phrase `notes` [[t_on, t_off, note], ...] (pitch
+    holds the last note, as the keyboard's CV does)."""
+    t = np.arange(n) / FS
+    if 'notes' not in case:
+        return np.full(n, (case['note'] - 36) / 12), np.where((t >= case['gate_on']) & (t < case['gate_off']), 5.0, 0.0)
+    pitch, gate = np.full(n, (case['notes'][0][2] - 36) / 12), np.zeros(n)
+    for on, off, note in case['notes']:
+        pitch[t >= on] = (note - 36) / 12
+        gate[(t >= on) & (t < off)] = 5.0
+    return pitch, gate
+
+
 def render(s, cases_, outdir, document):
     """One render_circuit run per case, one at a time; <outdir>/<name>.npz holds the main output and the tapped nodes (float32 V)."""
     binary = os.environ['VOICELITE_RENDER']
@@ -114,10 +127,10 @@ def render(s, cases_, outdir, document):
             continue
         work, home, xdg = tempfile.mkdtemp(prefix='voicelite-'), tempfile.mkdtemp(), tempfile.mkdtemp()
         n = int(case['seconds'] * FS)
-        t = np.arange(n) / FS
         np.zeros(n).tofile(f'{work}/in.f64')
-        np.full(n, (case['note'] - 36) / 12).tofile(f'{work}/pitch.f64')
-        np.where((t >= case['gate_on']) & (t < case['gate_off']), 5.0, 0.0).tofile(f'{work}/gate.f64')
+        pitch, gate = midi_curves(case, n)
+        pitch.tofile(f'{work}/pitch.f64')
+        gate.tofile(f'{work}/gate.f64')
         moves = [{'sample': int(round(tm * FS)), 'positions': pos} for tm, pos in case.get('moves', [])]
         json.dump({'circuit': str(document), 'stimulus': f'{work}/in.f64', 'warmup': WARMUP,
                    'drive': {cv['pitch']: f'{work}/pitch.f64', cv['gate']: f'{work}/gate.f64'}, 'record': record,
@@ -160,9 +173,8 @@ def load_case(path):
     for tm, pos in case.get('moves', []):
         for name, v in pos.items():
             knobs[name][int(round(tm * FS)):] = v
-    t = np.arange(n) / FS
-    midi = {'pitch': np.full(n, (case['note'] - 36) / 12), 'gate': np.where((t >= case['gate_on']) & (t < case['gate_off']), 5.0, 0.0)}
-    return case, nodes, knobs, midi
+    pitch, gate = midi_curves(case, n)
+    return case, nodes, knobs, {'pitch': pitch, 'gate': gate}
 
 
 def aligned_vco(vco, full, pitch, window=slice(19200, 67200)):
