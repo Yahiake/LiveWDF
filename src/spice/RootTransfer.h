@@ -49,6 +49,35 @@ inline void resetDense(Dense& v, int rows, int cols) {
     }
 }
 
+/// One node of each group of nodes the conductances do not join to ground (-1).
+inline std::vector<int> floatingNodes(const std::vector<ElemPort>& elements, int N) {
+    const int ground = N;
+    std::vector<int> parent(static_cast<size_t>(N + 1));
+    for (int n = 0; n <= N; ++n)
+        parent[static_cast<size_t>(n)] = n;
+    const auto root = [&](int nodeIndex) {
+        while (parent[static_cast<size_t>(nodeIndex)] != nodeIndex) {
+            const int next = parent[static_cast<size_t>(nodeIndex)];
+            parent[static_cast<size_t>(nodeIndex)] = parent[static_cast<size_t>(next)];
+            nodeIndex = next;
+        }
+        return nodeIndex;
+    };
+    for (const auto& e : elements) {
+        if (e.g <= 0.0)
+            continue;
+        const int a = root(e.a >= 0 ? e.a : ground);
+        const int b = root(e.b >= 0 ? e.b : ground);
+        parent[static_cast<size_t>(a)] = b;
+    }
+    const int groundRoot = root(ground);
+    std::vector<int> floating;
+    for (int n = 0; n < N; ++n)
+        if (root(n) == n && n != groundRoot)
+            floating.push_back(n);
+    return floating;
+}
+
 /// As `rootTransfer`, but writing into caller-owned buffers so a component-value
 /// change can re-derive the transfer without allocating (see `Engine::rebuild`).
 inline bool rootTransferInto(const std::vector<ElemPort>& elements,

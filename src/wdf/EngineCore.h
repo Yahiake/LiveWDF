@@ -689,6 +689,15 @@ protected:
         return embedded;
     }
 
+    // A group of nodes joined to the rest only through device ports, such as a diode ladder's rungs, has
+    // no reference in the port-current transfer; SPICE's gmin from one node of each group anchors it.
+    bool keepFloatingNodes() {
+        const auto floating = floatingNodes(net_.elems, N_);
+        for (const int n : floating)
+            net_.elems.push_back({n, -1, kGminDc});
+        return !floating.empty();
+    }
+
     void buildRootDeviceTable() {
         rootDevices_.clear();
         junctionLimiters_.clear();
