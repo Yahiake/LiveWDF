@@ -270,7 +270,7 @@ struct ExactSection {
     std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4;
     std::vector<int> latchModes;
     long long fallbacks = 0;
-    bool dense = std::getenv("LWDF_EXACT_DENSE") != nullptr;
+    int dense = std::getenv("LWDF_EXACT_DENSE") ? std::atoi(std::getenv("LWDF_EXACT_DENSE")) : 0;
     int freshEvery = std::getenv("LWDF_EXACT_FRESH") ? std::atoi(std::getenv("LWDF_EXACT_FRESH")) : 0;
     int traceLeft = std::getenv("LWDF_EXACT_TRACE") ? std::atoi(std::getenv("LWDF_EXACT_TRACE")) : 0;
     int nbAll = 0;
@@ -1070,7 +1070,7 @@ struct ExactSection {
         if (m.segAlg != al)
             segment(m, *al);
         record(m, *al, s, t);
-        const long long chunk = kFull >> m.chunkLevel;
+        const long long chunk = kFull >> (m.switching && dense > 1 ? dense : m.chunkLevel);
         int events = 0;
         flips = 0;
         flipsAt = 0.0;
