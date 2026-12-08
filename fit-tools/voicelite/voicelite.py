@@ -4,9 +4,8 @@
 the Full render taps for it; the wires follow from those nodes: an input on another module's output node is a wire from
 that module, an input on a `cv` source is a MIDI wire. Module types live in modules/<type>.py and register themselves.
   voicelite.py render <spec> <cases.json>   Full renders (render_circuit, Accurate) of every case, boundary nodes recorded
-  voicelite.py fit <spec>                   module fits against their own boundary nodes, then the wired voice end to end
-  voicelite.py eval <spec> <cases.json>     held-out scores per module and per voice
-  voicelite.py export <spec>                the profile JSON of kind "voice"
+  voicelite.py fit <spec> <cases.json>      module fits against their own boundary nodes -> <data>/profile/<spec>.json
+  voicelite.py eval <spec> <cases.json> [name,...]   held-out scores per module and per voice, WAV pairs of the named cases
 Env: VOICELITE_RENDER (render_circuit binary), VOICELITE_DATA (data dir), VOICELITE_CORES (default 16-21),
 VOICELITE_THREADS (torch threads, default 6), LIVEWDF_REPO (checkout the spec's document is read from)."""
 import importlib, json, os, pathlib, shutil, subprocess, sys, tempfile, time
@@ -140,19 +139,13 @@ def render_voice(mods, midi, knobs):
     player's buffers; knobs: control label -> per-sample positions. Returns the main output and every module output."""
     import torch
     from modules.vca import highpass
-    from modules.ladder4 import run_ladder
     vco, env, vcf, vca = mods['vco'], mods['env'], mods['vcf'], mods['vca']
     pitch = midi['pitch'].astype(np.float32).astype(float)
     gate = midi['gate'].astype(np.float32).astype(float)
     saw = vco.render(pitch, reset_volts=0.0)
     e = env.forward_np(gate)
-    cut, res = torch.tensor(knobs['Cutoff']), torch.tensor(knobs['Resonance'])
-    with torch.no_grad():
-        g, k, gain, off = vcf.maps(cut, res)
-        x = torch.tensor(highpass(saw, vcf.in_tau_s, vco_dc(vco, 0.0))) * torch.exp(vcf.log_drive)
-        y4, _, _ = run_ladder(x[None], g[None], k[None], torch.exp(vcf.log_sat), torch.zeros(1, 4), torch.zeros(1, 4))
-        filt = (gain * y4[0] + off).numpy()
-        off0 = float(off[0])
+    filt = vcf.run_np(highpass(saw, vcf.in_tau_s, vco_dc(vco, 0.0)), knobs['Cutoff'], knobs['Resonance'], kernel())
+    off0 = vcf.offset.item()
     p = vca.p
     h = highpass(filt, p['in_tau_s'], off0)
     lim = p['limit']
@@ -237,15 +230,140 @@ def score_sweep(case, nodes, out, lite, vco, span=4096):
             'outside_full_db': float(a[:, 2].max()), 'outside_lite_db': float(a[:, 3].max()), 'level_db_maxabs': float(np.abs(a[:, 4]).max())}
 
 
+def build(s):
+    mods = {m['id']: REGISTRY[m['type']](m) for m in s['modules']}
+    return mods
+
+
+def fit(s, files):
+    """Module fits against their own Full boundary nodes, in the order the voice needs them (VCO before the filter it
+    feeds, so the filter's teacher input is the Lite VCO at the Full VCO's phase), then the profile."""
+    import torch
+    from modules.vca import highpass
+    torch.set_num_threads(int(os.environ.get('VOICELITE_THREADS', '6')))
+    torch.set_default_dtype(torch.float64)
+    mods = build(s)
+    loaded = [load_case(f) for f in files]
+    grid = [c for c in loaded if c[0]['name'].startswith('g-')]
+    by_note = {}
+    for c in grid:
+        by_note.setdefault(c[0]['note'], c)
+    vco, env, vcf, vca = mods['vco'], mods['env'], mods['vcf'], mods['vca']
+    vco.measure([((n - 36) / 12, c[1]['U3:out'][14400:67200]) for n, c in sorted(by_note.items())])
+    print('saw-vco fitted: rms mV', np.round(np.array(vco.residual_rms) * 1e3, 2).tolist(), flush=True)
+    env.measure([(c[3]['gate'], c[1]['U7:out']) for c in loaded if c[0]['name'].startswith('e-')] + [(grid[0][3]['gate'], grid[0][1]['U7:out'])])
+    print('adsr fitted:', env.p, flush=True)
+    rng = np.random.default_rng(20261208)
+    pick = rng.choice(len(grid), min(40, len(grid)), replace=False)
+    vca.measure([tuple(grid[i][1][k][::3] for k in ('U4:out', 'U7:out', 'U6:out')) for i in pick])
+    print('vca fitted: rms', vca.fit_rms, flush=True)
+    lib = kernel()
+    teach = []
+    for case, nodes, knobs, midi in grid:
+        osc = aligned_vco(vco, nodes['U3:out'], midi['pitch'])
+        x = highpass(osc, vcf.in_tau_s, osc[:48000].mean())
+        sl = slice(24000, 24000 + 4800 + 4096)
+        teach.append({'x': x[sl], 'cut': case['cutoff'], 'res': case['resonance'], 'y': nodes['U4:out'][sl],
+                      'f0': float(vco.law((case['note'] - 36) / 12)[0])})
+    r = vcf.fit(teach, lib, iterations=int(os.environ.get('VOICELITE_ITERATIONS', '40')))
+    print('ladder4 fitted: cost', r.cost, flush=True)
+    return mods
+
+
+def export(s, mods):
+    import hashlib
+    doc = json.dumps(s['doc']['components'], sort_keys=True)
+    profile = {'kind': 'voice', 'fingerprint': hashlib.sha256(doc.encode()).hexdigest()[:16], 'sampleRate': FS,
+               'modules': [dict(mods[m['id']].export(), id=m['id']) for m in s['modules']], 'wires': wires(s)}
+    last = s['modules'][-1]
+    profile['out'] = f"{last['id']}.{next(iter(last['outputs']))}"
+    return profile
+
+
+def evaluate(s, mods, files, wavdir=None, wavcases=()):
+    """Held-out scores: the wired voice against Full's output, and each module against its own Full boundary node with
+    Full's own inputs (the VCO and the envelope have no module inputs; the ladder takes the Lite VCO at Full's phase)."""
+    from modules.vca import highpass
+    from modules.saw_vco import fold
+    lib = kernel()
+    voice, module = [], []
+    for f in files:
+        case, nodes, knobs, midi = load_case(f)
+        out, lite = render_voice(mods, midi, knobs)
+        sweep = bool(case.get('moves'))
+        voice.append(score_sweep(case, nodes, out, lite, mods['vco']) if sweep else score(case, nodes, out, lite, mods['vco']))
+        if not sweep:
+            w = slice(24000, 47040)
+            period, _ = fold(nodes['U3:out'][w])
+            osc = aligned_vco(mods['vco'], nodes['U3:out'], midi['pitch'])
+            filt = mods['vcf'].run_np(highpass(osc, mods['vcf'].in_tau_s, osc[:48000].mean()), knobs['Cutoff'], knobs['Resonance'], lib)
+            node, vout = mods['vca'].forward_np(nodes['U4:out'], nodes['U7:out'])
+            row = {'name': case['name']}
+            for tag, x, ref in (('vco', osc, 'U3:out'), ('ladder4', filt, 'U4:out'), ('vca', vout, 'out')):
+                hf, of = harmonics(nodes[ref][w], 1 / period)
+                hl, ol = harmonics(x[w], 1 / period)
+                n = min(len(hf), len(hl))
+                keep = hf[:n] > hf[:n].max() - 60
+                e = np.abs(hl[:n] - hf[:n])[keep]
+                row[tag] = (float(np.median(e)), float(e.max()), float(of), float(ol))
+            module.append(row)
+        if wavdir and case['name'] in wavcases:
+            import wave
+            for tag, x in (('full', nodes['out']), ('lite', out)):
+                pcm = np.clip(np.round(x / 0.5 * 32767), -32768, 32767).astype('<i2')
+                with wave.open(f"{wavdir}/{case['name']}-{tag}.wav", 'wb') as wv:
+                    wv.setnchannels(1), wv.setsampwidth(2), wv.setframerate(FS), wv.writeframes(pcm.tobytes())
+    return voice, module
+
+
+def summary(rows, keys):
+    lines = []
+    for k in keys:
+        vals = np.array([r[k] for r in rows if k in r], float)
+        if not len(vals):
+            continue
+        order = np.argsort(-np.abs(vals))[:5]
+        worst = ', '.join(f"{rows[i]['name']} {vals[i]:+.2f}" for i in order)
+        lines.append(f'{k}: median {np.median(vals):+.3f} | worst {worst}')
+    return lines
+
+
 def main():
     load_modules()
     cmd, s = sys.argv[1], spec(sys.argv[2])
+    profile_path = DATA / 'profile' / (pathlib.Path(sys.argv[2]).stem + '.json')
     if cmd == 'render':
         render(s, json.load(open(sys.argv[3])), DATA / 'full')
     elif cmd == 'wires':
         print(json.dumps(wires(s), indent=1))
+    elif cmd == 'fit':
+        files = [str(DATA / 'full' / f"{c['name']}.npz") for c in json.load(open(sys.argv[3]))]
+        mods = fit(s, [f for f in files if os.path.exists(f)])
+        profile_path.parent.mkdir(exist_ok=True)
+        json.dump(export(s, mods), open(profile_path, 'w'))
+        print('profile', profile_path)
+    elif cmd == 'eval':
+        import torch
+        torch.set_default_dtype(torch.float64)
+        profile = json.load(open(profile_path))
+        mods = build(s)
+        for block in profile['modules']:
+            mods[block['id']].load(block)
+        files = [str(DATA / 'full' / f"{c['name']}.npz") for c in json.load(open(sys.argv[3]))]
+        wavs = sys.argv[4].split(',') if len(sys.argv) > 4 else ()
+        (DATA / 'wav').mkdir(exist_ok=True)
+        voice, module = evaluate(s, mods, [f for f in files if os.path.exists(f)], DATA / 'wav', wavs)
+        json.dump({'voice': voice, 'module': module}, open(DATA / 'profile' / 'scores.json', 'w'), indent=0)
+        flat = [dict(r, **{f'env_{i}': v for i, v in enumerate(r.get('env_err_pct', []))}) for r in voice]
+        print('\n'.join(summary(flat, ['harm_med_db', 'harm_max_db', 'outside_full_db', 'outside_lite_db', 'cents', 'level_db',
+                                         'level_db_maxabs', 'peak_gain_err_db', 'env_0', 'env_1', 'env_2', 'env_3', 'env_4'])))
+        for tag in ('vco', 'ladder4', 'vca'):
+            rows = [{'name': r['name'], 'med': r[tag][0], 'max': r[tag][1], 'out_full': r[tag][2], 'out_lite': r[tag][3]} for r in module]
+            print(tag, '|', ' ; '.join(summary(rows, ['med', 'max', 'out_full', 'out_lite'])))
+        peaks = [(r['name'], r['peak_harm_full'], r['peak_harm_lite']) for r in voice if 'peak_harm_full' in r]
+        print('resonance peak harmonic differs in', sum(a != b for _, a, b in peaks), 'of', len(peaks))
     else:
-        raise SystemExit(f'{cmd}: not yet')
+        raise SystemExit(f'{cmd}: unknown')
 
 
 if __name__ == '__main__':

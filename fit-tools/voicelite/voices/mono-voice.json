@@ -3,6 +3,6 @@
   {"id": "vco", "type": "saw-vco", "outputs": {"saw": "U3:out"}, "inputs": {"pitch": "KEY"}},
   {"id": "env", "type": "adsr", "outputs": {"env": "U7:out"}, "inputs": {"gate": "GATE"}},
   {"id": "vcf", "type": "ladder4", "outputs": {"out": "U4:out"}, "inputs": {"in": "U3:out"}, "knobs": {"cutoff": "Cutoff", "resonance": "Resonance"}},
-  {"id": "vca", "type": "vca", "outputs": {"out": "U6:out"}, "inputs": {"in": "U4:out", "cv": "U7:out"}}
+  {"id": "vca", "type": "vca", "outputs": {"out": "OUT1", "node": "U6:out"}, "inputs": {"in": "U4:out", "cv": "U7:out"}}
  ],
  "out": "OUT1"}

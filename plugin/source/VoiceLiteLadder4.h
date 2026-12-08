@@ -1,7 +1,7 @@
 #pragma once
 
 // ladder4 (fit-tools/voicelite/modules/ladder4.py): per-stage-linearised one-step ZDF transistor ladder, input coupling
-// highpass, fitted cutoff / feedback / output-gain / offset maps over the knobs.
+// highpass, fitted cutoff / output-gain / feedback maps over the knobs; the feedback is DC-coupled from the output volts.
 
 #include "VoiceLite.h"
 
@@ -28,11 +28,10 @@ public:
         cut_ = read(p["cut_knots"]);
         res_ = read(p["res_knots_log"]);
         logFc_ = read(p["log_fc"]);
-        logKc_ = read(p["log_kc"]);
         logKr_ = read(p["log_kr"]);
         logGain_ = read(p["log_gain"]);
-        offset_ = read(p["offset"]);
-        offsetR_ = read(p["offset_r"]);
+        offset_ = p["offset"].asDouble();
+        bias_ = p["bias"].asDouble();
         const auto sat = read(p["sat"]);
         resShift_ = p["res_shift"].asDouble();
         drive_ = p["drive"].asDouble();
@@ -53,14 +52,14 @@ public:
         hpZ_ = 0.;
         lastCut_ = lastRes_ = NAN;
         maps(knob[0], knob[1]);
-        out[0] = off_;
+        out[0] = offset_;
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
         maps(knob[0], knob[1]);
         const double u0 = in[0] - hpStart_, hp = hpB0_ * u0 + hpZ_;
         hpZ_ = -hpB0_ * u0 - hpA1_ * hp;
-        const double x = hp * drive_;
+        const double x = hp * drive_ + inBias_;
         std::array<double, 4> a, b;
         for (int i = 0; i < 4; ++i) {
             const double z = sat_[i] * d_[i];
@@ -81,7 +80,7 @@ public:
             d_[i] = prev - y;
             prev = y;
         }
-        out[0] = gain_ * prev + off_;
+        out[0] = gain_ * prev + offset_;
     }
 
 private:
@@ -93,15 +92,16 @@ private:
         const double r = std::log(res + resShift_);
         const double fc = std::min(std::exp(table(cut_, logFc_, cut)), 0.49 * rate_);
         g_ = std::tan(std::numbers::pi * fc / rate_);
-        k_ = std::exp(table(cut_, logKc_, cut) + table(res_, logKr_, r));
+        const double kf = std::exp(table(res_, logKr_, r));
         gain_ = std::exp(table(cut_, logGain_, cut));
-        off_ = table(cut_, offset_, cut) + table(res_, offsetR_, r);
+        k_ = kf * gain_;
+        inBias_ = bias_ - kf * offset_;
     }
 
-    std::vector<double> cut_, res_, logFc_, logKc_, logKr_, logGain_, offset_, offsetR_;
+    std::vector<double> cut_, res_, logFc_, logKr_, logGain_;
     std::array<double, 4> sat_{}, s_{}, d_{};
     double rate_ = 48000., resShift_ = 0., drive_ = 1., hpB0_ = 1., hpA1_ = 0., hpStart_ = 0., hpZ_ = 0.;
-    double lastCut_ = NAN, lastRes_ = NAN, g_ = 0., k_ = 0., gain_ = 1., off_ = 0.;
+    double lastCut_ = NAN, lastRes_ = NAN, g_ = 0., k_ = 0., gain_ = 1., offset_ = 0., bias_ = 0., inBias_ = 0.;
 };
 
 } // namespace livewdf::voicelite
