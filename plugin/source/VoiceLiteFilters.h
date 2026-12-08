@@ -64,11 +64,12 @@ public:
                filters::read(p["gout"], gout_);
     }
 
-    void reset(const double* in, const double* knob) noexcept override {
+    void reset(const double* in, const double* knob, double* out) noexcept override {
         const double k = table(resKnots_, k_, knob[1]), x = gin_ * in[0], y4 = x / (c1_ + k);
         s_[0] = (x - k * y4) / c1_;
         s_[1] = s_[2] = s_[3] = y4;
         d_[0] = d_[1] = d_[2] = d_[3] = 0.;
+        out[0] = gout_ * y4;
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
@@ -117,9 +118,11 @@ public:
                filters::read(p["a"], a_) && filters::read(p["vs"], vs_) && filters::read(p["cd"], cd_) && filters::read(p["vd"], vd_);
     }
 
-    void reset(const double* in, const double*) noexcept override {
+    void reset(const double* in, const double*, double* out) noexcept override {
         s1_ = hp_ = bp_ = 0.;
         s2_ = -a_ * in[0];
+        out[0] = s2_;
+        out[1] = out[2] = 0.;
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
@@ -157,9 +160,10 @@ public:
                filters::read(p["vs"], vs_) && filters::read(p["gin"], gin_);
     }
 
-    void reset(const double* in, const double*) noexcept override {
+    void reset(const double* in, const double*, double* out) noexcept override {
         s1_ = d1_ = d2_ = y_ = 0.;
         s2_ = gin_ * in[0];
+        out[0] = s2_;
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
@@ -183,13 +187,85 @@ private:
     double s1_ = 0., s2_ = 0., d1_ = 0., d2_ = 0., y_ = 0.;
 };
 
-namespace filters {
-inline const bool registered = [] {
-    registry()["ota4"] = [] { return std::make_unique<Ota4>(); };
-    registry()["svf2"] = [] { return std::make_unique<Svf2>(); };
-    registry()["sallen-key"] = [] { return std::make_unique<SallenKey>(); };
-    return true;
-}();
-} // namespace filters
+/// diode-ladder: four coupled rung capacitors, diode-pair branches as tanh gains, input pair tanh, high-passed feedback.
+class DiodeLadder final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {"in", "cv"}; }
+    std::vector<std::string> knobs() const override { return {"cutoff", "resonance"}; }
+    std::vector<std::string> outputs() const override { return {"out"}; }
+
+    bool load(const wdf::json::Value& block, double sampleRate) override {
+        const auto& p = block["params"];
+        double fbhp = 0., outhp = 0.;
+        const bool ok = law_.load(p, sampleRate) && filters::read(p["resKnots"], resKnots_, 11) && filters::read(p["k"], k_, 11) &&
+                        filters::read(p["c1"], c1_) && filters::read(p["vin"], vin_) && filters::read(p["vs"], vs_) &&
+                        filters::read(p["gin"], gin_) && filters::read(p["gout"], gout_) && filters::read(p["fbhp"], fbhp) &&
+                        filters::read(p["outhp"], outhp);
+        gf_ = std::tan(std::numbers::pi / sampleRate) * fbhp;
+        go_ = std::tan(std::numbers::pi * outhp / sampleRate);
+        return ok;
+    }
+
+    void reset(const double*, const double*, double* out) noexcept override {
+        for (double* a : {s_, d_, hp_})
+            std::fill(a, a + 5, 0.);
+        out[0] = 0.;
+    }
+
+    void step(const double* in, const double* knob, double* out) noexcept override {
+        const double g = law_.g(in[1], knob[0]), k = table(resKnots_, k_, knob[1]), x = gin_ * in[0];
+        const double c[4] = {c1_, 1., 1., 1.};
+        double w[4], di[4], lo[3], cs[4], e[4] = {g * filters::gain(d_[4]), 0., 0., 0.}, p[4], q[4];
+        for (int i = 0; i < 4; ++i) {
+            w[i] = g * filters::gain(d_[i]);
+            cs[i] = c[i] * s_[i];
+        }
+        di[0] = c[0] + w[0];
+        for (int i = 1; i < 4; ++i)
+            di[i] = c[i] + w[i - 1] + w[i];
+        for (int i = 0; i < 3; ++i)
+            lo[i] = -w[i];
+        thomas(lo, di, cs, p);
+        thomas(lo, di, e, q);
+        const double a = 1. / (1. + gf_), b = -hp_[0] / (1. + gf_);
+        const double v4 = (p[3] + q[3] * (x - k * b)) / (1. + q[3] * k * a);
+        const double fb = a * v4 + b, u = x - k * fb;
+        double v[4];
+        for (int i = 0; i < 4; ++i) {
+            v[i] = p[i] + q[i] * u;
+            s_[i] = 2. * v[i] - s_[i];
+        }
+        hp_[0] = 2. * (gf_ * fb + hp_[0]) - hp_[0];
+        const double yo = (v[3] - hp_[1]) / (1. + go_);
+        hp_[1] = 2. * (go_ * yo + hp_[1]) - hp_[1];
+        for (int i = 0; i < 3; ++i)
+            d_[i] = (v[i] - v[i + 1]) / vs_;
+        d_[3] = v[3] / vs_;
+        d_[4] = u / vin_;
+        out[0] = gout_ * yo;
+    }
+
+private:
+    /// symmetric tridiagonal solve: sub/super-diagonal `lo`, diagonal `di`
+    static void thomas(const double* lo, const double* di, const double* rhs, double* x) noexcept {
+        double c[3], d[4];
+        c[0] = lo[0] / di[0];
+        d[0] = rhs[0] / di[0];
+        for (int i = 1; i < 4; ++i) {
+            const double m = di[i] - lo[i - 1] * c[i - 1];
+            if (i < 3)
+                c[i] = lo[i] / m;
+            d[i] = (rhs[i] - lo[i - 1] * d[i - 1]) / m;
+        }
+        x[3] = d[3];
+        for (int i = 2; i >= 0; --i)
+            x[i] = d[i] - c[i] * x[i + 1];
+    }
+
+    filters::CutoffLaw law_;
+    std::vector<double> resKnots_, k_;
+    double c1_ = 0.545, vin_ = 0.05, vs_ = 0.05, gin_ = 0.01, gout_ = 50., gf_ = 0., go_ = 0.;
+    double s_[5]{}, d_[5]{}, hp_[5]{};
+};
 
 } // namespace livewdf::voicelite
