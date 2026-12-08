@@ -171,11 +171,8 @@
     const versions = document.getElementById("version-list");
     try {
       const list = (await releases()).filter((r) => !r.draft);
-      let stable = list.find((r) => !r.prerelease);
+      const stable = list.find((r) => !r.prerelease);
       if (!stable) throw new Error("no stable release");
-      // Until 1.0.5 is published its build is only out as the 1.0.4 nightly; offer that one.
-      const upcoming = list.find((r) => r.tag_name === "v1.0.4");
-      if (upcoming && stable.tag_name === "v1.0.2") stable = upcoming;
       const files = filesOf(stable);
       const platform = await detectPlatform();
       installs.forEach((box) => fillInstall(box, stable, files, platform));
