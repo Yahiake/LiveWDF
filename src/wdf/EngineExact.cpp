@@ -165,6 +165,8 @@ struct ExactModule {
         std::vector<double> rows, rowsFix;  // the capacitor waves and watched voltages against the right-hand side
         std::vector<int> piv;
         long long efixStamp = -1;
+        std::vector<double> bw;  // a smooth module's dynamics input against the device and boundary rows, amps following
+        bool bwReady = false;
     };
     struct Guard {
         int kind, index;  // 0: rate of amp `index`, 1: pole of amp `index`, 2: voltage of watched port `index`
@@ -174,6 +176,7 @@ struct ExactModule {
         std::uint64_t key = 0;
         long long gen = -1, used = 0;
         std::vector<double> a, phi, g1, g2, g3, g;
+        std::vector<double> quad;  // s(h) = Phi s0 + C0 b(0) + Cm b(T/2) + C1 b(T) for b quadratic, h = T then T/2
         std::vector<Guard> guards;
         std::vector<char> have;  // levels computed so far
         double norm = 0.0;
@@ -238,6 +241,11 @@ struct ExactModule {
     bool quadratic = false, midValid = false;
     std::vector<double> kap, kapPrev, sMid, xm, vPm, em, wK, vwK, bK, gK;
     const void* midAl = nullptr;
+    // the march-free sample
+    std::vector<double> bFix, bnd, bndKnot, dKnot, knotRhsBuf, knotB, vStart;
+    const void* fastAl = nullptr;
+    const void* fastDyn = nullptr;
+    long long fastSamples = 0;
     std::vector<Point> traj;
     int trajCount = 0;
     std::vector<long long> bps;
@@ -325,7 +333,8 @@ struct ExactSection {
         }
         for (size_t m = 0; m < modules.size(); ++m)
             if (modules[m].quadratic)
-                std::fprintf(stderr, "tangents module %zu: kept %lld reused %lld built %lld\n", m, modules[m].tanKeeps, modules[m].tanHits, modules[m].rebuilds);
+                std::fprintf(stderr, "tangents module %zu: kept %lld reused %lld built %lld; samples without the march %lld\n", m, modules[m].tanKeeps,
+                             modules[m].tanHits, modules[m].rebuilds, modules[m].fastSamples);
         std::fprintf(stderr, "exact fallbacks=%lld\n", fallbacks);
     }
 
@@ -749,6 +758,7 @@ struct ExactSection {
             luSolveTransposedColumns(al.luT.data(), al.piv.data(), y, na);
         }
         al.efixStamp = -1;
+        al.bwReady = false;
         ++m.algBuilds;
         return true;
     }
@@ -979,7 +989,8 @@ struct ExactSection {
         }
         dy.norm = norm;
         std::fill(dy.have.begin(), dy.have.end(), 0);
-        int start = m.chunkLevel;
+        const int lowest = m.quadratic ? 0 : m.chunkLevel;
+        int start = lowest;
         while (norm * e.T_ / std::ldexp(1.0, start) > 0.125)
             ++start;
         const size_t nn = static_cast<size_t>(n * n);
@@ -993,7 +1004,7 @@ struct ExactSection {
         double* G2 = at(dy.g2, t4, start);
         double* G3 = at(dy.g3, t5, start);
         double h = taylor(e, m, dy, start, Phi, G1, G2, G3);
-        for (int level = start - 1; level >= m.chunkLevel; --level) {
+        for (int level = start - 1; level >= lowest; --level) {
             double* P = at(dy.phi, t2, level);
             double* Q1 = at(dy.g1, t3, level);
             double* Q2 = at(dy.g2, t4, level);
@@ -1017,6 +1028,24 @@ struct ExactSection {
             G2 = Q2;
             G3 = Q3;
             h *= 2.0;
+        }
+        if (m.quadratic) {
+            // b(tau) = b0 + (-3 b0 + 4 bm - b1) tau / T + (2 b0 - 4 bm + 2 b1) tau^2 / T^2 through the sample's knots.
+            const double T = e.T_;
+            for (int level = 0; level < 2; ++level) {
+                const size_t off = static_cast<size_t>(level) * nn;
+                const double* P1 = dy.g1.data() + off;
+                const double* P2 = dy.g2.data() + off;
+                const double* P3 = dy.g3.data() + off;
+                double* C0 = dy.quad.data() + static_cast<size_t>(level * 3) * nn;
+                double* Cm = C0 + nn;
+                double* C1 = Cm + nn;
+                for (size_t i = 0; i < nn; ++i) {
+                    C0[i] = P1[i] - 3.0 * P2[i] / T + 2.0 * P3[i] / (T * T);
+                    Cm[i] = 4.0 * P2[i] / T - 4.0 * P3[i] / (T * T);
+                    C1[i] = -P2[i] / T + 2.0 * P3[i] / (T * T);
+                }
+            }
         }
         ++m.dynBuilds;
     }
@@ -1285,6 +1314,202 @@ struct ExactSection {
             for (int p = 0; p < Km; ++p)
                 vP[p] += colu[p] * xu;
         }
+    }
+
+    // A smooth module's sample without the march: with its op-amps following and no breakpoint inside, the input b is
+    // quadratic through the sample, so the states at T / 2 and T come straight from the knots' inputs. Returns false
+    // where a guard would ask for the march.
+    void solveAt(ExactModule& m, const ExactModule::Alg& al, const double* rhs, const double* st, double* x, double* vP) {
+        std::copy(al.efix.begin(), al.efix.begin() + m.na, x);
+        for (int u = 0; u < m.nAct; ++u)
+            x[u] += rhs[u];
+        luSolveColumns(al.luT.data(), al.piv.data(), x, m.na);
+        for (int u = 0; u < m.na; ++u) {
+            const double* wsu = al.ws.data() + u * m.n;
+            double v = x[u];
+            for (int c = 0; c < m.n; ++c)
+                v += wsu[c] * st[c];
+            x[u] = v;
+        }
+        std::copy(m.qh.begin(), m.qh.begin() + m.K, vP);
+        for (int u = 0; u < m.na; ++u) {
+            const double xu = x[u];
+            const double* colu = m.pzT.data() + u * m.nq;
+            for (int p = 0; p < m.K; ++p)
+                vP[p] += colu[p] * xu;
+        }
+    }
+
+    void knotRhs(const ExactModule& m, const double* d, const double* bnd, double* rhs) const {
+        for (int R = 0; R < m.nActP; ++R)
+            rhs[R] = d[m.act[static_cast<size_t>(R)]];
+        for (int b = 0; b < m.nB; ++b)
+            rhs[m.nActP + b] = bnd[b];
+    }
+
+    // The dynamics input at a knot and the guards there.
+    void knotInput(const EngineStep& e, const ExactModule& m, const ExactModule::Alg& al, const double* rhs, double* b) const {
+        for (int c = 0; c < m.n; ++c) {
+            const double* row = al.bw.data() + c * m.nAct;
+            double v = m.bFix[static_cast<size_t>(c)];
+            for (int u = 0; u < m.nAct; ++u)
+                v += row[u] * rhs[u];
+            b[c] = v;
+        }
+        (void)e;
+    }
+
+    bool guardsHold(const EngineStep& e, ExactModule& m, const ExactModule::Alg& al, const ExactModule::Dyn& dy, const double* rhs,
+                    const double* st) const {
+        double* vw = m.lo.data();
+        for (int w = 0; w < m.nw; ++w) {
+            const double* y = al.rows.data() + (m.nc + w) * m.na;
+            double v = al.rowsFix[static_cast<size_t>(m.nc + w)];
+            for (int u = 0; u < m.nAct; ++u)
+                v += y[u] * rhs[u];
+            vw[w] = v;
+        }
+        for (size_t q = 0; q < dy.guards.size(); ++q) {
+            const auto& gq = dy.guards[q];
+            double base = 0.0;
+            if (gq.kind == 0) {
+                const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(gq.index)])]];
+                const int wp = m.ampWatch[static_cast<size_t>(2 * gq.index)], wn = m.ampWatch[static_cast<size_t>(2 * gq.index + 1)];
+                base = OpAmpEngineLaw::alpha(oa, 1.0) * oa.openLoopGain * (vw[wp] - vw[wn]);
+            } else if (gq.kind == 2) {
+                base = vw[gq.index];
+            }
+            double g = gq.sign * base + gq.constant;
+            const double* row = dy.g.data() + q * static_cast<size_t>(m.n);
+            for (int c = 0; c < m.n; ++c)
+                g += row[c] * st[c];
+            if (!(g > 0.0))
+                return false;
+        }
+        return true;
+    }
+
+    // Prepares the sample's fixed parts; false when the march is needed.
+    bool fastSetup(EngineStep& e, ExactModule& m) {
+        if (!m.bps.empty() && !(m.bps.size() == 1 && m.bps[0] == kFull / 2))
+            return false;
+        m.ampMode = m.ampMode0;
+        std::copy(m.s0.begin(), m.s0.end(), m.s.begin());
+        m.tA = 0;
+        m.tE = kFull / 2;
+        m.segAlg = nullptr;
+        const ExactModule::Alg* al = settle(e, m, m.s.data(), 0);
+        if (!al)
+            return false;
+        for (int j = 0; j < m.nop; ++j)
+            if (m.ampMode[static_cast<size_t>(j)] != Follow)
+                return false;
+        const ExactModule::Dyn* dy = dyn(e, m, *al);
+        auto& a = const_cast<ExactModule::Alg&>(*al);
+        if (!a.bwReady) {
+            const double twoOverT = 2.0 / e.T_;
+            for (int c = 0; c < m.n; ++c) {
+                double* row = a.bw.data() + c * m.nAct;
+                for (int u = 0; u < m.nAct; ++u) {
+                    if (c < m.nc) {
+                        row[u] = -twoOverT * a.rows[static_cast<size_t>(c * m.na + u)];
+                    } else {
+                        const int j = c - m.nc;
+                        const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(j)])]];
+                        const int wp = m.ampWatch[static_cast<size_t>(2 * j)], wn = m.ampWatch[static_cast<size_t>(2 * j + 1)];
+                        row[u] = OpAmpEngineLaw::alpha(oa, 1.0) * oa.openLoopGain *
+                                 (a.rows[static_cast<size_t>((m.nc + wp) * m.na + u)] - a.rows[static_cast<size_t>((m.nc + wn) * m.na + u)]);
+                    }
+                }
+            }
+            a.bwReady = true;
+        }
+        const double twoOverT = 2.0 / e.T_;
+        for (int k = 0; k < m.nc; ++k)
+            m.bFix[static_cast<size_t>(k)] = -twoOverT * al->rowsFix[static_cast<size_t>(k)];
+        for (int j = 0; j < m.nop; ++j) {
+            const OpAmpModel& oa = e.opAmps_[ampIndex[static_cast<size_t>(m.amp[static_cast<size_t>(j)])]];
+            const int wp = m.ampWatch[static_cast<size_t>(2 * j)], wn = m.ampWatch[static_cast<size_t>(2 * j + 1)];
+            m.bFix[static_cast<size_t>(m.nc + j)] = OpAmpEngineLaw::alpha(oa, 1.0) * oa.openLoopGain *
+                                                     (al->rowsFix[static_cast<size_t>(m.nc + wp)] - al->rowsFix[static_cast<size_t>(m.nc + wn)]);
+        }
+        for (int b = 0; b < m.nB; ++b) {
+            m.bnd[static_cast<size_t>(3 * b)] = boundaryAt(m, b, 0);
+            m.bnd[static_cast<size_t>(3 * b + 1)] = boundaryAt(m, b, kFull / 2);
+            m.bnd[static_cast<size_t>(3 * b + 2)] = boundaryAt(m, b, kFull);
+        }
+        m.fastAl = al;
+        m.fastDyn = dy;
+        return true;
+    }
+
+    // One pass from d0, d1 and kap: the states and port voltages at T / 2 and T.
+    bool fastPass(const EngineStep& e, ExactModule& m) {
+        const auto& al = *static_cast<const ExactModule::Alg*>(m.fastAl);
+        const auto& dy = *static_cast<const ExactModule::Dyn*>(m.fastDyn);
+        const int n = m.n, nA = m.nAct;
+        const size_t nn = static_cast<size_t>(n * n);
+        double* rhs = m.knotRhsBuf.data();
+        double* b = m.knotB.data();
+        double* bn = m.bndKnot.data();
+        for (int k = 0; k < 3; ++k) {
+            for (int p = 0; p < m.K; ++p) {
+                const size_t q = static_cast<size_t>(p);
+                m.dKnot[q] = k == 0 ? m.d0[q] : k == 2 ? m.d1[q] : 0.5 * (m.d0[q] + m.d1[q]) + 0.25 * m.kap[q];
+            }
+            for (int bb = 0; bb < m.nB; ++bb)
+                bn[bb] = m.bnd[static_cast<size_t>(3 * bb + k)];
+            knotRhs(m, m.dKnot.data(), bn, rhs + k * nA);
+            knotInput(e, m, al, rhs + k * nA, b + k * n);
+        }
+        for (int level = 0; level < 2; ++level) {
+            const double* P = dy.phi.data() + static_cast<size_t>(level) * nn;
+            const double* C = dy.quad.data() + static_cast<size_t>(level * 3) * nn;
+            double* out = level == 0 ? m.s.data() : m.sMid.data();
+            for (int r = 0; r < n; ++r) {
+                double v = 0.0;
+                for (int c = 0; c < n; ++c)
+                    v += P[r * n + c] * m.s0[static_cast<size_t>(c)] + C[r * n + c] * b[c] + C[nn + r * n + c] * b[n + c] +
+                         C[2 * nn + r * n + c] * b[2 * n + c];
+                out[r] = v;
+            }
+        }
+        if (!guardsHold(e, m, al, dy, rhs + nA, m.sMid.data()) || !guardsHold(e, m, al, dy, rhs + 2 * nA, m.s.data()))
+            return false;
+        solveAt(m, al, rhs + 2 * nA, m.s.data(), m.x.data(), m.vP.data());
+        solveAt(m, al, rhs + nA, m.sMid.data(), m.xm.data(), m.vPm.data());
+        return true;
+    }
+
+    // The exported trajectory of a fast sample: its start, middle where the chord needs it, and end.
+    void fastRecord(ExactModule& m) {
+        if (m.exportPort.empty())
+            return;
+        const size_t ne = m.exportPort.size();
+        m.trajCount = 0;
+        m.pendN = 0;
+        double* v = m.fv.data();
+        const auto& al = *static_cast<const ExactModule::Alg*>(m.fastAl);
+        for (size_t k = 0; k < ne; ++k) {
+            const int w = m.exportWatch[k];
+            const double* y = al.rows.data() + (m.nc + w) * m.na;
+            double vk = al.rowsFix[static_cast<size_t>(m.nc + w)];
+            for (int u = 0; u < m.nAct; ++u)
+                vk += y[u] * m.knotRhsBuf[static_cast<size_t>(u)];
+            for (int c = 0; c < m.n; ++c)
+                vk += al.vs[static_cast<size_t>(w * m.n + c)] * m.s0[static_cast<size_t>(c)];
+            v[k] = vk;
+        }
+        append(m, 0, v);
+        for (size_t k = 0; k < ne; ++k)
+            v[k] = m.vPm[static_cast<size_t>(m.exportPort[k])];
+        pend(m, kFull / 2, v);
+        for (size_t k = 0; k < ne; ++k)
+            v[k] = m.vP[static_cast<size_t>(m.exportPort[k])];
+        if (m.pendN > 0 && !chordHolds(m, kFull, v))
+            flush(m);
+        m.pendN = 0;
+        append(m, kFull, v);
     }
 
     // The local port voltages at T / 2 from the state the march kept there.
@@ -1665,9 +1890,12 @@ struct ExactSection {
             m.d1[q] = m.d0[q] + (keep ? m.dStep[q] - predictCurve * 2.0 * m.kapPrev[q] : 0.0);
             m.kap[q] = keep ? m.kapPrev[q] : 0.0;
         }
+        bool fast = fastSetup(e, m);
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
             for (int pass = 0; pass < kMaxPasses; ++pass) {
-                if (!march(e, m, flips, flipsAt) || !m.midValid)
+                if (fast && !fastPass(e, m))
+                    fast = false;
+                if (!fast && (!march(e, m, flips, flipsAt) || !m.midValid))
                     return false;
                 ++m.passes;
                 sweep(e, m, m.vP.data());
@@ -1681,7 +1909,8 @@ struct ExactSection {
                         settled = false;
                     worstEnd = std::max(worstEnd, std::abs(dnew - m.d1[static_cast<size_t>(p)]) / (kRemTol * std::abs(i) + 1e-11));
                 }
-                midState(m);
+                if (!fast)
+                    midState(m);
                 remainder(e, m, m.vPm.data(), m.em.data());
                 for (int p = 0; p < m.K; ++p) {
                     const size_t q = static_cast<size_t>(p);
@@ -1698,6 +1927,10 @@ struct ExactSection {
                     std::fprintf(stderr, "pass sample=%lld lin=%d pass=%d end %.3g mid %.3g\n", sample, lin, pass, worstEnd, worstMid);
                 }
                 if (settled) {
+                    if (fast) {
+                        fastRecord(m);
+                        ++m.fastSamples;
+                    }
                     for (int p = 0; p < m.K; ++p)
                         m.dStep[static_cast<size_t>(p)] = m.d1[static_cast<size_t>(p)] - m.d0[static_cast<size_t>(p)];
                     std::copy(m.kap.begin(), m.kap.end(), m.kapPrev.begin());
@@ -1715,6 +1948,7 @@ struct ExactSection {
                 const size_t q = static_cast<size_t>(p);
                 m.kap[q] = 4.0 * (m.em[q] - 0.5 * (m.d0[q] + m.d1[q]));
             }
+            fast = fast && fastSetup(e, m);
         }
         return false;
     }
@@ -2111,6 +2345,13 @@ void EngineStep::detectExactSection() {
         m.wK.assign(static_cast<size_t>(m.nc), 0.0);
         m.vwK.assign(static_cast<size_t>(m.nw), 0.0);
         m.bK.assign(static_cast<size_t>(m.nc + m.nop), 0.0);
+        m.bFix.assign(static_cast<size_t>(m.n), 0.0);
+        m.bnd.assign(static_cast<size_t>(3 * m.nB), 0.0);
+        m.bndKnot.assign(static_cast<size_t>(m.nB), 0.0);
+        m.dKnot.assign(static_cast<size_t>(m.K), 0.0);
+        m.knotRhsBuf.assign(static_cast<size_t>(3 * m.nAct), 0.0);
+        m.knotB.assign(static_cast<size_t>(3 * m.n), 0.0);
+        m.vStart.assign(static_cast<size_t>(m.K), 0.0);
         const size_t n = static_cast<size_t>(m.n), na = static_cast<size_t>(m.na), km = static_cast<size_t>(m.K),
                      nq = static_cast<size_t>(m.nq);
         m.tanG.assign(km * km, 0.0);
@@ -2160,6 +2401,7 @@ void EngineStep::detectExactSection() {
             al.efix.assign(na, 0.0);
             al.rows.assign((static_cast<size_t>(m.nc + m.nw)) * na, 0.0);
             al.rowsFix.assign(static_cast<size_t>(m.nc + m.nw), 0.0);
+            al.bw.assign(n * static_cast<size_t>(m.nAct), 0.0);
         }
         m.dyns.resize(kDynSlots);
         for (auto& dy : m.dyns) {
@@ -2168,6 +2410,7 @@ void EngineStep::detectExactSection() {
             dy.g1.assign((kLevels + 1) * n * n, 0.0);
             dy.g2.assign((kLevels + 1) * n * n, 0.0);
             dy.g3.assign((kLevels + 1) * n * n, 0.0);
+            dy.quad.assign(6 * n * n, 0.0);
             dy.g.assign(maxGuards * n, 0.0);
             dy.guards.reserve(maxGuards);
             dy.have.assign(kLevels + 1, 0);
