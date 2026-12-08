@@ -13,7 +13,7 @@ namespace livewdf::voicelite {
 
 class Ladder4 final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {"in"}; }
+    std::vector<std::string> inputs() const override { return {"in", "cutoff_cv"}; }
     std::vector<std::string> knobs() const override { return {"cutoff", "resonance"}; }
     std::vector<std::string> outputs() const override { return {"out"}; }
 
@@ -34,6 +34,7 @@ public:
         bias_ = p["bias"].asDouble();
         const auto sat = read(p["sat"]);
         resShift_ = p["res_shift"].asDouble();
+        octavesPerVolt_ = p["octaves_per_volt"].asDouble(1.);
         drive_ = p["drive"].asDouble();
         rate_ = sampleRate;
         const double k = 2. * p["in_tau_s"].asDouble() * sampleRate;
@@ -50,13 +51,13 @@ public:
         d_.fill(0.);
         hpStart_ = in[0];
         hpZ_ = 0.;
-        lastCut_ = lastRes_ = NAN;
-        maps(knob[0], knob[1]);
+        lastCut_ = lastRes_ = lastCv_ = NAN;
+        maps(knob[0], knob[1], in[1]);
         out[0] = offset_;
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
-        maps(knob[0], knob[1]);
+        maps(knob[0], knob[1], in[1]);
         const double u0 = in[0] - hpStart_, hp = hpB0_ * u0 + hpZ_;
         hpZ_ = -hpB0_ * u0 - hpA1_ * hp;
         const double x = hp * drive_ + inBias_;
@@ -84,13 +85,14 @@ public:
     }
 
 private:
-    void maps(double cut, double res) noexcept {
-        if (cut == lastCut_ && res == lastRes_)
+    void maps(double cut, double res, double cv) noexcept {
+        if (cut == lastCut_ && res == lastRes_ && cv == lastCv_)
             return;
         lastCut_ = cut;
         lastRes_ = res;
+        lastCv_ = cv;
         const double r = std::log(res + resShift_);
-        const double fc = std::min(std::exp(table(cut_, logFc_, cut)), 0.49 * rate_);
+        const double fc = std::min(std::exp(table(cut_, logFc_, cut) + std::numbers::ln2 * octavesPerVolt_ * cv), 0.49 * rate_);
         g_ = std::tan(std::numbers::pi * fc / rate_);
         const double kf = std::exp(table(res_, logKr_, r));
         gain_ = std::exp(table(cut_, logGain_, cut));
@@ -101,7 +103,7 @@ private:
     std::vector<double> cut_, res_, logFc_, logKr_, logGain_;
     std::array<double, 4> sat_{}, s_{}, d_{};
     double rate_ = 48000., resShift_ = 0., drive_ = 1., hpB0_ = 1., hpA1_ = 0., hpStart_ = 0., hpZ_ = 0.;
-    double lastCut_ = NAN, lastRes_ = NAN, g_ = 0., k_ = 0., gain_ = 1., offset_ = 0., bias_ = 0., inBias_ = 0.;
+    double octavesPerVolt_ = 1., lastCut_ = NAN, lastRes_ = NAN, lastCv_ = NAN, g_ = 0., k_ = 0., gain_ = 1., offset_ = 0., bias_ = 0., inBias_ = 0.;
 };
 
 } // namespace livewdf::voicelite
