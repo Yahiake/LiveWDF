@@ -30,6 +30,7 @@ def knob_problem(d, n, di):
             return f"{f}positions.npy is {p.shape}, not one row per piece and one column per control {(n, len(c))} (rule 7)"
         ctl += c; ps.append(p)
     p = np.concatenate(ps, 1)
+    p[:, [j for j, c in enumerate(ctl) if c.get("switch") and p[:, j].min() == p[:, j].max()]] = 0  # a held multi-throw switch holds its throw index (rules 10, 16)
     if not np.isfinite(p).all() or p.min(initial=0) < 0 or p.max(initial=1) > 1:
         return "positions outside 0..1 (rule 8)"
     level = [j for j, c in enumerate(ctl) if c.get("level")]
