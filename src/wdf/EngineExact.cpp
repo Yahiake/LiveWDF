@@ -2159,12 +2159,13 @@ void EngineStep::detectExactSection() {
         }
         case DeviceKind::Diode: {
             const DiodeModel& dm = comp_.diode[dev.compIndex].second;
-            if (dm.stack || dm.perveance > 0.0 || dm.bv > 0.0)
-                return;
             if (!m.switching) {
                 m.smooth.push_back(d);
                 break;
             }
+            // The piecewise-linear law below has no breakdown branch; a smooth diode keeps its whole law.
+            if (dm.stack || dm.perveance > 0.0 || dm.bv > 0.0)
+                return;
             // Off: the reverse line; on: tangents at a few currents. Their maximum is convex like the law itself.
             ExactModule::Diode pwl{dev.portBase, 1, {}, {}, {}};
             double i1 = 0.0, i2 = 0.0, di = 0.0;
