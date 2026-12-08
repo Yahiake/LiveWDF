@@ -298,9 +298,9 @@ struct ExactSection {
         for (size_t m = 0; m < modules.size(); ++m) {
             const auto& md = modules[m];
             const double ns = static_cast<double>(std::max<long long>(md.samples, 1));
-            std::fprintf(stderr, "phases module %zu (kcyc/sample, calls/sample): start %.2f tangent %.2f/%.2f remainder %.2f/%.2f march %.2f/%.2f settle %.2f fullState %.2f segment %.2f/%.2f dyn %.2f\n", m,
+            std::fprintf(stderr, "phases module %zu (kcyc/sample, calls/sample): start %.2f tangent %.2f/%.2f remainder %.2f/%.2f march %.2f/%.2f settle %.2f fullState %.2f segment %.2f/%.2f dyn %.2f bps %.2f\n", m,
                          md.cyc[0] / ns / 1e3, md.cyc[1] / ns / 1e3, md.cnt[1] / ns, md.cyc[2] / ns / 1e3, md.cnt[2] / ns, md.cyc[3] / ns / 1e3, md.cnt[3] / ns,
-                         md.cyc[5] / ns / 1e3, md.cyc[4] / ns / 1e3, md.cyc[6] / ns / 1e3, md.cnt[6] / ns, md.cyc[7] / ns / 1e3);
+                         md.cyc[5] / ns / 1e3, md.cyc[4] / ns / 1e3, md.cyc[6] / ns / 1e3, md.cnt[6] / ns, md.cyc[7] / ns / 1e3, md.cnt[4] / ns);
         }
         std::fprintf(stderr, "exact fallbacks=%lld\n", fallbacks);
     }
@@ -1369,6 +1369,15 @@ struct ExactSection {
                 m.bps.push_back(t);
         std::sort(m.bps.begin(), m.bps.end());
         m.bps.erase(std::unique(m.bps.begin(), m.bps.end()), m.bps.end());
+        m.cnt[4] += m.bps.size();
+        if (m.nB > 0 && traceLeft > 0 && m.bps.size() > 2 && sample > 20000) {
+            --traceLeft;
+            const auto& owner = modules[static_cast<size_t>(m.bOwner[0])];
+            std::fprintf(stderr, "bps module K=%d sample=%lld:", m.K, sample);
+            for (int k = 0; k < owner.trajCount; ++k)
+                std::fprintf(stderr, " %lld:%.6f", owner.traj[static_cast<size_t>(k)].t, owner.traj[static_cast<size_t>(k)].v[0]);
+            std::fprintf(stderr, "\n");
+        }
         m.ampMode0 = m.ampMode;
         m.seg0 = m.seg;
         m.cyc[0] += __rdtsc() - c0;
