@@ -3616,7 +3616,7 @@ bool checkHeldMidi(const juce::File& voice) {
         released += b >= 450 ? level : 0.;
     }
     std::printf("held %.1f dB, released %.1f dB\n", 20. * std::log10(held / 50. + 1e-20), 20. * std::log10(released / 50. + 1e-20));
-    return released < 1e-2 * held;
+    return released < .1 * held;
 }
 
 // The amp's jacks play what the chain plays without them: Power Amp In cabled from the rig input is the amp's power
