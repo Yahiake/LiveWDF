@@ -401,6 +401,11 @@ inline const BjtEntry kBjtTable[] = {
     {"2N3392", withForwardRolloff(withLowCurrentCorrections(
                    makeEM(6.734e-15, 581.2, 0.7371, 1.0, 1.0), 74.03, 4.825e-15, 1.259),
                66.78e-3)},
+    // TI TIS97 (Minimoog filter ladder): the 2N3904 die, gain terms scaled to
+    // hFE 418 at 1 mA, 5 V, the middle of its 250-700 grade.
+    {"TIS97", withForwardRolloff(withLowCurrentCorrections(
+                  makeEM(6.734e-15, 1237.3, 0.7371, 1.0, 1.0), 74.03, 2.266e-15, 1.259),
+              66.78e-3)},
     // RCA CA3046 array transistor: hFE 100 and VBE 0.715 V at 1 mA, 3 V (typical).
     {"CA3046",  makeEM(9.7e-16,  100.0,  1.0,   1.0,   1.0,   false)},
 
