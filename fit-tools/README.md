@@ -13,6 +13,6 @@ Data stays out of the repo: pools, fits, results and `lites.sqlite3` live in `$L
   `fastfit.py` the model and losses, `holdout.py` the loader).
 - `scorepass.py`, `scoreamp.py`: the uniform scorer; `litesdb.py`: the fit record.
 - `queue/`: `driver.py <queue dir>` pulls `jobs.jsonl` onto the kfit, bfit and laptop lanes; `candcheck.py` and
-  `dbscore.py` score candidates through the plugin and record the results.
+  `dbscore.py` score candidates through the plugin and record the results. `kq` runs autolite as Jobs on the cluster (`queue/README.md`).
 
 Fits run remote through `$AUTOLITE_RUNNER <dir> -- <command>` (default `livewdf-kfit`), exit 75 gives the device back.

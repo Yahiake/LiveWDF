@@ -25,6 +25,9 @@ def pick(lane):
 
 def lane(name):
     while True:
+        if name == "bfit" and subprocess.run(["timeout", "8", "ssh", "batocera-fit", "true"], capture_output=True).returncode:
+            if os.path.exists(f"{O}/STOP"): return
+            time.sleep(120); continue  # the box is off the network: its jobs go to the other lanes
         j = pick(name)
         if not j:
             if os.path.exists(f"{O}/STOP"): return
