@@ -817,7 +817,7 @@ def prepare_target(target, spectral="mel"):
     # Gaps and decays: frames 10 dB or more under the chunk's loudest weigh fully in a per-band dB error, so the
     # quiet tail between notes keeps its level and colour; the floor sits 70 dB under the loudest frame.
     total = torch.stft(target, 1024, 512, window=hann(1024), return_complex=True).abs().square().sum(1)
-    floor = (total.amax(-1, keepdim=True) * 1e-7).unsqueeze(-1)
+    floor = (total.amax(-1, keepdim=True) * 1e-7).clamp(min=torch.finfo(target.dtype).tiny).unsqueeze(-1)  # a silent chunk: log10(0) and a nan gradient
     bands = band_db(target, floor)
     level = 10 * torch.log10(total + floor[..., 0])
     gap_w = (level < level.amax(-1, keepdim=True) - 10).float().unsqueeze(-1)
