@@ -22,7 +22,7 @@
 #define LEAN_LOOP_BLOCK_BYTES 41u
 #define LEAN_LOOP_RING 720u             /* codec blocks: longer than the A hold (1 s = 690 blocks) */
 #define LEAN_LOOP_SEAM 2u               /* blocks recorded past the loop end, crossfaded into its start */
-#define LEAN_LOOP_DRAIN 2u              /* ring blocks committed per DSP block */
+#define LEAN_LOOP_DRAIN 2u              /* ring blocks committed per DSP block while catching up */
 #define LEAN_LOOP_TAPS 31u
 
 enum lean_loop_state { LEAN_LOOP_EMPTY, LEAN_LOOP_RECORDING, LEAN_LOOP_PLAYING, LEAN_LOOP_OVERDUB, LEAN_LOOP_STOPPED };
@@ -37,7 +37,7 @@ typedef struct {
     uint32_t cap, half;                 /* codec blocks of audio; the layer starts at half */
     uint32_t len, pos, rec;
     uint32_t ring_head, ring_tail, ring_pending;
-    uint8_t state, prev, tent, closing, seam_due, pending, layered, has_layer, undone;
+    uint8_t state, prev, tent, closing, seam_due, seam_b, pending, layered, has_layer, undone;
     float gain, rec_level, play_level;
     float dec_hist[LEAN_LOOP_TAPS - 1u + 64u], int_hist[LEAN_LOOP_N + 16u];
 } lean_looper;

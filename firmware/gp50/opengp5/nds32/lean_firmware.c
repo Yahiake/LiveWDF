@@ -96,6 +96,7 @@ void fw_para_click(void) { lean_ui_para_click(); }
 void fw_para_hold(void) { lean_ui_para_hold(); }
 void fw_para_turn(int detents) { lean_ui_para_turn(detents); }
 void fw_gp50_encoder_turn(unsigned encoder, int detents) { lean_ui_knob(encoder, detents); }
+void fw_gp50_expression(unsigned value) { lean_ui_expression((uint8_t)value); }
 
 void fw_gp50_button(unsigned button, int down)
 {

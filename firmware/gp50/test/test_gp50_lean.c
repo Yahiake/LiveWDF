@@ -181,7 +181,7 @@ static void test_budget_refusal(void)
         if (!strcmp(lean_model_table[m].name, "Fuzz Face")) fuzz = m;
         if (!strcmp(lean_model_table[m].name, "Micro Amp")) micro = m;
     }
-    CHECK(lean_budget_limit() == LEAN_BLOCK_CYCLES * 82u / 100u);
+    CHECK(lean_budget_limit() == LEAN_BLOCK_CYCLES * (LEAN_HEADROOM_PCT - LEAN_LOOPER_RESERVE_PCT) / 100u);
     CHECK(lean_patch_cycles(&p) <= lean_budget_limit());
     lean_budget_try(&p, LEAN_DIST, fuzz, &fits);
     CHECK(!fits);

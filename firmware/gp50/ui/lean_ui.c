@@ -45,6 +45,8 @@ static struct {
     char msg[3][28];
 } ui;
 
+static void patch_label(char *s);
+
 static unsigned model_by_name(const char *name)
 {
     for (unsigned m = 0; m < lean_model_count; m++) if (!strcmp(lean_model_table[m].name, name)) return m;
@@ -102,10 +104,11 @@ static int load(unsigned n)
     uint32_t c = lean_patch_cycles(&p);
     if (c > lean_budget_limit()) {
         char a[28], b[28], *e;
+        if (ui.msg_until) return 0;
         e = put(a, n < 9u ? "P0" : "P"); e = put_u(e, n + 1u); put(e, " does not fit");
         e = put(b, "needs "); e = put_u(e, lean_cycles_pct(c)); e = put(e, "% of "); e = put_u(e, lean_cycles_pct(lean_budget_limit()));
         put(e, "%");
-        message(1, a, b, "skipped");
+        message(1, a, b, 0);
         return 0;
     }
     ui.patch = p;
@@ -118,8 +121,10 @@ static int load(unsigned n)
 
 static void step_patch(int dir)
 {
+    ui.msg_until = 0;                                    /* only the first refused patch is named */
     for (unsigned i = 1; i <= LEAN_PATCHES; i++)
-        if (load((ui.patch_no + LEAN_PATCHES + (unsigned)(dir * (int)i)) % LEAN_PATCHES)) return;
+        if (load((ui.patch_no + LEAN_PATCHES + (unsigned)(dir * (int)i)) % LEAN_PATCHES)) break;
+    if (ui.msg_until) { char *e = put(ui.msg[2], "skipped, now "); patch_label(e); }
 }
 
 void lean_ui_init(void)

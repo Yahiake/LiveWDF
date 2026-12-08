@@ -21,28 +21,28 @@ static void encode(const float *x, uint8_t *b)
     while (s < 15u && peak * (float)(2u << s) <= 1.0f) s++;
     scale = 511.0f * (float)(1u << s);
     b[0] = (uint8_t)s;
-    for (unsigned n = 0; n < LEAN_LOOP_N; n += 4) {
-        uint64_t w = 0;
+    for (unsigned n = 0; n < LEAN_LOOP_N; n += 4, b += 5) {
+        unsigned u[4];
         for (unsigned k = 0; k < 4; k++) {
             float v = x[n + k] * scale;
             int q = (int)(v + (v >= 0.0f ? 0.5f : -0.5f));
-            q = q > 511 ? 511 : q < -511 ? -511 : q;
-            w |= (uint64_t)((unsigned)q & 0x3FFu) << (10u * k);
+            u[k] = (unsigned)(q > 511 ? 511 : q < -511 ? -511 : q) & 0x3FFu;
         }
-        for (unsigned k = 0; k < 5; k++) b[1u + n / 4u * 5u + k] = (uint8_t)(w >> (8u * k));
+        b[1] = (uint8_t)u[0];
+        b[2] = (uint8_t)(u[0] >> 8 | u[1] << 2);
+        b[3] = (uint8_t)(u[1] >> 6 | u[2] << 4);
+        b[4] = (uint8_t)(u[2] >> 4 | u[3] << 6);
+        b[5] = (uint8_t)(u[3] >> 2);
     }
 }
 
 static void decode_add(const uint8_t *b, float *x)
 {
     float inv = 1.0f / (511.0f * (float)(1u << (b[0] & 15u)));
-    for (unsigned n = 0; n < LEAN_LOOP_N; n += 4) {
-        uint64_t w = 0;
-        for (unsigned k = 0; k < 5; k++) w |= (uint64_t)b[1u + n / 4u * 5u + k] << (8u * k);
-        for (unsigned k = 0; k < 4; k++) {
-            int q = (int)((w >> (10u * k)) & 0x3FFu);
-            x[n + k] += (float)(q >= 512 ? q - 1024 : q) * inv;
-        }
+    for (unsigned n = 0; n < LEAN_LOOP_N; n += 4, b += 5) {
+        unsigned u[4] = { b[1] | (b[2] & 3u) << 8, b[2] >> 2 | (b[3] & 15u) << 6, b[3] >> 4 | (b[4] & 63u) << 4,
+                          b[4] >> 6 | (unsigned)b[5] << 2 };
+        for (unsigned k = 0; k < 4; k++) x[n + k] += (float)((int)(u[k] ^ 512u) - 512) * inv;
     }
 }
 
@@ -88,7 +88,7 @@ static void clear(lean_looper *l)
     l->len = l->pos = l->rec = 0;
     l->ring_head = l->ring_tail = l->ring_pending = 0;
     l->tent = T_NONE;
-    l->closing = l->seam_due = l->pending = l->layered = l->has_layer = l->undone = 0;
+    l->closing = l->seam_due = l->seam_b = l->pending = l->layered = l->has_layer = l->undone = 0;
     memset(l->valid, 0, 8u * ((l->half + 31u) / 32u));
 }
 
@@ -218,30 +218,32 @@ static void interpolate(lean_looper *l, const float *in, float *out)
     memmove(h, h + LEAN_LOOP_N, 16u * sizeof *h);
 }
 
-static void seam(lean_looper *l)
+/* One seam block per call: the tail recorded past the loop end crossfaded into the loop's start. */
+static void seam_step(lean_looper *l)
 {
-    float head[LEAN_LOOP_N], tail[LEAN_LOOP_N];
-    for (uint32_t b = 0; b < LEAN_LOOP_SEAM && b < l->len; b++) {
-        memset(head, 0, sizeof head);
-        memset(tail, 0, sizeof tail);
-        decode_add(base_block(l, b), head);
-        decode_add(base_block(l, l->len + b), tail);
-        for (unsigned n = 0; n < LEAN_LOOP_N; n++) {
-            float w = (float)(b * LEAN_LOOP_N + n) / (float)(LEAN_LOOP_SEAM * LEAN_LOOP_N);
-            head[n] = head[n] * w + tail[n] * (1.0f - w);
-        }
-        encode(head, base_block(l, b));
+    float head[LEAN_LOOP_N] = { 0 }, tail[LEAN_LOOP_N] = { 0 };
+    uint32_t b = l->seam_b++;
+    decode_add(base_block(l, b), head);
+    decode_add(base_block(l, l->len + b), tail);
+    for (unsigned n = 0; n < LEAN_LOOP_N; n++) {
+        float w = (float)(b * LEAN_LOOP_N + n) / (float)(LEAN_LOOP_SEAM * LEAN_LOOP_N);
+        head[n] = head[n] * w + tail[n] * (1.0f - w);
     }
+    encode(head, base_block(l, b));
+    if (l->seam_b < LEAN_LOOP_SEAM && l->seam_b < l->len) return;
     l->layered = l->len <= l->half;
-    l->closing = l->seam_due = 0;
+    l->closing = l->seam_due = l->seam_b = 0;
 }
 
 void lean_looper_process(lean_looper *l, float *io)
 {
     float rec[LEAN_LOOP_N], play[LEAN_LOOP_N] = { 0 }, up[64];
-    int audible = l->state == LEAN_LOOP_PLAYING || l->state == LEAN_LOOP_OVERDUB;
-    decimate(l, io, rec);
-    if ((l->state == LEAN_LOOP_RECORDING || l->closing) && l->rec < l->cap) {
+    float target = l->state == LEAN_LOOP_PLAYING || l->state == LEAN_LOOP_OVERDUB ? 1.0f : 0.0f;
+    int recording = (l->state == LEAN_LOOP_RECORDING || l->closing) && l->rec < l->cap;
+    int heard = target > 0.0f || l->gain > 0.0f;
+    if (recording || l->state == LEAN_LOOP_OVERDUB) decimate(l, io, rec);
+    else for (unsigned n = 0; n < LEAN_LOOP_TAPS - 1u; n++) l->dec_hist[n] = io[64u - (LEAN_LOOP_TAPS - 1u) + n] * l->rec_level;
+    if (recording) {
         encode(rec, base_block(l, l->rec++));
         if (l->state == LEAN_LOOP_RECORDING && l->rec + LEAN_LOOP_SEAM >= l->cap) {
             close_loop(l);
@@ -250,9 +252,11 @@ void lean_looper_process(lean_looper *l, float *io)
         }
     }
     if (l->len && l->state != LEAN_LOOP_RECORDING) {
-        decode_add(base_block(l, l->pos), play);
-        if (l->layered && bit(l->valid, l->pos) && !(l->undone && bit(l->latest, l->pos)))
-            decode_add(layer_block(l, l->pos), play);
+        if (heard) {
+            decode_add(base_block(l, l->pos), play);
+            if (l->layered && bit(l->valid, l->pos) && !(l->undone && bit(l->latest, l->pos)))
+                decode_add(layer_block(l, l->pos), play);
+        }
         if (l->state == LEAN_LOOP_OVERDUB && l->ring_head - l->ring_tail < LEAN_LOOP_RING) {
             uint32_t slot = l->ring_head % LEAN_LOOP_RING;
             encode(rec, l->ring + slot * LEAN_LOOP_BLOCK_BYTES);
@@ -261,15 +265,16 @@ void lean_looper_process(lean_looper *l, float *io)
         }
         l->pos = l->pos + 1u < l->len ? l->pos + 1u : 0u;
     }
-    for (unsigned k = 0; k < LEAN_LOOP_DRAIN && l->ring_tail != (l->pending ? l->ring_pending : l->ring_head); k++)
-        commit_entry(l);
-    if (l->seam_due && l->rec >= l->len + LEAN_LOOP_SEAM) seam(l);
+    uint32_t end = l->pending ? l->ring_pending : l->ring_head;
+    for (unsigned k = end - l->ring_tail > 1u ? LEAN_LOOP_DRAIN : 1u; k && l->ring_tail != end; k--) commit_entry(l);
+    if (l->seam_due && l->rec >= l->len + LEAN_LOOP_SEAM) seam_step(l);
+    if (!heard) return;
     interpolate(l, play, up);
     for (unsigned n = 0; n < 64u; n++) {
-        float target = audible ? 1.0f : 0.0f;
-        l->gain += l->gain < target ? 1.0f / 441.0f : l->gain > target ? -1.0f / 441.0f : 0.0f;
-        if (l->gain < 0.0f) l->gain = 0.0f;
-        if (l->gain > 1.0f) l->gain = 1.0f;
+        if (l->gain != target) {
+            l->gain += l->gain < target ? 1.0f / 441.0f : -1.0f / 441.0f;
+            if (l->gain < 0.0f || l->gain > 1.0f) l->gain = target;
+        }
         io[n] += up[n] * l->gain * l->play_level;
     }
 }
