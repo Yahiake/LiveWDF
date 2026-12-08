@@ -1,5 +1,5 @@
 /* gp50_link_sim: a simulated GP-50 on 127.0.0.1:<port> or on a pseudo-terminal, for the Rig app's "Link device"
- * without a pedal. stdin takes pedal-side actions: "knob <slot> <knob> <0..10000>", "load <patch>".
+ * without a pedal. stdin takes pedal-side actions: "knob <slot> <knob> <0..10000>", "load <patch>", and "show" prints the knobs.
  * --rate <bytes/s> throttles what the pedal reads, --drop-after <bytes> cuts the link once, --cycles-per-slot (default 2.0) turns the
  * simulated models' emulated slot counts into cycles. */
 #define _XOPEN_SOURCE 700
@@ -38,6 +38,10 @@ static void command(char* line) {
     int a, b, c;
     if (sscanf(line, "knob %d %d %d", &a, &b, &c) == 3)
         gp50_sim_turn(&sim, a, b, c);
+    else if (!strncmp(line, "show", 4))
+        for (a = 0; a < sim.edit.slots; ++a)
+            for (b = 0; b < sim.edit.slot[a].knobs; ++b)
+                fprintf(stderr, "sim: slot %d knob %d = %d\n", a, b, sim.edit.slot[a].knob[b]);
     else if (sscanf(line, "load %d", &a) == 1)
         fprintf(stderr, "sim: load %d -> status %d\n", a, gp50_sim_load(&sim, a));
 }
