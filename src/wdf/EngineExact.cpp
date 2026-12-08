@@ -1050,6 +1050,8 @@ struct ExactSection {
                 v += al.vs[static_cast<size_t>(w * m.n + c)] * st[c];
             pt.v[k] = v;
         }
+        if (m.switching && sample > 14000 && sample < 14010)
+            std::fprintf(stderr, "traj sample=%lld t=%lld v=%.9f inSeg=%d\n", sample, t, pt.v[0], inSegment ? 1 : 0);
     }
 
     // One march through the sample from s0 with the remainder ramp d0 -> d1: s ends at the sample end, x and vP
