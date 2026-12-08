@@ -260,6 +260,7 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         // preamp's tone near the host's Nyquist came out boosted.
         const double w = std::numbers::pi * fittedRate / rate, cw = std::cos(w), a0 = 1. + std::sin(w) / std::numbers::sqrt2;
         next.bandLimit_.set((1. - cw) / 2. / a0, (1. - cw) / a0, (1. - cw) / 2. / a0, -2. * cw / a0, (2. - a0) / a0);
+        next.bandLimited_ = true;
     }
     next.loaded_ = true;
     return true;
