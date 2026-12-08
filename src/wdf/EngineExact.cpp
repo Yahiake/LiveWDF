@@ -186,6 +186,10 @@ struct ExactModule {
     std::vector<int> col;                 // local q -> current column among the active ports, or -1
     std::vector<int> act;                 // active column -> local q
     std::vector<int> outCaps, outPorts;   // global capacitors and active ports outside the module
+    // The nonzero couplings of the module's ports (rows 0..nq) and capacitors (rows nq..nq+nc) to the held capacitor
+    // waves and port currents outside it, by row.
+    std::vector<int> heldStart, heldIndex;
+    std::vector<double> heldWeight;
     std::vector<double> prQ, zQ, pcC, xcC;  // the module's rows of the transfer, contiguous
     std::vector<double> pzT;                // [pr, -Z] of the module's ports by unknown, for port voltages
     std::vector<int> port;                // local q (P then B) -> global port
@@ -298,8 +302,8 @@ struct ExactSection {
         for (size_t m = 0; m < modules.size(); ++m) {
             const auto& md = modules[m];
             const double ns = static_cast<double>(std::max<long long>(md.samples, 1));
-            std::fprintf(stderr, "phases module %zu (kcyc/sample, calls/sample): start %.2f tangent %.2f/%.2f remainder %.2f/%.2f march %.2f/%.2f settle %.2f fullState %.2f segment %.2f/%.2f dyn %.2f bps %.2f\n", m,
-                         md.cyc[0] / ns / 1e3, md.cyc[1] / ns / 1e3, md.cnt[1] / ns, md.cyc[2] / ns / 1e3, md.cnt[2] / ns, md.cyc[3] / ns / 1e3, md.cnt[3] / ns,
+            std::fprintf(stderr, "phases module %zu held %zu/%zu (kcyc/sample, calls/sample): start %.2f tangent %.2f/%.2f remainder %.2f/%.2f march %.2f/%.2f settle %.2f fullState %.2f segment %.2f/%.2f dyn %.2f bps %.2f\n", m,
+                         md.heldIndex.size(), static_cast<size_t>(md.nq + md.nc) * (md.outCaps.size() + md.outPorts.size()), md.cyc[0] / ns / 1e3, md.cyc[1] / ns / 1e3, md.cnt[1] / ns, md.cyc[2] / ns / 1e3, md.cnt[2] / ns, md.cyc[3] / ns / 1e3, md.cnt[3] / ns,
                          md.cyc[5] / ns / 1e3, md.cyc[4] / ns / 1e3, md.cyc[6] / ns / 1e3, md.cnt[6] / ns, md.cyc[7] / ns / 1e3, md.cnt[4] / ns);
         }
         std::fprintf(stderr, "exact fallbacks=%lld\n", fallbacks);
@@ -366,6 +370,28 @@ struct ExactSection {
     }
 
     void localTransfer(ExactModule& m) {
+        m.heldStart.assign(1, 0);
+        m.heldIndex.clear();
+        m.heldWeight.clear();
+        for (int r = 0; r < m.nq + m.nc; ++r) {
+            const bool portRow = r < m.nq;
+            const int g = portRow ? m.port[static_cast<size_t>(r)] : m.cap[static_cast<size_t>(r - m.nq)];
+            for (int k : m.outCaps) {
+                const double w = portRow ? pr[static_cast<size_t>(g * nc + k)] : pc[static_cast<size_t>(g * nc + k)];
+                if (w != 0.0) {
+                    m.heldIndex.push_back(k);
+                    m.heldWeight.push_back(w);
+                }
+            }
+            for (int c : m.outPorts) {
+                const double w = portRow ? -zData[g * K + c] : -xc[static_cast<size_t>(g * K + c)];
+                if (w != 0.0) {
+                    m.heldIndex.push_back(nc + c);
+                    m.heldWeight.push_back(w);
+                }
+            }
+            m.heldStart.push_back(static_cast<int>(m.heldIndex.size()));
+        }
         for (int q = 0; q < m.nq; ++q) {
             const int g = m.port[static_cast<size_t>(q)];
             for (int k = 0; k < m.nc; ++k)
@@ -1336,23 +1362,16 @@ struct ExactSection {
                 }
         const auto c0 = __rdtsc();
         // The held rest of the circuit and this sample's sources.
-        for (int q = 0; q < m.nq; ++q) {
-            const int g = m.port[static_cast<size_t>(q)];
-            double v = qr[static_cast<size_t>(g)];
-            for (int k : m.outCaps)
-                v += pr[static_cast<size_t>(g * nc + k)] * aCur[static_cast<size_t>(k)];
-            for (int c : m.outPorts)
-                v -= zData[g * K + c] * iCur[static_cast<size_t>(c)];
-            m.qh[static_cast<size_t>(q)] = v;
-        }
-        for (int k = 0; k < m.nc; ++k) {
-            const int g = m.cap[static_cast<size_t>(k)];
-            double v = qc[static_cast<size_t>(g)];
-            for (int c : m.outCaps)
-                v += pc[static_cast<size_t>(g * nc + c)] * aCur[static_cast<size_t>(c)];
-            for (int c : m.outPorts)
-                v -= xc[static_cast<size_t>(g * K + c)] * iCur[static_cast<size_t>(c)];
-            m.qch[static_cast<size_t>(k)] = v;
+        for (int r = 0; r < m.nq + m.nc; ++r) {
+            double v = r < m.nq ? qr[static_cast<size_t>(m.port[static_cast<size_t>(r)])] : qc[static_cast<size_t>(m.cap[static_cast<size_t>(r - m.nq)])];
+            for (int h = m.heldStart[static_cast<size_t>(r)]; h < m.heldStart[static_cast<size_t>(r) + 1]; ++h) {
+                const int i = m.heldIndex[static_cast<size_t>(h)];
+                v += m.heldWeight[static_cast<size_t>(h)] * (i < nc ? aCur[static_cast<size_t>(i)] : iCur[static_cast<size_t>(i - nc)]);
+            }
+            if (r < m.nq)
+                m.qh[static_cast<size_t>(r)] = v;
+            else
+                m.qch[static_cast<size_t>(r - m.nq)] = v;
         }
         // Breakpoints: every point of the boundary inputs' trajectories inside the sample.
         m.bps.clear();
@@ -1800,6 +1819,9 @@ void EngineStep::detectExactSection() {
         for (int c = 0; c < K; ++c)
             if (!m.inQ[static_cast<size_t>(c)] && rootLayout_.redRow[static_cast<size_t>(c)] >= 0)
                 m.outPorts.push_back(c);
+        m.heldStart.reserve(static_cast<size_t>(m.nq + m.nc + 1));
+        m.heldIndex.reserve(static_cast<size_t>(m.nq + m.nc) * (m.outCaps.size() + m.outPorts.size()));
+        m.heldWeight.reserve(m.heldIndex.capacity());
         m.prQ.assign(static_cast<size_t>(m.nq * m.nc), 0.0);
         m.zQ.assign(static_cast<size_t>(m.nq * m.nAct), 0.0);
         m.pcC.assign(static_cast<size_t>(m.nc * m.nc), 0.0);
