@@ -165,7 +165,7 @@ def evaluate(typ, d, fitf, rep, wavdir=None):
             r['cases'][c['name']] = e
             if wavdir and c['name'].startswith('ho-'):
                 os.makedirs(wavdir, exist_ok=True); wav(f"{wavdir}/{c['name']}-full.wav", t); wav(f"{wavdir}/{c['name']}-lite.wav", o)
-    on = [abs(z['cents']) for z in r['cutoff_cents'] if not z['grid']]
+    on = [abs(z['cents']) for z in r['cutoff_cents'] if not z['grid'] and np.isfinite(z['cents'])]
     hm = [v['harm_med_db'] for v in r['cases'].values() if 'harm_med_db' in v]
     r['summary'] = {'cutoff_cents_offgrid_median': float(np.median(on)) if on else None, 'cutoff_cents_offgrid_max': float(max(on)) if on else None,
                     'harm_med_db_median': float(np.median(hm)), 'harm_worst5': sorted(((v['harm_max_db'], k) for k, v in r['cases'].items() if 'harm_max_db' in v), reverse=True)[:5]}

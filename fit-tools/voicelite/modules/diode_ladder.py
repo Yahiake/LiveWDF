@@ -99,7 +99,10 @@ class DiodeLadder(Module):
                                          H(rr[[r['res'] for r in rr].index(min((r['res'] for r in rr), key=lambda x: abs(x - res0)))]))
             law = {r['cv']: np.log2(f0(np.array(r['f']), H(r)) * ratio) for r in rows if r['cut'] == 0.5 and r['res'] == res0}
             lv = np.array([law[v] for v in VOLT])
+            ok = np.isfinite(lv)   # past Nyquist the resonance is not measurable: continue at the last octave per volt
+            lv = np.where(ok, lv, np.interp(VOLT, np.array(VOLT)[ok], lv[ok]) + np.clip(np.array(VOLT) - np.array(VOLT)[ok].max(), 0, None))
             knob = {r['cut']: np.log2(f0(np.array(r['f']), H(r)) * ratio) for r in rows if r['cv'] == 0 and r['res'] == res0}
+            knob = {c: v for c, v in knob.items() if np.isfinite(v)}
             kv = [float(np.interp(knob[min(knob, key=lambda c: abs(c - k))], lv, VOLT)) for k in KNOB]
             self.law.copy_(torch.tensor(lv)); self.kv.copy_(torch.tensor(kv))
             self.k.copy_(torch.tensor(np.interp(KNOB, [r['res'] for r in rr], K.detach().numpy())))
