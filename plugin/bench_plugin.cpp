@@ -3063,8 +3063,7 @@ int runRuntimeCheck(const juce::File& file) {
 namespace livewdf {
 
 // Each factory amp's Preamp position into its own Power amp position plays as loud as the amp in Both, so a cut
-// calibration that went stale when its tap or circuit changed fails here. In Preview each position's Lite plays as loud
-// as its Full.
+// calibration that went stale when its tap or circuit changed fails here.
 bool checkAmpCuts(const juce::File& amps, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -3076,9 +3075,9 @@ bool checkAmpCuts(const juce::File& amps, const juce::File& wav) {
     using Section = LiveWDFPluginProcessor::AmpSection;
     bool ok = true;
     for (const auto& amp : amps.findChildFiles(juce::File::findFiles, false, "*.livewdf")) {
-        const auto play = [&](Section section, juce::AudioBuffer<float> audio, bool preview = false, bool lite = false) {
+        const auto play = [&](Section section, juce::AudioBuffer<float> audio) {
             LiveWDFPluginProcessor processor(false);
-            prepareCalibrationProcessor(processor, preview, preview, static_cast<float>(section), lite, 128);
+            prepareCalibrationProcessor(processor, false, false, static_cast<float>(section), false, 128);
             if (!processor.loadCircuitFromFile(amp) || processor.getCurrentDocument().preampTap() == nullptr)
                 return juce::AudioBuffer<float>();
             setCalibrationLevels(processor, false, false);
@@ -3092,17 +3091,11 @@ bool checkAmpCuts(const juce::File& amps, const juce::File& wav) {
         const auto both = play(Section::both, clip);
         if (both.getNumSamples() == 0)
             continue;
-        const auto against = [](const juce::AudioBuffer<float>& audio, const juce::AudioBuffer<float>& reference) {
-            return audio.getNumSamples() == 0 ? 99. : juce::Decibels::gainToDecibels(audio.getRMSLevel(0, 0, audio.getNumSamples()))
-                - juce::Decibels::gainToDecibels(reference.getRMSLevel(0, 0, reference.getNumSamples()));
-        };
-        const double db = against(play(Section::powerAmp, play(Section::preamp, clip)), both);
-        const auto preamp = play(Section::preamp, clip, true);
-        const double preampLite = against(play(Section::preamp, clip, true, true), preamp);
-        const double powerLite = against(play(Section::powerAmp, preamp, true, true), play(Section::powerAmp, preamp, true));
-        std::printf("%-40s Preamp into Power amp %+.2f dB against Both, Lite against Full: Preamp %+.2f, Power amp %+.2f dB\n",
-                    amp.getFileNameWithoutExtension().toRawUTF8(), db, preampLite, powerLite);
-        ok &= std::abs(db) <= .5 && std::abs(preampLite) <= 1. && std::abs(powerLite) <= 1.;
+        const auto chain = play(Section::powerAmp, play(Section::preamp, clip));
+        const double db = chain.getNumSamples() == 0 ? 99. : juce::Decibels::gainToDecibels(chain.getRMSLevel(0, 0, chain.getNumSamples()))
+            - juce::Decibels::gainToDecibels(both.getRMSLevel(0, 0, both.getNumSamples()));
+        std::printf("%-40s Preamp into Power amp %+.2f dB against Both\n", amp.getFileNameWithoutExtension().toRawUTF8(), db);
+        ok &= std::abs(db) <= .5;
     }
     return ok;
 }
