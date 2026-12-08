@@ -170,7 +170,7 @@ struct LiteBiquad<float> {
             last.ic1 = s1, last.ic2 = s2;
         }
     }
-    // Simper's coefficients straight from the analog prototype (s^2 m0 + s k m1 + m2 ... ): no b/a in between.
+    // Simper's coefficients from the prototype's g, k and mix, never through a b/a that float cannot hold.
     void setSvf(float g, float k, float m0In, float m1In, float m2In) noexcept {
         a1 = 1.f / (1.f + g * (g + k)), a2 = g * a1, a3 = g * a2;
         m0 = m0In, m1 = m1In, m2 = m2In;
