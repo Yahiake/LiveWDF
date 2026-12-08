@@ -35,7 +35,7 @@ constexpr double kTanTol = 0.25;   // a kept tangent serves while its conductanc
 constexpr double kTrajTol = 1e-2;  // volts an exported trajectory's chord may leave it
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
 constexpr int kAlgSlots = 40, kDynSlots = 64, kTanSlots = 32;
-constexpr int kMaxPasses = 2, kMaxRelinearise = 4;
+constexpr int kMaxPasses = 4, kMaxRelinearise = 3;
 // A switching diode's tangents an octave of current apart: the convex hull stays within 6% of the law between them.
 constexpr int kDiodeTangents = 11;
 constexpr double kDiodeFirstAmps = 3e-5;
