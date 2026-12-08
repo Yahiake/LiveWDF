@@ -1023,6 +1023,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (playsCv) {
         for (const auto& held : std::span(heldMidi_).first(heldMidiCount_))
             midiCv_.play(0, held.bytes.data(), held.size);
+        if (std::exchange(smokeNote_, false)) {
+            const std::uint8_t noteOn[] = {0x90, 60, 100};
+            midiCv_.play(0, noteOn, 3);
+        }
         for (const auto event : midiMessages)
             midiCv_.play(event.samplePosition, event.data, event.numBytes);
         midiCv_.finish(numSamples);

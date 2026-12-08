@@ -434,6 +434,8 @@ private:
     struct HeldMidi { std::array<std::uint8_t, 3> bytes; int size; };
     std::array<HeldMidi, 512> heldMidi_{};
     size_t heldMidiCount_ = 0;
+    // LIVEWDF_SMOKE_NOTE: the smoke test has no MIDI device on Linux, so each loaded instrument holds middle C.
+    bool smokeNote_ = false;
     // This chunk's cable audio per input jack, from where this slot is in the block.
     std::array<const float*, kJacks> feed_{};
     int blockAt_ = 0;

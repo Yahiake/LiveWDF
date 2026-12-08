@@ -323,8 +323,9 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         if (const auto installed = FactorySchematics::ensureInstalled(); installed.failed())
             juce::Logger::writeToLog("Factory schematics: " + installed.getErrorMessage());
         else
-            loadCircuitFromFile(FactorySchematics::folder().getChildFile("amps")
-                .getChildFile("Marshall JCM800 2203 - High Input.livewdf"));
+            loadCircuitFromFile(chain::synth ? FactorySchematics::folder().getChildFile("synths").getChildFile("Mono Voice.livewdf")
+                                             : FactorySchematics::folder().getChildFile("amps")
+                                                   .getChildFile("Marshall JCM800 2203 - High Input.livewdf"));
     }
 }
 
@@ -2019,6 +2020,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         inSourceIndex_ = inSrcIdx;
         jackSources_ = jackSources;
         std::swap(midiCv_, midiCv);
+        smokeNote_ = std::getenv("LIVEWDF_SMOKE_NOTE") != nullptr;
         outNodeIndex_ = outIdx;
         linkIn_ = linkIn;
         linkOut_ = linkOut;

@@ -23,12 +23,12 @@ while IFS= read -r -d '' app; do
     jack=$!
     mkdir -p "$home/.config"
     # The standalone's own settings file, pointed at JACK and with its input unmuted.
-    for product in "LiveWDF" "LiveWDF Rig"; do printf '<?xml version="1.0" encoding="UTF-8"?>\n<PROPERTIES>\n  <VALUE name="audioSetup">\n    <DEVICESETUP deviceType="JACK" audioOutputDeviceName="system" audioInputDeviceName="system"/>\n  </VALUE>\n  <VALUE name="shouldMuteInput" val="0"/>\n</PROPERTIES>\n' > "$home/.config/$product.settings"; done
+    for product in "LiveWDF" "LiveWDF Rig" "LiveWDF Synth"; do printf '<?xml version="1.0" encoding="UTF-8"?>\n<PROPERTIES>\n  <VALUE name="audioSetup">\n    <DEVICESETUP deviceType="JACK" audioOutputDeviceName="system" audioInputDeviceName="system"/>\n  </VALUE>\n  <VALUE name="shouldMuteInput" val="0"/>\n</PROPERTIES>\n' > "$home/.config/$product.settings"; done
     sleep 1
-    HOME="$home" XDG_CONFIG_HOME="$home/.config" "$app" > "$home/app.log" 2>&1 &
+    HOME="$home" XDG_CONFIG_HOME="$home/.config" LIVEWDF_SMOKE_NOTE=1 "$app" > "$home/app.log" 2>&1 &
     pid=$!
     # The first start measures the cores with the audio silent, so the clip starts once that is over.
-    got=$("$sandbox/live_di" "" "$clip" "$home/out.f32" "${LIVE_DI_WAIT:-8}") || status=$?
+    got=$([[ $name != *Synth* ]] || export LIVE_DI_NO_INPUT=1; "$sandbox/live_di" "" "$clip" "$home/out.f32" "${LIVE_DI_WAIT:-8}") || status=$?
     if ! kill -0 "$pid" 2>/dev/null; then
         wait "$pid"; echo "FAIL $name: stopped by itself, status $?" >&2; failed=1
     else
