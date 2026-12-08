@@ -1,0 +1,12 @@
+<Parameters livewdf_file="amps/Fender Deluxe Reverb AB763.livewdf">
+  <PARAM id="solve_quality" value="1"/>
+  <PARAM id="compiled_preview" value="1"/>
+  <PARAM id="lite_preamp" value="2"/>
+  <PARAM id="lite_power_amp" value="2"/>
+  <PARAM id="lite_drives" value="2"/>
+  <PARAM id="lite_modulation" value="2"/>
+  <PARAM id="lite_eqs" value="2"/>
+  <PARAM id="lite_dynamics" value="2"/>
+  <PARAM id="pot_2" value="0.7"/>
+  <SWITCH id="VIBRATO" select="1"/>
+</Parameters>

@@ -1,4 +1,4 @@
-# Repackages a built Linux zip: rpmbuild -bb --target <arch> --define "ver <x.y.z>" --define "zip <unpacked zip>" [--define "rel 0.nightly<date>"] livewdf.spec
+# Repackages a built Linux zip: rpmbuild -bb --target <arch> --define "ver <x.y.z>" --define "zip <unpacked zip>" [--define "rel 0.beta<date>"] livewdf.spec
 %global debug_package %{nil}
 %global __os_install_post %{nil}
 

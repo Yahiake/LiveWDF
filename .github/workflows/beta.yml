@@ -1,0 +1,85 @@
+name: Beta
+
+on:
+  # A beta is staging once its full CI passed, so it previews the next release.
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [staging]
+  workflow_dispatch:
+
+concurrency: publish
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    permissions:
+      contents: read
+      actions: read
+    if: >-
+      github.repository == 'Yahiake/LiveWDF' && (github.event_name == 'workflow_dispatch'
+      || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      sha: ${{ steps.next.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || 'staging' }}
+          fetch-depth: 0
+
+      - name: Upcoming patch as a beta, unless staging is unchanged since the last release or beta
+        id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          # A manual run builds the staging tip, so it needs a passed Tests run of that commit first.
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch && -z $(gh run list --workflow tests.yml --commit "$sha" --status success --limit 1 --json databaseId -q '.[].databaseId') ]]; then
+            echo "::error::Tests have not passed on staging's ${sha:0:7} yet"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if [ -z "$(git tag --points-at HEAD --list 'v[0-9]*' beta)" ]; then
+            version=$(tools/next_version.sh patch)-beta.$(date -u +%Y%m%d)
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: version
+    if: needs.version.outputs.version
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.version.outputs.version }}
+      ref: ${{ needs.version.outputs.sha }}
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.version.outputs.version }}
+      SHA: ${{ needs.version.outputs.sha }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Replace the beta pre-release
+        working-directory: dist
+        run: |
+          sha256sum -- * > SHA256SUMS
+          # Betas share the rolling tag `beta`, so they never take a vX.Y.Z number from the next release. The nightlies'
+          # pre-releases go too, but a vX.Y.Z tag stays: the version script counts it.
+          previous=$(gh release list --limit 100 --json tagName,isPrerelease,name -q '.[] | select(.isPrerelease and (.name | test("^(Beta|Nightly)"))) | .tagName')
+          for tag in $previous; do gh release delete "$tag" --yes $([[ $tag == v* ]] || echo --cleanup-tag); done
+          date=${VERSION##*.}
+          gh release create beta * --prerelease --target "$SHA" --title "Beta ${VERSION%%-*} (${date:0:4}-${date:4:2}-${date:6:2})" --notes "Unsigned beta build $VERSION of ${SHA:0:7}."
