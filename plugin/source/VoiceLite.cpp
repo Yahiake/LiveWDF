@@ -28,7 +28,6 @@ std::map<std::string, Factory>& registry() {
         {"ota4", [] { return std::make_unique<Ota4>(); }},
         {"svf2", [] { return std::make_unique<Svf2>(); }},
         {"sallen-key", [] { return std::make_unique<SallenKey>(); }},
-        {"diode-ladder", [] { return std::make_unique<DiodeLadder>(); }},
     };
     return types;
 }
