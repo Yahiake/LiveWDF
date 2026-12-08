@@ -49,8 +49,10 @@ inline void resetDense(Dense& v, int rows, int cols) {
     }
 }
 
-/// One node of each group of nodes the conductances do not join to ground (-1).
-inline std::vector<int> floatingNodes(const std::vector<ElemPort>& elements, int N) {
+/// One node of each group of nodes the conductances do not join to ground (-1); with `pins`, only the groups
+/// at least two port ends land in, since current through one end alone has nowhere to go.
+inline std::vector<int> floatingNodes(const std::vector<ElemPort>& elements, int N,
+                                      const std::vector<std::array<int, 2>>* pins = nullptr) {
     const int ground = N;
     std::vector<int> parent(static_cast<size_t>(N + 1));
     for (int n = 0; n <= N; ++n)
@@ -71,9 +73,14 @@ inline std::vector<int> floatingNodes(const std::vector<ElemPort>& elements, int
         parent[static_cast<size_t>(a)] = b;
     }
     const int groundRoot = root(ground);
+    std::vector<int> ends(static_cast<size_t>(N + 1));
+    if (pins)
+        for (const auto& port : *pins)
+            for (const int n : port)
+                ++ends[static_cast<size_t>(root(n >= 0 ? n : ground))];
     std::vector<int> floating;
     for (int n = 0; n < N; ++n)
-        if (root(n) == n && n != groundRoot)
+        if (root(n) == n && n != groundRoot && (!pins || ends[static_cast<size_t>(n)] >= 2))
             floating.push_back(n);
     return floating;
 }

@@ -693,7 +693,7 @@ protected:
     // no reference in the port-current transfer. A gigaohm from one node of each group anchors it, as
     // SPICE's gmin does; a teraohm leaves the port Newton too ill-conditioned to converge.
     bool keepFloatingNodes() {
-        const auto floating = floatingNodes(net_.elems, N_);
+        const auto floating = floatingNodes(net_.elems, N_, &net_.rp);
         for (const int n : floating)
             net_.elems.push_back({n, -1, 1e-9});
         return !floating.empty();
