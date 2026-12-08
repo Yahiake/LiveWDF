@@ -36,6 +36,7 @@ constexpr double kTrajTol = 1e-2;  // volts an exported trajectory's chord may l
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
 constexpr int kAlgSlots = 40, kDynSlots = 64, kTanSlots = 32;
 constexpr int kMaxPasses = 4, kMaxRelinearise = 3;
+constexpr long long kMinWindow = (1LL << kLevels) / 64;  // shorter remainder windows join the next
 // A switching diode's tangents an octave of current apart: the convex hull stays within 6% of the law between them.
 constexpr int kDiodeTangents = 11;
 constexpr double kDiodeFirstAmps = 3e-5;
@@ -257,7 +258,7 @@ struct ExactModule {
     bool nowValid = false;
     std::vector<Alg> algs;
     std::vector<Dyn> dyns;
-    std::vector<int> ampMode, seg, ampMode0, seg0;
+    std::vector<int> ampMode, seg, ampMode0, seg0, ampModeS, segS;
 
     // per sample
     mutable std::vector<double> pb0, pbs, rhs, refineStates, fv, pendV, slope;
@@ -269,6 +270,11 @@ struct ExactModule {
     // A smooth module's remainder is quadratic through the sample: d0 + (d1 - d0) f + kap f (1 - f), its middle value
     // read from the state at T / 2.
     bool quadratic = false, midValid = false;
+    // The remainder's window: the whole sample, or the piece between two points of a boundary input's trajectory.
+    long long rw0 = 0, rw1 = kFull;
+    std::vector<long long> wins;
+    double remF(long long t) const noexcept { return static_cast<double>(t - rw0) / static_cast<double>(rw1 - rw0); }
+    double remSpan() const noexcept { return static_cast<double>(rw1 - rw0) / static_cast<double>(kFull); }
     std::vector<double> kap, kapPrev, sMid, xm, vPm, em, wK, vwK, bK, gK;
     const void* midAl = nullptr;
     // the march-free sample
@@ -843,7 +849,7 @@ struct ExactSection {
         const int na = m.na, ncm = m.nc, nA = m.nAct;
         std::copy(al.efix.begin(), al.efix.begin() + na, w0);
         if (m.quadratic) {
-            const double f = static_cast<double>(t) / static_cast<double>(kFull);
+            const double f = m.remF(t);
             for (int R = 0; R < m.nActP; ++R) {
                 const size_t r = static_cast<size_t>(m.act[static_cast<size_t>(R)]);
                 w0[R] += m.d0[r] + f * (m.d1[r] - m.d0[r]) + m.kap[r] * f * (1.0 - f);
@@ -1084,7 +1090,7 @@ struct ExactSection {
     // The capacitor waves and watched voltages of the affine part at grid time t, from the dynamics' rows.
     void affineRows(const ExactModule& m, const ExactModule::Alg& al, long long t, double* w0, double* vw) const {
         const int nr = m.nc + m.nw, na = m.na;
-        const double f = static_cast<double>(t) / static_cast<double>(kFull);
+        const double f = m.remF(t);
         double* rhs = m.rhs.data();
         for (int R = 0; R < m.nActP; ++R) {
             const size_t r = static_cast<size_t>(m.act[static_cast<size_t>(R)]);
@@ -1204,15 +1210,14 @@ struct ExactSection {
             slope[c] = span > 0.0 ? db / span : 0.0;
         }
         if (m.quadratic) {
-            const double fA = static_cast<double>(m.tA) / static_cast<double>(kFull), fE = static_cast<double>(m.tE) / static_cast<double>(kFull);
-            const double fq = static_cast<double>(t) / static_cast<double>(kFull);
-            const double q0 = (fq - fA) * (fE - fq), q1 = (fA + fE - 2.0 * fq) / e.T_;
+            const double fA = m.remF(m.tA), fE = m.remF(m.tE), fq = m.remF(t), tw = e.T_ * m.remSpan();
+            const double q0 = (fq - fA) * (fE - fq), q1 = (fA + fE - 2.0 * fq) / tw;
             for (int c = 0; c < n; ++c) {
                 b0[c] += m.bK[static_cast<size_t>(c)] * q0;
                 slope[c] += m.bK[static_cast<size_t>(c)] * q1;
             }
             const double* g3 = dy.g3.data() + off;
-            const double q2 = -1.0 / (e.T_ * e.T_);
+            const double q2 = -1.0 / (tw * tw);
             for (int r = 0; r < n; ++r) {
                 double v = 0.0;
                 for (int c = 0; c < n; ++c)
@@ -1233,8 +1238,8 @@ struct ExactSection {
         const double f = segFrac(m, t);
         double g = m.gdA[q] + f * (m.gdE[q] - m.gdA[q]);
         if (m.quadratic) {
-            const double fq = static_cast<double>(t) / static_cast<double>(kFull);
-            g += m.gK[q] * (fq - static_cast<double>(m.tA) / static_cast<double>(kFull)) * (static_cast<double>(m.tE) / static_cast<double>(kFull) - fq);
+            const double fq = m.remF(t);
+            g += m.gK[q] * (fq - m.remF(m.tA)) * (m.remF(m.tE) - fq);
         }
         const double* row = dy.g.data() + q * static_cast<size_t>(m.n);
         for (int c = 0; c < m.n; ++c)
@@ -1524,7 +1529,7 @@ struct ExactSection {
     // The local port voltages at T / 2 from the state the march kept there.
     void midState(ExactModule& m) {
         const auto& al = *static_cast<const ExactModule::Alg*>(m.midAl);
-        affineAt(m, al, kFull / 2, m.xm.data(), m.lo.data());
+        affineAt(m, al, (m.rw0 + m.rw1) / 2, m.xm.data(), m.lo.data());
         for (int u = 0; u < m.na; ++u) {
             double v = m.xm[static_cast<size_t>(u)];
             const double* wsu = al.ws.data() + u * m.n;
@@ -1676,28 +1681,32 @@ struct ExactSection {
     bool march(EngineStep& e, ExactModule& m, int& flips, double& flipsAt) {
         m.ampMode = m.ampMode0;
         m.seg = m.seg0;
-        m.trajCount = 0;
+        const bool first = m.rw0 == 0;
+        if (first) {
+            m.trajCount = 0;
+            m.pendN = 0;
+        }
         m.midValid = false;
-        m.pendN = 0;
         m.slopeValid = false;
         double* s = m.s.data();
         std::copy(m.s0.begin(), m.s0.end(), s);
-        long long t = 0;
-        size_t nextBp = 0;
-        m.tA = 0;
-        m.tE = m.bps.empty() ? kFull : m.bps[0];
+        long long t = m.rw0;
+        size_t nextBp = static_cast<size_t>(std::upper_bound(m.bps.begin(), m.bps.end(), m.rw0) - m.bps.begin());
+        m.tA = t;
+        m.tE = nextBp < m.bps.size() ? std::min(m.bps[nextBp], m.rw1) : m.rw1;
         m.segAlg = nullptr;
         const ExactModule::Alg* al = settle(e, m, s, t);
         if (!al)
             return false;
         if (m.segAlg != al)
             segment(m, *al);
-        record(m, *al, s, t);
+        if (first)
+            record(m, *al, s, t);
         const long long chunk = kFull >> m.chunkLevel;
         int events = 0;
         flips = 0;
         flipsAt = 0.0;
-        while (t < kFull) {
+        while (t < m.rw1) {
             const ExactModule::Dyn* dy = dyn(e, m, *al);
             if (m.segAlg != al)
                 segment(m, *al);
@@ -1732,9 +1741,9 @@ struct ExactSection {
                 hit = true;
             }
             if (!hit) {
-                if (t >= kFull)
+                if (t >= m.rw1)
                     break;
-                if (m.quadratic && t == kFull / 2) {
+                if (m.quadratic && t == (m.rw0 + m.rw1) / 2) {
                     std::copy(m.s.begin(), m.s.end(), m.sMid.begin());
                     m.midAl = al;
                     m.midValid = true;
@@ -1750,7 +1759,7 @@ struct ExactSection {
                 // Next segment of the boundary inputs.
                 ++nextBp;
                 m.tA = t;
-                m.tE = nextBp < m.bps.size() ? m.bps[nextBp] : kFull;
+                m.tE = nextBp < m.bps.size() ? std::min(m.bps[nextBp], m.rw1) : m.rw1;
                 // The new segment starts where the last one ended.
                 std::copy(m.wE.begin(), m.wE.end(), m.wA.begin());
                 std::copy(m.vwE.begin(), m.vwE.end(), m.vwA.begin());
@@ -1783,8 +1792,13 @@ struct ExactSection {
                 m.slopeValid = false;
             }
         }
-        record(m, *al, s, kFull);
-        fullState(m, *al, s, kFull);
+        if (m.rw1 == kFull) {
+            record(m, *al, s, kFull);
+        } else if (!m.exportPort.empty()) {
+            exported(m, *al, s, t, m.fv.data() + m.exportPort.size());
+            pend(m, t, m.fv.data() + m.exportPort.size());
+        }
+        fullState(m, *al, s, m.rw1);
         return true;
     }
     std::vector<int> latchAmpLocal;  // latches of the switching module, as its local amps
@@ -1826,8 +1840,21 @@ struct ExactSection {
                     m.bps.push_back(t);
             }
         }
+        std::sort(m.bps.begin(), m.bps.end());
+        m.rw0 = 0;
+        m.rw1 = kFull;
+        m.wins.assign(1, 0);
+        // A smooth module's remainder is quadratic between the points of its boundary inputs, where the inputs are
+        // linear: one quadratic across an edge (a VCO's reset) misses the devices' step and its error, set by where
+        // the edge falls in the sample, aliases (fs - k f0 combs under a resonant filter).
         if (m.quadratic)
-            m.bps.push_back(kFull / 2);
+            for (long long t : m.bps)
+                if (t - m.wins.back() >= kMinWindow && kFull - t >= kMinWindow)
+                    m.wins.push_back(t);
+        m.wins.push_back(kFull);
+        if (m.quadratic)
+            for (size_t w = 0; w + 1 < m.wins.size(); ++w)
+                m.bps.push_back((m.wins[w] + m.wins[w + 1]) / 2);
         std::sort(m.bps.begin(), m.bps.end());
         m.bps.erase(std::unique(m.bps.begin(), m.bps.end()), m.bps.end());
         m.ampMode0 = m.ampMode;
@@ -1843,20 +1870,48 @@ struct ExactSection {
             ++m.passes;
             return true;
         }
+        const size_t nWin = m.wins.size() - 1;
+        m.ampModeS = m.ampMode0;
+        m.segS = m.seg0;
+        for (size_t w = 0; w < nWin; ++w) {
+            m.rw0 = m.wins[w];
+            m.rw1 = m.wins[w + 1];
+            if (w > 0) {
+                std::copy(m.s.begin(), m.s.end(), m.s0.begin());
+                std::copy(m.vP.begin(), m.vP.begin() + m.K, vLin.begin());
+                m.ampMode0 = m.ampMode;
+                m.seg0 = m.seg;
+            }
+            const bool ok = stepWindow(e, m, flips, flipsAt, vLin, nWin == 1);
+            if (!ok || w + 1 == nWin) {
+                m.ampMode0 = m.ampModeS;
+                m.seg0 = m.segS;
+                if (nWin > 1)
+                    m.dStepValid = false;
+                m.rw0 = 0;
+                m.rw1 = kFull;
+                return ok;
+            }
+        }
+        return false;
+    }
+
+    // One remainder window of a smooth module: the remainder quadratic through it, settled by fixed-point passes.
+    bool stepWindow(EngineStep& e, ExactModule& m, int& flips, double& flipsAt, std::vector<double>& vLin, bool whole) {
         // The devices at the start (the last sample's end sweep when it ended here), the tangent that matches them,
         // the remainder there, then its end and middle values predicted from the last sample's.
         if (!(m.nowValid && std::equal(vLin.begin(), vLin.begin() + m.K, m.vP.begin())))
             sweep(e, m, vLin.data());
         chooseTangent(m, vLin.data());
         remainderNow(m, vLin.data(), m.d0.data());
-        const bool keep = m.dStepValid;
+        const bool keep = whole && m.dStepValid;
         for (int p = 0; p < m.K; ++p) {
             const size_t q = static_cast<size_t>(p);
             // The last sample's step, bent by half its curvature: fewest second passes on the Mono Voice.
             m.d1[q] = m.d0[q] + (keep ? m.dStep[q] - m.kapPrev[q] : 0.0);
             m.kap[q] = keep ? m.kapPrev[q] : 0.0;
         }
-        bool fast = fastSetup(e, m);
+        bool fast = whole && fastSetup(e, m);
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
             for (int pass = 0; pass < kMaxPasses; ++pass) {
                 if (fast && !fastPass(e, m))
@@ -1890,10 +1945,12 @@ struct ExactSection {
                         fastRecord(m);
                         ++m.fastSamples;
                     }
-                    for (int p = 0; p < m.K; ++p)
-                        m.dStep[static_cast<size_t>(p)] = m.d1[static_cast<size_t>(p)] - m.d0[static_cast<size_t>(p)];
-                    std::copy(m.kap.begin(), m.kap.end(), m.kapPrev.begin());
-                    m.dStepValid = true;
+                    if (whole) {
+                        for (int p = 0; p < m.K; ++p)
+                            m.dStep[static_cast<size_t>(p)] = m.d1[static_cast<size_t>(p)] - m.d0[static_cast<size_t>(p)];
+                        std::copy(m.kap.begin(), m.kap.end(), m.kapPrev.begin());
+                        m.dStepValid = true;
+                    }
                     return true;
                 }
             }
@@ -2350,6 +2407,7 @@ void EngineStep::detectExactSection() {
         for (auto& pt : m.traj)
             pt.v.assign(m.exportPort.size(), 0.0);
         m.bps.reserve(m.traj.size() * 4);
+        m.wins.reserve(m.traj.size() * 4 + 2);
         m.algs.resize(kAlgSlots);
         for (auto& al : m.algs) {
             al.lu.assign(na * na, 0.0);
@@ -2385,8 +2443,8 @@ void EngineStep::detectExactSection() {
         }
         m.ampMode.assign(static_cast<size_t>(m.nop), Follow);
         m.seg.assign(m.diodes.size(), 0);
-        m.ampMode0 = m.ampMode;
-        m.seg0 = m.seg;
+        m.ampMode0 = m.ampModeS = m.ampMode;
+        m.seg0 = m.segS = m.seg;
     }
     // Every port and capacitor in exactly one module; drop modules with neither.
     for (int p = 0; p < K; ++p)
