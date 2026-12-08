@@ -31,6 +31,8 @@ constexpr int kLevels = 20;      // switch times resolve to T / 2^20
 constexpr int kChunkLevel = 2;   // switching functions are checked every T / 4
 constexpr int kRefineDepth = 5;
 constexpr double kRemTol = 1e-4;   // a remainder settles to this fraction of its device's current
+// A window starts without the last sample's prediction, so its first pass stops much further from the fixed point.
+constexpr double kWindowRemTol = 1e-6;
 constexpr double kTanTol = 0.25;   // a kept tangent serves while its conductances are within this of the devices'
 constexpr double kTrajTol = 1e-2;  // volts an exported trajectory's chord may leave it
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
@@ -1912,6 +1914,7 @@ struct ExactSection {
             m.kap[q] = keep ? m.kapPrev[q] : 0.0;
         }
         bool fast = whole && fastSetup(e, m);
+        const double tol = whole ? kRemTol : kWindowRemTol;
         for (int lin = 0; lin < kMaxRelinearise; ++lin) {
             for (int pass = 0; pass < kMaxPasses; ++pass) {
                 if (fast && !fastPass(e, m))
@@ -1925,7 +1928,7 @@ struct ExactSection {
                 for (int p = 0; p < m.K; ++p) {
                     const double dnew = m.e[static_cast<size_t>(p)];
                     const double i = iTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
-                    if (!(std::abs(dnew - m.d1[static_cast<size_t>(p)]) <= kRemTol * std::abs(i) + 1e-11))
+                    if (!(std::abs(dnew - m.d1[static_cast<size_t>(p)]) <= tol * std::abs(i) + 1e-11))
                         settled = false;
                 }
                 if (!fast)
@@ -1935,7 +1938,7 @@ struct ExactSection {
                     const size_t q = static_cast<size_t>(p);
                     const double dm = 0.5 * (m.d0[q] + m.d1[q]) + 0.25 * m.kap[q];
                     const double i = iTmp[static_cast<size_t>(m.port[q])];
-                    if (!(std::abs(m.em[q] - dm) <= kRemTol * std::abs(i) + 1e-11))
+                    if (!(std::abs(m.em[q] - dm) <= tol * std::abs(i) + 1e-11))
                         settled = false;
                     m.d1[q] = m.e[q];
                     m.kap[q] = 4.0 * (m.em[q] - 0.5 * (m.d0[q] + m.d1[q]));
