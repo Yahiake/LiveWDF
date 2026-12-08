@@ -100,8 +100,8 @@ void prepareFast(wdf::Engine& engine, const wdf::Circuit& circuit,
     engine.useCompiledOptical(compiled);
     engine.useLoadedJunctionPreview(compiled);
     engine.useTriodePreview(compiled);
-    engine.useSlowLag(true);
-    engine.usePlainBjts(true);
+    engine.useSlowLag(compiled);
+    engine.usePlainBjts(compiled);
 }
 
 void swapWaveBytes(std::vector<double>& wave) {
