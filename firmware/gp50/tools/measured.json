@@ -36,17 +36,17 @@
   "Hall": 8790
  },
  "patch_rms": {
-  "Champ Clean": -20.9,
-  "Tweed Crunch": -27.1,
-  "AC15 Chime": -16.9,
-  "Princeton": -21.0,
-  "Twin Clean": -22.0,
-  "Plexi": -21.2,
-  "JCM800": -16.7,
-  "5150 Lead": -19.6,
-  "SLO Lead": -18.2,
-  "Muff Wall": -18.9,
-  "DOD Drive": -18.3,
-  "Bass DI": -27.0
+  "Champ Clean": -21.8,
+  "Tweed Crunch": -27.9,
+  "AC15 Chime": -19.9,
+  "Princeton": -21.9,
+  "Twin Clean": -22.8,
+  "Plexi": -22.8,
+  "JCM800": -18.4,
+  "5150 Lead": -21.3,
+  "SLO Lead": -21.2,
+  "Muff Wall": -20.6,
+  "DOD Drive": -21.3,
+  "Bass DI": -31.0
  }
 }

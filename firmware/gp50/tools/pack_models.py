@@ -85,60 +85,40 @@ def run(*cmd, **kw):
     return subprocess.run(list(map(str, cmd)), check=True, text=True, capture_output=True, **kw).stdout
 
 
-def svf(g, k):
-    a1 = 1 / (1 + g * (g + k))
-    return a1, g * a1, g * a1 * g
-
-
 def fit_cab(path):
+    """Bank 2008's fixed-pole parallel filter, fitted exactly as E23's cab_cost.py (least squares on the minimum-phase
+    response, log grid), then each section b/a mapped to the trapezoidal SVF the Lite player runs (LiteBiquad<float>::set):
+    its input weights add up into the cab's direct gain."""
     rate, x = wavfile.read(path)
     x = x.astype(float) if x.ndim == 1 else x[:, 0].astype(float)
     if rate != FS:
         x = resample_poly(x, FS, rate)
     nf = 1 << 16
     w = 2 * np.pi * np.geomspace(20, 20000, 2000) / FS
-    target_full = np.fft.rfft(minimum_phase(x), nf)
-    target = target_full[np.round(w / (2 * np.pi) * nf).astype(int)]
+    z = np.exp(-1j * w)
+    spectrum = np.fft.rfft(minimum_phase(x), nf)
+    target = spectrum[np.round(w / (2 * np.pi) * nf).astype(int)] / np.max(np.abs(spectrum))
     theta = 2 * np.pi * np.geomspace(20, 20000, CAB_SECTIONS) / FS
     radius = np.exp(-np.gradient(theta) / 2)
-    sections, cols = [], [np.ones_like(w, dtype=complex)]
-    for r, t in zip(radius, theta):
-        p = r * np.exp(1j * t)
-        sp = (p - 1) / (p + 1)                # the analogue pole of the bilinear map (normalised)
-        g = abs(sp)
-        k = -2 * sp.real / g
-        bp, lp = impulse_basis(g, k, w)
-        sections.append((g, k))
-        cols += [bp, lp]
+    dens = [(-2 * r * np.cos(t), r * r) for r, t in zip(radius, theta)]
+    cols = [np.ones_like(z)]
+    for a1, a2 in dens:
+        den = 1 + a1 * z + a2 * z * z
+        cols += [1 / den, z / den]
     m = np.array(cols).T
     coef, *_ = np.linalg.lstsq(np.vstack([m.real, m.imag]), np.concatenate([target.real, target.imag]), rcond=None)
-    peak = np.max(np.abs(m @ coef))
-    coef /= peak
-    data = struct.pack('<f', coef[0])
-    for i, (g, k) in enumerate(sections):
-        data += struct.pack('<5f', *svf(g, k), coef[1 + 2 * i], coef[2 + 2 * i])
-    return struct.pack('<4I', 0x4243574C, 1, CAB_SECTIONS, 16 + len(data)) + data, (sections, coef)
-
-
-def impulse_basis(g, k, w, n=1 << 15):
-    """the frequency responses of the section's v1 and v2 outputs, from its impulse response in double (exactly the
-    recursion the DSP runs, so the fit sees what plays)"""
-    g1, g2, g3 = svf(g, k)
-    s1 = s2 = 0.0
-    v1o, v2o = np.zeros(n), np.zeros(n)
-    x = np.zeros(n)
-    x[0] = 1
-    for i in range(n):
-        v3 = x[i] - s2
-        v1 = g1 * s1 + g2 * v3
-        v2 = s2 + g2 * s1 + g3 * v3
-        s1, s2 = 2 * v1 - s1, 2 * v2 - s2
-        v1o[i], v2o[i] = v1, v2
-        if i > 64 and abs(v1) + abs(v2) < 1e-12 and abs(s1) + abs(s2) < 1e-12:
-            break
-    nf = 1 << 16
-    idx = np.round(w / (2 * np.pi) * nf).astype(int)
-    return np.fft.rfft(v1o, nf)[idx], np.fft.rfft(v2o, nf)[idx]
+    direct, sections = coef[0], b''
+    for i, (a1, a2) in enumerate(dens):
+        b0, b1, b2 = coef[1 + 2 * i], coef[2 + 2 * i], 0.0
+        g = np.sqrt((1 + a1 + a2) / (1 - a1 + a2))
+        d0 = 4 / (1 - a1 + a2)
+        k = (d0 - 1 - g * g) / g
+        c0, c1, c2 = (b0 + b1 + b2) * d0 / (4 * g * g), (b0 - b2) * d0 / (2 * g), (b0 - b1 + b2) * d0 / 4
+        first = 1 / (1 + g * (g + k))
+        direct += c2
+        sections += struct.pack('<5f', first, g * first, g * g * first, c1 - c2 * k, c0 - c2)
+    data = struct.pack('<f', direct) + sections
+    return struct.pack('<4I', 0x4243574C, 1, CAB_SECTIONS, 16 + len(data)) + data
 
 
 def minimum_phase(h):
@@ -211,7 +191,7 @@ def main():
         models.append(dict(name=name, kind=kind, engine=LITE, slots=slots, ram=len(blob) - 16, data=blob, file=f'blobs/{profile}.lite',
                            gain=0.05 / rms, knobs=knobs, source=profile))
     for name, ir in CABS:
-        data, _ = fit_cab(TREE / 'plugin/assets/ir/cabinet' / ir)
+        data = fit_cab(TREE / 'plugin/assets/ir/cabinet' / ir)
         (out / 'blobs' / f'{Path(ir).stem}.cab').write_bytes(data)
         models.append(dict(name=name, kind='Cab', engine=CAB, slots=measured.get('slots', {}).get(name, CAB_SLOTS), ram=0, data=data,
                            file=f'blobs/{Path(ir).stem}.cab',
