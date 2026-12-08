@@ -1,6 +1,6 @@
 # LiveWDF
 
-[![Tests](https://github.com/Yahiake/LiveWDF/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Yahiake/LiveWDF/actions/workflows/tests.yml) [![Nightly](https://github.com/Yahiake/LiveWDF/workflows/Nightly/badge.svg)](https://github.com/Yahiake/LiveWDF/actions/workflows/nightly.yml)
+[![Tests](https://github.com/Yahiake/LiveWDF/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Yahiake/LiveWDF/actions/workflows/tests.yml) [![Beta](https://github.com/Yahiake/LiveWDF/workflows/Beta/badge.svg)](https://github.com/Yahiake/LiveWDF/actions/workflows/beta.yml)
 
 **An open-source, real-time Wave Digital Filter circuit simulator for audio.**
 
@@ -129,7 +129,7 @@ cmake --build build/core
 ctest --test-dir build/core --output-on-failure
 ```
 
-To build Rig, the plugin and the editor the way the nightly does:
+To build Rig, the plugin and the editor the way the beta does:
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF
@@ -137,6 +137,14 @@ cmake --build build --config Release --parallel 4 --target LiveWDF_Plugin_VST3 L
 ```
 
 The first build may take several minutes. The [circuit regression suite](tests/regression/README.md) requires Python 3.8 or newer and compares saved waveforms, control motion, and ngspice responses. Tests that run ngspice directly are skipped when it is unavailable.
+
+### CI
+
+A pull request into main runs what its files need: docs alone run nothing, schematics and fixtures build on Linux
+and audit the devices they change, workflow and packaging files get actionlint, and anything else builds and tests on
+Linux, macOS and Windows. A push to main runs that light set, with the live run of saved sessions for information.
+Staging and `release/**` run everything, every factory device audited and the live run blocking, and a staging push
+that passes publishes the beta. The `ci-ok` check passes when every job the change needed passed.
 
 ### LiveWDF VST3 in Carla
 

@@ -1,11 +1,11 @@
-# Repackages a built Linux zip: rpmbuild -bb --target <arch> --define "ver <x.y.z>" --define "zip <unpacked zip>" livewdf.spec
+# Repackages a built Linux zip: rpmbuild -bb --target <arch> --define "ver <x.y.z>" --define "zip <unpacked zip>" --define "rel <yyyymmdd>" livewdf.spec
 %global debug_package %{nil}
 %global __os_install_post %{nil}
 
 Name:      livewdf
 Packager:  Yahia Kemari <64375557+Yahiake@users.noreply.github.com>
 Version:   %{ver}
-Release:   1
+Release:   %{rel}
 Summary:   Real-time wave digital filter circuit simulator
 License:   AGPL-3.0-only
 URL:       https://github.com/Yahiake/LiveWDF

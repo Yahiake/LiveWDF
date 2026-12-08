@@ -86,6 +86,10 @@ void buildSettledTransfer(auto& work, size_t input, int output, bool fastLive, b
         work.left.screenCircuitPlan(work.right, input, output);
     if (work.compilePreview)
         work.left.prepareCompiledPreviewPair(work.right, input, output, allowOutputOnly, peak, allowPad);
+    else if (const auto routes = wdf::exact::routes(fastLive)) {
+        work.left.prepareExactRoutes(input, output, routes);
+        work.right.prepareExactRoutes(input, output, routes);
+    }
 }
 
 /// The sentence the plugin shows when it cannot build the circuit.
@@ -192,6 +196,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
 
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{"export_4x", 1}, "4x export", true));
+
+    params.push_back(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID{"noise_hum", 1}, "Noise and hum", true,
+        juce::AudioParameterBoolAttributes().withAutomatable(false)));
 
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{"compiled_preview", 1}, "Compiled Preview", true));
@@ -546,7 +554,7 @@ void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
 
 // Every slot plays at the chain's solve quality, oversampling and Full or Light.
 void LiveWDFPluginProcessor::syncSlotSettings() {
-    static constexpr const char* shared[] = {"stereo", "oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x",
+    static constexpr const char* shared[] = {"stereo", "oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x", "noise_hum",
                                              "compiled_preview", "report_latency", "lite_preamp", "lite_power_amp", "lite_eqs",
                                              "lite_dynamics", "lite_drives", "lite_modulation"};
     for (auto& slot : slots_)
@@ -696,7 +704,11 @@ bool LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc) {
     const auto preamp = std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
     const bool amp = liteSwitch_ == liteSwitches[1] && preamp != sections.end();
     const auto* playing = playingSection(doc, sections);
-    liteFitted_.store((playing != nullptr && fitted(*playing) ? 1 : 0) | (amp ? 2 | (fitted(*preamp) ? 4 : 0) : 0));
+    const int lites = (playing != nullptr && fitted(*playing) ? 1 : 0) | (amp ? 2 | (fitted(*preamp) ? 4 : 0) : 0);
+    // The live run reads this to tell a restored device kept its Lites.
+    liteFitted_.store(lites);
+    juce::Logger::writeToLog(juce::String("Lites of ") + doc.name + ": " + (lites & 1 ? "fitted" : "none")
+                             + (lites & 2 ? lites & 4 ? ", preamp fitted" : ", preamp none" : ""));
     std::string pick;
     for (const auto& section : sections)
         pick += section.modelFile + section.modelInline + (fitted(section) ? '1' : '0');
@@ -858,10 +870,12 @@ bool LiveWDFPluginProcessor::powerAmpProfileControlsAtDefaults() const {
     });
 }
 
-// The drawn mains supply with its ripple only in Accurate. Fast uses its sagging DC equivalent; Preview holds every
-// supply node at its idle voltage, because the filter chain otherwise couples the stages and costs more than fixed rails.
+// The drawn mains supply with its ripple only in Accurate with Noise and hum on. Fast and Accurate without hum use the
+// sagging DC equivalent; Preview holds every supply node at its idle voltage, because the filter chain otherwise couples
+// the stages and costs more than fixed rails.
 LiveWDFPluginProcessor::MainsSupply LiveWDFPluginProcessor::mainsSupplyRequested() const {
-    if (shouldForceAccurate() || *apvts_.getRawParameterValue("solve_quality") <= 0.5f)
+    if (*apvts_.getRawParameterValue("noise_hum") > 0.5f
+        && (shouldForceAccurate() || *apvts_.getRawParameterValue("solve_quality") <= 0.5f))
         return MainsSupply::drawn;
     return compiledPreviewRequested() ? MainsSupply::stiff : MainsSupply::sagging;
 }
@@ -1028,6 +1042,28 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
             previewControlRevision_ = leftEngine_->liveControlRevision();
         }
     }
+    // An offline render has no timer, so the settled transfer with the exact routes is built here.
+    const bool fast = !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
+    if (isNonRealtime() && !compiledPreviewRequested() && wdf::exact::routes(fast)) {
+        const auto lock = lockEngines();
+        if (leftEngine_ && rightEngine_ && inSourceIndex_ >= 0 && outNodeIndex_ >= 0 && !potsMoving_ &&
+            exactRoutesPrepared_ != std::pair(engineGeneration_, leftEngine_->linearRebuilds())) {
+            const auto input = static_cast<size_t>(inSourceIndex_);
+            for (auto* engine : {leftEngine_.get(), rightEngine_.get()})
+                if (auto mixed = wdf::exact::routes(fast) & wdf::exact::mixed ? engine->captureMixedAffineSetup(input) : std::nullopt) {
+                    mixed->build();
+                    engine->installMixedAffineSetup(*mixed);
+                }
+            SettledTransfer ready(engineGeneration_, settledControlCircuit_);
+            if (leftEngine_->captureLiveTransferSetup(ready.left, true) && rightEngine_->captureLiveTransferSetup(ready.right, true)) {
+                // Fast screens its plan; the switch's plan route skips the screen, to measure the plan itself.
+                buildSettledTransfer(ready, input, outNodeIndex_, fast && !(wdf::exact::routes(true) & wdf::exact::plan), false, false, 0., false);
+                leftEngine_->installLiveTransferSetup(ready.left);
+                rightEngine_->installLiveTransferSetup(ready.right);
+            }
+            exactRoutesPrepared_ = {engineGeneration_, leftEngine_->linearRebuilds()};
+        }
+    }
 }
 
 std::atomic_flag& LiveWDFPluginProcessor::affineWorker() noexcept {
@@ -1125,7 +1161,7 @@ void LiveWDFPluginProcessor::captureSettledTransferIfRequested() noexcept {
         const bool needsPreview = capture_.wantPreview && (!previewPrepared_ ||
             previewLinearRevision_ != leftEngine_->linearRebuilds() ||
             previewControlRevision_ != leftEngine_->liveControlRevision());
-        const bool needsPlan = capture_.fastLive &&
+        const bool needsPlan = (capture_.fastLive || wdf::exact::routes(capture_.fastLive)) &&
             !(leftEngine_->circuitPlanPrepared() && rightEngine_->circuitPlanPrepared());
         if (potsMoving_ || leftEngine_->hasAdjustedLiveTransfer() != rightEngine_->hasAdjustedLiveTransfer() ||
             (planOnly && !needsPreview && !needsPlan)) {
@@ -1803,9 +1839,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     railFollow.push_back({static_cast<size_t>(rail - sources.begin()), rail->dc, k->second * fullScale * fullScale,
                                           part.values.at("sagAttack"), part.values.at("sagRelease"), part.values.at("sagSmoothing"), rail->dc, rail->dc});
     }
-    if (section != AmpSection::both && outIdx < 0) {
+    // An Output that touches nothing has no voltage: say so instead of playing the dry input.
+    if (outIdx < 0 && (section != AmpSection::both || playbackDoc.terminal("out"))) {
         lastError_ = section == AmpSection::preamp ? "The preamp output is not connected"
-                                                   : "The power amp output is not connected";
+                   : section == AmpSection::powerAmp ? "The power amp output is not connected"
+                                                     : "The Output is not connected to the circuit";
         return false;
     }
     // A document loaded from anywhere but a file has no file to reload. The
@@ -1905,6 +1943,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         preampStandIn_ = preampLoaded && standIn && !preampLight;
         preampKnobs_ = std::move(preampKnobs);
         dynamicsControl_ = dynamicsControl;
+        rightFollowsLeft_ = dynamicsControl >= 0;
         eqDerived_ = false;
         eqLeft_.clear();
         eqRight_.clear();
@@ -2970,9 +3009,10 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 const bool documentChanged = currentDoc_.toJson() != jsonStr;
                 const auto file = FactorySchematics::folder().getChildFile(xmlState->getStringAttribute("livewdf_file"));
                 const bool factory = xmlState->hasAttribute("livewdf_file") && file.existsAsFile();
-                // A rig keeps the circuit it was saved with, and the factory Lites are fitted on the factory file's.
-                if (wdf::LiveWDFDocument drawn; factory && wdf::LiveWDFDocument::fromJson(file.loadFileAsString().toStdString(), drawn, err))
-                    doc.fingerprintSectionsAs(drawn);
+                // The plugin cannot edit a circuit, so one saved from a factory file plays that file as it ships now.
+                if (wdf::LiveWDFDocument drawn; factory && file.isAChildOf(FactorySchematics::folder())
+                    && wdf::LiveWDFDocument::fromJson(file.loadFileAsString().toStdString(), drawn, err))
+                    doc.followFactory(drawn);
                 const bool loaded = loadCircuitDocument(doc, false);
                 if (loaded && documentChanged)
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);

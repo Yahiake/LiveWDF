@@ -6,7 +6,7 @@ from fit_laws import taper
 
 _qf = _p.Path(__file__).with_name("quiescent.json")
 QUIESCENT = _json.loads(_qf.read_text()) if _qf.exists() else {}
-PROF = _p.Path("/home/jopdorp/development/LiveWDF-wt-profiles-dyn2/schematics/power-profiles")
+PROF = _p.Path(__file__).resolve().parents[2] / "schematics/power-profiles"
 
 
 def shipped(slug, file, base_q, **fit):

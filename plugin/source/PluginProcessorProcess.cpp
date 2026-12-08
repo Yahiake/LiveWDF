@@ -1131,11 +1131,21 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         waitRight();
     // A linked stereo unit is one engine with both lanes in it: the one-engine path plays the right channel beside the left.
     const bool linked = linkOut_ >= 0 && numChannels > 1;
-    const bool processStereo = wantStereo && rightEngine_ != nullptr && !rightBusy && !lightOnly && !modulationPlays && !linked;
+    // A dynamics Lite with the same input in both lanes plays one engine while the right one still follows the left,
+    // and the right one takes the left's state once the lanes part.
+    const bool lanesShared = wantStereo && dynamicsControl_ >= 0 && numChannels > 1 && rightFollowsLeft_
+        && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + numSamples, buffer.getReadPointer(1));
+    const bool processStereo = wantStereo && rightEngine_ != nullptr && !rightBusy && !lightOnly && !modulationPlays && !linked && !lanesShared;
+    if (processStereo && std::exchange(rightFollowsLeft_, false)) {
+        rightEngine_->copyStateFrom(*leftEngine_);
+        svRight_ = svLeft_;
+        *lightRight_->sidechain() = *lightLeft_->sidechain();
+        halfBandOversamplerR_ = halfBandOversamplerL_;
+    }
     // Two cores needs the worker: one engine step per hand-over, at most two in a host sample.
     const int pipeSteps = activeOversampler ? currentOversamplingFactor_ : 1;
     // Only a circuit with power tubes has a cut; anything else keeps its one-core Preview routes.
-    const bool twoCores = !processStereo && !linked && numChannels > 1 && compiledPreview && rightEngine_ && !rightBusy && !useHalfBand_ && pipeSteps <= 2 &&
+    const bool twoCores = !processStereo && !linked && !lanesShared && numChannels > 1 && compiledPreview && rightEngine_ && !rightBusy && !useHalfBand_ && pipeSteps <= 2 &&
         leftEngine_->pentodeCount() > 0 && kAmpTwoCores && !lightOnly;
     const bool secondEngine = processStereo || twoCores;
     rightIdle_ = !(processStereo || (lfoEngine_ && wantStereo));
@@ -1167,7 +1177,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (feed_[j] && j != chainJack && jackSources_[j] >= 0)
             cabled[cabledCount++] = {static_cast<size_t>(jackSources_[j]), feed_[j]};
     // Bipolar Preview is a function of the main input alone.
-    const bool tryBipolar = compiledPreview && previewPrepared_ && outputOnlyPreviewAllowed_ && !twoCores && dynamicsControl_ < 0
+    const bool tryBipolar = (compiledPreview ? previewPrepared_ : wdf::exact::routes(fastLive) & wdf::exact::bipolar) && outputOnlyPreviewAllowed_ && !twoCores && dynamicsControl_ < 0
         && cabledCount == 0 && !linked && inIdx == inSourceIndex_;
     for (const auto& [knob, position] : lightKnobs_)
         if (dynamicsControl_ >= 0 || dynamicsWhole_) {
@@ -1187,11 +1197,13 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     leftEngine_->useMixedAffineReduction(fastLive);
     leftEngine_->useCircuitPlan(fastLive);
+    leftEngine_->useExactRoutes(fastLive);
     leftEngine_->usePlainBjts(fastLive);
     leftEngine_->useSlowLag(fastLive);
     if (secondEngine) {
         rightEngine_->useMixedAffineReduction(fastLive);
         rightEngine_->useCircuitPlan(fastLive);
+        rightEngine_->useExactRoutes(fastLive);
         rightEngine_->usePlainBjts(fastLive);
         rightEngine_->useSlowLag(fastLive);
     }

@@ -6,6 +6,14 @@ on:
       version:
         required: true
         type: string
+      ref:
+        description: The commit to build, when the caller runs from another branch's workflow file
+        type: string
+        default: ""
+      build:
+        description: Package revision as YYYYMMDD, today when empty, so a later build of the same version upgrades
+        type: string
+        default: ""
   workflow_dispatch:
 
 permissions:
@@ -77,6 +85,7 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
           submodules: true
 
       - name: Version
@@ -188,6 +197,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/download-artifact@v8
         with:
@@ -197,7 +208,10 @@ jobs:
       - name: Version
         env:
           INPUT: ${{ inputs.version }}
-        run: echo "VERSION=${INPUT:-$(sed -n 's/^set(LIVEWDF_VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)}" >> "$GITHUB_ENV"
+          BUILD: ${{ inputs.build }}
+        run: |
+          echo "VERSION=${INPUT:-$(sed -n 's/^set(LIVEWDF_VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)}" >> "$GITHUB_ENV"
+          echo "BUILD=${BUILD:-$(date -u +%Y%m%d)}" >> "$GITHUB_ENV"
 
       - name: Smoke test Linux x86-64 release on Sandy Bridge
         run: |
@@ -213,13 +227,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y rpm
+          # Every Beta and release of a version shares the number, so the build date as revision makes the newest one the upgrade.
           for arch in x86_64:amd64 aarch64:arm64 armv6:armhf; do
             name=LiveWDF-$VERSION-linux-${arch%:*}
             unzip -q "$name.zip"
             LIVEWDF_PREFIX=/usr LIVEWDF_VST3DIR=/usr/lib/vst3 LIVEWDF_DESTDIR="$PWD/deb" sh "$name/install.sh"
             install -Dm644 LICENSE deb/usr/share/doc/livewdf/copyright
             mkdir deb/DEBIAN
-            sed "s/@VERSION@/$VERSION/; s/@ARCH@/${arch#*:}/" packaging/linux/control.in > deb/DEBIAN/control
+            sed "s/@VERSION@/$VERSION-$BUILD/; s/@ARCH@/${arch#*:}/" packaging/linux/control.in > deb/DEBIAN/control
             dpkg-deb --root-owner-group --build deb "$name.deb"
             dpkg-deb --info "$name.deb"
             contents=$(dpkg-deb --contents "$name.deb"); printf '%s\n' "$contents"
@@ -227,12 +242,12 @@ jobs:
             printf '%s\n' "$contents" | grep -F 'LiveWDF Rig.vst3'
             rm -rf deb
             if [ "${arch%:*}" != armv6 ]; then
-              rpmbuild -bb --target "${arch%:*}" --define "ver $VERSION" --define "zip $PWD/$name" --define "_rpmdir $PWD" --define "_build_name_fmt %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" packaging/linux/livewdf.spec
-              rpm -qip "livewdf-$VERSION-1.${arch%:*}.rpm"
-              contents=$(rpm -qlp "livewdf-$VERSION-1.${arch%:*}.rpm"); printf '%s\n' "$contents"
+              rpmbuild -bb --target "${arch%:*}" --define "ver $VERSION" --define "rel $BUILD" --define "zip $PWD/$name" --define "_rpmdir $PWD" --define "_build_name_fmt %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm" packaging/linux/livewdf.spec
+              rpm -qip "livewdf-$VERSION-"*".${arch%:*}.rpm"
+              contents=$(rpm -qlp "livewdf-$VERSION-"*".${arch%:*}.rpm"); printf '%s\n' "$contents"
               printf '%s\n' "$contents" | grep -F '/livewdf-rig'
               printf '%s\n' "$contents" | grep -F '/LiveWDF Rig.vst3'
-              rpm -qRp "livewdf-$VERSION-1.${arch%:*}.rpm"
+              rpm -qRp "livewdf-$VERSION-"*".${arch%:*}.rpm"
             fi
           done
 
@@ -252,6 +267,8 @@ jobs:
     container: archlinux:base-devel
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/download-artifact@v8
         with:
@@ -260,13 +277,16 @@ jobs:
       - name: Version
         env:
           INPUT: ${{ inputs.version }}
-        run: echo "VERSION=${INPUT:-$(sed -n 's/^set(LIVEWDF_VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)}" >> "$GITHUB_ENV"
+          BUILD: ${{ inputs.build }}
+        run: |
+          echo "VERSION=${INPUT:-$(sed -n 's/^set(LIVEWDF_VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)}" >> "$GITHUB_ENV"
+          echo "BUILD=${BUILD:-$(date -u +%Y%m%d)}" >> "$GITHUB_ENV"
 
       - name: Arch package
         run: |
           useradd -m builder
           cp packaging/arch/PKGBUILD LiveWDF-*-linux-x86_64.zip /home/builder/
-          sed -i "s/^pkgver=.*/pkgver=$VERSION/; s/^sha256sums_x86_64=.*/sha256sums_x86_64=('$(sha256sum LiveWDF-*-linux-x86_64.zip | cut -d' ' -f1)')/" /home/builder/PKGBUILD
+          sed -i "s/^pkgver=.*/pkgver=$VERSION/; s/^pkgrel=.*/pkgrel=$BUILD/; s/^_ver=.*/_ver=$VERSION/; s/^sha256sums_x86_64=.*/sha256sums_x86_64=('$(sha256sum LiveWDF-*-linux-x86_64.zip | cut -d' ' -f1)')/" /home/builder/PKGBUILD
           chown -R builder /home/builder
           su builder -c 'cd && PACKAGER="Yahia Kemari <64375557+Yahiake@users.noreply.github.com>" makepkg --nodeps'
           pacman -Qip /home/builder/livewdf-bin-*.pkg.tar.zst && pacman -Qlp /home/builder/livewdf-bin-*.pkg.tar.zst

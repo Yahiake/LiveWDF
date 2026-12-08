@@ -16,6 +16,7 @@ renders), so the reported dB is an open-loop estimate of the Light gain-reductio
       -> dynamics/<slug>/light-profile[-v3].json + metrics
 """
 import ctypes
+import os
 import json
 import math
 import sys
@@ -29,7 +30,7 @@ from devices import DEV
 import cfg  # noqa: F401
 
 RATE = 48000
-DATA = Path("/home/jopdorp/Documents/livewdf-power-profile-data/dynamics")
+DATA = Path(os.environ.get("LIVEWDF_FIT_DATA", Path.home() / "Documents/livewdf-power-profile-data")) / "dynamics"
 K = ctypes.CDLL(str(Path(__file__).with_name("dynkern.so")))
 P = ctypes.POINTER(ctypes.c_double)
 ptr = lambda a: a.data_ptr() and ctypes.cast(a.data_ptr(), P)

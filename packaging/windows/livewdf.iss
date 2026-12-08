@@ -5,6 +5,7 @@
 AppId={{EDEF0651-B467-4FDC-8CD9-34A0D430678D}
 AppName=LiveWDF
 AppVersion={#Version}
+VersionInfoVersion={#Version}
 AppPublisher=Yahia Kemari
 AppPublisherURL=https://github.com/Yahiake/LiveWDF
 DefaultDirName={autopf}\LiveWDF

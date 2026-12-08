@@ -506,15 +506,24 @@ public:
         DcStart start = shared ? DcStart{} : eng.ownDcStart_;
         const bool found = shared ? findDcStart(key, static_cast<size_t>(eng.K_), start)
                                   : start.rootV.size() == static_cast<size_t>(eng.K_);
-        const bool warm = found &&
-                          solveDcAt(eng, node, rootV, 1.0, start.gmin, start.tol, &start.rootV,
-                                    currentOverrides, 0.0, nullptr, &direct);
-        if (!warm && !solveDcCold(eng, node, rootV, currentOverrides, direct, start.gmin, start.tol))
-            return false;
-        start.rootV = rootV;
-        if (shared)
-            keepDcStart(key, start);
-        eng.ownDcStart_ = start;
+        const auto fromStart = [&](std::vector<double>& n, std::vector<double>& r) {
+            return solveDcAt(eng, n, r, 1.0, start.gmin, start.tol, &start.rootV, currentOverrides, 0.0,
+                             nullptr, &direct);
+        };
+        // The start is kept, not replaced by each answer: Newton stops anywhere inside its
+        // tolerance, so chaining starts gave the two channels and every recompile different
+        // last bits, and a free-running LFO carries such a difference as a phase offset.
+        if (!found || !fromStart(node, rootV)) {
+            if (!solveDcCold(eng, node, rootV, currentOverrides, direct, start.gmin, start.tol))
+                return false;
+            start.rootV = rootV;
+            if (shared)
+                keepDcStart(key, start);
+            std::vector<double> warmNode, warmRoot;
+            if (fromStart(warmNode, warmRoot))
+                node = std::move(warmNode), rootV = std::move(warmRoot);
+        }
+        eng.ownDcStart_ = {rootV, start.gmin, start.tol};
         return true;
     }
 

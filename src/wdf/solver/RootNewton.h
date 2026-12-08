@@ -93,6 +93,8 @@ struct NewtonContext {
     bool acceptFirstStep = false;
     const unsigned char* frozen = nullptr;  ///< Replayed ports, or those a lamp recorded alone skips: their residual is not the solve's
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
+    bool coupledPentodes = false;
+    bool dropZeroCorrections = false;
     bool spent() const noexcept { return deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline; }
 };
 
@@ -170,7 +172,7 @@ public:
     }
 
     static const RootDevice* coupledPentodes(const NewtonContext& ctx) noexcept {
-        if (!ctx.pentodePreview || ctx.staticMode || ctx.pentodes.size() != 2 || ctx.rootDevices.size() < 2)
+        if (!ctx.coupledPentodes || ctx.staticMode || ctx.pentodes.size() != 2 || ctx.rootDevices.size() < 2)
             return nullptr;
         const auto& devices = ctx.rootDevices;
         const auto left = std::find_if(devices.begin(), devices.end(), [](const RootDevice& d) {
@@ -402,7 +404,7 @@ public:
             if (!solved) {
                 if (compact)
                     assembleFull();
-                if (poweredPreview && ctx.nRed >= 8 && !ctx.Zred.empty()) {
+                if (ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty()) {
                     solved = detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed);
                     if (solved)
                         RootJacobian::backsubFast(ctx.rN.data(), ctx.Zred.data(), ctx.F.data(),
@@ -452,8 +454,10 @@ public:
             bool stepHasJ = false;
             double ftNorm = 0.0;
             // Near a hard op-amp rail the fourth trial can still worsen the
-            // full residual. A few more backtracks avoid a discarded sample.
-            const int maxTrials = allowExtraBacktracking && compact && !ctx.opAmps.empty() ? 10 : 4;
+            // full residual. A few more backtracks avoid a discarded sample in
+            // Preview. Fast and Accurate always retry a failed pass, which gets
+            // past the rail in a few steps; there they only creep along it.
+            const int maxTrials = allowExtraBacktracking && compact && ctx.skipIdenticalRetry && !ctx.opAmps.empty() ? 10 : 4;
             int h = 0;
             for (; h < maxTrials; ++h) {
                 ++ctx.lineTrials;
