@@ -141,8 +141,7 @@ def evaluate(typ, d, fitf, rep, wavdir=None):
     with torch.no_grad():
         for row in rows:
             f = np.array(row['f']); H = np.array([[complex(*z) for z in h] for h in row['H']]).T
-            g, _ = m.coeffs(torch.tensor(float(row['cv'])), torch.tensor(row['cut']), torch.tensor(row['res']))
-            fc = float(torch.atan(g)) * FS / np.pi
+            fc = m.cutoff_hz(torch.tensor(float(row['cv'])), torch.tensor(row['cut']))
             r['cutoff_cents'].append({'cv': row['cv'], 'cut': row['cut'], 'res': row['res'], 'grid': m.on_grid(row),
                                       'cents': 1200 * np.log2(fc / F0(f, H))})
         hs = cases(d, 'ho-') + cases(d, 'osc-')

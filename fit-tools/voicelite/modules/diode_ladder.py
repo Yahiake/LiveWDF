@@ -49,6 +49,9 @@ class DiodeLadder(Module):
         self.fbhp = p(16.0)                             # feedback high-pass corner, Hz
         self.outhp = 16.0                               # output coupling high-pass corner, Hz (C27/C25 with R113/R114)
 
+    def cutoff_hz(self, cv, cutoff):
+        return float(torch.clamp(2.0 ** table(VOLT, self.law, table(KNOB, self.kv, cutoff) + cv), 1.0, 0.45 * self.fs))
+
     def on_grid(self, row):
         return any(abs(row['cut'] - k) < 1e-9 for k in KNOB) and float(row['cv']).is_integer()
 

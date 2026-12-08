@@ -36,6 +36,9 @@ class Svf2(Module):
         self.cd = p(0.3)                                # diode damping path: slope above the knee
         self.vd = p(3.0)                                # and its knee in band-pass volts
 
+    def cutoff_hz(self, cv, cutoff):
+        return float(torch.clamp(2.0 ** table(VOLT, self.law, table(KNOB, self.kv, cutoff) + cv), 1.0, 0.45 * self.fs))
+
     def on_grid(self, row):
         return any(abs(row['cut'] - k) < 1e-9 for k in KNOB) and float(row['cv']).is_integer()
 

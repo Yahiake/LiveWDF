@@ -1,7 +1,10 @@
 """ota4: four-pole OTA cascade low-pass (IR3109 / CEM3320 / SSM2040 class), the Huovilainen / Zavalishin 6.9 form.
 Each stage is an OTA integrator fed tanh of its own input difference: dy/dt = wc * vs * tanh((u - c*y) / vs); resonance
 feeds the fourth output back into the first stage. Per sample: the tanh of each stage as a gain t = tanh(d)/d at the last
-sample's difference (mystran), the four TPT one-poles and the feedback loop solved together (Zavalishin 6.6)."""
+sample's difference (mystran), the four TPT one-poles and the feedback loop solved together (Zavalishin 6.6).
+TPT prewarped at the cutoff, not ladder4's analog-matched stages: the resonance sits at the cutoff, where the bilinear stage
+has the analog's magnitude and phase and the matched stage's zero moves the loop phase (0.9 dB at the peak, -21 vs -38 dB
+against Full on a held-out saw before any refit)."""
 import math
 import torch
 from .base import Module, register, table
@@ -36,6 +39,9 @@ class Ota4(Module):
 
     trained = ('k', 'vs', 'gin', 'c1', 'gout')
     osc_params = ('k', 'vs')
+
+    def cutoff_hz(self, cv, cutoff):
+        return float(torch.clamp(2.0 ** table(VOLT, self.law, table(KNOB, self.kv, cutoff) + cv), 1.0, 0.45 * self.fs))
 
     def on_grid(self, row):
         return any(abs(row['cut'] - k) < 1e-9 for k in KNOB) and float(row['cv']).is_integer()
@@ -75,7 +81,7 @@ class Ota4(Module):
 
     def reset(self, inputs, knobs):
         b = inputs['in'].shape[0]
-        g, k = self.coeffs(inputs['cv'][:, 0], knobs['cutoff'][:, 0], knobs['resonance'][:, 0])
+        k = table(KNOB, self.k, knobs['resonance'][:, 0])
         # DC operating point for the first input sample: every stage settled, y = u / c, no difference across the tanh
         x = self.gin * inputs['in'][:, 0]
         y4 = x / (self.c1 + k)
