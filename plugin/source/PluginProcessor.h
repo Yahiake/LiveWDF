@@ -621,7 +621,6 @@ private:
     int railCount_ = 0;
     void followRail(const float* out, int numSamples) noexcept;
     std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
-    float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;
     std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
     float fallbackPhase_ = 0.f;
