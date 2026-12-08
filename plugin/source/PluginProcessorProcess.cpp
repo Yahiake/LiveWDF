@@ -872,6 +872,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     juce::ScopedNoDenormals noDenormals;
     playedSincePrepare_.store(true, std::memory_order_relaxed);
     const RealtimeHint::Block realtimeHint{buffer.getNumSamples() * 1e9 / sampleRate_};
+    if (!host_ && !pipelineChunk_) {
+        liveMidi.inputs.playAtStart(midiMessages);
+        liveMidi.keys.playAtStart(midiMessages);
+    }
     // The sidechain bus only feeds cables; the chain plays the main bus.
     if (!host_ && !pipelineChunk_ && buffer.getNumChannels() > getMainBusNumOutputChannels()) {
         auto main = getBusBuffer(buffer, false, 0);

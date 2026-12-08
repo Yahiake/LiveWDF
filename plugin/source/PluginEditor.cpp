@@ -988,8 +988,11 @@ void LiveWDFPluginEditor::parentHierarchyChanged() {
         for (auto* child : window->getChildren())
             if (auto* button = dynamic_cast<juce::TextButton*>(child); button != nullptr && button->getButtonText() == "Options")
                 button->setVisible(false);
+        auto& holder = *window->getPluginHolder();
+        holder.deviceManager.removeMidiInputDeviceCallback({}, &holder.player);
+        holder.deviceManager.addMidiInputDeviceCallback({}, &processor_.liveMidi);
         if (keyboardWindow_ == nullptr && (keyboard_.on = processor_.getAPVTS().getRawParameterValue("computer_keyboard")) != nullptr) {
-            keyboard_.midi = &window->getPluginHolder()->player.getMidiMessageCollector();
+            keyboard_.midi = &processor_.liveMidi.keys;
             window->addKeyListener(&keyboard_);
             keyboardWindow_ = window;
         }

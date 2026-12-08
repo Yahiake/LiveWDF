@@ -323,6 +323,8 @@ LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     lockEngines();
     delete pendingSettledTransfer_.exchange(nullptr);
     delete retiredSettledTransfer_.exchange(nullptr);
+    if (auto* standalone = juce::StandalonePluginHolder::getInstance())
+        standalone->deviceManager.removeMidiInputDeviceCallback({}, &liveMidi);
 }
 
 bool LiveWDFPluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {

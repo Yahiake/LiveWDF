@@ -1,7 +1,6 @@
 #pragma once
 
-#include <juce_audio_devices/juce_audio_devices.h>
-#include <juce_gui_basics/juce_gui_basics.h>
+#include "PluginProcessor.h"
 
 #include <algorithm>
 #include <array>
@@ -26,7 +25,7 @@ struct ComputerKeyboard final : juce::KeyListener {
         return -1;
     }
 
-    juce::MidiMessageCollector* midi = nullptr;
+    LiveMidi::Fifo* midi = nullptr;
     const std::atomic<float>* on = nullptr;
 
     bool enabled() const {
@@ -66,10 +65,7 @@ struct ComputerKeyboard final : juce::KeyListener {
     }
 
 private:
-    void send(juce::MidiMessage message) {
-        message.setTimeStamp(juce::Time::getMillisecondCounterHiRes() * 0.001);
-        midi->addMessageToQueue(message);
-    }
+    void send(const juce::MidiMessage& message) { midi->push(message); }
 
     std::array<int, keys.size()> sounding = [] { std::array<int, keys.size()> none{}; none.fill(-1); return none; }();
     int octave = 0, velocity = 100;
