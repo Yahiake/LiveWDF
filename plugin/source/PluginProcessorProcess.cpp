@@ -2156,14 +2156,17 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const bool dynamics = kind == "compressor" || kind == "gate";
         // Before any gain is measured a gate stays closed and a compressor passes its input.
         if (std::exchange(cutFor_, engineGeneration_) != engineGeneration_)
-            cutGain_ = kind == "gate" ? 0. : 1., cutFade_ = 0, cutEnd_ = {};
+            cutGain_ = kind == "gate" ? 0. : 1., cutFade_ = 0, cutEnd_ = {}, cutSums_ = {};
         if (dynamics && cutFade_ == 0) {
             const float* in = cutInput_.getReadPointer(0);
             const float* out = buffer.getReadPointer(0);
-            double inOut = 0., inIn = 0.;
-            for (int i = std::max(0, at - kFallbackCheck); i < at; ++i)
-                inOut += in[i] * out[i], inIn += in[i] * in[i];
-            cutGain_ = inIn > 1e-12 ? std::clamp(inOut / inIn, 0., kCutGainMax) : cutGain_;
+            auto& [inIn, inOut, outOut] = cutSums_;
+            for (int i = 0; i < at; ++i) {
+                const double x = in[i], y = out[i];
+                inIn = kCutGainDecay * inIn + x * x, inOut = kCutGainDecay * inOut + x * y, outOut = kCutGainDecay * outOut + y * y;
+            }
+            if (const double gain = std::copysign(std::sqrt(outOut / inIn), inOut); inIn > 1e-8 && std::isfinite(gain))
+                cutGain_ = gain;
         }
         const float gain = dynamics ? static_cast<float>(cutGain_) : 1.f;
         // A pipelined chain plays the block in chunks: one that starts inside the cut carries on the ease, not a new one.
