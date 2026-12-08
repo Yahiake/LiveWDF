@@ -120,7 +120,8 @@ add_test(NAME livewdf_deadline_abort COMMAND livewdf_tests "[deadline]"
 
 set(gp50_lean "${PROJECT_SOURCE_DIR}/firmware/gp50")
 add_executable(livewdf_gp50_lean_tests ${gp50_lean}/test/test_gp50_lean.c ${gp50_lean}/audio/lean_looper.c
-    ${gp50_lean}/audio/lean_tuner.c ${gp50_lean}/ui/lean_footswitch.c ${gp50_lean}/ui/lean_models.c)
+    ${gp50_lean}/audio/lean_tuner.c ${gp50_lean}/ui/lean_footswitch.c ${gp50_lean}/ui/lean_models.c
+    ${gp50_lean}/opengp5/nds32/lean_pack.c)
 if(NOT MSVC)
     target_link_libraries(livewdf_gp50_lean_tests PRIVATE m)
 endif()

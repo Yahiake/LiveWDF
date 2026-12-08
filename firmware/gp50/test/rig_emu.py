@@ -22,7 +22,7 @@ sys.path.insert(0, str(FW))
 import build                                                # noqa: E402  (the DSP player objects, as the image has them)
 
 KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
-CMD_BEGIN, CMD_DATA, CMD_END, CMD_SLOT, CMD_HOLD, CMD_STATUS = range(0x7F20, 0x7F26)
+CMD_BEGIN, CMD_DATA, CMD_END, CMD_SLOT, CMD_HOLD, CMD_STATUS, CMD_KNOB, CMD_SET = range(0x7F20, 0x7F28)
 ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 11
 CHUNK = 384
 STOP = 0x20006BF0
@@ -135,15 +135,15 @@ class Host:
         return 0, [np.frombuffer(bytes(self.io[s]), np.int32).copy() for s in ('left', 'right')]
 
 
-def play(target, frames, models, slots, knobs, signal):
+def play(target, frames, models, slots, knobs, signal, test=False, move=True):
     target.call('probe_init')
-    for f in frames:
+    for f in frames + ([frame(CMD_SET, struct.pack('<HI', 0x305, 1))] if test else []):
         target.command(f)
     target.command(frame(CMD_STATUS, b'\1'))
     worst, out = 0, []
     half = len(signal) // 64 // 2
     for b in range(len(signal) // 64):
-        if b == half:                                     # every slot's first knob moves
+        if b == half and move:                            # every slot's first knob moves
             for s, i in enumerate(slots):
                 k = list(knobs[s])
                 k[0] = (k[0] + 64) % 256
@@ -166,6 +166,8 @@ def main():
     ap.add_argument('out', type=Path)
     ap.add_argument('--seconds', type=float, default=3.0)
     ap.add_argument('--only', help='comma-separated patch names')
+    ap.add_argument('--test-signal', action='store_true', help='the DSP\'s own test signal, no knob moves: writes '
+                    'OUT_DIR/ref-<patch>.f32 (stereo, the computer build) for the pedal check (hw_check.py)')
     a = ap.parse_args()
     out = a.out
     out.mkdir(parents=True, exist_ok=True)
@@ -174,7 +176,7 @@ def main():
     manifest = json.loads((pack / 'manifest.json').read_text())
     models = manifest['models']
     index = {m['name']: i for i, m in enumerate(models)}
-    hot = build.player_object(out / 'player')
+    hot = build.player_object(out / 'player', a.opengp5)
     plat = a.opengp5 / 'platform/dsp'
     inc = [f'-I{plat}', f'-I{FW / "opengp5/dsp"}', f'-I{FW / "opengp5"}', '-DGP50_BOARD', '-DGP5_FIRMWARE']
     elf = out / 'rig_probe.elf'
@@ -194,15 +196,18 @@ def main():
                            large=sizes.get('.large'), code_ram=sizes.get('.code_ram')), patches=[], models=[])
     measured = {}
     runs = [('patch', p['name'], p['models']) for p in manifest['patches'] if not a.only or p['name'] in a.only.split(',')]
-    runs += [('model', m['name'], [m['name']]) for m in models] if not a.only else []
+    runs += [('model', m['name'], [m['name']]) for m in models] if not a.only and not a.test_signal else []
     for what, name, names in runs:
         slots = [None] * 8
         for n in names:
             slots[KINDS.index(models[index[n]]['kind'])] = index[n]
         knobs = [defaults(i) for i in slots]
         frames = patch_frames(pack, models, slots, knobs)
-        worst, y_m4, w = play(m4, frames, models, slots, knobs, signal)
-        _, y_host, _ = play(host, frames, models, slots, knobs, signal)
+        sig = np.zeros_like(signal) if a.test_signal else signal
+        worst, y_m4, w = play(m4, frames, models, slots, knobs, sig, a.test_signal, not a.test_signal)
+        _, y_host, _ = play(host, frames, models, slots, knobs, sig, a.test_signal, not a.test_signal)
+        if a.test_signal:
+            y_host.T.astype(np.float32).tofile(out / f'ref-{name.replace(" ", "_")}.f32')
         per_slot = {KINDS[s]: w[ST_SLOT + 2 * s + 1] for s in range(8) if slots[s] is not None}
         row = dict(name=name, models=names, block_worst_slots=worst, slots_worst=per_slot, ready=w[ST_READY],
                    rig_worst_slots=w[ST_TOTAL], null_db=round(null_db(y_host, y_m4), 1),
@@ -214,7 +219,7 @@ def main():
         else:
             result['patches'].append(row)
         print(json.dumps(row), flush=True)
-    (out / 'rig_emu.json').write_text(json.dumps(result, indent=1))
+    (out / ('rig_emu_test.json' if a.test_signal else 'rig_emu.json')).write_text(json.dumps(result, indent=1))
     if measured:
         (out / 'measured.json').write_text(json.dumps(measured, indent=1))
 

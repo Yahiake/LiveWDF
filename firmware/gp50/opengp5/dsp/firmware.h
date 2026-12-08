@@ -1,6 +1,6 @@
 /* DSP half of the lean firmware: the rig (rig/lean_rig.c), then the looper after it and the tuner on the dry input.
- * Looper and tuner arrive as 0x7F10 settings (lean_link.h), the rig as frames; the control side polls the status
- * with LEAN_CMD_STATUS. */
+ * Looper, tuner and the test signal arrive as LEAN_CMD_SET frames, the rig as its own frames (lean_link.h); the
+ * control side polls the status with LEAN_CMD_STATUS. */
 #include "gp5_math.h"
 #include "../../audio/lean_looper.c"
 #include "../../audio/lean_tuner.c"
@@ -15,7 +15,19 @@ static uint32_t loop_words[LEAN_LOOP_BYTES / 4u];
 
 static lean_looper looper;
 static lean_tuner tuner GP5_LARGE;
-static uint8_t tuner_on, tuner_mute;
+static uint8_t tuner_on, tuner_mute, test_on;
+static uint32_t test_n;
+
+/* A plucked note every second, low E, A, D, G in turn: three harmonics of 0.3 V decaying, the same on the pedal and in
+ * test/rig_emu.py, so a patch's output can be checked against the computer's without a guitar. */
+static float test_input(void)
+{
+    static const float hz[4] = { 82.41f, 110.0f, 146.83f, 196.0f };
+    uint32_t t = test_n % 44100u;
+    float ph = 6.2831853f * hz[(test_n / 44100u) % 4u] * (float)t / 44100.0f;
+    test_n++;
+    return 0.25f * expf(-3.0f * (float)t / 44100.0f) * (sinf(ph) + 0.5f * sinf(2.0f * ph) + 0.25f * sinf(3.0f * ph));
+}
 static float in_peak, out_peak;
 
 static void fw_init(void)
@@ -29,7 +41,7 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
 {
     static float dry[GP5_BLOCK], x[GP5_BLOCK], left[GP5_BLOCK], right[GP5_BLOCK];   /* off the 4 KB stack */
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
-        dry[n] = (float)in[n] / GP5_FULL_SCALE;
+        dry[n] = test_on ? test_input() : (float)in[n] / GP5_FULL_SCALE;
         x[n] = RIG_VOLTS * dry[n];
         float a = dry[n] < 0.0f ? -dry[n] : dry[n];
         if (a > in_peak) in_peak = a;
@@ -83,10 +95,11 @@ static int fw_command(uint32_t cmd, const uint8_t *payload, uint32_t n)
         return 1;
     }
     if (rig_command(cmd, payload, n)) { gp5_ack(); return 1; }
-    if (cmd != 0x7F10 || n < 12u) return 0;
-    uint32_t id = gp5_get32(payload + 4), v = gp5_get32(payload + 8);
+    if (cmd != LEAN_CMD_SET || n < 10u) return 0;
+    uint32_t id = (uint32_t)payload[4] | (uint32_t)payload[5] << 8, v = gp5_get32(payload + 6);
     if (id == LEAN_ID_LOOPER) lean_looper_command(&looper, (int)v);
     else if (id == LEAN_ID_LOOP_LEVELS) { looper.rec_level = (float)(v & 255u) / 100.0f; looper.play_level = (float)(v >> 8) / 100.0f; }
+    else if (id == LEAN_ID_TEST) { test_on = (uint8_t)v; test_n = 0; }
     else if (id == LEAN_ID_TUNER) {
         if ((v & 1u) && !tuner_on) lean_tuner_init(&tuner);
         tuner_on = (uint8_t)(v & 1u);

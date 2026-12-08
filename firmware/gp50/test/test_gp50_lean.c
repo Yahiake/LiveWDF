@@ -166,28 +166,23 @@ static void test_looper_long_loop_has_no_undo(void)
     CHECK(!L.undone && !lean_looper_can_undo(&L));
 }
 
+const uint8_t lean_pack_data[1];                 /* the model data is not needed here (lean_pack.c points into it) */
+
+static unsigned model(const char *name)
+{
+    for (unsigned m = 0; m < lean_model_count; m++) if (!strcmp(lean_model_table[m].name, name)) return m;
+    return LEAN_NO_MODEL;
+}
+
 static void test_budget_refusal(void)
 {
-    lean_patch p;
     int fits;
-    memset(&p, 0, sizeof p);
-    for (unsigned s = 0; s < LEAN_SLOTS; s++) p.slot[s].model = LEAN_NO_MODEL;
-    const char *rig[] = { "Noise Gate", "TS808", "Plexi", "Cab 4x12", "Digital Dly", "Hall" };
-    for (unsigned r = 0; r < 6; r++)
-        for (unsigned m = 0; m < lean_model_count; m++)
-            if (!strcmp(lean_model_table[m].name, rig[r])) lean_slot_set(&p.slot[lean_model_table[m].kind], m);
-    unsigned fuzz = 0, micro = 0;
-    for (unsigned m = 0; m < lean_model_count; m++) {
-        if (!strcmp(lean_model_table[m].name, "Fuzz Face")) fuzz = m;
-        if (!strcmp(lean_model_table[m].name, "Micro Amp")) micro = m;
-    }
-    CHECK(lean_budget_limit() == LEAN_BLOCK_CYCLES * (LEAN_HEADROOM_PCT - LEAN_LOOPER_RESERVE_PCT) / 100u);
-    CHECK(lean_patch_cycles(&p) <= lean_budget_limit());
-    lean_budget_try(&p, LEAN_DIST, fuzz, &fits);
-    CHECK(!fits);
-    lean_budget_try(&p, LEAN_DRIVE, micro, &fits);
-    CHECK(fits);
-    lean_budget_try(&p, LEAN_DRIVE, LEAN_NO_MODEL, &fits);
+    for (unsigned n = 0; n < lean_factory_count; n++) CHECK(lean_patch_cycles(&lean_factory[n]) <= lean_budget_limit());
+    lean_patch p = lean_factory[5];                 /* JCM800 preamp, 4x12, delay */
+    CHECK(model("JCM800") == p.slot[LEAN_AMP].model);
+    lean_budget_try(&p, LEAN_POWER, model("JCM800 PA"), &fits);
+    CHECK(!fits);                                   /* no preamp + power amp pair fits today */
+    lean_budget_try(&p, LEAN_AMP, model("Champ 5F1"), &fits);
     CHECK(fits);
 }
 

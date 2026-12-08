@@ -1,12 +1,14 @@
-/* Control -> DSP link of the lean firmware. Settings (0x7F10 id, value) carry the looper, tuner, tempo and EXP; the
- * rig goes as frames (the platform's fw_take_frame): model data into a slot's arena, the slot's state, a hold that
- * mutes the output while a patch loads, and the status query the control side polls (the GP-50 has no audio link). */
+/* Control -> DSP link of the lean firmware, all frames (the platform's fw_take_frame): model data into a slot's arena
+ * and every slot's state while a hold mutes the rig (the DSP then skips the slots, so its serial line is read often
+ * enough for long frames); while it plays only frames of at most 16 bytes on the wire (the DSP's receive FIFO holds
+ * that much through a long block): a knob, a setting, the status query the control side polls (no audio link). */
 #ifndef LEAN_LINK_H
 #define LEAN_LINK_H
 
 #define LEAN_LOOP_BYTES 882048u          /* stock's loop region 0x29000000..0x290d757f */
 
-enum { LEAN_ID_LOOPER = 0x300, LEAN_ID_LOOP_LEVELS, LEAN_ID_TUNER, LEAN_ID_TEMPO, LEAN_ID_EXP };
+enum { LEAN_ID_LOOPER = 0x300, LEAN_ID_LOOP_LEVELS, LEAN_ID_TUNER, LEAN_ID_TEMPO, LEAN_ID_EXP,
+       LEAN_ID_TEST };                   /* 1: the test signal (test_input) instead of the guitar, from its start */
 
 /* frames: [cmd u16][len u16] then the fields */
 enum {
@@ -16,7 +18,10 @@ enum {
     LEAN_CMD_SLOT,                       /* slot, model, on, engine, knob[LEAN_KNOBS] */
     LEAN_CMD_HOLD,                       /* 1: fade the output out until 0 */
     LEAN_CMD_STATUS,                     /* [1: start the worst counts again] -> LEAN_STATUS_WORDS u32 */
+    LEAN_CMD_KNOB,                       /* slot, knob (LEAN_KNOB_ON: the slot on / off), value */
+    LEAN_CMD_SET,                        /* id u16, value u32: the LEAN_ID_* settings */
 };
+#define LEAN_KNOB_ON 0xFFu
 #define LEAN_BLOB_CHUNK 384u             /* data bytes per frame: the platform's frames carry 400 */
 
 enum lean_engine { LEAN_ENGINE_LITE, LEAN_ENGINE_CAB, LEAN_ENGINE_GATE, LEAN_ENGINE_DELAY, LEAN_ENGINE_HALL };

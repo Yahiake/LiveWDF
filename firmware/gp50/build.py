@@ -24,15 +24,19 @@ def run(*cmd, **kw):
     return r.stdout
 
 
-def player_object(work):
-    """the Lite player for the DSP with newlib's memcpy, all of it GP5_CODE_RAM (the bench's image B)"""
+def player_object(work, opengp5):
+    """the Lite player for the DSP with newlib's memcpy and its own copy of the platform's maths (a knob move calls
+    tanf and expf: 1.5x the block from flash on the pedal), all of it GP5_CODE_RAM (the bench's image B)"""
     work.mkdir(parents=True, exist_ok=True)
     lib = Path(run('arm-none-eabi-gcc', *ARM, '-print-file-name=libc.a').strip())
     run('arm-none-eabi-g++', *ARM, *PLAYER, '-c', TREE / 'embedded/lite_player.cpp', '-o', work / 'lp.o')
+    cflags = [f for f in __import__('runpy').run_path(str(opengp5 / 'platform/dsp/build.py'), run_name='lib')['CFLAGS']]
+    run('arm-none-eabi-gcc', *cflags, '-c', opengp5 / 'platform/dsp/gp5_math.c', '-o', work / 'gm.o')
     run('arm-none-eabi-ar', 'x', lib, 'libc_a-memcpy.o', cwd=work)
-    for o in ('lp.o', 'libc_a-memcpy.o'):              # the platform's own memcpy is a byte loop in flash
-        run('arm-none-eabi-objcopy', '--redefine-sym', 'memcpy=lite_memcpy', work / o)
-    run('arm-none-eabi-ld', '-r', '-o', work / 'lite_all.o', work / 'lp.o', work / 'libc_a-memcpy.o')
+    names = ['memcpy'] + [l.split()[-1] for l in run('arm-none-eabi-nm', '-g', '--defined-only', work / 'gm.o').splitlines()]
+    for o in ('lp.o', 'libc_a-memcpy.o', 'gm.o'):      # the platform's memcpy is a byte loop, its maths in flash
+        run('arm-none-eabi-objcopy', *[f'--redefine-sym={n}=lite_{n}' for n in names], work / o)
+    run('arm-none-eabi-ld', '-r', '-o', work / 'lite_all.o', work / 'lp.o', work / 'libc_a-memcpy.o', work / 'gm.o')
     sections = re.findall(r'^\s*\d+\s+(\S+)', run('arm-none-eabi-objdump', '-h', work / 'lite_all.o'), re.M)
     hot = [s for s in sections if s.startswith(('.text', '.rodata'))]
     run('arm-none-eabi-objcopy', *[f'--rename-section={s}=.code_ram{s}' for s in hot], work / 'lite_all.o', work / 'lite_hot.o')
@@ -50,7 +54,7 @@ def main():
     try:
         pack = [sys.executable, HERE / 'tools/pack_models.py', work / 'pack'] + (['--costs', a.costs] if a.costs else [])
         print(run(*pack), end='')
-        hot = player_object(work)
+        hot = player_object(work, a.opengp5)
         sim = HERE / 'opengp5/build'
         sim.mkdir(exist_ok=True)
         run('c++', *PLAYER, '-fPIC', '-O2', '-c', TREE / 'embedded/lite_player.cpp', '-o', sim / 'lite_player_host.o')

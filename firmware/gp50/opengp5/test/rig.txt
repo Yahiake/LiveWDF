@@ -1,0 +1,18 @@
+# the rig screens, for tools/simulate.py --gp50 (GP5_SIM_DSP_OBJECTS: firmware/gp50/build.py prints it)
+0.3  shot gp50rig-play-loading
+1.0  shot gp50rig-play
+1.2  para click
+1.5  shot gp50rig-chain
+1.6  para turn -1
+1.8  para click
+2.0  para turn -1
+2.2  shot gp50rig-pick
+2.3  para click
+2.4  shot gp50rig-pick-refused
+2.6  exit click
+2.8  exit click
+3.0  right turn 4
+3.2  shot gp50rig-knob
+3.4  fs2 click
+3.5  shot gp50rig-patch-next-loading
+4.5  shot gp50rig-patch-next

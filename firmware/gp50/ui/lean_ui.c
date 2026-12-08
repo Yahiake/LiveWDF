@@ -127,6 +127,14 @@ static void enter(unsigned screen)
     ui.dirty = 1;
 }
 
+int lean_ui_patch(unsigned n)
+{
+    ui.msg_until = 0;
+    if (n >= lean_factory_count || !load(n)) return 0;
+    enter(S_PLAY);
+    return 1;
+}
+
 static void footswitch_event(int e)
 {
     static const uint8_t to_looper[] = {
@@ -297,7 +305,10 @@ void lean_ui_button(unsigned button, uint32_t ms)
     case LEAN_BUTTON_EXIT:
         if (ui.screen == S_PICK) enter(S_CHAIN);
         else if (ui.screen == S_TUNER) enter(ui.back);
-        else enter(S_PLAY);
+        else {
+            if (ui.patch.slot[ui.focus].model == LEAN_NO_MODEL) focus_first();
+            enter(S_PLAY);
+        }
         break;
     case LEAN_BUTTON_SAVE:
         e = put(a, lean_store_save(ui.patch_no, &ui.patch) ? "not saved P" : "saved P");
@@ -427,7 +438,8 @@ static void draw_play(void)
             unsigned k = ui.page * 3u + i;
             int cx = 27 + 53 * (int)i;
             if (k >= m->knobs) continue;
-            text_center(cx, 68, &gp5_font_sans_12, m->knob_name[k], DIM);
+            if (gp5_text_width(&gp5_font_sans_12, m->knob_name[k]) <= 50) text_center(cx, 68, &gp5_font_sans_12, m->knob_name[k], DIM);
+            else text_clip(cx - 25, 68, &gp5_font_sans_12, m->knob_name[k], 50, DIM);
             knob_value(s, ui.patch.slot[ui.focus].knob[k]);
             text_center(cx, 82, &gp5_font_sans_20, s, FG);
             fill(cx - 22, 105, 44, 3, FAINT);

@@ -148,6 +148,14 @@ def minimum_phase(h):
     return np.fft.ifft(np.exp(np.fft.fft(fold))).real[:len(h)]
 
 
+def short(name):
+    """a knob name in about 8 characters, for a third of the 160-pixel screen"""
+    words = {'Volume': 'Vol', 'Instrument': 'Inst', 'Microphone': 'Mic', 'Presence': 'Pres', 'Sensitivity': 'Sens',
+             'Master': 'Mstr', 'Distortion': 'Dist', 'Sustain': 'Sust', 'Overdrive': 'Drive', 'Preamp': 'Pre',
+             'Middle': 'Mid', 'Frequency': 'Freq', 'Channel': 'Ch', 'Normal': 'Norm', 'Bright': 'Brt', 'Output': 'Out'}
+    return ' '.join(words.get(w, w) for w in name.split())
+
+
 def cycles(slots):
     return (slots * CYCLES_PER_KSLOT + 999) // 1000
 
@@ -191,7 +199,7 @@ def main():
             d = kn.get('default', 0.5)
             if isinstance(kn.get('pot_change'), dict) and kn['pot_change'].get('reversed'):
                 d = 1 - d
-            knobs.append((kn['name'], int(round(255 * min(max(d, 0), 1)))))
+            knobs.append((short(kn['name']), int(round(255 * min(max(d, 0), 1)))))
         run(host, 'play', out / 'blobs' / f'{profile}.lite', out / 'di-44k1.f32', out / 'ref.f32',
             *[f'{v / 255:.6f}' for _, v in knobs])
         y = np.fromfile(out / 'ref.f32', dtype=np.float32)

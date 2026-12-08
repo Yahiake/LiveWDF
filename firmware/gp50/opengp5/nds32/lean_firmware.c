@@ -18,30 +18,24 @@
 static uint16_t frame[LEAN_W * LEAN_H];
 static uint32_t row_hash[LEAN_H];
 static uint8_t row_dirty[LEAN_H];
-static struct { uint32_t id, value; } queue[64];
+static struct { uint16_t id; uint32_t value; } queue[64];   /* settings for the DSP, in order */
 static unsigned q_head, q_tail;
 static lean_patch rig_want;                /* what the DSP should play */
 static uint8_t dsp_model[LEAN_SLOTS];      /* whose data the DSP holds per slot */
 static uint8_t slot_dirty, hold_sent, status_reset;
+static uint8_t knob_dirty[LEAN_SLOTS];     /* bit k: knob k, bit 7: on / off */
 static int32_t blob_at = -1;               /* the upload of the first slot whose data the DSP lacks: -1 = not begun */
+static uint8_t last[LEAN_BLOB_CHUNK + 16u];
+static unsigned last_n, resend;
 static uint32_t status_next;
 static uint32_t status[LEAN_STATUS_WORDS];
 
 static void send(uint32_t id, uint32_t value)
 {
     if (q_head - q_tail >= 64u) return;
-    queue[q_head % 64u].id = id;
+    queue[q_head % 64u].id = (uint16_t)id;
     queue[q_head % 64u].value = value;
     q_head++;
-}
-
-int fw_take(uint32_t *id, uint32_t *value)
-{
-    if (q_tail == q_head) return 0;
-    *id = queue[q_tail % 64u].id;
-    *value = queue[q_tail % 64u].value;
-    q_tail++;
-    return 1;
 }
 
 static void put32(uint8_t *p, uint32_t v) { for (unsigned i = 0; i < 4u; i++) p[i] = (uint8_t)(v >> (8u * i)); }
@@ -58,22 +52,14 @@ static int needs_data(unsigned s)
     return m < lean_model_count && lean_model_table[m].data && dsp_model[s] != m;
 }
 
-static float slot_gain(unsigned s)
-{
-    const lean_slot *sl = &rig_want.slot[s];
-    if (sl->model >= lean_model_count) return 1.0f;
-    if (lean_model_table[sl->model].engine == LEAN_ENGINE_CAB) return powf(10.0f, ((float)sl->knob[0] - 128.0f) * (12.0f / 128.0f / 20.0f));
-    return lean_model_table[sl->model].gain;
-}
-
-unsigned fw_take_frame(uint8_t *p, unsigned max)
+/* the next frame; data and whole slot states only under the hold */
+static unsigned next_frame(uint8_t *p)
 {
     unsigned s = 0;
-    (void)max;
     while (s < LEAN_SLOTS && !needs_data(s)) s++;
+    if ((s < LEAN_SLOTS || slot_dirty) && !hold_sent) { hold_sent = 1; p[4] = 1; return head(p, LEAN_CMD_HOLD, 5); }
     if (s < LEAN_SLOTS) {
         const lean_model *m = &lean_model_table[rig_want.slot[s].model];
-        if (!hold_sent) { hold_sent = 1; p[4] = 1; return head(p, LEAN_CMD_HOLD, 5); }
         if (blob_at < 0) {
             p[4] = (uint8_t)s; p[5] = m->engine; p[6] = rig_want.slot[s].model; p[7] = 0; put32(p + 8, m->bytes);
             blob_at = 0;
@@ -93,10 +79,11 @@ unsigned fw_take_frame(uint8_t *p, unsigned max)
         return head(p, LEAN_CMD_BLOB_END, 5);
     }
     if (slot_dirty) {
-        while (!(slot_dirty >> s & 1u)) s++;
+        for (s = 0; !(slot_dirty >> s & 1u); s++) {}
         slot_dirty &= (uint8_t)~(1u << s);
+        knob_dirty[s] = 0;
         const lean_slot *sl = &rig_want.slot[s];
-        float g = slot_gain(s);
+        float g = sl->model < lean_model_count ? lean_model_table[sl->model].gain : 1.0f;
         uint32_t gw;
         p[4] = (uint8_t)s; p[5] = sl->model; p[6] = sl->on;
         p[7] = sl->model < lean_model_count ? lean_model_table[sl->model].engine : 0u;
@@ -106,7 +93,28 @@ unsigned fw_take_frame(uint8_t *p, unsigned max)
         if (sl->model >= lean_model_count || !lean_model_table[sl->model].data) dsp_model[s] = sl->model;
         return head(p, LEAN_CMD_SLOT, 12 + LEAN_KNOBS);
     }
-    if (hold_sent) { hold_sent = 0; p[4] = 0; return head(p, LEAN_CMD_HOLD, 5); }
+    if (hold_sent) {
+        hold_sent = 0;
+        gp5_log("rig: patch %u on the DSP", ui.patch_no + 1u);
+        p[4] = 0;
+        return head(p, LEAN_CMD_HOLD, 5);
+    }
+    for (s = 0; s < LEAN_SLOTS; s++)
+        if (knob_dirty[s]) {
+            unsigned k = 0;
+            while (!(knob_dirty[s] >> k & 1u)) k++;
+            knob_dirty[s] &= (uint8_t)~(1u << k);
+            p[4] = (uint8_t)s;
+            p[5] = k == 7u ? LEAN_KNOB_ON : (uint8_t)k;
+            p[6] = k == 7u ? rig_want.slot[s].on : rig_want.slot[s].knob[k];
+            return head(p, LEAN_CMD_KNOB, 7);
+        }
+    if (q_tail != q_head) {
+        p[4] = (uint8_t)queue[q_tail % 64u].id; p[5] = (uint8_t)(queue[q_tail % 64u].id >> 8);
+        put32(p + 6, queue[q_tail % 64u].value);
+        q_tail++;
+        return head(p, LEAN_CMD_SET, 10);
+    }
     if ((int32_t)(gp5_ms() - status_next) >= 0) {
         status_next = gp5_ms() + STATUS_MS;
         p[4] = status_reset;
@@ -116,9 +124,19 @@ unsigned fw_take_frame(uint8_t *p, unsigned max)
     return 0;
 }
 
-void fw_frame_reply(const uint8_t *r, unsigned n)
+unsigned fw_take_frame(uint8_t *p, unsigned max)
 {
-    if (n < 4u + 4u * LEAN_STATUS_WORDS || (r[0] | r[1] << 8) != LEAN_CMD_STATUS) return;
+    (void)max;
+    if (!resend) last_n = next_frame(last);
+    resend = 0;
+    memcpy(p, last, last_n);
+    return last_n;
+}
+
+void fw_frame_reply(int ok, const uint8_t *r, unsigned n)
+{
+    resend = !ok && (last[0] | last[1] << 8) != LEAN_CMD_STATUS;    /* a lost status query is just the next one */
+    if (!ok || n < 4u + 4u * LEAN_STATUS_WORDS || (r[0] | r[1] << 8) != LEAN_CMD_STATUS) return;
     for (unsigned i = 0; i < LEAN_STATUS_WORDS; i++)
         status[i] = r[4 + 4 * i] | r[5 + 4 * i] << 8 | r[6 + 4 * i] << 16 | (uint32_t)r[7 + 4 * i] << 24;
 }
@@ -129,6 +147,7 @@ void fw_dsp_ready(void)                    /* a (re)started DSP holds nothing */
     slot_dirty = (uint8_t)((1u << LEAN_SLOTS) - 1u);
     hold_sent = 0;
     blob_at = -1;
+    resend = 0;
 }
 
 void lean_engine_load(const lean_patch *p)
@@ -146,13 +165,13 @@ void lean_engine_load(const lean_patch *p)
 void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value)
 {
     rig_want.slot[slot].knob[knob] = value;
-    slot_dirty |= (uint8_t)(1u << slot);
+    knob_dirty[slot] |= (uint8_t)(1u << knob);
 }
 
 void lean_engine_slot_on(unsigned slot, int on)
 {
     rig_want.slot[slot].on = (uint8_t)on;
-    slot_dirty |= (uint8_t)(1u << slot);
+    knob_dirty[slot] |= 0x80u;
 }
 
 void lean_engine_tempo(uint16_t bpm10) { send(LEAN_ID_TEMPO, bpm10); }
@@ -188,6 +207,22 @@ void fw_init(void)
     for (unsigned s = 0; s < LEAN_SLOTS; s++) rig_want.slot[s].model = LEAN_NO_MODEL;
     fw_dsp_ready();
     lean_ui_init();
+}
+
+/* for the computer (gp5_link.py set / 7E 11): 0x100 + n loads patch n, 0x200 switches the DSP's test signal; 0x300 + 2i
+ * and + 1 read the low and high half of the DSP's status word i (lean_link.h), 0x3FF the patch the DSP plays */
+int fw_param_get(uint32_t id, uint32_t *value)
+{
+    if (id >= 0x300u && id < 0x300u + 2u * LEAN_STATUS_WORDS) { *value = status[(id - 0x300u) / 2u] >> (16u * (id & 1u)) & 0xFFFFu; return 1; }
+    if (id == 0x3FFu) { *value = (uint32_t)(hold_sent || blob_at >= 0) << 15 | ui.patch_no; return 1; }
+    return 0;
+}
+
+int fw_param_set(uint32_t id, uint32_t value)
+{
+    if (id >= 0x100u && id < 0x100u + lean_factory_count) return lean_ui_patch(id - 0x100u);
+    if (id == 0x200u) { send(LEAN_ID_TEST, value); return 1; }
+    return 0;
 }
 
 void fw_tick(void) { lean_ui_tick(gp5_ms()); }

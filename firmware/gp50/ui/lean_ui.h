@@ -28,6 +28,7 @@ void lean_ui_para_click(void);
 void lean_ui_para_hold(void);
 void lean_ui_button(unsigned button, uint32_t ms);       /* pressed */
 void lean_ui_expression(uint8_t value);
+int lean_ui_patch(unsigned n);                           /* load patch n as a footswitch would; 0: refused */
 /* Draw the whole screen into fb when something changed; returns 1 if it did. */
 int lean_ui_render(uint16_t *fb);
 #endif
