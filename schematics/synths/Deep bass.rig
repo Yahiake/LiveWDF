@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="Mono Voice" amp_file="synths/Mono Voice.livewdf" reverb_ir_factory="plate-studio">
+  <PARAM id="cab_enabled" value="0"/>
+  <PARAM id="reverb_mix" value="0"/>
+  <KNOB slot="amp" name="Cutoff" value="4"/>
+  <KNOB slot="amp" name="Resonance" value="7"/>
+</Parameters>

@@ -307,12 +307,13 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         2, 3, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
 
     FactorySchematics::listDsp = chain::rig;
+    FactorySchematics::listSynths = chain::synth;
     if (loadDefaultAmp) {
         if (const auto installed = FactorySchematics::ensureInstalled(); installed.failed())
             juce::Logger::writeToLog("Factory schematics: " + installed.getErrorMessage());
         else
-            loadCircuitFromFile(FactorySchematics::folder().getChildFile("amps")
-                .getChildFile("Marshall JCM800 2203 - High Input.livewdf"));
+            loadCircuitFromFile(FactorySchematics::folder().getChildFile(
+                chain::synth ? "synths/Mono Voice.livewdf" : "amps/Marshall JCM800 2203 - High Input.livewdf"));
     }
 }
 
