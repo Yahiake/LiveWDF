@@ -506,6 +506,8 @@ def heldout(pool, kind):
     keep = torch.cat([idx[torch.randperm(len(idx), generator=torch.Generator().manual_seed(5))[:int(env["POOL_FLATTEN"])]]
                       for b in bins.unique() for idx in [(bins == b).nonzero().flatten()]])
     held = np.setdiff1d(np.arange(len(x)), keep.numpy())
+    if not len(held):
+        raise RuntimeError(f"{pool}: no held-out pieces, POOL_FLATTEN={env['POOL_FLATTEN']} keeps all {len(x)} (no level bin holds more)")
     tabs = [(json.load(open(f"{pool}/{t}controls.json")), np.load(f"{pool}/{t}positions.npy")) for t in ("pre_", "") if os.path.exists(f"{pool}/{t}controls.json")]
     ids = [m for ctl, _ in tabs for c in ctl if not c.get("switch") for m in c["members"]]
     rows = [[pos[i, j] for ctl, pos in tabs for j, c in enumerate(ctl) if not c.get("switch") for _ in c["members"]] for i in held]
