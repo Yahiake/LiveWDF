@@ -81,6 +81,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/DynamicsLight.cpp
         source/DynamicsLight.h
         source/ModulationLite.cpp
+        source/VoiceLite.cpp
         source/ModulationLite.h
         source/SuperSimplePowerAmp.cpp
         source/SuperSimplePowerAmp.h

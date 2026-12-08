@@ -46,7 +46,8 @@ bool Voice::load(const std::string& json, double sampleRate) {
         const auto type = registry().find(block["type"].asString());
         if (type == registry().end())
             return false;
-        Slot slot{type->second()};
+        Slot slot;
+        slot.module = type->second();
         if (!slot.module->load(block, sampleRate))
             return false;
         slot.out = signals;

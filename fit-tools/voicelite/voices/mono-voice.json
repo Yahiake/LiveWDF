@@ -1,8 +1,260 @@
-{"document": "schematics/synths/Mono Voice.livewdf",
+{
+ "document": "schematics/synths/Mono Voice.livewdf",
  "modules": [
-  {"id": "vco", "type": "saw-vco", "outputs": {"saw": "U3:out"}, "inputs": {"pitch": "KEY"}},
-  {"id": "env", "type": "adsr", "outputs": {"env": "U7:out"}, "inputs": {"gate": "GATE"}},
-  {"id": "vcf", "type": "ladder4", "outputs": {"out": "U4:out"}, "inputs": {"in": "U3:out"}, "knobs": {"cutoff": "Cutoff", "resonance": "Resonance"}},
-  {"id": "vca", "type": "vca", "outputs": {"out": "OUT1", "node": "U6:out"}, "inputs": {"in": "U4:out", "cv": "U7:out"}}
+  {
+   "id": "vco",
+   "type": "saw-vco",
+   "outputs": {
+    "saw": "U3:out"
+   },
+   "inputs": {
+    "pitch": "KEY"
+   }
+  },
+  {
+   "id": "env",
+   "type": "adsr",
+   "outputs": {
+    "env": "U7:out"
+   },
+   "inputs": {
+    "gate": "GATE"
+   }
+  },
+  {
+   "id": "vcf",
+   "type": "ladder4",
+   "outputs": {
+    "out": "U4:out"
+   },
+   "inputs": {
+    "in": "U3:out"
+   },
+   "knobs": {
+    "cutoff": "Cutoff",
+    "resonance": "Resonance"
+   }
+  },
+  {
+   "id": "vca",
+   "type": "vca",
+   "outputs": {
+    "out": "OUT1",
+    "node": "U6:out"
+   },
+   "inputs": {
+    "in": "U4:out",
+    "cv": "U7:out"
+   }
+  }
  ],
- "out": "OUT1"}
+ "out": "OUT1",
+ "grid": {
+  "notes": [
+   24,
+   97,
+   6
+  ],
+  "cutoff": [
+   0.1,
+   0.3,
+   0.5,
+   0.7,
+   0.9
+  ],
+  "resonance": [
+   0.9,
+   0.4,
+   0.15,
+   0.05,
+   0.02
+  ],
+  "sweeps": [
+   [
+    "s-n36-r0.4-up",
+    36,
+    0.4,
+    0.1,
+    0.95,
+    0.4,
+    1.9
+   ],
+   [
+    "s-n72-r0.05-down",
+    72,
+    0.05,
+    0.95,
+    0.1,
+    0.4,
+    1.9
+   ],
+   [
+    "s-n60-r0.15-fast",
+    60,
+    0.15,
+    0.2,
+    0.9,
+    0.5,
+    0.7
+   ],
+   [
+    "s-n90-r0.4-up",
+    90,
+    0.4,
+    0.1,
+    0.9,
+    0.4,
+    1.9
+   ]
+  ],
+  "held_notes": [
+   27,
+   33,
+   39,
+   45,
+   51,
+   57,
+   63,
+   69,
+   75,
+   81,
+   87,
+   93
+  ],
+  "held_cutoff": [
+   0.2,
+   0.4,
+   0.6,
+   0.8
+  ],
+  "held_resonance": [
+   0.7,
+   0.25,
+   0.1,
+   0.035
+  ],
+  "held_sweeps": [
+   [
+    "hs2-n60-r0.4-up",
+    60,
+    0.4,
+    0.45,
+    0.85,
+    0.4,
+    1.9
+   ],
+   [
+    "hs2-n84-r0.15-fast",
+    84,
+    0.15,
+    0.5,
+    0.75,
+    0.6,
+    0.75
+   ],
+   [
+    "hs2-n42-r0.6-down",
+    42,
+    0.6,
+    0.85,
+    0.4,
+    0.4,
+    1.9
+   ]
+  ],
+  "small_cutoff": [
+   0.1,
+   0.2,
+   0.3,
+   0.4,
+   0.5,
+   0.6,
+   0.7,
+   0.8,
+   0.9
+  ],
+  "small_held": [
+   [
+    0.45,
+    0.6
+   ],
+   [
+    0.45,
+    0.25
+   ],
+   [
+    0.55,
+    0.6
+   ],
+   [
+    0.55,
+    0.25
+   ],
+   [
+    0.65,
+    0.6
+   ],
+   [
+    0.65,
+    0.1
+   ],
+   [
+    0.75,
+    0.6
+   ],
+   [
+    0.75,
+    0.25
+   ],
+   [
+    0.85,
+    0.6
+   ]
+  ]
+ },
+ "small_signal": {
+  "part": "R10",
+  "value": 2000000.0,
+  "check_value": 4000000.0,
+  "scale": 19.81188118811881,
+  "check_ratio": 1.9995002498750625
+ },
+ "exclude": [
+  {
+   "Cutoff": [
+    0,
+    0.35
+   ]
+  },
+  {
+   "Cutoff": [
+    0.35,
+    0.55
+   ],
+   "Resonance": [
+    0,
+    0.1
+   ]
+  },
+  {
+   "Cutoff": [
+    0.75,
+    1
+   ],
+   "Resonance": [
+    0,
+    0.1
+   ]
+  },
+  {
+   "Cutoff": [
+    0.85,
+    1
+   ],
+   "Resonance": [
+    0,
+    0.3
+   ]
+  }
+ ]
+}

@@ -1,8 +1,9 @@
-// ladder4's per-sample recursion (modules/ladder4.py run_ladder) in C for the finite-difference fit: torch autograd through
+// ladder4's per-sample recursion (modules/ladder4.py run_ladder) in C for the finite-difference fits: torch autograd through
 // a 4800-sample per-sample loop costs about a minute per gradient. Same arithmetic, same order.
 #include <math.h>
 
-void ladder(int n, const double* x, const double* g, const double* k, const double* sat, double* s, double* d, double* y4) {
+void ladder(int n, const double* x, const double* g, const double* c1, const double* k, const double* sat, double* s, double* d,
+            double* y4) {
     for (int t = 0; t < n; ++t) {
         double a[4], b[4];
         for (int i = 0; i < 4; ++i) {
@@ -20,10 +21,23 @@ void ladder(int n, const double* x, const double* g, const double* k, const doub
             p = a[i] * p + b[i];
             const double v = tanh(sat[i] * (prev - p)) / sat[i];
             const double y = g[t] * v + s[i];
-            s[i] = s[i] + 2 * g[t] * v;
+            s[i] = y + c1[t] * v;
             d[i] = prev - y;
             prev = y;
         }
         y4[t] = prev;
     }
+}
+
+// The lead-lag after the loop: the matched one-pole at fp, then the inverse of the matched one-pole at fz.
+void leadlag(int n, const double* u, const double* kp, const double* bp, const double* pp, const double* kz, const double* bz,
+             const double* pz, double* st, double* out) {
+    double u1 = st[0], v1 = st[1], w1 = st[2];
+    for (int t = 0; t < n; ++t) {
+        const double v = kp[t] * (u[t] + bp[t] * u1) + pp[t] * v1;
+        const double w = (v - pz[t] * v1) / kz[t] - bz[t] * w1;
+        u1 = u[t], v1 = v, w1 = w;
+        out[t] = w;
+    }
+    st[0] = u1, st[1] = v1, st[2] = w1;
 }

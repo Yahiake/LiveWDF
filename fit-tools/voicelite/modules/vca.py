@@ -59,8 +59,8 @@ class Vca(Module):
                   'limit': float(limit), 'in_tau_s': in_tau_s, 'out_tau_s': out_tau_s}
         self.fit_rms = err
 
-    def forward_np(self, x, cv, out_start=None):
-        h = highpass(x, self.p['in_tau_s'], x[:4800].mean())
+    def forward_np(self, x, cv, in_start=None, out_start=None):
+        h = highpass(x, self.p['in_tau_s'], x[:4800].mean() if in_start is None else in_start)
         lim = self.p['limit']
         s = lim * np.tanh(h / lim) if lim < 1e8 else h
         b = hat(cv, self.p['knots'])
