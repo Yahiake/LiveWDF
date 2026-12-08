@@ -31,6 +31,7 @@ namespace {
 constexpr int kLevels = 20;      // switch times resolve to T / 2^20
 constexpr int kChunkLevel = 4;   // switching functions are checked every T / 16
 constexpr int kRefineDepth = 5;
+const double kTrajTol = std::getenv("LWDF_EXACT_TOL") ? std::atof(std::getenv("LWDF_EXACT_TOL")) : 1e-4;
 constexpr int kMaxEvents = 64;   // a full reset inside a sample crosses every diode segment both ways
 constexpr int kAlgSlots = 32, kDynSlots = 64;
 constexpr int kMaxPasses = 4, kMaxRelinearise = 3;
@@ -209,7 +210,10 @@ struct ExactModule {
     std::vector<int> ampMode, seg, ampMode0, seg0;
 
     // per sample
-    mutable std::vector<double> pb0, pbs, rhs, refineStates, refineValues;
+    mutable std::vector<double> pb0, pbs, rhs, refineStates, fv, pendV, slope;
+    std::vector<long long> pendT;
+    int pendN = 0;
+    bool slopeValid = false;
     std::vector<double> qh, qch, s0, s, s1, s2, lo, d0, d1, dn, x, vP, wA, wE, vwA, vwE, bA, bE, gdA, gdE, gStart, e, dStep;
     bool dStepValid = false;
     std::vector<Point> traj;
@@ -1068,54 +1072,112 @@ struct ExactSection {
         } else {
             affineRows(m, al, t, m.x.data(), m.lo.data());
         }
-        auto& pt = m.traj[static_cast<size_t>(m.trajCount++)];
-        pt.t = t;
+        double* v = m.fv.data() + 3 * m.exportPort.size();
         for (size_t k = 0; k < m.exportWatch.size(); ++k) {
             const int w = m.exportWatch[k];
-            double v = vw[w];
+            double vk = vw[w];
             for (int c = 0; c < m.n; ++c)
-                v += al.vs[static_cast<size_t>(w * m.n + c)] * st[c];
-            pt.v[k] = v;
+                vk += al.vs[static_cast<size_t>(w * m.n + c)] * st[c];
+            v[k] = vk;
         }
+        if (m.pendN > 0 && !chordHolds(m, t, v))
+            flush(m);
+        m.pendN = 0;
+        append(m, t, v);
+        m.slopeValid = false;
     }
 
-    // The exported voltages at grid time t inside the current segment.
-    void exported(const ExactModule& m, const ExactModule::Alg& al, const double* st, long long t, double* out) const {
-        const double f = segFrac(m, t);
-        for (size_t k = 0; k < m.exportWatch.size(); ++k) {
-            const size_t w = static_cast<size_t>(m.exportWatch[k]);
-            double v = m.vwA[w] + f * (m.vwE[w] - m.vwA[w]);
-            for (int c = 0; c < m.n; ++c)
-                v += al.vs[w * static_cast<size_t>(m.n) + static_cast<size_t>(c)] * st[c];
-            out[k] = v;
-        }
+    void append(ExactModule& m, long long t, const double* v) {
+        if (m.trajCount >= static_cast<int>(m.traj.size()))
+            return;
+        auto& pt = m.traj[static_cast<size_t>(m.trajCount++)];
+        pt.t = t;
+        std::copy(v, v + m.exportPort.size(), pt.v.begin());
     }
 
-    // Modules reading a switching module interpolate its exported voltages linearly between recorded points. Where
-    // the trajectory over a piece bends away from its chord by more than 10 uV (the exponential tail after a reset),
-    // record the piece's ends and halve it until it does not.
+    // The unrecorded piece ends since the last recorded point lie within kTrajTol of the chord to (t, v).
+    bool chordHolds(const ExactModule& m, long long t, const double* v) const {
+        const size_t ne = m.exportPort.size();
+        const auto& r = m.traj[static_cast<size_t>(m.trajCount - 1)];
+        const double span = static_cast<double>(t - r.t);
+        for (int i = 0; i < m.pendN; ++i) {
+            const double f = static_cast<double>(m.pendT[static_cast<size_t>(i)] - r.t) / span;
+            for (size_t k = 0; k < ne; ++k)
+                if (std::abs(m.pendV[static_cast<size_t>(i) * ne + k] - (r.v[k] + f * (v[k] - r.v[k]))) > kTrajTol)
+                    return false;
+        }
+        return true;
+    }
+
+    // Records the newest pending point: the earlier ones were within the chord to it when it was added.
+    void flush(ExactModule& m) {
+        if (m.pendN > 0)
+            append(m, m.pendT[static_cast<size_t>(m.pendN - 1)], m.pendV.data() + static_cast<size_t>(m.pendN - 1) * m.exportPort.size());
+        m.pendN = 0;
+    }
+
+    // Modules reading a switching module interpolate its exported voltages linearly between recorded points, so a
+    // piece end is recorded where dropping it would put an earlier one more than kTrajTol off the chord, and a piece
+    // that bends (an exponential right after a switch) is halved until its halves do not.
+    void follow(const EngineStep& e, ExactModule& m, const ExactModule::Dyn& dy, const ExactModule::Alg& al, const double* from,
+                long long t, long long piece, const double* to) {
+        const size_t ne = m.exportPort.size();
+        double* v0 = m.fv.data();
+        double* v1 = v0 + ne;
+        double* vm = v1 + ne;
+        exported(m, al, from, t, v0);
+        exported(m, al, to, t + piece, v1);
+        const double h = static_cast<double>(piece);
+        bool check = !m.slopeValid;
+        for (size_t k = 0; k < ne && !check; ++k)
+            check = std::abs((v1[k] - v0[k]) / h - m.slope[k]) * h * 0.125 > kTrajTol;
+        if (check) {
+            double* mid = m.refineStates.data();
+            propagate(e, m, dy, from, mid, t, levelOf(piece / 2));
+            exported(m, al, mid, t + piece / 2, vm);
+            bool bent = false;
+            for (size_t k = 0; k < ne; ++k)
+                bent |= std::abs(vm[k] - 0.5 * (v0[k] + v1[k])) > kTrajTol;
+            if (bent) {
+                flush(m);
+                refine(e, m, dy, al, from, t, piece, to, 0);
+                exported(m, al, to, t + piece, v1);
+                append(m, t + piece, v1);
+                m.slopeValid = false;
+                return;
+            }
+        }
+        if (m.pendN == static_cast<int>(m.pendT.size()) || !chordHolds(m, t + piece, v1))
+            flush(m);
+        m.pendT[static_cast<size_t>(m.pendN)] = t + piece;
+        std::copy(v1, v1 + ne, m.pendV.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(m.pendN) * ne));
+        ++m.pendN;
+        for (size_t k = 0; k < ne; ++k)
+            m.slope[k] = (v1[k] - v0[k]) / h;
+        m.slopeValid = true;
+    }
+
+    // Records the interior points of a bending piece whose start is recorded.
     void refine(const EngineStep& e, ExactModule& m, const ExactModule::Dyn& dy, const ExactModule::Alg& al, const double* from,
                 long long t, long long piece, const double* to, int depth) {
         if (piece < 2 || depth >= kRefineDepth)
             return;
         const size_t ne = m.exportPort.size();
-        double* mid = m.refineStates.data() + static_cast<size_t>(depth) * static_cast<size_t>(m.n);
-        double* v = m.refineValues.data() + static_cast<size_t>(depth) * 3 * ne;
+        double* mid = m.refineStates.data() + static_cast<size_t>(depth + 1) * static_cast<size_t>(m.n);
+        double* v = m.fv.data() + 4 * ne;
         propagate(e, m, dy, from, mid, t, levelOf(piece / 2));
         exported(m, al, from, t, v);
         exported(m, al, mid, t + piece / 2, v + ne);
         exported(m, al, to, t + piece, v + 2 * ne);
         bool bent = false;
         for (size_t k = 0; k < ne; ++k)
-            bent |= std::abs(v[ne + k] - 0.5 * (v[k] + v[2 * ne + k])) > 1e-5;
+            bent |= std::abs(v[ne + k] - 0.5 * (v[k] + v[2 * ne + k])) > kTrajTol;
         if (!bent)
             return;
-        if (m.trajCount == 0 || m.traj[static_cast<size_t>(m.trajCount - 1)].t != t)
-            record(m, al, from, t);
         refine(e, m, dy, al, from, t, piece / 2, mid, depth + 1);
-        record(m, al, mid, t + piece / 2);
+        exported(m, al, mid, t + piece / 2, v + ne);
+        append(m, t + piece / 2, v + ne);
         refine(e, m, dy, al, mid, t + piece / 2, piece / 2, to, depth + 1);
-        record(m, al, to, t + piece);
     }
 
     // One march through the sample from s0 with the remainder ramp d0 -> d1: s ends at the sample end, x and vP
@@ -1131,6 +1193,8 @@ struct ExactSection {
         m.ampMode = m.ampMode0;
         m.seg = m.seg0;
         m.trajCount = 0;
+        m.pendN = 0;
+        m.slopeValid = false;
         double* s = m.s.data();
         std::copy(m.s0.begin(), m.s0.end(), s);
         long long t = 0;
@@ -1164,7 +1228,7 @@ struct ExactSection {
                 propagate(e, m, *dy, s, m.s1.data(), t, levelOf(piece));
                 if (!crossed(m, *dy, m.s1.data(), t + piece)) {
                     if (m.switching && !m.exportPort.empty())
-                        refine(e, m, *dy, *al, s, t, piece, m.s1.data(), 0);
+                        follow(e, m, *dy, *al, s, t, piece, m.s1.data());
                     std::copy(m.s1.begin(), m.s1.end(), m.s.begin());
                     t += piece;
                     continue;
@@ -1192,7 +1256,11 @@ struct ExactSection {
                 ++nextBp;
                 m.tA = t;
                 m.tE = nextBp < m.bps.size() ? m.bps[nextBp] : kFull;
-                segment(m, *al);
+                // The new segment starts where the last one ended.
+                std::copy(m.wE.begin(), m.wE.end(), m.wA.begin());
+                std::copy(m.vwE.begin(), m.vwE.end(), m.vwA.begin());
+                affineRows(m, *al, m.tE, m.wE.data(), m.vwE.data());
+                ++m.segments;
                 continue;
             }
             ++m.events;
@@ -1742,8 +1810,11 @@ void EngineStep::detectExactSection() {
         m.gdE.assign(maxGuards, 0.0);
         m.gStart.assign(maxGuards, 0.0);
         m.traj.resize(2 * kMaxEvents + 4 + 3 * (16 << kRefineDepth));
-        m.refineStates.assign(kRefineDepth * n, 0.0);
-        m.refineValues.assign(kRefineDepth * 3 * m.exportPort.size(), 0.0);
+        m.refineStates.assign((kRefineDepth + 1) * n, 0.0);
+        m.fv.assign(7 * m.exportPort.size(), 0.0);
+        m.slope.assign(m.exportPort.size(), 0.0);
+        m.pendT.assign(64, 0);
+        m.pendV.assign(64 * m.exportPort.size(), 0.0);
         for (auto& pt : m.traj)
             pt.v.assign(m.exportPort.size(), 0.0);
         m.bps.reserve(m.traj.size() * 4);
