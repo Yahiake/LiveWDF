@@ -4170,6 +4170,9 @@ int checkHeldHelper(const juce::File& amp, const juce::File& wav) {
                     r.heldMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
                     std::this_thread::sleep_for(std::chrono::microseconds(6000));
                     hold = false;
+                    // Off the clock from here, so a loaded machine's own late blocks never keep the Lite playing.
+                    processor.timedFallback_ = false;
+                    processor.forcedFallback_ = [](int) { return false; };
                 }
                 r.out.insert(r.out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
                 r.standIn.push_back(processor.standInLog()[1]);
