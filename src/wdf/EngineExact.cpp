@@ -2494,8 +2494,8 @@ void EngineStep::detectExactSection() {
         m.pendV.assign(64 * m.exportPort.size(), 0.0);
         for (auto& pt : m.traj)
             pt.v.assign(m.exportPort.size(), 0.0);
-        m.bps.reserve(m.traj.size() * 4);
-        m.wins.reserve(m.traj.size() * 4 + 2);
+        m.wins.reserve((1 << kWindowLevel) + kWindowLevel + 2);
+        m.bps.reserve(static_cast<size_t>(m.nB) * m.traj.size() + m.wins.capacity());
         m.algs.resize(kAlgSlots);
         for (auto& al : m.algs) {
             al.lu.assign(na * na, 0.0);
@@ -2547,6 +2547,7 @@ void EngineStep::detectExactSection() {
     auto& e = *x;
     e.modules = std::move(mods);
     const size_t k = static_cast<size_t>(K), nopAll = static_cast<size_t>(e.nopAll);
+    e.zAct.reserve(k * k);
     e.ampG.assign(k * k, 0.0);
     e.ampI.assign(k, 0.0);
     e.ampHv.assign(k * nopAll, 0.0);
