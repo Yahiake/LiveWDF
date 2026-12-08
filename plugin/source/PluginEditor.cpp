@@ -1539,7 +1539,7 @@ void LiveWDFPluginEditor::refreshSolveQuality() {
 }
 
 void LiveWDFPluginEditor::timerCallback() {
-    if (!keyboard_.enabled() || getPeer() == nullptr || !getPeer()->isFocused())
+    if (!keyboard_.enabled())
         keyboard_.releaseAll();
     if (processor_.loading())
         return;

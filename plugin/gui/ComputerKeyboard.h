@@ -29,7 +29,9 @@ struct ComputerKeyboard final : juce::KeyListener {
     juce::MidiMessageCollector* midi = nullptr;
     const std::atomic<float>* on = nullptr;
 
-    bool enabled() const { return midi != nullptr && on != nullptr && on->load(std::memory_order_relaxed) > 0.5f; }
+    bool enabled() const {
+        return midi != nullptr && on != nullptr && on->load(std::memory_order_relaxed) > 0.5f && juce::Process::isForegroundProcess();
+    }
 
     bool keyPressed(const juce::KeyPress& press, juce::Component*) override {
         if (!enabled() || press.getModifiers().isCommandDown() || press.getModifiers().isAltDown())
