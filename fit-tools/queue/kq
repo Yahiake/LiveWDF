@@ -112,6 +112,9 @@ def submit(doc, ref="origin/main"):
     jobscript = f"/kq/bin/{hashlib.sha256(js).hexdigest()[:12]}/kq-job"
     if x('test -x "$1"', jobscript).returncode:
         send(js, jobscript); x('chmod +x "$1"', jobscript)
+    x('rm -rf "/kq/jobs/$1"', name)  # a fresh run of the same device and ref is collected again
+    if os.path.exists(f"{MARK}/{name}"):
+        os.remove(f"{MARK}/{name}")
     send(json.dumps(dict(doc=doc, sha=sha, slug=slug, data=DATA)).encode(), f"/kq/jobs/{name}/meta.json")
     y = open(f"{HERE}/k8s/job.yaml").read()
     for k, v in dict(NAME=name, SLUG=slug[:63].strip("-"), DOC=doc, SHA=sha, HOME=H, DATA=DATA, JOBSCRIPT=jobscript).items():
