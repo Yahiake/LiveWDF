@@ -9,7 +9,7 @@ import json, os, subprocess, sys, queue
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
-SLOT = "/home/jopdorp/.local/bin/livewdf-slot"
+SLOT = "livewdf-slot"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from devices import DEV, knob_groups, load
 import cfg  # noqa
