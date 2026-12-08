@@ -176,8 +176,8 @@ struct SparseFactor {
     }
 };
 
-int levelOf(long long piece) { return kLevels - (std::bit_width(static_cast<unsigned long long>(piece)) - 1); }
-long long floorPow2(long long v) { return 1LL << (std::bit_width(static_cast<unsigned long long>(v)) - 1); }
+int levelOf(long long piece) { return kLevels - (63 - std::countl_zero(static_cast<unsigned long long>(piece))); }
+long long floorPow2(long long v) { return 1LL << (63 - std::countl_zero(static_cast<unsigned long long>(v))); }
 
 }  // namespace
 
@@ -354,14 +354,14 @@ struct ExactSection {
     std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4, t5;
     std::vector<int> latchModes;
     long long fallbacks = 0;
-    bool diag = std::getenv("LWDF_EXACT_DIAG") != nullptr;
+    bool diag = EngineStep::exactDiagnostics;
     int nbAll = 0;
     std::vector<int> boundary, zbbPiv;
     std::vector<char> isBoundary;
     std::vector<double> zbb, bRhs;
 
     ~ExactSection() {
-        if (!std::getenv("LWDF_EXACT_DIAG"))
+        if (!diag)
             return;
         for (size_t m = 0; m < modules.size(); ++m) {
             const auto& md = modules[m];
@@ -2072,10 +2072,7 @@ EngineStep::ExactSectionPtr& EngineStep::ExactSectionPtr::operator=(const ExactS
 EngineStep::ExactSectionPtr::~ExactSectionPtr() { delete section; }
 
 void EngineStep::detectExactSection() {
-    // LWDF_FORCE_EXACT=1 puts a circuit without latches on this path too, =0 keeps every circuit off it, to compare
-    // a circuit with its own solve.
-    static const char* force = std::getenv("LWDF_FORCE_EXACT");
-    if ((force && *force == '0') || (latches_.empty() && !force) || comp_.cap.empty() || K_ > 96 || !photoresistors_.empty() ||
+    if (forceExact == false || (latches_.empty() && forceExact != true) || comp_.cap.empty() || K_ > 96 || !photoresistors_.empty() ||
         lamp_.length)
         return;
     auto x = std::make_unique<ExactSection>();
@@ -2497,8 +2494,8 @@ void EngineStep::detectExactSection() {
         m.pendV.assign(64 * m.exportPort.size(), 0.0);
         for (auto& pt : m.traj)
             pt.v.assign(m.exportPort.size(), 0.0);
-        m.bps.reserve(m.traj.size() * 4);
-        m.wins.reserve(m.traj.size() * 4 + 2);
+        m.wins.reserve((1 << kWindowLevel) + kWindowLevel + 2);
+        m.bps.reserve(static_cast<size_t>(m.nB) * m.traj.size() + m.wins.capacity());
         m.algs.resize(kAlgSlots);
         for (auto& al : m.algs) {
             al.lu.assign(na * na, 0.0);
@@ -2550,6 +2547,7 @@ void EngineStep::detectExactSection() {
     auto& e = *x;
     e.modules = std::move(mods);
     const size_t k = static_cast<size_t>(K), nopAll = static_cast<size_t>(e.nopAll);
+    e.zAct.reserve(k * k);
     e.ampG.assign(k * k, 0.0);
     e.ampI.assign(k, 0.0);
     e.ampHv.assign(k * nopAll, 0.0);
@@ -2581,7 +2579,7 @@ void EngineStep::detectExactSection() {
     e.zbb.assign(static_cast<size_t>(e.nbAll * e.nbAll), 0.0);
     e.zbbPiv.assign(static_cast<size_t>(e.nbAll), 0);
     e.bRhs.assign(static_cast<size_t>(e.nbAll), 0.0);
-    if (std::getenv("LWDF_EXACT_DIAG"))
+    if (exactDiagnostics)
         for (size_t m = 0; m < e.modules.size(); ++m) {
             const auto& md = e.modules[m];
             std::fprintf(stderr, "exact module %zu: K=%d na=%d nw=%d nB=%d nc=%d nop=%d smooth=%zu diodes=%zu switching=%d exports=%zu\n", m, md.K, md.na, md.nw,

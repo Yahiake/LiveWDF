@@ -19,7 +19,6 @@
 #include "TremoloLite.h"
 #include "format/LiveWDFFile.h"
 #include "format/MidiCv.h"
-#include "dsp/MinBlep.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
 #include "gui/DualOscilloscope.h"
@@ -380,6 +379,7 @@ private:
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
+    friend bool checkHeldMidi(const juce::File& voice);
     friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     juce::AudioProcessorValueTreeState apvts_;
@@ -430,9 +430,10 @@ private:
     static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
     std::array<int, kJacks> jackSources_{-1, -1, -1};
     wdf::MidiCv midiCv_;
-    // LIVEWDF_SYNTH_BLEP: band-limit the instrument output's steps at the comparator flips the engine located.
-    std::optional<wdf::MinBlep> blep_;
-    double blepLast_ = 0.0, blepSlope_ = 0.0;
+    // MIDI of blocks that could not play it, the engine busy or the block too long, played at the next block's start.
+    struct HeldMidi { std::array<std::uint8_t, 3> bytes; int size; };
+    std::array<HeldMidi, 512> heldMidi_{};
+    size_t heldMidiCount_ = 0;
     // This chunk's cable audio per input jack, from where this slot is in the block.
     std::array<const float*, kJacks> feed_{};
     int blockAt_ = 0;

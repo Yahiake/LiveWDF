@@ -100,8 +100,7 @@ bool EngineStep::seedOtherRails() noexcept {
 }
 
 void EngineStep::detectSwitchLatches() {
-    const char* force = std::getenv("LWDF_FORCE_EXACT");
-    const bool forced = force && *force == '1';
+    const bool forced = forceExact == true;
     if (!(circuit_.timesSwitchEvents || forced) || !comp_.ind.empty() || K_ == 0)
         return;
     const size_t k = static_cast<size_t>(K_);
@@ -688,7 +687,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     // A comparator past its fold: the root on the rail it held is gone, and Newton started there cannot leave the
     // clamp. As switched-circuit simulators iterate a switch's state, start once more with it on its other rail.
-    if (K_ > 0 && !lastConverged_ && !folded && !pipeline && seedOtherRails()) {
+    if (K_ > 0 && !lastConverged_ && !folded && !pipeline && !latches_.empty() && seedOtherRails()) {
         solveRootsNewtonPass(maxIter, tol, false, true);
         if (lastConverged_)
             vvPrev_ = vv_;
