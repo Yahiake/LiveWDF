@@ -91,10 +91,9 @@ class WaveShapers(Module):
     # ---- measurement from teacher runs (ngspice at 384 kHz: t, saw, tri, rect, ramp) ----
     @staticmethod
     def periods(t, saw):
-        j = np.where(np.diff(saw) > 1.0)[0]
-        mid = 0.5 * (saw[j] + saw[j + 1])
-        tr = t[j] + (t[j + 1] - t[j]) * (saw[j] - mid) / (saw[j] - saw[j + 1])
-        return tr
+        mid = 0.5 * (saw.max() + saw.min())
+        j = np.where((saw[:-1] < mid) & (saw[1:] >= mid))[0]
+        return t[j] + (t[j + 1] - t[j]) * (mid - saw[j]) / (saw[j + 1] - saw[j])
 
     @classmethod
     def shape(cls, t, saw, tri, rect, skip=2):
@@ -113,7 +112,10 @@ class WaveShapers(Module):
             la, lb = np.polyfit(ph[a], y[a], 1), np.polyfit(ph[b], y[b], 1)
             J, K = np.polyval(la, 0.0) - np.polyval(lb, 1.0), la[0] - lb[0]
             o[f'{name}_j'], o[f'{name}_k'] = J, K
-            o[f'{name}_u'] = np.bincount(bins, y - J * (0.5 - ph) + K / 2 * (ph * ph - ph + 1 / 6), BINS) / cnt
+            u = np.bincount(bins, y - J * (0.5 - ph) + K / 2 * (ph * ph - ph + 1 / 6), BINS) / cnt
+            full = np.bincount(bins, minlength=BINS) > 0
+            centres = (np.arange(BINS) + 0.5) / BINS
+            o[f'{name}_u'] = np.interp(centres, centres[full], u[full], period=1.0)
         mid = 0.5 * (r.max() + r.min())
         o.update(pul_hi=np.median(r[r > mid]), pul_lo=np.median(r[r < mid]), duty=float(np.mean(r > mid)))
         return o

@@ -1,0 +1,65 @@
+"""`noise`: the junction noise source as the same seeded white Gaussian the Full's noise-source part plays (sigma volts per
+sample at 48 kHz, seed per render), through one fitted filter per output (white, pink, red): second-order sections fitted
+to the board's small-signal transfer magnitude from the source to each output (ngspice AC) up to 20 kHz.
+No inputs, no knobs (the WHITE/PINK switch and NOISE VOLUME are the mixer's)."""
+import numpy as np
+import torch
+from scipy.signal import sosfilt, sosfreqz
+from .base import Module, register
+
+
+@register
+class Noise(Module):
+    type = 'noise'
+    inputs = ()
+    knobs = ()
+    outputs = ('white', 'pink', 'red')
+
+    def __init__(self, spec=None):
+        super().__init__(spec)
+        self.p = {}
+
+    def load(self, block):
+        self.p = dict(block['params'])
+        return self
+
+    def export(self):
+        return {'type': self.type, 'params': self.p, 'knobs': {}}
+
+    def reset(self, inputs, knobs):
+        return {'seed': int(self.p.get('seed', 1))}
+
+    def forward(self, inputs, knobs, state=None, n=48000, batch=1):
+        state = state or self.reset(inputs, knobs)
+        g = np.random.default_rng(state['seed'])
+        x = g.standard_normal((batch, n)) * self.p['sigma']
+        return {k: torch.as_tensor(sosfilt(np.asarray(self.p[k]), x, axis=1)) for k in self.outputs}, state
+
+    @staticmethod
+    def fit_sos(f, mag, fs=48000.0, order=6, fmax=20000.0, iters=4000):
+        """Real poles and zeros (the board is an RC network) as log corner frequencies, r = exp(-2 pi fc / fs), plus a gain,
+        fitted with Adam to the dB magnitude over 5 Hz..fmax; returned as second-order sections pairing them."""
+        sel = (f >= 5) & (f <= fmax)
+        z = torch.exp(-1j * torch.as_tensor(2 * np.pi * f[sel] / fs))
+        target = torch.as_tensor(20 * np.log10(mag[sel]))
+        lf = torch.log(torch.as_tensor(np.geomspace(5, 30000, 2 * order)))
+        prm = torch.cat([lf[1::2], lf[0::2], target.mean().reshape(1)]).clone().requires_grad_(True)
+        opt = torch.optim.Adam([prm], lr=0.01)
+
+        def resp(prm):
+            rp, rz = torch.exp(-2 * np.pi * torch.exp(prm[:order]) / fs), torch.exp(-2 * np.pi * torch.exp(prm[order:2 * order]) / fs)
+            h = torch.zeros(len(z), dtype=torch.float64) + prm[-1]
+            for i in range(order):
+                h = h + 20 * torch.log10((1 - rz[i] * z).abs() / (1 - rp[i] * z).abs())
+            return h, rp, rz
+        for _ in range(iters):
+            opt.zero_grad()
+            e = ((resp(prm)[0] - target) ** 2).mean()
+            e.backward()
+            opt.step()
+        h, rp, rz = [x.detach().numpy() for x in resp(prm)]
+        sos = np.array([[1, -(rz[i] + rz[i + 1]), rz[i] * rz[i + 1], 1, -(rp[i] + rp[i + 1]), rp[i] * rp[i + 1]] for i in range(0, order, 2)])
+        sos[0, :3] *= 10 ** (float(prm[-1]) / 20)
+        _, hz = sosfreqz(sos, worN=2 * np.pi * f[sel] / fs)
+        err = 20 * np.log10(np.abs(hz)) - target.numpy()
+        return sos, float(np.median(np.abs(err))), float(np.max(np.abs(err)))

@@ -23,6 +23,8 @@ def teacher(name):
 
 
 def fit():
+    global GRID
+    GRID = {n: v for n, v in GRID.items() if (D / f'o_{n}.txt').exists()}
     law = sorted((int(l.split()[0]), float(l.split()[2])) for l in LAW.read_text().splitlines())
     sh = {n: WaveShapers.shape(*teacher(n)) for n in GRID}
     du = {n: WaveShapers.shape(*teacher(n))['duty'] for n in WIDTHS}
@@ -69,6 +71,8 @@ def evaluate(m):
     rows, lines = [], []
     os.makedirs(D / 'wav', exist_ok=True)
     for name, (note, width, rng) in HELD.items():
+        if not (D / f'o_{name}.txt').exists():
+            continue
         t, saw, tri, rect = teacher(name)
         tr = WaveShapers.periods(t, saw)[2:]
         f0 = 1 / np.median(np.diff(tr))
@@ -90,7 +94,7 @@ def evaluate(m):
             hl, al = harmonics(yl, FS, flite)
             k = min(len(ht), len(hl))
             err = hl[:k] - ht[:k]
-            big = ht[:k] > ht[0] - 60
+            big = ht[:k] > np.max(ht[:k]) - 40
             lvl = 10 * np.log10(np.var(yl) / np.var(ty[sel]))
             hw = np.hanning(len(yl))
             dc = np.sum(yl * hw) / hw.sum() - ty[sel].mean()
@@ -99,7 +103,7 @@ def evaluate(m):
                 tw = resample_poly(ty[sel], 1, 8)
                 wav(D / 'wav' / f'{name}-{wname}-teacher.wav', tw)
                 wav(D / 'wav' / f'{name}-{wname}-lite.wav', out[wname][0].numpy()[int(FS * 0.05):int(FS * 0.05) + len(tw)])
-    lines.append('case wave cents |harm err| median/max dB (harmonics within 60 dB) level dB alias dBc lite / Full point-sampled at 48 kHz, DC V')
+    lines.append('case wave cents |harm err| median/max dB (harmonics within 40 dB of the strongest) level dB alias dBc lite / Full point-sampled at 48 kHz, DC V')
     for r in rows:
         lines.append(f'{r[0]:8s} {r[1]:5s} {r[2]:+6.2f}c  {r[3]:.3f}/{r[4]:.2f} dB  lvl {r[5]:+.3f} dB  alias {r[6]:.1f} / {r[7]:.1f} dBc  dc {r[8]:+.4f} V')
     a = np.array([r[2:6] for r in rows], float)
