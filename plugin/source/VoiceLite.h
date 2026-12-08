@@ -32,8 +32,9 @@ public:
     virtual std::vector<std::string> outputs() const = 0;
     /// `block` is the module's profile entry; false on a missing or malformed parameter.
     virtual bool load(const wdf::json::Value& block, double sampleRate) = 0;
-    /// State at the DC operating point for these inputs and knobs.
-    virtual void reset(const double* in, const double* knob) noexcept = 0;
+    /// State at the DC operating point: `in` holds the inputs' DC levels, `out` receives this module's DC levels so
+    /// the executor can reset the modules it feeds.
+    virtual void reset(const double* in, const double* knob, double* out) noexcept = 0;
     virtual void step(const double* in, const double* knob, double* out) noexcept = 0;
     /// Resets reported since the last call (oscillators only); the list is cleared by the caller.
     virtual std::vector<Event>* events() noexcept { return nullptr; }

@@ -1,0 +1,129 @@
+#include "VoiceLite.h"
+
+#include "VoiceLiteAdsr.h"
+#include "VoiceLiteLadder4.h"
+#include "VoiceLiteSawVco.h"
+#include "VoiceLiteVca.h"
+
+#include <algorithm>
+
+namespace livewdf::voicelite {
+
+std::map<std::string, Factory>& registry() {
+    static std::map<std::string, Factory> types{
+        {"saw-vco", [] { return std::make_unique<SawVco>(); }},
+        {"ladder4", [] { return std::make_unique<Ladder4>(); }},
+        {"adsr", [] { return std::make_unique<Adsr>(); }},
+        {"vca", [] { return std::make_unique<Vca>(); }},
+    };
+    return types;
+}
+
+double table(const std::vector<double>& knots, const std::vector<double>& values, double x) noexcept {
+    if (x <= knots.front())
+        return values.front();
+    if (x >= knots.back())
+        return values.back();
+    const auto i = static_cast<size_t>(std::upper_bound(knots.begin(), knots.end(), x) - knots.begin());
+    const double w = (x - knots[i - 1]) / (knots[i] - knots[i - 1]);
+    return values[i - 1] * (1. - w) + values[i] * w;
+}
+
+bool Voice::load(const std::string& json, double sampleRate) {
+    wdf::json::Value root;
+    std::string error;
+    if (!wdf::json::Value::parse(json, root, error) || root["kind"].asString() != "voice")
+        return false;
+    Voice next;
+    next.fingerprint = root["fingerprint"].asString();
+    std::map<std::string, int> signal; // "module.output" or "midi.<cv>" -> index in signals_
+    for (size_t i = 0; i < midiNames.size(); ++i) {
+        next.midiSignal_[i] = static_cast<int>(i);
+        signal[std::string("midi.") + midiNames[i]] = static_cast<int>(i);
+    }
+    int signals = static_cast<int>(midiNames.size());
+    for (const auto& block : root["modules"].arrVal) {
+        const auto type = registry().find(block["type"].asString());
+        if (type == registry().end())
+            return false;
+        Slot slot{type->second()};
+        if (!slot.module->load(block, sampleRate))
+            return false;
+        slot.out = signals;
+        for (const auto& name : slot.module->outputs())
+            signal[block["id"].asString() + "." + name] = signals++;
+        for (const auto& name : slot.module->knobs()) {
+            const auto label = block["knobs"][name].asString();
+            const auto [at, added] = next.knobIndex_.emplace(label, static_cast<int>(next.knobs_.size()));
+            if (added)
+                next.knobs_.push_back(0.5);
+            slot.knob.push_back(at->second);
+        }
+        next.slots_.push_back(std::move(slot));
+    }
+    // inputs: a wire names the source of each module input; an input without a wire reads a constant zero
+    const int zero = signals++;
+    for (size_t m = 0; m < next.slots_.size(); ++m) {
+        const auto id = root["modules"].arrVal[m]["id"].asString();
+        for (const auto& name : next.slots_[m].module->inputs()) {
+            int source = zero;
+            for (const auto& wire : root["wires"].arrVal)
+                if (wire["to"].asString() == id + "." + name) {
+                    const auto found = signal.find(wire["from"].asString());
+                    if (found == signal.end())
+                        return false;
+                    source = found->second;
+                }
+            next.slots_[m].in.push_back(source);
+        }
+    }
+    const auto out = signal.find(root["out"].asString());
+    if (out == signal.end())
+        return false;
+    next.output_ = out->second;
+    next.signals_.assign(static_cast<size_t>(signals), 0.);
+    size_t widest = 1, knobs = 1;
+    for (const auto& slot : next.slots_)
+        widest = std::max(widest, slot.in.size()), knobs = std::max(knobs, slot.knob.size());
+    next.inScratch_.assign(widest, 0.);
+    next.knobScratch_.assign(knobs, 0.);
+    *this = std::move(next);
+    reset();
+    return true;
+}
+
+void Voice::setKnob(const std::string& label, double position) noexcept {
+    if (const auto found = knobIndex_.find(label); found != knobIndex_.end())
+        knobs_[static_cast<size_t>(found->second)] = position;
+}
+
+void Voice::reset() noexcept {
+    // signals_ holds DC levels during the reset, in module order (the instrument's modules feed forward)
+    std::fill(signals_.begin(), signals_.end(), 0.);
+    for (auto& slot : slots_) {
+        for (size_t i = 0; i < slot.in.size(); ++i)
+            inScratch_[i] = signals_[static_cast<size_t>(slot.in[i])];
+        for (size_t i = 0; i < slot.knob.size(); ++i)
+            knobScratch_[i] = knobs_[static_cast<size_t>(slot.knob[i])];
+        slot.module->reset(inScratch_.data(), knobScratch_.data(), &signals_[static_cast<size_t>(slot.out)]);
+    }
+}
+
+void Voice::process(const float* const* midi, double* out, int samples) noexcept {
+    for (int n = 0; n < samples; ++n) {
+        for (size_t i = 0; i < midiNames.size(); ++i)
+            signals_[static_cast<size_t>(midiSignal_[i])] = midi[i] ? midi[i][n] : 0.;
+        for (auto& slot : slots_) {
+            for (size_t i = 0; i < slot.in.size(); ++i)
+                inScratch_[i] = signals_[static_cast<size_t>(slot.in[i])];
+            for (size_t i = 0; i < slot.knob.size(); ++i)
+                knobScratch_[i] = knobs_[static_cast<size_t>(slot.knob[i])];
+            slot.module->step(inScratch_.data(), knobScratch_.data(), &signals_[static_cast<size_t>(slot.out)]);
+            if (auto* events = slot.module->events())
+                events->clear();
+        }
+        out[n] = signals_[static_cast<size_t>(output_)];
+    }
+}
+
+} // namespace livewdf::voicelite
