@@ -531,6 +531,7 @@ struct ExactSection {
 
     // The swept currents beyond the current tangent at `v`.
     void remainderNow(const ExactModule& m, const double* v, double* delta) const {
+        std::fill(delta, delta + m.K, 0.0);
         for (size_t d = 0; d < m.smooth.size(); ++d) {
             const int l0 = m.smoothBase[d], np = m.smoothPorts[d];
             for (int lr = l0; lr < l0 + np; ++lr) {
