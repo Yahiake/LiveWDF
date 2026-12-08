@@ -15,8 +15,9 @@ cluster and keeps going while the laptop sleeps or changes network. The laptop o
   and fits. Finished Jobs go after three days, their results stay on the volume until collected.
 - The volume `kq-data` mirrors `$HOME`, so every path a fit records reads as on the laptop. The bench of the ref, the repo
   at the ref, the T3K signal, the scorer's inputs and a first copy of `lites.sqlite3` are shipped once (by sha).
-- The quota `kq-jobs` lets two Job pods run at once; more wait as queued. Requests are small and everything runs at
-  nice 19, so kfit, krender and ktest keep the node first.
+- The quota `kq-jobs` lets two Job pods run at once; more wait as queued. Requests are small, everything runs at
+  nice 19, and a Job fits one candidate at a time, started only while the node has spare cores and 6 GiB free, so kfit,
+  krender and ktest keep the node first.
 
 One-time: `fit-tools/queue/kq setup`. Then, with the bench built (`livewdf-build <sha> LiveWDF_PluginBench`):
 
