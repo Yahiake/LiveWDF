@@ -116,6 +116,15 @@ add_test(NAME livewdf_tests COMMAND livewdf_tests
 add_test(NAME livewdf_deadline_abort COMMAND livewdf_tests "[deadline]"
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 
+set(gp50_lean "${PROJECT_SOURCE_DIR}/firmware/gp50")
+add_executable(livewdf_gp50_lean_tests ${gp50_lean}/test/test_gp50_lean.c ${gp50_lean}/audio/lean_looper.c
+    ${gp50_lean}/audio/lean_tuner.c ${gp50_lean}/ui/lean_footswitch.c ${gp50_lean}/ui/lean_models.c)
+if(NOT MSVC)
+    target_link_libraries(livewdf_gp50_lean_tests PRIVATE m)
+endif()
+add_test(NAME livewdf_gp50_lean COMMAND livewdf_gp50_lean_tests
+    "${PROJECT_SOURCE_DIR}/tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
+
 if(NOT CMAKE_CROSSCOMPILING)
     find_package(Python3 3.8 COMPONENTS Interpreter REQUIRED)
     add_executable(livewdf_circuit_render regression/render_circuit.cpp)
