@@ -270,6 +270,7 @@ struct ExactSection {
     std::vector<double> capSaved, vTmp, iTmp, jTmp, cv, vb, aCur, iCur, vCur, aug, term, sq, t2, t3, t4;
     std::vector<int> latchModes;
     long long fallbacks = 0;
+    bool dense = std::getenv("LWDF_EXACT_DENSE") != nullptr;
     int freshEvery = std::getenv("LWDF_EXACT_FRESH") ? std::atoi(std::getenv("LWDF_EXACT_FRESH")) : 0;
     int traceLeft = std::getenv("LWDF_EXACT_TRACE") ? std::atoi(std::getenv("LWDF_EXACT_TRACE")) : 0;
     int nbAll = 0;
@@ -1088,6 +1089,8 @@ struct ExactSection {
                 if (!crossed(m, *dy, m.s1.data(), t + piece)) {
                     std::copy(m.s1.begin(), m.s1.end(), m.s.begin());
                     t += piece;
+                    if (dense && t < m.tE)
+                        record(m, *al, s, t);
                     continue;
                 }
                 // Bisect on the grid: keep the last point before the switch, then step one grid unit past it.
