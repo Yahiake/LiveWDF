@@ -2,7 +2,6 @@
 
 #include "VoiceLiteAdsr.h"
 #include "VoiceLiteFilters.h"
-#include "VoiceLiteLadder4.h"
 #include "VoiceLiteOsc.h"
 #include "VoiceLiteSawVco.h"
 #include "VoiceLiteUtil.h"

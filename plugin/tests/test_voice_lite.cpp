@@ -1,10 +1,13 @@
 // The voice Lite executor's two cross-module rules: MIDI into a module without a declared lag is delayed by the largest
-// oscillator lag, and a summing input takes its source resistance from the wired output's declared rout.
-#include "../source/VoiceLite.h"
+// oscillator lag, and a summing input takes its source resistance from the wired output's declared rout. And the ladder
+// form of the shared four-pole loop stays finite and bounded for any cutoff, feedback and level: the one-step solve with
+// last sample's tanh gains must not blow up past self-oscillation or far past the input pair's range.
+#include "../source/VoiceLiteFilters.h"
 
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <random>
 
 namespace {
 
@@ -19,9 +22,29 @@ double mix(const std::array<double, 4>& in, const std::array<double, 4>& rs, dou
     return num / den;
 }
 
+bool ladderBounded() {
+    std::mt19937 rng(20261208);
+    std::uniform_real_distribution<double> u(0., 1.);
+    for (int trial = 0; trial < 200; ++trial) {
+        livewdf::voicelite::filters::Tpt4 loop{true, 2, 1., 1., std::tan(std::numbers::pi * 2.5 / 48000.), {}, {}, 0.};
+        const double g = std::tan(std::numbers::pi * 20. * std::pow(1080., u(rng)) / 48000.), k = 10. * u(rng);
+        const double level = std::pow(10., 4. * u(rng) - 2.), f = 20. * std::pow(1000., u(rng));
+        for (int n = 0; n < 96000; ++n) {
+            const double y = loop.step(level * (2. * std::fmod(f * n / 48000., 1.) - 1.), g, k);
+            if (!std::isfinite(y) || std::abs(y) > 4. * (1. + level)) {
+                std::printf("trial %d g %g k %g level %g f %g: y %g at sample %d\n", trial, g, k, level, f, y, n);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 int main() {
+    if (!ladderBounded())
+        return 1;
     const char* profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [
         {"id": "osc", "type": "mixer", "lag": 3, "rout": {"out": 1000.0},

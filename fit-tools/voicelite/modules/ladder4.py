@@ -1,89 +1,89 @@
-"""ladder4: a four-pole transistor ladder lowpass with resonance feedback, as a per-stage-linearised one-step ZDF ladder
-(Zavalishin, VA Filter Design 2.1.0 sec. 6.6/6.10, and the mystran cheap method): stages y_n = G*tanh(y_{n-1} - y_n) + s_n
-with y_0 = u = x - k*y_4. Each sample: t_n = T(d_n) = tanh(sat_n*d_n)/(sat_n*d_n) at the previous drops d_n; the loop is
-solved linearly for y4 = (A*x + B)/(1 + k*A); then the true tanh updates the stages (one fixed-point step).
-Full's filter is an analog response sampled without frequency warping, so each stage's linear part is an analog-matched
-one-pole (Massberg 2011 / Vicanek: pole matched, DC and Nyquist magnitude matched) instead of a bilinear integrator: as an
-open-loop section y = G*w + s, s' = y + C1*w (TPT is G = C1 = g). After the loop a first-order lead-lag (pole fp, zero fz,
-both a fixed ratio of the cutoff) shapes the output; out = gain*leadlag(y4) + offset(cutoff, resonance).
-Maps (one shared parameter set, fitted to Full's small-signal transfers), each with a slope in L = log(cut - cut0) and
-tables over the Resonance knob (knots from the voice spec, `res_knots`):
-log fc = a(res) + gamma(res)*L, k = kr(res)*exp(delta(res)*L), log(drive*gain) = c(res) + eps(res)*L. The `cutoff_cv` input adds octaves_per_volt octaves per volt
-(keyboard tracking, envelope, velocity). The output offset is a table of Full's DC levels, not fed back: the feedback's DC
-shift is already inside the small-signal maps, feeding it back again would count it twice."""
+"""ladder4: a four-pole transistor ladder lowpass (Moog type) on ota4's TPT loop in its transistor form (Huovilainen 2004:
+a tanh per node, the input pair tanh(x - k*y4)), in units of 2*Vt at QA's base: x = scale * gin * in, gin the input
+divider over 2*Vt. The output is the differential across the last capacitor through U4 (gain 30, gout = 30*2*Vt), the
+feedback is AC-coupled (C23, a one-pole highpass at fh in the loop), and one biquad outside the loop corrects the bilinear
+stages' loss towards Nyquist (Full is the analog response sampled; the TPT four-pole is 24-36 dB low at 20 kHz from a 4 kHz
+cutoff up, which a first-order section cannot follow): its coefficients are a table over log2 fc, unity at DC, fitted once to
+the analog / TPT ratio of the four-pole at k = 0, 2, 3.5 (`nyquist_table`).
+Maps: log fc = a + gamma*log(cut - cut0) + ln2*octaves_per_volt*cutoff_cv + ln2/1200*cents(res, cut); k(res, cut). Up to
+the spec's top Resonance knot k is one row over Resonance, monotonic, 0..4.5 (onset at k = 4), fitted to Full's small-signal
+transfers, and cents is 0; the rows above are calibrated on Full's free-running oscillation (level and frequency per Cutoff,
+`fit_selfosc`), not through a spectral loss. `scale` is the one saturation scale (1 = the physical 2*Vt), fitted on the level
+sweeps with the maps frozen (`fit_scale`); small-signal it cancels."""
 import math
 
 import numpy as np
 import torch
 
-from .base import Module, register, table
+from .base import Module, register
+from .ota4 import tpt4
 
 FS = 48000
+VT2 = 2 * 0.025852
 
 
-def matched(fc):
-    """Analog-matched one-pole lowpass K(1 + b z^-1)/(1 - p z^-1) at cutoff fc (array or tensor) -> (K, b, p)."""
-    lib = torch if isinstance(fc, torch.Tensor) else np
-    wc = 2 * math.pi * fc
-    p = lib.exp(-wc / FS)
-    an = 1 / lib.sqrt(1 + (math.pi * FS / wc) ** 2)
-    k = ((1 - p) + an * (1 + p)) / 2
-    return k, ((1 - p) - an * (1 + p)) / (2 * k), p
-
-
-def stage(fc):
-    """The open-loop section of a matched stage: G (instantaneous gain) and C1 (state input gain)."""
-    k, b, _ = matched(fc)
-    g = k / (1 - k)
-    return g, g * b
-
-
-def response(fc, k, c, f, fp_ratio, fz_ratio):
-    """Small-signal transfer of the ladder at frequencies f (Hz): c * leadlag * L^4 / (1 + k L^4)."""
+def tpt(fc, f):
+    """TPT one-pole lowpass at fc (prewarped) evaluated at f (Hz)."""
+    g = np.tan(np.pi * fc / FS)
     z1 = np.exp(-2j * np.pi * np.asarray(f) / FS)
-
-    def one(fx):
-        kk, b, p = matched(fx)
-        return kk * (1 + b * z1) / (1 - p * z1)
-
-    l4 = one(fc) ** 4
-    return c * one(fc * fp_ratio) / one(fc * fz_ratio) * l4 / (1 + k * l4)
+    return g * (1 + z1) / ((1 + g) + (g - 1) * z1)
 
 
-@torch.jit.script
-def run_ladder(x: torch.Tensor, g: torch.Tensor, c1: torch.Tensor, k: torch.Tensor, sat: torch.Tensor, s0: torch.Tensor,
-               d0: torch.Tensor):
-    """x, g, c1, k: [B, N]; sat: [4]; s0, d0: [B, 4]. Returns y4 [B, N] (same arithmetic as kern.c ladder)."""
-    n = x.shape[1]
-    s = [s0[:, i] for i in range(4)]
-    d = [d0[:, i] for i in range(4)]
-    outs = []
-    for t in range(n):
-        gt, ct, kt, xt = g[:, t], c1[:, t], k[:, t], x[:, t]
-        a = []
-        b = []
-        for i in range(4):
-            z = sat[i] * d[i]
-            small = z.abs() < 1e-4
-            zs = torch.where(small, torch.ones_like(z), z)
-            tn = torch.where(small, 1 - z * z / 3, torch.tanh(zs) / zs)
-            den = 1 + gt * tn
-            a.append(gt * tn / den)
-            b.append(s[i] / den)
-        A = a[0] * a[1] * a[2] * a[3]
-        B = a[3] * a[2] * a[1] * b[0] + a[3] * a[2] * b[1] + a[3] * b[2] + b[3]
-        y4lin = (A * xt + B) / (1 + kt * A)
-        prev = xt - kt * y4lin
-        p = prev
-        for i in range(4):
-            p = a[i] * p + b[i]
-            v = torch.tanh(sat[i] * (prev - p)) / sat[i]
-            y = gt * v + s[i]
-            s[i] = y + ct * v
-            d[i] = prev - y
-            prev = y
-        outs.append(prev)
-    return torch.stack(outs, 1)
+def nyquist_table():
+    """Knots (log2 Hz) and biquad coefficients b1, b2, a1, a2 [knots, 4]: zero and pole pairs in polar form, each a quadratic
+    in log2 fc (smooth across the cutoff), least squares on the log magnitude ratio within 60 dB of the passband."""
+    from scipy.optimize import least_squares
+    f = np.geomspace(20, 20000, 300)
+    z1 = np.exp(-2j * np.pi * f / FS)
+    sig = lambda v: 1 / (1 + np.exp(-v))
+
+    def coef(v, fc):
+        x = (np.log2(fc) - np.log2(3000)) / 3
+        rz, tz, rp, tp = (w * sig(np.polyval(v[3 * i:3 * i + 3], x)) for i, w in enumerate((0.97, np.pi, 0.97, np.pi)))
+        return np.array([-2 * rz * np.cos(tz), rz ** 2, -2 * rp * np.cos(tp), rp ** 2])
+
+    def biquad(c, zz):
+        return (1 + c[2] + c[3]) / (1 + c[0] + c[1]) * (1 + c[0] * zz + c[1] * zz ** 2) / (1 + c[2] * zz + c[3] * zz ** 2)
+
+    targets = []
+    for fc in np.geomspace(400, 0.45 * FS, 60):
+        a, t = 1 / (1 + 1j * f / fc), tpt(fc, f)
+        for k in (0., 2., 3.5):
+            ha, ht = a ** 4 / (1 + k * a ** 4), t ** 4 / (1 + k * t ** 4)
+            keep = np.abs(ha) > np.abs(ha).max() * 1e-3
+            targets.append((fc, keep, np.log(np.abs(ha / ht))[keep]))
+    v0 = [-0.78, 1.52, -0.75, 2.44, -0.19, -0.58, 54.5, -100.3, 46.5, -0.95, 0.92, 1.73]
+    v = least_squares(lambda v: np.concatenate([(np.log(np.abs(biquad(coef(v, fc), z1[kp]))) - t) / np.sqrt(kp.sum())
+                                                for fc, kp, t in targets]), v0, max_nfev=200).x
+    knots = np.arange(np.log2(400.), np.log2(0.45 * FS) + 0.25, 0.25)
+    return knots.tolist(), np.array([coef(v, 2 ** k) for k in knots]).tolist()
+
+
+def osc_measure(u, settle=0.8):
+    """Free-running level (peak V of the sine) and frequency (rising crossings) after `settle` of the run."""
+    u = u[int(settle * len(u)):]
+    u = u - u.mean()
+    a = math.sqrt(2) * u.std()
+    m = 0.5 * (u.min() + u.max())
+    z = np.flatnonzero((u[:-1] < m) & (u[1:] >= m))
+    if a < 1e-3 or len(z) < 3:
+        return a, float('nan')
+    e = z + (m - u[z]) / (u[z + 1] - u[z])
+    return a, FS * (len(e) - 1) / (e[-1] - e[0])
+
+
+def bilinear(rk, ck, table, r, c):
+    """table [len(rk), len(ck)] at (r, c), clamped at the edges (VoiceLite.h table() along each axis)."""
+    r, c = np.broadcast_arrays(np.asarray(r, float), np.asarray(c, float))
+    T = np.asarray(table, float)
+    def at(knots, x):
+        x = np.clip(x, knots[0], knots[-1])
+        i = np.clip(np.searchsorted(knots, x, side='right'), 1, len(knots) - 1)
+        return i, (x - np.take(knots, i - 1)) / (np.take(knots, i) - np.take(knots, i - 1))
+    i, w = at(np.asarray(rk, float), r)
+    j, v = at(np.asarray(ck, float), c)
+    row = lambda ii: T[ii, j - 1] * (1 - v) + T[ii, j] * v
+    return row(i - 1) * (1 - w) + row(i) * w
 
 
 @register
@@ -97,66 +97,80 @@ class Ladder4(Module):
     def __init__(self, spec=None):
         super().__init__(spec)
         self.RES = list(self.spec.get('res_knots', [0., 0.25, 0.5, 0.7, 0.85]))
-        n = len(self.RES)
-        self.p = {'a': [math.log(13000.)] * n, 'gamma': [1.0] * n, 'kr': [4. * r for r in self.RES], 'delta': [0.] * n,
-                  'c': [math.log(0.03)] * n, 'eps': [1.0] * n, 'fp_ratio': 6.1, 'fz_ratio': 1.35, 'drive': 0.19, 'sat': [1.] * 4,
-                  'in_tau_s': 1e-6 * 101e3, 'octaves_per_volt': 1.0, 'offset_cut': [0.1, 0.9], 'offset_res': [0.02, 0.9],
-                  'offset': [[0.5, 0.5], [0.5, 0.5]]}
+        self.p = {'a': math.log(13000.), 'gamma': 1.0, 'c': 1.0, 'scale': 1.0, 'gin': 1e3 / 101e3 / VT2, 'gout': 30 * VT2,
+                  'fh': 1 / (2 * math.pi * 10e-6 * 6.4e3), 'in_tau_s': 1e-6 * 101e3, 'octaves_per_volt': 1.0, 'passes': 2}
+        self.rows([4.4 * r for r in self.RES])
+
+    OSC_RES = [0.875, 0.9, 0.925, 0.95, 1.0]
+    CUTS = [0.1, 0.3, 0.5, 0.7, 0.9]
+
+    def rows(self, kr, p=None):
+        """The k and cents tables from the small-signal row kr, the rows above the spec's knots copying its top."""
+        p = self.p if p is None else p
+        p.update(res_knots=self.RES + self.OSC_RES, cut_knots=self.CUTS, k=[[v] * len(self.CUTS) for v in list(kr) + [kr[-1]] * len(self.OSC_RES)],
+                 cents=[[0.] * len(self.CUTS) for _ in self.RES + self.OSC_RES])
+        return p
 
     def maps(self, cut, res, cv=0.0, p=None):
-        """Per sample (numpy): fc, k, drive*gain."""
+        """Per sample (numpy): fc (Hz), k."""
         p = p or self.p
-        cut, res = np.asarray(cut, float), np.asarray(res, float)
+        cut = np.asarray(cut, float)
         lc = np.log(np.maximum(cut - self.CUT0, 1e-3))
-        tab = lambda v: np.interp(res, self.RES, v)
-        fc = np.exp(tab(p['a']) + tab(p['gamma']) * lc + math.log(2) * p['octaves_per_volt'] * np.asarray(cv, float))
-        k = tab(p['kr']) * np.exp(tab(p['delta']) * lc)
-        c = np.exp(tab(p['c']) + tab(p['eps']) * lc)
-        return np.minimum(fc, 4 * FS), k, c
+        fc = np.exp(p['a'] + p['gamma'] * lc + math.log(2) * (p['octaves_per_volt'] * np.asarray(cv, float) +
+                                                               bilinear(p['res_knots'], p['cut_knots'], p['cents'], res, cut) / 1200))
+        return np.minimum(fc, 0.45 * FS), bilinear(p['res_knots'], p['cut_knots'], p['k'], res, cut)
 
-    def offset(self, cut, res):
-        from scipy.interpolate import RegularGridInterpolator
-        f = RegularGridInterpolator((self.p['offset_cut'], self.p['offset_res']), np.asarray(self.p['offset']))
-        cut = np.clip(cut, self.p['offset_cut'][0], self.p['offset_cut'][-1])
-        res = np.clip(res, self.p['offset_res'][0], self.p['offset_res'][-1])
-        return f(np.stack(np.broadcast_arrays(cut, res), -1))
+    def section(self, fc, p=None):
+        """The Nyquist biquad's b1, b2, a1, a2 at cutoff fc (Hz), per sample [..., 4]."""
+        p = p or self.p
+        c = np.asarray(p['corr'])
+        return np.stack([np.interp(np.log2(fc), p['corr_knots'], c[:, i]) for i in range(4)], -1)
+
+    def response(self, cut, res, f, p=None):
+        """Small-signal transfer in -> out at frequencies f (Hz), input coupling left out."""
+        p = p or self.p
+        fc, k = self.maps(cut, res, p=p)
+        z1 = np.exp(-2j * np.pi * np.asarray(f) / FS)
+        gh = math.tan(math.pi * p['fh'] / FS)
+        hp = (1 - z1) / ((1 + gh) + (gh - 1) * z1)
+        l4 = tpt(float(fc), f) ** 4
+        b1, b2, a1, a2 = self.section(fc, p)
+        nyq = (1 + a1 + a2) / (1 + b1 + b2) * (1 + b1 * z1 + b2 * z1 ** 2) / (1 + a1 * z1 + a2 * z1 ** 2)
+        return p['c'] * p['gin'] * p['gout'] * nyq * l4 / (1 + k * hp * l4)
 
     def fit_linear(self, transfers):
-        """transfers: list of {cut, res, f (Hz), H (complex)}; one shared parameter set by least squares on log |H| of every
-        point within 60 dB of its peak; the lead-lag ratios stay at their values. Returns per-point (median, max) dB."""
+        """transfers: list of {cut, res, f (Hz), H (complex)}; least squares on log |H| of every point within 60 dB of its
+        peak. k is bounded 0..4.5 and monotonic (non-negative steps). Returns per-point scores."""
         from scipy.optimize import least_squares
-        names = ['a', 'gamma', 'kr', 'delta', 'c', 'eps']
         n = len(self.RES)
+        self.p['corr_knots'], self.p['corr'] = nyquist_table()
 
         def unpack(v):
-            p = dict(self.p)
-            p.update({name: list(v[i * n:(i + 1) * n]) for i, name in enumerate(names)})
-            return p
+            return self.rows(np.minimum(np.cumsum(v[3:]), 4.5).tolist(), dict(self.p, a=v[0], gamma=v[1], c=v[2]))
 
         def resid(v):
             p = unpack(v)
             out = []
             for t in transfers:
-                fc, k, c = self.maps(t['cut'], t['res'], p=p)
                 m = np.abs(t['H'])
                 keep = m > m.max() * 1e-3
-                h = response(float(fc), float(k), float(c), t['f'][keep], p['fp_ratio'], p['fz_ratio'])
-                out.append(np.log(np.abs(h) / m[keep]) / np.sqrt(keep.sum()))
+                out.append(np.log(np.abs(self.response(t['cut'], t['res'], t['f'][keep], p)) / m[keep]) / np.sqrt(keep.sum()))
             return np.concatenate(out)
 
-        v0 = np.concatenate([self.p[name] for name in names])
-        r = least_squares(resid, v0, x_scale='jac', max_nfev=400)
+        v0 = np.concatenate([[self.p['a'], self.p['gamma'], self.p['c']], np.diff([r[0] for r in self.p['k'][:n]], prepend=0.)])
+        lo = [-np.inf, 0.2, 0.1] + [0.] * n
+        hi = [np.inf, 3., 10.] + [4.5] * n
+        r = least_squares(resid, np.clip(v0, lo, hi), bounds=(lo, hi), x_scale='jac', max_nfev=400)
         self.p = unpack(r.x)
         return self.score_linear(transfers)
 
     def score_linear(self, transfers):
         rows = []
         for t in transfers:
-            fc, k, c = self.maps(t['cut'], t['res'])
             m = np.abs(t['H'])
             keep = m > m.max() * 1e-3
-            e = 20 * np.log10(np.abs(response(float(fc), float(k), float(c), t['f'], self.p['fp_ratio'], self.p['fz_ratio'])) / m)[keep]
-            h = response(float(fc), float(k), float(c), t['f'], self.p['fp_ratio'], self.p['fz_ratio'])
+            h = self.response(t['cut'], t['res'], t['f'])
+            e = 20 * np.log10(np.abs(h) / m)[keep]
             peak_full = 20 * np.log10(m.max() / m[0])
             peak_lite = 20 * np.log10(np.abs(h).max() / np.abs(h[0]))
             rows.append({'cut': t['cut'], 'res': t['res'], 'med': float(np.median(np.abs(e))), 'max': float(np.abs(e).max()),
@@ -164,57 +178,116 @@ class Ladder4(Module):
                          'fc_cents': float(1200 * np.log2(t['f'][np.argmax(np.abs(h))] / t['f'][np.argmax(m)])) if peak_full > 0.5 else 0.})
         return rows
 
-    def run_np(self, x, cut, res, lib, cv=0.0, sat=None, drive=None):
-        """The whole module through kern.c with per-sample knobs: input highpass is the caller's; returns output volts."""
-        n = len(x)
-        cut, res, cv = (np.broadcast_to(np.asarray(v, float), (n,)) for v in (cut, res, cv))
-        fc, k, c = self.maps(cut, res, cv)
-        drive = self.p['drive'] if drive is None else drive
-        g, c1 = stage(fc)
-        sat = np.ascontiguousarray(self.p['sat'] if sat is None else sat, float)
-        s, d, y4 = np.zeros(4), np.zeros(4), np.empty(n)
-        lib.ladder(n, np.ascontiguousarray(x * drive), np.ascontiguousarray(g), np.ascontiguousarray(c1), np.ascontiguousarray(k),
-                   sat, s, d, y4)
-        kp, bp, pp = matched(fc * self.p['fp_ratio'])
-        kz, bz, pz = matched(fc * self.p['fz_ratio'])
-        ll, st = np.empty(n), np.zeros(4)
-        lib.leadlag(n, y4, *(np.ascontiguousarray(v) for v in (kp, bp, pp, kz, bz, pz)), st, ll)
-        return c / drive * ll + self.offset(cut, res)
+    def run(self, x, cut, res, cv=0.0, scale=None, kick=0.0):
+        """The loop and the output section on input volts x [B, N] (numpy, after the input coupling); knobs and cv are
+        scalars, [N] or [B, N] (or [B, 1] per case). `kick` starts the last stage off zero (a free-running case)."""
+        x = np.atleast_2d(x)
+        b, n = x.shape
+        fc, k = self.maps(np.broadcast_to(cut, (b, n)), np.broadcast_to(res, (b, n)), np.broadcast_to(cv, (b, n)))
+        return self.loop(x, fc, k, scale, kick)
 
-    def fit_large(self, cases, lib, warm=4800, window=4096):
-        """Drive and per-stage saturation on large-signal cases {x, cut, res, y, f0} with the maps frozen: dB of every
-        harmonic lobe, floored at the case's peak - 60 dB, soft-L1."""
-        from scipy.optimize import least_squares
-        from scipy.signal.windows import blackmanharris
-        bh = blackmanharris(window)
-        fr = np.fft.rfftfreq(window, 1 / FS)
+    def loop(self, x, fc, k, scale=None, kick=0.0):
+        """run() with fc (Hz) and k given per sample [B, N] or [B, 1]."""
+        p = self.p
+        scale = p['scale'] if scale is None else np.asarray(scale, float).reshape(-1, 1)
+        b, n = x.shape
+        fc, k = np.broadcast_to(fc, (b, n)), np.broadcast_to(k, (b, n))
+        t = lambda a: torch.from_numpy(np.array(a, float))
+        s = torch.zeros(b, 4, dtype=torch.float64)
+        s[:, 3] = kick
+        with torch.no_grad():
+            y4, *_ = tpt4(t(scale * p['gin'] * x), t(np.tan(np.pi * fc / FS)), t(k), torch.tensor(1.), torch.tensor(1.),
+                          math.tan(math.pi * p['fh'] / FS), True, int(p['passes']), s, torch.zeros(b, 5, dtype=torch.float64), torch.zeros(b, dtype=torch.float64))
+        return self.nyquist(p['c'] * p['gout'] / scale * y4.numpy(), fc)
 
-        def levels(y, lobes):
-            pw = np.abs(np.fft.rfft((y - y.mean()) * bh)) ** 2
-            return 10 * np.log10(np.array([pw[i].sum() for i in lobes]) + 1e-30)
+    def nyquist(self, y, fc):
+        """The Nyquist section per sample (direct form II transposed, the player's order), y and fc [B, N]."""
+        c = self.section(fc)
+        out, z1, z2 = np.empty_like(y), np.zeros(len(y)), np.zeros(len(y))
+        for n in range(y.shape[1]):
+            b1, b2, a1, a2 = (c[:, n, i] for i in range(4))
+            g = (1 + a1 + a2) / (1 + b1 + b2)
+            out[:, n] = g * y[:, n] + z1
+            z1 = g * b1 * y[:, n] - a1 * out[:, n] + z2
+            z2 = g * b2 * y[:, n] - a2 * out[:, n]
+        return out
 
-        for c in cases:
-            c['lobes'] = [np.flatnonzero(np.abs(fr - h * c['f0']) <= 4.5 * FS / window) for h in range(1, int(20000 / c['f0']) + 1)]
-            c['ldb'] = levels(c['y'][warm:warm + window], c['lobes'])
+    def run_np(self, x, cut, res, lib=None, cv=0.0):
+        """One case, input already through the coupling highpass (the caller's); returns output volts."""
+        return self.run(x, cut, res, cv)[0]
 
-        def resid(v):
-            out = []
-            for c in cases:
-                y = self.run_np(c['x'], c['cut'], c['res'], lib, sat=np.exp(v[1:]), drive=math.exp(v[0]))[warm:warm + window]
-                floor = c['ldb'].max() - 60
-                out.append((np.maximum(levels(y, c['lobes']), floor) - np.maximum(c['ldb'], floor)) / 10 / np.sqrt(len(c['ldb'])))
-            return np.concatenate(out)
+    def offset(self, cut, res):
+        return 0.0
 
-        r = least_squares(resid, [math.log(self.p['drive'])] + [0.] * 4, loss='soft_l1', f_scale=0.05, x_scale='jac', max_nfev=60,
-                          bounds=([-10] + [math.log(1e-2)] * 4, [3] + [math.log(20.)] * 4))
-        self.p['drive'], self.p['sat'] = math.exp(r.x[0]), np.exp(r.x[1:]).tolist()
-        return r
+    def fit_scale(self, sines, grid=(0.5, 0.7, 0.85, 1.0, 1.2, 1.4, 1.7, 2.0)):
+        """The saturation scale from stepped-sine level sweeps {x (input volts), cut, res, level (dB), f (tones), seg, y (Full
+        out)} at -20 / 0 / +6 dB, maps frozen: the resonance peak's height over the lowest tone at every level and each tone's
+        gain up to 2.5 fc below +6 dB (above fc at +6 dB Full loses up to 20 dB at low distortion, which no tanh in the loop
+        follows), dB error; all scales of a grid in one batched run, then a finer grid around the best (no finite-difference
+        step: the scale only acts at large signal)."""
+        def proj(x, f):
+            t = np.arange(x.shape[-1]); w = np.hanning(x.shape[-1])
+            return (w * (x - x.mean(-1, keepdims=True)) * np.exp(-2j * np.pi * f * t / FS)).sum(-1)
+
+        def gains(x, y, c):
+            fc, _ = self.maps(c['cut'], c['res'])
+            return np.array([20 * np.log10(np.abs(proj(y[..., i * c['seg'] + c['seg'] // 2:(i + 1) * c['seg']], f) /
+                                                  proj(x[i * c['seg'] + c['seg'] // 2:(i + 1) * c['seg']], f)))
+                             for i, f in enumerate(c['f']) if f <= 2.5 * fc])
+
+        def cost(scales):
+            xs = np.concatenate([np.array([c['x'] for c in sines])] * len(scales))
+            sc = np.repeat(scales, len(sines))
+            ys = self.loop(xs, np.concatenate([[[float(self.maps(c['cut'], c['res'])[0])] for c in sines]] * len(scales)),
+                           np.concatenate([[[float(self.maps(c['cut'], c['res'])[1])] for c in sines]] * len(scales)), scale=sc)
+            def err(y, c):
+                gl, gf = gains(c['x'], y, c), gains(c['x'], c['y'], c)
+                peak = (gl.max() - gl[0]) - (gf.max() - gf[0])
+                return np.r_[peak] if c['level'] > 0 else np.r_[peak, gl - gf]
+            return np.array([np.sqrt(np.mean(np.concatenate([err(ys[j * len(sines) + i], c) for i, c in enumerate(sines)]) ** 2))
+                             for j in range(len(scales))])
+
+        grid = np.asarray(grid)
+        e = cost(grid)
+        best = grid[np.argmin(e)]
+        fine = best * np.array([0.84, 0.88, 0.92, 0.96, 1.04, 1.08, 1.12, 1.16])
+        e2 = cost(fine)
+        self.p['scale'] = float(min(zip(np.r_[e.min(), e2], np.r_[best, fine]))[1])
+        return dict(zip(np.r_[grid, fine].round(3).tolist(), np.r_[e, e2].round(3).tolist()))
+
+    def fit_selfosc(self, free, ks=(3.95, 4.05, 4.15, 4.3, 4.5, 4.75, 5.0, 5.5, 6.0), seconds=1.0):
+        """The rows above the spec's Resonance knots from Full's free-running oscillation, free {(cut, res): (amplitude V,
+        Hz)} at every Cutoff knot x OSC_RES: k where the Lite's free-running level equals Full's (k <= 3.98 where Full does
+        not oscillate) and the cutoff shift in cents that puts the Lite on Full's frequency; two passes (the shift moves
+        the level). Monotonic in the knob."""
+        nr = len(self.RES)
+        k = np.array(self.p['k'], float)
+        cents = np.array(self.p['cents'], float)
+        top = np.diff([r[0] for r in self.p['k'][:nr]])[-1] / (self.RES[-1] - self.RES[-2])
+        n = int(seconds * FS)
+        for _ in range(2):
+            cells = [(i, j) for i in range(len(self.OSC_RES)) for j in range(len(self.CUTS))]
+            fc = np.array([float(self.maps(self.CUTS[j], 0.)[0] * 2 ** (cents[nr + i, j] / 1200)) for i, j in cells])
+            y = self.loop(np.zeros((len(cells) * len(ks), n)), np.repeat(fc, len(ks))[:, None], np.tile(ks, len(cells))[:, None], kick=1e-3)
+            for c, (i, j) in enumerate(cells):
+                amp, hz = free[(self.CUTS[j], self.OSC_RES[i])]
+                lv = [osc_measure(v) for v in y[c * len(ks):(c + 1) * len(ks)]]
+                a = np.maximum.accumulate([v[0] for v in lv])
+                if amp < 5e-3:
+                    k[nr + i, j] = min(k[nr - 1, j] + top * (self.OSC_RES[i] - self.RES[-1]), 3.98)
+                    continue
+                k[nr + i, j] = np.interp(amp, a, ks)
+                f = np.array([v[1] for v in lv])
+                ok = np.isfinite(f)
+                cents[nr + i, j] += 1200 * np.log2(hz / np.interp(k[nr + i, j], np.asarray(ks)[ok], f[ok]))
+        self.p['k'] = np.maximum.accumulate(k, 0).tolist()
+        self.p['cents'] = cents.tolist()
 
     def export(self):
         p = {k: (np.asarray(v).tolist() if isinstance(v, (list, np.ndarray)) else float(v)) for k, v in self.p.items()}
-        p.update(res_knots=self.RES, cut0=self.CUT0)
+        p.update(cut0=self.CUT0)
         return {'type': self.type, 'params': p, 'knobs': {'cutoff': 'Cutoff', 'resonance': 'Resonance'}}
 
     def load(self, block):
-        self.p = {k: v for k, v in block['params'].items() if k not in ('res_knots', 'cut0')}
-        self.RES = list(block['params']['res_knots'])
+        self.p = {k: v for k, v in block['params'].items() if k != 'cut0'}
+        self.RES = list(self.p['res_knots'][:len(self.p['res_knots']) - len(self.OSC_RES)])

@@ -2,15 +2,60 @@
 Each stage is an OTA integrator fed tanh of its own input difference: dy/dt = wc * vs * tanh((u - c*y) / vs); resonance
 feeds the fourth output back into the first stage. Per sample: the tanh of each stage as a gain t = tanh(d)/d at the last
 sample's difference (mystran), the four TPT one-poles and the feedback loop solved together (Zavalishin 6.6).
-TPT prewarped at the cutoff, not ladder4's analog-matched stages: the resonance sits at the cutoff, where the bilinear stage
-has the analog's magnitude and phase and the matched stage's zero moves the loop phase (0.9 dB at the peak, -21 vs -38 dB
-against Full on a held-out saw before any refit)."""
+TPT prewarped at the cutoff: the resonance sits at the cutoff, where the bilinear stage has the analog's magnitude and
+phase; analog-matched stages move the loop phase (0.9 dB at the peak, -21 vs -38 dB against Full on a held-out saw).
+`tpt4` is the loop both four-poles share (ladder4 takes its transistor form)."""
 import math
 import torch
 from .base import Module, register, table
 
 KNOB = [i / 10 for i in range(11)]
 VOLT = [float(v) for v in range(-6, 7)]
+
+
+@torch.jit.script
+def tpt4(x: torch.Tensor, g: torch.Tensor, k: torch.Tensor, c1: torch.Tensor, vs: torch.Tensor, gh: float, ladder: bool,
+         passes: int, s: torch.Tensor, d: torch.Tensor, sh: torch.Tensor):
+    """Four TPT one-poles in a loop, x, g, k [B, N]; state s [B, 4], d [B, 5], sh [B]. Stage i: y_i = g*(a_i*y_{i-1} -
+    b_i*y_i) + s_i, y_0 = x - k*hp(y_4), each tanh taken as the gain tanh(d)/d at last sample's argument d (mystran) and
+    the loop solved in one step (Zavalishin 6.6). OTA: a_i = b_i/c_i = tanh of the stage's input difference, c = (c1, 1,
+    1, 1). Transistor ladder (Huovilainen 2004): a tanh per node, a_i of y_{i-1} (a_1 of the input pair), b_i of y_i.
+    hp is the feedback's TPT one-pole highpass (gh = tan(pi fh / fs); 0: DC-coupled). passes > 1 solves again with the gains
+    at this sample's estimate (the secant fixed point iterated): a gain one sample late is wrong near Nyquist. Returns y4
+    and the state."""
+    c = torch.ones(4, dtype=x.dtype)
+    if not ladder:
+        c[0] = c1
+    out = []
+    for n in range(x.shape[1]):
+        gn, kn, xn = g[:, n:n + 1], k[:, n], x[:, n]
+        dn, y, y4 = d, s, xn
+        for _ in range(passes):
+            t = torch.where(dn.abs() < 1e-6, torch.ones_like(dn), torch.tanh(dn) / torch.where(dn.abs() < 1e-6, torch.ones_like(dn), dn))
+            if ladder:
+                ga, gb = gn * t[:, :4], gn * t[:, 1:]
+            else:
+                ga = gn * t[:, :4]
+                gb = ga * c
+            G, S = ga / (1 + gb), s / (1 + gb)
+            A = G[:, 0] * G[:, 1] * G[:, 2] * G[:, 3]
+            B = ((S[:, 0] * G[:, 1] + S[:, 1]) * G[:, 2] + S[:, 2]) * G[:, 3] + S[:, 3]
+            alpha, beta = 1 / (1 + gh), -sh / (1 + gh)
+            y4 = (A * (xn - kn * beta) + B) / (1 + kn * alpha * A)
+            u1 = xn - kn * (alpha * y4 + beta)
+            y1 = G[:, 0] * u1 + S[:, 0]
+            y2 = G[:, 1] * y1 + S[:, 1]
+            y3 = G[:, 2] * y2 + S[:, 2]
+            y = torch.stack([y1, y2, y3, y4], 1)
+            if ladder:
+                dn = torch.stack([u1, y1, y2, y3, y4], 1) / vs
+            else:
+                dn = torch.cat([(torch.stack([u1, y1, y2, y3], 1) - c * y) / vs, d[:, 4:]], 1)
+        s = 2 * y - s
+        sh = 2 * (gh * y4 + sh) / (1 + gh) - sh
+        d = dn
+        out.append(y4)
+    return torch.stack(out, 1), s, d, sh
 
 
 @register
@@ -87,35 +132,13 @@ class Ota4(Module):
         y4 = x / (self.c1 + k)
         y1 = (x - k * y4) / self.c1
         s = torch.stack([y1, y4, y4, y4], 1)
-        return {'s': s, 'd': torch.zeros(b, 4, dtype=torch.float64)}
+        return {'s': s, 'd': torch.zeros(b, 5, dtype=torch.float64), 'sh': torch.zeros(b, dtype=torch.float64)}
 
     def forward(self, inputs, knobs, state=None):
-        x, cv = inputs['in'], inputs['cv']
         state = state or self.reset(inputs, knobs)
-        s, d = state['s'], state['d']
-        g, k = self.coeffs(cv, knobs['cutoff'], knobs['resonance'])
-        vs = self.vs.abs() + 1e-3
-        out = []
-        for n in range(x.shape[1]):
-            gn, kn = g[:, n], k[:, n]
-            t = torch.where(d.abs() < 1e-6, torch.ones_like(d), torch.tanh(d) / torch.where(d.abs() < 1e-6, torch.ones_like(d), d))
-            gt = gn[:, None] * t
-            c = torch.ones_like(gt); c[:, 0] = self.c1
-            G, S = gt / (1 + gt * c), s / (1 + gt * c)
-            A = G[:, 0] * G[:, 1] * G[:, 2] * G[:, 3]
-            B = ((S[:, 0] * G[:, 1] + S[:, 1]) * G[:, 2] + S[:, 2]) * G[:, 3] + S[:, 3]
-            xin = self.gin * x[:, n]
-            y4 = (A * xin + B) / (1 + kn * A)
-            u1 = xin - kn * y4
-            y1 = G[:, 0] * u1 + S[:, 0]
-            y2 = G[:, 1] * y1 + S[:, 1]
-            y3 = G[:, 2] * y2 + S[:, 2]
-            y = torch.stack([y1, y2, y3, y4], 1)
-            u = torch.stack([u1, y1, y2, y3], 1)
-            s = 2 * y - s
-            d = (u - c * y) / vs
-            out.append(y4)
-        return {'out': self.gout * torch.stack(out, 1)}, {'s': s, 'd': d}
+        g, k = self.coeffs(inputs['cv'], knobs['cutoff'], knobs['resonance'])
+        y4, s, d, sh = tpt4(self.gin * inputs['in'], g, k, self.c1, self.vs.abs() + 1e-3, 0.0, False, 1, state['s'], state['d'], state['sh'])
+        return {'out': self.gout * y4}, {'s': s, 'd': d, 'sh': sh}
 
     def export(self):
         f = lambda t: [float(v) for v in t.detach().reshape(-1)]

@@ -10,7 +10,7 @@ Data go to $VOICELITE_DATA/<document hash>/ (full/, small/, profile.json, scores
 (about an hour on six cores): run `all` detached. Env: VOICELITE_RENDER (render_circuit binary), VOICELITE_DATA,
 VOICELITE_CORES (default 16-21), VOICELITE_THREADS (torch threads, default 6), LIVEWDF_REPO (checkout for git show),
 VOICELITE_REUSE=1 (score the run's existing profile.json instead of fitting)."""
-import hashlib, importlib, json, os, pathlib, shutil, subprocess, sys, tempfile, time
+import glob, hashlib, importlib, json, os, pathlib, shutil, subprocess, sys, tempfile, time
 import numpy as np
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -100,7 +100,9 @@ def cases(s):
              for tag in ('a', 'b') for c in g['small_cutoff'] for r in g['resonance']]
     small += [dict(name=f'ha-c{c:.2f}-r{r}', note=24, knobs=knob(c, r), seconds=1.0, gate_on=2.0, gate_off=2.0)
               for c, r in g['small_held']]
-    return train, held, small
+    free = [dict(name=f'free-c{c}-r{r}', note=36 - 12 * 14, knobs=knob(c, r), seconds=1.2, gate_on=2.0, gate_off=2.0)
+            for c in g['free']['cutoff'] for r in g['free']['resonance']]
+    return train, held, small, free
 
 
 def midi_curves(case, n):
@@ -188,18 +190,6 @@ def aligned_vco(vco, full, pitch, window=slice(19200, 67200)):
     return vco.render(pitch, phase0=-((phase_l[0] - phase_f[0]) % 1))
 
 
-def kernel():
-    so = HERE / 'kern.so'
-    if not so.exists() or so.stat().st_mtime < (HERE / 'kern.c').stat().st_mtime:
-        subprocess.run(['gcc', '-O2', '-shared', '-fPIC', '-o', str(so), str(HERE / 'kern.c'), '-lm'], check=True)
-    import ctypes
-    lib = ctypes.CDLL(str(so))
-    p = np.ctypeslib.ndpointer(np.float64, flags='C_CONTIGUOUS')
-    lib.ladder.argtypes = [ctypes.c_int] + [p] * 8
-    lib.leadlag.argtypes = [ctypes.c_int] + [p] * 9
-    return lib
-
-
 def vco_dc(vco, volts):
     """The saw's mean at `volts`: what the player's reset hands the ladder's input coupling (VoiceLiteSawVco.h reset)."""
     hz, q = vco.law(volts)
@@ -220,8 +210,8 @@ def render_voice(mods, midi, knobs):
     saw = vco.render(pitch, reset_volts=0.0)
     e = env.forward_np(np.concatenate([np.zeros(vco.lead), gate[:len(gate) - vco.lead]]))  # the executor's CV alignment
     cut, res = knobs['Cutoff'], knobs['Resonance']
-    filt = vcf.run_np(highpass(saw, vcf.p['in_tau_s'], vco_dc(vco, 0.0)), cut, res, kernel())
-    node, out = vca.forward_np(filt, e, in_start=float(np.ravel(vcf.offset(cut[0], res[0]))[0]))
+    filt = vcf.run_np(highpass(saw, vcf.p['in_tau_s'], vco_dc(vco, 0.0)), cut, res)
+    node, out = vca.forward_np(filt, e, in_start=0.0)
     return out, {'vco.saw': saw, 'env.env': e, 'vcf.out': filt, 'vca.node': node}
 
 
@@ -337,10 +327,11 @@ def build(s):
     return {m['id']: REGISTRY[m['type']](m) for m in s['modules']}
 
 
-def fit(s, train, small):
+def fit(s, train, small, free):
     """Module fits against their own Full boundary nodes, in the order the voice needs them (VCO before the filter it
     feeds, so the filter's teacher input is the Lite VCO at the Full VCO's phase). The ladder: its linear maps on the
-    small-signal transfers first, then drive and saturation on the large-signal grid with the maps frozen, then its DC."""
+    small-signal transfers first, then its saturation scale on the level sweeps with the maps frozen, then the
+    self-oscillation rows from the free-running renders."""
     import torch
     from modules.vca import highpass
     torch.set_num_threads(int(os.environ.get('VOICELITE_THREADS', '6')))
@@ -364,19 +355,16 @@ def fit(s, train, small):
     transfers = [transfer(vco, f, s['small_signal']['scale']) for f in small]
     rows = vcf.fit_linear(transfers)
     print('ladder4 linear: per-point median dB', np.round([r['med'] for r in rows], 2).tolist(), flush=True)
-    lib = kernel()
-    teach = []
-    for case, nodes, knobs, midi in good:
-        osc = aligned_vco(vco, nodes['U3:out'], midi['pitch'])
-        sl = slice(24000, 24000 + 4800 + 4096)
-        teach.append({'x': highpass(osc, vcf.p['in_tau_s'], osc[:48000].mean())[sl], 'cut': knobs['Cutoff'][0], 'res': knobs['Resonance'][0],
-                      'y': nodes['U4:out'][sl], 'f0': float(vco.law((case['note'] - 36) / 12)[0])})
-    cuts, ress = sorted(set(s['grid']['cutoff'])), sorted(set(s['grid']['resonance']))
-    dc = np.array([[np.mean([c[1]['U4:out'][24000:].mean() for c in grid if c[2]['Cutoff'][0] == cu and c[2]['Resonance'][0] == r])
-                    for r in ress] for cu in cuts])
-    vcf.p.update(offset_cut=cuts, offset_res=ress, offset=dc.tolist())
-    r = vcf.fit_large(teach, lib)
-    print('ladder4 large: cost', r.cost, 'drive', vcf.p['drive'], 'sat', np.round(vcf.p['sat'], 3).tolist(), flush=True)
+    sines = []
+    for f in sorted(glob.glob(str(DATA / s['level_sweeps'] / 'sine-*.npz'))):
+        d = np.load(f)
+        qa = d['QA:base']
+        sines.append({'x': (qa - qa[:WARMUP].mean()) / s['small_signal']['input_ratio'], 'cut': float(d['cut']), 'res': float(d['res']),
+                      'level': float(d['level']), 'f': d['f'], 'seg': int(d['seg']), 'y': d['U4:out']})
+    print('ladder4 scale: rms dB per scale', vcf.fit_scale(sines), 'chosen', vcf.p['scale'], flush=True)
+    from modules.ladder4 import osc_measure
+    vcf.fit_selfosc({(c['knobs']['Cutoff'], c['knobs']['Resonance']): osc_measure(load_case(f)[1]['U4:out'], 2 / 3) for c, f in free})
+    print('ladder4 self-oscillation: k', np.round(vcf.p['k'], 3).tolist(), 'cents', np.round(vcf.p['cents'], 1).tolist(), flush=True)
     return mods, transfers
 
 
@@ -398,7 +386,6 @@ def evaluate(s, mods, files, wavdir=None, wavcases=()):
     Full's own inputs (the VCO and the envelope have no module inputs; the ladder takes the Lite VCO at Full's phase)."""
     from modules.vca import highpass
     from modules.saw_vco import fold
-    lib = kernel()
     voice, module = [], []
     for f in files:
         case, nodes, knobs, midi = load_case(f)
@@ -409,7 +396,7 @@ def evaluate(s, mods, files, wavdir=None, wavcases=()):
             w = slice(24000, 47040)
             period, _ = fold(nodes['U3:out'][w])
             osc = aligned_vco(mods['vco'], nodes['U3:out'], midi['pitch'])
-            filt = mods['vcf'].run_np(highpass(osc, mods['vcf'].p['in_tau_s'], osc[:48000].mean()), knobs['Cutoff'], knobs['Resonance'], lib)
+            filt = mods['vcf'].run_np(highpass(osc, mods['vcf'].p['in_tau_s'], osc[:48000].mean()), knobs['Cutoff'], knobs['Resonance'])
             _, vout = mods['vca'].forward_np(nodes['U4:out'], nodes['U7:out'])
             row = {'name': case['name']}
             for tag, x, ref in (('vco', osc, 'U3:out'), ('ladder4', filt, 'U4:out'), ('vca', vout, 'out')):
@@ -465,9 +452,9 @@ def main():
         raise SystemExit(f'{cmd}: unknown')
     import torch
     torch.set_default_dtype(torch.float64)
-    train, held, small = cases(s)
+    train, held, small, free = cases(s)
     docs = small_documents(s)
-    render(s, train + held, s['run'] / 'full', s['run'] / 'document.livewdf')
+    render(s, train + held + free, s['run'] / 'full', s['run'] / 'document.livewdf')
     for tag in ('a', 'b'):
         render(s, [c for c in small if c['name'].startswith(tag + '-')], s['run'] / 'small', docs[tag])
     render(s, [c for c in small if c['name'].startswith('ha-')], s['run'] / 'small', docs['a'])
@@ -479,7 +466,8 @@ def main():
         for block in json.load(open(s['run'] / 'profile.json'))['modules']:
             mods[block['id']].load(block)
     else:
-        mods, _ = fit(s, [path('full', c) for c in train], [path('small', c) for c in small if c['name'].startswith('a-') and ok(c)])
+        mods, _ = fit(s, [path('full', c) for c in train], [path('small', c) for c in small if c['name'].startswith('a-') and ok(c)],
+                      [(c, path('full', c)) for c in free])
         json.dump(export(s, mods), open(s['run'] / 'profile.json', 'w'))
     level = [abs(20 * np.log10(np.abs(transfer(mods['vco'], path('small', b))['H'][:20]) /
                                np.abs(transfer(mods['vco'], path('small', dict(b, name='a' + b['name'][1:])))['H'][:20]))
