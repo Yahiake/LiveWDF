@@ -9,9 +9,9 @@
 
 #define LEAN_BLOCK_CYCLES 278464u       /* DSP cycles per 64 samples at 44.1 kHz */
 #define LEAN_HEADROOM_PCT 85u
-/* The looper may start at any moment (gp50-looper-tuner.md §3). Its worst block, overdub with a layer merge, is
- * 12.4k Thumb slots on the emulated M4: 7 % of a block at the guessed 1.6 cycles a slot. */
-#define LEAN_LOOPER_RESERVE_PCT 7u
+/* The looper may start at any moment (gp50-looper-tuner.md §3). Its worst block, overdub with a layer merge at 12-bit,
+ * is 14.4k Thumb slots on the emulated M4: 9 % of a block at the guessed 1.6 cycles a slot, rounded up. */
+#define LEAN_LOOPER_RESERVE_PCT 9u
 #define LEAN_IO_CYCLES 6000u            /* stub: codec, link and level, until the DWT count on the pedal */
 
 enum lean_kind { LEAN_GATE, LEAN_COMP, LEAN_DRIVE, LEAN_DIST, LEAN_AMP, LEAN_MOD, LEAN_EQ, LEAN_CAB, LEAN_DELAY,

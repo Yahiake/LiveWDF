@@ -1,9 +1,9 @@
 /* GP-50 one-button looper (gp50-looper-tuner.md, row E29). Runs on the DSP after the rig ("Post"): it records the
  * rig's output, so a loop keeps its sound when the patch changes, and its playback is summed before the master level.
  *
- * Storage: 22.05 kHz mono (2:1 halfband), 32-sample blocks of block-float, 10-bit mantissas and one exponent byte
- * (41 B, the NICAM 728 scheme): one codec block per 64-sample DSP block. In stock's 882,048 B loop memory at
- * 0x29000000 that is 30 s (stock: 20 s of int16). The second half of the memory holds the last overdub as its own
+ * Storage: 22.05 kHz mono (2:1 halfband), 32-sample blocks of block-float, LEAN_LOOP_BITS mantissas and one exponent
+ * byte (the NICAM 728 scheme): one codec block per 64-sample DSP block. In stock's 882,048 B loop memory at
+ * 0x29000000 that is 25 s at 12 bits, 30 s at 10 (stock: 20 s of int16). The second half of the memory holds the last overdub as its own
  * layer while the loop is at most half the memory long, which gives undo/redo; longer loops overdub in place.
  *
  * Switches (Ditto-style, with B taking the double-tap and hold-when-stopped jobs, since there are two switches):
@@ -19,7 +19,8 @@
 
 #define LEAN_LOOP_RATE 22050u
 #define LEAN_LOOP_N 32u                 /* samples per codec block (one 64-sample DSP block) */
-#define LEAN_LOOP_BLOCK_BYTES 41u
+#define LEAN_LOOP_BITS 12u              /* mantissa bits, 10 or 12: the trade-off is in looper-quality/README.md */
+#define LEAN_LOOP_BLOCK_BYTES (1u + LEAN_LOOP_N * LEAN_LOOP_BITS / 8u)
 #define LEAN_LOOP_RING 720u             /* codec blocks: longer than the A hold (1 s = 690 blocks) */
 #define LEAN_LOOP_SEAM 2u               /* blocks recorded past the loop end, crossfaded into its start */
 #define LEAN_LOOP_DRAIN 2u              /* ring blocks committed per DSP block while catching up */

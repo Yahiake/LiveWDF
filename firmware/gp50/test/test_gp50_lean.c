@@ -38,7 +38,7 @@ static void press(int cmd) { lean_looper_command(&L, cmd); lean_looper_command(&
 static void test_looper_transitions(void)
 {
     lean_looper_init(&L, loop_mem, sizeof loop_words);
-    CHECK(lean_looper_seconds(L.cap) > 29.9f);
+    CHECK(lean_looper_seconds(L.cap) > 20.0f);                  /* longer than stock */
     lean_looper_command(&L, LEAN_LOOP_A_PRESS);
     CHECK(L.state == LEAN_LOOP_RECORDING);
     lean_looper_command(&L, LEAN_LOOP_CANCEL);

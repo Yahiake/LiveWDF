@@ -10,39 +10,40 @@ static uint8_t *layer_block(const lean_looper *l, uint32_t i) { return base_bloc
 static int bit(const uint32_t *m, uint32_t i) { return (int)(m[i >> 5] >> (i & 31u)) & 1; }
 static void set_bit(uint32_t *m, uint32_t i) { m[i >> 5] |= 1u << (i & 31u); }
 
+#define QMAX ((1 << (LEAN_LOOP_BITS - 1u)) - 1)
+#define MASK ((1u << LEAN_LOOP_BITS) - 1u)
+
 static void encode(const float *x, uint8_t *b)
 {
     float peak = 0.0f, scale;
-    unsigned s = 0;
+    unsigned s = 0, have = 0;
+    uint32_t acc = 0;
     for (unsigned n = 0; n < LEAN_LOOP_N; n++) {
         float a = x[n] < 0.0f ? -x[n] : x[n];
         if (a > peak) peak = a;
     }
     while (s < 15u && peak * (float)(2u << s) <= 1.0f) s++;
-    scale = 511.0f * (float)(1u << s);
-    b[0] = (uint8_t)s;
-    for (unsigned n = 0; n < LEAN_LOOP_N; n += 4, b += 5) {
-        unsigned u[4];
-        for (unsigned k = 0; k < 4; k++) {
-            float v = x[n + k] * scale;
-            int q = (int)(v + (v >= 0.0f ? 0.5f : -0.5f));
-            u[k] = (unsigned)(q > 511 ? 511 : q < -511 ? -511 : q) & 0x3FFu;
-        }
-        b[1] = (uint8_t)u[0];
-        b[2] = (uint8_t)(u[0] >> 8 | u[1] << 2);
-        b[3] = (uint8_t)(u[1] >> 6 | u[2] << 4);
-        b[4] = (uint8_t)(u[2] >> 4 | u[3] << 6);
-        b[5] = (uint8_t)(u[3] >> 2);
+    scale = (float)QMAX * (float)(1u << s);
+    *b++ = (uint8_t)s;
+    for (unsigned n = 0; n < LEAN_LOOP_N; n++) {
+        float v = x[n] * scale;
+        int q = (int)(v + (v >= 0.0f ? 0.5f : -0.5f));
+        acc |= ((unsigned)(q > QMAX ? QMAX : q < -QMAX ? -QMAX : q) & MASK) << have;
+        for (have += LEAN_LOOP_BITS; have >= 8u; have -= 8u, acc >>= 8) *b++ = (uint8_t)acc;
     }
 }
 
 static void decode_add(const uint8_t *b, float *x)
 {
-    float inv = 1.0f / (511.0f * (float)(1u << (b[0] & 15u)));
-    for (unsigned n = 0; n < LEAN_LOOP_N; n += 4, b += 5) {
-        unsigned u[4] = { b[1] | (b[2] & 3u) << 8, b[2] >> 2 | (b[3] & 15u) << 6, b[3] >> 4 | (b[4] & 63u) << 4,
-                          b[4] >> 6 | (unsigned)b[5] << 2 };
-        for (unsigned k = 0; k < 4; k++) x[n + k] += (float)((int)(u[k] ^ 512u) - 512) * inv;
+    float inv = 1.0f / ((float)QMAX * (float)(1u << (*b++ & 15u)));
+    unsigned have = 0;
+    uint32_t acc = 0;
+    for (unsigned n = 0; n < LEAN_LOOP_N; n++) {
+        for (; have < LEAN_LOOP_BITS; have += 8u) acc |= (uint32_t)*b++ << have;
+        unsigned u = acc & MASK;
+        acc >>= LEAN_LOOP_BITS;
+        have -= LEAN_LOOP_BITS;
+        x[n] += (float)((int)(u ^ (MASK + 1u) / 2u) - (int)((MASK + 1u) / 2u)) * inv;
     }
 }
 
