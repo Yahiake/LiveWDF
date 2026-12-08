@@ -1582,7 +1582,7 @@ void EngineStep::detectExactSection() {
         m.nc = static_cast<int>(m.cap.size());
         m.nop = static_cast<int>(m.amp.size());
         m.n = m.nc + m.nop;
-        m.chunkLevel = m.switching ? kChunkLevel : 2;
+        m.chunkLevel = m.switching ? (std::getenv("LWDF_EXACT_CHUNK") ? std::atoi(std::getenv("LWDF_EXACT_CHUNK")) : kChunkLevel) : 2;
         m.col.assign(static_cast<size_t>(m.nq), -1);
         for (int q = 0; q < m.nq; ++q)
             if (rootLayout_.redRow[static_cast<size_t>(m.port[static_cast<size_t>(q)])] >= 0) {
