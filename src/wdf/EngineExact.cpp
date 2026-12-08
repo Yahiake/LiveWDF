@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <memory>
 #include <numeric>
+#include <x86intrin.h>
 
 // An instrument stepped exactly, module by module. Each module is a linear ODE ds/dt = A s + b(t) in its capacitor
 // voltages and op-amp poles once its devices are fixed: an op-amp follows its pole, slews or sits on a rail, a
@@ -220,6 +221,7 @@ struct ExactModule {
     // statistics
     long long samples = 0, rebuilds = 0, passes = 0, algBuilds = 0, dynBuilds = 0, levels = 0, marches = 0, events = 0, segments = 0, props = 0;
     double ns = 0.0, nsAlg = 0.0, nsDyn = 0.0, drift = 0.0;
+    unsigned long long cyc[8] = {}, cnt[8] = {};
 
     std::uint64_t algKey() const noexcept {
         std::uint64_t k = 0;
@@ -288,6 +290,13 @@ struct ExactSection {
                          m, md.K, md.nB, md.nc, md.nop, md.switching ? 1 : 0, md.samples, md.rebuilds, md.passes, md.algBuilds, md.dynBuilds,
                          md.levels, md.events, md.segments, md.props, md.ns / 1e3 / std::max<long long>(md.samples, 1), md.nsAlg / 1e3 / std::max<long long>(md.samples, 1),
                          md.nsDyn / 1e3 / std::max<long long>(md.samples, 1), md.drift);
+        }
+        for (size_t m = 0; m < modules.size(); ++m) {
+            const auto& md = modules[m];
+            const double ns = static_cast<double>(std::max<long long>(md.samples, 1));
+            std::fprintf(stderr, "phases module %zu (kcyc/sample, calls/sample): start %.2f tangent %.2f/%.2f remainder %.2f/%.2f march %.2f/%.2f settle %.2f fullState %.2f segment %.2f/%.2f\n", m,
+                         md.cyc[0] / ns / 1e3, md.cyc[1] / ns / 1e3, md.cnt[1] / ns, md.cyc[2] / ns / 1e3, md.cnt[2] / ns, md.cyc[3] / ns / 1e3, md.cnt[3] / ns,
+                         md.cyc[5] / ns / 1e3, md.cyc[4] / ns / 1e3, md.cyc[6] / ns / 1e3, md.cnt[6] / ns);
         }
         std::fprintf(stderr, "exact fallbacks=%lld\n", fallbacks);
     }
@@ -408,6 +417,12 @@ struct ExactSection {
 
     // The smooth devices' tangent at local port voltages `v`.
     void tangentAt(EngineStep& e, ExactModule& m, const double* v) {
+        const auto c0 = __rdtsc();
+        tangentAtTimed(e, m, v);
+        m.cyc[1] += __rdtsc() - c0;
+        ++m.cnt[1];
+    }
+    void tangentAtTimed(EngineStep& e, ExactModule& m, const double* v) {
         std::fill(m.tanG.begin(), m.tanG.end(), 0.0);
         std::fill(m.tanI.begin(), m.tanI.end(), 0.0);
         for (int p = 0; p < m.K; ++p)
@@ -433,6 +448,12 @@ struct ExactSection {
 
     // The smooth devices' current beyond their tangent at local port voltages `v`.
     void remainder(EngineStep& e, ExactModule& m, const double* v, double* delta) {
+        const auto c0 = __rdtsc();
+        remainderTimed(e, m, v, delta);
+        m.cyc[2] += __rdtsc() - c0;
+        ++m.cnt[2];
+    }
+    void remainderTimed(EngineStep& e, ExactModule& m, const double* v, double* delta) {
         for (int p = 0; p < m.K; ++p) {
             vTmp[static_cast<size_t>(m.port[static_cast<size_t>(p)])] = v[p];
             delta[p] = 0.0;
@@ -862,6 +883,12 @@ struct ExactSection {
     }
 
     void segment(ExactModule& m, const ExactModule::Alg& al) {
+        const auto c0 = __rdtsc();
+        segmentTimed(m, al);
+        m.cyc[6] += __rdtsc() - c0;
+        ++m.cnt[6];
+    }
+    void segmentTimed(ExactModule& m, const ExactModule::Alg& al) {
         ++m.segments;
         affineRows(m, al, m.tA, m.wA.data(), m.vwA.data());
         affineRows(m, al, m.tE, m.wE.data(), m.vwE.data());
@@ -1094,6 +1121,13 @@ struct ExactSection {
     // One march through the sample from s0 with the remainder ramp d0 -> d1: s ends at the sample end, x and vP
     // hold the end state. Returns the number of latch flips (and their mean time) through `flips`.
     bool march(EngineStep& e, ExactModule& m, int& flips, double& flipsAt) {
+        const auto c0 = __rdtsc();
+        const bool ok = marchTimed(e, m, flips, flipsAt);
+        m.cyc[3] += __rdtsc() - c0;
+        ++m.cnt[3];
+        return ok;
+    }
+    bool marchTimed(EngineStep& e, ExactModule& m, int& flips, double& flipsAt) {
         m.ampMode = m.ampMode0;
         m.seg = m.seg0;
         m.trajCount = 0;
@@ -1104,7 +1138,9 @@ struct ExactSection {
         m.tA = 0;
         m.tE = m.bps.empty() ? kFull : m.bps[0];
         m.segAlg = nullptr;
+        auto c1 = __rdtsc();
         const ExactModule::Alg* al = settle(e, m, s, t);
+        m.cyc[5] += __rdtsc() - c1;
         if (!al)
             return false;
         if (m.segAlg != al)
@@ -1187,7 +1223,9 @@ struct ExactSection {
             record(m, *al, s, t);
         }
         record(m, *al, s, kFull);
+        c1 = __rdtsc();
         fullState(m, *al, s, kFull);
+        m.cyc[4] += __rdtsc() - c1;
         return true;
     }
     std::vector<int> latchAmpLocal;  // latches of the switching module, as its local amps
@@ -1214,6 +1252,7 @@ struct ExactSection {
                         std::fprintf(stderr, "drift module K=%d sample=%lld state %d: start %.9g end %.9g\n", m.K, sample, k, m.s0[static_cast<size_t>(k)], m.s[static_cast<size_t>(k)]);
                     }
                 }
+        const auto c0 = __rdtsc();
         // The held rest of the circuit and this sample's sources.
         for (int q = 0; q < m.nq; ++q) {
             const int g = m.port[static_cast<size_t>(q)];
@@ -1250,6 +1289,7 @@ struct ExactSection {
         m.bps.erase(std::unique(m.bps.begin(), m.bps.end()), m.bps.end());
         m.ampMode0 = m.ampMode;
         m.seg0 = m.seg;
+        m.cyc[0] += __rdtsc() - c0;
         std::vector<double>& vLin = m.dn;
         for (int p = 0; p < m.K; ++p)
             vLin[static_cast<size_t>(p)] = e.vvSafe_[static_cast<size_t>(m.port[static_cast<size_t>(p)])];
@@ -1779,7 +1819,7 @@ void EngineStep::detectExactSection() {
     if (std::getenv("LWDF_EXACT_DIAG"))
         for (size_t m = 0; m < e.modules.size(); ++m) {
             const auto& md = e.modules[m];
-            std::fprintf(stderr, "exact module %zu: K=%d nB=%d nc=%d nop=%d smooth=%zu diodes=%zu switching=%d exports=%zu\n", m, md.K,
+            std::fprintf(stderr, "exact module %zu: K=%d na=%d nw=%d nB=%d nc=%d nop=%d smooth=%zu diodes=%zu switching=%d exports=%zu\n", m, md.K, md.na, md.nw,
                          md.nB, md.nc, md.nop, md.smooth.size(), md.diodes.size(), md.switching ? 1 : 0, md.exportPort.size());
         }
     exact_.section = x.release();
