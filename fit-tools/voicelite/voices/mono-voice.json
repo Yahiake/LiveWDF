@@ -18,7 +18,11 @@
     "env": "U7:out"
    },
    "inputs": {
-    "gate": "GATE"
+    "gate": "GATE",
+    "velocity": "VEL"
+   },
+   "knobs": {
+    "vel_to_level": "Vel to level"
    }
   },
   {

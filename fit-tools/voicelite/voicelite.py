@@ -90,6 +90,7 @@ def cases(s):
         return dict(name=name, note=note, knobs=knob(c0, res), seconds=secs, gate_on=0.1, gate_off=secs - 0.3, moves=moves)
 
     train += [sweep(*a) for a in g['sweeps']]
+    train += [dict(name=f'v-level-v{v}', note=48, knobs=knob(0.7, 0.4), velocity=v, **base) for v in (0.3, 0.6)]
     held = []
     for n in g['held_notes'] * 2:
         c, r = float(rng.choice(g['held_cutoff'])), float(rng.choice(g['held_resonance']))
@@ -106,16 +107,18 @@ def cases(s):
 
 
 def midi_curves(case, n):
-    """Pitch volts and gate volts of a case: one held note, or a played phrase `notes` [[t_on, t_off, note], ...] (pitch
-    holds the last note, as the keyboard's CV does)."""
+    """Pitch volts, gate volts and velocity (0..1) of a case: one held note, or a played phrase `notes` [[t_on, t_off, note
+    (, velocity)], ...] (pitch and velocity hold the last note's, as the keyboard's CV does)."""
     t = np.arange(n) / FS
     if 'notes' not in case:
-        return np.full(n, (case['note'] - 36) / 12), np.where((t >= case['gate_on']) & (t < case['gate_off']), 5.0, 0.0)
-    pitch, gate = np.full(n, (case['notes'][0][2] - 36) / 12), np.zeros(n)
-    for on, off, note in case['notes']:
+        return (np.full(n, (case['note'] - 36) / 12), np.where((t >= case['gate_on']) & (t < case['gate_off']), 5.0, 0.0),
+                np.full(n, case.get('velocity', 1.0)))
+    pitch, gate, vel = np.full(n, (case['notes'][0][2] - 36) / 12), np.zeros(n), np.full(n, ([*case['notes'][0], 1.0])[3])
+    for on, off, note, *v in case['notes']:
         pitch[t >= on] = (note - 36) / 12
+        vel[t >= on] = v[0] if v else 1.0
         gate[(t >= on) & (t < off)] = 5.0
-    return pitch, gate
+    return pitch, gate, vel
 
 
 def render(s, cases_, outdir, document):
@@ -123,6 +126,7 @@ def render(s, cases_, outdir, document):
     binary = os.environ['VOICELITE_RENDER']
     record = taps(s)
     cv = {v: k for k, v in ((p['id'], p['properties'].get('cv')) for p in s['doc']['components'] if p['type'] == 'src')}
+    vel = {p['id']: p['values']['volts'] for p in s['doc']['components'] if p['type'] == 'src' and p['properties'].get('cv') == 'velocity'}
     os.makedirs(outdir, exist_ok=True)
     for case in cases_:
         target = os.path.join(outdir, case['name'] + '.npz')
@@ -131,12 +135,14 @@ def render(s, cases_, outdir, document):
         work, home, xdg = tempfile.mkdtemp(prefix='voicelite-'), tempfile.mkdtemp(), tempfile.mkdtemp()
         n = int(case['seconds'] * FS)
         np.zeros(n).tofile(f'{work}/in.f64')
-        pitch, gate = midi_curves(case, n)
+        pitch, gate, velocity = midi_curves(case, n)
         pitch.tofile(f'{work}/pitch.f64')
         gate.tofile(f'{work}/gate.f64')
+        for part, volts in vel.items():
+            (volts * velocity).tofile(f'{work}/{part}.f64')
         moves = [{'sample': int(round(tm * FS)), 'positions': pos} for tm, pos in case.get('moves', [])]
         json.dump({'circuit': str(document), 'stimulus': f'{work}/in.f64', 'warmup': WARMUP,
-                   'drive': {cv['pitch']: f'{work}/pitch.f64', cv['gate']: f'{work}/gate.f64'}, 'record': record,
+                   'drive': {cv['pitch']: f'{work}/pitch.f64', cv['gate']: f'{work}/gate.f64', **{p: f'{work}/{p}.f64' for p in vel}}, 'record': record,
                    'positions': case['knobs'], 'moves': moves}, open(f'{work}/cfg.json', 'w'))
         env = {k: v for k, v in os.environ.items() if k != 'DISPLAY'} | {'HOME': home, 'XDG_RUNTIME_DIR': xdg}
         start = time.time()
@@ -176,8 +182,8 @@ def load_case(path):
     for tm, pos in case.get('moves', []):
         for name, v in pos.items():
             knobs[name][int(round(tm * FS)):] = v
-    pitch, gate = midi_curves(case, n)
-    return case, nodes, knobs, {'pitch': pitch, 'gate': gate}
+    pitch, gate, velocity = midi_curves(case, n)
+    return case, nodes, knobs, {'pitch': pitch, 'gate': gate, 'velocity': velocity}
 
 
 def aligned_vco(vco, full, pitch, window=slice(19200, 67200)):
@@ -208,7 +214,9 @@ def render_voice(mods, midi, knobs):
     pitch = midi['pitch'].astype(np.float32).astype(float)
     gate = midi['gate'].astype(np.float32).astype(float)
     saw = vco.render(pitch, reset_volts=0.0)
-    e = env.forward_np(np.concatenate([np.zeros(vco.lead), gate[:len(gate) - vco.lead]]))  # the executor's CV alignment
+    lag = lambda x: np.concatenate([np.full(vco.lead, x[0]), x[:len(x) - vco.lead]])  # the executor's CV alignment
+    velocity = lag(midi['velocity'].astype(np.float32).astype(float))
+    e = env.forward_np(lag(gate), velocity, knobs.get('Vel to level', 0.5))
     cut, res = knobs['Cutoff'], knobs['Resonance']
     filt = vcf.run_np(highpass(saw, vcf.p['in_tau_s'], vco_dc(vco, 0.0)), cut, res)
     node, out = vca.forward_np(filt, e, in_start=0.0)
@@ -346,6 +354,8 @@ def fit(s, train, small, free):
     vco.measure([((n - 36) / 12, c[1]['U3:out'][14400:67200]) for n, c in sorted(by_note.items())])
     print('saw-vco: rms mV', np.round(np.array(vco.residual_rms) * 1e3, 2).tolist(), flush=True)
     env.measure([(c[3]['gate'], c[1]['U7:out']) for c in loaded if c[0]['name'].startswith('e-')] + [(grid[0][3]['gate'], grid[0][1]['U7:out'])])
+    env.fit_velocity([(c[3]['gate'], c[3]['velocity'], c[2].get('Vel to level', np.full(1, 0.5))[0], c[1]['U7:out'])
+                      for c in loaded if c[0]['name'].startswith('v-level')])
     print('adsr:', env.p, flush=True)
     good = [c for c in grid if not excluded(s, c[2])]
     rng = np.random.default_rng(20261208)
@@ -364,6 +374,7 @@ def fit(s, train, small, free):
     print('ladder4 scale: rms dB per scale', vcf.fit_scale(sines), 'chosen', vcf.p['scale'], flush=True)
     from modules.ladder4 import osc_measure
     vcf.fit_selfosc({(c['knobs']['Cutoff'], c['knobs']['Resonance']): osc_measure(load_case(f)[1]['U4:out'], 2 / 3) for c, f in free})
+    print('velocity to level: vbe', env.p['vbe'], flush=True)
     print('ladder4 self-oscillation: k', np.round(vcf.p['k'], 3).tolist(), 'cents', np.round(vcf.p['cents'], 1).tolist(), flush=True)
     return mods, transfers
 

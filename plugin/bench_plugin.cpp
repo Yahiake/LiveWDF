@@ -5071,6 +5071,7 @@ static int voiceLiteBench(int, char** argv) {
     const int notes[] = {48, 55, 60, 67, 55}, noteSamples = static_cast<int>(0.4 * fs), total = noteSamples * 6;
     std::vector<float> out(static_cast<size_t>(total));
     std::vector<double> volts(block), cost;
+    std::vector<float> velocity(static_cast<size_t>(block), 1.f);
     for (int start = 0; start < total; start += block) {
         for (int i = 0; i < 5; ++i)
             for (const auto [at, on] : {std::pair{i * noteSamples, true}, std::pair{i * noteSamples + noteSamples * 9 / 10, false}})
@@ -5080,8 +5081,13 @@ static int voiceLiteBench(int, char** argv) {
                 }
         cv.finish(block);
         const float* midi[6]{};
-        for (const auto& port : cv.ports())
+        for (const auto& port : cv.ports()) {
             midi[static_cast<size_t>(port.kind)] = port.buffer.data();
+            if (port.kind == wdf::MidiCv::Kind::velocity) // the voice Lite takes velocity as 0..1, each drawn port has its own volts
+                for (size_t n = 0; n < velocity.size(); ++n)
+                    velocity[n] = port.buffer[n] / static_cast<float>(port.volts);
+        }
+        midi[static_cast<size_t>(wdf::MidiCv::Kind::velocity)] = velocity.data();
         voice.setKnob("Cutoff", 0.5 + 0.35 * start / total);
         const auto t0 = std::chrono::steady_clock::now();
         voice.process(midi, volts.data(), block);

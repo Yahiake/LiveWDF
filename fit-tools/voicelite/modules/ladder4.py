@@ -212,12 +212,9 @@ class Ladder4(Module):
             z2 = g * b2 * y[:, n] - a2 * out[:, n]
         return out
 
-    def run_np(self, x, cut, res, lib=None, cv=0.0):
+    def run_np(self, x, cut, res, cv=0.0):
         """One case, input already through the coupling highpass (the caller's); returns output volts."""
         return self.run(x, cut, res, cv)[0]
-
-    def offset(self, cut, res):
-        return 0.0
 
     def fit_scale(self, sines, grid=(0.5, 0.7, 0.85, 1.0, 1.2, 1.4, 1.7, 2.0)):
         """The saturation scale from stepped-sine level sweeps {x (input volts), cut, res, level (dB), f (tones), seg, y (Full
@@ -258,8 +255,8 @@ class Ladder4(Module):
     def fit_selfosc(self, free, ks=(3.95, 4.05, 4.15, 4.3, 4.5, 4.75, 5.0, 5.5, 6.0), seconds=1.0):
         """The rows above the spec's Resonance knots from Full's free-running oscillation, free {(cut, res): (amplitude V,
         Hz)} at every Cutoff knot x OSC_RES: k where the Lite's free-running level equals Full's (k <= 3.98 where Full does
-        not oscillate) and the cutoff shift in cents that puts the Lite on Full's frequency; two passes (the shift moves
-        the level). Monotonic in the knob."""
+        not oscillate, k <= 4.5 everywhere: above Resonance ~0.9 the Lite under-oscillates, never louder than Full) and the
+        cutoff shift in cents that puts the Lite on Full's frequency; two passes (the shift moves the level). Monotonic."""
         nr = len(self.RES)
         k = np.array(self.p['k'], float)
         cents = np.array(self.p['cents'], float)
@@ -276,7 +273,7 @@ class Ladder4(Module):
                 if amp < 5e-3:
                     k[nr + i, j] = min(k[nr - 1, j] + top * (self.OSC_RES[i] - self.RES[-1]), 3.98)
                     continue
-                k[nr + i, j] = np.interp(amp, a, ks)
+                k[nr + i, j] = min(np.interp(amp, a, ks), 4.5)
                 f = np.array([v[1] for v in lv])
                 ok = np.isfinite(f)
                 cents[nr + i, j] += 1200 * np.log2(hz / np.interp(k[nr + i, j], np.asarray(ks)[ok], f[ok]))
