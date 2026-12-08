@@ -484,7 +484,7 @@ void render(Graphics& g, Rect area, const var& look) {
 // --- devices without a look yet ------------------------------------------------------------------------------
 
 juce::File factoryFile(const juce::String& name) {
-    for (const auto* folder : {"amps", "pedals_fx", "studio"})
+    for (const auto* folder : {"amps", "pedals_fx", "studio", "synths"})
         if (const auto file = FactorySchematics::folder().getChildFile(folder).getChildFile(name + ".livewdf"); file.existsAsFile())
             return file;
     return {};
