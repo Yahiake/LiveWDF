@@ -449,6 +449,14 @@
       </table></div>
       <p>When an amp is picked, Full or Lite is chosen once from the CPU budget. After that it is your setting: it never switches by itself, and Full over budget only shows a warning. A power amp played alone on Lite solves nothing at all, since its input is already the signal at the cut.</p>
 
+      <h3>Lite played stage by stage</h3>
+      <p>Every Lite, power section, preamp, drive, compressor or EQ, plays each stage over 64 samples before the next instead of the whole chain one sample at a time. The filters keep their input in one line instead of shifting a history every sample, four outputs share each pass over the taps, and a band limit that does nothing is skipped. The sums run in the same order, so the output stays the same to the bit.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Gains most</th><td>Power section Lites; preamps with many knob controls gain least.</td></tr>
+        <tr><th scope="row">Time</th><td>The Lite alone, 64-sample buffers, all 146 shipped Lites: 1.8 times faster in total. Power sections 2.6 to 3 times (Super Lead, Twin Reverb, JC-120, SLO-100), preamps with many knobs 1.1 to 1.2 times (5150 III, OR100).</td></tr>
+        <tr><th scope="row">Accuracy</th><td>Exact, bit-identical to the sample-by-sample player.</td></tr>
+      </table></div>
+
       <h3>Full, with the profile as a safety net</h3>
       <p>On two cores the amp plays its host buffer in 16-sample chunks. Before each chunk the engine predicts whether the exact power section would finish past 75% of the buffer's time. If so, that chunk plays through the Lite profile, with a short crossfade, while the exact power section holds its last good step, and the profile keeps playing for 256 samples until it has settled. This only happens while playing: every export stays exact, and offline renders never let the clock decide.</p>
       <div class="facts-wrap"><table class="facts">
