@@ -143,10 +143,51 @@ private:
     double s1_ = 0., s2_ = 0., hp_ = 0., bp_ = 0.;
 };
 
+/// sallen-key: TPT Sallen-Key low-pass, tanh at both OTA inputs, diode-limited feedback into the first capacitor.
+class SallenKey final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {"in", "cv"}; }
+    std::vector<std::string> knobs() const override { return {"cutoff", "resonance"}; }
+    std::vector<std::string> outputs() const override { return {"out"}; }
+
+    bool load(const wdf::json::Value& block, double sampleRate) override {
+        const auto& p = block["params"];
+        return law_.load(p, sampleRate) && filters::read(p["resKnots"], resKnots_, 11) && filters::read(p["r"], r_, 11) &&
+               filters::read(p["kl"], kl_) && filters::read(p["kn"], kn_) && filters::read(p["vd"], vd_) &&
+               filters::read(p["vs"], vs_) && filters::read(p["gin"], gin_);
+    }
+
+    void reset(const double* in, const double*) noexcept override {
+        s1_ = d1_ = d2_ = y_ = 0.;
+        s2_ = gin_ * in[0];
+    }
+
+    void step(const double* in, const double* knob, double* out) noexcept override {
+        const double g = law_.g(in[1], knob[0]), r = table(resKnots_, r_, knob[1]), x = gin_ * in[0];
+        const double g1 = g * filters::gain(d1_), g2 = g * filters::gain(d2_);
+        const double kf = r * (kl_ + kn_ * filters::gain(kn_ * r * y_ / vd_));
+        const double y = (g2 * (g1 * x + s1_) + s2_ * (1. + g1)) / ((1. + g1) * (1. + g2) - g2 * kf);
+        const double v1 = (g1 * x + s1_ + kf * y) / (1. + g1);
+        s1_ = 2. * (v1 - kf * y) - s1_;
+        s2_ = 2. * y - s2_;
+        d1_ = (x - v1) / vs_;
+        d2_ = (v1 - y) / vs_;
+        y_ = y;
+        out[0] = y;
+    }
+
+private:
+    filters::CutoffLaw law_;
+    std::vector<double> resKnots_, r_;
+    double kl_ = 1., kn_ = 1.5, vd_ = 0.6, vs_ = 6.3, gin_ = 1.;
+    double s1_ = 0., s2_ = 0., d1_ = 0., d2_ = 0., y_ = 0.;
+};
+
 namespace filters {
 inline const bool registered = [] {
     registry()["ota4"] = [] { return std::make_unique<Ota4>(); };
     registry()["svf2"] = [] { return std::make_unique<Svf2>(); };
+    registry()["sallen-key"] = [] { return std::make_unique<SallenKey>(); };
     return true;
 }();
 } // namespace filters
