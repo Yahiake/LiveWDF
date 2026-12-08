@@ -38,7 +38,8 @@ public:
     }
     bool write(const uint8_t* bytes, int count) override {
         while (count > 0) {
-            const auto n = ::write(fd_, bytes, static_cast<size_t>(count));
+            // A peer gone between two writes must not raise SIGPIPE and end the app.
+            const auto n = socket_ ? ::send(fd_, bytes, static_cast<size_t>(count), noSignal) : ::write(fd_, bytes, static_cast<size_t>(count));
             if (n <= 0)
                 return false;
             bytes += n;
@@ -48,7 +49,13 @@ public:
     }
 
 protected:
+#ifdef MSG_NOSIGNAL
+    static constexpr int noSignal = MSG_NOSIGNAL;
+#else
+    static constexpr int noSignal = 0;
+#endif
     int fd_ = -1;
+    bool socket_ = false;
 };
 
 class SocketTransport final : public FdTransport {
@@ -67,6 +74,10 @@ public:
         }
         const int on = 1;
         ::setsockopt(fd_, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
+#ifdef SO_NOSIGPIPE
+        ::setsockopt(fd_, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+#endif
+        socket_ = true;
         return true;
     }
 

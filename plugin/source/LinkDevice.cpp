@@ -177,7 +177,9 @@ std::vector<LinkDevice::Blob> LinkDevice::exportRig() const {
             const juce::SHA256 hash(bytes.data(), bytes.size());
             std::memcpy(blob.key.data(), hash.getRawData().getData(), GP50_KEY_BYTES);
             const auto suffix = section.type == "preamp" ? " pre" : section.type == "power-amp" ? " power" : "";
-            blob.name = blockName_(unit).substring(0, GP50_NAME_BYTES - static_cast<int>(std::strlen(suffix))).trimEnd() + suffix;
+            const auto room = GP50_NAME_BYTES - static_cast<int>(std::strlen(suffix));
+            const auto name = blockName_(unit);
+            blob.name = (name.length() <= room ? name : name.substring(0, room + 1).upToLastOccurrenceOf(" ", false, false)).trimEnd() + suffix;
             wdf::json::Value root;
             std::string error;
             wdf::json::Value::parse(json, root, error);
@@ -390,7 +392,8 @@ void LinkDevice::run() {
         const auto target = target_;
         const bool resuming = view_.state == State::lost;
         view_.state = resuming ? State::lost : State::connecting;
-        view_.message = resuming ? (view_.upload >= 0 ? "Link lost: the upload resumes when the pedal answers" : "Link lost: reconnecting")
+        view_.message = resuming ? (view_.upload >= 0 ? "Link lost at " + juce::String(juce::roundToInt(view_.upload * 100)) + " % sent: the upload resumes when the pedal answers"
+                                                      : "Link lost: reconnecting")
                                  : "Connecting to " + target;
         lock.unlock();
         gp50::Client client(transportFor(target));

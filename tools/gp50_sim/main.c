@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -69,6 +70,7 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
+    signal(SIGPIPE, SIG_IGN);
     gp50_sim_init(&sim, (uint32_t)(cycles_per_slot * 1000));
     sim.emit = emit;
     if (pty) {
