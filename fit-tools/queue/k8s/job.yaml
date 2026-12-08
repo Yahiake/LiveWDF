@@ -33,6 +33,8 @@ spec:
         command: [@JOBSCRIPT@, render, @DOC@]
         env: &env
         - {name: HOME, value: @HOME@}
+        - {name: USER, value: kq}
+        - {name: TORCHINDUCTOR_CACHE_DIR, value: /tmp/inductor}
         - {name: LIVEWDF_FIT_DATA, value: @DATA@}
         - {name: AUTOLITE_REF, value: @SHA@}
         - {name: AUTOLITE_PY, value: /kq/venv/bin/python}
