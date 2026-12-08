@@ -55,7 +55,7 @@ spec:
         args:
         - |
           set -e
-          mkdir -p /kq/home /kq/jobs /kq/src /kq/bin /kq/builds
+          mkdir -p /kq/home /kq/jobs /kq/src /kq/bin
           [ -d /kq/repo.git ] || git init -q --bare /kq/repo.git
           if [ ! -f /kq/venv/.done ]; then
             rm -rf /kq/venv; python -m venv /kq/venv
