@@ -38,7 +38,6 @@ public:
     }
 
 private:
-    friend class LiteAdapt;
     std::array<std::string, maxKnobs> knobNames_{};
     std::array<PotChange, maxKnobs> potChanges_{};
 };
