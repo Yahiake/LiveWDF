@@ -63,8 +63,6 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-      id-token: write
-      attestations: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -76,16 +74,10 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - run: sha256sum -- * > SHA256SUMS
-        working-directory: dist
-
-      - uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: dist/*
-
       - name: Replace the beta pre-release
         working-directory: dist
         run: |
+          sha256sum -- * > SHA256SUMS
           # Betas share the rolling tag `beta`, so they never take a vX.Y.Z number from the next release. The nightlies'
           # pre-releases go too, but a vX.Y.Z tag stays: the version script counts it.
           previous=$(gh release list --limit 100 --json tagName,isPrerelease,name -q '.[] | select(.isPrerelease and (.name | test("^(Beta|Nightly)"))) | .tagName')

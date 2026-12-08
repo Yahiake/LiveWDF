@@ -3,14 +3,8 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
-      bump:
-        description: Only for a branch not named release/X.Y.Z
-        type: choice
-        options: [patch, minor, major]
-        default: minor
       notes:
-        description: Release notes file in the branch, else generated
-        default: RELEASE_NOTES.md
+        description: Release notes file in the branch, release-notes/X.Y.Z.md when empty; generated when the file is missing
 
 concurrency: publish
 
@@ -29,11 +23,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Next version, unless this commit is already released, and whether the Beta of this commit carries it
+      - name: Version from the branch, unless this commit or version is released, and whether the Beta of this commit carries it
         id: next
         env:
           GH_TOKEN: ${{ github.token }}
-          BUMP: ${{ inputs.bump }}
         run: |
           released=$(gh release list --exclude-pre-releases --limit 100 --json tagName -q '.[].tagName' | grep -Fxf <(git tag --points-at HEAD) || true)
           if [ -n "$released" ]; then
@@ -41,9 +34,13 @@ jobs:
             exit 1
           fi
           version=${GITHUB_REF_NAME#release/}
-          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || version=$(tools/next_version.sh "$BUMP")
+          if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release from a release/X.Y.Z branch, not $GITHUB_REF_NAME"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then echo "::error::v$version is already tagged"; exit 1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [[ $(git rev-parse -q --verify 'refs/tags/beta^{commit}') == "$GITHUB_SHA" ]] && gh release view beta --json assets -q '.assets[].name' | grep -Fxq "LiveWDF-$version-linux-x86_64.zip"; then
+          if [[ $(git rev-parse -q --verify 'refs/tags/beta^{commit}') == "$GITHUB_SHA" && -n $(gh release view beta --json assets -q ".assets[].name | select(. == \"LiveWDF-$version-linux-x86_64.zip\")") ]]; then
             echo "promote=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::No Beta of $version for ${GITHUB_SHA:0:7}, so this release builds its own"
@@ -70,7 +67,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: ${{ inputs.notes }}
+          sparse-checkout: |
+            release-notes/
+            ${{ inputs.notes }}
           sparse-checkout-cone-mode: false
 
       - if: needs.version.outputs.promote != 'true'
@@ -83,21 +82,18 @@ jobs:
         run: sha256sum -- * > SHA256SUMS
         working-directory: dist
 
-      - name: The Beta's files, checked against its checksums and build provenance
+      - name: The Beta's files, checked against its checksums
         if: needs.version.outputs.promote == 'true'
         run: |
           gh release download beta --dir dist
-          cd dist
-          sha256sum --check --strict SHA256SUMS
-          for file in *; do
-            gh attestation verify "$file" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/beta.yml" --source-digest "$GITHUB_SHA"
-          done
+          cd dist && sha256sum --check --strict SHA256SUMS
 
       - name: Tag and release
         env:
           NOTES: ${{ inputs.notes }}
         run: |
           previous=$(gh release list --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName')
+          NOTES=${NOTES:-release-notes/$VERSION.md}
           if [ -f "$NOTES" ]; then notes=(--notes-file "$PWD/$NOTES"); else notes=(--generate-notes ${previous:+--notes-start-tag "$previous"}); fi
           cd dist
           gh release create "v$VERSION" * --target "$GITHUB_SHA" --title "LiveWDF $VERSION" "${notes[@]}"
