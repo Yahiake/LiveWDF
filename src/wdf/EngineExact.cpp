@@ -709,6 +709,22 @@ struct ExactSection {
             for (int u = 0; u < nA; ++u)
                 row[ncm + u] = -m.xcC[static_cast<size_t>(k * nA + u)];
         }
+        if (diag && m.algBuilds == 0) {
+            int nz = 0, zq = 0, pq = 0;
+            for (int i = 0; i < na * na; ++i)
+                nz += M[static_cast<size_t>(i)] != 0.0;
+            for (double z : m.zQ)
+                zq += z != 0.0;
+            for (double z : m.prQ)
+                pq += z != 0.0;
+            std::fprintf(stderr, "alg module K=%d na=%d: M nonzeros %d of %d, zQ %d of %zu, prQ %d of %zu\n", m.K, na, nz, na * na, zq, m.zQ.size(), pq, m.prQ.size());
+            if (m.K == 36)
+                for (int r = 0; r < na; ++r) {
+                    for (int c = 0; c < na; ++c)
+                        std::fputc(M[static_cast<size_t>(r * na + c)] != 0.0 ? 'x' : '.', stderr);
+                    std::fputc('\n', stderr);
+                }
+        }
         if (!luFactor(M.data(), al.piv.data(), na))
             return false;
         for (int r = 0; r < na; ++r)
