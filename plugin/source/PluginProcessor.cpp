@@ -1839,9 +1839,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     railFollow.push_back({static_cast<size_t>(rail - sources.begin()), rail->dc, k->second * fullScale * fullScale,
                                           part.values.at("sagAttack"), part.values.at("sagRelease"), part.values.at("sagSmoothing"), rail->dc, rail->dc});
     }
-    if (section != AmpSection::both && outIdx < 0) {
+    // An Output that touches nothing has no voltage: say so instead of playing the dry input.
+    if (outIdx < 0 && (section != AmpSection::both || playbackDoc.terminal("out"))) {
         lastError_ = section == AmpSection::preamp ? "The preamp output is not connected"
-                                                   : "The power amp output is not connected";
+                   : section == AmpSection::powerAmp ? "The power amp output is not connected"
+                                                     : "The Output is not connected to the circuit";
         return false;
     }
     // A document loaded from anywhere but a file has no file to reload. The
