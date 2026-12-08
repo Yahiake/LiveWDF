@@ -1625,15 +1625,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             data[s] = static_cast<float>(compensate(result.volts, gainMakeup)) * outputScale;
             if (linked && last)
                 rightData[s] = static_cast<float>(rightOut(result, gainMakeup)) * outputScale;
-            if (last && blep_) {
-                const double y = data[s], at = engine.lastSwitchEventAt();
-                if (at >= 0.0)
-                    blep_->insert(1.0 - at, y - blepLast_ - blepSlope_);
-                else
-                    blepSlope_ = y - blepLast_;
-                blepLast_ = y;
-                data[s] = static_cast<float>(blep_->next(y));
-            }
             peak = std::max(peak, std::abs(data[s]));
         }
         return peak;

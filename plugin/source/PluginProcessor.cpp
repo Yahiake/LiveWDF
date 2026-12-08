@@ -2019,9 +2019,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         inSourceIndex_ = inSrcIdx;
         jackSources_ = jackSources;
         std::swap(midiCv_, midiCv);
-        blep_.reset();
-        if (playbackDoc.instrument && std::getenv("LIVEWDF_SYNTH_BLEP"))
-            blep_.emplace().insert(0.0, 0.0);
         outNodeIndex_ = outIdx;
         linkIn_ = linkIn;
         linkOut_ = linkOut;

@@ -7,6 +7,7 @@
 
 #include "wdf/EngineCompile.h"
 
+#include <cstdlib>
 #include <optional>
 
 namespace wdf {
@@ -15,6 +16,15 @@ struct ExactSection;
 
 class EngineStep : public EngineCompile {
 public:
+    // Engine-work switches of the offline tools: true puts every circuit on the exact path, false none, to compare a
+    // circuit with its own solve. Only a tool's main() reads them in, so the plugins and apps never see the environment.
+    static inline std::optional<bool> forceExact;
+    static inline bool exactDiagnostics = false;
+    static void switchesFromEnvironment() {
+        if (const char* force = std::getenv("LWDF_FORCE_EXACT"))
+            forceExact = *force == '1';
+        exactDiagnostics = std::getenv("LWDF_EXACT_DIAG") != nullptr;
+    }
     bool hasCompiledOptical() const noexcept { return sharedLamps_; }
     void useCompiledOptical(bool enabled) noexcept { compiledOptical_ = (enabled || exactRoute(exact::optical)) && sharedLamps_; }
 

@@ -100,8 +100,7 @@ bool EngineStep::seedOtherRails() noexcept {
 }
 
 void EngineStep::detectSwitchLatches() {
-    const char* force = std::getenv("LWDF_FORCE_EXACT");
-    const bool forced = force && *force == '1';
+    const bool forced = forceExact == true;
     if (!(circuit_.timesSwitchEvents || forced) || !comp_.ind.empty() || K_ == 0)
         return;
     const size_t k = static_cast<size_t>(K_);

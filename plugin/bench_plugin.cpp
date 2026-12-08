@@ -5157,6 +5157,7 @@ static int deviceSheet(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI init;
+    wdf::EngineStep::switchesFromEnvironment();
 
     if (argc >= 5 && std::string(argv[1]) == "--ui-snapshot")
         return uiSnapshot(argc, argv);
