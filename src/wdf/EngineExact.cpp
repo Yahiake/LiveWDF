@@ -1987,9 +1987,11 @@ EngineStep::ExactSectionPtr& EngineStep::ExactSectionPtr::operator=(const ExactS
 EngineStep::ExactSectionPtr::~ExactSectionPtr() { delete section; }
 
 void EngineStep::detectExactSection() {
-    // LWDF_FORCE_EXACT puts a circuit without latches on this path too, to compare it with its own solve.
-    static const bool forced = std::getenv("LWDF_FORCE_EXACT") != nullptr;
-    if ((latches_.empty() && !forced) || comp_.cap.empty() || K_ > 96 || !photoresistors_.empty() || lamp_.length)
+    // LWDF_FORCE_EXACT=1 puts a circuit without latches on this path too, =0 keeps every circuit off it, to compare
+    // a circuit with its own solve.
+    static const char* force = std::getenv("LWDF_FORCE_EXACT");
+    if ((force && *force == '0') || (latches_.empty() && !force) || comp_.cap.empty() || K_ > 96 || !photoresistors_.empty() ||
+        lamp_.length)
         return;
     auto x = std::make_unique<ExactSection>();
     const int K = K_, N = N_;
