@@ -103,8 +103,10 @@ add_executable(livewdf_tests
     integration/test_oracle_ngspice.cpp
     integration/test_oracle_parts.cpp
     integration/test_oracle_ngspice_transistors.cpp
-    integration/test_oracle_wdf_compiler.cpp)
-target_link_libraries(livewdf_tests PRIVATE livewdf_test_support)
+    integration/test_oracle_wdf_compiler.cpp
+
+    link/test_gp50_link.cpp)
+target_link_libraries(livewdf_tests PRIVATE livewdf_test_support livewdf_link)
 if(livewdf_avx2_kernels)
     target_compile_definitions(livewdf_tests PRIVATE LIVEWDF_BUILD_AVX2)
 endif()
