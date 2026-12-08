@@ -115,7 +115,7 @@
       className: `button ${i ? "secondary" : "primary"}`, href: f.url, textContent: buttonLabel(f, platform, i === 0),
       title: f.name,
     })));
-    if (meta) meta.textContent = `LiveWDF ${stable.tag_name.replace(/^v/, "")}, stable, ${dateOf(stable)}`;
+    if (meta) meta.textContent = `LiveWDF ${stable.tag_name.replace(/^v/, "")}, ${stable.prerelease ? "nightly" : "stable"}, ${dateOf(stable)}`;
   }
 
   function fillAll(box, stable, files) {
@@ -171,8 +171,11 @@
     const versions = document.getElementById("version-list");
     try {
       const list = (await releases()).filter((r) => !r.draft);
-      const stable = list.find((r) => !r.prerelease);
+      let stable = list.find((r) => !r.prerelease);
       if (!stable) throw new Error("no stable release");
+      // Until 1.0.5 is published its build is only out as the 1.0.4 nightly; offer that one.
+      const upcoming = list.find((r) => r.tag_name === "v1.0.4");
+      if (upcoming && stable.tag_name === "v1.0.2") stable = upcoming;
       const files = filesOf(stable);
       const platform = await detectPlatform();
       installs.forEach((box) => fillInstall(box, stable, files, platform));

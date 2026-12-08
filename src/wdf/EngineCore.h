@@ -68,7 +68,7 @@ inline bool blockBound() {
 }
 
 /// Exact routes Preview prepares, and two approximate ones (bipolar, lamp) to measure. Fast and Accurate play packed,
-/// triode and optical; Accurate also plan, affine and motion, unscreened: each certifies its own residual. LIVEWDF_EXACT_ROUTES=all
+/// triode and optical; Accurate also plan, affine, motion, shared and zerorows, unscreened: each certifies its own residual. LIVEWDF_EXACT_ROUTES=all
 /// or a comma list of these names plays that list in both modes instead, so a route can be null-tested against the mode's own
 /// solver before it is promoted; none installs the prepared transfer with no route on, the control for that test.
 namespace exact {

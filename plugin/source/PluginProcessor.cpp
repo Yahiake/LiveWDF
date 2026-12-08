@@ -1935,6 +1935,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         preampStandIn_ = preampLoaded && standIn && !preampLight;
         preampKnobs_ = std::move(preampKnobs);
         dynamicsControl_ = dynamicsControl;
+        rightFollowsLeft_ = dynamicsControl >= 0;
         eqDerived_ = false;
         eqLeft_.clear();
         eqRight_.clear();
@@ -3000,9 +3001,10 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 const bool documentChanged = currentDoc_.toJson() != jsonStr;
                 const auto file = FactorySchematics::folder().getChildFile(xmlState->getStringAttribute("livewdf_file"));
                 const bool factory = xmlState->hasAttribute("livewdf_file") && file.existsAsFile();
-                // A rig keeps the circuit it was saved with, and the factory Lites are fitted on the factory file's.
-                if (wdf::LiveWDFDocument drawn; factory && wdf::LiveWDFDocument::fromJson(file.loadFileAsString().toStdString(), drawn, err))
-                    doc.fingerprintSectionsAs(drawn);
+                // The plugin cannot edit a circuit, so one saved from a factory file plays that file as it ships now.
+                if (wdf::LiveWDFDocument drawn; factory && file.isAChildOf(FactorySchematics::folder())
+                    && wdf::LiveWDFDocument::fromJson(file.loadFileAsString().toStdString(), drawn, err))
+                    doc.followFactory(drawn);
                 const bool loaded = loadCircuitDocument(doc, false);
                 if (loaded && documentChanged)
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
