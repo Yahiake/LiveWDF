@@ -576,6 +576,9 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     // https://assets.nexperia.com/documents/spice-model/1N4148.txt
     {"1N914",  4.352e-9, 1.906, 0.6458, 5.827e9, 110.0, 1e-4},
     {"1N4007", 1.0e-6, 1.0, 0.04, 1e6},
+    // 1N458A low-leakage diode: the 1N4148's emission and series resistance,
+    // saturation current from its 1.0 V at 7 mA limit, shunt from 25 nA at 125 V.
+    {"1N458A", 1.06e-11, 1.905, 0.56, 5e9},
     // Diodes Inc. 1N4003 static SPICE parameters. CJO and TT are not used here.
     // https://www.diodes.com/spice/download/337/1N4003.spice.txt
     {"1N4003", 76.9e-12, 1.45, 0.042, 0.0, 200.0, 5.0e-6},
