@@ -51,8 +51,6 @@ typedef struct {
     uint8_t knob_default[LEAN_KNOBS];
 } lean_model;
 
-enum lean_exp { LEAN_EXP_VOLUME, LEAN_EXP_WAH, LEAN_EXP_OFF, LEAN_EXP_MODES };
-
 typedef struct {
     uint8_t model, on, knob[LEAN_KNOBS];
 } lean_slot;

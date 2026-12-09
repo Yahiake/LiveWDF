@@ -44,7 +44,7 @@ static float gate_env, gate_gain, gate_at;
 static uint32_t gate_open;
 static uint8_t rig_hold = 1;                      /* silent until the first patch is in: the ADC start-up passes no full-scale samples */
 static uint8_t rig_order[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
-static float rig_level = 1.0f, hold_gain;
+static float rig_level = 1.0f, pedal_gain = 1.0f, hold_gain;
 static uint32_t rig_total_worst;
 
 GP5_CODE_RAM static void cab_block(float *x, float level)
@@ -135,6 +135,8 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
         uint32_t t0 = GP5_CYCLE_COUNT();
         if (s->model == LEAN_NO_MODEL || !s->on || !s->ready || rig_hold) { s->last = 0; continue; }
         if (s->knob_new) { slot_knobs(s); s->knob_new = 0; }
+        if (s->engine == LEAN_ENGINE_LITE && rig_order[run.at] == LEAN_WAH)
+            for (unsigned n = 0; n < GP5_BLOCK; n++) run.x[n] *= pedal_gain;   /* the treadle rides this slot: gain here, the wah curve in the player */
         switch (s->engine) {
         case LEAN_ENGINE_LITE:                    /* after the cab (an analog delay) the level is the cab's already */
             lite_player_process(s->lite, run.x, (int)GP5_BLOCK);

@@ -236,6 +236,15 @@ void fw_frame_reply(int ok, const uint8_t *r, unsigned n)
     held_reset = 0;
 }
 
+static uint8_t pedal = 255u;
+static int pedal_mode = LEAN_PEDAL_OFF;   /* lean_ui_init sets it from the saved jack */
+static uint32_t pedal_id(void) { return pedal_mode == LEAN_PEDAL_WAH ? (uint32_t)pedal * pedal : 255u * 255u; }
+static void send_level(void)                    /* Volume mode: the squared taper sits on the patch's level */
+{
+    uint32_t l = pedal_mode == LEAN_PEDAL_VOLUME ? (uint32_t)rig_want.level * pedal * pedal / (255u * 255u) : rig_want.level;
+    send(LEAN_ID_LEVEL, l);
+}
+
 void fw_dsp_ready(void)                    /* a (re)started DSP holds nothing */
 {
     memset(dsp_model, DSP_UNKNOWN, sizeof dsp_model);
@@ -245,10 +254,9 @@ void fw_dsp_ready(void)                    /* a (re)started DSP holds nothing */
     blob_at = -1;
     cab_mix_at = -1;
     resend = 0;
+    send_level();
+    send(LEAN_ID_PEDAL, pedal_id());
 }
-
-static uint8_t pedal = 255u;
-static void send_level(void) { send(LEAN_ID_LEVEL, (uint32_t)rig_want.level * pedal * pedal / (255u * 255u)); }   /* squared: about a volume pedal's taper */
 
 void lean_engine_load(const lean_patch *p)
 {
@@ -265,6 +273,7 @@ void lean_engine_load(const lean_patch *p)
     status_reset = 1;
     send(LEAN_ID_TEMPO, p->bpm10);
     send_level();
+    lean_engine_pedal_wah(pedal, pedal_mode);
 }
 
 void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value)
@@ -287,10 +296,11 @@ void lean_engine_slot_on(unsigned slot, int on)
 }
 
 void lean_engine_tempo(uint16_t bpm10) { send(LEAN_ID_TEMPO, bpm10); }
-void lean_engine_pedal_volume(uint8_t value)
+void lean_engine_pedal_wah(uint8_t value, int mode)
 {
-    if (value == pedal) return;
-    pedal = value;
+    if (value == pedal && mode == pedal_mode) return;
+    pedal = value, pedal_mode = mode;
+    send(LEAN_ID_PEDAL, (uint32_t)pedal * pedal);
     send_level();
 }
 int lean_engine_pedal_raw(unsigned *raw) { return gp50_expression_read_raw(raw); }

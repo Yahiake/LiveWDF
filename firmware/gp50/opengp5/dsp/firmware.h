@@ -216,6 +216,7 @@ static int fw_command(uint32_t cmd, const uint8_t *payload, uint32_t n)
     else if (id == LEAN_ID_LOOP_LEVELS) { looper.rec_level = (float)(v & 255u) / 100.0f; looper.play_level = (float)(v >> 8) / 100.0f; }
     else if (id == LEAN_ID_TEST) { test_on = (uint8_t)v; test_n = 0; }
     else if (id == LEAN_ID_LEVEL) rig_level = (float)v / 128.0f;
+    else if (id == LEAN_ID_PEDAL) pedal_gain = (float)v / (255.0f * 255.0f);   /* squared, about a volume pedal's taper */
     else if (id == LEAN_ID_VOLUME) memcpy(&volume_to, &v, 4);
     else if (id == LEAN_ID_INPUT) memcpy(&input_to, &v, 4);
     else if (id == LEAN_ID_TUNER) {
