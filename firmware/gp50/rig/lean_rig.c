@@ -281,7 +281,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
     return 1;
 }
 
-static void rig_status(uint32_t *w)
+GP5_CODE_RAM static void rig_status(uint32_t *w)
 {
     w[LEAN_ST_TOTAL_WORST] = rig_total_worst;
     w[LEAN_ST_LATE] = GP5_LATE_BLOCKS;
