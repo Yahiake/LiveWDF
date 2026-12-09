@@ -207,7 +207,7 @@ void fw_dsp_ready(void)                    /* a (re)started DSP holds nothing */
 }
 
 static uint8_t pedal = 255u;
-static void send_level(void) { send(LEAN_ID_LEVEL, (uint32_t)rig_want.level * pedal * pedal / (255u * 255u)); }   /* squared: about a volume pedal's taper */
+static void send_level(void) { send(LEAN_ID_LEVEL, (uint32_t)rig_want.level); }
 
 void lean_engine_load(const lean_patch *p)
 {
@@ -223,6 +223,7 @@ void lean_engine_load(const lean_patch *p)
     status_reset = 1;
     send(LEAN_ID_TEMPO, p->bpm10);
     send_level();
+    lean_engine_pedal_wah(pedal);
 }
 
 void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value)
@@ -244,11 +245,11 @@ void lean_engine_slot_on(unsigned slot, int on)
 }
 
 void lean_engine_tempo(uint16_t bpm10) { send(LEAN_ID_TEMPO, bpm10); }
-void lean_engine_pedal_volume(uint8_t value)
+void lean_engine_pedal_wah(uint8_t value)
 {
     if (value == pedal) return;
     pedal = value;
-    send_level();
+    send(LEAN_ID_PEDAL, (uint32_t)pedal * pedal);   /* squared: about a volume pedal's taper */
 }
 int lean_engine_pedal_raw(unsigned *raw) { return gp50_expression_read_raw(raw); }
 void lean_engine_ring_led(unsigned sw, int on) { gp50_ring_led(sw, on < 0 ? 0xFFu : on ? 1u : 2u); }

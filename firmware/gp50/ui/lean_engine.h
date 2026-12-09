@@ -19,7 +19,7 @@ void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value);
 void lean_engine_slot_on(unsigned slot, int on);
 void lean_engine_order(const uint8_t *order);
 void lean_engine_tempo(uint16_t bpm10);
-void lean_engine_pedal_volume(uint8_t value);           /* the volume pedal on the patch's level, 255: full */
+void lean_engine_pedal_wah(uint8_t value);              /* the treadle at the Wah slot's place in the chain, 255: full */
 int lean_engine_pedal_raw(unsigned *raw);               /* the expression jack's ADC count; 0: none read */
 void lean_engine_ring_led(unsigned sw, int on);          /* footswitch A / B: red on, green off; -1: the default */
 void lean_engine_looper(int cmd);                       /* enum lean_loop_cmd */
