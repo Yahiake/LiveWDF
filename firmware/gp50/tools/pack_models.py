@@ -15,6 +15,8 @@ from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
 from scipy.ndimage import gaussian_filter1d
+from scipy.optimize import least_squares
+from scipy.special import expit, logit
 from scipy.signal import resample_poly
 
 TREE = Path(__file__).resolve().parents[3]
@@ -25,6 +27,7 @@ KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
 LITE, CAB, GATE, DELAY, HALL = range(5)
 CAB_SECTIONS = 8                                # owner 12-09: the 8-section fit "sounds pretty good"
 CAB_STEPS = 11                                  # transparency 0, 10 .. 100 %, the DSP goes between them
+CAB_ALLPASS = 1                                 # second-order all-pass sections after the cab for Tightness
 TARGET_DBFS = -20                               # every factory patch's rms on take-143950, by its level
 CYCLES_PER_KSLOT, BLOCK, HEADROOM = 2590, 278464, 850
 OVERHEAD, LOOPER, LOOPER_WORST = 35200, 19100, 88000      # lean_models.h, measured on the pedal
@@ -71,7 +74,7 @@ CABS = [('4x12 Green', 'air-marshall-greenback-sm57.wav'), ('1x12 Deluxe', 'air-
 RIG = [('Noise Gate', 'Gate', GATE, [('Thresh', 128)], 1875),
        ('Delay', 'Delay', DELAY, [('Mix', 70), ('Fdbk', 90), ('Time', 150)], 0),
        ('Hall', 'Reverb', HALL, [('Mix', 60), ('Decay', 70)], 0)]
-CAB_SLOTS = 6981                                # E23 cab_probe, 8 sections; rig_emu.py measures ours
+CAB_SLOTS = 8365                                # rig_emu.py, 8 sections and the Tightness all-pass
 # extra amp-in-room cabs and the amps a player plays the pedal through (the cab's "Adjusted for"), mic removed
 EXTRA = TREE / 'firmware/gp50/cabs'
 ADJUST_POINTS = 48                              # the control CPU refits cab x correction at these (lean_cab_adjust)
@@ -99,7 +102,8 @@ def run(*cmd, **kw):
 def fit_cab(path):
     """Bank 2008's fixed-pole parallel filter, fitted exactly as E23's cab_cost.py (least squares on the minimum-phase
     response, log grid), then each section b/a mapped to the trapezoidal SVF the Lite player runs (LiteBiquad<float>::set):
-    its input weights add up into the cab's direct gain."""
+    its input weights add up into the cab's direct gain. Per step of Tightness (as Transparency's), all-pass sections
+    fitted to the group delay of the share of the excess phase the plugin's CabShape keeps, so it only moves the phase."""
     rate, x = wavfile.read(path)
     x = x.astype(float) if x.ndim == 1 else x[:, 0].astype(float)
     if rate != FS:
@@ -107,7 +111,8 @@ def fit_cab(path):
     nf = 1 << 16
     w = 2 * np.pi * np.geomspace(20, 20000, 2000) / FS
     z = np.exp(-1j * w)
-    magnitude = np.abs(np.fft.rfft(x, nf))
+    response = np.fft.rfft(x, nf)
+    magnitude = np.abs(response)
     peak = magnitude.max()
     log_magnitude = np.log(np.maximum(magnitude, peak * 1e-5))
     f = np.arange(len(magnitude)) * FS / nf
@@ -141,8 +146,27 @@ def fit_cab(path):
             direct += c2
             mix += struct.pack('<2f', c1 - c2 * k, c0 - c2)
         weights += struct.pack('<f', direct) + mix
-    data = poles + weights
-    return struct.pack('<4I', 0x4243574C, 2, CAB_SECTIONS, 16 + len(data)) + data
+    allpass = response * np.exp(-1j * np.angle(minimum_phase_spectrum(log_magnitude, nf))) * np.sign(x.sum() or 1)
+    step = np.angle(allpass[1:] * np.conj(allpass[:-1]))
+    step[log_magnitude[1:] <= np.log(peak * 1e-3)] = 0      # CabShape's unwrap: none through the noise
+    edges = 2 * np.pi * np.geomspace(60, 8000, 22) / FS                   # the excess group delay over 1/3 octaves
+    delay = -np.diff(np.interp(edges, 2 * np.pi * f / FS, np.concatenate([[0], np.cumsum(step)]))) / np.diff(edges)
+    grid = np.sqrt(edges[1:] * edges[:-1])
+    playing = np.interp(grid, 2 * np.pi * f / FS, log_magnitude) > np.log(peak) - 3.45     # within 30 dB
+
+    def poles_of(u):                                        # radius and angle of each section's pole pair
+        return zip(0.995 * expit(u[0::2]), np.pi * expit(u[1::2]))
+
+    def allpass_delay(u):
+        return sum((1 - r * r) / (1 - 2 * r * np.cos(grid - s * a) + r * r) for r, a in poles_of(u) for s in (1, -1))
+    u, coefs = None, b''
+    for t in np.linspace(0, 1, CAB_STEPS):                  # CabShape: (1 - tightness^1.5) of the excess phase stays
+        starts = [np.ravel([(3.0, logit(h / (FS / 2))) for h in hz[:CAB_ALLPASS]]) for hz in ((100, 1000), (200, 3000), (80, 500), (400, 2000))]
+        starts += [np.full(2 * CAB_ALLPASS, -3.0)] + ([u] if u is not None else [])    # nearly none, the last step's
+        u = min((least_squares(lambda v: playing * (allpass_delay(v) - (1 - t ** 1.5) * delay), s) for s in starts), key=lambda q: q.cost).x
+        coefs += b''.join(struct.pack('<2f', -2 * r * np.cos(a), r * r) for r, a in poles_of(u))
+    data = poles + weights + coefs
+    return struct.pack('<4I', 0x4243574C, 3, CAB_SECTIONS, 16 + len(data)) + data
 
 
 def correction(path, nf=1 << 16):
@@ -182,7 +206,7 @@ def short(name):
     words = {'Volume': 'Vol', 'Instrument': 'Inst', 'Microphone': 'Mic', 'Presence': 'Pres', 'Sensitivity': 'Sens',
              'Master': 'Mstr', 'Distortion': 'Dist', 'Sustain': 'Sust', 'Overdrive': 'Drive', 'Preamp': 'Pre',
              'Middle': 'Mid', 'Frequency': 'Freq', 'Transparency': 'Transp', 'Channel': 'Ch', 'Normal': 'Norm', 'Bright': 'Brt', 'Output': 'Out',
-             'Version': 'V', 'Professional': 'Pro'}
+             'Version': 'V', 'Professional': 'Pro', 'Tightness': 'Tight'}
     return ' '.join(words.get(w, w) for w in name.split())
 
 
@@ -290,7 +314,7 @@ def main():
         (out / 'blobs' / f'{Path(ir).stem}.cab').write_bytes(data)
         models.append(dict(name=name, kind='Cab', engine=CAB, slots=measured.get('slots', {}).get(name, CAB_SLOTS), ram=0, data=data,
                            file=f'blobs/{Path(ir).stem}.cab',
-                           gain=1.0, knobs=[('Level', 128), (short('Transparency'), 0), ('Adj for', 0)], source=ir.name))
+                           gain=1.0, knobs=[('Level', 128), (short('Transparency'), 0), (short('Tightness'), 128)], source=ir.name))
     for name, kind, engine, knobs, slots in RIG:
         models.append(dict(name=name, kind=kind, engine=engine, slots=measured.get('slots', {}).get(name, slots), ram=0, data=b'',
                            gain=1.0, knobs=knobs, source='rig'))

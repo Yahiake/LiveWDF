@@ -134,18 +134,13 @@ static const lean_model *model_of(unsigned slot)
     return m < lean_model_count ? &lean_model_table[m] : 0;
 }
 
-static unsigned knobs_shown(const lean_model *m)       /* a cab's third knob is unused: "Adjusted for" is global */
-{
-    return m->kind == LEAN_CAB && m->knobs > LEAN_CAB_FOR ? LEAN_CAB_FOR : m->knobs;
-}
-
 static void enter(unsigned screen)
 {
     if (ui.screen == S_GLOBAL && memcmp(&ui.global, &ui.saved_global, sizeof ui.global) && !lean_global_save(&ui.global))
         ui.saved_global = ui.global;
     if (ui.screen == S_TUNER) lean_engine_tuner(0, 0);
     if (screen == S_TUNER) { ui.back = ui.screen == S_LOOPER ? S_LOOPER : S_PLAY; lean_engine_tuner(1, !ui.tuner_mute); }
-    if (screen == S_PLAY && model_of(ui.focus) && ui.page * 3u >= knobs_shown(model_of(ui.focus))) ui.page = 0;
+    if (screen == S_PLAY && model_of(ui.focus) && ui.page * 3u >= model_of(ui.focus)->knobs) ui.page = 0;
     ui.screen = (uint8_t)screen;
     ui.msg_until = 0;
     ui.dirty = 1;
@@ -250,7 +245,7 @@ static uint8_t *global_cell(unsigned k)
 static void turn_knob(unsigned slot, unsigned k, int detents)
 {
     const lean_model *m = model_of(slot);
-    if (!m || k >= knobs_shown(m)) return;
+    if (!m || k >= m->knobs) return;
     int v = ui.patch.slot[slot].knob[k] + detents * 5;
     ui.patch.slot[slot].knob[k] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
     lean_engine_knob(slot, k, ui.patch.slot[slot].knob[k]);
@@ -336,7 +331,7 @@ void lean_ui_para_turn(int detents)
         break;
     case S_DETAIL: {
         const lean_model *m = model_of(ui.focus);
-        unsigned pages = m ? (knobs_shown(m) + 2u) / 3u + (m->kind == LEAN_CAB) : 1u;
+        unsigned pages = m ? (m->knobs + 2u) / 3u + (m->kind == LEAN_CAB) : 1u;
         ui.page = (uint8_t)wrap(ui.page + detents, (int)pages);
         break;
     }
@@ -585,14 +580,14 @@ static void draw_play(void)
     if (x < 44) x = 44;
     if (m) {
         text_clip(x, 46, &gp5_font_sans_16, m->name, 134 - x, ui.patch.slot[ui.focus].on ? FG : DIM);
-        if (knobs_shown(m) > 3u) {
-            e = put_u(s, ui.page + 1u); e = put(e, "/"); put_u(e, (knobs_shown(m) + 2u) / 3u);
+        if (m->knobs > 3u) {
+            e = put_u(s, ui.page + 1u); e = put(e, "/"); put_u(e, (m->knobs + 2u) / 3u);
             text_right(157, 49, &gp5_font_sans_12, s, DIM);
         } else if (!ui.patch.slot[ui.focus].on) text_right(157, 49, &gp5_font_sans_12, "off", AMBER);
         for (unsigned i = 0; i < 3u; i++) {
             unsigned k = ui.page * 3u + i;
             int cx = 27 + 53 * (int)i;
-            if (k >= knobs_shown(m)) continue;
+            if (k >= m->knobs) continue;
             if (gp5_text_width(&gp5_font_sans_12, m->knob_name[k]) <= 50) text_center(cx, 66, &gp5_font_sans_12, m->knob_name[k], DIM);
             else text_clip(cx - 25, 66, &gp5_font_sans_12, m->knob_name[k], 50, DIM);
             knob_value(s, ui.patch.slot[ui.focus].knob[k]);
@@ -649,7 +644,7 @@ static void draw_detail(void)
     char s[16];
     const lean_model *m = model_of(ui.focus);
     if (!m) { draw_play(); return; }
-    unsigned n = knobs_shown(m), rows = (n + 2u) / 3u, first = ui.page / 2u * 2u, cab = m->kind == LEAN_CAB;  /* two rows a page */
+    unsigned n = m->knobs, rows = (n + 2u) / 3u, first = ui.page / 2u * 2u, cab = m->kind == LEAN_CAB;  /* two rows a page */
     char head[16], *e = put(head, lean_kind_name[ui.focus]);
     if (rows > 2u) { e = put_u(put(e, " "), ui.page / 2u + 1u); put_u(put(e, "/"), (rows + 1u) / 2u); }
     draw_list_header(m->name, head);

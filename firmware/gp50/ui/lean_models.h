@@ -51,9 +51,7 @@ typedef struct {
 } lean_patch;
 
 /* lean_global.cab_for picks the amp the pedal plays through: 0 none, else lean_playback_table[v - 1], whose correction
- * (pack_models.py) the control CPU refits into the cab's own sections, so it costs the DSP nothing. LEAN_CAB_FOR: the
- * cab's third knob, its old per-patch place, unused but kept so the pack and saved patches stay as they are. */
-#define LEAN_CAB_FOR 2u
+ * (pack_models.py) the control CPU refits into the cab's own sections, so it costs the DSP nothing. */
 #define LEAN_ADJUST_POINTS 48u
 #define LEAN_ADJUST_SECTIONS 8u          /* the pack's cab fit; a cab with more plays unadjusted */
 typedef struct {
