@@ -1739,7 +1739,7 @@ void LiveWDFPluginEditor::paint(juce::Graphics& g) {
     // Switch strip sits above the knobs, and only exists when the circuit has
     // an SPDT to throw.
     if (!dynamicSwitchButtons_.empty()) {
-        constexpr int switchStripHeight = 36;
+        const int switchStripHeight = 36 * switchStripRows_;
         const int switchStripY = knobStripY - switchStripHeight;
         g.setColour(juce::Colour(0xFF101318));
         g.fillRect(0, switchStripY, getWidth(), switchStripHeight);
@@ -1898,30 +1898,31 @@ void LiveWDFPluginEditor::resized() {
 
     // 4. Dynamic Switch Strip, directly above the knobs.
     if (!dynamicSwitchButtons_.empty()) {
-        auto switchStrip = bounds.removeFromBottom(36).reduced(12, 2);
-        std::vector<int> widths, narrow;
-        int total = 0;
+        // Every position stays on show: the strip wraps into rows, and only a selector wider than a whole row
+        // becomes a dropdown.
+        const int available = bounds.getWidth() - 24;
+        const int toggleWidth = juce::jmin(160, available / static_cast<int>(dynamicSwitchButtons_.size()));
+        std::vector<int> widths, rowOf, rowWidths{0};
         for (const auto& control : dynamicSwitchButtons_) {
             const auto* selector = dynamic_cast<const SwitchSelector*>(control.get());
-            total += widths.emplace_back(selector != nullptr ? selector->preferredWidth() : 160);
-            narrow.push_back(selector != nullptr ? selector->dropdownWidth() : 160);
+            const int width = selector == nullptr ? toggleWidth
+                : selector->preferredWidth() <= available ? selector->preferredWidth()
+                : juce::jmin(selector->dropdownWidth(), available);
+            if (rowWidths.back() > 0 && rowWidths.back() + width > available)
+                rowWidths.push_back(0);
+            rowWidths.back() += width;
+            widths.push_back(width);
+            rowOf.push_back(static_cast<int>(rowWidths.size()) - 1);
         }
-        // Too wide: the widest selectors turn into dropdowns first, so the rest keep every position on show.
-        while (total > switchStrip.getWidth()) {
-            size_t widest = widths.size();
-            for (size_t i = 0; i < widths.size(); ++i)
-                if (widths[i] > narrow[i] && (widest == widths.size() || widths[i] > widths[widest]))
-                    widest = i;
-            if (widest == widths.size())
-                break;
-            total -= widths[widest] - narrow[widest];
-            widths[widest] = narrow[widest];
-        }
-        int x = switchStrip.getX() + juce::jmax(0, switchStrip.getWidth() - total) / 2;
+        switchStripRows_ = static_cast<int>(rowWidths.size());
+        const auto switchStrip = bounds.removeFromBottom(36 * switchStripRows_).reduced(12, 0);
+        std::vector<int> x;
+        for (const int rowWidth : rowWidths)
+            x.push_back(switchStrip.getX() + (available - rowWidth) / 2);
         for (size_t i = 0; i < widths.size(); ++i) {
-            const int width = total > switchStrip.getWidth() ? widths[i] * switchStrip.getWidth() / total : widths[i];
-            dynamicSwitchButtons_[i]->setBounds(x, switchStrip.getY(), width, switchStrip.getHeight());
-            x += width;
+            const auto row = static_cast<size_t>(rowOf[i]);
+            dynamicSwitchButtons_[i]->setBounds(juce::Rectangle<int>(x[row], switchStrip.getY() + 36 * rowOf[i], widths[i], 36).reduced(0, 2));
+            x[row] += widths[i];
         }
     }
 

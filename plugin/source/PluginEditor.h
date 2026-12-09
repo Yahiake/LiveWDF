@@ -180,6 +180,7 @@ private:
     static constexpr int kMinDynamicKnobWidth = 78;
     std::vector<std::unique_ptr<VintageKnob>> dynamicPotKnobs_;
     std::vector<std::unique_ptr<juce::Component>> dynamicSwitchButtons_;
+    int switchStripRows_ = 1;
     std::vector<juce::String> dynamicSwitchNames_;
 
     // APVTS Attachments
