@@ -6,14 +6,15 @@
   count_full.py OPENGP5_TREE --microamp KERNEL_DIR
 
 Runs with test/rig_emu.py's Python (unicorn). Per schematic, amps as their preamp: renders the DI through the desktop
-Preview Full with the bench (private display, runtime dir and home), runs the exporter (livewdf_gp50_full_export) with
-that render as its reference, then builds probe.c with the kernel at HOT_FLAGS, which the firmware must build a kernel
+Preview Full with the bench (private display, runtime dir and home), runs the exporter (livewdf_gp50_full_export) on
+the plan Preview plays (--plan; the generic kernel when the plan is not exported) and nulls its render against that
+one, then builds probe.c with the kernel at HOT_FLAGS, which the firmware must build a kernel
 with too (they unroll its loops around a circuit's fixed sizes and fold its zeros), at 1 and 2 blocks of its probe and
 counts the second: the worst and the median block of the hot DI pass from the state the host had before them. On the
 M4 the count is rig_emu's instruction slots; on the Andes nds32le-elf-run's instructions, found by bisection on
 --watch-cycles-breakpoint (one per instruction: no FPU latency).
 
-Where it fits: the worst block a Newton step at a time costs slots = a + b * steps (the worst block counted again with
+Where it fits: the worst block a Newton step (a plan's correction) at a time costs slots = a + b * steps (the worst block counted again with
 half its steps), so a budget allows (budget - a) / b steps per block. A DSP placement takes the device when that cap is at
 least one step a sample and the desktop null with the cap stays under NULL_DB (the 14-bit line Preview keeps against
 Accurate); the cap is then the per-block Newton budget the firmware gives it, so a spike keeps the last iterate instead
@@ -42,7 +43,7 @@ PLACES = [('DSP beside a Lite', DSP_RIG_CYCLES / CYCLES_PER_SLOT - LITE_SLOTS),
 COLUMNS = ['device', 'fits', 'block_iterations', 'null_db_capped', 'm4_slots_worst', 'm4_slots_median', 'dsp_share_worst',
            'insns_worst_block', 'insns_median_block', 'ctl_share_worst', 'null_db_desktop', 'null_db', 'null_db_hot',
            'iterations_per_sample', 'worst_block_iterations', 'misses', 'root_ports', 'currents', 'law_ports', 'states',
-           'nodes', 'parts', 'not_exported']
+           'nodes', 'parts', 'kernel', 'not_exported']
 
 
 def length(run, elf):
@@ -75,6 +76,11 @@ def m4(tmp, defines):
     return n[2] - n[1]
 
 
+def null_db(kernel, reference):
+    n = min(len(kernel), len(reference))
+    return round(10 * math.log10(np.sum((kernel[:n] - reference[:n]) ** 2.0) / np.sum(reference[:n] ** 2.0)), 1)
+
+
 def render(bench, schematic, preamp, di, out):
     """The desktop Preview Full render of the DI, the way the Lite fits take their references."""
     with tempfile.TemporaryDirectory(prefix='gp50full-home-') as home, tempfile.TemporaryDirectory(prefix='gp50full-xdg-') as xdg:
@@ -95,7 +101,7 @@ def main():
     ap.add_argument('--csv', type=Path)
     ap.add_argument('--microamp', type=Path)
     ap.add_argument('--jobs', type=int, default=1)
-    a = ap.parse_args()
+    a = ap.parse_intermixed_args()
     bin_ = a.opengp5 / 'fw-build/andes/v3s/nds32le-elf-mculib-v3s/bin'
     if a.microamp:
         with tempfile.TemporaryDirectory(prefix='gp50rig-count-') as tmp:
@@ -115,16 +121,27 @@ def main():
     def cost(schematic):
         preamp = schematic.parent.name == 'amps'
         with tempfile.TemporaryDirectory(prefix='gp50rig-count-') as tmp:
-            header, probe, reference = f'{tmp}/kernel.h', f'{tmp}/probe.h', []
+            header, probe, kernel, reference = f'{tmp}/kernel.h', f'{tmp}/probe.h', f'{tmp}/kernel.f32', None
             if a.bench:
                 di.tofile(f'{tmp}/di.f32')
                 render(a.bench, schematic, preamp, f'{tmp}/di.f32', f'{tmp}/ref.f32')
-                reference = ['--reference', f'{tmp}/ref.f32']
-            out, f = export(schematic, preamp, tmp, *reference, '--header', header, '--probe', probe)
+                reference = np.fromfile(f'{tmp}/ref.f32', np.float32)
+
+            def run(*extra):
+                out, f = export(schematic, preamp, tmp, *mode, '--render', kernel, *extra)
+                desktop = null_db(np.fromfile(kernel, np.float32), reference) if reference is not None and out.returncode == 0 else ''
+                return out, f, desktop
+
+            mode = ['--plan']
+            out, f, desktop = run('--header', header, '--probe', probe)
+            if out.returncode == 2:
+                mode = []
+                out, f, desktop = run('--header', header, '--probe', probe)
             if out.returncode in (0, 2):
                 row = dict(zip(['device', 'root_ports', 'currents', 'law_ports', 'states', 'nodes', 'parts',
-                                'iterations_per_sample', 'worst_block_iterations', 'misses', 'null_db', 'null_db_hot',
-                                'null_db_desktop', 'not_exported'], f))
+                                'iterations_per_sample', 'worst_block_iterations', 'misses', 'null_db', 'null_db_hot'], f))
+                row['kernel' if out.returncode == 0 else 'not_exported'] = f[12] or 'generic'
+                row['null_db_desktop'] = desktop
             else:
                 device, _, why = out.stderr.strip().splitlines()[-1].partition(': ')
                 row = dict(device=device, not_exported=why)
@@ -141,10 +158,9 @@ def main():
                 row['fits'] = 'control CPU' if row['ctl_share_worst'] <= 1 else 'no'
                 for place, budget in PLACES:
                     cap = math.floor((budget - (worst - per_step * steps)) / per_step)
-                    if cap < 64 or not reference:
+                    if cap < 64 or reference is None:
                         continue
-                    capped = row['null_db_desktop'] if cap >= steps else \
-                        export(schematic, preamp, tmp, *reference, '--block-iterations', str(cap))[1][12]
+                    capped = desktop if cap >= steps else run('--block-iterations', str(cap))[2]
                     if float(capped) <= NULL_DB:
                         row.update(fits=place, block_iterations=cap, null_db_capped=capped)
                         break
