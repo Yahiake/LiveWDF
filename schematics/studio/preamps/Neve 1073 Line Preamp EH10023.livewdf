@@ -1113,16 +1113,10 @@
       "id": "TR3",
       "properties": {
         "label": "2N3055",
-        "model": "Custom"
+        "model": "2N3055"
       },
       "type": "bjt",
-      "values": {
-        "bf": 73,
-        "br": 2.66,
-        "is": 2.37e-08,
-        "nf": 1.0,
-        "nr": 1.0
-      },
+      "values": {},
       "visual": {
         "flipped": false,
         "rotation": 0,
