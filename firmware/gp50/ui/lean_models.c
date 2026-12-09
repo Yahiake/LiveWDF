@@ -58,6 +58,28 @@ void lean_slot_set(lean_slot *s, unsigned model)
         s->knob[k] = model < lean_model_count ? lean_model_table[model].knob_default[k] : 0u;
 }
 
+unsigned lean_throw_of(unsigned model)                   /* a member row's throw byte (past its knobs), or 0xFFu */
+{
+    return model < lean_model_count && lean_model_table[model].knobs < LEAN_KNOBS
+        ? lean_model_table[model].knob_default[lean_model_table[model].knobs] : 0xFFu;
+}
+
+const lean_switch *lean_switch_of(unsigned model)
+{
+    unsigned t = lean_throw_of(model);
+    for (unsigned i = 0; i < lean_switch_count; i++)
+        if (lean_switch_table[i].model == model ||
+            (t != 0xFFu && memchr(lean_switch_table[i].member, model, lean_switch_table[i].throws)))
+            return &lean_switch_table[i];
+    return 0;
+}
+
+unsigned lean_throw_member(unsigned model, unsigned t)   /* the row that plays throw t: its fit, the nearest below */
+{
+    const lean_switch *sw = lean_switch_of(model);
+    return sw ? sw->member[t < sw->throws ? t : sw->throws - 1u] : model;
+}
+
 /* Least squares on the cab's own poles at the correction's points, as the pack fits a cab, each step then at the cab's
  * loudness under a guitar amp (pack_models.py fit_cab's band). The basis is the DSP's SVF (lean_rig.c): per section the
  * band pass g (1 - z^-2) / D and the low pass g^2 (1 + z^-1)^2 / D of g = tan(pi fc / fs), q = 1 / Q. */

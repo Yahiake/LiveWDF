@@ -39,6 +39,23 @@ typedef struct {
     uint8_t knob_default[LEAN_KNOBS];
 } lean_model;
 
+/* A device switch with a Lite per throw (pack_models.py's switch groups) stays one model on the picker: its stepped
+ * knob carries the throw and a lean_switch row points at it, the fitted throws following in lean_pack.c as hidden
+ * member rows (their throw byte past their knobs). Turning the knob plays that throw's member — its own Lite, gain
+ * and knob table, the desktop's Lite switch reloading at the new throw; a throw without a fit rides the nearest
+ * member's Lite below it, never Full. */
+typedef struct {
+    uint8_t model, knob, throws;        /* the device's model row, its stepped knob, its throw count */
+    const char *const *name;            /* throw names in knob order */
+    const uint8_t member[32];           /* the model that plays each throw (its own fit, else the nearest below) */
+} lean_switch;
+extern const lean_switch lean_switch_table[];
+extern const unsigned lean_switch_count;
+
+unsigned lean_throw_of(unsigned model);      /* a member row's throw, or 0xFFu when it is not a member */
+const lean_switch *lean_switch_of(unsigned model);       /* a model's switch (membership by throw byte), or 0 */
+unsigned lean_throw_member(unsigned model, unsigned t);  /* the row that plays throw t: its fit, the nearest below */
+
 enum lean_exp { LEAN_EXP_VOLUME, LEAN_EXP_WAH, LEAN_EXP_OFF, LEAN_EXP_MODES };
 
 typedef struct {
