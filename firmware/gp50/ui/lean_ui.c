@@ -286,14 +286,14 @@ static unsigned pick_count(void)
 {
     unsigned n = 1;
     if (ui.pick_for) return lean_playback_count + 1u;
-    for (unsigned m = 0; m < lean_model_count; m++) n += lean_model_table[m].kind == ui.row;
+    for (unsigned m = 0; m < lean_model_count; m++) n += lean_model_table[m].kind == LEAN_SLOT_KIND(ui.row);
     return n;
 }
 
 static unsigned pick_model(unsigned row)                  /* row 0: empty */
 {
     for (unsigned m = 0; m < lean_model_count && row; m++)
-        if (lean_model_table[m].kind == ui.row && !--row) return m;
+        if (lean_model_table[m].kind == LEAN_SLOT_KIND(ui.row) && !--row) return m;
     return LEAN_NO_MODEL;
 }
 
@@ -535,6 +535,17 @@ static void knob_value(char *s, uint8_t v)
 }
 
 #define RIG_Y 20
+static int icon_left(unsigned n, int *w)               /* an icon's first inked column, and *w columns from it */
+{
+    unsigned all = 0;
+    int a = 0, b = 15;
+    for (int j = 0; j < LEAN_ICON_H; j++) all |= lean_icon[n][j];
+    while (!(all >> (15 - a) & 1u)) a++;
+    while (!(all >> (15 - b) & 1u)) b--;
+    *w = b - a + 1;
+    return a;
+}
+
 static void icon(int x, int y, unsigned n, uint32_t ink, uint32_t bg)
 {
     for (int j = 0; j < LEAN_ICON_H; j++) {
@@ -552,8 +563,12 @@ static void icon(int x, int y, unsigned n, uint32_t ink, uint32_t bg)
 /* every slot in signal order (an empty one as a dot), the EXP pedal, and the looper while it holds a loop */
 static void draw_rig(void)
 {
-    int w[CHAIN_ROWS + 1], n = (int)CHAIN_ROWS + (ui.st.loop_state != LEAN_LOOP_EMPTY), total = 0;
-    for (int i = 0; i < n; i++) total += w[i] = i < (int)LEAN_SLOTS && ui.patch.slot[slot_at(i)].model == LEAN_NO_MODEL ? 5 : LEAN_ICON_W;
+    int w[CHAIN_ROWS + 1], left[CHAIN_ROWS + 1] = { 0 }, n = (int)CHAIN_ROWS + (ui.st.loop_state != LEAN_LOOP_EMPTY), total = 0;
+    for (int i = 0; i < n; i++) {                        /* inked columns only, so eleven slots fit the width */
+        if (i < (int)LEAN_SLOTS && ui.patch.slot[slot_at(i)].model == LEAN_NO_MODEL) w[i] = 5;
+        else left[i] = icon_left(slot_at(i), &w[i]);
+        total += w[i];
+    }
     int gap = (LEAN_W - total) / (n + 1);
     if (gap > 6) gap = 6;
     int x = (LEAN_W - total - gap * (n - 1)) / 2;
@@ -563,8 +578,8 @@ static void draw_rig(void)
         int on = s >= LEAN_SLOTS || ui.patch.slot[s].on;
         uint32_t ink = s == CHAIN_ROWS ? loop_colour[ui.st.loop_state] : on ? FG : FAINT, bg = BG;
         if (s == ui.row) { bg = on ? MINT : DIM; ink = BG; fill(x - 2, RIG_Y - 2, w[i] + 4, LEAN_ICON_H + 4, bg); }
-        if (w[i] < LEAN_ICON_W) fill(x + 1, RIG_Y + 9, 3, 3, s == ui.row ? BG : DIM);
-        else icon(x, RIG_Y, s, ink, bg);
+        if (w[i] == 5) fill(x + 1, RIG_Y + 9, 3, 3, s == ui.row ? BG : DIM);
+        else icon(x - left[i], RIG_Y, s, ink, bg);
     }
 }
 

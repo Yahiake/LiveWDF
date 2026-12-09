@@ -1,4 +1,4 @@
-/* The lean firmware's rig on the GP-50 DSP: the fixed chain gate, drive, amp, power, EQ, cab, delay, reverb. A Lite
+/* The lean firmware's rig on the GP-50 DSP: the slots of lean_models.h in the patch's order. A Lite
  * slot plays an exported Lite (embedded/lite_player.h) from its own arena; the cab is a parallel second-order filter
  * (Bank 2008) fitted from a factory IR; delay and hall run on the control CPU (rig/lean_wet.c). Model data arrives in frames (lean_link.h)
  * between blocks; every arena, line and table is static, sized for the largest model the pack holds, so a block's
@@ -25,8 +25,8 @@ typedef struct {
 typedef struct { float g1, g2, g3, n1, n2; } cab_section;
 
 static rig_slot rig[LEAN_SLOTS];
-static uint8_t rig_lite_arena[4][RIG_LITE_ARENA] __attribute__((aligned(8))) GP5_LARGE;
-static const uint8_t rig_lite_index[LEAN_SLOTS] = { 0xFF, 0, 1, 2, 3, 0xFF, 0xFF, 0xFF };
+static uint8_t rig_lite_arena[LEAN_LITE_SLOTS][RIG_LITE_ARENA] __attribute__((aligned(8))) GP5_LARGE;
+static const uint8_t rig_lite_index[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 0xFF, 8, 0xFF };
 static struct { float direct; cab_section s[LEAN_CAB_SECTIONS]; } cab_data;
 static float cab_blob[LEAN_CAB_SECTIONS * 3u + LEAN_CAB_STEPS * (1u + 2u * LEAN_CAB_SECTIONS)] GP5_LARGE;   /* poles, then the mixes */
 static float cab_to[1u + 2u * LEAN_CAB_SECTIONS];         /* the mix the knobs ask for, reached over a few blocks */
@@ -35,7 +35,7 @@ static uint32_t cab_sections;
 static float gate_env, gate_gain;
 static uint32_t gate_open;
 static uint8_t rig_hold;
-static uint8_t rig_order[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+static uint8_t rig_order[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
 static float rig_level = 1.0f, hold_gain = 1.0f;
 static uint32_t rig_total_worst;
 
@@ -104,6 +104,7 @@ GP5_CODE_RAM static void rig_process(const float *in, float *out)
     static float x[GP5_BLOCK];
     uint32_t total = 0;
     float out_gain = 1.0f / RIG_VOLTS;
+    int cabbed = 0;
     for (unsigned n = 0; n < GP5_BLOCK; n++) x[n] = RIG_VOLTS * in[n];
     for (unsigned i = 0; i < LEAN_SLOTS; i++) {
         rig_slot *s = &rig[rig_order[i]];
@@ -111,10 +112,13 @@ GP5_CODE_RAM static void rig_process(const float *in, float *out)
         if (s->knob_new) { slot_knobs(s); s->knob_new = 0; }
         if (s->model == LEAN_NO_MODEL || !s->on || !s->ready || rig_hold) { s->last = 0; continue; }
         switch (s->engine) {
-        case LEAN_ENGINE_LITE: lite_player_process(s->lite, x, (int)GP5_BLOCK); out_gain = s->gain; break;
+        case LEAN_ENGINE_LITE:                    /* after the cab (an analog delay) the level is the cab's already */
+            lite_player_process(s->lite, x, (int)GP5_BLOCK);
+            if (!cabbed) out_gain = s->gain;
+            break;
         case LEAN_ENGINE_CAB:
             cab_block(x, s->gain * out_gain);
-            out_gain = 1.0f;
+            out_gain = 1.0f, cabbed = 1;
             break;
         case LEAN_ENGINE_GATE: gate_block(s, x); break;
         }

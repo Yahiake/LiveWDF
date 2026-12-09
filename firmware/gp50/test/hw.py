@@ -8,10 +8,10 @@
 import os, struct, subprocess, sys, time
 from pathlib import Path
 
-KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
+KINDS = ['Gate', 'Comp', 'Drive', 'Drive 2', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 NAMES = ['loop', 'pos', 'len', 'rec', 'cap', 'tuner', 'in_peak', 'out_peak', 'rig_worst', 'late', 'ready',
          'looper_last', 'looper_worst', 'fw_worst', 'link_lag', 'mix_peak', 'clips']
-WORDS = len(NAMES) + 16
+WORDS = len(NAMES) + 2 * len(KINDS)
 
 
 def link(tree):
@@ -31,7 +31,7 @@ def status(g, l):
     pl = g.ask(l, [0x7E, 0x11, 0xFF, 0x03, 1])
     st = dict(zip(NAMES, w))
     st['patch'] = struct.unpack_from('<H', bytes(pl), 3)[0]
-    st['slots'] = {KINDS[s]: (w[len(NAMES) + 2 * s], w[len(NAMES) + 2 * s + 1]) for s in range(8) if st['ready'] >> s & 1}
+    st['slots'] = {KINDS[s]: (w[len(NAMES) + 2 * s], w[len(NAMES) + 2 * s + 1]) for s in range(len(KINDS)) if st['ready'] >> s & 1}
     return st
 
 

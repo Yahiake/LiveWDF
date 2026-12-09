@@ -211,8 +211,8 @@ static void test_budget_refusal(void)
     while (n + 1u < lean_factory_count && strcmp(lean_factory[n].name, "JCM800")) n++;
     lean_patch p = lean_factory[n];                 /* JCM800 preamp, 4x12, delay */
     CHECK(model("JCM800") == p.slot[LEAN_AMP].model);
-    lean_budget_try(&p, LEAN_POWER, model("JCM800 PA"), &fits);
-    CHECK(!fits);                                   /* no preamp + power amp pair fits today */
+    lean_budget_try(&p, LEAN_DRIVE2, model("Big Muff"), &fits);
+    CHECK(!fits);                                   /* no second drive on a preamp + power amp fits today */
     lean_budget_try(&p, LEAN_AMP, model("Champ 5F1"), &fits);
     CHECK(fits);
 }

@@ -23,7 +23,8 @@ static struct { uint16_t id; uint32_t value; } queue[64];   /* settings for the 
 static unsigned q_head, q_tail;
 static lean_patch rig_want;                /* what the DSP should play */
 static uint8_t dsp_model[LEAN_SLOTS];      /* whose data the DSP holds per slot */
-static uint8_t slot_dirty, hold_sent, status_reset, order_dirty;
+static uint16_t slot_dirty;
+static uint8_t hold_sent, status_reset, order_dirty;
 static uint16_t knob_dirty[LEAN_SLOTS];    /* bit k: knob k, bit 15: on / off */
 static int32_t blob_at = -1;               /* the upload of the first slot whose data the DSP lacks: -1 = not begun */
 static uint8_t last[LEAN_BLOB_CHUNK + 16u];
@@ -102,13 +103,13 @@ static unsigned next_frame(uint8_t *p)
         }
         p[4] = (uint8_t)s;
         dsp_model[s] = rig_want.slot[s].model;
-        slot_dirty |= (uint8_t)(1u << s);
+        slot_dirty |= (uint16_t)(1u << s);
         blob_at = -1;
         return head(p, LEAN_CMD_BLOB_END, 5);
     }
     if (slot_dirty) {
         for (s = 0; !(slot_dirty >> s & 1u); s++) {}
-        slot_dirty &= (uint8_t)~(1u << s);
+        slot_dirty &= (uint16_t)~(1u << s);
         knob_dirty[s] = 0;
         const lean_slot *sl = &rig_want.slot[s];
         float g = sl->model < lean_model_count ? lean_model_table[sl->model].gain : 1.0f;
@@ -196,7 +197,7 @@ void fw_frame_reply(int ok, const uint8_t *r, unsigned n)
 void fw_dsp_ready(void)                    /* a (re)started DSP holds nothing */
 {
     memset(dsp_model, DSP_UNKNOWN, sizeof dsp_model);
-    slot_dirty = (uint8_t)((1u << LEAN_SLOTS) - 1u);
+    slot_dirty = (uint16_t)((1u << LEAN_SLOTS) - 1u);
     order_dirty = 1;
     hold_sent = 0;
     blob_at = -1;
@@ -209,7 +210,7 @@ void lean_engine_load(const lean_patch *p)
     for (unsigned s = 0; s < LEAN_SLOTS; s++)
         if (memcmp(&p->slot[s], &rig_want.slot[s], sizeof p->slot[s])) {
             if (blob_at >= 0 && p->slot[s].model != rig_want.slot[s].model && needs_data(s)) blob_at = -1;
-            slot_dirty |= (uint8_t)(1u << s);
+            slot_dirty |= (uint16_t)(1u << s);
         }
     order_dirty |= memcmp(p->order, rig_want.order, LEAN_SLOTS) != 0;
     if (cab_mix_at >= 0) dsp_model[LEAN_CAB] = DSP_UNKNOWN, blob_at = -1;     /* the cab goes again, whole, under the patch's hold */
@@ -282,7 +283,7 @@ void lean_engine_status_get(lean_engine_status *s)
     for (unsigned i = 0; i < LEAN_SLOTS; i++) s->slot_cycles[i] = status[LEAN_ST_SLOT + 2u * i + 1u];
 }
 
-static uint32_t store_id(unsigned n) { return 0x4C575031u + n; }   /* "LWP1".. (LWP0.. held the stub layout) */
+static uint32_t store_id(unsigned n) { return 0x4C575131u + n; }   /* "LWQ1".. ("LWP1".. held eight slots) */
 /* a saved patch names models by their place in this pack's table: one saved with another pack is not taken */
 typedef struct { uint32_t pack; lean_patch p; } stored_patch;
 
