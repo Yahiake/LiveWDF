@@ -434,7 +434,7 @@ int main(int argc, char** argv)
         if (argc < 3) throw std::runtime_error("usage: livewdf_gp50_full_export <schematic> <DI.wav> [--preamp] [--header out.h] [--probe out.h]");
         bool preamp = false;
         std::string header, probe;
-        double maxNull = 0.;
+        double maxNull = HUGE_VAL;
         for (int a = 3; a < argc; ++a) {
             const std::string flag = argv[a];
             if (flag == "--preamp") preamp = true;

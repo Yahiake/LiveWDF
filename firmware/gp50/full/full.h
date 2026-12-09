@@ -65,6 +65,7 @@ struct FullState {
     float x[2 + FULL_MAX_STATES + FULL_MAX_CURRENTS]; /* 1, input, states, currents, as deviations: a row's operand */
     float unknown[FULL_MAX_CURRENTS], pole[FULL_MAX_AMPS];
     unsigned char piece[FULL_MAX_AMPS]; /* 0 follows the pole, 1 and 2 sit on the lower and upper slew or rail bound */
+    float output;
     unsigned iterations, misses;
 };
 
@@ -78,6 +79,7 @@ static void full_reset(const struct FullModel *m, struct FullState *s)
         s->pole[k] = 0.0f;
         s->piece[k] = 0;
     }
+    s->output = 0.0f;
     s->iterations = s->misses = 0;
 }
 
@@ -376,6 +378,13 @@ static void full_rows(const float *rows, unsigned count, unsigned width, const f
 #define FULL_OUT(m, x) full_dot((m)->out, x, 2u + FULL_STATES(m) + FULL_CURRENTS(m))
 #endif
 
+/* Under 1 kV and a number, read from the bits so -ffast-math cannot drop the test. */
+static inline unsigned full_sane(float x)
+{
+    union { float value; uint32_t bits; } b = { x };
+    return (b.bits & 0x7fffffffu) < 0x447a0000u;
+}
+
 /* Input and output in volts. */
 static float full_step(const struct FullModel *m, struct FullState *s, float input)
 {
@@ -384,6 +393,8 @@ static float full_step(const struct FullModel *m, struct FullState *s, float inp
     float open[FULL_MAX_PORTS], dv[FULL_MAX_PORTS], v[FULL_MAX_PORTS], f[FULL_MAX_CURRENTS], g[FULL_MAX_CURRENTS][3];
     float zd[FULL_MAX_PORTS][FULL_MAX_CURRENTS], jacobian[FULL_MAX_CURRENTS][FULL_MAX_CURRENTS];
     float slopes[FULL_MAX_DEVICES][2][2];
+    float saved[FULL_MAX_CURRENTS];
+    for (unsigned k = 0; k < n; ++k) saved[k] = unknown[k];
     s->x[1] = input;
     FULL_OPEN(m, s->x, open);
 
@@ -473,9 +484,16 @@ static float full_step(const struct FullModel *m, struct FullState *s, float inp
         if (pass == 3) { missed = 1; break; }
     }
     s->iterations += iteration;
-    s->misses += missed;
-
     const float output = FULL_OUT(m, s->x);
+    /* As the engine does, a sample that is not a voltage the circuit can hold is dropped and the last good one kept. */
+    unsigned sane = full_sane(output);
+    for (unsigned p = 0; p < ports; ++p) sane &= full_sane(dv[p]);
+    s->misses += missed || !sane;
+    if (!sane) {
+        for (unsigned k = 0; k < n; ++k) unknown[k] = saved[k];
+        return s->output;
+    }
+    s->output = output;
     float next[FULL_MAX_STATES];
     FULL_NEXT(m, s->x, next);
     for (unsigned k = 0; k < FULL_STATES(m); ++k) s->x[2 + k] = next[k];

@@ -24,7 +24,7 @@ COLUMNS = ['device', 'insns_worst_block', 'insns_median_block', 'block_share_wor
 
 
 def length(run, elf):
-    lo, hi = 1000, 2_000_000_000
+    lo, hi = 1000, 1 << 27
     while hi - lo > 1:
         mid = (lo + hi) // 2
         out = subprocess.run([run, '--watch-cycles-breakpoint', str(mid), elf], capture_output=True, text=True)
