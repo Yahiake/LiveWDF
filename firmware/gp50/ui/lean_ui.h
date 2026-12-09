@@ -1,9 +1,10 @@
-/* GP-50 lean firmware: the on-device interface (rows E25, E29). Screens: play, chain, device picker, looper,
- * tuner. Input comes as panel events, the picture goes into a 160 x 128 frame in the panel's own pixel format
+/* GP-50 lean firmware: the on-device interface (rows E25, E29). Screens: play (the rig), knobs, device picker,
+ * looper, tuner. Input comes as panel events, the picture goes into a 160 x 128 frame in the panel's own pixel format
  * (gp5_color); the board layer sends the changed rows.
  *
- *   Play     L / M / R: the focused slot's knobs (three a page), PARA turn: next page, PARA push: chain
- *   Chain    PARA turn: slot (it gets the focus), push: pick a device, hold: slot on/off; L / M / R: its knobs
+ *   Play     PARA turn: device (or EXP), push: its knobs (empty slot: pick, EXP: next mode), hold: device on/off;
+ *            L / M / R: the device's active row of knobs
+ *   Knobs    all of the device's knobs, three a row; PARA turn: active row, push: pick a device
  *   Pick     PARA turn / push: choose; a device that does not fit the DSP budget is refused with a message
  *   anywhere FS A / B: patch down / up, A + B short: tuner, A + B held 1 s: looper, DRUM: tap tempo,
  *            SAVE: store the patch, EXIT: back to play
