@@ -524,10 +524,37 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     for (size_t i = 0; i < blockLite_.size(); ++i) {
         blockLite_[i].addItemList({"Full", "Auto", "Lite"}, 1);
         blockLite_[i].setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Fast and Accurate play Full.");
-        blockLite_[i].onChange = [this, i] { processor_.slot(circuitSlot_).setBlockLite(i == 1, blockLite_[i].getSelectedId() - 1); };
+        blockLite_[i].onChange = [this, i] {
+            processor_.slot(circuitSlot_).setBlockLite(i == 1, blockLite_[i].getSelectedId() - 1);
+            showUnits();
+        };
         addChildComponent(blockLite_[i]);
     }
     addChildComponent(blockLiteCaption_);
+    unitBox_.setEditableText(true);
+    unitBox_.addItemList({"Ideal", "Reroll", "Reroll right"}, 1);
+    unitBox_.setTooltip("Which build of this device plays: Ideal is the drawing, a serial draws every part inside its tolerance. "
+                        "Type a serial, or two for left / right. A Lite plays the Ideal unit.");
+    unitBox_.onChange = [this] {
+        auto& circuit = processor_.slot(circuitSlot_);
+        auto units = circuit.units();
+        const auto reroll = [] { return static_cast<std::uint64_t>(juce::Random::getSystemRandom().nextInt({1, 1000000})); };
+        const int picked = unitBox_.getSelectedId();
+        if (picked == 1)
+            units = {};
+        else if (picked == 2)
+            units[0].serial = units[1].serial = reroll();
+        else if (picked == 3)
+            units[1].serial = reroll();
+        else {
+            const auto serials = juce::StringArray::fromTokens(unitBox_.getText().retainCharacters("0123456789 /"), " /", "");
+            units[0].serial = static_cast<std::uint64_t>(serials[0].getLargeIntValue());
+            units[1].serial = serials.size() > 1 ? static_cast<std::uint64_t>(serials[serials.size() - 1].getLargeIntValue()) : units[0].serial;
+        }
+        circuit.setUnits(units[0], units[1]);
+        showUnits();
+    };
+    addChildComponent(unitBox_);
     if (chain::rig) {
         addAndMakeVisible(slotTrimKnob_);
         addChildComponent(slotMakeupBtn_);
@@ -1147,7 +1174,8 @@ void LiveWDFPluginEditor::saveRigPreset(int block) {
 
 void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<void(bool)> then) {
     auto& circuit = processor_.slot(circuitSlot_);
-    processor_.loadAsync([&circuit, file] { return circuit.loadCircuitFromFile(file); },
+    // Another device starts as its Ideal unit.
+    processor_.loadAsync([&circuit, file] { return circuit.setUnits({}, {}), circuit.loadCircuitFromFile(file); },
                          [safe = juce::Component::SafePointer(this), &circuit, then](bool loaded) {
         if (then)
             then(loaded);
@@ -1168,8 +1196,23 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
     });
 }
 
+void LiveWDFPluginEditor::showUnits() {
+    const auto units = circuit().units();
+    const auto name = [](const wdf::Unit& unit) { return unit.serial == 0 ? juce::String("Ideal") : juce::String(static_cast<juce::int64>(unit.serial)); };
+    const bool ideal = units[0].ideal() && units[1].ideal();
+    juce::String text = ideal ? "Ideal unit" : "Unit " + name(units[0]) + (units[0].serial != units[1].serial ? " / " + name(units[1]) : "");
+    if (!ideal && (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0)
+        text << ", Lite Ideal";
+    unitBox_.setText(text, juce::dontSendNotification);
+    if (const bool shown = circuit().unitsOffered(); shown != unitBox_.isVisible()) {
+        unitBox_.setVisible(shown);
+        resized();
+    }
+}
+
 void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     const auto doc = circuit().getDocumentSnapshot();
+    showUnits();
     schematicCanvas_.setDocument(doc);
     // The rig shows each device's picture where the plugin draws its circuit, as for a DSP device, which has none.
     devicePicture_ = chain::rig ? blockName(circuitSlot_) : dspUnit(doc.name, 0) ? juce::String(doc.name) : juce::String();
@@ -1797,6 +1840,7 @@ void LiveWDFPluginEditor::resized() {
     for (auto& choice : blockLite_)
         choice.setBounds(routes.removeFromRight(140).reduced(5, 0));
     blockLiteCaption_.setBounds(routes.removeFromRight(80));
+    unitBox_.setBounds(routes.removeFromRight(190).reduced(5, 0));
 
     if (chain::rig)
         slotTrimKnob_.setBounds(knobStrip.removeFromLeft(fixedKnobWidth));
@@ -1951,6 +1995,10 @@ void LiveWDFPluginEditor::resizedMobile() {
         for (auto& choice : blockLite_)
             if (choice.isVisible())
                 choice.setBounds(row.removeFromRight(each).withTrimmedLeft(Ui::gap));
+        bounds.removeFromTop(Ui::gap);
+    }
+    if (unitBox_.isVisible()) {
+        unitBox_.setBounds(bounds.removeFromTop(Ui::deviceButton));
         bounds.removeFromTop(Ui::gap);
     }
     auto selector = bounds.removeFromTop(Ui::deviceButton);

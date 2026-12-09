@@ -1013,7 +1013,8 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         (*apvts_.getRawParameterValue("grid_current") > 0.5f) != attemptedGridCurrent_ ||
         attemptedStereoLink_ != (*apvts_.getRawParameterValue("stereo") > 0.5f && currentDoc_.linkable()) ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
-        || attemptedLoopSplit_ != loopHas(chainOrder(), false) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged) {
+        || attemptedLoopSplit_ != loopHas(chainOrder(), false) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
+        || unitsChanged_.exchange(false)) {
         const juce::File circuitFile = currentFile_;
         if (!loadCircuitDocument(currentDoc_, false, gatedSwitchChanged)) {
             if (gatedSwitchChanged) {
@@ -1329,15 +1330,22 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
     // engine construction below already reports its own failures; this catch
     // covers the conversion that happens first.
     wdf::Circuit c;
+    std::optional<wdf::Circuit> cRight;
     try {
-        // The unit's values reach every engine built here; the Lites and the kept document stay the drawn device.
-        const auto unitDoc = wdf::withUnit(doc, unit_);
-        c = wdf::circuitWithPortImpedances(unitDoc, &portPositions, &fixtureNames);
-        modeTerms_ = modeTerms_ || c.hasClassABOutputs();
-        if (const auto supply = mainsSupplyRequested(); supply != MainsSupply::drawn) {
-            wdf::replaceMainsSupplies(c, unitDoc, fs, supply == MainsSupply::stiff);
-            c.useLinearOutputs();
-        }
+        // The units' values reach every engine built here; the Lites and the kept document stay the drawn device.
+        const auto circuitFor = [&](const wdf::Unit& unit) {
+            const auto unitDoc = wdf::withUnit(doc, unit);
+            auto built = wdf::circuitWithPortImpedances(unitDoc, &portPositions, &fixtureNames);
+            modeTerms_ = modeTerms_ || built.hasClassABOutputs();
+            if (const auto supply = mainsSupplyRequested(); supply != MainsSupply::drawn) {
+                wdf::replaceMainsSupplies(built, unitDoc, fs, supply == MainsSupply::stiff);
+                built.useLinearOutputs();
+            }
+            return built;
+        };
+        c = circuitFor(playingUnits_[0]);
+        if (unitsDiffer(playingUnits_))
+            cRight = circuitFor(playingUnits_[1]);
     } catch (const std::exception& e) {
         left.reset();
         right.reset();
@@ -1414,9 +1422,9 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
     }
 
     const bool hasAcSupply = doc.hasAcPowerSupply();
-    const auto build = [&](wdf::Circuit& circuit) {
+    const auto build = [&](wdf::Circuit& circuit, const wdf::Circuit& rightCircuit) {
         left = std::make_unique<wdf::Engine>(circuit, fs, attemptedGridCurrent_);
-        right = std::make_unique<wdf::Engine>(circuit, fs, attemptedGridCurrent_);
+        right = std::make_unique<wdf::Engine>(rightCircuit, fs, attemptedGridCurrent_);
 
         // Precharge a modeled mains supply off the audio thread, ending at the first playback phase.
         outIdx = left->nodeIndex(doc.outputNet());
@@ -1445,8 +1453,10 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
             varyingSources.push_back(static_cast<std::size_t>(source.index));
         try {
             auto reduced = c;
-            if (wdf::collapseMatchedPentodes(reduced, varyingSources) != 0) {
-                build(reduced);
+            auto reducedRight = cRight.value_or(c);
+            if (wdf::collapseMatchedPentodes(reduced, varyingSources) != 0
+                && (!cRight || wdf::collapseMatchedPentodes(reducedRight, varyingSources) != 0)) {
+                build(reduced, cRight ? reducedRight : reduced);
                 if (outIdx >= 0) {
                     previewPentodePairs = true;
                     return;
@@ -1459,7 +1469,7 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
     }
 
     try {
-        build(c);
+        build(c, cRight ? *cRight : c);
     } catch (const std::exception& e) {
         left.reset();
         right.reset();
@@ -1491,6 +1501,14 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc,
                                                  bool initializePotParameters, bool readyBeforeSwap) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    {
+        const std::lock_guard lock(unitsMutex_);
+        playingUnits_ = units_;
+        unitsChanged_ = false;
+    }
+    unitsOffered_.store(!doc.tolerances.empty() || std::ranges::any_of(doc.components, [](const auto& part) {
+        return part.properties.contains("tol");
+    }));
     lastError_.clear();
     liveControlUpdateFailed_.store(false, std::memory_order_relaxed);
 
@@ -1927,6 +1945,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             newTremolo->bindFull(*newLeft);
         leftEngine_.swap(newLeft);
         rightEngine_.swap(newRight);
+        rightOwnUnit_ = unitsDiffer(playingUnits_);
         const std::lock_guard tailLock(tailMutex_);
         lightLeft_.swap(light);
         lightRight_.swap(lightRight);
@@ -2330,6 +2349,17 @@ bool LiveWDFPluginProcessor::reloadCircuit() {
     // The pot knobs are rebuilt by the editor, which owns them; the processor
     // only has to say the circuit changed.
     return true;
+}
+
+void LiveWDFPluginProcessor::setUnits(const wdf::Unit& left, const wdf::Unit& right) {
+    const std::lock_guard lock(unitsMutex_);
+    units_ = {left, right};
+    unitsChanged_ = true;
+}
+
+std::array<wdf::Unit, 2> LiveWDFPluginProcessor::units() const {
+    const std::lock_guard lock(unitsMutex_);
+    return units_;
 }
 
 std::vector<wdf::LiveControlGroup> LiveWDFPluginProcessor::getPotGroups() const {
@@ -2909,6 +2939,11 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
             ? currentFile_.getRelativePathFrom(FactorySchematics::folder()).replaceCharacter('\\', '/')
             : currentFile_.getFullPathName());
     xml->setAttribute("trim_fixed", true);
+    if (const auto unit = units(); !unit[0].ideal() || unitsDiffer(unit)) {
+        xml->setAttribute("unit", juce::String(unit[0].toJson()));
+        if (unitsDiffer(unit))
+            xml->setAttribute("unit_right", juce::String(unit[1].toJson()));
+    }
     if (chain::rig && !host_) {
         juce::StringArray files;
         for (const auto& rig : quickRigs_)
@@ -3003,6 +3038,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             order = chain::upgrade(saved(circuits), circuits);
         chainOrder_.store(chain::pack(chain::valid(order) ? order : chain::defaultOrder), std::memory_order_relaxed);
 
+        const auto unit = xmlState->getStringAttribute("unit");
+        setUnits(wdf::Unit::parse(unit.toStdString()), wdf::Unit::parse(xmlState->getStringAttribute("unit_right", unit).toStdString()));
         // Restore custom LiveWDF JSON document
         if (xmlState->hasAttribute("livewdf_json")) {
             const std::string jsonStr = xmlState->getStringAttribute("livewdf_json").toStdString();

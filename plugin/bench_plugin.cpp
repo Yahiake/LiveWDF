@@ -684,7 +684,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     const auto set = [&](const char* id, float value) { setParameter(processor, id, value); };
     processor.adaptLayers_ = adapt.value_or(processor.adaptLayers_);
     processor.fixedPlanScreen_ = resetEvery > 0 || !likeApp;
-    processor.unit_ = unit;
+    processor.setUnits(unit, unit);
     prepareCalibrationProcessor(processor, fastLive, livePreview, preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f, powerAmpProfile, blockSize);
     if (!order.empty()) {
         livewdf::chain::Order places{};
