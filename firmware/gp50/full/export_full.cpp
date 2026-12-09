@@ -1,0 +1,420 @@
+// Exports a LiveWDF circuit's Full engine to the GP-50 control CPU's float kernel (full.h), checks the kernel against
+// the desktop engine at the Preview stop on the guitar DI, and prints one cost-table row.
+//
+//   livewdf_gp50_full_export <schematic.livewdf> <DI.wav> [--preamp] [--header out.h] [--probe out.h]
+//
+// The row is: device,K,currents,ports,states,nodes,devices,iterations per sample,worst iterations per block,misses,
+// null dB at recorded level,null dB at +12 dB; or the device, its structure and why it cannot export.
+#include "format/LiveWDFFile.h"
+#include "wdf/Engine.h"
+
+#include "full.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <locale>
+#include <map>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+struct Unsupported : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+using Row = std::vector<double>;
+
+void add(Row& target, const Row& term, double gain)
+{
+    for (size_t i = 0; i < term.size(); ++i) target[i] += gain * term[i];
+}
+
+struct Export {
+    std::vector<float> open, z, out, next, state0, current0, pole0;
+    std::vector<FullDevice> devices;
+    FullModel model{};
+    int K = 0, nodes = 0;
+    std::string parts;
+
+    void link()
+    {
+        model.open = open.data();
+        model.z = z.data();
+        model.out = out.data();
+        model.next = next.data();
+        model.device = devices.data();
+        model.state0 = state0.data();
+        model.current0 = current0.data();
+        model.pole0 = pole0.data();
+    }
+};
+
+float narrow(double value)
+{
+    const float f = static_cast<float>(value);
+    if (!std::isfinite(f)) throw std::runtime_error("coefficient out of float range");
+    return f;
+}
+
+// Rows over [1, input, states] (and the conducting currents), composed as EmitRecurrence composes them.
+Export compose(const wdf::Engine& e, int input, const std::string& outputNet, double tolerance)
+{
+    const auto& c = e.compiled();
+    std::map<std::string, int> count;
+    for (const auto& d : e.rootLayout().devices) ++count[std::array{"triode", "diode", "ctrlres", "pentode", "jfet",
+                                                                    "mosfet", "bjt", "opamp"}[static_cast<int>(d.kind)]];
+    Export x;
+    for (const auto& [kind, n] : count) x.parts += (x.parts.empty() ? "" : " ") + std::to_string(n) + " " + kind;
+    x.K = e.rootCount();
+    x.nodes = e.nodeCount();
+    if (e.currentSourceCount() || !c.photoSensePorts.empty() || !c.vcaSensePorts.empty() || !c.otaSensePorts.empty() ||
+        !c.dbx200BiasPorts.empty() || !c.bucketBrigades.empty() || !c.rmsDetectors.empty() || e.hasAdjustedLiveTransfer())
+        throw Unsupported("time-varying sources or controlled parts");
+
+    const int ns = e.sourceCount(), nx = e.capCount() + e.inductorCount(), K = e.rootCount();
+    const int sourceBase = 1 + nx, currentBase = sourceBase + ns;
+    const Row zero(currentBase + K, 0.);
+    const auto offset = [&](const wdf::AffineOffset& a) {
+        Row row = zero;
+        row[0] = a.c0;
+        for (auto [source, factor] : a.coef) row[sourceBase + source] += factor;
+        return row;
+    };
+    const auto stateIndex = [&](int p) { return e.capOf()[p] >= 0 ? e.capOf()[p] : e.capCount() + e.indOf()[p]; };
+    std::vector<Row> nodes(e.nodeCount(), zero);
+    const auto& live = e.liveElementPorts();
+    for (size_t j = 0; j < live.size(); ++j) {
+        const int p = live[j];
+        Row wave = zero;
+        add(wave, offset(e.elementOffsets()[p]), -1.);
+        if (e.capOf()[p] >= 0 || e.indOf()[p] >= 0) wave[1 + stateIndex(p)] = e.capOf()[p] >= 0 ? 1. : -1.;
+        for (size_t n = 0; n < nodes.size(); ++n) add(nodes[n], wave, e.Xe()[n * live.size() + j]);
+    }
+    const auto across = [&](int a, int b, Row row) {
+        if (a >= 0) add(row, nodes.at(a), 1.);
+        if (b >= 0) add(row, nodes.at(b), -1.);
+        return row;
+    };
+
+    // Which root ports the laws read, and which carry current.
+    std::vector<int> reads, conducts;
+    std::map<int, int> readRow, currentCol;
+    const auto read = [&](int port) {
+        if (!readRow.count(port)) { readRow[port] = static_cast<int>(reads.size()); reads.push_back(port); }
+        return static_cast<unsigned char>(readRow[port]);
+    };
+    const auto conduct = [&](int port) {
+        currentCol[port] = static_cast<int>(conducts.size());
+        conducts.push_back(port);
+        return static_cast<unsigned char>(currentCol[port]);
+    };
+    std::vector<std::pair<int, double>> series;
+    for (const auto& d : e.rootLayout().devices) {
+        const int o = d.portBase;
+        FullDevice f{};
+        switch (d.kind) {
+        case wdf::RootKind::Diode: {
+            const auto& m = c.diode.at(d.compIndex).second;
+            if (m.stack || m.perveance > 0.0 || m.bv > 0.0) throw Unsupported("diode stack, vacuum diode or breakdown");
+            f = {FULL_DIODE, 0, {read(o)}, {conduct(o)}, {narrow(m.isat), narrow(1.0 / m.nvt), narrow(m.inv_rp)}};
+            series.emplace_back(o, m.rs);
+            break;
+        }
+        case wdf::RootKind::Bjt: {
+            const auto& cb = c.bjt.at(d.compIndex);
+            const auto& m = cb.model;
+            if (!cb.validModel) throw Unsupported("invalid transistor card");
+            f = {FULL_BJT, static_cast<unsigned char>(m.pnp ? FULL_FLIP : 0), {read(o), read(o + 1)},
+                 {conduct(o), conduct(o + 1)},
+                 {narrow(m.Is), narrow(m.Bf), narrow(m.Br), narrow(1.0 / m.nfVt), narrow(1.0 / m.nrVt),
+                  narrow(1.0 / m.alphaR), narrow(m.Vaf > 0.0 ? 1.0 / m.Vaf : 0.0), narrow(m.Var > 0.0 ? 1.0 / m.Var : 0.0),
+                  narrow(m.Ise), narrow(1.0 / (m.Ne * m.Vt)), narrow(m.Ikf)}};
+            break;
+        }
+        case wdf::RootKind::Jfet: {
+            const auto& p = c.jfet.at(d.compIndex).model.p;
+            f = {FULL_JFET, static_cast<unsigned char>(p.pChannel ? FULL_FLIP : 0), {read(o), read(o + 1)}, {conduct(o)},
+                 {narrow(p.Is0), narrow(p.Vp), narrow(p.lambda)}};
+            break;
+        }
+        case wdf::RootKind::Triode: {
+            const auto& m = c.tri.at(d.compIndex).model;
+            f = {FULL_TRIODE, static_cast<unsigned char>(m.gridConducts ? FULL_GRID : 0), {read(o), read(o + 2)},
+                 {conduct(o), m.gridConducts ? conduct(o + 2) : static_cast<unsigned char>(0)},
+                 {narrow(m.p.kP2), narrow(m.p.kPg), narrow(m.cg), narrow(m.c0)}};
+            break;
+        }
+        case wdf::RootKind::OpAmp: {
+            const auto& m = e.opAmpModel(d.compIndex);
+            if (m.softRails || e.isOpAmpRailSagEnabled(d.compIndex)) throw Unsupported("op-amp soft rails or rail sag");
+            const double a = std::clamp(wdf::OpAmpEngineLaw::alpha(m, e.fs()), 0., 1.);
+            const double slew = wdf::OpAmpEngineLaw::maxDv(m, e.fs());
+            const int flags = (std::isfinite(slew) ? FULL_SLEW : 0) | (m.hasClassABOutput() ? FULL_CLASS_AB : 0) |
+                              (m.hasClassABOutput() && m.outputResistanceEmbedded ? FULL_EMBEDDED : 0);
+            f = {FULL_AMP, static_cast<unsigned char>(flags), {read(o), read(o + 1), read(o + 2)}, {conduct(o)},
+                 {narrow(1. / (1. + a)), narrow(a * m.openLoopGain / (1. + a)), narrow(1. / m.outputImpedance),
+                  narrow(m.outputVoltageWeight()), narrow(m.railLow()), narrow(m.railHigh()),
+                  narrow(std::isfinite(slew) ? slew : 0.), narrow(m.outputCurrentLimit), narrow(m.outputJunctionIs),
+                  static_cast<float>(d.compIndex)}};
+            x.pole0.resize(std::max<size_t>(x.pole0.size(), d.compIndex + 1));
+            x.pole0[d.compIndex] = narrow(e.opAmpPole(d.compIndex));
+            break;
+        }
+        default:
+            throw Unsupported(d.kind == wdf::RootKind::Pentode ? "pentode law not ported" :
+                              d.kind == wdf::RootKind::Mosfet ? "MOSFET law not ported" : "controlled resistor");
+        }
+        x.devices.push_back(f);
+    }
+    const int P = static_cast<int>(reads.size()), N = static_cast<int>(conducts.size());
+    if (nx > FULL_MAX_STATES || P > FULL_MAX_PORTS || N > FULL_MAX_CURRENTS || x.pole0.size() > FULL_MAX_AMPS)
+        throw Unsupported("larger than the kernel's scratch");
+
+    // [1, states, sources, currents] -> [1, input, states, currents], other sources at their DC values.
+    const auto narrowRow = [&](const Row& row, bool currents) {
+        std::vector<float> r(2 + nx + (currents ? N : 0));
+        double constant = row[0];
+        for (int s = 0; s < ns; ++s)
+            if (s == input) r[1] = narrow(row[sourceBase + s]);
+            else constant += row[sourceBase + s] * e.dcValues().at(s);
+        r[0] = narrow(constant);
+        for (int k = 0; k < nx; ++k) r[2 + k] = narrow(row[1 + k]);
+        if (currents)
+            for (int k = 0; k < N; ++k) r[2 + nx + k] = narrow(row[currentBase + conducts[k]]);
+        return r;
+    };
+    for (int port : reads) {
+        const auto& rp = e.rootPorts()[port];
+        const auto r = narrowRow(across(rp[0], rp[1], offset(e.rootOffsets()[port])), false);
+        x.open.insert(x.open.end(), r.begin(), r.end());
+        for (int k = 0; k < N; ++k) {
+            double z = e.rootImpedance()[static_cast<size_t>(port) * K + conducts[k]];
+            for (auto [diode, rs] : series)
+                if (diode == port && conducts[k] == port) z += rs;
+            x.z.push_back(narrow(z));
+        }
+    }
+    for (size_t n = 0; n < nodes.size(); ++n)
+        for (int col : e.rootLayout().nodeCol) nodes[n][currentBase + col] = -e.Xr()[n * K + col];
+    const auto& [representative, potential] = e.compiled().info.at(outputNet);
+    Row outRow = representative.empty() ? zero : nodes.at(e.nodeIndex(representative));
+    outRow[0] += potential[0];
+    for (int s = 0; s < ns; ++s) outRow[sourceBase + s] += potential[1 + s];
+    x.out = narrowRow(outRow, true);
+    std::vector<Row> next(nx, zero);
+    for (int p = 0; p < e.elementCount(); ++p) {
+        if (e.capOf()[p] < 0 && e.indOf()[p] < 0) continue;
+        const int j = stateIndex(p);
+        next[j][1 + j] = e.capOf()[p] >= 0 ? -1. : 1.;
+        add(next[j], across(e.elementPortA()[p], e.elementPortB()[p], offset(e.elementOffsets()[p])), 2.);
+    }
+    for (const auto& row : next) {
+        const auto r = narrowRow(row, true);
+        x.next.insert(x.next.end(), r.begin(), r.end());
+    }
+    for (double s : e.capacitorStates()) x.state0.push_back(narrow(s));
+    for (double s : e.inductorStates()) x.state0.push_back(narrow(s));
+    for (int port : conducts) x.current0.push_back(narrow(e.rootCurrents()[port]));
+    x.model.states = static_cast<unsigned short>(nx);
+    x.model.ports = static_cast<unsigned short>(P);
+    x.model.currents = static_cast<unsigned short>(N);
+    x.model.devices = static_cast<unsigned short>(x.devices.size());
+    x.model.amps = static_cast<unsigned short>(x.pole0.size());
+    x.model.tolerance = narrow(tolerance);
+    for (auto* v : {&x.state0, &x.current0, &x.pole0, &x.next})
+        if (v->empty()) v->push_back(0.f);
+    x.link();
+    return x;
+}
+
+template <typename T>
+void array(std::ostream& out, const char* type, const char* name, const std::vector<T>& values)
+{
+    out << "static const " << type << ' ' << name << "[] = {";
+    for (size_t k = 0; k < values.size(); ++k) out << (k % 8 ? " " : "\n    ") << std::hexfloat << values[k] << "f,";
+    out << "\n};\n";
+}
+
+void writeHeader(std::ostream& out, const Export& x, const std::string& name, const wdf::LiveWDFDocument& doc)
+{
+    const auto& m = x.model;
+    out << "/* Generated by export_full from the LiveWDF " << name << " schematic at 44.1 kHz. */\n"
+        << "#define FULL_MAX_STATES " << std::max<int>(1, m.states) << "\n#define FULL_MAX_PORTS " << std::max<int>(1, m.ports)
+        << "\n#define FULL_MAX_CURRENTS " << std::max<int>(1, m.currents) << "\n#define FULL_MAX_AMPS "
+        << std::max<int>(1, m.amps) << "\n#include \"full.h\"\n";
+    array(out, "float", "full_open", x.open);
+    array(out, "float", "full_z", x.z);
+    array(out, "float", "full_out", x.out);
+    array(out, "float", "full_next", x.next);
+    array(out, "float", "full_state0", x.state0);
+    array(out, "float", "full_current0", x.current0);
+    array(out, "float", "full_pole0", x.pole0);
+    out << "static const struct FullDevice full_devices[] = {\n";
+    for (const auto& d : x.devices) {
+        out << "    {" << int(d.kind) << ", " << int(d.flags) << ", {" << int(d.port[0]) << ", " << int(d.port[1]) << ", "
+            << int(d.port[2]) << "}, {" << int(d.col[0]) << ", " << int(d.col[1]) << "}, {";
+        for (float c : d.c) out << std::hexfloat << c << "f, ";
+        out << "}},\n";
+    }
+    out << "};\nstatic const struct FullModel full_model = {" << std::dec << m.states << ", " << m.ports << ", "
+        << m.currents << ", " << m.devices << ", " << m.amps << ",\n    full_open, full_z, full_out, full_next, full_devices, "
+        << "full_state0, full_current0, full_pole0, " << std::hexfloat << narrow(doc.inputVoltsPerFullScale()) << "f, "
+        << narrow(doc.outputFullScaleVolts()) << "f, " << m.tolerance << "f};\n";
+}
+
+std::vector<float> readWav16(const std::string& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    char riff[12], chunk[8];
+    if (!in.read(riff, 12)) throw std::runtime_error("cannot read " + path);
+    while (in.read(chunk, 8)) {
+        uint32_t n;
+        std::memcpy(&n, chunk + 4, 4);
+        if (std::memcmp(chunk, "data", 4)) { in.seekg(n + (n & 1u), std::ios::cur); continue; }
+        std::vector<int16_t> pcm(n / 2);
+        in.read(reinterpret_cast<char*>(pcm.data()), static_cast<std::streamsize>(pcm.size() * 2));
+        std::vector<float> x(pcm.size());
+        for (size_t i = 0; i < x.size(); ++i) x[i] = pcm[i] / 32768.f;
+        return x;
+    }
+    throw std::runtime_error("no PCM data in " + path);
+}
+
+struct Parity {
+    double nullDb = 0, iterations = 0;
+    unsigned worstBlockIterations = 0, misses = 0, worstBlock = 0, medianBlock = 0;
+    std::vector<FullState> blockStart;
+};
+
+Parity parity(const wdf::Circuit& circuit, const Export& x, int input, const std::string& outputNet, double tolerance,
+              const std::vector<float>& di, float volts)
+{
+    wdf::Engine reference(circuit, 44100.0);
+    auto sources = reference.dcValues();
+    const auto& [net, potential] = reference.compiled().info.at(outputNet);
+    const int outIndex = net.empty() ? -1 : reference.nodeIndex(net);
+    FullState s;
+    full_reset(&x.model, &s);
+    Parity r;
+    double error = 0, signal = 0;
+    std::vector<unsigned> blocks;
+    unsigned before = 0;
+    for (size_t n = 0; n < di.size(); ++n) {
+        if (n % 64 == 0) {
+            r.blockStart.push_back(s);
+            if (n) blocks.push_back(s.iterations - before);
+            before = s.iterations;
+        }
+        const float in = di[n] * volts;
+        sources[input] = in;
+        const auto& nodes = reference.step(sources, wdf::Engine::kDefaultMaxIterations, tolerance);
+        double expected = potential[0] + (outIndex >= 0 ? nodes[outIndex] : 0.0);
+        for (size_t k = 0; k < sources.size(); ++k) expected += potential[k + 1] * sources[k];
+        const double d = full_step(&x.model, &s, in) - expected;
+        if (!std::isfinite(d)) throw std::runtime_error("non-finite kernel output");
+        error += d * d;
+        signal += expected * expected;
+    }
+    r.nullDb = 10 * std::log10(error / signal);
+    r.iterations = double(s.iterations) / di.size();
+    r.misses = s.misses;
+    r.worstBlock = static_cast<unsigned>(std::max_element(blocks.begin(), blocks.end()) - blocks.begin());
+    r.worstBlockIterations = blocks[r.worstBlock];
+    auto sorted = blocks;
+    std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
+    r.medianBlock = static_cast<unsigned>(std::find(blocks.begin(), blocks.end(), sorted[sorted.size() / 2]) - blocks.begin());
+    return r;
+}
+
+// Two blocks for the Andes count, the second the one measured, with the kernel state the host had before them.
+void writeProbe(std::ostream& out, const Export& x, const Parity& p, const std::vector<float>& di, float volts)
+{
+    for (auto [name, block] : {std::pair{"worst", p.worstBlock}, std::pair{"median", p.medianBlock}}) {
+        const unsigned first = std::max(block, 1u) - 1;
+        const FullState& s = p.blockStart.at(first);
+        std::vector<float> in(di.begin() + first * 64, di.begin() + first * 64 + 128), x0(s.x, s.x + 2 + x.model.states + x.model.currents),
+            poles(s.pole, s.pole + std::max<int>(1, x.model.amps));
+        for (float& v : in) v *= volts;
+        array(out, "float", (std::string("probe_input_") + name).c_str(), in);
+        array(out, "float", (std::string("probe_x_") + name).c_str(), x0);
+        array(out, "float", (std::string("probe_pole_") + name).c_str(), poles);
+    }
+}
+}
+
+int main(int argc, char** argv)
+{
+    std::cout.imbue(std::locale::classic());
+    std::string name;
+    try {
+        if (argc < 3) throw std::runtime_error("usage: livewdf_gp50_full_export <schematic> <DI.wav> [--preamp] [--header out.h] [--probe out.h]");
+        bool preamp = false;
+        std::string header, probe;
+        for (int a = 3; a < argc; ++a) {
+            const std::string flag = argv[a];
+            if (flag == "--preamp") preamp = true;
+            else if (flag == "--header" && a + 1 < argc) header = argv[++a];
+            else if (flag == "--probe" && a + 1 < argc) probe = argv[++a];
+            else throw std::runtime_error("unknown option " + flag);
+        }
+        name = std::filesystem::path(argv[1]).stem().string() + (preamp ? " preamp" : "");
+        wdf::LiveWDFDocument doc;
+        std::string error;
+        if (!wdf::LiveWDFDocument::loadFromFile(argv[1], doc, error)) throw std::runtime_error(error);
+        if (preamp) {
+            wdf::LiveWDFDocument cut;
+            if (!doc.makePreampDocument(cut, error)) throw Unsupported(error);
+            doc = std::move(cut);
+        }
+        const auto circuit = doc.toCircuit();
+        const auto source = std::find_if(circuit.src.begin(), circuit.src.end(),
+                                         [&](const auto& s) { return s.name == doc.inputId(); });
+        if (source == circuit.src.end()) throw Unsupported("no audio input source");
+        for (const auto& s : circuit.src)
+            if (&s != &*source && !s.sin.empty()) throw Unsupported("oscillating source");
+        const int input = static_cast<int>(source - circuit.src.begin());
+        const double tolerance = doc.previewTolerance(wdf::Engine::kPreviewTolerance);
+        wdf::Engine engine(circuit, 44100.0);
+        Export x;
+        try {
+            x = compose(engine, input, doc.outputNet(), tolerance);
+        } catch (const Unsupported& why) {
+            std::cout << '"' << name << "\"," << engine.rootCount() << ",,,," << engine.nodeCount() << ",,,,,,,\""
+                      << why.what() << "\"\n";
+            return 2;
+        }
+        const auto di = readWav16(argv[2]);
+        const float volts = narrow(doc.inputVoltsPerFullScale());
+        const Parity quiet = parity(circuit, x, input, doc.outputNet(), tolerance, di, volts);
+        const Parity hot = parity(circuit, x, input, doc.outputNet(), tolerance, di, volts * 4.f);
+        std::cout << '"' << name << "\"," << x.K << ',' << x.model.currents << ',' << x.model.ports << ',' << x.model.states
+                  << ',' << x.nodes << ",\"" << x.parts << "\"," << std::fixed << std::setprecision(2)
+                  << std::max(quiet.iterations, hot.iterations) << ',' << hot.worstBlockIterations << ','
+                  << quiet.misses + hot.misses << ',' << std::setprecision(1) << quiet.nullDb << ',' << hot.nullDb << ",\n";
+        if (!header.empty()) {
+            std::ostringstream text;
+            text.imbue(std::locale::classic());
+            writeHeader(text, x, name, doc);
+            std::ofstream(header, std::ios::binary | std::ios::trunc) << text.str();
+        }
+        if (!probe.empty()) {
+            std::ostringstream text;
+            text.imbue(std::locale::classic());
+            writeProbe(text, x, hot, di, volts * 4.f);
+            std::ofstream(probe, std::ios::binary | std::ios::trunc) << text.str();
+        }
+    } catch (const std::exception& error) {
+        std::cerr << name << ": " << error.what() << '\n';
+        return 1;
+    }
+}
