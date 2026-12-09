@@ -31,6 +31,7 @@ static unsigned last_n, resend, fails;
 static uint32_t quiet_until;              /* after a frame went unanswered three times: the UI loop keeps running */
 static uint32_t status_next;
 static uint32_t status[LEAN_STATUS_WORDS];
+static uint8_t held_reset;
 static float cab_adjusted[(LEAN_BLOB_HEADER + 4u * (3u * LEAN_ADJUST_SECTIONS + LEAN_CAB_STEPS * (1u + 2u * LEAN_ADJUST_SECTIONS))) / 4u];
 static int cab_mix_at = -1;                /* the cab's mixes still to stream to the DSP while it plays, from this one */
 
@@ -175,8 +176,14 @@ void fw_frame_reply(int ok, const uint8_t *r, unsigned n)
 {
     resend = !ok && (last[0] | last[1] << 8) != LEAN_CMD_STATUS;    /* a lost status query is just the next one */
     if (!ok || n < 4u + 4u * LEAN_STATUS_WORDS || (r[0] | r[1] << 8) != LEAN_CMD_STATUS) return;
+    uint32_t peak = status[LEAN_ST_MIX_PEAK], clips = status[LEAN_ST_CLIPS];
     for (unsigned i = 0; i < LEAN_STATUS_WORDS; i++)
         status[i] = r[4 + 4 * i] | r[5 + 4 * i] << 8 | r[6 + 4 * i] << 16 | (uint32_t)r[7 + 4 * i] << 24;
+    if (!held_reset) {                     /* the output peak and clamp count hold until the computer has read them */
+        status[LEAN_ST_MIX_PEAK] = status[LEAN_ST_MIX_PEAK] > peak ? status[LEAN_ST_MIX_PEAK] : peak;
+        status[LEAN_ST_CLIPS] += clips;
+    }
+    held_reset = 0;
 }
 
 void fw_dsp_ready(void)                    /* a (re)started DSP holds nothing */
@@ -391,7 +398,11 @@ void fw_init(void)
  * and + 1 read the low and high half of the DSP's status word i (lean_link.h), 0x3FF the patch the DSP plays */
 int fw_param_get(uint32_t id, uint32_t *value)
 {
-    if (id >= 0x300u && id < 0x300u + 2u * LEAN_STATUS_WORDS) { *value = status[(id - 0x300u) / 2u] >> (16u * (id & 1u)) & 0xFFFFu; return 1; }
+    if (id >= 0x300u && id < 0x300u + 2u * LEAN_STATUS_WORDS) {
+        *value = status[(id - 0x300u) / 2u] >> (16u * (id & 1u)) & 0xFFFFu;
+        held_reset |= id == 0x301u + 2u * LEAN_ST_CLIPS;
+        return 1;
+    }
     if (id == 0x3FFu) { *value = (uint32_t)(hold_sent || blob_at >= 0) << 15 | ui.patch_no; return 1; }
     return 0;
 }
