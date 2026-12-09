@@ -296,6 +296,9 @@ struct LitePlayer {
     // A knob's level_db: output gain (dB) over its position, folded into zeroFade_ on a knob move.
     Table<Table<float, maxCurvePoints>, maxKnobs> knobLevelCurves_{};
     std::array<int, maxKnobs> knobLevelSizes_{};
+    // A knob whose pot changed after the fit, on the device: the fitted pot's position over the panel's (setKnob maps).
+    Table<Table<float, maxCurvePoints>, maxKnobs> knobPotCurves_{};
+    std::array<int, maxKnobs> knobPotSizes_{};
     float knobCurve(int index, float position) const noexcept;
     int layerCount_ = 0, knobCount_ = 0;
     bool knobPairs_ = false, knobWarp_ = false;
@@ -604,6 +607,8 @@ float LitePlayer<Real, limits>::knobCurve(int index, float position) const noexc
 
 template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::setKnob(int index, float position) noexcept {
+    if (const auto points = static_cast<size_t>(knobPotSizes_[static_cast<size_t>(index)]); points > 0)
+        position = lite::curveAt(std::span(knobPotCurves_[static_cast<size_t>(index)]).first(points), position);
     const float value = knobCurve(index, position) - knobCurve(index, knobDefaults_[static_cast<size_t>(index)]);
     knobsMoved_ |= position != std::exchange(knobPositions_[static_cast<size_t>(index)], position);
     knobsMoved_ |= value != std::exchange(control_.knobs[static_cast<size_t>(index)], value);
