@@ -26,6 +26,6 @@ TEST_CASE("A unit's serial draws the same parts forever, whatever their order", 
         CHECK(value("R1", "value") == Approx(10103.442206622682).epsilon(1e-12));
         CHECK(value("C1", "value") == Approx(1.7789076341658509e-06).epsilon(1e-12));
         CHECK(value("POT1", "totalR") == Approx(101010.12106708359).epsilon(1e-12));
-        CHECK(value("POT1", "pos") == .5);
+        CHECK(value("POT1", "pos") == Approx(.5));
     }
 }

@@ -56,8 +56,8 @@ namespace unit_draw {
 
 inline std::uint64_t fnv1a(const std::string& text) {
     std::uint64_t h = 14695981039346656037ull;
-    for (const unsigned char c : text)
-        h = (h ^ c) * 1099511628211ull;
+    for (const char c : text)
+        h = (h ^ static_cast<unsigned char>(c)) * 1099511628211ull;
     return h;
 }
 
@@ -103,7 +103,7 @@ struct Spec {
     double draw(const std::string& key, double nominal) const {
         Stream stream{fnv1a(key)};
         double x = 0.;
-        if (sigmas == 0.)
+        if (sigmas <= 0.)
             x = 2. * stream.next() - 1.;
         else
             do {
