@@ -674,7 +674,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
                       const std::vector<std::tuple<long long, std::string, float>>& moves, long long resetEvery,
                       const std::vector<std::string>& knobIds, const std::vector<std::vector<double>>& knobRows,
                       int blockSize, const std::function<bool(long long)>& forcedFallback, bool forceAbort,
-                      std::optional<livewdf::LiteAdapt::Layers> adapt, bool likeApp, bool paced) {
+                      std::optional<livewdf::LiteAdapt::Layers> adapt, bool likeApp, bool paced, const wdf::Unit& unit) {
     std::ifstream source(inPath, std::ios::binary);
     std::ofstream dest(outPath, std::ios::binary);
     if (!source || !dest)
@@ -684,6 +684,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     const auto set = [&](const char* id, float value) { setParameter(processor, id, value); };
     processor.adaptLayers_ = adapt.value_or(processor.adaptLayers_);
     processor.fixedPlanScreen_ = resetEvery > 0 || !likeApp;
+    processor.unit_ = unit;
     prepareCalibrationProcessor(processor, fastLive, livePreview, preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f, powerAmpProfile, blockSize);
     if (!order.empty()) {
         livewdf::chain::Order places{};
@@ -5221,7 +5222,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--series <csv> [--expect <f32>]] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--no-adapt] [--adapt-all] [--like-app] [--slot-costs] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--series <csv> [--expect <f32>]] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--unit <serial or unit json>] [--no-adapt] [--adapt-all] [--like-app] [--slot-costs] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -5320,9 +5321,11 @@ int main(int argc, char** argv) {
         bool forceAbort = false;
         std::optional<livewdf::LiteAdapt::Layers> adapt;
         bool likeApp = false, paced = false;
+        wdf::Unit unit;
         for (int i = 5; i < argc; ++i) {
             const std::string flag(argv[i]);
             if (flag == "--fast-live") fastLive = true;
+            else if (flag == "--unit" && i + 1 < argc) unit = wdf::Unit::parse(argv[++i]);
             else if (flag == "--live-preview") fastLive = livePreview = true;
             else if (flag == "--preamp-only") preampOnly = true;
             else if (flag == "--power-amp-only") powerAmpOnly = true;
@@ -5388,7 +5391,7 @@ int main(int argc, char** argv) {
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
                                  preampOnly, powerAmpOnly, chainInput, chainOutput,
                                  powerAmpProfile, cabinet, reverb, channel, slots, order, taps, settings, moves, resetEvery, knobIds, knobRows,
-                                 blockSize, forcedFallback, forceAbort, adapt, likeApp, paced);
+                                 blockSize, forcedFallback, forceAbort, adapt, likeApp, paced, unit);
     }
 
     bool validate = false;

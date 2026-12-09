@@ -493,6 +493,8 @@ public:
             mix(port[0]), mix(port[1]);
         for (const auto& dev : eng.rootLayout_.devices)
             mix(static_cast<int>(dev.kind)), mix(dev.compIndex), mix(dev.portBase);
+        if (eng.circuit_.unit != 0)
+            mix(static_cast<int>(eng.circuit_.unit)), mix(static_cast<int>(eng.circuit_.unit >> 32));
         return key;
     }
 

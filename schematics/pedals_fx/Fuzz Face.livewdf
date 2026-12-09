@@ -46,7 +46,9 @@
     },
     {
       "id": "C1",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -238,7 +240,9 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2e-05
@@ -284,6 +288,12 @@
     "outputNode": "out"
   },
   "name": "Untitled Circuit",
+  "tolerances": {
+    "bjt": "-44%/+83% unif",
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2"
+  },
   "version": 3,
   "wires": [
     {
