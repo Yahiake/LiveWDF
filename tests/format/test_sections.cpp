@@ -95,8 +95,11 @@ TEST_CASE("A session from when the Pultec's rotaries were toggles opens at the t
     const auto drawn = load("schematics/studio/eq/Pultec EQP-1A Program Equalizer.livewdf");
     auto saved = drawn;
     std::erase_if(saved.components, [](const auto& p) { return p.type == "switch_res" && p.id != "SW2A" && p.id != "SW2B"; });
-    for (const auto* id : {"SW3A-2", "SW3A-3", "SW3A-4", "SW4-2"})
-        saved.components.push_back({.id = id, .type = "switch_res"});
+    for (const auto* id : {"SW3A-2", "SW3A-3", "SW3A-4", "SW4-2"}) {
+        auto& toggle = saved.components.emplace_back();
+        toggle.id = id;
+        toggle.type = "switch_res";
+    }
     std::ranges::find(saved.components, "SW3A-2", &wdf::SchematicComponent::id)->properties["select"] = "1";
     std::ranges::find(saved.components, "SW3A-3", &wdf::SchematicComponent::id)->properties["select"] = "1";
     saved.followFactory(drawn);
