@@ -511,6 +511,29 @@ void LitePlayer<Real, limits>::Layer::process(
     const auto mix = folded;
     // Device: no gate where the texture is below 1e-3 (it moves the hardness by less).
     const bool gated = !device || texture > 1e-3f || memory || edge;
+    if constexpr (device) {
+        // A layer whose envelopes move only the drive row: every other control is a per-block constant, so the
+        // sample loop is the drive, the overshoot, the rational clip and the restore.
+        bool still = !gated && !sag;
+        for (size_t output = 1; still && output < layerControls; ++output)
+            still = mix[output][0] == 0.f && mix[output][1] == 0.f && mix[output][2] == 0.f;
+        if (still) {
+            const float spike = overshootBeta * std::max(0.f, 1.f + mix[3][3]), bias = rest + (biasEnv ? mix[4][3] : 0.f);
+            const float hard = shape * std::max(.25f, 1.f + mix[2][3]), b = 1.f + hard * restAbs, restTerm = rest / b;
+            for (int frame = 0; frame < frames; ++frame) {
+                const auto at = static_cast<size_t>(frame);
+                const float c = mix[0][3] + mix[0][0] * signals[0][at] + mix[0][1] * signals[1][at] + mix[0][2] * signals[2][at];
+                const float driven = samples[frame] * drive * std::max(.25f, 1.f + c);
+                const float spiked = driven + spike * (driven - last);
+                last = driven;
+                const float biased = spiked + bias;
+                const float clipped = biased / (1.f + hard * lite::smoothAbs(biased)) - restTerm;
+                samples[frame] = (clipped + leak * lite::onePole((spiked - clipped) * lowInputGain, lowA, low)) * level;
+            }
+            previous = last, lowState = low;
+            return;
+        }
+    }
     for (int frame = 0; frame < frames; ++frame) {
         const auto at = static_cast<size_t>(frame);
         std::array<float, layerControls> controls{};
