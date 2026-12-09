@@ -205,7 +205,7 @@ def main():
     ap.add_argument('--all', action='store_true', help='every model of the collection (pack_models.py --all)')
     ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
     ap.add_argument('--ctl', action='store_true', help='every Lite on the control CPU (Andes simulator) only')
-    ap.add_argument('--mods', type=Path, help='modulation and analog-delay models (pack_models.py --mods)')
+    ap.add_argument('--mods', type=Path, action='append', help='modulation, delay and dynamics models (pack_models.py --mods)')
     ap.add_argument('--test-signal', action='store_true', help='the DSP\'s own test signal, no knob moves: writes '
                     'OUT_DIR/ref-<patch>.f32 (stereo, the computer build) for the pedal check (hw_check.py)')
     a = ap.parse_args()
@@ -214,7 +214,7 @@ def main():
     pack = out / 'pack'
     costs = out / 'measured.json'
     run(sys.executable, FW / 'tools/pack_models.py', pack, '--costs', costs if costs.exists() else FW / 'tools/measured.json',
-        *(['--lites', a.lites] if a.lites else []), *(['--all'] if a.all else []), *(['--mods', a.mods] if a.mods else []))
+        *(['--lites', a.lites] if a.lites else []), *(['--all'] if a.all else []), *[v for d in a.mods or [] for v in ('--mods', d)])
     manifest = json.loads((pack / 'manifest.json').read_text())
     models = manifest['models']
     index = {m['name']: i for i, m in enumerate(models)}

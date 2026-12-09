@@ -60,14 +60,13 @@ def main():
                     '(test/ctl_bench.c, hw.py ctl)')
     ap.add_argument('--spi-clock', type=lambda v: int(v, 0), help='SPI-1 +0x10 for the audio link (stock 0x3EA)')
     ap.add_argument('--spi-sweep', action='store_true', help='the DSP tries faster SPI-1 clocks first (command 0x7F0F)')
-    ap.add_argument('--mods', type=Path, help='modulation and analog-delay models (pack_models.py --mods)')
+    ap.add_argument('--mods', type=Path, action='append', help='modulation, delay and dynamics models (pack_models.py --mods)')
     a = ap.parse_args()
     work = Path(tempfile.mkdtemp(prefix='gp50rig-build-'))
     try:
         pack = [sys.executable, HERE / 'tools/pack_models.py', work / 'pack'] + (['--costs', a.costs] if a.costs else []) \
             + (['--lites', a.lites] if a.lites else []) + (['--all'] if a.all else []) \
-            + (['--block', str(a.block)] if a.block else []) \
-            + (['--mods', a.mods] if a.mods else [])
+            + (['--block', str(a.block)] if a.block else []) + [v for d in a.mods or [] for v in ('--mods', d)]
         print(run(*pack), end='')
         hot = player_object(work, a.opengp5)
         sim = HERE / 'opengp5/build'
