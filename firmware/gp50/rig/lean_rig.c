@@ -169,12 +169,14 @@ static void slot_knobs(rig_slot *s)
     if (s->engine == LEAN_ENGINE_CAB) s->gain = powf(10.0f, ((float)s->knob[0] - 128.0f) * (12.0f / 128.0f / 20.0f));
 }
 
-/* the rig on x (volts in, digital level out); left/right get the stereo result */
-GP5_CODE_RAM static void rig_process(float *x, float *left, float *right)
+/* the rig on the guitar (digital level in and out): left, and right when the hall made it stereo (returns 1 then) */
+GP5_CODE_RAM static int rig_process(const float *in, float *left, float *right)
 {
+    static float x[GP5_BLOCK];
     uint32_t total = 0;
     float out_gain = 1.0f / RIG_VOLTS;
     int stereo = 0;
+    for (unsigned n = 0; n < GP5_BLOCK; n++) x[n] = RIG_VOLTS * in[n];
     for (unsigned i = 0; i < LEAN_SLOTS; i++) {
         rig_slot *s = &rig[i];
         uint32_t t0 = GP5_CYCLE_COUNT();
@@ -183,9 +185,8 @@ GP5_CODE_RAM static void rig_process(float *x, float *left, float *right)
         switch (s->engine) {
         case LEAN_ENGINE_LITE: lite_player_process(s->lite, x, (int)GP5_BLOCK); out_gain = s->gain; break;
         case LEAN_ENGINE_CAB:
-            for (unsigned n = 0; n < GP5_BLOCK; n++) x[n] *= out_gain;
+            cab_block(x, s->gain * out_gain);
             out_gain = 1.0f;
-            cab_block(x, s->gain);
             break;
         case LEAN_ENGINE_GATE: gate_block(s, x); break;
         case LEAN_ENGINE_DELAY: delay_block(s, x); break;
@@ -201,13 +202,13 @@ GP5_CODE_RAM static void rig_process(float *x, float *left, float *right)
         total += s->last;
     }
     if (total > rig_total_worst) rig_total_worst = total;
-    float target = rig_hold ? 0.0f : rig_level, step = (target - hold_gain) / GP5_BLOCK;
-    for (unsigned n = 0; n < GP5_BLOCK; n++) {
-        float g = (hold_gain + step * (float)(n + 1u)) * (stereo ? 1.0f : out_gain);
-        if (!stereo) left[n] = right[n] = x[n];
-        left[n] *= g, right[n] *= g;
-    }
+    float target = rig_hold ? 0.0f : rig_level, step = (target - hold_gain) / GP5_BLOCK, g = hold_gain;
+    if (stereo)
+        for (unsigned n = 0; n < GP5_BLOCK; n++) g += step, left[n] *= g, right[n] *= g;
+    else
+        for (unsigned n = 0; n < GP5_BLOCK; n++) g += step, left[n] = g * out_gain * x[n];
     hold_gain = target;
+    return stereo;
 }
 
 static uint32_t rig_get32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }

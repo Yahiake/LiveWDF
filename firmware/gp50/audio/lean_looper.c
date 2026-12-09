@@ -238,10 +238,12 @@ static void seam_step(lean_looper *l)
 
 void lean_looper_process(lean_looper *l, float *io)
 {
-    float rec[LEAN_LOOP_N], play[LEAN_LOOP_N] = { 0 }, up[64];
+    float rec[LEAN_LOOP_N], play[LEAN_LOOP_N], up[64];
     float target = l->state == LEAN_LOOP_PLAYING || l->state == LEAN_LOOP_OVERDUB ? 1.0f : 0.0f;
     int recording = (l->state == LEAN_LOOP_RECORDING || l->closing) && l->rec < l->cap;
     int heard = target > 0.0f || l->gain > 0.0f;
+    if (heard)                                  /* not = { 0 }: the DSP's memset is a byte loop (an idle block's 645 slots) */
+        for (unsigned n = 0; n < LEAN_LOOP_N; n += 4u) play[n] = play[n + 1u] = play[n + 2u] = play[n + 3u] = 0.0f;
     if (recording || l->state == LEAN_LOOP_OVERDUB) decimate(l, io, rec);
     else for (unsigned n = 0; n < LEAN_LOOP_TAPS - 1u; n++) l->dec_hist[n] = io[64u - (LEAN_LOOP_TAPS - 1u) + n] * l->rec_level;
     if (recording) {

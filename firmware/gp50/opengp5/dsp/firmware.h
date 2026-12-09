@@ -39,30 +39,39 @@ static void fw_init(void)
 
 static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
 {
-    static float dry[GP5_BLOCK], x[GP5_BLOCK], left[GP5_BLOCK], right[GP5_BLOCK];   /* off the 4 KB stack */
+    static float dry[GP5_BLOCK], left[GP5_BLOCK], right[GP5_BLOCK], mono[GP5_BLOCK];   /* off the 4 KB stack */
+    float peak = in_peak;
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
-        dry[n] = test_on ? test_input() : (float)in[n] / GP5_FULL_SCALE;
-        x[n] = RIG_VOLTS * dry[n];
-        float a = dry[n] < 0.0f ? -dry[n] : dry[n];
-        if (a > in_peak) in_peak = a;
+        dry[n] = test_on ? test_input() : (float)in[n] * (1.0f / GP5_FULL_SCALE);
+        float a = __builtin_fabsf(dry[n]);
+        peak = a > peak ? a : peak;
     }
+    in_peak = peak;
+    int stereo = 1;
     if (tuner_on) {
         lean_tuner_process(&tuner, dry);
         for (unsigned n = 0; n < GP5_BLOCK; n++) left[n] = right[n] = tuner_mute ? 0.0f : dry[n];
     } else {
-        rig_process(x, left, right);
-        for (unsigned n = 0; n < GP5_BLOCK; n++) dry[n] = x[n] = 0.5f * (left[n] + right[n]);
-        lean_looper_process(&looper, x);          /* adds the loop to what was played */
-        for (unsigned n = 0; n < GP5_BLOCK; n++) left[n] += x[n] - dry[n], right[n] += x[n] - dry[n];
+        stereo = rig_process(dry, left, right);
+        if (stereo) {
+            for (unsigned n = 0; n < GP5_BLOCK; n++) mono[n] = 0.5f * (left[n] + right[n]);
+            lean_looper_process(&looper, mono);      /* adds the loop to what was played */
+            for (unsigned n = 0; n < GP5_BLOCK; n++) {
+                float loop = mono[n] - 0.5f * (left[n] + right[n]);
+                left[n] += loop, right[n] += loop;
+            }
+        } else lean_looper_process(&looper, left);
     }
+    peak = out_peak;
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
         float l = left[n] > 0.999f ? 0.999f : left[n] < -0.999f ? -0.999f : left[n];
-        float r = right[n] > 0.999f ? 0.999f : right[n] < -0.999f ? -0.999f : right[n];
-        float a = l < 0.0f ? -l : l;
-        if (a > out_peak) out_peak = a;
+        float r = stereo ? (right[n] > 0.999f ? 0.999f : right[n] < -0.999f ? -0.999f : right[n]) : l;
+        float a = __builtin_fabsf(l);
+        peak = a > peak ? a : peak;
         out_left[n] = (int32_t)(l * GP5_FULL_SCALE);
         out_right[n] = (int32_t)(r * GP5_FULL_SCALE);
     }
+    out_peak = peak;
 }
 
 static void put_status(uint8_t *p, int reset)

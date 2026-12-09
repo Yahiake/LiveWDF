@@ -210,7 +210,8 @@ void fw_init(void)
     lean_ui_init();
 }
 
-/* for the computer (gp5_link.py set / 7E 11): 0x100 + n loads patch n, 0x200 switches the DSP's test signal; 0x300 + 2i
+/* for the computer (gp5_link.py set / 7E 11): 0x100 + n loads patch n, 0x200 switches the DSP's test signal, 0x201 sends
+ * a looper command (enum lean_loop_cmd) as the footswitches would; 0x300 + 2i
  * and + 1 read the low and high half of the DSP's status word i (lean_link.h), 0x3FF the patch the DSP plays */
 int fw_param_get(uint32_t id, uint32_t *value)
 {
@@ -223,6 +224,7 @@ int fw_param_set(uint32_t id, uint32_t value)
 {
     if (id >= 0x100u && id < 0x100u + lean_factory_count) return lean_ui_patch(id - 0x100u);
     if (id == 0x200u) { send(LEAN_ID_TEST, value); return 1; }
+    if (id == 0x201u) { send(LEAN_ID_LOOPER, value); return 1; }
     return 0;
 }
 
