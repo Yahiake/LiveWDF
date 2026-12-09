@@ -135,7 +135,7 @@ LEAN_LOOP_HOT static void dec_add(const lean_loop_dec *d, unsigned k, unsigned j
 #define JOB_SEAM "zSbbbbaDbbbbwEAqqqq"
 #define JOB_COPY "c"
 
-LEAN_LOOP_HOT static void step(lean_looper *l)
+LEAN_LOOP_HOT static void job_step(lean_looper *l)
 {
     lean_loop_job *j = &l->job[l->job_at];
     switch (*j->op++) {
@@ -155,22 +155,22 @@ LEAN_LOOP_HOT static void step(lean_looper *l)
     if (!*j->op) l->job_at = (uint8_t)((l->job_at + 1u) % LEAN_LOOP_JOBS), l->jobs--;
 }
 
-static void queue(lean_looper *l, const char *op, uint8_t *dst, const uint8_t *src)
+static void job_add(lean_looper *l, const char *op, uint8_t *dst, const uint8_t *src)
 {
-    while (l->jobs == LEAN_LOOP_JOBS) step(l);
+    while (l->jobs == LEAN_LOOP_JOBS) job_step(l);
     lean_loop_job *j = &l->job[(l->job_at + l->jobs++) % LEAN_LOOP_JOBS];
     j->op = op, j->dst = dst, j->src = src;
 }
 
-static void queue_encode(lean_looper *l, const float *x, uint8_t *to)
+static void job_encode(lean_looper *l, const float *x, uint8_t *to)
 {
-    while (l->held_busy) step(l);
+    while (l->held_busy) job_step(l);
     memcpy(l->held, x, sizeof l->held);
     l->held_busy = 1;
-    queue(l, JOB_ENCODE, to, 0);
+    job_add(l, JOB_ENCODE, to, 0);
 }
 
-static int writes(const lean_looper *l, const uint8_t *p)     /* a queued job still writes block p */
+static int job_writes(const lean_looper *l, const uint8_t *p)     /* a queued job still writes block p */
 {
     for (unsigned i = 0; i < l->jobs; i++)
         if (l->job[(l->job_at + i) % LEAN_LOOP_JOBS].dst == p) return 1;
@@ -357,7 +357,7 @@ LEAN_LOOP_HOT static void commit_entry(lean_looper *l)
     const uint8_t *in = l->ring + slot * LEAN_LOOP_BLOCK_BYTES;
     l->ring_tail++;
     if (i >= l->len) return;
-    if (!l->layered) { queue(l, JOB_MIX, base_block(l, i), in); return; }
+    if (!l->layered) { job_add(l, JOB_MIX, base_block(l, i), in); return; }
     if (l->ring_idx[slot] & 0x80000000u) {
         uint32_t words = (l->half + 31u) / 32u;
         for (uint32_t w = 0; w < words; w++) {
@@ -367,9 +367,9 @@ LEAN_LOOP_HOT static void commit_entry(lean_looper *l)
         l->undone = 0;
         l->has_layer = 1;
     }
-    if (bit(l->latest, i)) { queue(l, JOB_MIX, layer_block(l, i), in); return; }
-    if (bit(l->valid, i)) queue(l, JOB_MIX, base_block(l, i), layer_block(l, i));
-    queue(l, JOB_COPY, layer_block(l, i), in);
+    if (bit(l->latest, i)) { job_add(l, JOB_MIX, layer_block(l, i), in); return; }
+    if (bit(l->valid, i)) job_add(l, JOB_MIX, base_block(l, i), layer_block(l, i));
+    job_add(l, JOB_COPY, layer_block(l, i), in);
     set_bit(l->valid, i);
     set_bit(l->latest, i);
 }
@@ -404,7 +404,7 @@ LEAN_LOOP_HOT static void interpolate(lean_looper *l, const float *in, float *ou
 /* The block recorded past the loop end crossfaded into the loop's first block, in the band domain. */
 static void seam_step(lean_looper *l)
 {
-    queue(l, JOB_SEAM, base_block(l, 0), base_block(l, l->len));
+    job_add(l, JOB_SEAM, base_block(l, 0), base_block(l, l->len));
     l->layered = l->len <= l->half;
     l->closing = l->seam_due = 0;
 }
@@ -428,7 +428,7 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
         for (unsigned k = 0; k < 4u; k++) l->rec_b[k * BAND_N + l->rphase] = cols[k * LEAN_LOOP_COLS + c];
         if (++l->rphase == BAND_N) {
             l->rphase = 0;
-            queue_encode(l, l->rec_b, base_block(l, l->rec++));
+            job_encode(l, l->rec_b, base_block(l, l->rec++));
             if (l->state == LEAN_LOOP_RECORDING && l->rec + LEAN_LOOP_SEAM >= l->cap) {
                 close_loop(l);
                 l->state = LEAN_LOOP_PLAYING;
@@ -442,7 +442,7 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
                 l->play_layer = l->layered && bit(l->valid, l->pos) && !(l->undone && bit(l->latest, l->pos));
                 for (unsigned i = 0; i <= l->play_layer; i++) {
                     uint8_t *p = i ? layer_block(l, l->pos) : base_block(l, l->pos);
-                    while (writes(l, p)) step(l);
+                    while (job_writes(l, p)) job_step(l);
                     dec_head(l, p, &l->play[i]);
                 }
             }
@@ -458,7 +458,7 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
             l->phase = 0;
             if (l->state == LEAN_LOOP_OVERDUB && l->ring_head - l->ring_tail < LEAN_LOOP_RING) {
                 uint32_t slot = l->ring_head % LEAN_LOOP_RING;
-                queue_encode(l, l->dub_b, l->ring + slot * LEAN_LOOP_BLOCK_BYTES);
+                job_encode(l, l->dub_b, l->ring + slot * LEAN_LOOP_BLOCK_BYTES);
                 l->ring_idx[slot] = l->pos | (l->ring_head == l->ring_pending ? 0x80000000u : 0u);
                 l->ring_head++;
             }
@@ -468,7 +468,7 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
     }
     if (l->phase >= BAND_N / 2u && (l->phase - BAND_N / 2u) % 8u < LEAN_LOOP_COLS && l->ring_tail != (l->pending ? l->ring_pending : l->ring_head)) commit_entry(l);   /* off the decode and encode blocks */
     if (l->seam_due && l->rec >= l->len + LEAN_LOOP_SEAM) seam_step(l);
-    for (unsigned n = 0; n < LEAN_LOOP_STEPS && l->jobs; n++) step(l);
+    for (unsigned n = 0; n < LEAN_LOOP_STEPS && l->jobs; n++) job_step(l);
     if (!heard) return;
     interpolate(l, play, up);
     for (unsigned n = 0; n < LEAN_LOOP_IO; n++) {
