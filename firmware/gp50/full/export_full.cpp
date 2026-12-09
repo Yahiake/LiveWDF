@@ -356,7 +356,7 @@ struct PlanExport {
     const Export* rows = nullptr;
     std::vector<PlanLaw> laws;
     std::vector<std::vector<float>> tables;
-    std::vector<float> mutual, gate, senseRows, probeRows, nextRows, seedRows, v0, pole0, rail, slew, gate0, reverseV0, reverseI0;
+    std::vector<float> buffer, mutual, gate, senseRows, probeRows, nextRows, seedRows, v0, pole0, rail, slew, gate0, reverseV0, reverseI0;
     std::vector<PlanEntry> reverse;
     std::vector<PlanPole> linearPoles;
     std::vector<FullDevice> fets, reverseLaws;
@@ -370,10 +370,11 @@ struct PlanExport {
             if (!tables[i].empty()) laws[i].table = tables[i].data();
         model = {static_cast<unsigned short>(rows->model.states), static_cast<unsigned short>(rows->model.ports),
                  static_cast<unsigned short>(laws.size()), static_cast<unsigned short>(rows->model.amps),
-                 static_cast<unsigned short>(reverse.size()), static_cast<unsigned short>(linearPoles.size()), laws.data(),
+                 static_cast<unsigned short>(reverse.size()), static_cast<unsigned short>(linearPoles.size()),
+                 static_cast<unsigned short>(buffer.size() / 2), laws.data(),
                  mutual.data(), gate.data(), nullptr, nullptr, nullptr, senseRows.data(), probeRows.data(), nextRows.data(),
                  seedRows.empty() ? nullptr : seedRows.data(), reverse.data(), reverseLaws.data(), reverseV0.data(), reverseI0.data(), fets.data(), v0.data(),
-                 pole0.data(), rail.data(), gate0.data(), slew.data(), linearPoles.data(), railed};
+                 pole0.data(), rail.data(), gate0.data(), slew.data(), buffer.data(), linearPoles.data(), railed};
     }
 
     // Each law's table over [lo, hi] volts of its drive, as deviations from its unknown at rest.
@@ -402,8 +403,8 @@ FullDevice diodeLaw(const wdf::DiodeModel& m)
 PlanExport composePlan(const Preview& e, const wdf::Engine& plain, const wdf::LoadedJunctionPlan& p, const Export& rows,
                        bool seeded)
 {
-    if (!p.strings.empty() || !p.buffers.empty() || !p.reverseCutoffs.empty() || p.fullJunctions)
-        throw Unsupported("diode strings, buffer or cutoff guards, or full junction laws");
+    if (!p.strings.empty() || !p.reverseCutoffs.empty() || p.fullJunctions)
+        throw Unsupported("diode strings, cutoff guards, or full junction laws");
     PlanExport x;
     x.rows = &rows;
     const int k = e.rootCount(), m = static_cast<int>(p.laws.size()), affine = static_cast<int>(p.affineRows.size());
@@ -561,6 +562,15 @@ PlanExport composePlan(const Preview& e, const wdf::Engine& plain, const wdf::Lo
         emit(x.probeRows, row, W1);
     }
     for (const auto& rv : x.reverse) emit(x.probeRows, voltage[rv.col], W1);
+    for (const auto& b : p.buffers) {
+        const double sign = e.bjt(b.device).pnp ? -1.0 : 1.0;
+        Row base = voltage[b.port + 1], bc(W1);
+        for (int c = 0; c < W1; ++c) bc[c] = base[c] - voltage[b.port][c];
+        emit(x.probeRows, base, W1);
+        emit(x.probeRows, bc, W1);
+        x.buffer.push_back(narrow(sign));
+        x.buffer.push_back(narrow(.15 - sign * (vv[b.port + 1] - vv[b.port])));
+    }
     for (const auto& next : rows.nextDev) {
         Row row(Z, 0.0);
         for (int c = 0; c < 2 + S; ++c) row[c] = next[c];
@@ -588,7 +598,7 @@ PlanExport composePlan(const Preview& e, const wdf::Engine& plain, const wdf::Lo
         x.slew.push_back(narrow(e.maxDv(a)));
     }
     for (int i = 0; i < k; ++i) x.v0.push_back(narrow(vv[i]));
-    for (auto* v : {&x.pole0, &x.rail, &x.slew, &x.reverseV0, &x.reverseI0})
+    for (auto* v : {&x.pole0, &x.rail, &x.slew, &x.reverseV0, &x.reverseI0, &x.buffer})
         if (v->empty()) v->push_back(0.f);
     return x;
 }
@@ -794,19 +804,19 @@ void writePlanArrays(std::ostream& out, const PlanExport& x, const std::string& 
     devices("fets", x.fets);
     for (auto [n, v] : {std::pair{"mutual", &x.mutual}, {"gate", &x.gate}, {"reverse_v0", &x.reverseV0},
                         {"reverse_i0", &x.reverseI0}, {"v0", &x.v0}, {"pole0", &x.pole0}, {"rail", &x.rail},
-                        {"gate0", &x.gate0}, {"slew", &x.slew}})
+                        {"gate0", &x.gate0}, {"slew", &x.slew}, {"buffer", &x.buffer}})
         array(out, "float", (p + n).c_str(), *v);
     const size_t w0 = 2u + m.states + m.amps, w1 = w0 + m.laws, z = w1 + m.opposite;
     rowsFunction(out, (p + "sense").c_str(), x.senseRows, 2u * m.laws, w0, false);
-    rowsFunction(out, (p + "probe").c_str(), x.probeRows, m.linear_poles + m.opposite, w1, false);
+    rowsFunction(out, (p + "probe").c_str(), x.probeRows, m.linear_poles + m.opposite + 2u * m.buffers, w1, false);
     rowsFunction(out, (p + "next").c_str(), x.nextRows, m.states + 1u, z, false);
     if (!x.seedRows.empty()) array(out, "float", (p + "seed_rows").c_str(), x.seedRows);
     out << std::dec << "static const struct PlanModel " << p << "model = {" << m.states << ", " << m.ports << ", " << m.laws
-        << ", " << m.amps << ", " << m.opposite << ", " << m.linear_poles << ",\n    " << p << "laws, " << p << "mutual, " << p
+        << ", " << m.amps << ", " << m.opposite << ", " << m.linear_poles << ", " << m.buffers << ",\n    " << p << "laws, " << p << "mutual, " << p
         << "gate, " << p << "sense, " << p << "probe, " << p << "next, 0, 0, 0, " << (x.seedRows.empty() ? "0" : p + "seed_rows")
         << ", ";
     for (const char* n : {"reverse", "reverse_laws", "reverse_v0", "reverse_i0", "fets", "v0", "pole0", "rail", "gate0",
-                          "slew"})
+                          "slew", "buffer"})
         out << p << n << ", ";
     out << p << "linear_poles, " << railed << "};\n";
 }

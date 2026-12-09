@@ -42,12 +42,13 @@ struct PlanPole { unsigned char port, amp; float source, history; };
  * unknowns | opposite diodes' currents] (deviations): no port voltage or current the plan does not read is formed, and
  * the affine op-amp currents, which would cancel large terms in float, are folded in. */
 struct PlanModel {
-    unsigned short states, ports, laws, amps, opposite, linear_poles;
+    unsigned short states, ports, laws, amps, opposite, linear_poles, buffers;
     const struct PlanLaw *law;
     const float *mutual;           /* laws x laws */
     const float *gate;             /* laws x laws: what the unknowns add to a FET law's gate */
     void (*sense)(const float *z, float *o); /* each law's drive, then each FET law's gate */
-    void (*probe)(const float *z, float *o); /* each folded pole's input difference, then each opposite diode's voltage */
+    void (*probe)(const float *z, float *o); /* each folded pole's input difference, each opposite diode's voltage, each
+                                              * buffer transistor's base and base-collector voltage */
     void (*next)(const float *z, float *o);  /* the next states, then the output */
     const float *sense_rows, *probe_rows, *next_rows; /* the same, as data, when no function is emitted */
     const float *seed_rows;            /* every port's voltage, then current: what a swap to the railed plan seeds from */
@@ -60,6 +61,7 @@ struct PlanModel {
     const float *rail;                 /* each amp's low and high rail, absolute */
     const float *gate0;                /* per law: a FET's gate voltage at rest */
     const float *slew;                 /* each amp's largest source step, 0 when none */
+    const float *buffer;               /* each buffer transistor's sign and base-collector headroom at rest */
     const struct PlanPole *linear_pole;
     const struct PlanModel *railed;    /* every op-amp a law, clamped: the engine swaps to it for good once one rails */
 };
@@ -151,7 +153,7 @@ static inline __attribute__((always_inline)) unsigned plan_solve(const struct Pl
                                                                  const unsigned n)
 {
     const unsigned states = m->states, at_amps = 2u + states, at_dq = at_amps + m->amps, at_reverse = at_dq + n;
-    float *z = s->z, sense[2 * PLAN_MAX_LAWS], probe[FULL_MAX_AMPS + PLAN_MAX_LAWS], next[FULL_MAX_STATES + 1];
+    float *z = s->z, sense[2 * PLAN_MAX_LAWS], probe[FULL_MAX_AMPS + PLAN_MAX_LAWS + PLAN_MAX_PORTS], next[FULL_MAX_STATES + 1];
     float drive[PLAN_MAX_LAWS], raw[PLAN_MAX_LAWS], correction[PLAN_MAX_LAWS], slope[PLAN_MAX_LAWS];
     float low[PLAN_MAX_LAWS], high[PLAN_MAX_LAWS], matrix[PLAN_MAX_LAWS][FULL_MAX_CURRENTS], step[PLAN_MAX_LAWS];
     unsigned missed = 0;
@@ -269,7 +271,7 @@ static inline __attribute__((always_inline)) unsigned plan_solve(const struct Pl
     }
 
     for (unsigned j = 0; j < n; ++j) z[at_dq + j] = s->dq[j];
-    PLAN_ROWS(m, probe, m->linear_poles + m->opposite, at_reverse, z, probe);
+    PLAN_ROWS(m, probe, m->linear_poles + m->opposite + 2u * m->buffers, at_reverse, z, probe);
     float demand[FULL_MAX_AMPS];
     for (unsigned e = 0; e < m->linear_poles; ++e) {
         const struct PlanPole *p = &m->linear_pole[e];
@@ -280,6 +282,12 @@ static inline __attribute__((always_inline)) unsigned plan_solve(const struct Pl
              (slew > 0.0f && fabsf(demand[e] - previous) > slew)) &&
             m->railed)
             return 0;
+    }
+    /* A buffer transistor linearised at rest holds while its base stays within 12 mV and it stays out of saturation;
+     * past that the engine declines to its full solve, which the pedal does not have: it counts a miss. */
+    for (unsigned e = 0; e < m->buffers; ++e) {
+        const float *b = &probe[m->linear_poles + m->opposite + 2u * e];
+        missed |= fabsf(b[0]) > 0.012f || m->buffer[2 * e] * b[1] > m->buffer[2 * e + 1];
     }
     for (unsigned e = 0; e < m->opposite; ++e) {
         /* The diode opposite a tabulated one, at its own exact law (the engine's DiodeModel::eval). */
