@@ -4,8 +4,8 @@
 #include <math.h>
 #include <string.h>
 
-const char *const lean_kind_name[LEAN_KINDS] = { "Gate", "Comp", "Drive", "Drive 2", "Amp", "Mod", "EQ", "Power",
-                                                 "Cab", "Delay", "Reverb" };
+const char *const lean_kind_name[LEAN_KINDS] = { "Gate", "Wah", "Comp", "Drive", "Dist", "Amp", "Mod", "EQ",
+                                                 "Power", "Cab", "Delay", "Reverb" };
 
 static uint32_t cycles(uint32_t slots) { return (uint32_t)(((uint64_t)slots * LEAN_CYCLES_PER_KSLOT + 999u) / 1000u); }
 

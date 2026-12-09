@@ -23,7 +23,7 @@ TREE = FW.parents[1]
 sys.path.insert(0, str(FW))
 import build                                                # noqa: E402  (the DSP player objects, as the image has them)
 
-KINDS = ['Gate', 'Comp', 'Drive', 'Drive 2', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
+KINDS = ['Gate', 'Wah', 'Comp', 'Drive', 'Dist', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 CMD_BEGIN, CMD_DATA, CMD_END, CMD_SLOT, CMD_HOLD, CMD_STATUS, CMD_KNOB, CMD_SET, CMD_ORDER = range(0x7F20, 0x7F29)
 ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 18
 BLOCK = 64
@@ -200,11 +200,12 @@ def main():
     ap.add_argument('out', type=Path)
     ap.add_argument('--seconds', type=float, default=3.0)
     ap.add_argument('--block', type=int, default=64, choices=(16, 24, 32, 48, 64), help='samples per DSP block (firmware.json audio.block)')
-    ap.add_argument('--only', help='comma-separated patch names')
+    ap.add_argument('--only', help='comma-separated patch or model names')
     ap.add_argument('--patches', action='store_true', help='the factory patches only')
     ap.add_argument('--all', action='store_true', help='every model of the collection (pack_models.py --all)')
     ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
     ap.add_argument('--ctl', action='store_true', help='every Lite on the control CPU (Andes simulator) only')
+    ap.add_argument('--mods', type=Path, help='modulation and analog-delay models (pack_models.py --mods)')
     ap.add_argument('--test-signal', action='store_true', help='the DSP\'s own test signal, no knob moves: writes '
                     'OUT_DIR/ref-<patch>.f32 (stereo, the computer build) for the pedal check (hw_check.py)')
     a = ap.parse_args()
@@ -213,7 +214,7 @@ def main():
     pack = out / 'pack'
     costs = out / 'measured.json'
     run(sys.executable, FW / 'tools/pack_models.py', pack, '--costs', costs if costs.exists() else FW / 'tools/measured.json',
-        *(['--lites', a.lites] if a.lites else []), *(['--all'] if a.all else []))
+        *(['--lites', a.lites] if a.lites else []), *(['--all'] if a.all else []), *(['--mods', a.mods] if a.mods else []))
     manifest = json.loads((pack / 'manifest.json').read_text())
     models = manifest['models']
     index = {m['name']: i for i, m in enumerate(models)}
@@ -246,13 +247,12 @@ def main():
     measured = json.loads((out / 'measured.json').read_text()) if (out / 'measured.json').exists() else {}
     runs = [('patch', p['name'], p) for p in manifest['patches'] if not a.only or p['name'] in a.only.split(',')]
     level = {p['name']: p['level'] for p in manifest['patches']}
-    runs += [('model', m['name'], dict(models=[m['name']])) for m in models] if not (a.only or a.patches or a.test_signal) else []
+    runs += [('model', m['name'], dict(models=[m['name']])) for m in models if not a.only or m['name'] in a.only.split(',')] if not (a.patches or a.test_signal) else []
     for what, name, run_ in runs:
         names, on, order = run_['models'], None, run_.get('order')
         slots = [None] * len(KINDS)
-        for n in names:                                   # a second drive plays on Drive 2
-            k = KINDS.index(models[index[n]]['kind'])
-            slots[k + (models[index[n]]['kind'] == 'Drive' and slots[k] is not None)] = index[n]
+        for n in names:
+            slots[KINDS.index(models[index[n]]['kind'])] = index[n]
         knobs = [defaults(i) for i in slots]
         if run_.get('slots'):                              # the patch's own knobs, on/off and order (artist rigs)
             slots = [s and s[0] for s in run_['slots']]

@@ -21,18 +21,17 @@
  * 64, scaled to the pedal's 64); its codec work runs a few steps a call, so the worst call is mostly per sample too */
 #define LEAN_LOOPER_CYCLES ((2170u + 300u * GP5_BLOCK) * 64u / GP5_BLOCK)
 #define LEAN_LOOPER_WORST_CYCLES ((9670u + 987u * GP5_BLOCK) * 64u / GP5_BLOCK)
-#define LEAN_RAM_ARENA 8192u            /* per Lite slot */
+#define LEAN_RAM_ARENA 7680u            /* per Lite slot: the largest Lite (5150 III) is 7556 B; ten fit the 128 KB bank */
 /* A patch with slots on the control CPU (lean_patch.ctl): the DSP waits for the run's answer, which comes first in the
  * link's exchange; the wire's bytes up to it per 64 samples, 192 cycles a byte */
 #define LEAN_OVF_WAIT_CYCLES ((40u + 4u * GP5_BLOCK) * 192u * 64u / GP5_BLOCK)
 
-/* the slots in the desktop's default order (ChainSlots.h defaultOrder), modulation and EQ in the amp's effects loop as
- * there; the second drive slot plays Drive models */
-enum lean_kind { LEAN_GATE, LEAN_COMP, LEAN_DRIVE, LEAN_DRIVE2, LEAN_AMP, LEAN_MOD, LEAN_EQ, LEAN_POWER, LEAN_CAB, LEAN_DELAY,
-                 LEAN_REVERB, LEAN_KINDS };
+/* the slots in the desktop's default order (ChainSlots.h circuitSlots, defaultOrder), modulation and EQ in the amp's
+ * effects loop as there; each circuit slot offers its desktop list */
+enum lean_kind { LEAN_GATE, LEAN_WAH, LEAN_COMP, LEAN_DRIVE, LEAN_DIST, LEAN_AMP, LEAN_MOD, LEAN_EQ, LEAN_POWER, LEAN_CAB,
+                 LEAN_DELAY, LEAN_REVERB, LEAN_KINDS };
 #define LEAN_SLOTS LEAN_KINDS
-#define LEAN_SLOT_KIND(s) ((s) == LEAN_DRIVE2 ? LEAN_DRIVE : (s))
-#define LEAN_LITE_SLOTS 9u              /* every slot but the cab and reverb can play a Lite: an arena each on the DSP */
+#define LEAN_LITE_SLOTS 10u             /* every slot but the cab and reverb can play a Lite: an arena each on the DSP */
 #define LEAN_KNOBS 11u                  /* the most knobs a model in the pack has (pack_models.py checks) */
 #define LEAN_NO_MODEL 0xFFu
 
