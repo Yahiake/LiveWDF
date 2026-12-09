@@ -3176,10 +3176,14 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
     copyXmlToBinary(state, block);
     setStateInformation(block.getData(), static_cast<int>(block.getSize()));
 
-    for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i)
-        if (const auto file = preset.getStringAttribute(juce::String(chain::circuitSlots[static_cast<size_t>(i)].id) + "_file");
-            file.isNotEmpty() && !slot(i).loadCircuitFromFile(FactorySchematics::folder().getChildFile(file)))
+    for (int i = 0; i < static_cast<int>(chain::circuitSlots.size()); ++i) {
+        const auto id = juce::String(chain::circuitSlots[static_cast<size_t>(i)].id);
+        const auto file = preset.getStringAttribute(id + "_file"), unit = preset.getStringAttribute(id + "_unit");
+        if (file.isNotEmpty())
+            slot(i).setUnits(wdf::Unit::parse(unit.toStdString()), wdf::Unit::parse(preset.getStringAttribute(id + "_unit_right", unit).toStdString()));
+        if (file.isNotEmpty() && !slot(i).loadCircuitFromFile(FactorySchematics::folder().getChildFile(file)))
             return false;
+    }
     for (const auto* knob : preset.getChildIterator()) {
         const bool isSwitch = knob->hasTagName("SWITCH");
         if (!isSwitch && !knob->hasTagName("KNOB"))
