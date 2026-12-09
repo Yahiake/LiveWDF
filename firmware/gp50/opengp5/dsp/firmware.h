@@ -97,7 +97,7 @@ static void fw_link_early(const int32_t *in, int32_t *out) { (void)in; (void)out
 static void put_status(uint8_t *p, int reset)
 {
     uint32_t w[LEAN_STATUS_WORDS];
-    w[LEAN_ST_LOOP] = (uint32_t)(looper.state | lean_looper_can_undo(&looper) << 8 | looper.undone << 9);
+    w[LEAN_ST_LOOP] = (uint32_t)(looper.state | lean_looper_can_undo(&looper) << 8 | looper.undone << 9 | looper.rd << 10);
     w[LEAN_ST_POS] = looper.pos;
     w[LEAN_ST_LEN] = looper.len;
     w[LEAN_ST_REC] = looper.rec;
