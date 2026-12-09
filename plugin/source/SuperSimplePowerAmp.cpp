@@ -268,6 +268,13 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
             next.skipSize_ = resampleTaps(next.skipTaps_, next.skipSize_, rate);
         next.knobsMoved_ = true;
     }
+    if (const auto& level = root["level_curve"]; level.isObject()) {
+        next.levelPoints_ = readNumbers(next, level["gain_db"], next.levelCurve_);
+        next.levelLowDb_ = number(level["low_db"], 0.f);
+        next.levelSpanDb_ = number(level["span_db"], 0.f);
+        if (next.levelPoints_ < 2 || next.levelSpanDb_ <= 0.f)
+            return false;
+    }
     if (rate != fittedRate)
         for (auto* alpha : {&next.control_.lowAlpha, &next.control_.fastAlpha, &next.control_.slowAlpha, &next.control_.maxAlpha})
             *alpha = static_cast<float>(pole(*alpha, rate));

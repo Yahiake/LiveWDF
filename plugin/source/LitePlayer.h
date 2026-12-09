@@ -306,6 +306,11 @@ struct LitePlayer {
     std::array<float, maxKernel - 1> skipHistory_{};
     bool bandLimited_ = false;
     std::array<float, maxCurvePoints> skipCurve_{};
+    // level_curve: an output gain (dB) over the input's smoothed power (dB), set per block and ramped across it. A GP-50
+    // power Lite only hears its preamp's master as input level, so its level follows the master through this curve.
+    std::array<float, maxCurvePoints> levelCurve_{};
+    int levelPoints_ = 0;
+    float levelLowDb_ = 0.f, levelSpanDb_ = 1.f, levelPower_ = 0.f, levelGain_ = 1.f;
     bool loaded_ = false, knobsMoved_ = false;
     // A sized player's tables take `arenaBytes_` of the `arenaCapacity_` bytes after it.
     uint32_t arenaBytes_ = 0, arenaCapacity_ = 0;
@@ -610,6 +615,7 @@ void LitePlayer<Real, limits>::reset() noexcept {
     control_.reset();
     bandLimit_.reset();
     skipHistory_.fill(0.f);
+    levelPower_ = 0.f;
     for (int index = 0; index < layerCount_; ++index)
         layers_[static_cast<size_t>(index)].reset();
 }
@@ -667,8 +673,22 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
             }
             std::copy_n(line.begin() + n, kept, skipHistory_.begin());
         }
+        if (levelPoints_ == 0) {
+            for (int frame = 0; frame < n; ++frame)
+                block[frame] = block[frame] * gainScale_ * zeroFade_;
+            continue;
+        }
+        float power = 0.f;
         for (int frame = 0; frame < n; ++frame)
-            block[frame] = block[frame] * gainScale_ * zeroFade_;
+            power += input[static_cast<size_t>(frame)] * input[static_cast<size_t>(frame)];
+        power /= static_cast<float>(n);
+        levelPower_ += (power > levelPower_ ? .05f : .01f) * (power - levelPower_);
+        const float db = lite::curveAt(std::span(levelCurve_).first(static_cast<size_t>(levelPoints_)),
+                                       (10.f * std::log10(levelPower_ + 1e-20f) - levelLowDb_) / levelSpanDb_);
+        const float target = std::exp(.115129255f * db), step = (target - levelGain_) / static_cast<float>(n);
+        for (int frame = 0; frame < n; ++frame)
+            block[frame] = block[frame] * gainScale_ * zeroFade_ * (levelGain_ + step * static_cast<float>(frame + 1));
+        levelGain_ = target;
     }
 }
 
