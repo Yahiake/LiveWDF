@@ -23,9 +23,9 @@ enum { BG = 0x000000, FG = 0xFFFFFF, DIM = 0x8C8C8C, FAINT = 0x3A3A3A, MINT = 0x
 enum { RIG_FACTORY = 0x80u, RIG_MINE_HEAD = 0xFEu, RIG_FACTORY_HEAD = 0xFFu };
 #define TAP_TIMEOUT_MS 2000u
 enum { PICK_DEVICE, PICK_CAB_FOR, PICK_JACK };
-#define JACK_CALIBRATE 4u                                /* the Exp jack list's row after its choices */
+#define JACK_CALIBRATE 5u                                /* the Exp jack list's row after its choices */
 
-static const char *const jack_name[] = { "Volume", "Wah", "1 switch", "2 switches", "Calibrate heel / toe" };
+static const char *const jack_name[] = { "Volume", "Wah", "1 switch", "2 switches", "Off", "Calibrate heel / toe" };
 static const char *const switch_name[] = { "A", "B", "Jack" };
 static const char *const loop_word[] = { "EMPTY", "RECORD", "PLAY", "OVERDUB", "STOPPED" };
 static const char *const note_name[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
@@ -46,6 +46,7 @@ static void patch_label(char *s);
 static void switch_press(unsigned sw);
 static int switch_on(unsigned sw);
 static int pedal_wah(void);
+static int jack_switch(void);
 
 static void factory_patch(unsigned n, lean_patch *p) { *p = lean_factory[n]; }
 
@@ -120,6 +121,8 @@ void lean_ui_init(void)
     if (!lean_global_load(&ui.global)) ui.global = (lean_global){ LEAN_GAIN_0DB, LEAN_GAIN_0DB, LEAN_GAIN_0DB, 20 };
     ui.saved_global = ui.global;
     lean_engine_global(&ui.global);
+    lean_engine_pedal_wah(ui.exp_value, ui.global.jack == LEAN_JACK_WAH && pedal_wah() ? LEAN_PEDAL_WAH
+                                  : ui.global.jack == LEAN_JACK_VOLUME ? LEAN_PEDAL_VOLUME : LEAN_PEDAL_OFF);
     if (!load(0)) load(1);
     ui.dirty = 1;
 }
@@ -184,7 +187,7 @@ static void footswitch_event(int e)
     }
     if (e != LEAN_FS_A_COMMIT && e != LEAN_FS_B_COMMIT) return;
     /* A and B are mappable only while the jack holds one or two switches; otherwise they change patches */
-    if (ui.global.jack >= LEAN_JACK_SWITCH || ui.assigning) switch_press(e == LEAN_FS_B_COMMIT);
+    if (jack_switch() || ui.assigning) switch_press(e == LEAN_FS_B_COMMIT);
     else step_patch(e == LEAN_FS_A_COMMIT ? -1 : 1);
 }
 
@@ -239,7 +242,7 @@ void lean_ui_tick(uint32_t ms)
         ui.dirty = 1;
     }
     for (unsigned sw = 0; sw < 2u; sw++)
-        lean_engine_ring_led(sw, ui.global.jack >= LEAN_JACK_SWITCH && (ui.assigning || ui.global.jack == LEAN_JACK_SWITCHES)
+        lean_engine_ring_led(sw, jack_switch() && (ui.assigning || ui.global.jack == LEAN_JACK_SWITCHES)
                                   ? switch_on(sw) : -1);
     lean_engine_status_get(&st);
     if (ui.screen != S_GLOBAL) st.in_peak = 0.0f;       /* only the global page has a meter: no redraw for it elsewhere */
@@ -373,7 +376,8 @@ static void pick_device(void)
         if (ui.pick == JACK_CALIBRATE) { ui.calibrating = 1, ui.cal_lo = ~0u, ui.cal_hi = 0; return; }
         ui.global.jack = ui.pick;
         lean_engine_global(&ui.global);
-        lean_engine_pedal_wah(ui.pick == LEAN_JACK_WAH && pedal_wah() ? 255u : ui.exp_value);
+        lean_engine_pedal_wah(ui.exp_value, ui.pick == LEAN_JACK_WAH && pedal_wah() ? LEAN_PEDAL_WAH
+                                   : ui.pick == LEAN_JACK_VOLUME ? LEAN_PEDAL_VOLUME : LEAN_PEDAL_OFF);
         return;
     }
     if (ui.pick_for) {
@@ -540,6 +544,8 @@ static unsigned wah_slot(void)
 }
 
 /* 1 when the Wah slot plays a model with a treadle knob (Cry Baby's "WAH WAH") */
+static int jack_switch(void) { return ui.global.jack == LEAN_JACK_SWITCH || ui.global.jack == LEAN_JACK_SWITCHES; }
+
 static int pedal_wah(void)
 {
     unsigned wah = wah_slot();
@@ -549,10 +555,11 @@ static int pedal_wah(void)
 void lean_ui_expression(uint8_t value)
 {
     unsigned wah = wah_slot();
-    if (ui.global.jack >= LEAN_JACK_SWITCH) { lean_ui_jack(0, value < 128u); return; }
+    if (jack_switch()) { lean_ui_jack(0, value < 128u); return; }
     ui.exp_value = value;
     int treadle = ui.global.jack == LEAN_JACK_WAH && pedal_wah();
-    lean_engine_pedal_wah(treadle ? 255u : value);       /* a wah's own curve, the EXP only sweeps its knob */
+    lean_engine_pedal_wah(value, treadle ? LEAN_PEDAL_WAH
+                                         : ui.global.jack == LEAN_JACK_VOLUME ? LEAN_PEDAL_VOLUME : LEAN_PEDAL_OFF);
     if (!treadle) return;
     ui.patch.slot[wah].knob[0] = value;                  /* the treadle */
     lean_engine_knob(wah, 0, value);
