@@ -9,7 +9,7 @@ a knob move on every slot half-way. Reported: the firmware's own per-slot cycle 
 the emulated instruction count, so they are slots), the patch's worst block, the null of the M4 output against the
 same source built for the computer, and the DSP RAM. Writes OUT_DIR/rig_emu.json and OUT_DIR/measured.json (worst
 slots per model, pack_models.py --costs). Needs unicorn (a venv), numpy, arm-none-eabi-gcc."""
-import argparse, ctypes, json, math, struct, subprocess, sys
+import argparse, ctypes, json, math, struct, subprocess, sys, zlib
 from pathlib import Path
 import numpy as np
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_BLOCK, UC_HOOK_MEM_READ
@@ -236,6 +236,8 @@ def main():
                    rms_dbfs=round(10 * math.log10(max(np.mean(y_m4 ** 2), 1e-18)), 1))
         if what == 'model':
             measured.setdefault('slots', {})[name] = max(per_slot.values())
+            if models[index[name]].get('file'):
+                measured.setdefault('blobs', {})[name] = zlib.crc32((pack / models[index[name]]['file']).read_bytes())
             result['models'].append(row)
         else:
             result['patches'].append(row)

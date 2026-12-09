@@ -354,6 +354,8 @@ def main():
     if refused.strip():
         sys.exit(refused)
     collection = {m['name']: m for m in json.loads((a.lites / 'manifest.json').read_text())['models']} if a.lites else {}
+    # a collection Lite counts its worst block with every knob moving, until rig_emu.py measured that same blob
+    worst = {r['profile']: r['all_knobs_block'] for r in map(json.loads, (a.lites / 'cost.jsonl').open())} if a.lites else {}
     lites = LITES + (collection_lites(collection) if a.all else [])
     cabs = CABS + ([(cab_name(ir.name), ir.name) for ir in sorted((TREE / 'plugin/assets/ir/cabinet').glob('*.wav'))
                     if ir.name not in {i for _, i in CABS}] if a.all else [])
@@ -379,7 +381,10 @@ def main():
             *[f'{v / 255:.6f}' for _, v in knobs])
         y = np.fromfile(out / 'ref.f32', dtype=np.float32)
         rms = float(np.sqrt(np.mean(y.astype(float) ** 2)))
-        slots = measured.get('slots', {}).get(name, collection[profile]['slots'] if profile in collection else int(table[profile][6]))
+        if name in measured.get('slots', {}) and (profile not in collection or measured.get('blobs', {}).get(name) == zlib.crc32(blob)):
+            slots = measured['slots'][name]
+        else:
+            slots = worst.get(profile, collection[profile]['slots']) if profile in collection else int(table[profile][6])
         models.append(dict(name=name, kind=kind, engine=LITE, slots=slots, ram=len(blob) - 16, data=blob, file=f'blobs/{profile}.lite',
                            gain=0.1 / rms, knobs=knobs, source=profile))
     extra = list(csv.DictReader((EXTRA / 'SOURCES.csv').open()))
