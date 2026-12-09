@@ -3,6 +3,7 @@
  * is uploaded from the pack in flash (lean_pack.c) under a hold that mutes the output, then every changed slot's state;
  * between them the status is polled. Looper, tuner, tempo and EXP go as settings. */
 #include "gp5_firmware.h"
+#include <stddef.h>
 #include "gp5_math.c"                 /* this processor has no C library: the platform's maths */
 #include "../../ui/lean_ui.c"
 #include "../../ui/lean_footswitch.c"
@@ -205,6 +206,9 @@ void fw_dsp_ready(void)                    /* a (re)started DSP holds nothing */
     resend = 0;
 }
 
+static uint8_t pedal = 255u;
+static void send_level(void) { send(LEAN_ID_LEVEL, (uint32_t)rig_want.level * pedal * pedal / (255u * 255u)); }   /* squared: about a volume pedal's taper */
+
 void lean_engine_load(const lean_patch *p)
 {
     for (unsigned s = 0; s < LEAN_SLOTS; s++)
@@ -218,7 +222,7 @@ void lean_engine_load(const lean_patch *p)
     cab_mix_at = -1;
     status_reset = 1;
     send(LEAN_ID_TEMPO, p->bpm10);
-    send(LEAN_ID_LEVEL, p->level);
+    send_level();
 }
 
 void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value)
@@ -240,7 +244,13 @@ void lean_engine_slot_on(unsigned slot, int on)
 }
 
 void lean_engine_tempo(uint16_t bpm10) { send(LEAN_ID_TEMPO, bpm10); }
-void lean_engine_expression(unsigned mode, uint8_t value) { send(LEAN_ID_EXP, mode << 8 | value); }
+void lean_engine_pedal_volume(uint8_t value)
+{
+    if (value == pedal) return;
+    pedal = value;
+    send_level();
+}
+int lean_engine_pedal_raw(unsigned *raw) { return gp50_expression_read_raw(raw); }
 void lean_engine_looper(int cmd) { send(LEAN_ID_LOOPER, (uint32_t)cmd); }
 void lean_engine_looper_levels(uint8_t rec, uint8_t play) { send(LEAN_ID_LOOP_LEVELS, (uint32_t)play << 8 | rec); }
 void lean_engine_tuner(int on, int mute) { send(LEAN_ID_TUNER, (uint32_t)(on | mute << 1)); }
@@ -258,6 +268,7 @@ void lean_engine_global(const lean_global *g)
 {
     cab_for_new |= g->cab_for != cab_for;
     cab_for = g->cab_for;
+    if (g->exp_toe) gp50_expression_set_range(g->exp_heel, g->exp_toe);
     send_float(LEAN_ID_INPUT, gain_of(g->input));
     send_float(LEAN_ID_VOLUME, gain_of(g->output));
 #ifdef GP5_USB_AUDIO
@@ -302,11 +313,11 @@ int lean_store_save(unsigned n, const lean_patch *p)
 }
 
 #define GLOBAL_ID 0x4C574731u                                  /* "LWG1" */
-int lean_global_load(lean_global *g)       /* one saved before "Adjusted for" loads with it None */
+int lean_global_load(lean_global *g)       /* one saved before "Adjusted for" or Expression loads with None, Volume */
 {
     memset(g, 0, sizeof *g);
     unsigned n = gp5_store_load(GLOBAL_ID, g, sizeof *g);
-    return n == sizeof *g || n == sizeof *g - sizeof g->cab_for;
+    return n == sizeof *g || n == offsetof(lean_global, exp) || n == offsetof(lean_global, cab_for);
 }
 int lean_global_save(const lean_global *g) { return gp5_store_save(GLOBAL_ID, g, sizeof *g); }
 

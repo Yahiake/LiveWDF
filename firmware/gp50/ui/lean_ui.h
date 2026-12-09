@@ -2,9 +2,10 @@
  * looper, tuner. Input comes as panel events, the picture goes into a 160 x 128 frame in the panel's own pixel format
  * (gp5_color); the board layer sends the changed rows.
  *
- *   Play     PARA turn: device (or EXP), push: its knobs (empty slot: pick, EXP: next mode), hold: device on/off;
+ *   Play     PARA turn: device, push: its knobs (empty slot: pick), hold: device on/off;
  *            L / M / R: the device's active row of knobs
  *   Knobs    all of the device's knobs, three a row; PARA turn: active row, push: pick a device
+ *   Global   In / Out / USB level, A4, "Adjusted for", Expression (Volume or the Wah's treadle, heel / toe calibration)
  *   Pick     PARA turn / push: choose; a device that does not fit the DSP budget is refused with a message
  *   anywhere FS A / B: patch down / up, A + B short: tuner, A + B held 1 s: looper, DRUM: tap tempo,
  *            SAVE: store the patch, EXIT: back to play
