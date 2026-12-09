@@ -251,6 +251,7 @@ void lean_engine_pedal_volume(uint8_t value)
     send_level();
 }
 int lean_engine_pedal_raw(unsigned *raw) { return gp50_expression_read_raw(raw); }
+void lean_engine_ring_led(unsigned sw, int on) { gp50_ring_led(sw, on < 0 ? 0xFFu : on ? 1u : 2u); }
 void lean_engine_looper(int cmd) { send(LEAN_ID_LOOPER, (uint32_t)cmd); }
 void lean_engine_looper_levels(uint8_t rec, uint8_t play) { send(LEAN_ID_LOOP_LEVELS, (uint32_t)play << 8 | rec); }
 void lean_engine_tuner(int on, int mute) { send(LEAN_ID_TUNER, (uint32_t)(on | mute << 1)); }
@@ -269,6 +270,7 @@ void lean_engine_global(const lean_global *g)
     cab_for_new |= g->cab_for != cab_for;
     cab_for = g->cab_for;
     if (g->exp_toe) gp50_expression_set_range(g->exp_heel, g->exp_toe);
+    gp50_jack_dual(g->jack == LEAN_JACK_SWITCHES);
     send_float(LEAN_ID_INPUT, gain_of(g->input));
     send_float(LEAN_ID_VOLUME, gain_of(g->output));
 #ifdef GP5_USB_AUDIO
@@ -298,10 +300,12 @@ static uint32_t store_id(unsigned n) { return 0x4C575131u + n; }   /* "LWQ1".. (
 /* a saved patch names models by their place in this pack's table: one saved with another pack is not taken */
 typedef struct { uint32_t pack; lean_patch p; } stored_patch;
 
-int lean_store_load(unsigned n, lean_patch *p)
+int lean_store_load(unsigned n, lean_patch *p)       /* one saved before switch assignments loads with none */
 {
     stored_patch s;
-    if (gp5_store_load(store_id(n), &s, sizeof s) != sizeof s || s.pack != lean_pack_id) return 0;
+    memset(&s, 0, sizeof s);
+    unsigned got = gp5_store_load(store_id(n), &s, sizeof s);
+    if ((got != sizeof s && got != offsetof(stored_patch, p.assign)) || s.pack != lean_pack_id) return 0;
     *p = s.p;
     return 1;
 }
@@ -313,11 +317,11 @@ int lean_store_save(unsigned n, const lean_patch *p)
 }
 
 #define GLOBAL_ID 0x4C574731u                                  /* "LWG1" */
-int lean_global_load(lean_global *g)       /* one saved before "Adjusted for" or Expression loads with None, Volume */
+int lean_global_load(lean_global *g)       /* one saved before "Adjusted for" or the jack loads with None, Volume */
 {
     memset(g, 0, sizeof *g);
     unsigned n = gp5_store_load(GLOBAL_ID, g, sizeof *g);
-    return n == sizeof *g || n == offsetof(lean_global, exp) || n == offsetof(lean_global, cab_for);
+    return n == sizeof *g || n == offsetof(lean_global, jack) || n == offsetof(lean_global, cab_for);
 }
 int lean_global_save(const lean_global *g) { return gp5_store_save(GLOBAL_ID, g, sizeof *g); }
 
@@ -461,6 +465,7 @@ void fw_para_turn(int detents)              /* clockwise: the next device right,
 }
 void fw_gp50_encoder_turn(unsigned encoder, int detents) { lean_ui_knob(encoder, detents); }
 void fw_gp50_expression(unsigned value) { lean_ui_expression((uint8_t)value); }
+void fw_gp50_jack_ring(unsigned raw) { lean_ui_jack(1, raw < 100u); }   /* half stock's pedal range */
 
 void fw_gp50_button(unsigned button, int down)
 {

@@ -46,6 +46,11 @@ typedef struct {
     uint8_t model, on, knob[LEAN_KNOBS];
 } lean_slot;
 
+#define LEAN_SWITCHES 3u                /* footswitch A, B and the EXP/FS jack's switch */
+#define LEAN_ASSIGN_BLOCK 0xFFu
+/* a switch's control: slot + 1 (0: none), a knob or LEAN_ASSIGN_BLOCK (the slot on / off), the knob's other value */
+typedef struct { uint8_t slot, knob, other, on; } lean_assign;
+
 typedef struct {
     char name[14];
     uint8_t exp;
@@ -53,6 +58,7 @@ typedef struct {
     uint16_t bpm10;                     /* tap tempo, tenths of a BPM */
     lean_slot slot[LEAN_SLOTS];
     uint8_t order[LEAN_SLOTS];          /* the slots in signal order; delay and reverb stay last (the control CPU's) */
+    lean_assign assign[LEAN_SWITCHES];
 } lean_patch;
 
 /* lean_global.cab_for picks the amp the pedal plays through: 0 none, else lean_playback_table[v - 1], whose correction
