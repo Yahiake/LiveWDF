@@ -72,10 +72,6 @@ inline float exp2Approx(float t) noexcept {
     return power * std::bit_cast<float>((whole + 127) << 23);
 }
 
-inline float expBelowZero(float x) noexcept {
-    return exp2Approx(std::max(x, -87.f) * 1.44269504f);
-}
-
 // The sigmoid as 1/2 + tanh(x/2)/2 with JUCE's [7/6] Pade tanh (dsp::FastMathApproximations), clamped where it reaches 1:
 // within 4.8e-5 everywhere, one division and no exp.
 inline float sigmoidPade(float value) noexcept {
