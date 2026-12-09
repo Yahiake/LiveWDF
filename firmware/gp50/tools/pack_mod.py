@@ -116,6 +116,10 @@ class Device:
             label = parts[0].get('properties', {}).get('label') or ref
             self.knobs.append((label, [c['id'] for c in parts], float(parts[0]['values'].get('pos', .5)), parts[0]['id'] in lfo, False))
         color = self.lite['lfo'].get('color')
+        for label in self.doc.get('layout', {}).get('switches', []):     # a switch only in the oscillator: recorded at each throw
+            parts = [c['id'] for c in self.doc['components'] if c['id'] == label or c.get('properties', {}).get('label') == label]
+            if parts and set(parts) <= lfo and color not in parts:
+                self.knobs.append((label, parts, float(comp[parts[0]]['properties'].get('select', 0)), True, True))
         if color:
             sw = comp[color]
             self.knobs.append((sw.get('properties', {}).get('label', color), [color], float(sw['properties'].get('select', 0)), False, True))
@@ -199,10 +203,13 @@ def lfo_tables(dev):
     knobs = [i for i, k in enumerate(dev.knobs) if k[3]][:LFO_KNOBS]
     rows, record = [], dict(default=dict(mean=mean0, swing=swing0, hz=math.exp(rate0) * FS))
     for i in knobs:
-        at = sorted({0, .25, .5, .75, 1, round(default[i], 4)} | ({.625} if round(default[i], 4) in (0, .25, .5, .75, 1) else set()))
+        switch = dev.knobs[i][4]
+        at = [0, .25, .49, .5, .75, 1] if switch else \
+            sorted({0, .25, .5, .75, 1, round(default[i], 4)} | ({.625} if round(default[i], 4) in (0, .25, .5, .75, 1) else set()))
         got = []
         for p in at:
-            m, s, r, sh = (mean0, swing0, rate0, shape0) if p == round(default[i], 4) else cycle(dev.control([p if j == i else d for j, d in enumerate(default)]))[:4]
+            q = float(p >= .5) if switch else p
+            m, s, r, sh = (mean0, swing0, rate0, shape0) if q == round(default[i], 4) else cycle(dev.control([q if j == i else d for j, d in enumerate(default)]))[:4]
             got.append((m - mean0, s - swing0, (r - rate0) if r is not None and swing0 > 0 else 0.0, sh if s > 0 else shape0))
         rows.append((i, at, got))
         record[dev.knobs[i][0]] = [dict(at=p, mean=g[0] + mean0, swing=g[1] + swing0, hz=math.exp(g[2] + rate0) * FS) for p, g in zip(at, got)]
@@ -397,7 +404,7 @@ def phaser_body(dev):
     pole = math.exp(-2 * math.pi * loop['highpass_hz_gain'][0] / FS)
     hg = loop['highpass_hz_gain'][1]
     out_knob = m.get('out_knob') or {}
-    color = next((i for i, k in enumerate(dev.knobs) if k[4]), KNOBS)
+    color = next((i for i, k in enumerate(dev.knobs) if k[4] and not k[3]), KNOBS)
     out_index = dev.knob_of(out_knob['part']) if out_knob.get('part') else KNOBS
     curve = panel_curve(out_knob['curve'], None) if out_knob.get('part') else [1.0] * CURVE
     sec = lambda b: svf(*move_biquad(*b)) + [0, 0]

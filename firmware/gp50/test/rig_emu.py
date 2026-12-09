@@ -21,7 +21,7 @@ TREE = FW.parents[1]
 sys.path.insert(0, str(FW))
 import build                                                # noqa: E402  (the DSP player objects, as the image has them)
 
-KINDS = ['Gate', 'Comp', 'Drive', 'Drive 2', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
+KINDS = ['Gate', 'Wah', 'Comp', 'Drive', 'Dist', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 CMD_BEGIN, CMD_DATA, CMD_END, CMD_SLOT, CMD_HOLD, CMD_STATUS, CMD_KNOB, CMD_SET, CMD_ORDER = range(0x7F20, 0x7F29)
 ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 17
 BLOCK = 64
@@ -214,9 +214,8 @@ def main():
     for what, name, run_ in runs:
         names, on, order = run_['models'], None, run_.get('order')
         slots = [None] * len(KINDS)
-        for n in names:                                   # a second drive plays on Drive 2
-            k = KINDS.index(models[index[n]]['kind'])
-            slots[k + (models[index[n]]['kind'] == 'Drive' and slots[k] is not None)] = index[n]
+        for n in names:
+            slots[KINDS.index(models[index[n]]['kind'])] = index[n]
         knobs = [defaults(i) for i in slots]
         if run_.get('slots'):                              # the patch's own knobs, on/off and order (artist rigs)
             slots = [s and s[0] for s in run_['slots']]

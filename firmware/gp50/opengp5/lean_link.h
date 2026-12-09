@@ -36,13 +36,13 @@ enum lean_engine { LEAN_ENGINE_LITE, LEAN_ENGINE_CAB, LEAN_ENGINE_GATE, LEAN_ENG
 enum { LEAN_ST_LOOP, LEAN_ST_POS, LEAN_ST_LEN, LEAN_ST_REC, LEAN_ST_CAP, LEAN_ST_TUNER, LEAN_ST_IN_PEAK,
        LEAN_ST_OUT_PEAK, LEAN_ST_TOTAL_WORST, LEAN_ST_LATE, LEAN_ST_READY, LEAN_ST_LOOPER_LAST, LEAN_ST_LOOPER_WORST,
        LEAN_ST_FW_WORST, LEAN_ST_LINK_LAG, LEAN_ST_MIX_PEAK, LEAN_ST_CLIPS, LEAN_ST_SLOT };
-#define LEAN_STATUS_WORDS (LEAN_ST_SLOT + 2u * 11u)
+#define LEAN_STATUS_WORDS (LEAN_ST_SLOT + 2u * 12u)
 
 /* the cab's model data after its 16-byte header {magic, version, sections, bytes}: direct gain, then per section the
  * trapezoidal SVF's g1 g2 g3 and its band-pass and low-pass weights (Bank 2008's fixed-pole parallel filter) */
 #define LEAN_BLOB_HEADER 16u
 #define LEAN_CAB_MAGIC 0x4243574Cu       /* "LWCB" */
-#define LEAN_CAB_SECTIONS 32u
+#define LEAN_CAB_SECTIONS 8u        /* the pack's fit (pack_models.py CAB_SECTIONS) */
 #define LEAN_CAB_STEPS 11u               /* a cab's mix per 10 % of transparency (the plugin's cab_transparency) */
 #define LEAN_CAB_ALLPASS 1u              /* all-pass sections after it per 10 % of tightness (cab_tightness) */
 #endif

@@ -16,15 +16,14 @@
 #define LEAN_OVERHEAD_CYCLES 35200u
 #define LEAN_LOOPER_CYCLES 19100u
 #define LEAN_LOOPER_WORST_CYCLES 88000u
-#define LEAN_RAM_ARENA 8192u            /* per Lite slot */
+#define LEAN_RAM_ARENA 7680u            /* per Lite slot: the largest Lite (5150 III) is 7556 B; ten fit the 128 KB bank */
 
-/* the slots in the desktop's default order (ChainSlots.h defaultOrder), modulation and EQ in the amp's effects loop as
- * there; the second drive slot plays Drive models */
-enum lean_kind { LEAN_GATE, LEAN_COMP, LEAN_DRIVE, LEAN_DRIVE2, LEAN_AMP, LEAN_MOD, LEAN_EQ, LEAN_POWER, LEAN_CAB, LEAN_DELAY,
-                 LEAN_REVERB, LEAN_KINDS };
+/* the slots in the desktop's default order (ChainSlots.h circuitSlots, defaultOrder), modulation and EQ in the amp's
+ * effects loop as there; each circuit slot offers its desktop list */
+enum lean_kind { LEAN_GATE, LEAN_WAH, LEAN_COMP, LEAN_DRIVE, LEAN_DIST, LEAN_AMP, LEAN_MOD, LEAN_EQ, LEAN_POWER, LEAN_CAB,
+                 LEAN_DELAY, LEAN_REVERB, LEAN_KINDS };
 #define LEAN_SLOTS LEAN_KINDS
-#define LEAN_SLOT_KIND(s) ((s) == LEAN_DRIVE2 ? LEAN_DRIVE : (s))
-#define LEAN_LITE_SLOTS 9u              /* every slot but the cab and reverb can play a Lite: an arena each on the DSP */
+#define LEAN_LITE_SLOTS 10u             /* every slot but the cab and reverb can play a Lite: an arena each on the DSP */
 #define LEAN_KNOBS 11u                  /* the most knobs a model in the pack has (pack_models.py checks) */
 #define LEAN_NO_MODEL 0xFFu
 

@@ -24,7 +24,7 @@ TREE = Path(__file__).resolve().parents[3]
 FS = 44100
 COST_TABLE = Path.home() / 'Documents/livewdf-power-profile-data/gp50-port-2026-12-08/budget/lite-budget-ff4c8b9e/table.csv'
 DI = Path.home() / 'Documents/livewdf-power-profile-data/validation-inputs-2026-12-02/take-143950.f32'
-KINDS = ['Gate', 'Comp', 'Drive', 'Drive 2', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
+KINDS = ['Gate', 'Wah', 'Comp', 'Drive', 'Dist', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 LITE, CAB, GATE, DELAY, HALL, MOD = range(6)
 CAB_SECTIONS = 8                                # owner 12-09: the 8-section fit "sounds pretty good"
 CAB_STEPS = 11                                  # transparency 0, 10 .. 100 %, the DSP goes between them
@@ -60,13 +60,13 @@ LITES = [
     ('Bluesbreaker', 'Drive', 'marshall-bluesbreaker-mk-i'),
     ('SD-1', 'Drive', 'boss-sd-1-super-overdrive'),
     ('Klon', 'Drive', 'klon-centaur'),
-    ('RAT', 'Drive', 'pro-co-rat-lm308'),
-    ('DS-1', 'Drive', 'boss-ds-1a-distortion'),
-    ('Big Muff', 'Drive', 'ehx-big-muff-pi-rams-head-violet'),
+    ('RAT', 'Dist', 'pro-co-rat-lm308'),
+    ('DS-1', 'Dist', 'boss-ds-1a-distortion'),
+    ('Big Muff', 'Dist', 'ehx-big-muff-pi-rams-head-violet'),
     ('Micro Amp', 'Drive', 'mxr-micro-amp'),
-    ('Neve 1073', 'EQ', 'neve-1073-line-preamp-eh10023'),
+    ('Neve 1073', 'Drive', 'neve-1073-line-preamp-eh10023'),
     ('Series 600', 'EQ', 'soundcraft-series-600-mono-input'),
-    ('API 312', 'EQ', 'api-312-preamp-vp312-rev-a'),
+    ('API 312', 'Drive', 'api-312-preamp-vp312-rev-a'),
 ]
 CABS = [('4x12 Green', 'air-marshall-greenback-sm57.wav'), ('1x12 Deluxe', 'air-deluxe-p12q-sm57.wav'),
         ('2x12 V30', 'air-v30-212-sm57.wav'), ('8x10 Bass', 'air-ampeg-810-md421.wav')]
@@ -95,15 +95,29 @@ FACTORY = [
     ('DOD Champ', ['DOD 250', 'Champ 5F1', 'Champ PA', '1x12 Deluxe', 'Delay', 'Hall']),
     ('Bass DI', ['Neve 1073', '8x10 Bass']),
 ]
-DRIVES = ('distortion', 'overdrive', 'wah')     # the desktop's drive slots on the two Drive slots, these first
-PEDALS = (('wah', 'Drive'), ('compressor', 'Comp'), ('overdrive', 'Drive'), ('distortion', 'Drive'), ('modulation', 'Mod'))
-TRIM = ('EQ', 'Delay', 'Gate', 'Drive 2', 'Comp', 'Mod', 'Drive', 'Power')   # what an artist rig over the budget loses first,
-# bypassed ones before; a Lite delay falls back to the lean one
+PEDALS = (('wah', 'Wah'), ('compressor', 'Comp'), ('overdrive', 'Drive'), ('distortion', 'Dist'), ('modulation', 'Mod'))
+TRIM = ('EQ', 'Delay', 'Gate', 'Comp', 'Mod', 'Wah', 'Drive', 'Dist', 'Power')   # what an artist rig over the budget loses
+# first, bypassed ones before; a Lite delay falls back to the lean one
+DESKTOP = {'overdrives': 'Drive', 'distortions': 'Dist', 'wahs': 'Wah', 'compressors': 'Comp', 'gates': 'Gate',
+           'modulations': 'Mod', 'eqs': 'EQ', 'delays': 'Delay'}
+
+
+def desktop_kinds():
+    """ChainSlots.h's lists: a document's name -> the slot the desktop offers it on"""
+    text = (TREE / 'plugin/source/ChainSlots.h').read_text()
+    return {name: kind for var, kind in DESKTOP.items()
+            for name in re.findall(r'\{"([^"]+)"', re.search(rf'Option {var}\[\] = \{{(.*?)\n\}};', text, re.S).group(1))}
+
+
+def doc_profiles(doc):
+    path = TREE / doc
+    return {Path(s['model']['file']).stem for s in json.loads(path.read_text()).get('profileSections', []) if 'model' in s} \
+        if path.exists() else set()
 
 
 def artist_rigs(models, collection):
-    """the desktop's factory rigs (schematics/rigs) as patches: each device on its kind's slot with the rig's knobs (a
-    desktop knob's value / 10 is its travel), delay and reverb as the lean ones; (name, slots, order, left out)"""
+    """the desktop's factory rigs (schematics/rigs) as patches: each device on the slot the rig puts it in with the rig's
+    knobs (a desktop knob's value / 10 is its travel), delay and reverb as the lean ones; (name, slots, order, left out)"""
     lite = {(collection[m['source']]['doc'], collection[m['source']].get('section')): i      # the shortest, not a switch variant
             for i, m in sorted(enumerate(models), key=lambda e: -len(e[1]['source'])) if m['source'] in collection}
     named = {m['name']: i for i, m in enumerate(models)}
@@ -115,7 +129,8 @@ def artist_rigs(models, collection):
         knobs = lambda slot: {knob_key(k.get('name')): float(k.get('value')) / 10 for k in x.iter('KNOB') if k.get('slot') == slot}
         doc = lambda slot: f'schematics/{x.get(slot + "_file")}'
         slots, order, left = {}, list(range(len(KINDS))), []
-        pedal = lambda s: next((i for (d, _), i in lite.items() if d == doc(s)), None)
+        pedal = lambda s: next(iter([i for (d, _), i in lite.items() if d == doc(s)] + [
+            i for i, m in enumerate(models) if m['engine'] == MOD and m['source'] in doc_profiles(doc(s))]), None)
 
         def place(i, travel, on=True, kind=None):
             slots[KINDS.index(kind or models[i]['kind'])] = (i, [round(255 * min(max(travel.get(knob_key(n), v / 255), 0), 1))
@@ -126,19 +141,14 @@ def artist_rigs(models, collection):
             continue
         for i, s in zip(amp, ('preamp', 'power amp')):
             place(i, knobs('amp')) if i is not None else left.append(f'{Path(doc("amp")).stem} {s}')
-        drives = [s for s in sorted((s for s in DRIVES if x.get(f'{s}_file')), key=lambda s: param.get(f'{s}_bypass', 0))
-                  if (doc(s), 'drive') in lite][:2]
-        left += [Path(doc(s)).stem for s in DRIVES if x.get(f'{s}_file') and s not in drives]
         for s, kind in PEDALS:
-            if not x.get(f'{s}_file') or kind == 'Drive' and s not in drives:
+            if not x.get(f'{s}_file'):
                 continue
-            i = lite[doc(s), 'drive'] if kind == 'Drive' else pedal(s)
+            i = pedal(s)
             if i is None:
                 left.append(Path(doc(s)).stem)
                 continue
-            place(i, knobs(s), not param.get(f'{s}_bypass'), 'Drive 2' if kind == 'Drive' and KINDS.index('Drive') in slots else kind)
-        if 'wah' in drives and KINDS.index('Comp') in slots:
-            order = [0, 2, 1] + order[3:]               # desktop: the wah before the compressor
+            place(i, knobs(s), not param.get(f'{s}_bypass'), kind)
         if x.get('gate_file'):
             place(pedal('gate'), knobs('gate')) if pedal('gate') is not None else \
                 place(named['Noise Gate'], {'thresh': knobs('gate').get('threshold', 0.5)})
@@ -152,7 +162,7 @@ def artist_rigs(models, collection):
             place(named['Delay'], echo) if pedal('delay') is None else place(pedal('delay'), d)
         if x.get('reverb_ir_factory'):
             place(named['Hall'], {'mix': param.get('reverb_mix', 0) / 100})
-        for kind in sorted((k for k in TRIM if KINDS.index(k) in slots and (k != 'Delay' or models[slots[KINDS.index(k)][0]]['engine'] == LITE)),
+        for kind in sorted((k for k in TRIM if KINDS.index(k) in slots and (k != 'Delay' or models[slots[KINDS.index(k)][0]]['engine'] != DELAY)),
                            key=lambda k: slots[KINDS.index(k)][2]):
             if sum(cycles(models[i]['slots']) for i, _, _ in slots.values()) <= limit():
                 break
@@ -299,7 +309,8 @@ def display_name(stem, variant=''):
 
 def collection_lites(collection):
     """every Lite of the collection not in LITES: (name, kind, profile), a switch variant named after its document"""
-    curated = {p: k for _, k, p in LITES}
+    curated = {p for _, _, p in LITES}
+    desktop = desktop_kinds()
     stem = lambda p, m: re.sub(r'-preamp$', '', p) if m['type'] == 'amp preamp' else p
     docs = {stem(k, m): Path(m['doc']).stem for k, m in collection.items() if m.get('doc')}
     extra = []
@@ -310,7 +321,10 @@ def collection_lites(collection):
         own = docs.get(base)                    # a variant with its own document is named after that document's base Lite
         root = (min if own else max)((d for d in docs if (base == d or base.startswith(d + '-')) and docs[d] == (own or docs[d])),
                                      key=len, default=None)
-        kind = curated.get(root, curated.get(f'{root}-preamp', kind)) if kind not in ('Amp', 'Power') else kind
+        if kind not in ('Amp', 'Power'):
+            kind = desktop.get(Path(m.get('doc', '')).stem, None if kind == 'Drive' else kind)
+        if kind is None:                        # a drive the desktop offers on none of its slots
+            continue
         doc = docs[root] if root else base.replace('-', ' ').title()
         extra.append((display_name(doc, base[len(root) + 1:] if root else '') + (' PA' if kind == 'Power' else ''), kind, p))
     return extra
@@ -431,9 +445,11 @@ def main():
         where = f'lean_pack_data + {offsets[i]}, {len(m["data"])}u' if m['data'] else '0, 0u'
         c.append(f'    {{ {c_str(m["name"])}, {KINDS.index(m["kind"])}, {m["engine"]}, {len(m["knobs"])}, {m["slots"]}u, '
                  f'{m["ram"]}u, {m["gain"]:.9e}f, {where}, {{ {names} }}, {{ {defaults} }} }},')
-    most = max(len(m['knobs']) for m in models)
-    if most > int(re.search(r'#define LEAN_KNOBS (\d+)u', (TREE / 'firmware/gp50/ui/lean_models.h').read_text()).group(1)):
+    most, header = max(len(m['knobs']) for m in models), (TREE / 'firmware/gp50/ui/lean_models.h').read_text()
+    if most > int(re.search(r'#define LEAN_KNOBS (\d+)u', header).group(1)):
         sys.exit(f'a model has {most} knobs: raise LEAN_KNOBS in ui/lean_models.h')
+    if max(m['ram'] for m in models if m['engine'] == LITE) > int(re.search(r'#define LEAN_RAM_ARENA (\d+)u', header).group(1)):
+        sys.exit('a Lite is larger than the DSP arena: raise LEAN_RAM_ARENA in ui/lean_models.h')
     pack_id = zlib.crc32('\n'.join(f'{m["name"]}/{m["kind"]}/{len(m["knobs"])}' for m in models).encode())
     c += ['};', 'const unsigned lean_model_count = sizeof lean_model_table / sizeof lean_model_table[0];',
           f'const uint32_t lean_pack_id = 0x{pack_id:08x}u;', '',

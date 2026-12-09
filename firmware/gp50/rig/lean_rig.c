@@ -9,8 +9,8 @@
 #include "../../../embedded/lite_player.h"
 #include "../../../embedded/mod_player.h"
 
-#define RIG_LITE_ARENA 8192u
-#define RIG_DELAY_EXTRA 3456u   /* the Delay slot's arena (the last) also holds an analog delay's BBD cells */
+#define RIG_LITE_ARENA LEAN_RAM_ARENA
+#define RIG_DELAY_EXTRA 4096u   /* the Delay slot's arena (the last) also holds an analog delay's BBD cells */
 #define RIG_ARENA(a) (rig_lite_arena + (a) * RIG_LITE_ARENA)
 #define RIG_ROOM(a) ((a) == LEAN_LITE_SLOTS - 1u ? RIG_LITE_ARENA + RIG_DELAY_EXTRA : RIG_LITE_ARENA)
 /* ADC full scale at the jack over the plugin's Instrument full scale (-18 dBFS sine = 77.5 mV rms, 0.8706 V peak), so the
@@ -33,7 +33,7 @@ typedef struct { float g1, g2, g3, n1, n2; } cab_section;
 static rig_slot rig[LEAN_SLOTS];
 static uint8_t rig_lite_arena[LEAN_LITE_SLOTS * RIG_LITE_ARENA + RIG_DELAY_EXTRA] __attribute__((aligned(8))) GP5_LARGE;
 static float rig_mod_signals[MOD_SIGNALS][MOD_BLOCK];
-static const uint8_t rig_lite_index[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 0xFF, 8, 0xFF };
+static const uint8_t rig_lite_index[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 0xFF, 9, 0xFF };
 static struct { float direct; cab_section s[LEAN_CAB_SECTIONS]; } cab_data;
 static float cab_blob[LEAN_CAB_SECTIONS * 3u + LEAN_CAB_STEPS * (1u + 2u * LEAN_CAB_SECTIONS + 2u * LEAN_CAB_ALLPASS)] GP5_LARGE;   /* poles, mixes, all-passes */
 static float cab_to[1u + 2u * LEAN_CAB_SECTIONS];         /* the mix the knobs ask for, reached over a few blocks */
@@ -43,7 +43,7 @@ static uint32_t cab_sections;
 static float gate_env, gate_gain;
 static uint32_t gate_open;
 static uint8_t rig_hold;
-static uint8_t rig_order[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+static uint8_t rig_order[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
 static float rig_level = 1.0f, hold_gain = 1.0f;
 static uint32_t rig_total_worst;
 

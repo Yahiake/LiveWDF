@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-#define RIG_BUDGET_MAX_SLOTS 11u /* gate, comp, two drives, preamp, mod, eq, power amp, cab, delay, reverb */
+#define RIG_BUDGET_MAX_SLOTS 12u /* gate, wah, comp, drive, dist, preamp, mod, eq, power amp, cab, delay, reverb */
 #define RIG_BUDGET_HEADROOM_PERMILLE 850u
 
 typedef struct {
