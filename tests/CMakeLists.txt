@@ -132,6 +132,13 @@ add_executable(livewdf_gp50_full_export ${gp50_lean}/full/export_microamp.cpp)
 target_link_libraries(livewdf_gp50_full_export PRIVATE livewdf)
 add_executable(livewdf_gp50_full_export_dod250 ${gp50_lean}/full/export_dod250.cpp)
 target_link_libraries(livewdf_gp50_full_export_dod250 PRIVATE livewdf)
+set(gp50_microamp "${CMAKE_CURRENT_BINARY_DIR}/gp50_full/microamp_coefficients.h")
+add_custom_command(OUTPUT "${gp50_microamp}"
+    COMMAND livewdf_gp50_full_export "${PROJECT_SOURCE_DIR}/schematics/pedals_fx/MXR Micro Amp.livewdf" "${gp50_microamp}"
+    DEPENDS livewdf_gp50_full_export)
+add_executable(livewdf_gp50_full_parity ${gp50_lean}/full/parity_microamp.cpp "${gp50_microamp}")
+target_include_directories(livewdf_gp50_full_parity PRIVATE ${gp50_lean}/full "${CMAKE_CURRENT_BINARY_DIR}/gp50_full")
+target_link_libraries(livewdf_gp50_full_parity PRIVATE livewdf)
 
 if(NOT CMAKE_CROSSCOMPILING)
     find_package(Python3 3.8 COMPONENTS Interpreter REQUIRED)
