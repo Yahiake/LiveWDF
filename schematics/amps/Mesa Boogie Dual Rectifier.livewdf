@@ -24,7 +24,7 @@
         "file": "mesa-boogie-dual-rectifier-red-1-preamp.json"
       },
       "when": {
-        "RED": 1
+        "Red/Orange": 1
       }
     }
   ],
@@ -154,8 +154,9 @@
     {
       "id": "SPDT1",
       "properties": {
-        "label": "RED",
-        "select": "0"
+        "label": "Red/Orange",
+        "select": "0",
+        "steps": "Orange|Red"
       },
       "type": "switch_res",
       "values": {},
@@ -229,8 +230,9 @@
     {
       "id": "SPDT2",
       "properties": {
-        "label": "RED",
-        "select": "0"
+        "label": "Red/Orange",
+        "select": "0",
+        "steps": "Orange|Red"
       },
       "type": "switch_res",
       "values": {},
@@ -298,8 +300,9 @@
     {
       "id": "SPDT3",
       "properties": {
-        "label": "RED",
-        "select": "0"
+        "label": "Red/Orange",
+        "select": "0",
+        "steps": "Orange|Red"
       },
       "type": "switch_res",
       "values": {},
@@ -393,8 +396,9 @@
     {
       "id": "SPDT3b",
       "properties": {
-        "label": "RED",
-        "select": "0"
+        "label": "Red/Orange",
+        "select": "0",
+        "steps": "Orange|Red"
       },
       "type": "switch_res",
       "values": {},
@@ -542,8 +546,9 @@
     {
       "id": "SPDT4",
       "properties": {
-        "label": "RED",
-        "select": "0"
+        "label": "Red/Orange",
+        "select": "0",
+        "steps": "Orange|Red"
       },
       "type": "switch_res",
       "values": {},
@@ -913,8 +918,9 @@
     {
       "id": "SPDT5",
       "properties": {
-        "label": "RED",
-        "select": "0"
+        "label": "Red/Orange",
+        "select": "0",
+        "steps": "Orange|Red"
       },
       "type": "switch_res",
       "values": {},
@@ -1012,8 +1018,9 @@
     {
       "id": "SPDT6",
       "properties": {
-        "label": "RED",
-        "select": "0"
+        "label": "Red/Orange",
+        "select": "0",
+        "steps": "Orange|Red"
       },
       "type": "switch_res",
       "values": {},
@@ -1027,8 +1034,9 @@
     {
       "id": "SPDT7",
       "properties": {
-        "label": "RED",
-        "select": "0"
+        "label": "Red/Orange",
+        "select": "0",
+        "steps": "Orange|Red"
       },
       "type": "switch_res",
       "values": {},
@@ -1042,8 +1050,9 @@
     {
       "id": "SPDT8",
       "properties": {
-        "label": "RED",
-        "select": "0"
+        "label": "Red/Orange",
+        "select": "0",
+        "steps": "Orange|Red"
       },
       "type": "switch_res",
       "values": {},
@@ -1556,9 +1565,10 @@
     {
       "id": "SPDT9",
       "properties": {
-        "label": "RED",
+        "label": "Red/Orange",
         "preampTap": "in",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red"
       },
       "type": "switch_res",
       "values": {
@@ -2248,9 +2258,10 @@
     {
       "id": "Power red feedback",
       "properties": {
-        "label": "RED",
+        "label": "Red/Orange",
         "powerAmp": "1",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red"
       },
       "type": "switch_res",
       "values": {
@@ -3163,7 +3174,7 @@
       "Red Gain"
     ],
     "switches": [
-      "RED",
+      "Red/Orange",
       "5U4 RECTIFIER"
     ]
   },

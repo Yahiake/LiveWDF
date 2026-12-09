@@ -4479,7 +4479,7 @@ bool checkLiteFittedSwitch(const juce::File& ampFile) {
         if (!amp.loadCircuitDocument(sheet))
             return std::string("not loaded");
         const auto groups = amp.getSwitchGroups();
-        const int index = static_cast<int>(std::ranges::find(groups, "RED", &wdf::LiveControlGroup::name) - groups.begin());
+        const int index = static_cast<int>(std::ranges::find(groups, "Red/Orange", &wdf::LiveControlGroup::name) - groups.begin());
         amp.setSwitchGroupPosition(index, 1);
         amp.applyPendingCircuitOptions();
         if (!red) {
@@ -4606,6 +4606,26 @@ static bool checkAmpOnlySession(const juce::File& amp, const juce::File& pedal) 
             std::fprintf(stderr, "restored session differs from the amp alone\n");
             return false;
         }
+    return true;
+}
+
+static bool checkMergedVersionSession(const juce::File& merged) {
+    livewdf::LiveWDFPluginProcessor saved(false), restored(false);
+    juce::MemoryBlock state;
+    if (!saved.loadCircuitFromFile(merged))
+        return false;
+    saved.getStateInformation(state);
+    auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+    xml->setAttribute("livewdf_file", "pedals_fx/Jordan Boss Tone - Version 2.livewdf");
+    juce::AudioProcessor::copyXmlToBinary(*xml, state);
+    restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    const auto groups = restored.getSwitchGroups();
+    const auto version = std::ranges::find(groups, "Version", &wdf::LiveControlGroup::name);
+    if (restored.getCurrentCircuitFile().getFileName() != merged.getFileName() || version == groups.end()
+        || restored.getSwitchGroupPosition(static_cast<int>(version - groups.begin())) != 1) {
+        std::fprintf(stderr, "a session of Version 2's own card does not play the merged card at Version 2\n");
+        return false;
+    }
     return true;
 }
 
@@ -5250,6 +5270,8 @@ int main(int argc, char** argv) {
         return livewdf::checkLiteReplan(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-amp-only-session")
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
+    if (argc == 3 && std::string(argv[2]) == "--check-merged-version-session")
+        return checkMergedVersionSession(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-device-lite")
         return checkDeviceLite(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-lite-rate")

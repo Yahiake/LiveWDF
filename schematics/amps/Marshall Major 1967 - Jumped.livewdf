@@ -264,7 +264,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "!BRIGHT ONLY"
+        "enabledBy": "CHANNEL",
+        "enabledAt": "1|2"
       },
       "type": "triode",
       "values": {},
@@ -293,7 +294,8 @@
       "id": "V1A-RK",
       "properties": {
         "section": "preamp",
-        "enabledBy": "!BRIGHT ONLY"
+        "enabledBy": "CHANNEL",
+        "enabledAt": "1|2"
       },
       "type": "res",
       "values": {
@@ -310,7 +312,8 @@
       "id": "V1A-CK",
       "properties": {
         "section": "preamp",
-        "enabledBy": "!BRIGHT ONLY"
+        "enabledBy": "CHANNEL",
+        "enabledAt": "1|2"
       },
       "type": "cap",
       "values": {
@@ -328,7 +331,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "!NORMAL ONLY"
+        "enabledBy": "CHANNEL",
+        "enabledAt": "0|1"
       },
       "type": "triode",
       "values": {},
@@ -357,7 +361,8 @@
       "id": "V1B-RK",
       "properties": {
         "section": "preamp",
-        "enabledBy": "!NORMAL ONLY"
+        "enabledBy": "CHANNEL",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -374,7 +379,8 @@
       "id": "V1B-CK",
       "properties": {
         "section": "preamp",
-        "enabledBy": "!NORMAL ONLY"
+        "enabledBy": "CHANNEL",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -1720,7 +1726,8 @@
       "id": "INPUT",
       "properties": {
         "label": "Input",
-        "select": "0"
+        "select": "0",
+        "steps": "High|Low"
       },
       "type": "switch_res",
       "values": {},
@@ -1883,21 +1890,6 @@
         "rotation": 0,
         "x": 60,
         "y": 89
-      }
-    },
-    {
-      "id": "NORMAL ONLY",
-      "properties": {
-        "label": "Normal only",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 74,
-        "y": 85
       }
     },
     {
@@ -2083,21 +2075,6 @@
       }
     },
     {
-      "id": "BRIGHT ONLY",
-      "properties": {
-        "label": "Bright only",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 144,
-        "y": 85
-      }
-    },
-    {
       "id": "NET MJ guitar 22",
       "properties": {
         "name": "MJ guitar"
@@ -2124,9 +2101,26 @@
         "x": 145,
         "y": 83
       }
+    },
+    {
+      "id": "CHANNEL",
+      "properties": {
+        "label": "Channel",
+        "select": "1",
+        "throws": "3",
+        "steps": "Bright|Jumped|Normal"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 85
+      }
     }
   ],
-  "description": "Marshall Major 1967 from the July 1970 Unicord drawing, both channels jumped. Split-cathode V1 with the 500 pF bright mix, V2a driving the tone stack from its plate with the 47 kΩ feedback from the 16 Ω tap and the 5 kΩ Presence on its cathode, V2b cathodyne, ECC82 differential driver and four KT88 on ultra-linear screen taps, run from a fixed 560 V centre tap through the drawing's dropper chain. Bright only or Normal only unplugs the other channel, and Input picks the High jacks (default) or the Low jacks. Source: https://www.drtube.com/schematics/marshall/1967u.gif",
+  "description": "Marshall Major 1967 from the July 1970 Unicord drawing, both channels jumped. Split-cathode V1 with the 500 pF bright mix, V2a driving the tone stack from its plate with the 47 kΩ feedback from the 16 Ω tap and the 5 kΩ Presence on its cathode, V2b cathodyne, ECC82 differential driver and four KT88 on ultra-linear screen taps, run from a fixed 560 V centre tap through the drawing's dropper chain. Channel plays the Bright jack, both jumped (default) or the Normal jack, and Input picks the High jacks (default) or the Low jacks. Source: https://www.drtube.com/schematics/marshall/1967u.gif",
   "io": {
     "groundNode": "0",
     "inputNode": "in",

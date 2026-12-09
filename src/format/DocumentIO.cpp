@@ -563,6 +563,8 @@ bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
         return true;
     const bool whileOff = gate->second.starts_with('!');
     const auto sw = std::ranges::find(components, whileOff ? gate->second.substr(1) : gate->second, &SchematicComponent::id);
+    if (const auto at = part.properties.find("enabledAt"); at != part.properties.end() && sw != components.end())
+        return ('|' + at->second + '|').find('|' + std::to_string(switchResPosition(*sw)) + '|') != std::string::npos;
     return sw != components.end() && switchResSelectsB(*sw) != whileOff;
 }
 

@@ -96,9 +96,7 @@ inline constexpr Option distortions[] = {
     {"EHX Big Muff Pi Ram's Head Violet", 2308, 0, 126},
     {"Sola Sound Tone Bender Professional Mk II", 1502, 0, 120},
     {"Maestro FZ-1 Fuzz-Tone 1962", 1365, 0, 122},
-    {"Jordan Boss Tone - Version 1", 247}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows
-    {"Jordan Boss Tone - Version 2", 257},
-    {"Jordan Boss Tone - Version 3", 239},
+    {"Jordan Boss Tone", 257}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows; its costliest version
     {"MSA Pedal Steel Fuzz", 253},
     {"UMI Buzz Tone & Volume Expander", 331},
 };

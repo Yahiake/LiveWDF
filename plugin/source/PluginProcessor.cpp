@@ -2622,10 +2622,10 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     bool reload = changed && std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[static_cast<size_t>(index)].name)
         != liteSectionSwitches_.end();
     for (const auto& member : switchGroupsInCircuit_[static_cast<size_t>(index)].members)
-        reload = reload || (changed && (previous == 1) != (position == 1)
-            && std::ranges::any_of(currentDoc_.components, [&](const auto& comp) {
+        reload = reload || (changed && std::ranges::any_of(currentDoc_.components, [&](const auto& comp) {
                 const auto gate = comp.properties.find("enabledBy");
-                return gate != comp.properties.end() && (gate->second == member.id || gate->second == "!" + member.id);
+                return gate != comp.properties.end() && (gate->second == member.id || gate->second == "!" + member.id)
+                    && (comp.properties.contains("enabledAt") || (previous == 1) != (position == 1));
             }));
     if (changed && eqLight_)
         eqSeries_ = EqLight::seriesOpAmps(currentDoc_);
@@ -2930,6 +2930,22 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
     copyXmlToBinary(*xml, destData);
 }
 
+namespace {
+/// Factory circuits since merged into one file behind a switch: a session or preset naming the old file plays the
+/// merged one there.
+struct MergedCircuit {
+    const char *file, *merged, *control;
+    int position;
+};
+constexpr MergedCircuit mergedCircuits[] = {
+    {"amps/Orange Rockerverb 50w - Clean Channel.livewdf", "amps/Orange Rockerverb 50w.livewdf", "Channel", 0},
+    {"amps/Orange Rockerverb 50w - Dirty Channel.livewdf", "amps/Orange Rockerverb 50w.livewdf", "Channel", 1},
+    {"pedals_fx/Jordan Boss Tone - Version 1.livewdf", "pedals_fx/Jordan Boss Tone.livewdf", "Version", 0},
+    {"pedals_fx/Jordan Boss Tone - Version 2.livewdf", "pedals_fx/Jordan Boss Tone.livewdf", "Version", 1},
+    {"pedals_fx/Jordan Boss Tone - Version 3.livewdf", "pedals_fx/Jordan Boss Tone.livewdf", "Version", 2},
+};
+} // namespace
+
 void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInBytes) {
     std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
     if (xmlState != nullptr && xmlState->hasTagName(apvts_.state.getType())) {
@@ -3010,12 +3026,21 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 // The APVTS state was restored above; that is the user's knob
                 // state. Do not overwrite it with the document's saved `pos`.
                 const bool documentChanged = currentDoc_.toJson() != jsonStr;
-                const auto file = FactorySchematics::folder().getChildFile(xmlState->getStringAttribute("livewdf_file"));
+                const auto saved = xmlState->getStringAttribute("livewdf_file");
+                const auto merged = std::ranges::find_if(mergedCircuits, [&](const auto& circuit) { return saved == circuit.file; });
+                const auto file = FactorySchematics::folder().getChildFile(merged != std::end(mergedCircuits) ? merged->merged : saved);
                 const bool factory = xmlState->hasAttribute("livewdf_file") && file.existsAsFile();
                 // The plugin cannot edit a circuit, so one saved from a factory file plays that file as it ships now.
                 if (wdf::LiveWDFDocument drawn; factory && file.isAChildOf(FactorySchematics::folder())
-                    && wdf::LiveWDFDocument::fromJson(file.loadFileAsString().toStdString(), drawn, err))
+                    && wdf::LiveWDFDocument::fromJson(file.loadFileAsString().toStdString(), drawn, err)) {
                     doc.followFactory(drawn);
+                    for (auto& part : doc.components)
+                        if (const auto label = part.properties.find("label"); merged != std::end(mergedCircuits)
+                            && label != part.properties.end() && label->second == merged->control) {
+                            part.properties.try_emplace("drawnSelect", std::to_string(wdf::switchResPosition(part)));
+                            part.properties["select"] = std::to_string(merged->position);
+                        }
+                }
                 const bool loaded = doc.components.empty() ? (clearCircuit(), true) : loadCircuitDocument(doc, false);
                 if (loaded && documentChanged)
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
@@ -3094,16 +3119,6 @@ bool setsChain(const juce::String& id) {
         || id.startsWith("pot_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
         || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id.startsWith("lite_block");
 }
-
-/// Factory circuits since merged into one file behind a switch: a preset naming the old file plays the merged one there.
-struct MergedCircuit {
-    const char *file, *merged, *control;
-    int position;
-};
-constexpr MergedCircuit mergedCircuits[] = {
-    {"amps/Orange Rockerverb 50w - Clean Channel.livewdf", "amps/Orange Rockerverb 50w.livewdf", "Channel", 0},
-    {"amps/Orange Rockerverb 50w - Dirty Channel.livewdf", "amps/Orange Rockerverb 50w.livewdf", "Channel", 1},
-};
 } // namespace
 
 bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {

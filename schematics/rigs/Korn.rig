@@ -18,5 +18,5 @@
   <KNOB slot="amp" name="Red Middle" value="3"/>
   <KNOB slot="amp" name="Red Presence" value="5"/>
   <KNOB slot="amp" name="Red Master" value="5"/>
-  <SWITCH slot="amp" name="RED" value="1"/>
+  <SWITCH slot="amp" name="Red/Orange" value="1"/>
 </Parameters>

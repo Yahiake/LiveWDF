@@ -191,7 +191,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "!BRIGHT ONLY"
+        "enabledBy": "CHANNEL",
+        "enabledAt": "1|2"
       },
       "type": "triode",
       "values": {
@@ -282,7 +283,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "!NORMAL ONLY"
+        "enabledBy": "CHANNEL",
+        "enabledAt": "0|1"
       },
       "type": "triode",
       "values": {
@@ -313,7 +315,8 @@
       "id": "V1B-RK",
       "properties": {
         "section": "preamp",
-        "enabledBy": "!NORMAL ONLY"
+        "enabledBy": "CHANNEL",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -330,7 +333,8 @@
       "id": "V1B-CK",
       "properties": {
         "section": "preamp",
-        "enabledBy": "!NORMAL ONLY"
+        "enabledBy": "CHANNEL",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -1594,7 +1598,8 @@
       "id": "INPUT",
       "properties": {
         "label": "Input",
-        "select": "0"
+        "select": "0",
+        "steps": "High|Low"
       },
       "type": "switch_res",
       "values": {},
@@ -1757,21 +1762,6 @@
         "rotation": 0,
         "x": 60,
         "y": 121
-      }
-    },
-    {
-      "id": "NORMAL ONLY",
-      "properties": {
-        "label": "Normal only",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 74,
-        "y": 117
       }
     },
     {
@@ -1957,21 +1947,6 @@
       }
     },
     {
-      "id": "BRIGHT ONLY",
-      "properties": {
-        "label": "Bright only",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 144,
-        "y": 117
-      }
-    },
-    {
       "id": "NET SL guitar 22",
       "properties": {
         "name": "SL guitar"
@@ -1998,9 +1973,26 @@
         "x": 145,
         "y": 115
       }
+    },
+    {
+      "id": "CHANNEL",
+      "properties": {
+        "label": "Channel",
+        "select": "1",
+        "throws": "3",
+        "steps": "Bright|Jumped|Normal"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 117
+      }
     }
   ],
-  "description": "Marshall 1959 Super Lead from the July 1970 Unicord drawing. Split-cathode V1, 500 pF bright mix, bypassed V2a, 47 kΩ feedback from the 16 Ω tap with the 5 kΩ Presence, four EL34s on fixed rails and bias. JCM800 era switches to the 1981 Lead Series values and its 100 kΩ feedback from the 4 Ω tap of the same secondary with the 22 kΩ Presence. Jumped by default; Bright only or Normal only unplugs the other channel, and Input picks the High jacks (default) or the Low jacks.",
+  "description": "Marshall 1959 Super Lead from the July 1970 Unicord drawing. Split-cathode V1, 500 pF bright mix, bypassed V2a, 47 kΩ feedback from the 16 Ω tap with the 5 kΩ Presence, four EL34s on fixed rails and bias. JCM800 era switches to the 1981 Lead Series values and its 100 kΩ feedback from the 4 Ω tap of the same secondary with the 22 kΩ Presence. Channel plays the Bright jack, both jumped (default) or the Normal jack, and Input picks the High jacks (default) or the Low jacks.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
