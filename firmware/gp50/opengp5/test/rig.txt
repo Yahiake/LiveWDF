@@ -1,25 +1,25 @@
 # the rig screens, for tools/simulate.py --gp50 (GP5_SIM_DSP_OBJECTS: firmware/gp50/build.py prints it)
 0.3  shot gp50rig-home-loading
 1.0  shot gp50rig-home
-1.2  para turn -4
+1.2  para turn 4
 1.3  para hold
-2.3  para turn -1
+2.3  para turn 1
 2.5  shot gp50rig-home-bypassed
 2.7  foot
 4.0  shot gp50rig-home-short
 4.2  foot
 4.6  foot
 6.0  shot gp50rig-home-full
-6.2  para turn -4
+6.2  para turn 4
 6.4  shot gp50rig-home-moved
 6.6  foot
 8.0  para click
 8.2  shot gp50rig-detail-row1
-8.4  para turn -1
+8.4  para turn 1
 8.5  left turn 4
 8.7  shot gp50rig-detail-row2
 8.9  para click
-9.1  para turn 1
+9.1  para turn -1
 9.3  shot gp50rig-pick
 9.5  exit click
 9.7  exit click

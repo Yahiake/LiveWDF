@@ -268,7 +268,7 @@ void fw_foot_down(void) { lean_ui_footswitch(0, 1, gp5_ms()); }
 void fw_foot_up(void) { lean_ui_footswitch(0, 0, gp5_ms()); }
 void fw_para_click(void) { lean_ui_para_click(); }
 void fw_para_hold(void) { lean_ui_para_hold(); }
-void fw_para_turn(int detents) { lean_ui_para_turn(BOARD_PARA_LIST_DIR * detents); }   /* every PARA turn here picks from a list */
+void fw_para_turn(int detents) { lean_ui_para_turn(detents); }   /* clockwise: the next device right, the next row down */
 void fw_gp50_encoder_turn(unsigned encoder, int detents) { lean_ui_knob(encoder, detents); }
 void fw_gp50_expression(unsigned value) { lean_ui_expression((uint8_t)value); }
 
