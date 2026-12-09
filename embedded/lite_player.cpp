@@ -1,0 +1,40 @@
+#include "lite_player.h"
+
+#include "LitePlayer.h"
+
+#include <cstring>
+#include <type_traits>
+
+struct lite_player : livewdf::LitePlayer<float, livewdf::deviceLiteLimits> {};
+static_assert(std::is_trivially_copyable_v<lite_player>);
+
+size_t lite_player_size(const void* blob, size_t bytes) {
+    lite_player_blob_header header;
+    if (bytes < sizeof header)
+        return 0;
+    std::memcpy(&header, blob, sizeof header);
+    return header.magic == LITE_PLAYER_MAGIC && header.version == LITE_PLAYER_VERSION && header.layout == lite_player::layout()
+            && header.bytes >= sizeof(lite_player) && bytes == sizeof header + header.bytes
+        ? header.bytes : 0;
+}
+
+lite_player* lite_player_load(void* memory, const void* blob, size_t bytes) {
+    const size_t size = lite_player_size(blob, bytes);
+    if (size == 0)
+        return nullptr;
+    std::memcpy(memory, static_cast<const unsigned char*>(blob) + sizeof(lite_player_blob_header), size);
+    return static_cast<lite_player*>(memory);
+}
+
+void lite_player_reset(lite_player* player) {
+    player->reset();
+}
+
+void lite_player_set_knob(lite_player* player, int knob, float position) {
+    if (knob >= 0 && knob < player->knobCount_)
+        player->setKnob(knob, position);
+}
+
+void lite_player_process(lite_player* player, float* samples, int frames) {
+    player->process(samples, frames);
+}
