@@ -620,7 +620,8 @@
       "id": "Effect",
       "properties": {
         "label": "Effect / Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Effect|Bypass"
       },
       "type": "switch_res",
       "values": {},

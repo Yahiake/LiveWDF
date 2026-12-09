@@ -97,7 +97,8 @@
       "id": "S1a",
       "properties": {
         "label": "Mic pad",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -112,7 +113,8 @@
       "id": "S1b",
       "properties": {
         "label": "Mic pad",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},

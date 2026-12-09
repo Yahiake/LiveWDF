@@ -400,7 +400,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Bypass"
+        "label": "Bypass",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -801,7 +802,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Auto Release"
+        "label": "Auto Release",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -1420,7 +1422,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Gate"
+        "label": "Gate",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -1795,7 +1798,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Gate"
+        "label": "Gate",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {

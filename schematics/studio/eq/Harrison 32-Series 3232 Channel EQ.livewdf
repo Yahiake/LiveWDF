@@ -471,7 +471,8 @@
       "id": "SW_HPLP",
       "properties": {
         "label": "HP/LP Filters In",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -1912,7 +1913,8 @@
       "id": "SW_EQ",
       "properties": {
         "label": "EQ In",
-        "select": "1"
+        "select": "1",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},

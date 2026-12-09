@@ -216,7 +216,8 @@
       "id": "SPDT1",
       "properties": {
         "label": "Gain Pull",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -413,7 +414,8 @@
       "id": "SPDT2",
       "properties": {
         "label": "Preamp Pull",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -572,7 +574,8 @@
       "id": "SPDT3",
       "properties": {
         "label": "Bright",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},

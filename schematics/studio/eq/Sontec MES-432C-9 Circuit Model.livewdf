@@ -884,7 +884,8 @@
       "id": "SW_HS",
       "properties": {
         "label": "Shelf Bands Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -925,7 +926,8 @@
       "id": "SW_LS",
       "properties": {
         "label": "Shelf Bands Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2508,7 +2510,8 @@
       "id": "SW_PK",
       "properties": {
         "label": "Bell Bands Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2549,7 +2552,8 @@
       "id": "SW_E",
       "properties": {
         "label": "EQ Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
