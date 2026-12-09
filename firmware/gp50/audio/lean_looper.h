@@ -25,6 +25,7 @@
 #define LEAN_LOOP_SEAM 2u               /* blocks recorded past the loop end, crossfaded into its start */
 #define LEAN_LOOP_DRAIN 2u              /* ring blocks committed per DSP block while catching up */
 #define LEAN_LOOP_TAPS 31u
+#define LEAN_LOOP_WORDS 272u            /* layer bitmap words: half of stock's memory */
 #ifndef LEAN_LOOP_HOT
 #define LEAN_LOOP_HOT
 #endif
@@ -37,11 +38,11 @@ enum lean_loop_cmd {
 
 typedef struct {
     uint8_t *mem, *ring;
-    uint32_t *ring_idx, *valid, *latest;
+    uint32_t ring_idx[LEAN_LOOP_RING], valid[LEAN_LOOP_WORDS], latest[LEAN_LOOP_WORDS];
     uint32_t cap, half;                 /* codec blocks of audio; the layer starts at half */
     uint32_t len, pos, rec;
     uint32_t ring_head, ring_tail, ring_pending;
-    uint8_t state, prev, tent, closing, seam_due, seam_b, pending, layered, has_layer, undone;
+    uint8_t rd, state, prev, tent, closing, seam_due, seam_b, pending, layered, has_layer, undone;
     float gain, rec_level, play_level;
     float dec_hist[LEAN_LOOP_TAPS - 1u + 64u], int_hist[LEAN_LOOP_N + 16u];
 } lean_looper;

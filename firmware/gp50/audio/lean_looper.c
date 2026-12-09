@@ -7,6 +7,15 @@ static const float halfband[8] = { 0.313293731f, -0.0919167711f, 0.0424707263f, 
 
 static uint8_t *base_block(const lean_looper *l, uint32_t i) { return l->mem + i * LEAN_LOOP_BLOCK_BYTES; }
 static uint8_t *layer_block(const lean_looper *l, uint32_t i) { return base_block(l, l->half + i); }
+/* A block of the loop memory into RAM. GP-50 0x29 reads return the byte one address lower (l->rd = 1), and a read at a
+ * word's first byte returns the last byte of the word read before it: so in order, after a read of the byte before. */
+static const uint8_t *fetch(const lean_looper *l, const uint8_t *p, uint8_t *to)
+{
+    const volatile uint8_t *v = p + l->rd;
+    if (l->rd) (void)v[-1];
+    for (unsigned k = 0; k < LEAN_LOOP_BLOCK_BYTES; k++) to[k] = v[k];
+    return to;
+}
 static int bit(const uint32_t *m, uint32_t i) { return (int)(m[i >> 5] >> (i & 31u)) & 1; }
 static void set_bit(uint32_t *m, uint32_t i) { m[i >> 5] |= 1u << (i & 31u); }
 
@@ -47,27 +56,30 @@ LEAN_LOOP_HOT static void decode_add(const uint8_t *b, float *x)
     }
 }
 
-LEAN_LOOP_HOT static void mix_into(uint8_t *dst, const uint8_t *add)
+LEAN_LOOP_HOT static void mix_into(const lean_looper *l, uint8_t *dst, const uint8_t *add)
 {
     float x[LEAN_LOOP_N] = { 0 };
-    decode_add(dst, x);
-    decode_add(add, x);
+    uint8_t b[LEAN_LOOP_BLOCK_BYTES];
+    decode_add(fetch(l, dst, b), x);
+    decode_add(fetch(l, add, b), x);
     encode(x, dst);
 }
 
 void lean_looper_init(lean_looper *l, uint8_t *mem, uint32_t bytes)
 {
-    uint32_t fixed = LEAN_LOOP_RING * (LEAN_LOOP_BLOCK_BYTES + 4u), words;
+    volatile uint8_t *v = mem;
     memset(l, 0, sizeof *l);
-    l->cap = (uint32_t)((uint64_t)(bytes - fixed) * 8u / (8u * LEAN_LOOP_BLOCK_BYTES + 1u)) & ~63u;
-    l->half = l->cap / 2u;
-    words = (l->half + 31u) / 32u;
+    for (unsigned j = 0; j < 16u; j++) v[j] = (uint8_t)(0xA5u ^ j * 37u);
+    while (l->rd < 4u) {
+        unsigned j = 0;
+        while (j < 12u && v[j + l->rd] == (uint8_t)(0xA5u ^ j * 37u)) j++;
+        if (j == 12u) break;
+        l->rd++;
+    }
+    if (l->rd < 4u) l->cap = (bytes - LEAN_LOOP_RING * LEAN_LOOP_BLOCK_BYTES) / LEAN_LOOP_BLOCK_BYTES & ~63u;
+    l->half = l->cap / 2u < 32u * LEAN_LOOP_WORDS ? l->cap / 2u : 32u * LEAN_LOOP_WORDS;
     l->mem = mem;
     l->ring = mem + l->cap * LEAN_LOOP_BLOCK_BYTES;
-    l->ring_idx = (uint32_t *)(void *)(l->ring + LEAN_LOOP_RING * LEAN_LOOP_BLOCK_BYTES);
-    l->valid = l->ring_idx + LEAN_LOOP_RING;
-    l->latest = l->valid + words;
-    memset(l->valid, 0, 8u * words);
     l->rec_level = l->play_level = 1.0f;
 }
 
@@ -90,7 +102,8 @@ static void clear(lean_looper *l)
     l->ring_head = l->ring_tail = l->ring_pending = 0;
     l->tent = T_NONE;
     l->closing = l->seam_due = l->seam_b = l->pending = l->layered = l->has_layer = l->undone = 0;
-    memset(l->valid, 0, 8u * ((l->half + 31u) / 32u));
+    memset(l->valid, 0, sizeof l->valid);
+    memset(l->latest, 0, sizeof l->latest);
 }
 
 static void close_loop(lean_looper *l)
@@ -117,7 +130,7 @@ void lean_looper_command(lean_looper *l, int cmd)
     case LEAN_LOOP_A_PRESS:
         l->tent = T_NONE;
         switch (l->state) {
-        case LEAN_LOOP_EMPTY: l->state = LEAN_LOOP_RECORDING; l->rec = 0; l->tent = T_REC; break;
+        case LEAN_LOOP_EMPTY: if (!l->cap) break; l->state = LEAN_LOOP_RECORDING; l->rec = 0; l->tent = T_REC; break;
         case LEAN_LOOP_RECORDING: close_loop(l); l->state = LEAN_LOOP_PLAYING; l->tent = T_CLOSE; break;
         case LEAN_LOOP_PLAYING:
             l->state = LEAN_LOOP_OVERDUB;
@@ -175,7 +188,7 @@ LEAN_LOOP_HOT static void commit_entry(lean_looper *l)
     const uint8_t *in = l->ring + slot * LEAN_LOOP_BLOCK_BYTES;
     l->ring_tail++;
     if (i >= l->len) return;
-    if (!l->layered) { mix_into(base_block(l, i), in); return; }
+    if (!l->layered) { mix_into(l, base_block(l, i), in); return; }
     if (l->ring_idx[slot] & 0x80000000u) {
         uint32_t words = (l->half + 31u) / 32u;
         for (uint32_t w = 0; w < words; w++) {
@@ -185,9 +198,10 @@ LEAN_LOOP_HOT static void commit_entry(lean_looper *l)
         l->undone = 0;
         l->has_layer = 1;
     }
-    if (bit(l->latest, i)) { mix_into(layer_block(l, i), in); return; }
-    if (bit(l->valid, i)) mix_into(base_block(l, i), layer_block(l, i));
-    memcpy(layer_block(l, i), in, LEAN_LOOP_BLOCK_BYTES);
+    if (bit(l->latest, i)) { mix_into(l, layer_block(l, i), in); return; }
+    if (bit(l->valid, i)) mix_into(l, base_block(l, i), layer_block(l, i));
+    uint8_t b[LEAN_LOOP_BLOCK_BYTES];
+    memcpy(layer_block(l, i), fetch(l, in, b), LEAN_LOOP_BLOCK_BYTES);
     set_bit(l->valid, i);
     set_bit(l->latest, i);
 }
@@ -223,9 +237,10 @@ LEAN_LOOP_HOT static void interpolate(lean_looper *l, const float *in, float *ou
 LEAN_LOOP_HOT static void seam_step(lean_looper *l)
 {
     float head[LEAN_LOOP_N] = { 0 }, tail[LEAN_LOOP_N] = { 0 };
+    uint8_t buf[LEAN_LOOP_BLOCK_BYTES];
     uint32_t b = l->seam_b++;
-    decode_add(base_block(l, b), head);
-    decode_add(base_block(l, l->len + b), tail);
+    decode_add(fetch(l, base_block(l, b), buf), head);
+    decode_add(fetch(l, base_block(l, l->len + b), buf), tail);
     for (unsigned n = 0; n < LEAN_LOOP_N; n++) {
         float w = (float)(b * LEAN_LOOP_N + n) / (float)(LEAN_LOOP_SEAM * LEAN_LOOP_N);
         head[n] = head[n] * w + tail[n] * (1.0f - w);
@@ -256,9 +271,10 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
     }
     if (l->len && l->state != LEAN_LOOP_RECORDING) {
         if (heard) {
-            decode_add(base_block(l, l->pos), play);
+            uint8_t b[LEAN_LOOP_BLOCK_BYTES];
+            decode_add(fetch(l, base_block(l, l->pos), b), play);
             if (l->layered && bit(l->valid, l->pos) && !(l->undone && bit(l->latest, l->pos)))
-                decode_add(layer_block(l, l->pos), play);
+                decode_add(fetch(l, layer_block(l, l->pos), b), play);
         }
         if (l->state == LEAN_LOOP_OVERDUB && l->ring_head - l->ring_tail < LEAN_LOOP_RING) {
             uint32_t slot = l->ring_head % LEAN_LOOP_RING;
