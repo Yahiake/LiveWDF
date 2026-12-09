@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Instructions per 64-sample block of a Full kernel on the GP-50's control CPU, in the Andes simulator.
 
-  count_nds32.py OPENGP5_TREE KERNEL_DIR [--name NAME] [--json OUT] [--define DOD250]
+  count_nds32.py OPENGP5_TREE KERNEL_DIR [--name NAME] [--json OUT] [--define TS808]
 
 Builds probe.c (the kernel's runtime header and its generated coefficients in KERNEL_DIR) for the control CPU (float,
 -O2, as a hot file would be) at 1 and 3 blocks, and finds each run's length by bisection on nds32le-elf-run
@@ -29,7 +29,7 @@ def main():
     ap.add_argument('kernel', type=Path)
     ap.add_argument('--name', default='kernel')
     ap.add_argument('--json', type=Path)
-    ap.add_argument('--define', action='append', default=[], help='probe.c switch, e.g. DOD250')
+    ap.add_argument('--define', action='append', default=[], help='probe.c switch, e.g. TS808')
     a = ap.parse_args()
     bin_ = a.opengp5 / 'fw-build/andes/v3s/nds32le-elf-mculib-v3s/bin'
     here = Path(__file__).resolve().parent

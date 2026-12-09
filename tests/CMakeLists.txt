@@ -128,18 +128,21 @@ endif()
 add_test(NAME livewdf_gp50_lean COMMAND livewdf_gp50_lean_tests
     "${PROJECT_SOURCE_DIR}/tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
 
-add_executable(livewdf_gp50_full_export ${gp50_lean}/full/export_microamp.cpp)
-target_link_libraries(livewdf_gp50_full_export PRIVATE livewdf)
-add_executable(livewdf_gp50_full_export_dod250 ${gp50_lean}/full/export_dod250.cpp)
-target_link_libraries(livewdf_gp50_full_export_dod250 PRIVATE livewdf)
-set(gp50_microamp "${CMAKE_CURRENT_BINARY_DIR}/gp50_full/microamp_coefficients.h")
-add_custom_command(OUTPUT "${gp50_microamp}"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/gp50_full"
-    COMMAND livewdf_gp50_full_export "${PROJECT_SOURCE_DIR}/schematics/pedals_fx/MXR Micro Amp.livewdf" "${gp50_microamp}"
-    DEPENDS livewdf_gp50_full_export)
-add_executable(livewdf_gp50_full_parity ${gp50_lean}/full/parity_microamp.cpp "${gp50_microamp}")
-target_include_directories(livewdf_gp50_full_parity PRIVATE ${gp50_lean}/full "${CMAKE_CURRENT_BINARY_DIR}/gp50_full")
-target_link_libraries(livewdf_gp50_full_parity PRIVATE livewdf)
+# GP-50 Full kernels: each device's exporter writes its coefficient header, its parity check runs the C kernel against the engine
+function(gp50_full_kernel name schematic)
+    add_executable(livewdf_gp50_full_export_${name} ${gp50_lean}/full/export_${name}.cpp)
+    target_link_libraries(livewdf_gp50_full_export_${name} PRIVATE livewdf)
+    set(header "${CMAKE_CURRENT_BINARY_DIR}/gp50_full/${name}_coefficients.h")
+    add_custom_command(OUTPUT "${header}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/gp50_full"
+        COMMAND livewdf_gp50_full_export_${name} "${PROJECT_SOURCE_DIR}/schematics/pedals_fx/${schematic}.livewdf" "${header}"
+        DEPENDS livewdf_gp50_full_export_${name})
+    add_executable(livewdf_gp50_full_parity_${name} ${gp50_lean}/full/parity_${name}.cpp "${header}")
+    target_include_directories(livewdf_gp50_full_parity_${name} PRIVATE ${gp50_lean}/full "${CMAKE_CURRENT_BINARY_DIR}/gp50_full")
+    target_link_libraries(livewdf_gp50_full_parity_${name} PRIVATE livewdf)
+endfunction()
+gp50_full_kernel(microamp "MXR Micro Amp")
+gp50_full_kernel(ts808 "Ibanez TS_808")
 
 if(NOT CMAKE_CROSSCOMPILING)
     find_package(Python3 3.8 COMPONENTS Interpreter REQUIRED)

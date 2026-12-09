@@ -1,16 +1,16 @@
 /* One Full kernel on the control CPU for the Andes simulator's count (count_nds32.py): BLOCKS blocks of 64 samples at the
- * top Gain setting. -DDOD250 picks the DOD 250, else the Micro Amp. */
+ * top Gain / Drive setting. -DTS808 picks the TS808, else the Micro Amp. */
 #include <stdint.h>
 #define GP5_FAST
-#ifdef DOD250
-#define DOD250_GAIN_MAX 16
-#include "dod250.h"
-#define STEP(x) wdf_step(x, WDF_GAINS - 1u, 1.0f)
-#define RESET() wdf_reset()
+#ifdef TS808
+#include "ts808.h"
+static struct Ts808 model;
+#define RESET() (ts808_set_controls(&model, 1.0f, 0.5f, 0.5f), ts808_reset(&model))
+#define STEP(x) ts808_step(&model, x)
 #else
 #include "microamp.h"
-#define STEP(x) microamp_step(x, MICROAMP_GAIN_COUNT - 1u, 1.0f)
 #define RESET() microamp_reset()
+#define STEP(x) microamp_step(x, MICROAMP_GAIN_COUNT - 1u, 1.0f)
 #endif
 
 volatile float probe_sink;
