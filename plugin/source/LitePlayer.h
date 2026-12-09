@@ -293,6 +293,9 @@ struct LitePlayer {
     std::array<float, maxKnobs> knobDefaults_{}, knobPositions_{};
     Table<Table<float, maxCurvePoints>, maxKnobs> knobCurves_{};
     std::array<int, maxKnobs> knobCurveSizes_{};
+    // A knob's level_db: output gain (dB) over its position, folded into zeroFade_ on a knob move.
+    Table<Table<float, maxCurvePoints>, maxKnobs> knobLevelCurves_{};
+    std::array<int, maxKnobs> knobLevelSizes_{};
     float knobCurve(int index, float position) const noexcept;
     int layerCount_ = 0, knobCount_ = 0;
     bool knobPairs_ = false, knobWarp_ = false;
@@ -638,6 +641,11 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
         for (size_t knob = 0; knob < static_cast<size_t>(knobCount_); ++knob)
             if (zeroKnobs_[knob])
                 zeroFade_ *= std::clamp(knobPositions_[knob] * static_cast<float>(knobCurveSizes_[knob] - 1), 0.f, 1.f);
+        float levelDb = 0.f;
+        for (size_t knob = 0; knob < static_cast<size_t>(knobCount_); ++knob)
+            if (knobLevelSizes_[knob] > 0)
+                levelDb += lite::curveAt(std::span(knobLevelCurves_[knob]).first(static_cast<size_t>(knobLevelSizes_[knob])), knobPositions_[knob]);
+        zeroFade_ *= std::exp(.115129255f * levelDb);
     }
     for (int at = 0; at < frames; at += chunk) {
         float* const block = samples + at;
