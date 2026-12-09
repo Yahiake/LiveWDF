@@ -35,9 +35,9 @@ static float allpass[2u * LEAN_CAB_ALLPASS], allpass_to[2u * LEAN_CAB_ALLPASS], 
 static uint32_t cab_sections;
 static float gate_env, gate_gain;
 static uint32_t gate_open;
-static uint8_t rig_hold;
+static uint8_t rig_hold = 1;                      /* silent until the first patch is in: the ADC start-up passes no full-scale samples */
 static uint8_t rig_order[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
-static float rig_level = 1.0f, hold_gain = 1.0f;
+static float rig_level = 1.0f, hold_gain;
 static uint32_t rig_total_worst;
 
 GP5_CODE_RAM static void cab_block(float *x, float level)
