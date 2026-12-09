@@ -302,12 +302,14 @@ def blob(dev, m, gain):
     layers = [dynamics_words(dev, m)] + [M.layer_words(dev, {'biquad44': s}) for s in m['path']]
     layers += [struct.pack('<I', M.KNOB | i << 8 | M.CURVE << 16) + struct.pack(f'<{M.CURVE}f', *c) for i, c in m['curves']]
     words = struct.pack('<5I', 0, 1, 0xFFFFFFFF, 0, len(layers)) + b''.join(layers)
-    lfo = struct.pack('<5I', 0, 0, 0, 0, M.LFO_KNOBS) + struct.pack(f'<{M.GRID * M.LFO_KNOBS * 4}f', *([0.0] * M.GRID * M.LFO_KNOBS * 4))
-    lfo += struct.pack('<3f', 0.0, 0.0, math.log(1 / FS)) + struct.pack(f'<{M.GRID * M.SHAPE}f', *([0.0] * M.GRID * M.SHAPE)) + struct.pack('<2f', 0, 0)
+    lfo = struct.pack('<6I', 0, 0, 0, 0, M.LFO_KNOBS, M.LFO_KNOBS) + struct.pack(f'<{M.GRID * M.LFO_KNOBS}f', *([0.0] * M.GRID * M.LFO_KNOBS))
+    lfo += struct.pack(f'<{M.GRID * M.LFO_KNOBS * 3}f', *([0.0] * M.GRID * M.LFO_KNOBS * 3)) + struct.pack('<3f', 0.0, 0.0, math.log(1 / FS)) + bytes(4 * (3 * M.GRID * M.LFO_KNOBS + 3))
+    lfo += struct.pack(f'<{M.GRID * M.SHAPE}f', *([0.0] * M.GRID * M.SHAPE)) + struct.pack('<2f', 0, 0)
+    assert len(lfo) == M.LFO_SIZE
     defaults = [k[1] for k in dev.knobs] + [0.0] * (M.KNOBS - len(dev.knobs))
     body = M.HEAD.pack(0, 2, 1, len(words) // 4, 0, len(dev.knobs), gain) + struct.pack(f'<{M.KNOBS}f', *defaults) + lfo \
         + b'\0' * (M.CHIPS * M.CHIP_SIZE) + words
-    return struct.pack('<4I', 0x444F4D4C, 1, len(body), 0) + body
+    return struct.pack('<4I', 0x444F4D4C, M.VERSION, len(body), 0) + body
 
 
 def inputs():
