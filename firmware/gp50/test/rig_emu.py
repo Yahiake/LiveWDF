@@ -22,7 +22,7 @@ sys.path.insert(0, str(FW))
 import build                                                # noqa: E402  (the DSP player objects, as the image has them)
 
 KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
-CMD_BEGIN, CMD_DATA, CMD_END, CMD_SLOT, CMD_HOLD, CMD_STATUS, CMD_KNOB, CMD_SET = range(0x7F20, 0x7F28)
+CMD_BEGIN, CMD_DATA, CMD_END, CMD_SLOT, CMD_HOLD, CMD_STATUS, CMD_KNOB, CMD_SET, CMD_ORDER = range(0x7F20, 0x7F29)
 ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 17
 BLOCK = 64
 CHUNK = 384
@@ -40,7 +40,7 @@ def frame(cmd, body):
     return struct.pack('<HH', cmd, 4 + len(body)) + body
 
 
-def patch_frames(pack, models, slots, knobs):
+def patch_frames(pack, models, slots, knobs, on=None, order=None):
     """lean_firmware.c's frames for a patch: slots[kind] = model index or None"""
     out = [frame(CMD_HOLD, b'\1')]
     for s, i in enumerate(slots):
@@ -51,14 +51,16 @@ def patch_frames(pack, models, slots, knobs):
         out += [frame(CMD_DATA, struct.pack('<BBBBI', s, 0, 0, 0, at) + data[at:at + CHUNK]) for at in range(0, len(data), CHUNK)]
         out.append(frame(CMD_END, bytes([s])))
     for s, i in enumerate(slots):
-        out.append(slot_frame(models, s, i, knobs[s]))
+        out.append(slot_frame(models, s, i, knobs[s], 1 if on is None else on[s]))
+    if order:
+        out.append(frame(CMD_ORDER, bytes(order)))
     return out + [frame(CMD_HOLD, b'\0')]
 
 
-def slot_frame(models, s, i, knobs):
+def slot_frame(models, s, i, knobs, on=1):
     m = models[i] if i is not None else None
     gain = 10 ** ((knobs[0] - 128) * 12 / 128 / 20) if m and m['engine'] == 1 else (m['gain'] if m else 1.0)
-    return frame(CMD_SLOT, bytes([s, 0xFF if i is None else i, 1, m['engine'] if m else 0]) + bytes(knobs) + struct.pack('<f', gain))
+    return frame(CMD_SLOT, bytes([s, 0xFF if i is None else i, on, m['engine'] if m else 0]) + bytes(knobs) + struct.pack('<f', gain))
 
 
 class M4:
@@ -136,7 +138,7 @@ class Host:
         return 0, [np.frombuffer(bytes(self.io[s]), np.int32).copy() for s in ('left', 'right')]
 
 
-def play(target, frames, models, slots, knobs, signal, test=False, move=True):
+def play(target, frames, models, slots, knobs, signal, test=False, move=True, on=None):
     target.call('probe_init')
     for f in frames + ([frame(CMD_SET, struct.pack('<HI', 0x305, 1))] if test else []):
         target.command(f)
@@ -148,7 +150,7 @@ def play(target, frames, models, slots, knobs, signal, test=False, move=True):
             for s, i in enumerate(slots):
                 k = list(knobs[s])
                 k[0] = (k[0] + 64) % 256
-                target.command(slot_frame(models, s, i, k))
+                target.command(slot_frame(models, s, i, k, 1 if on is None else on[s]))
         c, lr = target.block_io(signal[b * BLOCK:(b + 1) * BLOCK])
         worst = max(worst, c)
         out.append(np.stack(lr))
@@ -169,6 +171,7 @@ def main():
     ap.add_argument('--block', type=int, default=64, choices=(16, 32, 48, 64), help='samples per DSP block (firmware.json audio.block)')
     ap.add_argument('--only', help='comma-separated patch names')
     ap.add_argument('--patches', action='store_true', help='the factory patches only')
+    ap.add_argument('--all', action='store_true', help='every model of the collection (pack_models.py --all)')
     ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
     ap.add_argument('--test-signal', action='store_true', help='the DSP\'s own test signal, no knob moves: writes '
                     'OUT_DIR/ref-<patch>.f32 (stereo, the computer build) for the pedal check (hw_check.py)')
@@ -178,7 +181,7 @@ def main():
     pack = out / 'pack'
     costs = out / 'measured.json'
     run(sys.executable, FW / 'tools/pack_models.py', pack, '--costs', costs if costs.exists() else FW / 'tools/measured.json',
-        *(['--lites', a.lites] if a.lites else []))
+        *(['--lites', a.lites] if a.lites else []), *(['--all'] if a.all else []))
     manifest = json.loads((pack / 'manifest.json').read_text())
     models = manifest['models']
     index = {m['name']: i for i, m in enumerate(models)}
@@ -204,20 +207,25 @@ def main():
     result = dict(ram=dict(text=sizes.get('.text'), vars=sizes.get('.data', 0) + sizes.get('.bss', 0),
                            large=sizes.get('.large'), code_ram=sizes.get('.code_ram')), patches=[], models=[])
     measured = json.loads((out / 'measured.json').read_text()) if (out / 'measured.json').exists() else {}
-    runs = [('patch', p['name'], p['models']) for p in manifest['patches'] if not a.only or p['name'] in a.only.split(',')]
+    runs = [('patch', p['name'], p) for p in manifest['patches'] if not a.only or p['name'] in a.only.split(',')]
     level = {p['name']: p['level'] for p in manifest['patches']}
-    runs += [('model', m['name'], [m['name']]) for m in models] if not (a.only or a.patches or a.test_signal) else []
-    for what, name, names in runs:
+    runs += [('model', m['name'], dict(models=[m['name']])) for m in models] if not (a.only or a.patches or a.test_signal) else []
+    for what, name, run_ in runs:
+        names, on, order = run_['models'], None, run_.get('order')
         slots = [None] * 8
         for n in names:
             slots[KINDS.index(models[index[n]]['kind'])] = index[n]
         knobs = [defaults(i) for i in slots]
-        frames = patch_frames(pack, models, slots, knobs)
+        if run_.get('slots'):                              # the patch's own knobs, on/off and order (artist rigs)
+            slots = [s and s[0] for s in run_['slots']]
+            knobs = [s[1] + [0] * (11 - len(s[1])) if s else [0] * 11 for s in run_['slots']]
+            on = [s[2] if s else 0 for s in run_['slots']]
+        frames = patch_frames(pack, models, slots, knobs, on, order)
         if what == 'patch' and a.test_signal:             # the level the pedal plays it at (the rms run measures at unity)
             frames.append(frame(CMD_SET, struct.pack('<HI', 0x306, level[name])))
         sig = np.zeros_like(signal) if a.test_signal else signal
-        worst, y_m4, w = play(m4, frames, models, slots, knobs, sig, a.test_signal, not a.test_signal)
-        _, y_host, _ = play(host, frames, models, slots, knobs, sig, a.test_signal, not a.test_signal)
+        worst, y_m4, w = play(m4, frames, models, slots, knobs, sig, a.test_signal, not a.test_signal, on)
+        _, y_host, _ = play(host, frames, models, slots, knobs, sig, a.test_signal, not a.test_signal, on)
         if a.test_signal:
             y_host.T.astype(np.float32).tofile(out / f'ref-{name.replace(" ", "_")}.f32')
         per_slot = {KINDS[s]: w[ST_SLOT + 2 * s + 1] for s in range(8) if slots[s] is not None}

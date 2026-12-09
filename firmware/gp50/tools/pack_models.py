@@ -422,7 +422,8 @@ def main():
                                  cycles=cycles(m['slots']), ram=m['ram'], bytes=len(m['data']), gain=m['gain'],
                                  knobs=m['knobs'], source=m['source']) for m in models],
                     patches=[dict(name=p, models=[models[i[0]]['name'] for i in s if i is not None], cycles=t, level=lv,
-                                  percent_of_limit=round(pc, 1)) for (p, s, _), (_, t, pc), lv in zip(patches, report, levels)],
+                                  percent_of_limit=round(pc, 1), slots=s, order=o)
+                             for (p, s, o), (_, t, pc), lv in zip(patches, report, levels)],
                     pack_bytes=sum(len(m['data']) for m in models))
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=1))
     for p, t, pc in report:
