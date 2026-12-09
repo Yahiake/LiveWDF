@@ -71,7 +71,8 @@ void lean_cab_adjust(const uint8_t *cab, unsigned p, uint8_t *out)
     const unsigned m = 1u + 2u * n;
     const float *pole = (const float *)(const void *)(cab + LEAN_BLOB_HEADER), *mix = pole + 3u * n;
     const float *c = lean_playback_table[p].correction;
-    float gram[M][M] = { { 0 } }, rhs[LEAN_CAB_STEPS][M] = { { 0 } }, loud[LEAN_CAB_STEPS][2] = { { 0 } };
+    static float gram[M][M], rhs[LEAN_CAB_STEPS][M], loud[LEAN_CAB_STEPS][2];   /* off the control CPU's 4 KB stack */
+    memset(gram, 0, sizeof gram), memset(rhs, 0, sizeof rhs), memset(loud, 0, sizeof loud);
     for (unsigned k = 0; k < LEAN_ADJUST_POINTS; k++) {
         float w = lean_adjust_w[k], z1r = cosf(w), z1i = -sinf(w), z2r = z1r * z1r - z1i * z1i, z2i = 2.0f * z1r * z1i;
         float f = w * (44100.0f / 6.28318531f), lo = f * f / 40000.0f, hi = 1.0f + f * f / 640000.0f;
