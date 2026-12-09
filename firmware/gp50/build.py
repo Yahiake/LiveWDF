@@ -55,6 +55,7 @@ def main():
     ap.add_argument('--keep-elf', type=Path)
     ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
     ap.add_argument('--all', action='store_true', help='every model of the collection (pack_models.py --all)')
+    ap.add_argument('--mods', type=Path, help='modulation and analog-delay models (pack_models.py --mods)')
     ap.add_argument('--bench', choices=BENCH, help='a bench build: the link pipelined at 16-sample blocks with a series '
                     'stage on the control CPU, or the rig at 48- or 32-sample blocks')
     ap.add_argument('--spi-clock', type=lambda v: int(v, 0), help='SPI-1 +0x10 for the audio link (stock 0x3EA)')
@@ -63,7 +64,7 @@ def main():
     work = Path(tempfile.mkdtemp(prefix='gp50rig-build-'))
     try:
         pack = [sys.executable, HERE / 'tools/pack_models.py', work / 'pack'] + (['--costs', a.costs] if a.costs else []) \
-            + (['--lites', a.lites] if a.lites else []) + (['--all'] if a.all else [])
+            + (['--lites', a.lites] if a.lites else []) + (['--all'] if a.all else []) + (['--mods', a.mods] if a.mods else [])
         print(run(*pack), end='')
         hot = player_object(work, a.opengp5)
         sim = HERE / 'opengp5/build'

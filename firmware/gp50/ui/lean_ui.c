@@ -297,14 +297,14 @@ static unsigned pick_count(void)
 {
     unsigned n = 1;
     if (ui.pick_for) return ui.pick_for == PICK_JACK ? JACK_CALIBRATE + 1u : lean_playback_count + 1u;
-    for (unsigned m = 0; m < lean_model_count; m++) n += lean_model_table[m].kind == LEAN_SLOT_KIND(ui.row);
+    for (unsigned m = 0; m < lean_model_count; m++) n += lean_model_table[m].kind == ui.row;
     return n;
 }
 
 static unsigned pick_model(unsigned row)                  /* row 0: empty */
 {
     for (unsigned m = 0; m < lean_model_count && row; m++)
-        if (lean_model_table[m].kind == LEAN_SLOT_KIND(ui.row) && !--row) return m;
+        if (lean_model_table[m].kind == ui.row && !--row) return m;
     return LEAN_NO_MODEL;
 }
 
@@ -661,7 +661,7 @@ static void icon(int x, int y, unsigned n, uint32_t ink, uint32_t bg)
 static void draw_rig(void)
 {
     int w[LEAN_SLOTS + 1], left[LEAN_SLOTS + 1] = { 0 }, n = (int)LEAN_SLOTS + (ui.st.loop_state != LEAN_LOOP_EMPTY), total = 0;
-    for (int i = 0; i < n; i++) {                        /* inked columns only, so eleven slots fit the width */
+    for (int i = 0; i < n; i++) {                        /* inked columns only, so twelve slots fit the width */
         if (i < (int)LEAN_SLOTS && ui.patch.slot[slot_at(i)].model == LEAN_NO_MODEL) w[i] = 5;
         else left[i] = icon_left(slot_at(i), &w[i]);
         total += w[i];
