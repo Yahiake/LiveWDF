@@ -31,11 +31,12 @@ CAB_STEPS = 11                                  # transparency 0, 10 .. 100 %, t
 CAB_ALLPASS = 1                                 # second-order all-pass sections after the cab for Tightness
 TARGET_DBFS = -20                               # every factory patch's rms on take-143950, by its level
 CYCLES_PER_KSLOT, BLOCK, HEADROOM = 2590, 278464, 850
-OVERHEAD, LOOPER, LOOPER_WORST = 35200, 19100, 88000      # lean_models.h, measured on the pedal
-# The control CPU (lean_firmware.c on_block) takes a run of Lites that don't fit the DSP, answering one exchange later:
+OVERHEAD = 35200                                # lean_models.h, measured on the pedal
+# The control CPU (lean_firmware.c on_block) takes a run of Lites that don't fit the DSP, answering in the next exchange:
 # its instructions per block (rig_emu.py --ctl) times CTL_CPI (2.4 until ctl_bench measures the pedal) within CTL_SHARE
-# of the block, next to the delay, hall and link (about a tenth). The DSP sends the run's input in the block's exchange,
-# which must end before the block does (USB audio's words ride it) and waits for the answer (lean_models.h).
+# of the block and before the next exchange starts, next to the delay, hall and link (about a tenth). The DSP sends the
+# run's input in the block's exchange, which must end before the block does (USB audio's words ride it) and waits for
+# the answer (lean_models.h).
 CTL_CPI, CTL_SHARE, CTL_MHZ = 2.4, 0.65, 288
 LINK_BYTE = 192                                 # DSP cycles per byte on the link at stock's SPI-1 clock
 
@@ -173,7 +174,7 @@ def dsp_cycles(models, slots, ctl):
 
 
 def ovf_wait():                                 # lean_models.h LEAN_OVF_WAIT_CYCLES
-    return 64 // SAMPLES * (40 + 4 * SAMPLES) * LINK_BYTE
+    return (40 + 4 * SAMPLES) * LINK_BYTE * 64 // SAMPLES
 
 
 def overflow(models, slots, order):
@@ -182,7 +183,8 @@ def overflow(models, slots, order):
     if dsp_cycles(models, slots, 0) <= limit():
         return 0
     block = BLOCK * SAMPLES // 64
-    wire = (36 + 4 * (2 * SAMPLES + 2 + SAMPLES)) * LINK_BYTE      # firmware words + USB audio's, sync and pad
+    wire = (36 + 4 * ((2 * SAMPLES + 9) // 8 * 8 + SAMPLES)) * LINK_BYTE   # firmware.json's words + USB audio's, sync, pad
+    share = min(CTL_SHARE, 0.9 - wire / block)
     best = None
     for i in range(len(order)):
         for j in range(i, len(order)):
@@ -194,7 +196,7 @@ def overflow(models, slots, order):
             w = [CTL.get(models[slots[s][0]]['name'], [models[slots[s][0]]['slots'] * SAMPLES // 40] * 2) for s in run]
             work = (sum(x for x, _ in w) + max(k - x for x, k in w)) * CTL_CPI
             if dsp_cycles(models, slots, ctl) <= limit() and pre + wire <= block * 9 // 10 \
-                    and work <= CTL_SHARE * CTL_MHZ * 1e6 * SAMPLES / FS and (best is None or work < best[0]):
+                    and work <= share * CTL_MHZ * 1e6 * SAMPLES / FS and (best is None or work < best[0]):
                 best = (work, ctl)
     return best[1] if best else 0
 
@@ -362,6 +364,7 @@ def cycles(slots):
 
 
 def limit():
+    LOOPER, LOOPER_WORST = (2140 + 265 * SAMPLES) * 64 // SAMPLES, (58560 + 460 * SAMPLES) * 64 // SAMPLES   # lean_models.h
     reserve = max(OVERHEAD + LOOPER, OVERHEAD + LOOPER_WORST - BLOCK * (1000 - HEADROOM) // 1000)
     return BLOCK * HEADROOM // 1000 - reserve
 
@@ -384,8 +387,10 @@ def main():
     measured = json.loads(a.costs.read_text()) if a.costs.exists() else {}
     global SAMPLES, CTL
     SAMPLES = json.loads((TREE / 'firmware/gp50/opengp5/firmware.json').read_text())['audio'].get('block', 64) if a.block is None else a.block
-    CTL = {n: [v * SAMPLES // measured['ctl_block'] for v in w] for n, w in measured.get('ctl', {}).items()}
-    per64 = lambda name, d: measured['slots'][name] * 64 // measured.get('block', 64) if name in measured.get('slots', {}) else d
+    if measured.get('block', 64) != SAMPLES or measured.get('ctl_block', SAMPLES) != SAMPLES:
+        sys.exit(f'{a.costs}: measured at {measured.get("block", 64)}-sample blocks, not {SAMPLES}: test/rig_emu.py --block {SAMPLES} (and --ctl)')
+    CTL = measured.get('ctl', {})
+    per64 = lambda name, d: measured['slots'][name] * 64 // SAMPLES if name in measured.get('slots', {}) else d
     host = out / 'lite_host'
     if not host.exists():
         run('g++', '-std=c++20', '-O1', f'-I{TREE}/plugin/source', f'-I{TREE}/src', f'-I{TREE}/embedded',

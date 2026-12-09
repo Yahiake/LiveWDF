@@ -19,8 +19,14 @@
 #include <stdint.h>
 
 #define LEAN_LOOP_RATE 22050u
-#define LEAN_LOOP_HOP 32u               /* samples per 64-sample DSP block */
-#define LEAN_LOOP_N 128u                /* samples per codec block: four DSP blocks, 32 per band */
+#if defined(GP5_BLOCK) && GP5_BLOCK < 64u
+#define LEAN_LOOP_IO GP5_BLOCK            /* samples per call: the DSP block, 64 at most */
+#else
+#define LEAN_LOOP_IO 64u
+#endif
+#define LEAN_LOOP_HOP (LEAN_LOOP_IO / 2u)  /* samples per call at LEAN_LOOP_RATE */
+#define LEAN_LOOP_COLS (LEAN_LOOP_HOP / 4u)     /* columns per band per call, of a codec block's 32 */
+#define LEAN_LOOP_N 128u                /* samples per codec block: 32 per band */
 #define LEAN_LOOP_BLOCK_BYTES 42u       /* 2.625 bit/sample: the comparison is in gp50-looper-2026-12-09/README.md */
 #define LEAN_LOOP_RING 180u             /* codec blocks: longer than the A hold (1 s = 173 blocks) */
 #define LEAN_LOOP_SEAM 1u               /* blocks recorded past the loop end, crossfaded into its start */

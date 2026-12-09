@@ -5,12 +5,12 @@
   "author": "LiveWDF",
   "url": "https://github.com/Yahiake/LiveWDF",
   "licence": "AGPL-3.0",
-  "description": "The lean firmware: a rig of LiveWDF Lite models and cab on the DSP at 16-sample blocks, the devices that don't fit, delay and hall on the control CPU.",
+  "description": "The lean firmware: a rig of LiveWDF Lite models and cab on the DSP at 32-sample blocks, the devices that don't fit, delay and hall on the control CPU.",
   "platform": "1.1",
   "usb_audio": true,
   "audio": {
-    "block": 16,
-    "link_words": 40,
+    "block": 32,
+    "link_words": 72,
     "link_early": true,
     "link_pipelined": true
   }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the lean LiveWDF GP-50 firmware into one flashable image (control app with the model pack + DSP rig).
 
-  firmware/gp50/build.py OPENGP5_TREE OUT.bin [--costs measured.json] [--keep-elf DSP.elf] [--bench ctl|hop64|block48|block32] [--spi-clock N] [--spi-sweep]
+  firmware/gp50/build.py OPENGP5_TREE OUT.bin [--costs measured.json] [--keep-elf DSP.elf] [--block 16|24|32] [--bench ctl] [--spi-clock N] [--spi-sweep]
 
 Packs the models (tools/pack_models.py), compiles the Lite player for the DSP the way the cycle bench measured it
 (image B, E23: -O3, its code and newlib's memcpy copied into the 128 KB bank as GP5_CODE_RAM) and for the simulator,
@@ -43,7 +43,6 @@ def player_object(work, opengp5):
     return work / 'lite_hot.o'
 
 
-BLOCKS = {'hop64': 64, 'block48': 48, 'block32': 32}    # the 64-sample hop is the fallback if the 16-sample link fails
 BENCH_C = '#include "gp5_firmware.h"\n#include "../../ui/lean_models.h"\n#include "../lean_link.h"\n#include "../../test/ctl_bench.c"\n'
 
 
@@ -55,8 +54,10 @@ def main():
     ap.add_argument('--keep-elf', type=Path)
     ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
     ap.add_argument('--all', action='store_true', help='every model of the collection (pack_models.py --all)')
-    ap.add_argument('--bench', choices=['ctl', *BLOCKS], help='a bench build: the control-CPU kernels timed after start-up '
-                    '(test/ctl_bench.c, hw.py ctl), or the rig at 64- (the hop\'s fallback), 48- or 32-sample blocks')
+    ap.add_argument('--block', type=int, choices=(16, 24, 32), help='samples per DSP block and link exchange (default '
+                    'firmware.json\'s; the packer needs costs measured at it: test/rig_emu.py --block)')
+    ap.add_argument('--bench', choices=['ctl'], help='a bench build: the control-CPU kernels timed after start-up '
+                    '(test/ctl_bench.c, hw.py ctl)')
     ap.add_argument('--spi-clock', type=lambda v: int(v, 0), help='SPI-1 +0x10 for the audio link (stock 0x3EA)')
     ap.add_argument('--spi-sweep', action='store_true', help='the DSP tries faster SPI-1 clocks first (command 0x7F0F)')
     a = ap.parse_args()
@@ -64,7 +65,7 @@ def main():
     try:
         pack = [sys.executable, HERE / 'tools/pack_models.py', work / 'pack'] + (['--costs', a.costs] if a.costs else []) \
             + (['--lites', a.lites] if a.lites else []) + (['--all'] if a.all else []) \
-            + (['--block', str(BLOCKS[a.bench])] if a.bench in BLOCKS else [])
+            + (['--block', str(a.block)] if a.block else [])
         print(run(*pack), end='')
         hot = player_object(work, a.opengp5)
         sim = HERE / 'opengp5/build'
@@ -77,9 +78,9 @@ def main():
         a.out.parent.mkdir(parents=True, exist_ok=True)
         manifest = HERE / 'opengp5/firmware.json'
         shipped = manifest.read_text()
-        if a.bench in BLOCKS or a.spi_clock or a.spi_sweep:
+        if a.block or a.spi_clock or a.spi_sweep:
             m = json.loads(shipped)
-            b = BLOCKS.get(a.bench, m['audio']['block'])
+            b = a.block or m['audio']['block']
             m['audio'].update(block=b, link_words=(2 * b + 9) // 8 * 8, **({'spi_clock': a.spi_clock} if a.spi_clock else {}),
                               **({'spi_sweep': True} if a.spi_sweep else {}))
             manifest.write_text(json.dumps(m, indent=2))

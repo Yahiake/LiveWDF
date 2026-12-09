@@ -111,8 +111,13 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
     uint32_t t0 = GP5_CYCLE_COUNT();
     float peak;
     (void)in;
-    if (tuner_on && GP5_BLOCK == 64u) {
-        lean_tuner_process(&tuner, dry);
+    if (tuner_on) {
+        static float hop[64];                       /* the tuner takes 64 samples a call */
+        static unsigned at;
+        for (unsigned n = 0; n < GP5_BLOCK; n++) {
+            hop[at++] = dry[n];
+            if (at == 64u) at = 0, lean_tuner_process(&tuner, hop);
+        }
         for (unsigned n = 0; n < GP5_BLOCK; n++) left[n] = right[n] = tuner_mute ? 0.0f : dry[n];
     } else {
         if (!ovf_on) rig_front(dry);
@@ -130,7 +135,7 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
         if (!back) memcpy(right, left, sizeof right);
         for (unsigned n = 0; n < GP5_BLOCK; n++) dry[n] = 0.5f * (left[n] + right[n]);
         uint32_t t1 = GP5_CYCLE_COUNT();
-        if (GP5_BLOCK == 64u) lean_looper_process(&looper, dry);   /* adds the loop to what was played (its codec: 64) */
+        lean_looper_process(&looper, dry);         /* adds the loop to what was played */
         looper_last = GP5_CYCLE_COUNT() - t1;
         looper_worst = looper_last > looper_worst ? looper_last : looper_worst;
         for (unsigned n = 0; n < GP5_BLOCK; n++) {

@@ -421,7 +421,6 @@ void fw_init(void)
     for (unsigned s = 0; s < LEAN_SLOTS; s++) rig_want.slot[s].model = LEAN_NO_MODEL;
     fw_dsp_ready();
     lean_ui_init();
-    gp5_link_now = LEAN_OVF_LAG == 1u;
     gp5_link_start(on_block);
 }
 

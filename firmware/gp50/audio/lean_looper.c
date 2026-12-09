@@ -143,13 +143,13 @@ LEAN_LOOP_HOT static void analysis(lean_looper *l, const float *in, float *to)
             float s = 0.0f;
 #pragma GCC unroll 8
             for (unsigned i = 0; i < 8u; i++) s += cos_a[k][i] * y[i];
-            to[k * 8u + c] = s;
+            to[k * LEAN_LOOP_COLS + c] = s;
         }
     }
     memmove(h, h + LEAN_LOOP_HOP, (LEAN_LOOP_QMF - 1u) * sizeof *h);
 }
 
-LEAN_LOOP_HOT static void synthesis(lean_looper *l, const float *from, unsigned col, float *out)
+LEAN_LOOP_HOT static void synthesis(lean_looper *l, const float *from, float *out)   /* from[k * COLS + c] */
 {
     float *a = l->syn_acc;
     for (unsigned c = 0; c < LEAN_LOOP_HOP / 4u; c++) {
@@ -158,7 +158,7 @@ LEAN_LOOP_HOT static void synthesis(lean_looper *l, const float *from, unsigned 
         for (unsigned i = 0; i < 8u; i++) {
             float s = 0.0f;
 #pragma GCC unroll 4
-            for (unsigned k = 0; k < 4u; k++) s += cos_s[k][i] * from[k * BAND_N + col + c];
+            for (unsigned k = 0; k < 4u; k++) s += cos_s[k][i] * from[k * LEAN_LOOP_COLS + c];
             y[i] = s;
         }
 #pragma GCC unroll 48
@@ -221,7 +221,7 @@ static void clear(lean_looper *l)
 
 static void close_loop(lean_looper *l)
 {
-    l->len = l->rec + (l->rphase >= 2u);                 /* to the nearest codec block */
+    l->len = l->rec + (l->rphase >= BAND_N / 2u);        /* to the nearest codec block */
     l->len += !l->len;
     l->pos = l->phase = 0;
     l->closing = 1;
@@ -324,14 +324,14 @@ LEAN_LOOP_HOT static void commit_entry(lean_looper *l)
 LEAN_LOOP_HOT static void decimate(lean_looper *l, const float *in, float *out)
 {
     float *h = l->dec_hist;
-    for (unsigned n = 0; n < 64u; n++) h[LEAN_LOOP_TAPS - 1u + n] = in[n] * l->rec_level;
+    for (unsigned n = 0; n < LEAN_LOOP_IO; n++) h[LEAN_LOOP_TAPS - 1u + n] = in[n] * l->rec_level;
     for (unsigned m = 0; m < LEAN_LOOP_HOP; m++) {
         const float *c = h + 2u * m + 15u;     /* centre tap of output m */
         float y = 0.5f * c[1];
         for (unsigned k = 0; k < 8u; k++) y += halfband[k] * (c[1 - (int)(2u * k + 1u)] + c[1 + 2u * k + 1u]);
         out[m] = y;
     }
-    memmove(h, h + 64, (LEAN_LOOP_TAPS - 1u) * sizeof *h);
+    memmove(h, h + LEAN_LOOP_IO, (LEAN_LOOP_TAPS - 1u) * sizeof *h);
 }
 
 LEAN_LOOP_HOT static void interpolate(lean_looper *l, const float *in, float *out)
@@ -364,7 +364,7 @@ LEAN_LOOP_HOT static void seam_step(lean_looper *l)
 
 LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
 {
-    float rec[LEAN_LOOP_HOP], play[LEAN_LOOP_HOP], up[64], cols[32];
+    float rec[LEAN_LOOP_HOP], play[LEAN_LOOP_HOP], up[64], cols[4u * LEAN_LOOP_COLS], from[4u * LEAN_LOOP_COLS];
     float target = l->state == LEAN_LOOP_PLAYING || l->state == LEAN_LOOP_OVERDUB ? 1.0f : 0.0f;
     int recording = (l->state == LEAN_LOOP_RECORDING || l->closing) && l->rec < l->cap;
     int heard = target > 0.0f || l->gain > 0.0f;
@@ -373,10 +373,13 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
     if (recording || l->state == LEAN_LOOP_OVERDUB) {
         decimate(l, io, rec);
         analysis(l, rec, cols);
-    } else for (unsigned n = 0; n < LEAN_LOOP_TAPS - 1u; n++) l->dec_hist[n] = io[64u - (LEAN_LOOP_TAPS - 1u) + n] * l->rec_level;
-    if (recording) {
-        for (unsigned k = 0; k < 4u; k++) memcpy(l->rec_b + k * BAND_N + l->rphase * 8u, cols + k * 8u, 8u * sizeof *cols);
-        if (++l->rphase == 4u) {
+    } else {
+        for (unsigned n = 0; n < LEAN_LOOP_IO; n++) l->dec_hist[LEAN_LOOP_TAPS - 1u + n] = io[n] * l->rec_level;
+        memmove(l->dec_hist, l->dec_hist + LEAN_LOOP_IO, (LEAN_LOOP_TAPS - 1u) * sizeof *l->dec_hist);
+    }
+    for (unsigned c = 0; recording && c < LEAN_LOOP_COLS; c++) {      /* rphase, phase: the codec block's column */
+        for (unsigned k = 0; k < 4u; k++) l->rec_b[k * BAND_N + l->rphase] = cols[k * LEAN_LOOP_COLS + c];
+        if (++l->rphase == BAND_N) {
             l->rphase = 0;
             encode(l->rec_b, base_block(l, l->rec++));
             if (l->state == LEAN_LOOP_RECORDING && l->rec + LEAN_LOOP_SEAM >= l->cap) {
@@ -386,7 +389,7 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
             }
         }
     }
-    if (l->len && l->state != LEAN_LOOP_RECORDING) {
+    for (unsigned c = 0; l->len && l->state != LEAN_LOOP_RECORDING && c < LEAN_LOOP_COLS; c++) {
         if (heard) {
             if (!l->phase) {
                 uint8_t b[LEAN_LOOP_BLOCK_BYTES];
@@ -395,11 +398,11 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
                 if (l->layered && bit(l->valid, l->pos) && !(l->undone && bit(l->latest, l->pos)))
                     decode_add(fetch(l, layer_block(l, l->pos), b), l->play_b);
             }
-            synthesis(l, l->play_b, l->phase * 8u, play);
+            for (unsigned k = 0; k < 4u; k++) from[k * LEAN_LOOP_COLS + c] = l->play_b[k * BAND_N + l->phase];
         }
         if (l->state == LEAN_LOOP_OVERDUB)
-            for (unsigned k = 0; k < 4u; k++) memcpy(l->dub_b + k * BAND_N + l->phase * 8u, cols + k * 8u, 8u * sizeof *cols);
-        if (++l->phase == 4u) {
+            for (unsigned k = 0; k < 4u; k++) l->dub_b[k * BAND_N + l->phase] = cols[k * LEAN_LOOP_COLS + c];
+        if (++l->phase == BAND_N) {
             l->phase = 0;
             if (l->state == LEAN_LOOP_OVERDUB && l->ring_head - l->ring_tail < LEAN_LOOP_RING) {
                 uint32_t slot = l->ring_head % LEAN_LOOP_RING;
@@ -409,12 +412,13 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
             }
             l->pos = l->pos + 1u < l->len ? l->pos + 1u : 0u;
         }
+        if (heard && c == LEAN_LOOP_COLS - 1u) synthesis(l, from, play);
     }
-    if ((l->phase & 2u) && l->ring_tail != (l->pending ? l->ring_pending : l->ring_head)) commit_entry(l);   /* off the decode and encode blocks */
+    if (l->phase >= BAND_N / 2u && (l->phase - BAND_N / 2u) % 8u < LEAN_LOOP_COLS && l->ring_tail != (l->pending ? l->ring_pending : l->ring_head)) commit_entry(l);   /* off the decode and encode blocks */
     if (l->seam_due && l->rec >= l->len + LEAN_LOOP_SEAM) seam_step(l);
     if (!heard) return;
     interpolate(l, play, up);
-    for (unsigned n = 0; n < 64u; n++) {
+    for (unsigned n = 0; n < LEAN_LOOP_IO; n++) {
         if (l->gain != target) {
             l->gain += l->gain < target ? 1.0f / 441.0f : -1.0f / 441.0f;
             if (l->gain < 0.0f || l->gain > 1.0f) l->gain = target;
