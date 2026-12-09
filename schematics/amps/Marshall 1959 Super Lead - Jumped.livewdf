@@ -1764,6 +1764,23 @@
       }
     },
     {
+      "id": "CHANNEL",
+      "properties": {
+        "label": "Channel",
+        "select": "1",
+        "throws": "3",
+        "steps": "Bright|Jumped|Normal"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 117
+      }
+    },
+    {
       "id": "NET SL guitar 11",
       "properties": {
         "name": "SL guitar"
@@ -1775,20 +1792,6 @@
         "rotation": 0,
         "x": 76,
         "y": 119
-      }
-    },
-    {
-      "id": "NET SL Bright tip 12",
-      "properties": {
-        "name": "SL Bright tip"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 75,
-        "y": 115
       }
     },
     {
@@ -1946,6 +1949,23 @@
       }
     },
     {
+      "id": "CHANNEL N",
+      "properties": {
+        "label": "Channel",
+        "select": "1",
+        "throws": "3",
+        "steps": "Bright|Jumped|Normal"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 144,
+        "y": 117
+      }
+    },
+    {
       "id": "NET SL guitar 22",
       "properties": {
         "name": "SL guitar"
@@ -1960,34 +1980,59 @@
       }
     },
     {
-      "id": "NET SL Normal tip 23",
-      "properties": {
-        "name": "SL Normal tip"
-      },
+      "id": "NET SL Bright tip 12 1",
       "type": "net_label",
+      "properties": {
+        "name": "SL Bright tip"
+      },
       "values": {},
       "visual": {
-        "flipped": false,
+        "x": 74,
+        "y": 115,
         "rotation": 0,
-        "x": 145,
-        "y": 115
+        "flipped": false
       }
     },
     {
-      "id": "CHANNEL",
+      "id": "NET SL Bright tip 12 2",
+      "type": "net_label",
       "properties": {
-        "label": "Channel",
-        "select": "1",
-        "throws": "3",
-        "steps": "Bright|Jumped|Normal"
+        "name": "SL Bright tip"
       },
-      "type": "switch_res",
       "values": {},
       "visual": {
-        "flipped": false,
+        "x": 76,
+        "y": 115,
         "rotation": 0,
-        "x": 74,
-        "y": 117
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SL Normal tip 23 1",
+      "type": "net_label",
+      "properties": {
+        "name": "SL Normal tip"
+      },
+      "values": {},
+      "visual": {
+        "x": 146,
+        "y": 115,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SL Normal tip 23 2",
+      "type": "net_label",
+      "properties": {
+        "name": "SL Normal tip"
+      },
+      "values": {},
+      "visual": {
+        "x": 148,
+        "y": 115,
+        "rotation": 0,
+        "flipped": false
       }
     }
   ],

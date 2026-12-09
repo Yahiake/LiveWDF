@@ -1892,6 +1892,23 @@
       }
     },
     {
+      "id": "CHANNEL",
+      "properties": {
+        "label": "Channel",
+        "select": "1",
+        "throws": "3",
+        "steps": "Bright|Jumped|Normal"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 85
+      }
+    },
+    {
       "id": "NET MJ guitar 11",
       "properties": {
         "name": "MJ guitar"
@@ -1903,20 +1920,6 @@
         "rotation": 0,
         "x": 76,
         "y": 87
-      }
-    },
-    {
-      "id": "NET MJ Bright tip 12",
-      "properties": {
-        "name": "MJ Bright tip"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 75,
-        "y": 83
       }
     },
     {
@@ -2074,6 +2077,23 @@
       }
     },
     {
+      "id": "CHANNEL N",
+      "properties": {
+        "label": "Channel",
+        "select": "1",
+        "throws": "3",
+        "steps": "Bright|Jumped|Normal"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 144,
+        "y": 85
+      }
+    },
+    {
       "id": "NET MJ guitar 22",
       "properties": {
         "name": "MJ guitar"
@@ -2088,34 +2108,59 @@
       }
     },
     {
-      "id": "NET MJ Normal tip 23",
-      "properties": {
-        "name": "MJ Normal tip"
-      },
+      "id": "NET MJ Bright tip 12 1",
       "type": "net_label",
+      "properties": {
+        "name": "MJ Bright tip"
+      },
       "values": {},
       "visual": {
-        "flipped": false,
+        "x": 74,
+        "y": 83,
         "rotation": 0,
-        "x": 145,
-        "y": 83
+        "flipped": false
       }
     },
     {
-      "id": "CHANNEL",
+      "id": "NET MJ Bright tip 12 2",
+      "type": "net_label",
       "properties": {
-        "label": "Channel",
-        "select": "1",
-        "throws": "3",
-        "steps": "Bright|Jumped|Normal"
+        "name": "MJ Bright tip"
       },
-      "type": "switch_res",
       "values": {},
       "visual": {
-        "flipped": false,
+        "x": 76,
+        "y": 83,
         "rotation": 0,
-        "x": 74,
-        "y": 85
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET MJ Normal tip 23 1",
+      "type": "net_label",
+      "properties": {
+        "name": "MJ Normal tip"
+      },
+      "values": {},
+      "visual": {
+        "x": 146,
+        "y": 83,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET MJ Normal tip 23 2",
+      "type": "net_label",
+      "properties": {
+        "name": "MJ Normal tip"
+      },
+      "values": {},
+      "visual": {
+        "x": 148,
+        "y": 83,
+        "rotation": 0,
+        "flipped": false
       }
     }
   ],
