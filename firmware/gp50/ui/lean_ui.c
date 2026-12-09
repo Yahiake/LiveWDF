@@ -20,7 +20,7 @@ enum { BG = 0x000000, FG = 0xFFFFFF, DIM = 0x8C8C8C, FAINT = 0x3A3A3A, MINT = 0x
 #define CHAIN_ROWS (LEAN_SLOTS + 1u)                     /* the slots and the EXP pedal */
 #define MESSAGE_MS 1800u
 #define HOLD_MS 600u
-#define RIGS_MAX 66u                                     /* the two headings, saved patches and factory rigs */
+#define RIGS_MAX 252u                                    /* the two headings, saved patches and factory rigs */
 enum { RIG_FACTORY = 0x80u, RIG_MINE_HEAD = 0xFEu, RIG_FACTORY_HEAD = 0xFFu };
 #define TAP_TIMEOUT_MS 2000u
 

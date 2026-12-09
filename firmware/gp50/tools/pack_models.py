@@ -11,6 +11,7 @@ has a number. Writes firmware/gp50/opengp5/nds32/lean_pack.c (in git) and lean_p
 OUT_DIR/blobs/. Fails when a factory patch does not
 fit the budget rule (lean_models.c)."""
 import argparse, csv, json, re, struct, subprocess, sys, zlib
+import xml.etree.ElementTree as ET
 from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
@@ -90,6 +91,65 @@ FACTORY = [
     ('DOD Champ', ['DOD 250', 'Champ 5F1', 'Champ PA', '1x12 Deluxe', 'Delay', 'Hall']),
     ('Bass DI', ['Neve 1073', '8x10 Bass']),
 ]
+DRIVES = ('distortion', 'overdrive', 'wah')     # the desktop's drive slots on the one Drive slot, this one first
+TRIM = ('EQ', 'Gate', 'Drive', 'Power')         # what an artist rig over the budget loses first
+
+
+def artist_rigs(models, collection):
+    """the desktop's factory rigs (schematics/rigs) as patches: each device on its kind's slot with the rig's knobs (a
+    desktop knob's value / 10 is its travel), delay and reverb as the lean ones; (name, slots, order, left out)"""
+    lite = {(collection[m['source']]['doc'], collection[m['source']].get('section')): i      # the shortest, not a switch variant
+            for i, m in sorted(enumerate(models), key=lambda e: -len(e[1]['source'])) if m['source'] in collection}
+    named = {m['name']: i for i, m in enumerate(models)}
+    cab = {Path(m['source']).stem: i for i, m in enumerate(models) if m['kind'] == 'Cab'}
+    rigs = []
+    for path in sorted((TREE / 'schematics/rigs').glob('*.rig')):
+        x = ET.parse(path).getroot()
+        param = {p.get('id'): float(p.get('value')) for p in x.iter('PARAM')}
+        knobs = lambda slot: {knob_key(k.get('name')): float(k.get('value')) / 10 for k in x.iter('KNOB') if k.get('slot') == slot}
+        doc = lambda slot: f'schematics/{x.get(slot + "_file")}'
+        slots, order, left = {}, list(range(len(KINDS))), []
+
+        def place(i, travel, on=True):
+            slots[KINDS.index(models[i]['kind'])] = (i, [round(255 * min(max(travel.get(knob_key(n), v / 255), 0), 1))
+                                                          for n, v in models[i]['knobs']], int(on))
+        amp = [lite.get((doc('amp'), s)) for s in ('preamp', 'power')]
+        if amp == [None, None]:
+            rigs.append((path.stem, None, None, [Path(doc('amp')).stem]))
+            continue
+        for i, s in zip(amp, ('preamp', 'power amp')):
+            place(i, knobs('amp')) if i is not None else left.append(f'{Path(doc("amp")).stem} {s}')
+        for s in sorted((s for s in DRIVES if x.get(f'{s}_file')), key=lambda s: param.get(f'{s}_bypass', 0)):
+            i = lite.get((doc(s), 'drive'))
+            if i is None or KINDS.index('Drive') in slots:
+                left.append(Path(doc(s)).stem)
+                continue
+            place(i, knobs(s), not param.get(f'{s}_bypass'))
+            order = [0, 2, 3, 4, 1, 5, 6, 7] if s == 'wah' else [1, 0, 2, 3, 4, 5, 6, 7]   # desktop: drives, gate, amp, eq, wah
+        if x.get('gate_file'):
+            place(named['Noise Gate'], {'thresh': knobs('gate').get('threshold', 0.5)})
+        if x.get('eq_file'):
+            place(lite[doc('eq'), 'eq'], knobs('eq')) if (doc('eq'), 'eq') in lite else left.append(Path(doc('eq')).stem)
+        left += [Path(doc(s)).stem for s in ('compressor', 'modulation') if x.get(f'{s}_file')]
+        if param.get('cab_enabled') and x.get('cabinet_ir_factory') in cab:
+            place(cab[x.get('cabinet_ir_factory')], {})
+        if x.get('delay_file'):                         # desktop echo: time 1.5 s and feedback 95 % at full travel
+            d = knobs('delay')
+            place(named['Delay'], {'time': (1500 * d.get('time', 0.3) - 20) / 480, 'fdbk': 0.95 * d.get('feedback', 0.3) / 0.85,
+                                   'mix': d.get('mix', 0.3)})
+        if x.get('reverb_ir_factory'):
+            place(named['Hall'], {'mix': param.get('reverb_mix', 0) / 100})
+        for kind in TRIM:
+            if sum(cycles(models[i]['slots']) for i, _, _ in slots.values()) <= limit():
+                break
+            if KINDS.index(kind) in slots:
+                left.append(models[slots.pop(KINDS.index(kind))[0]]['name'] + ' (budget)')
+        rigs.append((path.stem[:13], slots, order, left))
+    return rigs
+
+
+def knob_key(name):
+    return short(name.title()).lower()
 
 
 def run(*cmd, **kw):
@@ -210,8 +270,10 @@ def collection_lites(collection):
         if p in curated:
             continue
         kind, base = KIND_OF[m['type']], stem(p, m)
-        root = max((d for d in docs if base == d or base.startswith(d + '-')), key=len, default=None)
-        kind = curated.get(root, curated.get(f'{root}-preamp', kind)) if kind != 'Power' else kind
+        own = docs.get(base)                    # a variant with its own document is named after that document's base Lite
+        root = (min if own else max)((d for d in docs if (base == d or base.startswith(d + '-')) and docs[d] == (own or docs[d])),
+                                     key=len, default=None)
+        kind = curated.get(root, curated.get(f'{root}-preamp', kind)) if kind not in ('Amp', 'Power') else kind
         doc = docs[root] if root else base.replace('-', ' ').title()
         extra.append((display_name(doc, base[len(root) + 1:] if root else '') + (' PA' if kind == 'Power' else ''), kind, p))
     return extra
@@ -299,15 +361,17 @@ def main():
         sys.exit('model names must be unique and fewer than 255 (a patch holds a model index in a byte, 0xFF is none)')
     index = {m['name']: i for i, m in enumerate(models)}
 
+    rigs = artist_rigs(models, collection)
+    for pname, slots, _, left in rigs:
+        print(f'{pname:14} left out: {", ".join(left)}' if left else f'{pname:14} complete', file=sys.stderr)
     patches, report = [], []
-    for pname, names in FACTORY:
-        slots = [None] * len(KINDS)
-        for n in names:
-            m = models[index[n]]
-            slots[KINDS.index(m['kind'])] = index[n]
-        total = sum(cycles(models[i]['slots']) for i in slots if i is not None)
+    for pname, slots, order in [r[:3] for r in rigs if r[1]] + [(p, {KINDS.index(models[index[n]]['kind']): (
+            index[n], [v for _, v in models[index[n]]['knobs']], 1) for n in names}, list(range(len(KINDS)))) for p, names in FACTORY]:
+        total = sum(cycles(models[i]['slots']) for i, _, _ in slots.values())
         report.append((pname, total, 100.0 * total / limit()))
-        patches.append((pname, slots))
+        patches.append((pname, [slots.get(k) for k in range(len(KINDS))], order))
+    if len(patches) > 0x7D:
+        sys.exit('the rig list holds at most 125 factory patches (lean_ui.c RIG_FACTORY)')
 
     data, offsets = b'', []
     for m in models:
@@ -331,16 +395,16 @@ def main():
           f'const uint32_t lean_pack_id = 0x{pack_id:08x}u;', '',
           'const lean_patch lean_factory[] = {']
     levels = []
-    for pname, slots in patches:
+    for pname, slots, order in patches:
         body = []
-        for i in slots:
-            if i is None:
+        for slot in slots:
+            if slot is None:
                 body.append('{ LEAN_NO_MODEL, 0, { 0 } }')
             else:
-                body.append('{ %d, 1, { %s } }' % (i, ', '.join(str(v) for _, v in models[i]['knobs']) or '0'))
+                body.append('{ %d, %d, { %s } }' % (slot[0], slot[2], ', '.join(map(str, slot[1])) or '0'))
         rms = measured.get('patch_rms', {}).get(pname)
         level = 128 if rms is None else min(255, round(128 * 10 ** ((TARGET_DBFS - rms) / 20)))
-        c.append(f'    {{ {c_str(pname)}, 0, {level}, 1200, {{ {", ".join(body)} }}, {{ {", ".join(map(str, range(len(KINDS))))} }} }},')
+        c.append(f'    {{ {c_str(pname)}, 0, {level}, 1200, {{ {", ".join(body)} }}, {{ {", ".join(map(str, order))} }} }},')
         levels.append(level)
     c += ['};', 'const unsigned lean_factory_count = sizeof lean_factory / sizeof lean_factory[0];', '',
           f'const float lean_adjust_w[{ADJUST_POINTS}] = {{ {", ".join(f"{v:.9e}f" for v in adjust_w())} }};', '',
@@ -357,8 +421,8 @@ def main():
                     models=[dict(name=m['name'], kind=m['kind'], engine=m['engine'], slots=m['slots'], file=m.get('file'),
                                  cycles=cycles(m['slots']), ram=m['ram'], bytes=len(m['data']), gain=m['gain'],
                                  knobs=m['knobs'], source=m['source']) for m in models],
-                    patches=[dict(name=p, models=[models[i]['name'] for i in s if i is not None], cycles=t, level=lv,
-                                  percent_of_limit=round(pc, 1)) for (p, s), (_, t, pc), lv in zip(patches, report, levels)],
+                    patches=[dict(name=p, models=[models[i[0]]['name'] for i in s if i is not None], cycles=t, level=lv,
+                                  percent_of_limit=round(pc, 1)) for (p, s, _), (_, t, pc), lv in zip(patches, report, levels)],
                     pack_bytes=sum(len(m['data']) for m in models))
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=1))
     for p, t, pc in report:
