@@ -167,6 +167,7 @@ def main():
     ap.add_argument('--seconds', type=float, default=3.0)
     ap.add_argument('--only', help='comma-separated patch names')
     ap.add_argument('--patches', action='store_true', help='the factory patches only')
+    ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
     ap.add_argument('--test-signal', action='store_true', help='the DSP\'s own test signal, no knob moves: writes '
                     'OUT_DIR/ref-<patch>.f32 (stereo, the computer build) for the pedal check (hw_check.py)')
     a = ap.parse_args()
@@ -174,7 +175,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     pack = out / 'pack'
     costs = out / 'measured.json'
-    run(sys.executable, FW / 'tools/pack_models.py', pack, '--costs', costs if costs.exists() else FW / 'tools/measured.json')
+    run(sys.executable, FW / 'tools/pack_models.py', pack, '--costs', costs if costs.exists() else FW / 'tools/measured.json',
+        *(['--lites', a.lites] if a.lites else []))
     manifest = json.loads((pack / 'manifest.json').read_text())
     models = manifest['models']
     index = {m['name']: i for i, m in enumerate(models)}

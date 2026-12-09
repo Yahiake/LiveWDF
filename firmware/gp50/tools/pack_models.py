@@ -40,6 +40,10 @@ LITES = [
     ('JCM800', 'Amp', 'marshall-jcm800-2203-preamp'),
     ('5150 Lead', 'Amp', 'peavey-5150-lead-preamp'),
     ('SLO-100', 'Amp', 'soldano-slo-100-preamp'),
+    ('Champ PA', 'Power', 'fender-tweed-champ-5f1-input-1'),
+    ('Plexi PA', 'Power', 'marshall-1959-super-lead-jumped'),
+    ('SLO PA', 'Power', 'soldano-slo-100'),
+    ('5150 PA', 'Power', 'peavey-5150-lead'),
     ('Princeton PA', 'Power', 'fender-princeton-reverb-aa1164'),
     ('Twin PA', 'Power', 'fender-twin-reverb-ab763'),
     ('Tweed Dlx PA', 'Power', 'fender-tweed-deluxe-5e3-instrument'),
@@ -68,17 +72,17 @@ RIG = [('Noise Gate', 'Gate', GATE, [('Thresh', 128)], 1875),
 CAB_SLOTS = 6981                                # E23 cab_probe, 8 sections; rig_emu.py measures ours
 
 FACTORY = [
-    ('Champ Clean', ['Champ 5F1', '1x12 Deluxe', 'Delay', 'Hall']),
-    ('Tweed Crunch', ['Tweed Deluxe', '1x12 Deluxe', 'Hall']),
-    ('AC15 Chime', ['AC15', '2x12 V30', 'Delay', 'Hall']),
-    ('Princeton', ['Princeton', '1x12 Deluxe', 'Delay', 'Hall']),
-    ('Twin Clean', ['Twin Reverb', '1x12 Deluxe', 'Delay', 'Hall']),
-    ('Plexi', ['Plexi 1959', '4x12 Green', 'Hall']),
-    ('JCM800', ['JCM800', '4x12 Green', 'Delay', 'Hall']),
-    ('5150 Lead', ['Noise Gate', '5150 Lead', '4x12 Green', 'Delay']),
-    ('SLO Lead', ['SLO-100', '2x12 V30', 'Delay', 'Hall']),
-    ('Muff Wall', ['Big Muff', '4x12 Green', 'Delay', 'Hall']),
-    ('DOD Drive', ['DOD 250', '2x12 V30', 'Delay', 'Hall']),
+    ('Champ Clean', ['Champ 5F1', 'Champ PA', '1x12 Deluxe', 'Delay', 'Hall']),
+    ('Tweed Crunch', ['Tweed Deluxe', 'Tweed Dlx PA', '1x12 Deluxe', 'Hall']),
+    ('AC15 Chime', ['AC15', 'AC15 PA', '2x12 V30', 'Delay', 'Hall']),
+    ('Princeton', ['Princeton', 'Princeton PA', '1x12 Deluxe', 'Delay', 'Hall']),
+    ('Twin Clean', ['Twin Reverb', 'Twin PA', '1x12 Deluxe', 'Delay', 'Hall']),
+    ('Plexi', ['Plexi 1959', 'Plexi PA', '4x12 Green', 'Hall']),
+    ('JCM800', ['JCM800', 'JCM800 PA', '4x12 Green', 'Delay', 'Hall']),
+    ('5150 Lead', ['Noise Gate', '5150 Lead', '5150 PA', '4x12 Green', 'Delay']),
+    ('SLO Lead', ['SLO-100', 'SLO PA', '2x12 V30', 'Delay', 'Hall']),
+    ('RAT Champ', ['RAT', 'Champ 5F1', 'Champ PA', '2x12 V30', 'Delay', 'Hall']),
+    ('DOD Champ', ['DOD 250', 'Champ 5F1', 'Champ PA', '1x12 Deluxe', 'Delay', 'Hall']),
     ('Bass DI', ['Neve 1073', '8x10 Bass']),
 ]
 
@@ -197,7 +201,7 @@ def main():
         rms = float(np.sqrt(np.mean(y.astype(float) ** 2)))
         slots = measured.get('slots', {}).get(name, collection[profile]['slots'] if profile in collection else int(table[profile][6]))
         models.append(dict(name=name, kind=kind, engine=LITE, slots=slots, ram=len(blob) - 16, data=blob, file=f'blobs/{profile}.lite',
-                           gain=0.05 / rms, knobs=knobs, source=profile))
+                           gain=0.1 / rms, knobs=knobs, source=profile))
     for name, ir in CABS:
         data = fit_cab(TREE / 'plugin/assets/ir/cabinet' / ir)
         (out / 'blobs' / f'{Path(ir).stem}.cab').write_bytes(data)
