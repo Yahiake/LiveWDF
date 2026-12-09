@@ -13,7 +13,7 @@ static void set_bit(uint32_t *m, uint32_t i) { m[i >> 5] |= 1u << (i & 31u); }
 #define QMAX ((1 << (LEAN_LOOP_BITS - 1u)) - 1)
 #define MASK ((1u << LEAN_LOOP_BITS) - 1u)
 
-static void encode(const float *x, uint8_t *b)
+LEAN_LOOP_HOT static void encode(const float *x, uint8_t *b)
 {
     float peak = 0.0f, scale;
     unsigned s = 0, have = 0;
@@ -33,7 +33,7 @@ static void encode(const float *x, uint8_t *b)
     }
 }
 
-static void decode_add(const uint8_t *b, float *x)
+LEAN_LOOP_HOT static void decode_add(const uint8_t *b, float *x)
 {
     float inv = 1.0f / ((float)QMAX * (float)(1u << (*b++ & 15u)));
     unsigned have = 0;
@@ -47,7 +47,7 @@ static void decode_add(const uint8_t *b, float *x)
     }
 }
 
-static void mix_into(uint8_t *dst, const uint8_t *add)
+LEAN_LOOP_HOT static void mix_into(uint8_t *dst, const uint8_t *add)
 {
     float x[LEAN_LOOP_N] = { 0 };
     decode_add(dst, x);
@@ -169,7 +169,7 @@ void lean_looper_command(lean_looper *l, int cmd)
 
 /* One ring entry into the loop. The first entry of an overdub starts a new layer: an undone layer is dropped, the
  * kept one stays audible and is merged into the base block by block as the new layer overwrites it. */
-static void commit_entry(lean_looper *l)
+LEAN_LOOP_HOT static void commit_entry(lean_looper *l)
 {
     uint32_t slot = l->ring_tail % LEAN_LOOP_RING, i = l->ring_idx[slot] & 0x7FFFFFFFu;
     const uint8_t *in = l->ring + slot * LEAN_LOOP_BLOCK_BYTES;
@@ -192,7 +192,7 @@ static void commit_entry(lean_looper *l)
     set_bit(l->latest, i);
 }
 
-static void decimate(lean_looper *l, const float *in, float *out)
+LEAN_LOOP_HOT static void decimate(lean_looper *l, const float *in, float *out)
 {
     float *h = l->dec_hist;
     for (unsigned n = 0; n < 64u; n++) h[LEAN_LOOP_TAPS - 1u + n] = in[n] * l->rec_level;
@@ -205,7 +205,7 @@ static void decimate(lean_looper *l, const float *in, float *out)
     memmove(h, h + 64, (LEAN_LOOP_TAPS - 1u) * sizeof *h);
 }
 
-static void interpolate(lean_looper *l, const float *in, float *out)
+LEAN_LOOP_HOT static void interpolate(lean_looper *l, const float *in, float *out)
 {
     float *h = l->int_hist;
     memcpy(h + 16u, in, LEAN_LOOP_N * sizeof *h);
@@ -220,7 +220,7 @@ static void interpolate(lean_looper *l, const float *in, float *out)
 }
 
 /* One seam block per call: the tail recorded past the loop end crossfaded into the loop's start. */
-static void seam_step(lean_looper *l)
+LEAN_LOOP_HOT static void seam_step(lean_looper *l)
 {
     float head[LEAN_LOOP_N] = { 0 }, tail[LEAN_LOOP_N] = { 0 };
     uint32_t b = l->seam_b++;
@@ -236,7 +236,7 @@ static void seam_step(lean_looper *l)
     l->closing = l->seam_due = l->seam_b = 0;
 }
 
-void lean_looper_process(lean_looper *l, float *io)
+LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
 {
     float rec[LEAN_LOOP_N], play[LEAN_LOOP_N], up[64];
     float target = l->state == LEAN_LOOP_PLAYING || l->state == LEAN_LOOP_OVERDUB ? 1.0f : 0.0f;

@@ -2,6 +2,7 @@
  * Looper, tuner and the test signal arrive as LEAN_CMD_SET frames, the rig as its own frames (lean_link.h); the
  * control side polls the status with LEAN_CMD_STATUS. */
 #include "gp5_math.h"
+#define LEAN_LOOP_HOT GP5_CODE_RAM          /* from flash the looper misses its fetch cache every block */
 #include "../../audio/lean_looper.c"
 #include "../../audio/lean_tuner.c"
 #include "../../rig/lean_rig.c"
