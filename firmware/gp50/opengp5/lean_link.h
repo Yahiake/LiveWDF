@@ -36,7 +36,7 @@ enum lean_engine { LEAN_ENGINE_LITE, LEAN_ENGINE_CAB, LEAN_ENGINE_GATE, LEAN_ENG
 enum { LEAN_ST_LOOP, LEAN_ST_POS, LEAN_ST_LEN, LEAN_ST_REC, LEAN_ST_CAP, LEAN_ST_TUNER, LEAN_ST_IN_PEAK,
        LEAN_ST_OUT_PEAK, LEAN_ST_TOTAL_WORST, LEAN_ST_LATE, LEAN_ST_READY, LEAN_ST_LOOPER_LAST, LEAN_ST_LOOPER_WORST,
        LEAN_ST_FW_WORST, LEAN_ST_LINK_LAG, LEAN_ST_MIX_PEAK, LEAN_ST_CLIPS, LEAN_ST_SLOT };
-#define LEAN_STATUS_WORDS (LEAN_ST_SLOT + 2u * 8u)
+#define LEAN_STATUS_WORDS (LEAN_ST_SLOT + 2u * 11u)
 
 /* the cab's model data after its 16-byte header {magic, version, sections, bytes}: direct gain, then per section the
  * trapezoidal SVF's g1 g2 g3 and its band-pass and low-pass weights (Bank 2008's fixed-pole parallel filter) */

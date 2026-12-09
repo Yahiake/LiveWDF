@@ -22,7 +22,7 @@ TREE = Path(__file__).resolve().parents[3]
 FS = 44100
 COST_TABLE = Path.home() / 'Documents/livewdf-power-profile-data/gp50-port-2026-12-08/budget/lite-budget-ff4c8b9e/table.csv'
 DI = Path.home() / 'Documents/livewdf-power-profile-data/validation-inputs-2026-12-02/take-143950.f32'
-KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
+KINDS = ['Gate', 'Comp', 'Drive', 'Drive 2', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 LITE, CAB, GATE, DELAY, HALL = range(5)
 CAB_SECTIONS = 8                                # owner 12-09: the 8-section fit "sounds pretty good"
 CAB_STEPS = 11                                  # transparency 0, 10 .. 100 %, the DSP goes between them
@@ -91,8 +91,10 @@ FACTORY = [
     ('DOD Champ', ['DOD 250', 'Champ 5F1', 'Champ PA', '1x12 Deluxe', 'Delay', 'Hall']),
     ('Bass DI', ['Neve 1073', '8x10 Bass']),
 ]
-DRIVES = ('distortion', 'overdrive', 'wah')     # the desktop's drive slots on the one Drive slot, this one first
-TRIM = ('EQ', 'Gate', 'Drive', 'Power')         # what an artist rig over the budget loses first
+DRIVES = ('distortion', 'overdrive', 'wah')     # the desktop's drive slots on the two Drive slots, these first
+PEDALS = (('wah', 'Drive'), ('compressor', 'Comp'), ('overdrive', 'Drive'), ('distortion', 'Drive'), ('modulation', 'Mod'))
+TRIM = ('EQ', 'Delay', 'Gate', 'Drive 2', 'Comp', 'Mod', 'Drive', 'Power')   # what an artist rig over the budget loses first,
+# bypassed ones before; a Lite delay falls back to the lean one
 
 
 def artist_rigs(models, collection):
@@ -109,41 +111,50 @@ def artist_rigs(models, collection):
         knobs = lambda slot: {knob_key(k.get('name')): float(k.get('value')) / 10 for k in x.iter('KNOB') if k.get('slot') == slot}
         doc = lambda slot: f'schematics/{x.get(slot + "_file")}'
         slots, order, left = {}, list(range(len(KINDS))), []
+        pedal = lambda s: next((i for (d, _), i in lite.items() if d == doc(s)), None)
 
-        def place(i, travel, on=True):
-            slots[KINDS.index(models[i]['kind'])] = (i, [round(255 * min(max(travel.get(knob_key(n), v / 255), 0), 1))
-                                                          for n, v in models[i]['knobs']], int(on))
+        def place(i, travel, on=True, kind=None):
+            slots[KINDS.index(kind or models[i]['kind'])] = (i, [round(255 * min(max(travel.get(knob_key(n), v / 255), 0), 1))
+                                                                  for n, v in models[i]['knobs']], int(on))
         amp = [lite.get((doc('amp'), s)) for s in ('preamp', 'power')]
         if amp == [None, None]:
             rigs.append((path.stem, None, None, [Path(doc('amp')).stem]))
             continue
         for i, s in zip(amp, ('preamp', 'power amp')):
             place(i, knobs('amp')) if i is not None else left.append(f'{Path(doc("amp")).stem} {s}')
-        for s in sorted((s for s in DRIVES if x.get(f'{s}_file')), key=lambda s: param.get(f'{s}_bypass', 0)):
-            i = lite.get((doc(s), 'drive'))
-            if i is None or KINDS.index('Drive') in slots:
+        drives = [s for s in sorted((s for s in DRIVES if x.get(f'{s}_file')), key=lambda s: param.get(f'{s}_bypass', 0))
+                  if (doc(s), 'drive') in lite][:2]
+        left += [Path(doc(s)).stem for s in DRIVES if x.get(f'{s}_file') and s not in drives]
+        for s, kind in PEDALS:
+            if not x.get(f'{s}_file') or kind == 'Drive' and s not in drives:
+                continue
+            i = lite[doc(s), 'drive'] if kind == 'Drive' else pedal(s)
+            if i is None:
                 left.append(Path(doc(s)).stem)
                 continue
-            place(i, knobs(s), not param.get(f'{s}_bypass'))
-            order = [0, 2, 3, 4, 1, 5, 6, 7] if s == 'wah' else [1, 0, 2, 3, 4, 5, 6, 7]   # desktop: drives, gate, amp, eq, wah
+            place(i, knobs(s), not param.get(f'{s}_bypass'), 'Drive 2' if kind == 'Drive' and KINDS.index('Drive') in slots else kind)
+        if 'wah' in drives and KINDS.index('Comp') in slots:
+            order = [0, 2, 1] + order[3:]               # desktop: the wah before the compressor
         if x.get('gate_file'):
-            place(named['Noise Gate'], {'thresh': knobs('gate').get('threshold', 0.5)})
+            place(pedal('gate'), knobs('gate')) if pedal('gate') is not None else \
+                place(named['Noise Gate'], {'thresh': knobs('gate').get('threshold', 0.5)})
         if x.get('eq_file'):
             place(lite[doc('eq'), 'eq'], knobs('eq')) if (doc('eq'), 'eq') in lite else left.append(Path(doc('eq')).stem)
-        left += [Path(doc(s)).stem for s in ('compressor', 'modulation') if x.get(f'{s}_file')]
         if param.get('cab_enabled') and x.get('cabinet_ir_factory') in cab:
             place(cab[x.get('cabinet_ir_factory')], {})
         if x.get('delay_file'):                         # desktop echo: time 1.5 s and feedback 95 % at full travel
             d = knobs('delay')
-            place(named['Delay'], {'time': (1500 * d.get('time', 0.3) - 20) / 480, 'fdbk': 0.95 * d.get('feedback', 0.3) / 0.85,
-                                   'mix': d.get('mix', 0.3)})
+            echo = {'time': (1500 * d.get('time', 0.3) - 20) / 480, 'fdbk': 0.95 * d.get('feedback', 0.3) / 0.85, 'mix': d.get('mix', 0.3)}
+            place(named['Delay'], echo) if pedal('delay') is None else place(pedal('delay'), d)
         if x.get('reverb_ir_factory'):
             place(named['Hall'], {'mix': param.get('reverb_mix', 0) / 100})
-        for kind in TRIM:
+        for kind in sorted((k for k in TRIM if KINDS.index(k) in slots and (k != 'Delay' or models[slots[KINDS.index(k)][0]]['engine'] == LITE)),
+                           key=lambda k: slots[KINDS.index(k)][2]):
             if sum(cycles(models[i]['slots']) for i, _, _ in slots.values()) <= limit():
                 break
-            if KINDS.index(kind) in slots:
-                left.append(models[slots.pop(KINDS.index(kind))[0]]['name'] + ' (budget)')
+            left.append(models[slots.pop(KINDS.index(kind))[0]]['name'] + ' (budget)')
+            if kind == 'Delay':
+                place(named['Delay'], echo)
         rigs.append((path.stem[:13], slots, order, left))
     return rigs
 
@@ -246,7 +257,8 @@ def short(name):
     return ' '.join(words.get(w, w) for w in name.split())
 
 
-KIND_OF = {'drive': 'Drive', 'amp preamp': 'Amp', 'power amp': 'Power', 'EQ': 'EQ', 'unreferenced': 'Power'}
+KIND_OF = {'drive': 'Drive', 'amp preamp': 'Amp', 'power amp': 'Power', 'EQ': 'EQ', 'unreferenced': 'Power', 'dynamics': 'Comp',
+           'modulation': 'Mod', 'gate': 'Gate', 'delay': 'Delay'}
 MAKERS = ('Fender ', 'Marshall ', 'Mesa Boogie ', 'Vox ', 'Ampeg ', 'Boss ', 'EHX ', 'MXR ', 'Pro Co ', 'Dunlop ')
 
 

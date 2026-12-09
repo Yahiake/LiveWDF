@@ -21,7 +21,7 @@ TREE = FW.parents[1]
 sys.path.insert(0, str(FW))
 import build                                                # noqa: E402  (the DSP player objects, as the image has them)
 
-KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
+KINDS = ['Gate', 'Comp', 'Drive', 'Drive 2', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 CMD_BEGIN, CMD_DATA, CMD_END, CMD_SLOT, CMD_HOLD, CMD_STATUS, CMD_KNOB, CMD_SET = range(0x7F20, 0x7F28)
 ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 17
 BLOCK = 64
@@ -208,9 +208,10 @@ def main():
     level = {p['name']: p['level'] for p in manifest['patches']}
     runs += [('model', m['name'], [m['name']]) for m in models] if not (a.only or a.patches or a.test_signal) else []
     for what, name, names in runs:
-        slots = [None] * 8
-        for n in names:
-            slots[KINDS.index(models[index[n]]['kind'])] = index[n]
+        slots = [None] * len(KINDS)
+        for n in names:                                   # a second drive plays on Drive 2
+            k = KINDS.index(models[index[n]]['kind'])
+            slots[k + (models[index[n]]['kind'] == 'Drive' and slots[k] is not None)] = index[n]
         knobs = [defaults(i) for i in slots]
         frames = patch_frames(pack, models, slots, knobs)
         if what == 'patch' and a.test_signal:             # the level the pedal plays it at (the rms run measures at unity)
@@ -220,7 +221,7 @@ def main():
         _, y_host, _ = play(host, frames, models, slots, knobs, sig, a.test_signal, not a.test_signal)
         if a.test_signal:
             y_host.T.astype(np.float32).tofile(out / f'ref-{name.replace(" ", "_")}.f32')
-        per_slot = {KINDS[s]: w[ST_SLOT + 2 * s + 1] for s in range(8) if slots[s] is not None}
+        per_slot = {KINDS[s]: w[ST_SLOT + 2 * s + 1] for s in range(len(KINDS)) if slots[s] is not None}
         row = dict(name=name, models=names, block_worst_slots=worst, slots_worst=per_slot, ready=w[ST_READY],
                    rig_worst_slots=w[ST_TOTAL], null_db=round(null_db(y_host, y_m4), 1),
                    peak_dbfs=round(20 * math.log10(max(np.max(np.abs(y_m4)), 1e-9)), 1),
