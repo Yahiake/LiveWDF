@@ -2,9 +2,11 @@
 // the desktop engine at the Preview stop on the guitar DI, and prints one cost-table row.
 //
 //   livewdf_gp50_full_export <schematic.livewdf> <DI.wav> [--preamp] [--header out.h] [--probe out.h] [--max-null-db dB]
+//                            [--reference render.f32] [--block-iterations N]
 //
 // The row is: device,K,currents,ports,states,nodes,devices,iterations per sample,worst iterations per block,misses,
-// null dB at recorded level,null dB at +12 dB; or the device, its structure and why it cannot export.
+// null dB at recorded level,null dB at +12 dB,null dB against the reference (the desktop Preview Full render of the DI,
+// full-scale samples), all with at most N Newton steps in a block of 64; or the device, its structure and why it cannot export.
 #include "format/LiveWDFFile.h"
 #include "wdf/Engine.h"
 
@@ -363,6 +365,32 @@ std::vector<float> readWav16(const std::string& path)
     throw std::runtime_error("no PCM data in " + path);
 }
 
+std::vector<float> readF32(const std::string& path)
+{
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    std::vector<float> x(static_cast<size_t>(in.tellg()) / sizeof(float));
+    in.seekg(0);
+    if (!in.read(reinterpret_cast<char*>(x.data()), static_cast<std::streamsize>(x.size() * sizeof(float))))
+        throw std::runtime_error("cannot read " + path);
+    return x;
+}
+
+double desktopNull(const Export& x, const std::vector<float>& reference, const std::vector<float>& di, float volts, float outVolts,
+                   unsigned budget)
+{
+    if (reference.size() != di.size()) throw std::runtime_error("the reference is not a render of the DI");
+    FullState s;
+    full_reset(&x.model, &s);
+    double error = 0, signal = 0;
+    for (size_t n = 0; n < di.size(); ++n) {
+        if (n % 64 == 0) s.budget = budget;
+        const double d = full_step(&x.model, &s, di[n] * volts) / outVolts - reference[n];
+        error += d * d;
+        signal += double(reference[n]) * reference[n];
+    }
+    return 10 * std::log10(error / signal);
+}
+
 struct Parity {
     double nullDb = 0, iterations = 0;
     unsigned worstBlockIterations = 0, misses = 0, worstBlock = 0, medianBlock = 0;
@@ -370,7 +398,7 @@ struct Parity {
 };
 
 Parity parity(const wdf::Circuit& circuit, const Export& x, int input, const std::string& outputNet, double tolerance,
-              const std::vector<float>& di, float volts)
+              const std::vector<float>& di, float volts, unsigned budget)
 {
     wdf::Engine reference(circuit, 44100.0);
     auto sources = reference.dcValues();
@@ -384,6 +412,7 @@ Parity parity(const wdf::Circuit& circuit, const Export& x, int input, const std
     unsigned before = 0;
     for (size_t n = 0; n < di.size(); ++n) {
         if (n % 64 == 0) {
+            s.budget = budget;
             r.blockStart.push_back(s);
             if (n) blocks.push_back(s.iterations - before);
             before = s.iterations;
@@ -433,14 +462,17 @@ int main(int argc, char** argv)
     try {
         if (argc < 3) throw std::runtime_error("usage: livewdf_gp50_full_export <schematic> <DI.wav> [--preamp] [--header out.h] [--probe out.h]");
         bool preamp = false;
-        std::string header, probe;
+        std::string header, probe, reference;
         double maxNull = HUGE_VAL;
+        unsigned blockIterations = ~0u;
         for (int a = 3; a < argc; ++a) {
             const std::string flag = argv[a];
             if (flag == "--preamp") preamp = true;
             else if (flag == "--header" && a + 1 < argc) header = argv[++a];
             else if (flag == "--probe" && a + 1 < argc) probe = argv[++a];
             else if (flag == "--max-null-db" && a + 1 < argc) maxNull = std::stod(argv[++a]);
+            else if (flag == "--reference" && a + 1 < argc) reference = argv[++a];
+            else if (flag == "--block-iterations" && a + 1 < argc) blockIterations = static_cast<unsigned>(std::stoul(argv[++a]));
             else throw std::runtime_error("unknown option " + flag);
         }
         name = std::filesystem::path(argv[1]).stem().string() + (preamp ? " preamp" : "");
@@ -465,18 +497,20 @@ int main(int argc, char** argv)
         try {
             x = compose(engine, input, doc.outputNet(), tolerance);
         } catch (const Unsupported& why) {
-            std::cout << '"' << name << "\"," << engine.rootCount() << ",,,," << engine.nodeCount() << ",,,,,,,\""
+            std::cout << '"' << name << "\"," << engine.rootCount() << ",,,," << engine.nodeCount() << ",,,,,,,,\""
                       << why.what() << "\"\n";
             return 2;
         }
         const auto di = readWav16(argv[2]);
         const float volts = narrow(doc.inputVoltsPerFullScale());
-        const Parity quiet = parity(circuit, x, input, doc.outputNet(), tolerance, di, volts);
-        const Parity hot = parity(circuit, x, input, doc.outputNet(), tolerance, di, volts * 4.f);
+        const Parity quiet = parity(circuit, x, input, doc.outputNet(), tolerance, di, volts, blockIterations);
+        const Parity hot = parity(circuit, x, input, doc.outputNet(), tolerance, di, volts * 4.f, blockIterations);
         std::cout << '"' << name << "\"," << x.K << ',' << x.model.currents << ',' << x.model.ports << ',' << x.model.states
                   << ',' << x.nodes << ",\"" << x.parts << "\"," << std::fixed << std::setprecision(2)
                   << std::max(quiet.iterations, hot.iterations) << ',' << hot.worstBlockIterations << ','
-                  << quiet.misses + hot.misses << ',' << std::setprecision(1) << quiet.nullDb << ',' << hot.nullDb << ",\n";
+                  << quiet.misses + hot.misses << ',' << std::setprecision(1) << quiet.nullDb << ',' << hot.nullDb << ',';
+        if (!reference.empty()) std::cout << desktopNull(x, readF32(reference), di, volts, narrow(doc.outputFullScaleVolts()), blockIterations);
+        std::cout << ",\n";
         if (std::max(quiet.nullDb, hot.nullDb) > maxNull) throw std::runtime_error("the kernel does not null against the engine");
         if (!header.empty()) {
             std::ostringstream text;

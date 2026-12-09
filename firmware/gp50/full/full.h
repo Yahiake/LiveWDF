@@ -67,6 +67,7 @@ struct FullState {
     unsigned char piece[FULL_MAX_AMPS]; /* 0 follows the pole, 1 and 2 sit on the lower and upper slew or rail bound */
     float output;
     unsigned iterations, misses;
+    unsigned budget; /* Newton steps left in this block, refilled by the caller: past it a sample keeps its last iterate */
 };
 
 static void full_reset(const struct FullModel *m, struct FullState *s)
@@ -81,6 +82,7 @@ static void full_reset(const struct FullModel *m, struct FullState *s)
     }
     s->output = 0.0f;
     s->iterations = s->misses = 0;
+    s->budget = ~0u;
 }
 
 static inline float full_dot(const float *row, const float *x, unsigned n)
@@ -420,7 +422,8 @@ static float full_step(const struct FullModel *m, struct FullState *s, float inp
                 for (unsigned c = 0; c < full_unknowns(d); ++c)
                     f[d->col[c]] = (full_carries_voltage(d) ? i[c] : i[c] - m->current0[d->col[c]]) - unknown[d->col[c]];
             }
-            if (++iteration >= FULL_MAX_ITERATIONS) { missed = 1; break; }
+            if (++iteration >= FULL_MAX_ITERATIONS || !s->budget) { missed = 1; break; }
+            --s->budget;
             /* J = I + G Z D over the ports each law reads. */
             for (unsigned k = 0; k < FULL_DEVICES(m); ++k) {
                 const struct FullDevice *d = &m->device[k];

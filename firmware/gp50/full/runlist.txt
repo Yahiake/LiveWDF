@@ -1,0 +1,93 @@
+schematics/pedals_fx/Ibanez TS_808.livewdf
+schematics/pedals_fx/Boss SD-1 Super OverDrive.livewdf
+schematics/pedals_fx/Pro Co RAT LM308.livewdf
+schematics/pedals_fx/Boss DS-1A Distortion.livewdf
+schematics/pedals_fx/Klon Centaur.livewdf
+schematics/amps/Ampeg B-15N Portaflex.livewdf
+schematics/amps/Ampeg VT-40.livewdf
+schematics/amps/Diezel VH4 - Channel 3.livewdf
+schematics/amps/ENGL E530 - Lead Hi Gain.livewdf
+schematics/amps/EVH 5150 III 100S Stealth - Channel 3.livewdf
+schematics/amps/Fender Bassman 5F6-A.livewdf
+schematics/amps/Fender Deluxe Reverb AB763.livewdf
+schematics/amps/Fender Dual Showman AB763.livewdf
+schematics/amps/Fender Princeton Reverb AA1164.livewdf
+schematics/amps/Fender Super Reverb AB763.livewdf
+schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf
+schematics/amps/Fender Tweed Deluxe 5E3 - Instrument.livewdf
+schematics/amps/Fender Twin Reverb AB763.livewdf
+schematics/amps/Hiwatt DR103.livewdf
+schematics/amps/Laney GH100L - Drive.livewdf
+schematics/amps/Marshall 1959 Super Lead - Jumped.livewdf
+schematics/amps/Marshall 2555 Silver Jubilee - Lead.livewdf
+schematics/amps/Marshall JCM800 2203 - High Input.livewdf
+schematics/amps/Marshall JTM45.livewdf
+schematics/amps/Marshall Major 1967 - Jumped.livewdf
+schematics/amps/Marshall Valvestate 8100 - Boost Channel.livewdf
+schematics/amps/Matchless DC30.livewdf
+schematics/amps/Mesa Boogie Dual Rectifier.livewdf
+schematics/amps/Mesa Boogie Mark IIC+ - Lead.livewdf
+schematics/amps/Mesa Boogie Triple Rectifier.livewdf
+schematics/amps/Mike Morin Preamp.livewdf
+schematics/amps/Orange OR100.livewdf
+schematics/amps/Orange OR120 Graphic MkII.livewdf
+schematics/amps/Orange Rockerverb 50w.livewdf
+schematics/amps/Orange Thunderverb 50w.livewdf
+schematics/amps/Peavey 5150 - Lead.livewdf
+schematics/amps/Peavey Decade.livewdf
+schematics/amps/Roland JC-120.livewdf
+schematics/amps/Soldano SLO-100 - Overdrive.livewdf
+schematics/amps/Sunn Model T.livewdf
+schematics/amps/Vox AC15 No. 3 - EF86 Normal.livewdf
+schematics/amps/Vox AC30 - Top Boost.livewdf
+schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf
+schematics/pedals_fx/Boss BF-2 Flanger.livewdf
+schematics/pedals_fx/Boss CE-2 Chorus.livewdf
+schematics/pedals_fx/Boss CS-3 Compression Sustainer (August 1986).livewdf
+schematics/pedals_fx/Boss DM-2 Analog Delay.livewdf
+schematics/pedals_fx/Boss DS-2 Turbo Distortion.livewdf
+schematics/pedals_fx/Boss GE-7 Equalizer.livewdf
+schematics/pedals_fx/Boss HM-2 Heavy Metal.livewdf
+schematics/pedals_fx/Boss MT-2 Metal Zone.livewdf
+schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf
+schematics/pedals_fx/Boss PQ-4 Parametric EQ.livewdf
+schematics/pedals_fx/Boss TR-2 Tremolo.livewdf
+schematics/pedals_fx/Colorsound Power Boost 18V.livewdf
+schematics/pedals_fx/DOD 250 Overdrive Preamp Gray.livewdf
+schematics/pedals_fx/Dallas Rangemaster Treble Booster.livewdf
+schematics/pedals_fx/Dan Armstrong Orange Squeezer.livewdf
+schematics/pedals_fx/Diamond CPR-1 (Quartz Reference).livewdf
+schematics/pedals_fx/Dunlop Cry Baby GCB-95.livewdf
+schematics/pedals_fx/EHX Big Muff Pi Ram's Head Violet.livewdf
+schematics/pedals_fx/EHX Deluxe Memory Man.livewdf
+schematics/pedals_fx/EHX Electric Mistress 9V.livewdf
+schematics/pedals_fx/EHX Small Clone MN3007.livewdf
+schematics/pedals_fx/EHX Small Stone Issue J.livewdf
+schematics/pedals_fx/Fuzz Face.livewdf
+schematics/pedals_fx/ISP Decimator II G String (Noise Terminator Reference).livewdf
+schematics/pedals_fx/Jordan Boss Tone - Version 1.livewdf
+schematics/pedals_fx/Jordan Boss Tone - Version 2.livewdf
+schematics/pedals_fx/Jordan Boss Tone - Version 3.livewdf
+schematics/pedals_fx/K-AD1 Azusa Driver.livewdf
+schematics/pedals_fx/K-MD1 Mio Driver.livewdf
+schematics/pedals_fx/K-YD1 Yui Driver.livewdf
+schematics/pedals_fx/MSA Pedal Steel Fuzz.livewdf
+schematics/pedals_fx/MXR Carbon Copy Analog Delay.livewdf
+schematics/pedals_fx/MXR Distortion+.livewdf
+schematics/pedals_fx/MXR Dyna Comp CA3080.livewdf
+schematics/pedals_fx/MXR M108S Ten Band EQ (Rev E Reference).livewdf
+schematics/pedals_fx/MXR M234 Analog Chorus.livewdf
+schematics/pedals_fx/MXR Micro Amp.livewdf
+schematics/pedals_fx/MXR Phase 90 Script.livewdf
+schematics/pedals_fx/Maestro FZ-1 Fuzz-Tone 1962.livewdf
+schematics/pedals_fx/Marshall Bluesbreaker Mk I.livewdf
+schematics/pedals_fx/Marshall Guv'nor.livewdf
+schematics/pedals_fx/Mosrite Fuzzrite Silicon.livewdf
+schematics/pedals_fx/Musitronics Mu-Tron III.livewdf
+schematics/pedals_fx/Nobels ODR-1 Natural Overdrive.livewdf
+schematics/pedals_fx/Origin Effects Cali76 FET Compressor (Circuit Approximation).livewdf
+schematics/pedals_fx/Roger Mayer Octavia Transistor.livewdf
+schematics/pedals_fx/Shin-ei Univox Uni-Vibe 915.livewdf
+schematics/pedals_fx/Sola Sound Tone Bender Professional Mk II.livewdf
+schematics/pedals_fx/UMI Buzz Tone & Volume Expander.livewdf
+schematics/pedals_fx/ZVEX Fuzz Factory.livewdf

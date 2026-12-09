@@ -1,6 +1,7 @@
-/* One Full kernel on the control CPU for the Andes simulator's count (count_nds32.py): BLOCKS blocks of 64 samples.
+/* One Full kernel for the emulated DSP's and the Andes simulator's count (count_full.py): BLOCKS blocks of 64 samples.
  * -DFULL_HEADER="..." -DFULL_PROBE="..." runs an exported kernel (export_full.cpp) on the two blocks its probe holds,
- * from the state the host had before them, PROBE_MEDIAN picking the median block over the worst; else the Micro Amp
+ * from the state the host had before them, PROBE_MEDIAN picking the median block over the worst and BLOCK_ITERATIONS
+ * capping its Newton steps per block; else the Micro Amp
  * at its top Gain on a synthetic wobble. */
 #include <stdint.h>
 #define GP5_FAST
@@ -37,8 +38,12 @@ int main(void)
     RESET();
     float x = 0.0f, s = 0.0f;
     (void)x;
-    for (int b = 0; b < BLOCKS; b++)
+    for (int b = 0; b < BLOCKS; b++) {
+#ifdef BLOCK_ITERATIONS
+        state.budget = BLOCK_ITERATIONS;
+#endif
         for (int n = 0; n < 64; n++) s += STEP(INPUT(b, n));
+    }
     probe_sink = s;
     return 0;
 }
