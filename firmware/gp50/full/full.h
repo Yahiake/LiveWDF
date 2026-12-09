@@ -428,7 +428,7 @@ static float full_step(const struct FullModel *m, struct FullState *s, float inp
                 float *u = unknown + d->col[0], *change = f + d->col[0];
                 if (d->kind == FULL_DIODE) {
                     change[0] = full_damp(u[0], change[0], 1.0f / d->c[1], d->c[0]);
-                    change[0] = -full_damp(d->c[3] - u[0], -change[0], 1.0f / d->c[6], d->c[5]);
+                    if (d->c[3] > -1e29f) change[0] = -full_damp(d->c[3] - u[0], -change[0], 1.0f / d->c[6], d->c[5]);
                 } else if (d->kind == FULL_BJT) {
                     change[0] = full_damp(u[0], change[0], 1.0f / d->c[3], d->c[0]);
                     change[1] = full_damp(u[1], change[1], 1.0f / d->c[4], d->c[0]);
