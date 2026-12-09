@@ -46,12 +46,12 @@ static void test_looper_transitions(void)
     press(LEAN_LOOP_A_PRESS);
     run(100, 220.0f, 0.5f, 0);
     lean_looper_command(&L, LEAN_LOOP_A_PRESS);
-    CHECK(L.state == LEAN_LOOP_PLAYING && L.len == 100);
+    CHECK(L.state == LEAN_LOOP_PLAYING && L.len == 25);
     lean_looper_command(&L, LEAN_LOOP_CANCEL);
     CHECK(L.state == LEAN_LOOP_RECORDING && L.len == 0);
     run(100, 220.0f, 0.5f, 0);
     press(LEAN_LOOP_A_PRESS);
-    CHECK(L.state == LEAN_LOOP_PLAYING && L.len == 200);
+    CHECK(L.state == LEAN_LOOP_PLAYING && L.len == 50);
     run(4, 0, 0, 0);
     CHECK(!L.closing && L.layered);
     lean_looper_command(&L, LEAN_LOOP_A_PRESS);
@@ -81,18 +81,18 @@ static void test_looper_transitions(void)
     CHECK(L.state == LEAN_LOOP_EMPTY && L.len == 0 && !L.has_layer);
 
     press(LEAN_LOOP_A_PRESS);
-    run(50, 220.0f, 0.5f, 0);
+    run(48, 220.0f, 0.5f, 0);
     lean_looper_command(&L, LEAN_LOOP_B_PRESS);                  /* stop while recording keeps the loop */
-    CHECK(L.state == LEAN_LOOP_STOPPED && L.len == 50);
+    CHECK(L.state == LEAN_LOOP_STOPPED && L.len == 12);
     lean_looper_command(&L, LEAN_LOOP_CANCEL);
     CHECK(L.state == LEAN_LOOP_RECORDING && L.len == 0);
     press(LEAN_LOOP_B_PRESS);
-    CHECK(L.state == LEAN_LOOP_STOPPED && L.len == 50);
+    CHECK(L.state == LEAN_LOOP_STOPPED && L.len == 12);
 }
 
 static void test_looper_audio(void)
 {
-    enum { LEN = 345 };                                         /* 0.5 s */
+    enum { LEN = 344 };                                         /* 0.5 s */
     static float base[64 * LEN], both[64 * LEN], undone[64 * LEN], redone[64 * LEN], clip[64 * LEN];
     lean_looper_init(&L, loop_mem, sizeof loop_words);
     press(LEAN_LOOP_A_PRESS);
@@ -120,10 +120,10 @@ static void test_looper_audio(void)
     CHECK(rms_diff(both, base, 64u * LEN) > -3.0);
     lean_looper_command(&L, LEAN_LOOP_A_HOLD);                   /* undo */
     run(LEN, 0, 0, undone);
-    CHECK(rms_diff(undone, base, 64u * LEN) < -40.0);
+    CHECK(rms_diff(undone + 128, base + 128, 64u * (LEN - 2u)) < -40.0);
     lean_looper_command(&L, LEAN_LOOP_A_HOLD);                   /* redo */
     run(LEN, 0, 0, redone);
-    CHECK(rms_diff(redone, both, 64u * LEN) < -40.0);
+    CHECK(rms_diff(redone + 128, both + 128, 64u * (LEN - 2u)) < -40.0);
 
     lean_looper_command(&L, LEAN_LOOP_A_PRESS);                  /* held: the new overdub is dropped, undo runs */
     run(LEN, 440.0f, 0.4f, 0);
@@ -131,7 +131,7 @@ static void test_looper_audio(void)
     lean_looper_command(&L, LEAN_LOOP_A_RELEASE);
     CHECK(L.state == LEAN_LOOP_PLAYING && L.undone);
     run(LEN, 0, 0, clip);
-    CHECK(rms_diff(clip, base, 64u * LEN) < -40.0);
+    CHECK(rms_diff(clip + 128, base + 128, 64u * (LEN - 2u)) < -40.0);
 
     lean_looper_command(&L, LEAN_LOOP_A_PRESS);                  /* overdub after undo: the undone layer is gone */
     lean_looper_command(&L, LEAN_LOOP_COMMIT);
@@ -141,7 +141,7 @@ static void test_looper_audio(void)
     run(LEN, 0, 0, 0);
     lean_looper_command(&L, LEAN_LOOP_A_HOLD);
     run(LEN, 0, 0, clip);
-    CHECK(rms_diff(clip, base, 64u * LEN) < -40.0);
+    CHECK(rms_diff(clip + 128, base + 128, 64u * (LEN - 2u)) < -40.0);
 
     lean_looper_command(&L, LEAN_LOOP_B_HOLD);                   /* clear while playing */
     run(LEN, 0, 0, clip);
@@ -150,11 +150,40 @@ static void test_looper_audio(void)
     CHECK(L.state == LEAN_LOOP_EMPTY && peak == 0.0f);
 }
 
+static double best_null(const float *loop, const float *in, unsigned n)   /* over the looper's delay */
+{
+    double best = 0.0;
+    for (unsigned d = 0; d < 200u; d++) { double v = rms_diff(loop + d, in, n); best = v < best ? v : best; }
+    return best;
+}
+
+static void test_looper_codec_round_trip(void)
+{
+    enum { LEN = 344 };
+    static float in[64 * LEN], lap[64 * LEN];
+    lean_looper_init(&L, loop_mem, sizeof loop_words);
+    press(LEAN_LOOP_A_PRESS);
+    run(LEN, 2500.0f, 0.3f, in);
+    press(LEAN_LOOP_A_PRESS);
+    run(LEN, 0, 0, lap);
+    double once = best_null(lap + 640, in + 640, 64u * (LEN - 20u));
+    CHECK(once < -25.0);
+    for (int d = 0; d < 10; d++) {                               /* ten overdubs of nothing: decode, mix, re-encode */
+        press(LEAN_LOOP_A_PRESS);
+        lean_looper_command(&L, LEAN_LOOP_A_RELEASE);
+        run(LEN, 0, 0, 0);
+        press(LEAN_LOOP_A_PRESS);
+    }
+    run(LEN, 0, 0, 0);
+    run(LEN, 0, 0, lap);
+    CHECK(best_null(lap + 640, in + 640, 64u * (LEN - 20u)) < once + 1.0);
+}
+
 static void test_looper_long_loop_has_no_undo(void)
 {
     lean_looper_init(&L, loop_mem, sizeof loop_words);
     press(LEAN_LOOP_A_PRESS);
-    run(L.half + 10u, 220.0f, 0.3f, 0);
+    run(4u * (L.half + 10u), 220.0f, 0.3f, 0);
     press(LEAN_LOOP_A_PRESS);
     run(4, 0, 0, 0);
     CHECK(!L.layered);
@@ -300,6 +329,7 @@ int main(int argc, char **argv)
 {
     test_looper_transitions();
     test_looper_audio();
+    test_looper_codec_round_trip();
     test_looper_long_loop_has_no_undo();
     test_budget_refusal();
     test_footswitch_chords();

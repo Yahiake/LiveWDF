@@ -1,10 +1,11 @@
 /* GP-50 one-button looper (gp50-looper-tuner.md, row E29). Runs on the DSP after the rig ("Post"): it records the
  * rig's output, so a loop keeps its sound when the patch changes, and its playback is summed before the master level.
  *
- * Storage: 22.05 kHz mono (2:1 halfband), 32-sample blocks of block-float, LEAN_LOOP_BITS mantissas and one exponent
- * byte (the NICAM 728 scheme): one codec block per 64-sample DSP block. In stock's 882,048 B loop memory at
- * 0x29000000 that is 25 s at 12 bits, 30 s at 10 (stock: 20 s of int16). The second half of the memory holds the last overdub as its own
- * layer while the loop is at most half the memory long, which gives undo/redo; longer loops overdub in place.
+ * Storage: 22.05 kHz mono (2:1 halfband) split into 4 bands by a 48-tap PQMF (Bluetooth SBC's scheme), 128-sample
+ * self-contained blocks of LEAN_LOOP_BLOCK_BYTES: a scale per band, then each band's samples with the bits given to
+ * the loudest bands (the allocation follows from the scales). Overdubs mix in the band domain. In stock's 882,048 B at
+ * 0x29000000 that is 120 s, 60 s with undo (stock: 20 s of int16). The second half of the memory holds the last overdub
+ * as its own layer while the loop is at most half the memory long, which gives undo/redo; longer loops overdub in place.
  *
  * Switches (Ditto-style, with B taking the double-tap and hold-when-stopped jobs, since there are two switches):
  *   A press: Empty -> Recording -> Playing -> Overdub -> Playing; Stopped -> Playing from the start.
@@ -18,14 +19,14 @@
 #include <stdint.h>
 
 #define LEAN_LOOP_RATE 22050u
-#define LEAN_LOOP_N 32u                 /* samples per codec block (one 64-sample DSP block) */
-#define LEAN_LOOP_BITS 12u              /* mantissa bits, 10 or 12: the trade-off is in looper-quality/README.md */
-#define LEAN_LOOP_BLOCK_BYTES (1u + LEAN_LOOP_N * LEAN_LOOP_BITS / 8u)
-#define LEAN_LOOP_RING 720u             /* codec blocks: longer than the A hold (1 s = 690 blocks) */
-#define LEAN_LOOP_SEAM 2u               /* blocks recorded past the loop end, crossfaded into its start */
-#define LEAN_LOOP_DRAIN 2u              /* ring blocks committed per DSP block while catching up */
+#define LEAN_LOOP_HOP 32u               /* samples per 64-sample DSP block */
+#define LEAN_LOOP_N 128u                /* samples per codec block: four DSP blocks, 32 per band */
+#define LEAN_LOOP_BLOCK_BYTES 42u       /* 2.625 bit/sample: the comparison is in gp50-looper-2026-12-09/README.md */
+#define LEAN_LOOP_RING 180u             /* codec blocks: longer than the A hold (1 s = 173 blocks) */
+#define LEAN_LOOP_SEAM 1u               /* blocks recorded past the loop end, crossfaded into its start */
 #define LEAN_LOOP_TAPS 31u
-#define LEAN_LOOP_WORDS 272u            /* layer bitmap words: half of stock's memory */
+#define LEAN_LOOP_QMF 48u
+#define LEAN_LOOP_WORDS 328u            /* layer bitmap words: half of stock's memory */
 #ifndef LEAN_LOOP_HOT
 #define LEAN_LOOP_HOT
 #endif
@@ -42,9 +43,11 @@ typedef struct {
     uint32_t cap, half;                 /* codec blocks of audio; the layer starts at half */
     uint32_t len, pos, rec;
     uint32_t ring_head, ring_tail, ring_pending;
-    uint8_t rd, state, prev, tent, closing, seam_due, seam_b, pending, layered, has_layer, undone;
+    uint8_t rd, state, prev, tent, closing, seam_due, pending, layered, has_layer, undone, phase, rphase;
     float gain, rec_level, play_level;
-    float dec_hist[LEAN_LOOP_TAPS - 1u + 64u], int_hist[LEAN_LOOP_N + 16u];
+    float dec_hist[LEAN_LOOP_TAPS - 1u + 64u], int_hist[LEAN_LOOP_HOP + 16u];
+    float ana_hist[LEAN_LOOP_QMF - 1u + LEAN_LOOP_HOP], syn_acc[LEAN_LOOP_QMF + LEAN_LOOP_HOP];
+    float rec_b[LEAN_LOOP_N], dub_b[LEAN_LOOP_N], play_b[LEAN_LOOP_N];   /* band-major: band k at k * 32 */
 } lean_looper;
 
 void lean_looper_init(lean_looper *l, uint8_t *mem, uint32_t bytes);
