@@ -4479,7 +4479,7 @@ bool checkLiteFittedSwitch(const juce::File& ampFile) {
         if (!amp.loadCircuitDocument(sheet))
             return std::string("not loaded");
         const auto groups = amp.getSwitchGroups();
-        const int index = static_cast<int>(std::ranges::find(groups, "Red/Orange", &wdf::LiveControlGroup::name) - groups.begin());
+        const int index = static_cast<int>(std::ranges::find(groups, "RED", &wdf::LiveControlGroup::name) - groups.begin());
         amp.setSwitchGroupPosition(index, 1);
         amp.applyPendingCircuitOptions();
         if (!red) {

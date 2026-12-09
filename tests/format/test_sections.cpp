@@ -94,7 +94,7 @@ TEST_CASE("A rig saved with an older factory amp plays the factory file and its 
 TEST_CASE("A section fitted at a moved switch plays in place of the drawn one", "[format][sections]") {
     auto doc = load("schematics/amps/Mesa Boogie Dual Rectifier.livewdf");
     for (auto& part : doc.components)
-        if (const auto label = part.properties.find("label"); label != part.properties.end() && label->second == "Red/Orange")
+        if (const auto label = part.properties.find("label"); label != part.properties.end() && label->second == "RED")
             part.properties["select"] = "1", part.properties["drawnSelect"] = "0";
     const auto sections = doc.sections();
     const auto preamp = std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);

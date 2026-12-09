@@ -1726,8 +1726,7 @@
       "id": "INPUT",
       "properties": {
         "label": "Input",
-        "select": "0",
-        "steps": "High|Low"
+        "select": "0"
       },
       "type": "switch_res",
       "values": {},
