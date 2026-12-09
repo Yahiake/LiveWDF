@@ -1,13 +1,18 @@
 /* The lean firmware's rig on the GP-50 DSP: the slots of lean_models.h in the patch's order. A Lite
- * slot plays an exported Lite (embedded/lite_player.h) from its own arena; the cab is a parallel second-order filter
+ * slot plays an exported Lite (embedded/lite_player.h) from its own arena, a modulation or analog delay
+ * embedded/mod_player.h from the same; the cab is a parallel second-order filter
  * (Bank 2008) fitted from a factory IR; delay and hall run on the control CPU (rig/lean_wet.c). Model data arrives in frames (lean_link.h)
  * between blocks; every arena, line and table is static, sized for the largest model the pack holds, so a block's
  * work is bounded by the slots alone. Each slot's cycles are counted per block for the budget bars. */
 #include "../opengp5/lean_link.h"
 #include "../ui/lean_models.h"
 #include "../../../embedded/lite_player.h"
+#include "../../../embedded/mod_player.h"
 
 #define RIG_LITE_ARENA 8192u
+#define RIG_DELAY_EXTRA 3456u   /* the Delay slot's arena (the last) also holds an analog delay's BBD cells */
+#define RIG_ARENA(a) (rig_lite_arena + (a) * RIG_LITE_ARENA)
+#define RIG_ROOM(a) ((a) == LEAN_LITE_SLOTS - 1u ? RIG_LITE_ARENA + RIG_DELAY_EXTRA : RIG_LITE_ARENA)
 /* ADC full scale at the jack over the plugin's Instrument full scale (-18 dBFS sine = 77.5 mV rms, 0.8706 V peak), so the
  * models hear a guitar as the plugin does. ES7243 AVDD/3.3 = 1 Vrms at 3.3 V with stock's PGA (0x08 = 0x11) gives 1.26 V
  * peak, but the owner's playing reads 24 dB lower at the ADC than in his desktop takes (12-09): the front end attenuates. */
@@ -19,13 +24,15 @@ typedef struct {
     float gain;
     uint32_t bytes, received, last, worst;
     lite_player *lite;
+    mod_player *mod;
     uint8_t header[LEAN_BLOB_HEADER];
 } rig_slot;
 
 typedef struct { float g1, g2, g3, n1, n2; } cab_section;
 
 static rig_slot rig[LEAN_SLOTS];
-static uint8_t rig_lite_arena[LEAN_LITE_SLOTS][RIG_LITE_ARENA] __attribute__((aligned(8))) GP5_LARGE;
+static uint8_t rig_lite_arena[LEAN_LITE_SLOTS * RIG_LITE_ARENA + RIG_DELAY_EXTRA] __attribute__((aligned(8))) GP5_LARGE;
+static float rig_mod_signals[MOD_SIGNALS][MOD_BLOCK];
 static const uint8_t rig_lite_index[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 0xFF, 8, 0xFF };
 static struct { float direct; cab_section s[LEAN_CAB_SECTIONS]; } cab_data;
 static float cab_blob[LEAN_CAB_SECTIONS * 3u + LEAN_CAB_STEPS * (1u + 2u * LEAN_CAB_SECTIONS + 2u * LEAN_CAB_ALLPASS)] GP5_LARGE;   /* poles, mixes, all-passes */
@@ -110,6 +117,9 @@ static void slot_knobs(rig_slot *s)
     if (s->engine == LEAN_ENGINE_LITE && s->lite)
         for (unsigned k = 0; k < LEAN_KNOBS; k++)
             if (s->knob_new >> k & 1u) lite_player_set_knob(s->lite, (int)k, (float)s->knob[k] / 255.0f);
+    if (s->engine == LEAN_ENGINE_MOD && s->mod)
+        for (unsigned k = 0; k < LEAN_KNOBS; k++)
+            if (s->knob_new >> k & 1u) mod_player_set_knob(s->mod, (int)k, (float)s->knob[k] / 255.0f);
     if (s->engine == LEAN_ENGINE_CAB) s->gain = powf(10.0f, ((float)s->knob[0] - 128.0f) * (12.0f / 128.0f / 20.0f)), cab_mix(s->knob);
 }
 
@@ -136,6 +146,7 @@ GP5_CODE_RAM static void rig_process(const float *in, float *out)
             out_gain = 1.0f, cabbed = 1;
             break;
         case LEAN_ENGINE_GATE: gate_block(s, x); break;
+        case LEAN_ENGINE_MOD: mod_player_process(s->mod, x, (int)GP5_BLOCK, rig_mod_signals); break;
         }
         s->last = GP5_CYCLE_COUNT() - t0;
         if (s->last > s->worst) s->worst = s->last;
@@ -154,8 +165,14 @@ static int blob_check(rig_slot *s, unsigned arena)
     uint32_t magic = rig_get32(s->header), count = rig_get32(s->header + 8);
     if (s->engine == LEAN_ENGINE_LITE) {
         if (arena == 0xFFu || s->bytes - LEAN_BLOB_HEADER > RIG_LITE_ARENA || !lite_player_size(s->header, s->bytes)) return 0;
-        s->lite = (lite_player *)(void *)rig_lite_arena[arena];
+        s->lite = (lite_player *)(void *)RIG_ARENA(arena);
         lite_player_reset(s->lite);
+        return 1;
+    }
+    if (s->engine == LEAN_ENGINE_MOD) {
+        if (arena == 0xFFu || !mod_player_fits(s->header, s->bytes, RIG_ROOM(arena))) return 0;
+        s->mod = (mod_player *)(void *)RIG_ARENA(arena);
+        mod_player_reset(s->mod);
         return 1;
     }
     if (s->engine == LEAN_ENGINE_CAB && magic == LEAN_CAB_MAGIC && count <= LEAN_CAB_SECTIONS && !(count & 1u)
@@ -210,9 +227,9 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         s->received = 0;
     } else if (cmd == LEAN_CMD_BLOB_DATA && n >= 12u) {
         uint32_t at = rig_get32(p + 8), len = n - 12u;
-        uint8_t *dst = s->engine == LEAN_ENGINE_LITE && arena != 0xFFu ? rig_lite_arena[arena]
-                     : s->engine == LEAN_ENGINE_CAB ? (uint8_t *)cab_blob : 0;
-        uint32_t room = s->engine == LEAN_ENGINE_LITE ? RIG_LITE_ARENA : sizeof cab_blob;
+        int arenas = s->engine == LEAN_ENGINE_LITE || s->engine == LEAN_ENGINE_MOD;
+        uint8_t *dst = arenas && arena != 0xFFu ? RIG_ARENA(arena) : s->engine == LEAN_ENGINE_CAB ? (uint8_t *)cab_blob : 0;
+        uint32_t room = arenas ? RIG_ROOM(arena) : sizeof cab_blob;
         if (!dst || at != s->received || at + len > s->bytes) return 1;
         for (uint32_t i = 0; i < len; i++, at++) {
             if (at < LEAN_BLOB_HEADER) s->header[at] = p[12 + i];
@@ -229,7 +246,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         if (p[5] != s->model || engine != s->engine) {    /* a model without data: gate, delay, hall, or none */
             s->model = p[5];
             s->engine = engine;
-            s->ready = s->model != LEAN_NO_MODEL && engine != LEAN_ENGINE_LITE && engine != LEAN_ENGINE_CAB;
+            s->ready = s->model != LEAN_NO_MODEL && engine != LEAN_ENGINE_LITE && engine != LEAN_ENGINE_CAB && engine != LEAN_ENGINE_MOD;
         }
         for (unsigned k = 0; k < LEAN_KNOBS; k++) s->knob[k] = p[8 + k];
         uint32_t g = rig_get32(p + 8 + LEAN_KNOBS);

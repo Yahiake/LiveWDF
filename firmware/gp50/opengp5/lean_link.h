@@ -29,7 +29,7 @@ enum {
 #define LEAN_KNOB_ON 0xFFu
 #define LEAN_BLOB_CHUNK 384u             /* data bytes per frame: the platform's frames carry 400 */
 
-enum lean_engine { LEAN_ENGINE_LITE, LEAN_ENGINE_CAB, LEAN_ENGINE_GATE, LEAN_ENGINE_DELAY, LEAN_ENGINE_HALL };
+enum lean_engine { LEAN_ENGINE_LITE, LEAN_ENGINE_CAB, LEAN_ENGINE_GATE, LEAN_ENGINE_DELAY, LEAN_ENGINE_HALL, LEAN_ENGINE_MOD };
 
 /* status words: looper, tuner, peaks, the rig's worst, late blocks, slots ready (bits), the looper's last and worst
  * cycles, fw_process's worst, the audio link's round trip in blocks, then per slot last and worst cycles */

@@ -25,7 +25,7 @@ FS = 44100
 COST_TABLE = Path.home() / 'Documents/livewdf-power-profile-data/gp50-port-2026-12-08/budget/lite-budget-ff4c8b9e/table.csv'
 DI = Path.home() / 'Documents/livewdf-power-profile-data/validation-inputs-2026-12-02/take-143950.f32'
 KINDS = ['Gate', 'Comp', 'Drive', 'Drive 2', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
-LITE, CAB, GATE, DELAY, HALL = range(5)
+LITE, CAB, GATE, DELAY, HALL, MOD = range(6)
 CAB_SECTIONS = 8                                # owner 12-09: the 8-section fit "sounds pretty good"
 CAB_STEPS = 11                                  # transparency 0, 10 .. 100 %, the DSP goes between them
 CAB_ALLPASS = 1                                 # second-order all-pass sections after the cab for Tightness
@@ -75,6 +75,7 @@ CABS = [('4x12 Green', 'air-marshall-greenback-sm57.wav'), ('1x12 Deluxe', 'air-
 RIG = [('Noise Gate', 'Gate', GATE, [('Thresh', 128)], 1875),
        ('Delay', 'Delay', DELAY, [('Mix', 70), ('Fdbk', 90), ('Time', 150)], 0),
        ('Hall', 'Reverb', HALL, [('Mix', 60), ('Decay', 70)], 0)]
+MOD_SLOTS = 30000                               # until rig_emu.py has measured a modulation model
 CAB_SLOTS = 8365                                # rig_emu.py, 8 sections and the Tightness all-pass
 # extra amp-in-room cabs and the amps a player plays the pedal through (the cab's "Adjusted for"), mic removed
 EXTRA = TREE / 'firmware/gp50/cabs'
@@ -340,6 +341,7 @@ def main():
                     help='worst slots per model and rms per patch, measured by test/rig_emu.py (default: measured.json here)')
     ap.add_argument('--lites', type=Path, help='a GP-50 Lite collection (blobs/, manifest.json) to take the Lites from instead of exporting the shipped ones')
     ap.add_argument('--all', action='store_true', help='every Lite of --lites and every cab IR, not only the curated set')
+    ap.add_argument('--mods', type=Path, help='modulation and analog-delay models (pack_mod.py\'s OUT_DIR)')
     a = ap.parse_args()
     out = a.out
     (out / 'blobs').mkdir(parents=True, exist_ok=True)
@@ -389,6 +391,12 @@ def main():
         models.append(dict(name=name, kind='Cab', engine=CAB, slots=measured.get('slots', {}).get(name, CAB_SLOTS), ram=0, data=data,
                            file=f'blobs/{Path(ir).stem}.cab',
                            gain=1.0, knobs=[('Level', 128), (short('Transparency'), 0), (short('Tightness'), 128)], source=ir.name))
+    for m in json.loads((a.mods / 'manifest.json').read_text())['models'] if a.mods else []:
+        data = (a.mods / m['file']).read_bytes()
+        (out / m['file']).write_bytes(data)
+        models.append(dict(name=m['name'], kind=m['kind'], engine=MOD, slots=measured.get('slots', {}).get(m['name'], MOD_SLOTS),
+                           ram=len(data) - 16 + m['state'], data=data, file=m['file'], gain=1.0,
+                           knobs=[(short(n), v) for n, v in m['knobs']], source=m['source']))
     for name, kind, engine, knobs, slots in RIG:
         models.append(dict(name=name, kind=kind, engine=engine, slots=measured.get('slots', {}).get(name, slots), ram=0, data=b'',
                            gain=1.0, knobs=knobs, source='rig'))
