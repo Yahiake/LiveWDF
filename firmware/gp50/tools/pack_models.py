@@ -252,7 +252,7 @@ def main():
                 body.append('{ %d, 1, { %s } }' % (i, ', '.join(str(v) for _, v in models[i]['knobs']) or '0'))
         rms = measured.get('patch_rms', {}).get(pname)
         level = 128 if rms is None else min(255, round(128 * 10 ** ((TARGET_DBFS - rms) / 20)))
-        c.append(f'    {{ {c_str(pname)}, 0, {level}, 1200, {{ {", ".join(body)} }} }},')
+        c.append(f'    {{ {c_str(pname)}, 0, {level}, 1200, {{ {", ".join(body)} }}, {{ {", ".join(map(str, range(len(KINDS))))} }} }},')
         levels.append(level)
     c += ['};', 'const unsigned lean_factory_count = sizeof lean_factory / sizeof lean_factory[0];', '']
     fw = TREE / 'firmware/gp50/opengp5/nds32'

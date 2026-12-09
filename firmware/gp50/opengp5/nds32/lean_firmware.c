@@ -23,7 +23,7 @@ static struct { uint16_t id; uint32_t value; } queue[64];   /* settings for the 
 static unsigned q_head, q_tail;
 static lean_patch rig_want;                /* what the DSP should play */
 static uint8_t dsp_model[LEAN_SLOTS];      /* whose data the DSP holds per slot */
-static uint8_t slot_dirty, hold_sent, status_reset;
+static uint8_t slot_dirty, hold_sent, status_reset, order_dirty;
 static uint8_t knob_dirty[LEAN_SLOTS];     /* bit k: knob k, bit 7: on / off */
 static int32_t blob_at = -1;               /* the upload of the first slot whose data the DSP lacks: -1 = not begun */
 static uint8_t last[LEAN_BLOB_CHUNK + 16u];
@@ -101,6 +101,11 @@ static unsigned next_frame(uint8_t *p)
         p[4] = 0;
         return head(p, LEAN_CMD_HOLD, 5);
     }
+    if (order_dirty) {
+        order_dirty = 0;
+        memcpy(p + 4, rig_want.order, LEAN_SLOTS);
+        return head(p, LEAN_CMD_ORDER, 4 + LEAN_SLOTS);
+    }
     for (s = 0; s < LEAN_SLOTS; s++)
         if (knob_dirty[s]) {
             unsigned k = 0;
@@ -149,6 +154,7 @@ void fw_dsp_ready(void)                    /* a (re)started DSP holds nothing */
 {
     memset(dsp_model, DSP_UNKNOWN, sizeof dsp_model);
     slot_dirty = (uint8_t)((1u << LEAN_SLOTS) - 1u);
+    order_dirty = 1;
     hold_sent = 0;
     blob_at = -1;
     resend = 0;
@@ -161,6 +167,7 @@ void lean_engine_load(const lean_patch *p)
             if (blob_at >= 0 && p->slot[s].model != rig_want.slot[s].model && needs_data(s)) blob_at = -1;
             slot_dirty |= (uint8_t)(1u << s);
         }
+    order_dirty |= memcmp(p->order, rig_want.order, LEAN_SLOTS) != 0;
     rig_want = *p;
     status_reset = 1;
     send(LEAN_ID_TEMPO, p->bpm10);
@@ -171,6 +178,12 @@ void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value)
 {
     rig_want.slot[slot].knob[knob] = value;
     knob_dirty[slot] |= (uint8_t)(1u << knob);
+}
+
+void lean_engine_order(const uint8_t *order)
+{
+    memcpy(rig_want.order, order, LEAN_SLOTS);
+    order_dirty = 1;
 }
 
 void lean_engine_slot_on(unsigned slot, int on)
@@ -268,7 +281,14 @@ void fw_foot_down(void) { lean_ui_footswitch(0, 1, gp5_ms()); }
 void fw_foot_up(void) { lean_ui_footswitch(0, 0, gp5_ms()); }
 void fw_para_click(void) { lean_ui_para_click(); }
 void fw_para_hold(void) { lean_ui_para_hold(); }
-void fw_para_turn(int detents) { lean_ui_para_turn(detents); }   /* clockwise: the next device right, the next row down */
+static uint8_t para_pushed;
+void fw_para_down(void) { para_pushed = 1; }
+void fw_para_up(void) { para_pushed = 0; }
+void fw_para_turn(int detents)              /* clockwise: the next device right, the next row down; pushed: moves it */
+{
+    if (para_pushed) lean_ui_para_move(detents);
+    else lean_ui_para_turn(detents);
+}
 void fw_gp50_encoder_turn(unsigned encoder, int detents) { lean_ui_knob(encoder, detents); }
 void fw_gp50_expression(unsigned value) { lean_ui_expression((uint8_t)value); }
 

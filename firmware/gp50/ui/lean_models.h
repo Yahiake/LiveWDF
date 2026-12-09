@@ -47,6 +47,7 @@ typedef struct {
     uint8_t level;
     uint16_t bpm10;                     /* tap tempo, tenths of a BPM */
     lean_slot slot[LEAN_SLOTS];
+    uint8_t order[LEAN_SLOTS];          /* the slots in signal order; delay and reverb stay last (the control CPU's) */
 } lean_patch;
 
 extern const lean_model lean_model_table[];

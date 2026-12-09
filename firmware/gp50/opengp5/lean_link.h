@@ -21,6 +21,7 @@ enum {
     LEAN_CMD_STATUS,                     /* [1: start the worst counts again] -> LEAN_STATUS_WORDS u32 */
     LEAN_CMD_KNOB,                       /* slot, knob (LEAN_KNOB_ON: the slot on / off), value */
     LEAN_CMD_SET,                        /* id u16, value u32: the LEAN_ID_* settings */
+    LEAN_CMD_ORDER,                      /* the slots in signal order, LEAN_SLOTS bytes */
 };
 #define LEAN_KNOB_ON 0xFFu
 #define LEAN_BLOB_CHUNK 384u             /* data bytes per frame: the platform's frames carry 400 */

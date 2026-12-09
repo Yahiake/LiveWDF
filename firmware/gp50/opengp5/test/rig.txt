@@ -24,3 +24,12 @@
 9.5  exit click
 9.7  exit click
 9.9  shot gp50rig-home-row2
+10.2 para down
+10.3 para turn 1
+10.4 para turn 1
+10.6 para up
+10.8 shot gp50rig-home-device-moved
+11.0 para down
+11.1 para turn -2
+11.3 para up
+11.5 shot gp50rig-home-device-back

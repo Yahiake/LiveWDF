@@ -234,12 +234,34 @@ static unsigned pick_model(unsigned row)                  /* row 0: empty */
 
 static int wrap(int v, int n) { return ((v % n) + n) % n; }
 
+static unsigned slot_at(unsigned pos) { return pos < LEAN_SLOTS ? ui.patch.order[pos] : pos; }
+
+static unsigned pos_of(unsigned row)
+{
+    unsigned p = 0;
+    while (p < LEAN_SLOTS && slot_at(p) != row) p++;
+    return p;
+}
+
+void lean_ui_para_move(int detents)
+{
+    if (ui.screen != S_PLAY || ui.row >= LEAN_DELAY) return;
+    for (int step = detents > 0 ? 1 : -1; detents; detents -= step) {
+        unsigned p = pos_of(ui.row), q = p + (unsigned)step;
+        if (q >= LEAN_DELAY) break;
+        ui.patch.order[p] = ui.patch.order[q];
+        ui.patch.order[q] = ui.row;
+    }
+    lean_engine_order(ui.patch.order);
+    ui.dirty = 1;
+}
+
 void lean_ui_para_turn(int detents)
 {
     ui.msg_until = 0;
     switch (ui.screen) {
     case S_PLAY:
-        ui.row = (uint8_t)wrap(ui.row + detents, (int)CHAIN_ROWS);
+        ui.row = (uint8_t)slot_at((unsigned)wrap((int)pos_of(ui.row) + detents, (int)CHAIN_ROWS));
         if (ui.row < LEAN_SLOTS) { ui.focus = ui.row; ui.page = 0; }
         break;
     case S_DETAIL: {
@@ -435,17 +457,18 @@ static void icon(int x, int y, unsigned n, uint32_t ink, uint32_t bg)
 static void draw_rig(void)
 {
     int w[CHAIN_ROWS + 1], n = (int)CHAIN_ROWS + (ui.st.loop_state != LEAN_LOOP_EMPTY), total = 0;
-    for (int i = 0; i < n; i++) total += w[i] = i < (int)LEAN_SLOTS && ui.patch.slot[i].model == LEAN_NO_MODEL ? 5 : LEAN_ICON_W;
+    for (int i = 0; i < n; i++) total += w[i] = i < (int)LEAN_SLOTS && ui.patch.slot[slot_at(i)].model == LEAN_NO_MODEL ? 5 : LEAN_ICON_W;
     int gap = (LEAN_W - total) / (n + 1);
     if (gap > 6) gap = 6;
     int x = (LEAN_W - total - gap * (n - 1)) / 2;
     fill(0, RIG_Y + 10, LEAN_W, 1, FAINT);
     for (int i = 0; i < n; x += w[i++] + gap) {
-        int on = i >= (int)LEAN_SLOTS || ui.patch.slot[i].on;
-        uint32_t ink = i == (int)CHAIN_ROWS ? loop_colour[ui.st.loop_state] : on ? FG : FAINT, bg = BG;
-        if (i == ui.row) { bg = on ? MINT : DIM; ink = BG; fill(x - 2, RIG_Y - 2, w[i] + 4, LEAN_ICON_H + 4, bg); }
-        if (w[i] < LEAN_ICON_W) fill(x + 1, RIG_Y + 9, 3, 3, i == ui.row ? BG : DIM);
-        else icon(x, RIG_Y, (unsigned)i, ink, bg);
+        unsigned s = slot_at((unsigned)i);
+        int on = s >= LEAN_SLOTS || ui.patch.slot[s].on;
+        uint32_t ink = s == CHAIN_ROWS ? loop_colour[ui.st.loop_state] : on ? FG : FAINT, bg = BG;
+        if (s == ui.row) { bg = on ? MINT : DIM; ink = BG; fill(x - 2, RIG_Y - 2, w[i] + 4, LEAN_ICON_H + 4, bg); }
+        if (w[i] < LEAN_ICON_W) fill(x + 1, RIG_Y + 9, 3, 3, s == ui.row ? BG : DIM);
+        else icon(x, RIG_Y, s, ink, bg);
     }
 }
 

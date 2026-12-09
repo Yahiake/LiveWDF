@@ -25,6 +25,7 @@ void lean_ui_tick(uint32_t ms);                          /* every 10 ms */
 void lean_ui_footswitch(unsigned sw, int down, uint32_t ms);   /* 0 = A, 1 = B */
 void lean_ui_knob(unsigned knob, int detents);
 void lean_ui_para_turn(int detents);
+void lean_ui_para_move(int detents);      /* turned while pushed: the device along the rig */
 void lean_ui_para_click(void);
 void lean_ui_para_hold(void);
 void lean_ui_button(unsigned button, uint32_t ms);       /* pressed */

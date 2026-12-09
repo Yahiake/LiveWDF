@@ -29,6 +29,7 @@ static uint32_t cab_sections;
 static float gate_env, gate_gain;
 static uint32_t gate_open;
 static uint8_t rig_hold;
+static uint8_t rig_order[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7 };
 static float rig_level = 1.0f, hold_gain = 1.0f;
 static uint32_t rig_total_worst;
 
@@ -82,7 +83,7 @@ GP5_CODE_RAM static void rig_process(const float *in, float *out)
     float out_gain = 1.0f / RIG_VOLTS;
     for (unsigned n = 0; n < GP5_BLOCK; n++) x[n] = RIG_VOLTS * in[n];
     for (unsigned i = 0; i < LEAN_SLOTS; i++) {
-        rig_slot *s = &rig[i];
+        rig_slot *s = &rig[rig_order[i]];
         uint32_t t0 = GP5_CYCLE_COUNT();
         if (s->knob_new) { s->knob_new = 0; slot_knobs(s); }
         if (s->model == LEAN_NO_MODEL || !s->on || !s->ready || rig_hold) { s->last = 0; continue; }
@@ -130,6 +131,12 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
     unsigned slot = n > 4u ? p[4] : LEAN_SLOTS;
     if (cmd == LEAN_CMD_STATUS) return 0;
     if (cmd == LEAN_CMD_HOLD && n >= 5u) { rig_hold = p[4]; return 1; }
+    if (cmd == LEAN_CMD_ORDER && n >= 4u + LEAN_SLOTS) {
+        unsigned seen = 0;
+        for (unsigned i = 0; i < LEAN_SLOTS; i++) seen |= 1u << (p[4 + i] & 31u);
+        if (seen == (1u << LEAN_SLOTS) - 1u) memcpy(rig_order, p + 4, LEAN_SLOTS);   /* only a whole permutation */
+        return 1;
+    }
     if (cmd == LEAN_CMD_KNOB && n >= 7u && slot < LEAN_SLOTS) {
         if (p[5] == LEAN_KNOB_ON) rig[slot].on = p[6];
         else if (p[5] < LEAN_KNOBS) rig[slot].knob[p[5]] = p[6], rig[slot].knob_new = 1;
