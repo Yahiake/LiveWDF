@@ -91,6 +91,21 @@ TEST_CASE("A rig saved with an older factory amp plays the factory file and its 
     CHECK(saved.sections().size() == drawn.sections().size());
 }
 
+TEST_CASE("A session from when the Pultec's rotaries were toggles opens at the toggle that played", "[format][sections]") {
+    const auto drawn = load("schematics/studio/eq/Pultec EQP-1A Program Equalizer.livewdf");
+    auto saved = drawn;
+    std::erase_if(saved.components, [](const auto& p) { return p.type == "switch_res" && p.id != "SW2A" && p.id != "SW2B"; });
+    for (const auto* id : {"SW3A-2", "SW3A-3", "SW3A-4", "SW4-2"})
+        saved.components.push_back({.id = id, .type = "switch_res"});
+    std::ranges::find(saved.components, "SW3A-2", &wdf::SchematicComponent::id)->properties["select"] = "1";
+    std::ranges::find(saved.components, "SW3A-3", &wdf::SchematicComponent::id)->properties["select"] = "1";
+    saved.followFactory(drawn);
+    const auto position = [&](const char* id) { return wdf::switchResPosition(*std::ranges::find(saved.components, id, &wdf::SchematicComponent::id)); };
+    CHECK(position("SW3A") == 2);
+    CHECK(position("SW4") == 0);
+    CHECK(position("SW1") == 0);
+}
+
 TEST_CASE("A section fitted at a moved switch plays in place of the drawn one", "[format][sections]") {
     auto doc = load("schematics/amps/Mesa Boogie Dual Rectifier.livewdf");
     for (auto& part : doc.components)

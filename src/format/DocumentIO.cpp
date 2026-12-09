@@ -8,6 +8,7 @@
 #include <iomanip>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <queue>
 #include <set>
 #include <sstream>
@@ -634,12 +635,25 @@ std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) c
 
 void LiveWDFDocument::followFactory(const LiveWDFDocument& drawn) {
     auto played = drawn;
-    for (auto& part : played.components)
+    for (auto& part : played.components) {
+        std::optional<int> position;
         if (const auto saved = std::ranges::find(components, part.id, &SchematicComponent::id);
-            saved != components.end() && saved->properties.contains("select")) {
-            part.properties.try_emplace("drawnSelect", std::to_string(switchResPosition(part)));
-            part.properties["select"] = saved->properties.at("select");
+            saved != components.end() && saved->properties.contains("select"))
+            position = switchResPosition(*saved);
+        else if (const auto toggles = part.properties.find("toggles"); toggles != part.properties.end()) {
+            // A rotary once drawn as toggles: the topmost toggle that was on won, and it is the highest position.
+            std::istringstream ids(toggles->second);
+            int index = 0;
+            for (std::string id; std::getline(ids, id, '|'); ++index)
+                if (const auto toggle = std::ranges::find(components, id, &SchematicComponent::id);
+                    !id.empty() && toggle != components.end())
+                    position = switchResPosition(*toggle) == 1 ? index : position.value_or(0);
         }
+        if (position) {
+            part.properties.try_emplace("drawnSelect", std::to_string(switchResPosition(part)));
+            part.properties["select"] = std::to_string(*position);
+        }
+    }
     std::ranges::copy_if(profileSections, std::back_inserter(played.profileSections),
                          [](const ProfileSection& section) { return !section.modelInline.empty(); });
     *this = std::move(played);
