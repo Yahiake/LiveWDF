@@ -42,6 +42,8 @@ inline std::vector<unsigned char> exportLite(const std::string& json, double rat
             return {};
         auto& curve = player.knobCurves_[index];
         std::reverse(curve.begin(), curve.end());
+        auto& level = player.knobLevelCurves_[index];
+        std::reverse(level.begin(), level.begin() + player.knobLevelSizes_[index]);
         player.knobDefaults_[index] = player.knobPositions_[index] = 1.f - player.knobDefaults_[index];
     }
     for (auto& layer : player.layers_) {
