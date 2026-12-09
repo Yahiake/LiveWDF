@@ -4,6 +4,7 @@
   hw.py OPENGP5_TREE status            the rig status words the control side polls (lean_link.h), per slot cycles
   hw.py OPENGP5_TREE patch N           load factory patch N (0-based), as a footswitch would
   hw.py OPENGP5_TREE test 0|1          the DSP's test signal instead of the guitar
+  hw.py OPENGP5_TREE sweep             the SPI-1 clock sweep's words (bench builds with --spi-sweep)
   hw.py OPENGP5_TREE log               the log"""
 import os, struct, subprocess, sys, time
 from pathlib import Path
@@ -12,6 +13,7 @@ KINDS = ['Gate', 'Comp', 'Drive', 'Drive 2', 'Amp', 'Mod', 'EQ', 'Power', 'Cab',
 NAMES = ['loop', 'pos', 'len', 'rec', 'cap', 'tuner', 'in_peak', 'out_peak', 'rig_worst', 'late', 'ready',
          'looper_last', 'looper_worst', 'fw_worst', 'link_lag', 'mix_peak', 'clips']
 WORDS = len(NAMES) + 2 * len(KINDS)
+CHUNK = 7                                   # one 64-byte USB packet: longer 7E 11 replies come back cut since image 36
 
 
 def link(tree):
@@ -21,16 +23,19 @@ def link(tree):
     return gp5_link, gp5_link.open_link()
 
 
+def words(g, l, at, n):
+    h = []
+    for first in range(at, at + 2 * n, CHUNK):
+        pl = g.ask(l, [0x7E, 0x11, first & 0xFF, first >> 8, min(CHUNK, at + 2 * n - first)])
+        h += struct.unpack_from(f'<{pl[2]}H', bytes(pl), 3)
+    return [h[2 * i] | h[2 * i + 1] << 16 for i in range(n)]
+
+
 def status(g, l):
-    words = []
-    for first in range(0x300, 0x300 + 2 * WORDS, 40):
-        pl = g.ask(l, [0x7E, 0x11, first & 0xFF, first >> 8, min(40, 0x300 + 2 * WORDS - first)])
-        n = pl[2]
-        words += struct.unpack_from(f'<{n}H', bytes(pl), 3)
-    w = [words[2 * i] | words[2 * i + 1] << 16 for i in range(WORDS)]
-    pl = g.ask(l, [0x7E, 0x11, 0xFF, 0x03, 1])
+    w = words(g, l, 0x300, WORDS)
+    pl = g.ask(l, [0x7E, 0x11, 0xFE, 0x03, 2])
     st = dict(zip(NAMES, w))
-    st['patch'] = struct.unpack_from('<H', bytes(pl), 3)[0]
+    st['usb_errors'], st['patch'] = struct.unpack_from('<2H', bytes(pl), 3)
     st['slots'] = {KINDS[s]: (w[len(NAMES) + 2 * s], w[len(NAMES) + 2 * s + 1]) for s in range(len(KINDS)) if st['ready'] >> s & 1}
     return st
 
@@ -47,6 +52,8 @@ def main():
         v = 1 if cmd == 'patch' else int(sys.argv[3])
         pl = g.ask(l, [0x7E, 0x10, id_ & 0xFF, id_ >> 8, *struct.pack('<I', v)])
         print('taken' if pl and pl[2] == 1 else f'refused {pl}')
+    elif cmd == 'sweep':
+        print(' '.join(f'{x:08x}' for x in words(g, l, 0x380, 16)))
     elif cmd == 'log':
         subprocess.run([sys.executable, tree / 'tools/gp5_link.py', 'log'])
 

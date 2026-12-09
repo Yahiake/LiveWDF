@@ -33,6 +33,9 @@ static uint32_t quiet_until;              /* after a frame went unanswered three
 static uint32_t status_next;
 static uint32_t status[LEAN_STATUS_WORDS];
 static uint8_t held_reset;
+#ifdef GP5_SPI_SWEEP
+static uint32_t spi_sweep[16];             /* the DSP's SPI-1 clock sweep (0x7F0F), polled with the status */
+#endif
 static float cab_adjusted[(LEAN_BLOB_HEADER + 4u * (3u * LEAN_ADJUST_SECTIONS + LEAN_CAB_STEPS * (1u + 2u * LEAN_ADJUST_SECTIONS + 2u * LEAN_CAB_ALLPASS))) / 4u];
 static int cab_mix_at = -1;                /* the cab's mixes still to stream to the DSP while it plays, from this one */
 static uint8_t cab_for, cab_for_new;       /* the global "Adjusted for" (lean_global), changed since the last frame */
@@ -162,6 +165,10 @@ static unsigned next_frame(uint8_t *p)
     }
     if ((int32_t)(gp5_ms() - status_next) >= 0) {
         status_next = gp5_ms() + STATUS_MS;
+#ifdef GP5_SPI_SWEEP
+        static uint8_t sweep_turn;
+        if ((sweep_turn ^= 1u)) return head(p, 0x7F0F, 4);
+#endif
         p[4] = status_reset;
         status_reset = 0;
         return head(p, LEAN_CMD_STATUS, 5);
@@ -183,6 +190,9 @@ unsigned fw_take_frame(uint8_t *p, unsigned max)
 void fw_frame_reply(int ok, const uint8_t *r, unsigned n)
 {
     resend = !ok && (last[0] | last[1] << 8) != LEAN_CMD_STATUS;    /* a lost status query is just the next one */
+#ifdef GP5_SPI_SWEEP
+    if (ok && n >= 68u && (r[0] | r[1] << 8) == 0x7F0Fu) memcpy(spi_sweep, r + 4, sizeof spi_sweep);
+#endif
     if (!ok || n < 4u + 4u * LEAN_STATUS_WORDS || (r[0] | r[1] << 8) != LEAN_CMD_STATUS) return;
     uint32_t peak = status[LEAN_ST_MIX_PEAK], clips = status[LEAN_ST_CLIPS];
     for (unsigned i = 0; i < LEAN_STATUS_WORDS; i++)
@@ -408,7 +418,8 @@ void fw_init(void)
 
 /* for the computer (gp5_link.py set / 7E 11): 0x100 + n loads patch n, 0x200 switches the DSP's test signal, 0x201 sends
  * a looper command (enum lean_loop_cmd) as the footswitches would; 0x300 + 2i
- * and + 1 read the low and high half of the DSP's status word i (lean_link.h), 0x3FF the patch the DSP plays */
+ * and + 1 read the low and high half of the DSP's status word i (lean_link.h), 0x380 + 2i the SPI-1 sweep's (bench),
+ * 0x3FE the USB transfers that failed, 0x3FF the patch the DSP plays */
 int fw_param_get(uint32_t id, uint32_t *value)
 {
     if (id >= 0x300u && id < 0x300u + 2u * LEAN_STATUS_WORDS) {
@@ -416,6 +427,13 @@ int fw_param_get(uint32_t id, uint32_t *value)
         held_reset |= id == 0x301u + 2u * LEAN_ST_CLIPS;
         return 1;
     }
+#ifdef GP5_SPI_SWEEP
+    if (id >= 0x380u && id < 0x3A0u) { *value = spi_sweep[(id - 0x380u) / 2u] >> (16u * (id & 1u)) & 0xFFFFu; return 1; }
+#endif
+#ifndef GP5_HOST
+    extern volatile uint32_t gp5_usb_errors;
+    if (id == 0x3FEu) { *value = gp5_usb_errors & 0xFFFFu; return 1; }
+#endif
     if (id == 0x3FFu) { *value = (uint32_t)(hold_sent || blob_at >= 0) << 15 | ui.patch_no; return 1; }
     return 0;
 }
