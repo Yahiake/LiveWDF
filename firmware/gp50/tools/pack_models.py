@@ -155,6 +155,7 @@ def main():
     ap.add_argument('out', type=Path)
     ap.add_argument('--costs', type=Path, default=Path(__file__).with_name('measured.json'),
                     help='worst slots per model and rms per patch, measured by test/rig_emu.py (default: measured.json here)')
+    ap.add_argument('--lites', type=Path, help='a GP-50 Lite collection (blobs/, manifest.json) to take the Lites from instead of exporting the shipped ones')
     a = ap.parse_args()
     out = a.out
     (out / 'blobs').mkdir(parents=True, exist_ok=True)
@@ -168,6 +169,10 @@ def main():
     refused = run(host, 'export', FS, out / 'blobs', *[profiles / f'{p}.json' for _, _, p in LITES])
     if refused.strip():
         sys.exit(refused)
+    collection = {m['name']: m for m in json.loads((a.lites / 'manifest.json').read_text())['models']} if a.lites else {}
+    for _, _, p in LITES:
+        if p in collection:
+            (out / 'blobs' / f'{p}.lite').write_bytes((a.lites / 'blobs' / f'{p}.lite').read_bytes())
     di = np.fromfile(DI, dtype=np.float32)
     di = resample_poly(di[:48000 * 4], 147, 160).astype(np.float32)
     di = di[:len(di) // 64 * 64]
@@ -187,7 +192,7 @@ def main():
             *[f'{v / 255:.6f}' for _, v in knobs])
         y = np.fromfile(out / 'ref.f32', dtype=np.float32)
         rms = float(np.sqrt(np.mean(y.astype(float) ** 2)))
-        slots = measured.get('slots', {}).get(name, int(table[profile][6]))
+        slots = measured.get('slots', {}).get(name, collection[profile]['slots'] if profile in collection else int(table[profile][6]))
         models.append(dict(name=name, kind=kind, engine=LITE, slots=slots, ram=len(blob) - 16, data=blob, file=f'blobs/{profile}.lite',
                            gain=0.05 / rms, knobs=knobs, source=profile))
     for name, ir in CABS:
