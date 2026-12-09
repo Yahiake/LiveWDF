@@ -31,6 +31,68 @@ int phoneKnobColumns(int width) { return juce::jmax(3, width / 120); }
 
 const char* outputParameter(bool reverb) { return reverb ? "reverb_mix" : "cab_enabled"; }
 
+/// A switch that chooses between named positions: every position on show with the playing one lit, or the
+/// dropdown when they do not fit the width it is given.
+class SwitchSelector : public juce::Component {
+public:
+    SwitchSelector(const juce::String& caption, const juce::StringArray& positions, int position, std::function<void(int)> pick)
+        : box_(caption) {
+        caption_.setText(caption, juce::dontSendNotification);
+        caption_.setFont(editor::Fonts::semiBold(12.5f));
+        caption_.setColour(juce::Label::textColourId, juce::Colour(0xFFCBD5E1));
+        caption_.setJustificationType(juce::Justification::centredRight);
+        addAndMakeVisible(caption_);
+        for (int i = 0; i < positions.size(); ++i) {
+            auto& segment = *segments_.add(new juce::TextButton(positions[i]));
+            editor::UiLookAndFeel::setLevel(segment, editor::UiLookAndFeel::ButtonLevel::device);
+            segment.setClickingTogglesState(true);
+            segment.setRadioGroupId(1);
+            segment.setToggleState(i == position, juce::dontSendNotification);
+            segment.setTitle(caption + " " + positions[i]);
+            segment.setConnectedEdges((i > 0 ? juce::Button::ConnectedOnLeft : 0)
+                                      | (i + 1 < positions.size() ? juce::Button::ConnectedOnRight : 0));
+            segment.onClick = [&segment, pick, i] { if (segment.getToggleState()) pick(i); };
+            addChildComponent(segment);
+        }
+        box_.setTitle(caption);
+        box_.addItemList(positions, 1);
+        box_.onChange = [this, pick] { pick(box_.getSelectedItemIndex()); };
+        box_.setSelectedItemIndex(position, juce::dontSendNotification);
+        addChildComponent(box_);
+    }
+
+    int captionWidth() const { return textWidth(caption_.getText()) + Ui::gap; }
+    int preferredWidth() const {
+        int width = captionWidth();
+        for (const auto* segment : segments_)
+            width += textWidth(segment->getButtonText()) + 2 * Ui::gutter + Ui::gap;
+        return width;
+    }
+
+    void resized() override {
+        auto area = getLocalBounds();
+        caption_.setBounds(area.removeFromLeft(captionWidth()).withTrimmedRight(Ui::gap));
+        const bool fits = area.getWidth() >= preferredWidth() - captionWidth();
+        box_.setVisible(!fits);
+        box_.setBounds(area);
+        for (int i = 0; i < segments_.size(); ++i) {
+            segments_[i]->setVisible(fits);
+            segments_[i]->setBounds(area.getX() + area.getWidth() * i / segments_.size(), area.getY(),
+                                    area.getWidth() * (i + 1) / segments_.size() - area.getWidth() * i / segments_.size(),
+                                    area.getHeight());
+        }
+    }
+
+private:
+    static int textWidth(const juce::String& text) {
+        return juce::roundToInt(juce::GlyphArrangement::getStringWidth(editor::Fonts::semiBold(Ui::bodyFont), text));
+    }
+
+    juce::Label caption_;
+    juce::OwnedArray<juce::TextButton> segments_;
+    juce::ComboBox box_;
+};
+
 /// **The loader's own words, on the line that says what is playing.** Reading
 /// a geometry-only sheet can be successful and still worth saying something:
 /// a part type the library does not have, or a sheet with no `in`/`out` part
@@ -765,8 +827,6 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
     dynamicPotKnobs_.clear();
     dynamicSwitchButtons_.clear();
     dynamicSwitchNames_.clear();
-    dynamicSwitchThrowCounts_.clear();
-    dynamicSwitchSteps_.clear();
 
     if (chain::rig) {
         const bool amp = circuitSlot_ == ChainView::amp;
@@ -860,31 +920,43 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         const int groupIndex = static_cast<int>(i);
         dynamicSwitchNames_.push_back(juce::String(switchGroups[i].name).toUpperCase());
         const int throws = circuit().getSwitchGroupThrowCount(groupIndex);
-        dynamicSwitchThrowCounts_.push_back(throws);
         const auto part = std::ranges::find(doc.components, switchGroups[i].members.front().id, &wdf::SchematicComponent::id);
-        dynamicSwitchSteps_.push_back(juce::StringArray::fromTokens(
-            part != doc.components.end() && part->properties.contains("steps") ? juce::String(part->properties.at("steps")) : "", "|", ""));
+        const auto steps = juce::StringArray::fromTokens(
+            part != doc.components.end() && part->properties.contains("steps") ? juce::String(part->properties.at("steps")) : "", "|", "");
+        auto& parent = compactLayout ? mobileControls_ : static_cast<juce::Component&>(*this);
+        // Named positions that are a choice, not an on/off, are all shown at once.
+        if (throws > 2 || (steps.size() == 2 && steps != juce::StringArray{"Off", "On"})) {
+            juce::StringArray positions = steps;
+            for (int position = steps.size(); position < throws; ++position)
+                positions.add(juce::String::charToString(static_cast<juce::juce_wchar>('A' + position)));
+            auto selector = std::make_unique<SwitchSelector>(dynamicSwitchNames_.back(), positions,
+                circuit().getSwitchGroupPosition(groupIndex), [this, groupIndex](int position) {
+                    circuit().setSwitchGroupPosition(groupIndex, position);
+                    syncSchematicLiveState();
+                });
+            parent.addAndMakeVisible(*selector);
+            dynamicSwitchButtons_.push_back(std::move(selector));
+            continue;
+        }
 
         auto button = std::make_unique<juce::TextButton>();
-        button->setClickingTogglesState(throws == 2);
+        button->setClickingTogglesState(true);
         editor::UiLookAndFeel::setLevel(*button, editor::UiLookAndFeel::ButtonLevel::device);
         button->setTooltip("Throw every switch named " +
                            juce::String(switchGroups[i].name));
 
         auto* raw = button.get();
-        button->onClick = [this, groupIndex, raw, throws] {
-            const int position = throws == 2 ? static_cast<int>(raw->getToggleState())
-                                             : (circuit().getSwitchGroupPosition(groupIndex) + 1) % throws;
-            circuit().setSwitchGroupPosition(groupIndex, position);
+        button->onClick = [this, groupIndex, raw] {
+            circuit().setSwitchGroupPosition(groupIndex, static_cast<int>(raw->getToggleState()));
             updateSwitchButton(groupIndex, *raw);
             // The canvas would catch up on the next timer tick; repainting it
             // now makes the throw land visually with the click.
             syncSchematicLiveState();
         };
 
-        (compactLayout ? mobileControls_ : static_cast<juce::Component&>(*this)).addAndMakeVisible(*button);
+        parent.addAndMakeVisible(*button);
+        updateSwitchButton(groupIndex, *button);
         dynamicSwitchButtons_.push_back(std::move(button));
-        updateSwitchButton(groupIndex, *dynamicSwitchButtons_.back());
     }
 
     resized();
@@ -894,13 +966,8 @@ void LiveWDFPluginEditor::updateSwitchButton(int index, juce::TextButton& button
     if (index < 0 || index >= static_cast<int>(dynamicSwitchNames_.size()))
         return;
 
-    const int position = circuit().getSwitchGroupPosition(index);
-    const int throws = dynamicSwitchThrowCounts_[static_cast<size_t>(index)];
-    const auto& steps = dynamicSwitchSteps_[static_cast<size_t>(index)];
-    button.setButtonText(dynamicSwitchNames_[static_cast<size_t>(index)]
-                         + (steps.size() == throws ? " " + steps[position]
-                            : throws > 2 ? " " + juce::String::charToString(static_cast<juce::juce_wchar>('A' + position)) : ""));
-    button.setToggleState(throws == 2 && position == 1, juce::dontSendNotification);
+    button.setButtonText(dynamicSwitchNames_[static_cast<size_t>(index)]);
+    button.setToggleState(circuit().getSwitchGroupPosition(index) == 1, juce::dontSendNotification);
 }
 
 void LiveWDFPluginEditor::syncSchematicLiveState() {
@@ -1826,12 +1893,17 @@ void LiveWDFPluginEditor::resized() {
     // 4. Dynamic Switch Strip, directly above the knobs.
     if (!dynamicSwitchButtons_.empty()) {
         auto switchStrip = bounds.removeFromBottom(36).reduced(12, 2);
-        const int count = static_cast<int>(dynamicSwitchButtons_.size());
-        const int buttonWidth = juce::jmin(160, switchStrip.getWidth() / count);
-        int x = switchStrip.getX() + (switchStrip.getWidth() - buttonWidth * count) / 2;
-        for (auto& button : dynamicSwitchButtons_) {
-            button->setBounds(x, switchStrip.getY(), buttonWidth, switchStrip.getHeight());
-            x += buttonWidth;
+        std::vector<int> widths;
+        int total = 0;
+        for (const auto& control : dynamicSwitchButtons_) {
+            const auto* selector = dynamic_cast<const SwitchSelector*>(control.get());
+            total += widths.emplace_back(selector != nullptr ? selector->preferredWidth() : 160);
+        }
+        int x = switchStrip.getX() + juce::jmax(0, switchStrip.getWidth() - total) / 2;
+        for (size_t i = 0; i < widths.size(); ++i) {
+            const int width = total > switchStrip.getWidth() ? widths[i] * switchStrip.getWidth() / total : widths[i];
+            dynamicSwitchButtons_[i]->setBounds(x, switchStrip.getY(), width, switchStrip.getHeight());
+            x += width;
         }
     }
 
@@ -1964,8 +2036,17 @@ void LiveWDFPluginEditor::resizedMobile() {
     const int knobColumns = phoneKnobColumns(width);
     const int switchColumns = juce::jmax(1, width / 120);
     const int knobCount = static_cast<int>(dynamicPotKnobs_.size()) + (chain::rig ? 2 : 1) + ampMakeUpKnob_.isVisible();
-    const int switchCount = static_cast<int>(dynamicSwitchButtons_.size());
-    const int switchesHeight = ((switchCount + switchColumns - 1) / switchColumns) * (Ui::deviceButton + Ui::gap);
+    // A selector takes a row of its own, toggles share rows.
+    std::vector<int> switchCells;
+    int nextCell = 0;
+    for (const auto& control : dynamicSwitchButtons_) {
+        const bool selector = dynamic_cast<const SwitchSelector*>(control.get()) != nullptr;
+        if (selector && nextCell % switchColumns != 0)
+            nextCell += switchColumns - nextCell % switchColumns;
+        switchCells.push_back(nextCell);
+        nextCell += selector ? switchColumns : 1;
+    }
+    const int switchesHeight = (nextCell + switchColumns - 1) / switchColumns * (Ui::deviceButton + Ui::gap);
     const int knobsHeight = ((knobCount + knobColumns - 1) / knobColumns) * Ui::deviceKnob;
     mobileControls_.setSize(width, switchesHeight + knobsHeight);
 
@@ -1976,11 +2057,15 @@ void LiveWDFPluginEditor::resizedMobile() {
         return juce::Rectangle<int>{left, (index / columns) * height, right - left, height};
     };
     // Switches gap apart, their outer edges on the page's.
-    for (int index = 0; index < switchCount; ++index)
-        dynamicSwitchButtons_[static_cast<size_t>(index)]->setBounds(
-            cell(index, switchColumns, Ui::deviceButton + Ui::gap).withTrimmedBottom(Ui::gap)
-                .withTrimmedLeft(index % switchColumns == 0 ? 0 : Ui::gap / 2)
-                .withTrimmedRight(index % switchColumns == switchColumns - 1 ? 0 : Ui::gap / 2));
+    for (size_t index = 0; index < switchCells.size(); ++index) {
+        const int at = switchCells[index];
+        const bool selector = dynamic_cast<const SwitchSelector*>(dynamicSwitchButtons_[index].get()) != nullptr;
+        dynamicSwitchButtons_[index]->setBounds(selector
+            ? juce::Rectangle<int>{0, at / switchColumns * (Ui::deviceButton + Ui::gap), width, Ui::deviceButton}
+            : cell(at, switchColumns, Ui::deviceButton + Ui::gap).withTrimmedBottom(Ui::gap)
+                .withTrimmedLeft(at % switchColumns == 0 ? 0 : Ui::gap / 2)
+                .withTrimmedRight(at % switchColumns == switchColumns - 1 ? 0 : Ui::gap / 2));
+    }
 
     int knobIndex = 0;
     const auto placeKnob = [&](VintageKnob& knob) {
