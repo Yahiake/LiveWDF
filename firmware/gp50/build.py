@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the lean LiveWDF GP-50 firmware into one flashable image (control app with the model pack + DSP rig).
 
-  firmware/gp50/build.py OPENGP5_TREE OUT.bin [--costs measured.json] [--keep-elf DSP.elf] [--bench pipe16|block48]
+  firmware/gp50/build.py OPENGP5_TREE OUT.bin [--costs measured.json] [--keep-elf DSP.elf] [--bench pipe16|block48|block32] [--spi-clock N] [--spi-sweep]
 
 Packs the models (tools/pack_models.py), compiles the Lite player for the DSP the way the cycle bench measured it
 (image B, E23: -O3, its code and newlib's memcpy copied into the 128 KB bank as GP5_CODE_RAM) and for the simulator,
@@ -43,7 +43,8 @@ def player_object(work, opengp5):
     return work / 'lite_hot.o'
 
 
-BENCH = {'pipe16': {'block': 16, 'link_words': 24, 'link_pipelined': True}, 'block48': {'block': 48, 'link_words': 104}}
+BENCH = {'pipe16': {'block': 16, 'link_words': 24, 'link_pipelined': True}, 'block48': {'block': 48, 'link_words': 104},
+         'block32': {'block': 32, 'link_words': 72}}
 
 
 def main():
@@ -55,7 +56,9 @@ def main():
     ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
     ap.add_argument('--all', action='store_true', help='every model of the collection (pack_models.py --all)')
     ap.add_argument('--bench', choices=BENCH, help='a bench build: the link pipelined at 16-sample blocks with a series '
-                    'stage on the control CPU, or the rig at 48-sample blocks')
+                    'stage on the control CPU, or the rig at 48- or 32-sample blocks')
+    ap.add_argument('--spi-clock', type=lambda v: int(v, 0), help='SPI-1 +0x10 for the audio link (stock 0x3EA)')
+    ap.add_argument('--spi-sweep', action='store_true', help='the DSP tries faster SPI-1 clocks first (command 0x7F0F)')
     a = ap.parse_args()
     work = Path(tempfile.mkdtemp(prefix='gp50rig-build-'))
     try:
@@ -73,9 +76,10 @@ def main():
         a.out.parent.mkdir(parents=True, exist_ok=True)
         manifest = HERE / 'opengp5/firmware.json'
         shipped = manifest.read_text()
-        if a.bench:
+        if a.bench or a.spi_clock or a.spi_sweep:
             m = json.loads(shipped)
-            m['audio'].update(BENCH[a.bench])
+            m['audio'].update(BENCH.get(a.bench, {}), **({'spi_clock': a.spi_clock} if a.spi_clock else {}),
+                              **({'spi_sweep': True} if a.spi_sweep else {}))
             manifest.write_text(json.dumps(m, indent=2))
         try:
             r = subprocess.run(['bash', 'platform/build_firmware.sh', '--gp50-package', str(HERE / 'opengp5'), str(a.out.resolve())],
