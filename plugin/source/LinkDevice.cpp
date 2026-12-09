@@ -533,13 +533,15 @@ void LinkDevicePanel::rebuild(const LinkDevice::View& v) {
     rows_.clear();
     const bool linked = v.state == LinkDevice::State::linked;
     // The pedal's own admission rule over this rig with one slot swapped, so the list marks what it would refuse.
+    // The pedal's link size and block are unknown here: the 65 % control share stands in (the pedal's own fit,
+    // reflected in the reported limit, is the authority).
     const auto fitWith = [&v](size_t slot, const LinkDevice::Model& model) {
-        const rig_budget budget{v.block, v.reserve, v.ramLimit};
+        const rig_budget budget{v.block, v.reserve, v.ramLimit, 64u, 0u};
         std::vector<rig_cost> costs;
         for (size_t s = 0; s < std::max(v.slots.size(), slot + 1); ++s) {
             const auto found = s < v.slots.size() ? std::ranges::find(v.models, v.slots[s].key, &LinkDevice::Model::key) : v.models.end();
-            costs.push_back(s == slot ? rig_cost{model.cycles, model.ram}
-                            : found != v.models.end() ? rig_cost{found->cycles, found->ram} : rig_cost{0, 0});
+            costs.push_back(s == slot ? rig_cost{model.cycles, model.ram, 0u}
+                            : found != v.models.end() ? rig_cost{found->cycles, found->ram, 0u} : rig_cost{0, 0, 0});
         }
         return rig_fits(&budget, costs.data(), static_cast<unsigned>(costs.size()));
     };

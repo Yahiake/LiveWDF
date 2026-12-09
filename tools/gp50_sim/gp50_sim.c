@@ -57,7 +57,7 @@ static void edit_changed(gp50_sim* sim) {
 
 /* The shared admission rule (rig_budget.h) over every slot, on or off, so switching one on never breaks it. */
 static int cost(gp50_sim* sim, const gp50_patch* patch, rig_fit* fit) {
-    const rig_budget budget = {BUDGET_CYCLES, scaled(sim, FIXED_SLOTS), DSP_RAM};
+    const rig_budget budget = {BUDGET_CYCLES, scaled(sim, FIXED_SLOTS), DSP_RAM, 64u, 0u};
     rig_cost slots[GP50_SLOTS_MAX];
     int s;
     for (s = 0; s < patch->slots; ++s) {
@@ -66,6 +66,7 @@ static int cost(gp50_sim* sim, const gp50_patch* patch, rig_fit* fit) {
             return GP50_NOT_FOUND;
         slots[s].cycles = model->cycles;
         slots[s].ram_bytes = model->ram;
+        slots[s].ctl_cycles = 0u;
     }
     *fit = rig_fits(&budget, slots, patch->slots);
     return fit->fits ? GP50_OK : GP50_OVER_BUDGET;

@@ -22,9 +22,13 @@
 #define LEAN_LOOPER_CYCLES ((2170u + 300u * GP5_BLOCK) * 64u / GP5_BLOCK)
 #define LEAN_LOOPER_WORST_CYCLES ((9670u + 987u * GP5_BLOCK) * 64u / GP5_BLOCK)
 #define LEAN_RAM_ARENA 7680u            /* per Lite slot: the largest Lite (5150 III) is 7556 B; ten fit the 128 KB bank */
-/* A patch with slots on the control CPU (lean_patch.ctl): the DSP waits for the run's answer, which comes first in the
- * link's exchange; the wire's bytes up to it per 64 samples, 192 cycles a byte */
+/* A patch with slots on the control CPU (lean_patch.ctl): the DSP waits for the run's answer, which comes first in
+ * the link's exchange; the wire's bytes up to it per 64 samples, 192 cycles a byte */
 #define LEAN_OVF_WAIT_CYCLES ((40u + 4u * GP5_BLOCK) * 192u * 64u / GP5_BLOCK)
+/* the control CPU: 2.4 cycles a measured instruction (pedal, 12-08), 288 MHz; the exchange's bytes are the sync word
+ * and pad, the firmware's rounded words and USB audio's, at the build's block */
+#define LEAN_CTL_CPI_X10 24u
+#define LEAN_LINK_BYTES (36u + 4u * (((2u * GP5_BLOCK + 9u) / 8u * 8u) + GP5_BLOCK))
 
 /* the slots in the desktop's default order (ChainSlots.h circuitSlots, defaultOrder), modulation and EQ in the amp's
  * effects loop as there; each circuit slot offers its desktop list */
@@ -89,11 +93,12 @@ extern const unsigned lean_playback_count;
 extern const char *const lean_kind_name[LEAN_KINDS];
 
 uint32_t lean_model_cycles(unsigned model);               /* 0 for none */
+uint32_t lean_model_ctl_cycles(unsigned model);           /* the control CPU's, scaled to the DSP block; 0 for none */
 uint32_t lean_budget_limit(void);                         /* cycles a patch may take */
 uint32_t lean_patch_cycles(const lean_patch *p);
 /* The cycles p would take with `model` (or LEAN_NO_MODEL) in `slot`; *fits says whether it is admitted. */
 uint32_t lean_budget_try(const lean_patch *p, unsigned slot, unsigned model, int *fits);
-unsigned lean_cycles_pct(uint32_t cycles);                /* percent of a block, rounded up */
+unsigned lean_cycles_pct(uint32_t cycles);                /* percent of the limit (lean_budget_limit), rounded up */
 void lean_slot_set(lean_slot *s, unsigned model);        /* the model with its default knobs, on */
 /* cab model data (lean_link.h) with every transparency step's mixes refitted to the cab times playback amp p's correction */
 void lean_cab_adjust(const uint8_t *cab, unsigned p, uint8_t *out);

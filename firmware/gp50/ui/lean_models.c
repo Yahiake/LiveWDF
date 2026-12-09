@@ -14,18 +14,35 @@ uint32_t lean_model_cycles(unsigned model)
     return model < lean_model_count ? cycles(lean_model_table[model].slots) : 0u;
 }
 
+/* the control CPU's worst block for a model at the build's block (pack_models.py estimates its instructions as
+ * slots * block / 40), its knob move included, in the control CPU's own cycles */
+uint32_t lean_model_ctl_cycles(unsigned model)
+{
+    return model < lean_model_count
+               ? (uint32_t)((uint64_t)lean_model_table[model].slots * GP5_BLOCK / 40u * LEAN_CTL_CPI_X10 / 10u)
+               : 0u;
+}
+
 static rig_fit patch_fit(const lean_patch *p, unsigned slot, unsigned model)
 {
     const uint32_t steady = LEAN_OVERHEAD_CYCLES + LEAN_LOOPER_CYCLES;
     const uint32_t spike = LEAN_OVERHEAD_CYCLES + LEAN_LOOPER_WORST_CYCLES
                            - LEAN_BLOCK_CYCLES * (1000u - RIG_BUDGET_HEADROOM_PERMILLE) / 1000u;
-    const rig_budget budget = { LEAN_BLOCK_CYCLES, steady > spike ? steady : spike, LEAN_LITE_SLOTS * LEAN_RAM_ARENA };
+    const rig_budget budget = { LEAN_BLOCK_CYCLES, steady > spike ? steady : spike, LEAN_LITE_SLOTS * LEAN_RAM_ARENA,
+                                GP5_BLOCK, LEAN_LINK_BYTES };
     rig_cost c[LEAN_SLOTS];
     for (unsigned s = 0; s < LEAN_SLOTS; s++) {
         unsigned m = s == slot ? model : p->slot[s].model;
         c[s].cycles = !(p->ctl >> s & 1u) ? lean_model_cycles(m) : p->ctl & ((1u << s) - 1u) ? 0u : LEAN_OVF_WAIT_CYCLES;
+        c[s].ctl_cycles = p->ctl >> s & 1u ? lean_model_ctl_cycles(m) : 0u;
         c[s].ram_bytes = m < lean_model_count && lean_model_table[m].engine == 0u ? lean_model_table[m].ram : 0u;
     }
+    if (p->ctl)                                     /* the run's knob move costs one slot's extra work (pack_models.py) */
+        for (unsigned s = 0; s < LEAN_SLOTS; s++)
+            if (p->ctl >> s & 1u) {
+                c[s].ctl_cycles += lean_model_ctl_cycles(p->slot[s].model) / 10u;
+                break;
+            }
     return rig_fits(&budget, c, LEAN_SLOTS);
 }
 
@@ -48,7 +65,8 @@ uint32_t lean_budget_try(const lean_patch *p, unsigned slot, unsigned model, int
 
 unsigned lean_cycles_pct(uint32_t c)
 {
-    return (unsigned)((c * 100ull + LEAN_BLOCK_CYCLES - 1u) / LEAN_BLOCK_CYCLES);
+    uint32_t limit = lean_budget_limit();
+    return (unsigned)((c * 100ull + limit - 1u) / limit);
 }
 
 void lean_slot_set(lean_slot *s, unsigned model)
