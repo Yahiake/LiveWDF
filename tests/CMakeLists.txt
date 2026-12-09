@@ -128,6 +128,9 @@ endif()
 add_test(NAME livewdf_gp50_lean COMMAND livewdf_gp50_lean_tests
     "${PROJECT_SOURCE_DIR}/tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
 
+add_executable(livewdf_gp50_full_export ${gp50_lean}/full/export_microamp.cpp)
+target_link_libraries(livewdf_gp50_full_export PRIVATE livewdf)
+
 if(NOT CMAKE_CROSSCOMPILING)
     find_package(Python3 3.8 COMPONENTS Interpreter REQUIRED)
     add_executable(livewdf_circuit_render regression/render_circuit.cpp)
