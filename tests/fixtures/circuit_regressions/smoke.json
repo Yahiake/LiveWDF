@@ -8074,32 +8074,32 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.1764716268786344,
-        "mean": -0.0008755256577070666,
-        "peak": 0.5525623707850182,
-        "max_step": 0.13891389071356242,
-        "band_375": 0.1590030549869553,
-        "band_1500": 0.09889651055042352,
-        "band_6000": 0.07241616161434093
+        "ac_rms": 0.17647163910003427,
+        "mean": -0.0008753923539743019,
+        "peak": 0.5525623854452495,
+        "max_step": 0.13891394966788792,
+        "band_375": 0.15900304792227837,
+        "band_1500": 0.09889648350093855,
+        "band_6000": 0.07241625241282368
       },
       "wave_bounds": {
-        "ac_rms": 0.1764716268786344,
-        "mean": -0.0008755256577070666,
-        "peak": 0.5525623707850182,
-        "max_step": 0.13891389071356242
+        "ac_rms": 0.17647163910003427,
+        "mean": -0.0008753923539743019,
+        "peak": 0.5525623854452495,
+        "max_step": 0.13891394966788792
       },
-      "circuit_sha256": "71e97a95b17e0f949c85145ca331e6424e5e21d112fb22c6bf6dc22877cbdbbe",
+      "circuit_sha256": "8dd298c5a2e2143f4a3a4c99d42705b8895b1d008a11917411e5285a5914fd07",
       "case": "Pultec EQP-1A Program Equalizer",
-      "wave": "828e49b3605ef39fce3ece54c33d102587c7ca82ef67313192d9d04767c7505a.f32.gz",
-      "wave_sha256": "828e49b3605ef39fce3ece54c33d102587c7ca82ef67313192d9d04767c7505a",
+      "wave": "06c8bc13eb7833bac2388a10149c5b6f0239d274470985bb7f1ad578771cd17f.f32.gz",
+      "wave_sha256": "06c8bc13eb7833bac2388a10149c5b6f0239d274470985bb7f1ad578771cd17f",
       "reference_stride": 7
     },
     "Pultec EQP-1A Program Equalizer/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 23640,
-      "line_trials": 3862,
+      "evaluations": 23644,
+      "line_trials": 3863,
       "loaded_hits": 0,
       "mode": "fast",
       "moves": 0,
@@ -8108,32 +8108,32 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17647162687920853,
-        "mean": -0.0008755256324609953,
-        "peak": 0.5525623717791336,
-        "max_step": 0.13891389070226035,
-        "band_375": 0.15900305498821055,
-        "band_1500": 0.09889651055524164,
-        "band_6000": 0.07241616160675104
+        "ac_rms": 0.17647163910084024,
+        "mean": -0.0008753923697933,
+        "peak": 0.5525623857575289,
+        "max_step": 0.13891394969898815,
+        "band_375": 0.15900304792268616,
+        "band_1500": 0.09889648350553774,
+        "band_6000": 0.0724162524091946
       },
       "wave_bounds": {
-        "ac_rms": 0.17647162687920853,
-        "mean": -0.0008755256324609953,
-        "peak": 0.5525623717791336,
-        "max_step": 0.13891389070226035
+        "ac_rms": 0.17647163910084024,
+        "mean": -0.0008753923697933,
+        "peak": 0.5525623857575289,
+        "max_step": 0.13891394969898815
       },
-      "circuit_sha256": "71e97a95b17e0f949c85145ca331e6424e5e21d112fb22c6bf6dc22877cbdbbe",
+      "circuit_sha256": "8dd298c5a2e2143f4a3a4c99d42705b8895b1d008a11917411e5285a5914fd07",
       "case": "Pultec EQP-1A Program Equalizer",
-      "wave": "135f9469e2db5f212e35954041cbdefa04ba8e36f9740cd61d3dd133909c9db4.f32.gz",
-      "wave_sha256": "135f9469e2db5f212e35954041cbdefa04ba8e36f9740cd61d3dd133909c9db4",
+      "wave": "584214f9c9e3660fcb4176c46c8fbe4c3cb9a6002de5766bf00437685b16936d.f32.gz",
+      "wave_sha256": "584214f9c9e3660fcb4176c46c8fbe4c3cb9a6002de5766bf00437685b16936d",
       "reference_stride": 7
     },
     "Pultec EQP-1A Program Equalizer/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 23640,
-      "line_trials": 3862,
+      "evaluations": 23644,
+      "line_trials": 3863,
       "loaded_hits": 0,
       "mode": "preview",
       "moves": 0,
@@ -8142,24 +8142,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17647162687920853,
-        "mean": -0.0008755256324609953,
-        "peak": 0.5525623717791336,
-        "max_step": 0.13891389070226035,
-        "band_375": 0.15900305498821055,
-        "band_1500": 0.09889651055524164,
-        "band_6000": 0.07241616160675104
+        "ac_rms": 0.17647163884503456,
+        "mean": -0.0008750919982708315,
+        "peak": 0.5525621063315221,
+        "max_step": 0.13891395129999873,
+        "band_375": 0.15900304788056224,
+        "band_1500": 0.09889648351310064,
+        "band_6000": 0.07241625248478711
       },
       "wave_bounds": {
-        "ac_rms": 0.17647162687920853,
-        "mean": -0.0008755256324609953,
-        "peak": 0.5525623717791336,
-        "max_step": 0.13891389070226035
+        "ac_rms": 0.17647163884503456,
+        "mean": -0.0008750919982708315,
+        "peak": 0.5525621063315221,
+        "max_step": 0.13891395129999873
       },
-      "circuit_sha256": "71e97a95b17e0f949c85145ca331e6424e5e21d112fb22c6bf6dc22877cbdbbe",
+      "circuit_sha256": "8dd298c5a2e2143f4a3a4c99d42705b8895b1d008a11917411e5285a5914fd07",
       "case": "Pultec EQP-1A Program Equalizer",
-      "wave": "135f9469e2db5f212e35954041cbdefa04ba8e36f9740cd61d3dd133909c9db4.f32.gz",
-      "wave_sha256": "135f9469e2db5f212e35954041cbdefa04ba8e36f9740cd61d3dd133909c9db4",
+      "wave": "61adda2e8a5cfb26b79dc5edf38de49902cab09af4985d5dd22b46543a71044f.f32.gz",
+      "wave_sha256": "61adda2e8a5cfb26b79dc5edf38de49902cab09af4985d5dd22b46543a71044f",
       "reference_stride": 7
     },
     "Pultec MEQ-5 Mid-Range Equalizer/accurate": {
@@ -18772,8 +18772,8 @@
     }
   },
   "provenance": {
-    "declared_core_revision": "cd1a77eb555b5f76fba5454d581dafa16fef19e1",
-    "renderer_sha256": "f7bb82bb307a3fbcb03b28f62346ab277210a63957116836d8cb88e4bce63c96",
+    "declared_core_revision": "0de96c370d3fa73318121f5e1239b05358d5041a",
+    "renderer_sha256": "37020b096e65ff61be66ccbb17169f9f40ceb7432e1558e39a3f0d3546916d45",
     "sample_rate": 48000,
     "block_size": 128,
     "oversampling": 1,
