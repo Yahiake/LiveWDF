@@ -341,7 +341,7 @@ def main():
                     help='worst slots per model and rms per patch, measured by test/rig_emu.py (default: measured.json here)')
     ap.add_argument('--lites', type=Path, help='a GP-50 Lite collection (blobs/, manifest.json) to take the Lites from instead of exporting the shipped ones')
     ap.add_argument('--all', action='store_true', help='every Lite of --lites and every cab IR, not only the curated set')
-    ap.add_argument('--mods', type=Path, help='modulation and analog-delay models (pack_mod.py\'s OUT_DIR)')
+    ap.add_argument('--mods', type=Path, action='append', help='modulation, delay and dynamics models (pack_mod.py\'s or pack_dyn.py\'s OUT_DIR)')
     a = ap.parse_args()
     out = a.out
     (out / 'blobs').mkdir(parents=True, exist_ok=True)
@@ -391,8 +391,8 @@ def main():
         models.append(dict(name=name, kind='Cab', engine=CAB, slots=measured.get('slots', {}).get(name, CAB_SLOTS), ram=0, data=data,
                            file=f'blobs/{Path(ir).stem}.cab',
                            gain=1.0, knobs=[('Level', 128), (short('Transparency'), 0), (short('Tightness'), 128)], source=ir.name))
-    for m in json.loads((a.mods / 'manifest.json').read_text())['models'] if a.mods else []:
-        data = (a.mods / m['file']).read_bytes()
+    for mods, m in [(d, m) for d in a.mods or [] for m in json.loads((d / 'manifest.json').read_text())['models']]:
+        data = (mods / m['file']).read_bytes()
         (out / m['file']).write_bytes(data)
         models.append(dict(name=m['name'], kind=m['kind'], engine=MOD, slots=measured.get('slots', {}).get(m['name'], MOD_SLOTS),
                            ram=len(data) - 16 + m['state'], data=data, file=m['file'], gain=1.0,
