@@ -9,15 +9,31 @@ uint32_t probe_frame_len, probe_reply_len;
 int32_t probe_in[GP5_BLOCK], probe_left[GP5_BLOCK], probe_right[GP5_BLOCK];
 
 #ifndef GP5_HOST                               /* the platform's own, as responder.c has them */
-void *memset(void *d, int c, unsigned int n) { volatile uint8_t *p = d; while (n--) *p++ = (uint8_t)c; return d; }
+void *memset(void *d, int c, unsigned int n)
+{
+    if (!(((uintptr_t)d | n) & 3u)) {
+        volatile uint32_t *w = d; uint32_t v = (uint8_t)c * 0x01010101u;
+        for (n /= 4u; n--;) *w++ = v;
+        return d;
+    }
+    volatile uint8_t *p = d;
+    while (n--) *p++ = (uint8_t)c;
+    return d;
+}
 void *memcpy(void *d, const void *s, unsigned int n)
 {
+    if (!(((uintptr_t)d | (uintptr_t)s | n) & 3u)) {
+        volatile uint32_t *w = d; const volatile uint32_t *r = s;
+        for (n /= 4u; n--;) *w++ = *r++;
+        return d;
+    }
     volatile uint8_t *p = d; const volatile uint8_t *q = s;
     while (n--) *p++ = *q++;
     return d;
 }
 void *memmove(void *d, const void *s, unsigned int n)
 {
+    if (d <= s && !(((uintptr_t)d | (uintptr_t)s | n) & 3u)) return memcpy(d, s, n);
     volatile uint8_t *p = d; const volatile uint8_t *q = s;
     if (p <= q) while (n--) *p++ = *q++;
     else { p += n; q += n; while (n--) *--p = *--q; }
@@ -28,6 +44,11 @@ static void gp5_reply(const uint8_t *p, uint32_t n) { memcpy(probe_reply, p, n);
 static void gp5_ack(void) {}
 static void gp5_log(const char *fmt, ...) { (void)fmt; }
 static uint32_t gp5_get32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+#ifndef GP5_HOST                               /* the audio link: nothing comes back (the wet is the control CPU's) */
+static int32_t probe_link[2][256];
+static const int32_t *gp5_link_in(void) { return probe_link[0]; }
+static int32_t *gp5_link_out(void) { return probe_link[1]; }
+#endif
 #ifndef GP5_HOST                               /* rig_emu.py keeps the emulated slot count here (Unicorn has no DWT) */
 #undef GP5_CYCLE_COUNT
 #define GP5_CYCLE_COUNT() (*(volatile uint32_t *)0x20007F00u)

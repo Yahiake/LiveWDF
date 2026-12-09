@@ -178,7 +178,9 @@ static void test_budget_refusal(void)
 {
     int fits;
     for (unsigned n = 0; n < lean_factory_count; n++) CHECK(lean_patch_cycles(&lean_factory[n]) <= lean_budget_limit());
-    lean_patch p = lean_factory[5];                 /* JCM800 preamp, 4x12, delay */
+    unsigned n = 0;
+    while (n + 1u < lean_factory_count && strcmp(lean_factory[n].name, "JCM800")) n++;
+    lean_patch p = lean_factory[n];                 /* JCM800 preamp, 4x12, delay */
     CHECK(model("JCM800") == p.slot[LEAN_AMP].model);
     lean_budget_try(&p, LEAN_POWER, model("JCM800 PA"), &fits);
     CHECK(!fits);                                   /* no preamp + power amp pair fits today */

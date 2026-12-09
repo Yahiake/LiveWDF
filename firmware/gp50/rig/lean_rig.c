@@ -1,6 +1,6 @@
 /* The lean firmware's rig on the GP-50 DSP: the fixed chain gate, drive, amp, power, EQ, cab, delay, reverb. A Lite
  * slot plays an exported Lite (embedded/lite_player.h) from its own arena; the cab is a parallel second-order filter
- * (Bank 2008) fitted from a factory IR; delay and hall are the rig's own. Model data arrives in frames (lean_link.h)
+ * (Bank 2008) fitted from a factory IR; delay and hall run on the control CPU (rig/lean_wet.c). Model data arrives in frames (lean_link.h)
  * between blocks; every arena, line and table is static, sized for the largest model the pack holds, so a block's
  * work is bounded by the slots alone. Each slot's cycles are counted per block for the budget bars. */
 #include "../opengp5/lean_link.h"
@@ -9,8 +9,6 @@
 
 #define RIG_LITE_ARENA 8192u
 #define RIG_VOLTS 1.2f                    /* guitar volts at digital full scale, as the pack firmware */
-#define RIG_DELAY_SAMPLES 22050u          /* 0.5 s */
-#define HALL_RATE 4u                      /* the network at 11.025 kHz (E23: 6 lines, Householder, quarter rate) */
 
 typedef struct {
     uint8_t model, on, engine, ready, knob[LEAN_KNOBS], knob_new;
@@ -30,86 +28,9 @@ static float cab_state[LEAN_CAB_SECTIONS][2];
 static uint32_t cab_sections;
 static float gate_env, gate_gain;
 static uint32_t gate_open;
-static int16_t delay_line[RIG_DELAY_SAMPLES] GP5_LARGE;
-static uint32_t delay_pos;
 static uint8_t rig_hold;
 static float rig_level = 1.0f, hold_gain = 1.0f;
 static uint32_t rig_total_worst;
-
-/* The hall (adapted from Dreamcatcher dsp/hall.h via the pack firmware's effects.h, MIT, Copyright (c) 2026 the
- * Dreamcatcher contributors): four Schroeder allpasses into six feedback lines with a Householder matrix, at a quarter
- * of the rate behind a [1 2 2 2 1]/8 decimator, linearly interpolated back up. */
-#define HT(x) ((x) * 2u / HALL_RATE)
-static const uint32_t hall_delay[6] = { HT(751), HT(1069), HT(1277), HT(1487), HT(1709), HT(2113) };
-static const uint32_t hall_diffuser[4] = { HT(71), HT(53), HT(191), HT(139) };
-static const float hall_pole[6] = { 0.087998f, 0.124929f, 0.148905f, 0.172935f, 0.198116f, 0.243257f };
-static float hall_lines[HT(751 + 1069 + 1277 + 1487 + 1709 + 2113)] GP5_LARGE;
-static float hall_diffusers[HT(71 + 53 + 191 + 139)] GP5_LARGE;
-static float hall_gain[6], hall_absorption[6], hall_down, hall_last[2];
-static uint32_t hall_line_next[6], hall_diffuser_next[4], hall_age;
-
-static void hall_decay(float seconds)
-{
-    for (unsigned i = 0; i < 6u; i++)
-        hall_gain[i] = powf(10.0f, -3.0f * (float)(hall_delay[i] * HALL_RATE) / (44100.0f * seconds))
-                       * (1.0f - hall_pole[i]) * 0.40824829f;
-}
-
-static void hall_reset(void)
-{
-    hall_age = 0;
-    hall_down = hall_last[0] = hall_last[1] = 0.0f;
-    for (unsigned i = 0; i < 6u; i++) hall_absorption[i] = 0.0f, hall_line_next[i] = 0;
-    for (unsigned i = 0; i < 4u; i++) hall_diffuser_next[i] = 0;
-}
-
-GP5_CODE_RAM static void hall_step(float input, float *left, float *right)
-{
-    float *line = hall_diffusers, mix[6], total = 0.0f;
-    for (unsigned i = 0; i < 4u; i++) {
-        uint32_t pos = hall_diffuser_next[i];
-        float stored = hall_age >= hall_diffuser[i] ? line[pos] : 0.0f, sum = input + 0.6f * stored;
-        line[pos++] = sum;
-        hall_diffuser_next[i] = pos == hall_diffuser[i] ? 0 : pos;
-        line += hall_diffuser[i];
-        input = stored - 0.6f * sum;
-    }
-    line = hall_lines;
-    for (unsigned i = 0; i < 6u; i++) {
-        mix[i] = hall_age >= hall_delay[i] ? line[hall_line_next[i]] : 0.0f;
-        total += mix[i];
-        line += hall_delay[i];
-    }
-    *left = 0.404f * (mix[0] + mix[2] + mix[4]);
-    *right = 0.404f * (mix[1] + mix[3] + mix[5]);
-    total *= 2.0f / 6.0f;
-    line = hall_lines;
-    for (unsigned i = 0; i < 6u; i++) {
-        uint32_t pos = hall_line_next[i];
-        float filtered = hall_gain[i] * 2.44948974f * (mix[i] - total) + hall_pole[i] * hall_absorption[i];
-        hall_absorption[i] = filtered;
-        line[pos++] = filtered + ((i & 1u) ? -0.5f : 0.5f) * input;
-        hall_line_next[i] = pos == hall_delay[i] ? 0 : pos;
-        line += hall_delay[i];
-    }
-    if (hall_age < hall_delay[5]) hall_age++;
-}
-
-GP5_CODE_RAM static void hall_block(const rig_slot *s, const float *x, float *left, float *right)
-{
-    float mix = (float)s->knob[0] / 255.0f;
-    for (unsigned n = 0; n < GP5_BLOCK; n += HALL_RATE) {
-        float d = 0.125f * hall_down + 0.25f * (x[n] + x[n + 1] + x[n + 2]) + 0.125f * x[n + 3], l, r;
-        hall_down = x[n + 3];
-        hall_step(d, &l, &r);
-        for (unsigned k = 0; k < HALL_RATE; k++) {
-            float t = (float)(k + 1u) / HALL_RATE;
-            left[n + k] = x[n + k] + mix * (hall_last[0] + t * (l - hall_last[0]));
-            right[n + k] = x[n + k] + mix * (hall_last[1] + t * (r - hall_last[1]));
-        }
-        hall_last[0] = l, hall_last[1] = r;
-    }
-}
 
 GP5_CODE_RAM static void cab_block(float *x, float level)
 {
@@ -141,41 +62,24 @@ GP5_CODE_RAM static void gate_block(const rig_slot *s, float *x)
     }
 }
 
-GP5_CODE_RAM static void delay_block(const rig_slot *s, float *x)
-{
-    float mix = (float)s->knob[0] / 255.0f, feedback = 0.85f * (float)s->knob[1] / 255.0f;
-    uint32_t back = (uint32_t)(44.1f * (20.0f + 480.0f * (float)s->knob[2] / 255.0f));
-    for (unsigned n = 0; n < GP5_BLOCK; n++) {
-        uint32_t read = delay_pos >= back ? delay_pos - back : delay_pos + RIG_DELAY_SAMPLES - back;
-        float repeat = (float)delay_line[read] * (1.0f / 8192.0f), w = (x[n] + feedback * repeat) * 8192.0f;
-        delay_line[delay_pos] = (int16_t)(w > 32767.0f ? 32767.0f : w < -32768.0f ? -32768.0f : w);
-        delay_pos = delay_pos + 1u == RIG_DELAY_SAMPLES ? 0 : delay_pos + 1u;
-        x[n] += mix * repeat;
-    }
-}
-
 static void rig_reset(void)
 {
     for (unsigned s = 0; s < LEAN_SLOTS; s++) rig[s].model = LEAN_NO_MODEL, rig[s].gain = 1.0f;
-    hall_decay(2.0f);
-    hall_reset();
 }
 
 static void slot_knobs(rig_slot *s)
 {
     if (s->engine == LEAN_ENGINE_LITE && s->lite)
         for (unsigned k = 0; k < LEAN_KNOBS; k++) lite_player_set_knob(s->lite, (int)k, (float)s->knob[k] / 255.0f);
-    if (s->engine == LEAN_ENGINE_HALL) hall_decay(1.0f + 4.0f * (float)s->knob[1] / 255.0f);
     if (s->engine == LEAN_ENGINE_CAB) s->gain = powf(10.0f, ((float)s->knob[0] - 128.0f) * (12.0f / 128.0f / 20.0f));
 }
 
-/* the rig on the guitar (digital level in and out): left, and right when the hall made it stereo (returns 1 then) */
-GP5_CODE_RAM static int rig_process(const float *in, float *left, float *right)
+/* the rig on the guitar (digital level in and out) into out; delay and hall are the control CPU's (lean_wet.c) */
+GP5_CODE_RAM static void rig_process(const float *in, float *out)
 {
     static float x[GP5_BLOCK];
     uint32_t total = 0;
     float out_gain = 1.0f / RIG_VOLTS;
-    int stereo = 0;
     for (unsigned n = 0; n < GP5_BLOCK; n++) x[n] = RIG_VOLTS * in[n];
     for (unsigned i = 0; i < LEAN_SLOTS; i++) {
         rig_slot *s = &rig[i];
@@ -189,13 +93,6 @@ GP5_CODE_RAM static int rig_process(const float *in, float *left, float *right)
             out_gain = 1.0f;
             break;
         case LEAN_ENGINE_GATE: gate_block(s, x); break;
-        case LEAN_ENGINE_DELAY: delay_block(s, x); break;
-        case LEAN_ENGINE_HALL:
-            for (unsigned n = 0; n < GP5_BLOCK; n++) x[n] *= out_gain;
-            out_gain = 1.0f;
-            hall_block(s, x, left, right);
-            stereo = 1;
-            break;
         }
         s->last = GP5_CYCLE_COUNT() - t0;
         if (s->last > s->worst) s->worst = s->last;
@@ -203,12 +100,8 @@ GP5_CODE_RAM static int rig_process(const float *in, float *left, float *right)
     }
     if (total > rig_total_worst) rig_total_worst = total;
     float target = rig_hold ? 0.0f : rig_level, step = (target - hold_gain) / GP5_BLOCK, g = hold_gain;
-    if (stereo)
-        for (unsigned n = 0; n < GP5_BLOCK; n++) g += step, left[n] *= g, right[n] *= g;
-    else
-        for (unsigned n = 0; n < GP5_BLOCK; n++) g += step, left[n] = g * out_gain * x[n];
+    for (unsigned n = 0; n < GP5_BLOCK; n++) g += step, out[n] = g * out_gain * x[n];
     hold_gain = target;
-    return stereo;
 }
 
 static uint32_t rig_get32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
@@ -273,7 +166,6 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
             s->model = p[5];
             s->engine = engine;
             s->ready = s->model != LEAN_NO_MODEL && engine != LEAN_ENGINE_LITE && engine != LEAN_ENGINE_CAB;
-            if (engine == LEAN_ENGINE_HALL) hall_reset();
         }
         for (unsigned k = 0; k < LEAN_KNOBS; k++) s->knob[k] = p[8 + k];
         uint32_t g = rig_get32(p + 8 + LEAN_KNOBS);

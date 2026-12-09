@@ -10,6 +10,7 @@
 #include "../../audio/lean_looper.c"
 #include "../../audio/lean_tuner.c"
 #include "../lean_link.h"
+#include "../../rig/lean_wet.c"
 
 #define STRIP_ROWS 24u                    /* rows sent per main-loop pass: 7.7 KB, the platform's guidance */
 #define STATUS_MS 50u
@@ -203,11 +204,28 @@ static uint32_t store_id(unsigned n) { return 0x4C575031u + n; }   /* "LWP1".. (
 int lean_store_load(unsigned n, lean_patch *p) { return gp5_store_load(store_id(n), p, sizeof *p) == sizeof *p; }
 int lean_store_save(unsigned n, const lean_patch *p) { return gp5_store_save(store_id(n), p, sizeof *p); }
 
+static int slot_plays(unsigned s, unsigned engine)
+{
+    unsigned m = rig_want.slot[s].model;
+    return m < lean_model_count && lean_model_table[m].engine == engine && rig_want.slot[s].on;
+}
+
+/* the audio link's interrupt: the DSP's post-cab block in, the delay and hall to add back out (rig/lean_wet.c) */
+static void on_block(const int32_t *in, int32_t *out)
+{
+    lean_wet p = { slot_plays(LEAN_DELAY, LEAN_ENGINE_DELAY), { rig_want.slot[LEAN_DELAY].knob[0],
+                   rig_want.slot[LEAN_DELAY].knob[1], rig_want.slot[LEAN_DELAY].knob[2] },
+                   slot_plays(LEAN_REVERB, LEAN_ENGINE_HALL), { rig_want.slot[LEAN_REVERB].knob[0], rig_want.slot[LEAN_REVERB].knob[1] } };
+    lean_wet_block(&p, (const float *)(const void *)(in + 1), (float *)(void *)(out + 1), (float *)(void *)(out + 65));
+    out[0] = in[0];
+}
+
 void fw_init(void)
 {
     for (unsigned s = 0; s < LEAN_SLOTS; s++) rig_want.slot[s].model = LEAN_NO_MODEL;
     fw_dsp_ready();
     lean_ui_init();
+    gp5_link_start(on_block);
 }
 
 /* for the computer (gp5_link.py set / 7E 11): 0x100 + n loads patch n, 0x200 switches the DSP's test signal, 0x201 sends

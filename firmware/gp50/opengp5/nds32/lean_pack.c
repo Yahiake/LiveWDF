@@ -2,7 +2,7 @@
  * itself (lean_pack_data.c) is written by the same run at build time */
 #include "../../ui/lean_models.h"
 
-extern const uint8_t lean_pack_data[157416];
+extern const uint8_t lean_pack_data[156136];
 
 const lean_model lean_model_table[] = {
     { "Noise Gate", 0, 2, 1, 2338u, 0u, 1.000000000e+00f, 0, 0u, { "Thresh" }, { 128 } },
@@ -33,27 +33,27 @@ const lean_model lean_model_table[] = {
     { "Neve 1073", 4, 0, 1, 41536u, 5296u, 4.489592707e-01f, lean_pack_data + 136960, 5312u, { "Line sensitivity 0 / -10 dBm" }, { 0 } },
     { "Series 600", 4, 0, 6, 45846u, 7304u, 5.196006706e-01f, lean_pack_data + 142272, 7320u, { "Ch Fader", "+4 dBu Line", "Input Trim", "Low Cut", "High", "High Mid Gain" }, { 131, 255, 95, 0, 128, 128 } },
     { "API 312", 4, 0, 1, 49000u, 5792u, 4.435846422e-01f, lean_pack_data + 149592, 5808u, { "Gain" }, { 0 } },
-    { "4x12 Green", 5, 1, 1, 21271u, 0u, 1.000000000e+00f, lean_pack_data + 155400, 500u, { "Level" }, { 128 } },
-    { "1x12 Deluxe", 5, 1, 1, 21271u, 0u, 1.000000000e+00f, lean_pack_data + 155904, 500u, { "Level" }, { 128 } },
-    { "2x12 V30", 5, 1, 1, 21271u, 0u, 1.000000000e+00f, lean_pack_data + 156408, 500u, { "Level" }, { 128 } },
-    { "8x10 Bass", 5, 1, 1, 21271u, 0u, 1.000000000e+00f, lean_pack_data + 156912, 500u, { "Level" }, { 128 } },
-    { "Delay", 6, 3, 3, 1988u, 0u, 1.000000000e+00f, 0, 0u, { "Mix", "Fdbk", "Time" }, { 70, 90, 150 } },
-    { "Hall", 7, 4, 2, 8790u, 0u, 1.000000000e+00f, 0, 0u, { "Mix", "Decay" }, { 60, 70 } },
+    { "4x12 Green", 5, 1, 1, 7570u, 0u, 1.000000000e+00f, lean_pack_data + 155400, 180u, { "Level" }, { 128 } },
+    { "1x12 Deluxe", 5, 1, 1, 7570u, 0u, 1.000000000e+00f, lean_pack_data + 155584, 180u, { "Level" }, { 128 } },
+    { "2x12 V30", 5, 1, 1, 7570u, 0u, 1.000000000e+00f, lean_pack_data + 155768, 180u, { "Level" }, { 128 } },
+    { "8x10 Bass", 5, 1, 1, 7570u, 0u, 1.000000000e+00f, lean_pack_data + 155952, 180u, { "Level" }, { 128 } },
+    { "Delay", 6, 3, 3, 0u, 0u, 1.000000000e+00f, 0, 0u, { "Mix", "Fdbk", "Time" }, { 70, 90, 150 } },
+    { "Hall", 7, 4, 2, 0u, 0u, 1.000000000e+00f, 0, 0u, { "Mix", "Decay" }, { 60, 70 } },
 };
 const unsigned lean_model_count = sizeof lean_model_table / sizeof lean_model_table[0];
 
 const lean_patch lean_factory[] = {
-    { "Champ Clean", 0, 157, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 10, 1, { 177 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 29, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { 33, 1, { 60, 70 } } } },
-    { "Tweed Crunch", 0, 255, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 13, 1, { 191, 182, 140 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 29, 1, { 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } } } },
-    { "AC15 Chime", 0, 127, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 12, 1, { 182 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 30, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { LEAN_NO_MODEL, 0, { 0 } } } },
-    { "Princeton", 0, 159, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 14, 1, { 153, 164, 171 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 29, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { LEAN_NO_MODEL, 0, { 0 } } } },
-    { "Twin Clean", 0, 177, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 15, 1, { 153, 164, 171, 178 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 29, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { LEAN_NO_MODEL, 0, { 0 } } } },
-    { "Plexi", 0, 177, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 16, 1, { 153, 133, 154, 148, 168 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 28, 1, { 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } } } },
-    { "JCM800", 0, 106, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 17, 1, { 83, 51, 154, 148, 153 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 28, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { LEAN_NO_MODEL, 0, { 0 } } } },
-    { "5150 Lead", 0, 149, 1200, { { 0, 1, { 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 18, 1, { 51, 128, 145, 140, 157 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 28, 1, { 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } } } },
-    { "SLO Lead", 0, 147, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 19, 1, { 1, 140, 148, 140, 0, 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 30, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { LEAN_NO_MODEL, 0, { 0 } } } },
-    { "Muff Wall", 0, 137, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { 8, 1, { 115, 13, 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 28, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { LEAN_NO_MODEL, 0, { 0 } } } },
-    { "DOD Drive", 0, 149, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { 2, 1, { 183, 146 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 30, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { LEAN_NO_MODEL, 0, { 0 } } } },
+    { "Champ Clean", 0, 187, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 10, 1, { 177 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 29, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { 33, 1, { 60, 70 } } } },
+    { "Tweed Crunch", 0, 255, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 13, 1, { 191, 182, 140 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 29, 1, { 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 33, 1, { 60, 70 } } } },
+    { "AC15 Chime", 0, 142, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 12, 1, { 182 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 30, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { 33, 1, { 60, 70 } } } },
+    { "Princeton", 0, 187, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 14, 1, { 153, 164, 171 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 29, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { 33, 1, { 60, 70 } } } },
+    { "Twin Clean", 0, 208, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 15, 1, { 153, 164, 171, 178 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 29, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { 33, 1, { 60, 70 } } } },
+    { "Plexi", 0, 173, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 16, 1, { 153, 133, 154, 148, 168 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 28, 1, { 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 33, 1, { 60, 70 } } } },
+    { "JCM800", 0, 127, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 17, 1, { 83, 51, 154, 148, 153 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 28, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { 33, 1, { 60, 70 } } } },
+    { "5150 Lead", 0, 149, 1200, { { 0, 1, { 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 18, 1, { 51, 128, 145, 140, 157 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 28, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { LEAN_NO_MODEL, 0, { 0 } } } },
+    { "SLO Lead", 0, 169, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 19, 1, { 1, 140, 148, 140, 0, 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 30, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { 33, 1, { 60, 70 } } } },
+    { "Muff Wall", 0, 167, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { 8, 1, { 115, 13, 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 28, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { 33, 1, { 60, 70 } } } },
+    { "DOD Drive", 0, 167, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { 2, 1, { 183, 146 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 30, 1, { 128 } }, { 32, 1, { 70, 90, 150 } }, { 33, 1, { 60, 70 } } } },
     { "Bass DI", 0, 255, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 25, 1, { 0 } }, { 31, 1, { 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } } } },
 };
 const unsigned lean_factory_count = sizeof lean_factory / sizeof lean_factory[0];

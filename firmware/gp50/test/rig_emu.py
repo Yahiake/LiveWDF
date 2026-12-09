@@ -23,7 +23,7 @@ import build                                                # noqa: E402  (the D
 
 KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
 CMD_BEGIN, CMD_DATA, CMD_END, CMD_SLOT, CMD_HOLD, CMD_STATUS, CMD_KNOB, CMD_SET = range(0x7F20, 0x7F28)
-ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 11
+ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 15
 CHUNK = 384
 STOP = 0x20006BF0
 
@@ -180,7 +180,7 @@ def main():
     index = {m['name']: i for i, m in enumerate(models)}
     hot = build.player_object(out / 'player', a.opengp5)
     plat = a.opengp5 / 'platform/dsp'
-    inc = [f'-I{plat}', f'-I{FW / "opengp5/dsp"}', f'-I{FW / "opengp5"}', '-DGP50_BOARD', '-DGP5_FIRMWARE']
+    inc = [f'-I{plat}', f'-I{FW / "opengp5/dsp"}', f'-I{FW / "opengp5"}', '-DGP50_BOARD', '-DGP5_FIRMWARE', '-DAUDIO_SPI1']
     elf = out / 'rig_probe.elf'
     run('arm-none-eabi-gcc', *build.ARM, '-O2', '-ffreestanding', '-fno-math-errno', '-nostdlib', '-nostartfiles',
         '-ffunction-sections', '-fdata-sections', *inc, f'-Wl,-T,{HERE / "rig_probe.ld"}', '-Wl,--gc-sections',

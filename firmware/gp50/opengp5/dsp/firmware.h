@@ -5,6 +5,7 @@
 #include "../../audio/lean_looper.c"
 #include "../../audio/lean_tuner.c"
 #include "../../rig/lean_rig.c"
+#include <string.h>
 
 #ifdef GP5_HOST
 static uint32_t loop_words[LEAN_LOOP_BYTES / 4u];
@@ -37,9 +38,14 @@ static void fw_init(void)
     rig_reset();
 }
 
+static uint32_t looper_last, looper_worst, fw_worst, link_seq, link_lag;
+
+/* the post-cab signal goes to the control CPU (rig/lean_wet.c); its delay and hall come back LEAN_WET_LEAD samples
+ * later and are added here, the dry signal untouched */
 static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
 {
-    static float dry[GP5_BLOCK], left[GP5_BLOCK], right[GP5_BLOCK], mono[GP5_BLOCK];   /* off the 4 KB stack */
+    static float dry[GP5_BLOCK], left[GP5_BLOCK], right[GP5_BLOCK];   /* off the 4 KB stack */
+    uint32_t t0 = GP5_CYCLE_COUNT();
     float peak = in_peak;
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
         dry[n] = test_on ? test_input() : (float)in[n] * (1.0f / GP5_FULL_SCALE);
@@ -47,32 +53,45 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
         peak = a > peak ? a : peak;
     }
     in_peak = peak;
-    int stereo = 1;
     if (tuner_on) {
         lean_tuner_process(&tuner, dry);
         for (unsigned n = 0; n < GP5_BLOCK; n++) left[n] = right[n] = tuner_mute ? 0.0f : dry[n];
     } else {
-        stereo = rig_process(dry, left, right);
-        if (stereo) {
-            for (unsigned n = 0; n < GP5_BLOCK; n++) mono[n] = 0.5f * (left[n] + right[n]);
-            lean_looper_process(&looper, mono);      /* adds the loop to what was played */
-            for (unsigned n = 0; n < GP5_BLOCK; n++) {
-                float loop = mono[n] - 0.5f * (left[n] + right[n]);
-                left[n] += loop, right[n] += loop;
-            }
-        } else lean_looper_process(&looper, left);
+        rig_process(dry, left);
+        const int32_t *back = gp5_link_in();
+        int32_t *to = gp5_link_out();
+        to[0] = (int32_t)++link_seq;
+        memcpy(to + 1, left, sizeof left);
+        if (back[0]) link_lag = link_seq - (uint32_t)back[0];
+        const float *wet = (const float *)(const void *)(back + 1);
+        for (unsigned n = 0; n < GP5_BLOCK; n++) right[n] = left[n] + wet[GP5_BLOCK + n], left[n] += wet[n];
+        for (unsigned n = 0; n < GP5_BLOCK; n++) dry[n] = 0.5f * (left[n] + right[n]);
+        uint32_t t1 = GP5_CYCLE_COUNT();
+        lean_looper_process(&looper, dry);          /* adds the loop to what was played */
+        looper_last = GP5_CYCLE_COUNT() - t1;
+        looper_worst = looper_last > looper_worst ? looper_last : looper_worst;
+        for (unsigned n = 0; n < GP5_BLOCK; n++) {
+            float loop = dry[n] - 0.5f * (left[n] + right[n]);
+            left[n] += loop, right[n] += loop;
+        }
     }
     peak = out_peak;
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
         float l = left[n] > 0.999f ? 0.999f : left[n] < -0.999f ? -0.999f : left[n];
-        float r = stereo ? (right[n] > 0.999f ? 0.999f : right[n] < -0.999f ? -0.999f : right[n]) : l;
+        float r = right[n] > 0.999f ? 0.999f : right[n] < -0.999f ? -0.999f : right[n];
         float a = __builtin_fabsf(l);
         peak = a > peak ? a : peak;
         out_left[n] = (int32_t)(l * GP5_FULL_SCALE);
         out_right[n] = (int32_t)(r * GP5_FULL_SCALE);
     }
     out_peak = peak;
+    uint32_t t = GP5_CYCLE_COUNT() - t0;
+    fw_worst = t > fw_worst ? t : fw_worst;
 }
+
+#ifdef GP5_LINK_EARLY
+static void fw_link_early(const int32_t *in, int32_t *out) { (void)in; (void)out; }   /* the words fw_process left */
+#endif
 
 static void put_status(uint8_t *p, int reset)
 {
@@ -86,9 +105,13 @@ static void put_status(uint8_t *p, int reset)
     w[LEAN_ST_IN_PEAK] = (uint32_t)(in_peak * 1e6f);
     w[LEAN_ST_OUT_PEAK] = (uint32_t)(out_peak * 1e6f);
     rig_status(w);
+    w[LEAN_ST_LOOPER_LAST] = looper_last;
+    w[LEAN_ST_LOOPER_WORST] = looper_worst;
+    w[LEAN_ST_FW_WORST] = fw_worst;
+    w[LEAN_ST_LINK_LAG] = link_lag;
     in_peak = out_peak = 0.0f;
     if (reset) {
-        rig_total_worst = 0;
+        rig_total_worst = looper_worst = fw_worst = 0;
         for (unsigned s = 0; s < LEAN_SLOTS; s++) rig[s].worst = 0;
     }
     for (unsigned i = 0; i < LEAN_STATUS_WORDS; i++)

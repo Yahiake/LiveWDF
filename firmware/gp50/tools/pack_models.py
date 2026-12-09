@@ -22,9 +22,10 @@ COST_TABLE = Path.home() / 'Documents/livewdf-power-profile-data/gp50-port-2026-
 DI = Path.home() / 'Documents/livewdf-power-profile-data/validation-inputs-2026-12-02/take-143950.f32'
 KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
 LITE, CAB, GATE, DELAY, HALL = range(5)
-CAB_SECTIONS = 24
+CAB_SECTIONS = 8                                # owner 12-09: the 8-section fit "sounds pretty good"
 TARGET_DBFS = -20                               # every factory patch's rms on take-143950, by its level
-CYCLES_PER_KSLOT, RESERVE_SLOTS, BLOCK, HEADROOM = 2590, 14400 + 1013, 278464, 850
+CYCLES_PER_KSLOT, BLOCK, HEADROOM = 2590, 278464, 850
+OVERHEAD, LOOPER, LOOPER_WORST = 35200, 19100, 88000      # lean_models.h, measured on the pedal
 
 # (shown name, kind, profile) — chosen from the E23 cost table and the E22 float-vs-desktop nulls: the cheapest, best
 # nulling and best known of each kind
@@ -60,23 +61,24 @@ LITES = [
 CABS = [('4x12 Green', 'air-marshall-greenback-sm57.wav'), ('1x12 Deluxe', 'air-deluxe-p12q-sm57.wav'),
         ('2x12 V30', 'air-v30-212-sm57.wav'), ('8x10 Bass', 'air-ampeg-810-md421.wav')]
 # engine, kind, knobs (name, default 0..255), slots until measured (E23: gate, delay; cab 24 sections; hall 6 lines /4)
+# delay and hall run on the control CPU (rig/lean_wet.c): no DSP cost
 RIG = [('Noise Gate', 'Gate', GATE, [('Thresh', 128)], 1875),
-       ('Delay', 'Delay', DELAY, [('Mix', 70), ('Fdbk', 90), ('Time', 150)], 3622),
-       ('Hall', 'Reverb', HALL, [('Mix', 60), ('Decay', 70)], 8502)]
-CAB_SLOTS = 19965
+       ('Delay', 'Delay', DELAY, [('Mix', 70), ('Fdbk', 90), ('Time', 150)], 0),
+       ('Hall', 'Reverb', HALL, [('Mix', 60), ('Decay', 70)], 0)]
+CAB_SLOTS = 6981                                # E23 cab_probe, 8 sections; rig_emu.py measures ours
 
 FACTORY = [
     ('Champ Clean', ['Champ 5F1', '1x12 Deluxe', 'Delay', 'Hall']),
-    ('Tweed Crunch', ['Tweed Deluxe', '1x12 Deluxe']),
-    ('AC15 Chime', ['AC15', '2x12 V30', 'Delay']),
-    ('Princeton', ['Princeton', '1x12 Deluxe', 'Delay']),
-    ('Twin Clean', ['Twin Reverb', '1x12 Deluxe', 'Delay']),
-    ('Plexi', ['Plexi 1959', '4x12 Green']),
-    ('JCM800', ['JCM800', '4x12 Green', 'Delay']),
-    ('5150 Lead', ['Noise Gate', '5150 Lead', '4x12 Green']),
-    ('SLO Lead', ['SLO-100', '2x12 V30', 'Delay']),
-    ('Muff Wall', ['Big Muff', '4x12 Green', 'Delay']),
-    ('DOD Drive', ['DOD 250', '2x12 V30', 'Delay']),
+    ('Tweed Crunch', ['Tweed Deluxe', '1x12 Deluxe', 'Hall']),
+    ('AC15 Chime', ['AC15', '2x12 V30', 'Delay', 'Hall']),
+    ('Princeton', ['Princeton', '1x12 Deluxe', 'Delay', 'Hall']),
+    ('Twin Clean', ['Twin Reverb', '1x12 Deluxe', 'Delay', 'Hall']),
+    ('Plexi', ['Plexi 1959', '4x12 Green', 'Hall']),
+    ('JCM800', ['JCM800', '4x12 Green', 'Delay', 'Hall']),
+    ('5150 Lead', ['Noise Gate', '5150 Lead', '4x12 Green', 'Delay']),
+    ('SLO Lead', ['SLO-100', '2x12 V30', 'Delay', 'Hall']),
+    ('Muff Wall', ['Big Muff', '4x12 Green', 'Delay', 'Hall']),
+    ('DOD Drive', ['DOD 250', '2x12 V30', 'Delay', 'Hall']),
     ('Bass DI', ['Neve 1073', '8x10 Bass']),
 ]
 
@@ -143,7 +145,8 @@ def cycles(slots):
 
 
 def limit():
-    return BLOCK * HEADROOM // 1000 - cycles(RESERVE_SLOTS)
+    reserve = max(OVERHEAD + LOOPER, OVERHEAD + LOOPER_WORST - BLOCK * (1000 - HEADROOM) // 1000)
+    return BLOCK * HEADROOM // 1000 - reserve
 
 
 def c_str(s):

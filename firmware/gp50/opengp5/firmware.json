@@ -5,7 +5,11 @@
   "author": "LiveWDF",
   "url": "https://github.com/Yahiake/LiveWDF",
   "licence": "AGPL-3.0",
-  "description": "The lean LiveWDF GP-50 firmware: a rig of LiveWDF Lite models, cab, delay and hall, the looper and the tuner.",
+  "description": "The lean LiveWDF GP-50 firmware: a rig of LiveWDF Lite models and cab on the DSP, delay and hall on the control CPU, the looper and the tuner.",
   "platform": "1.1",
-  "usb_audio": true
+  "usb_audio": true,
+  "audio": {
+    "link_words": 136,
+    "link_early": true
+  }
 }

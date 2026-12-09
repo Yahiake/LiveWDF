@@ -10,7 +10,12 @@
 
 #define LEAN_BLOCK_CYCLES 278464u       /* DSP cycles per 64 samples at 44.1 kHz */
 #define LEAN_CYCLES_PER_KSLOT 2590u     /* cycles per 1000 emulated slots, code and state in the 128 KB bank */
-#define LEAN_RESERVE_SLOTS (14400u + 1013u)   /* looper overdub with a layer merge (E29) + block I/O (E23) */
+/* Measured on the pedal (E30, image 11, Champ Clean): the block outside the rig (platform, USB audio, audio link,
+ * fw_process, idle looper) and the looper's typical (overdub) and worst (record -> play) blocks. The rig may take what
+ * leaves the steady block at the headroom and the looper's worst block under 100 %. */
+#define LEAN_OVERHEAD_CYCLES 35200u
+#define LEAN_LOOPER_CYCLES 19100u
+#define LEAN_LOOPER_WORST_CYCLES 88000u
 #define LEAN_RAM_ARENA 8192u            /* per Lite slot */
 
 enum lean_kind { LEAN_GATE, LEAN_DRIVE, LEAN_AMP, LEAN_POWER, LEAN_EQ, LEAN_CAB, LEAN_DELAY, LEAN_REVERB, LEAN_KINDS };

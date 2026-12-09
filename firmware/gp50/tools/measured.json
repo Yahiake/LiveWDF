@@ -28,25 +28,25 @@
   "Neve 1073": 41536,
   "Series 600": 45846,
   "API 312": 49000,
-  "4x12 Green": 21271,
-  "1x12 Deluxe": 21271,
-  "2x12 V30": 21271,
-  "8x10 Bass": 21271,
-  "Delay": 1988,
-  "Hall": 8790
+  "Delay": 0,
+  "Hall": 0,
+  "4x12 Green": 7570,
+  "1x12 Deluxe": 7570,
+  "2x12 V30": 7570,
+  "8x10 Bass": 7570
  },
  "patch_rms": {
-  "Champ Clean": -21.8,
-  "Tweed Crunch": -27.9,
-  "AC15 Chime": -19.9,
-  "Princeton": -21.9,
-  "Twin Clean": -22.8,
-  "Plexi": -22.8,
-  "JCM800": -18.4,
+  "Champ Clean": -23.3,
+  "Tweed Crunch": -28.3,
+  "AC15 Chime": -20.9,
+  "Princeton": -23.3,
+  "Twin Clean": -24.2,
+  "Plexi": -22.6,
+  "JCM800": -19.9,
   "5150 Lead": -21.3,
-  "SLO Lead": -21.2,
-  "Muff Wall": -20.6,
-  "DOD Drive": -21.3,
-  "Bass DI": -31.0
+  "SLO Lead": -22.4,
+  "Muff Wall": -22.3,
+  "DOD Drive": -22.3,
+  "Bass DI": -32.6
  }
 }
