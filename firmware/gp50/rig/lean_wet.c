@@ -4,7 +4,7 @@
  * lands on time and the dry signal gets no added latency. Delay times start at 20 ms, above the lead. */
 #include "lean_wet.h"
 
-#define WET_LINE (22050u + LEAN_WET_LEAD + 64u)    /* 0.5 s of delay */
+#define WET_LINE (22050u + LEAN_WET_LEAD + GP5_BLOCK)    /* 0.5 s of delay */
 #define HALL_RATE 4u                               /* the network at 11.025 kHz (E23: 6 lines, Householder) */
 #define HT(x) ((x) * 2u / HALL_RATE - LEAN_WET_LEAD / HALL_RATE)
 
@@ -64,7 +64,7 @@ static void hall_step(float input, float *left, float *right)
 
 void lean_wet_block(const lean_wet *p, const float *in, float *left, float *right)
 {
-    static float hall_in[64];
+    static float hall_in[GP5_BLOCK];
     float mix_d = p->delay_on ? (float)p->delay[0] / 255.0f : 0.0f, fb = p->delay_on ? 0.85f * (float)p->delay[1] / 255.0f : 0.0f;
     float mix_r = p->hall_on ? (float)p->hall[0] / 255.0f : 0.0f;
     uint32_t d = (uint32_t)(44.1f * (20.0f + 480.0f * (float)p->delay[2] / 255.0f));
@@ -75,7 +75,7 @@ void lean_wet_block(const lean_wet *p, const float *in, float *left, float *righ
         for (unsigned i = 0; i < 6u; i++) hall_absorption[i] = 0.0f, hall_line_next[i] = 0;
         for (unsigned i = 0; i < 4u; i++) hall_diffuser_next[i] = 0;
     }
-    for (unsigned n = 0; n < 64u; n++) {
+    for (unsigned n = 0; n < GP5_BLOCK; n++) {
         uint32_t w = at % WET_LINE, r = (at + WET_LINE + LEAN_WET_LEAD - d) % WET_LINE;
         float now = echo_ring[at % LEAN_WET_LEAD], echo;
         line[w] += in[n];
@@ -87,7 +87,7 @@ void lean_wet_block(const lean_wet *p, const float *in, float *left, float *righ
         at++;
     }
     if (!p->hall_on) return;
-    for (unsigned n = 0; n < 64u; n += HALL_RATE) {
+    for (unsigned n = 0; n < GP5_BLOCK; n += HALL_RATE) {
         float x = 0.125f * hall_down + 0.25f * (hall_in[n] + hall_in[n + 1] + hall_in[n + 2]) + 0.125f * hall_in[n + 3], l, r;
         hall_down = hall_in[n + 3];
         hall_step(x, &l, &r);

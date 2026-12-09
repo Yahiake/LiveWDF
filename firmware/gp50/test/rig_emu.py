@@ -24,6 +24,7 @@ import build                                                # noqa: E402  (the D
 KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
 CMD_BEGIN, CMD_DATA, CMD_END, CMD_SLOT, CMD_HOLD, CMD_STATUS, CMD_KNOB, CMD_SET = range(0x7F20, 0x7F28)
 ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 17
+BLOCK = 64
 CHUNK = 384
 STOP = 0x20006BF0
 
@@ -109,7 +110,7 @@ class M4:
     def block_io(self, x):
         self.cpu.mem_write(self.sym['probe_in'], x.tobytes())
         slots = self.call('probe_block')
-        return slots, [np.frombuffer(self.cpu.mem_read(self.sym[f'probe_{s}'], 256), np.int32).copy() for s in ('left', 'right')]
+        return slots, [np.frombuffer(self.cpu.mem_read(self.sym[f'probe_{s}'], 4 * BLOCK), np.int32).copy() for s in ('left', 'right')]
 
 
 class Host:
@@ -118,7 +119,7 @@ class Host:
         self.frame = (ctypes.c_uint8 * 512).in_dll(self.lib, 'probe_frame')
         self.frame_len = ctypes.c_uint32.in_dll(self.lib, 'probe_frame_len')
         self.reply = (ctypes.c_uint8 * 256).in_dll(self.lib, 'probe_reply')
-        self.io = {s: (ctypes.c_int32 * 64).in_dll(self.lib, f'probe_{s}') for s in ('in', 'left', 'right')}
+        self.io = {s: (ctypes.c_int32 * BLOCK).in_dll(self.lib, f'probe_{s}') for s in ('in', 'left', 'right')}
         self.lib.probe_command.restype = ctypes.c_uint32
 
     def call(self, name):
@@ -141,14 +142,14 @@ def play(target, frames, models, slots, knobs, signal, test=False, move=True):
         target.command(f)
     target.command(frame(CMD_STATUS, b'\1'))
     worst, out = 0, []
-    half = len(signal) // 64 // 2
-    for b in range(len(signal) // 64):
+    half = len(signal) // BLOCK // 2
+    for b in range(len(signal) // BLOCK):
         if b == half and move:                            # every slot's first knob moves
             for s, i in enumerate(slots):
                 k = list(knobs[s])
                 k[0] = (k[0] + 64) % 256
                 target.command(slot_frame(models, s, i, k))
-        c, lr = target.block_io(signal[b * 64:(b + 1) * 64])
+        c, lr = target.block_io(signal[b * BLOCK:(b + 1) * BLOCK])
         worst = max(worst, c)
         out.append(np.stack(lr))
     r = target.command(frame(CMD_STATUS, b'\0'))
@@ -165,6 +166,7 @@ def main():
     ap.add_argument('opengp5', type=Path)
     ap.add_argument('out', type=Path)
     ap.add_argument('--seconds', type=float, default=3.0)
+    ap.add_argument('--block', type=int, default=64, choices=(16, 32, 48, 64), help='samples per DSP block (firmware.json audio.block)')
     ap.add_argument('--only', help='comma-separated patch names')
     ap.add_argument('--patches', action='store_true', help='the factory patches only')
     ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
@@ -182,7 +184,10 @@ def main():
     index = {m['name']: i for i, m in enumerate(models)}
     hot = build.player_object(out / 'player', a.opengp5)
     plat = a.opengp5 / 'platform/dsp'
-    inc = [f'-I{plat}', f'-I{FW / "opengp5/dsp"}', f'-I{FW / "opengp5"}', '-DGP50_BOARD', '-DGP5_FIRMWARE', '-DAUDIO_SPI1']
+    global BLOCK
+    BLOCK = a.block
+    inc = [f'-I{plat}', f'-I{FW / "opengp5/dsp"}', f'-I{FW / "opengp5"}', '-DGP50_BOARD', '-DGP5_FIRMWARE', '-DAUDIO_SPI1',
+           f'-DGP5_BLOCK={BLOCK}u']
     elf = out / 'rig_probe.elf'
     run('arm-none-eabi-gcc', *build.ARM, '-O2', '-ffreestanding', '-fno-math-errno', '-nostdlib', '-nostartfiles',
         '-ffunction-sections', '-fdata-sections', *inc, f'-Wl,-T,{HERE / "rig_probe.ld"}', '-Wl,--gc-sections',
@@ -193,7 +198,7 @@ def main():
         out / 'lite_player_host.o', '-o', so)
     sizes = dict((n, int(s, 16)) for n, s in __import__('re').findall(r'^\s*\d+\s+(\.\S+)\s+([0-9a-f]+)', run('arm-none-eabi-objdump', '-h', elf), __import__('re').M))
     m4, host = M4(elf), Host(so)
-    x = np.fromfile(pack / 'di-44k1.f32', np.float32)[:int(a.seconds * 44100) // 64 * 64]
+    x = np.fromfile(pack / 'di-44k1.f32', np.float32)[:int(a.seconds * 44100) // BLOCK * BLOCK]
     signal = np.clip(np.round(x.astype(np.float64) / (1.26 / 0.8706) * 2 ** 31), -2 ** 31, 2 ** 31 - 1).astype(np.int32)
     defaults = lambda i: [v for _, v in models[i]['knobs']] + [0] * (11 - len(models[i]['knobs'])) if i is not None else [0] * 11
     result = dict(ram=dict(text=sizes.get('.text'), vars=sizes.get('.data', 0) + sizes.get('.bss', 0),

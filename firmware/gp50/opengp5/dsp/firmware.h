@@ -58,6 +58,10 @@ static void fw_init(void)
 }
 
 static uint32_t looper_last, looper_worst, fw_worst, link_seq, link_lag;
+#ifdef GP5_LINK_PIPELINED
+static float bench_dry[GP5_BLOCK];
+static uint32_t bench_seq, bench_repeat, bench_skip;
+#endif
 
 /* the post-cab signal goes to the control CPU (rig/lean_wet.c); its delay and hall come back LEAN_WET_LEAD samples
  * later and are added here, the dry signal untouched */
@@ -69,12 +73,28 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
     input = input_to;
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
         gi += istep;
+#ifdef GP5_LINK_PIPELINED
+        dry[n] = bench_dry[n];
+#else
         dry[n] = gi * (test_on && !rig_hold ? test_input() : (float)in[n] * (1.0f / GP5_FULL_SCALE));
+#endif
         float a = __builtin_fabsf(dry[n]);
         peak = a > peak ? a : peak;
     }
     in_peak = peak;
-    if (tuner_on) {
+#ifdef GP5_LINK_PIPELINED
+    if (1) {   /* bench: the control CPU's answer on the left (its series stage on an earlier block), this block dry on the right */
+        const int32_t *back = gp5_link_in();
+        uint32_t seq = (uint32_t)back[0];
+        bench_repeat += seq == bench_seq, bench_skip += seq != bench_seq && seq != bench_seq + 1u, bench_seq = seq;
+        link_lag = link_seq - seq;
+        memcpy(left, back + 1, sizeof left);
+        memcpy(right, dry, sizeof right);
+        int32_t *to = gp5_link_out();
+        to[GP5_BLOCK + 1u] = (int32_t)bench_repeat, to[GP5_BLOCK + 2u] = (int32_t)bench_skip, to[GP5_BLOCK + 3u] = (int32_t)link_lag;
+    } else
+#endif
+    if (tuner_on && GP5_BLOCK == 64u) {
         lean_tuner_process(&tuner, dry);
         for (unsigned n = 0; n < GP5_BLOCK; n++) left[n] = right[n] = tuner_mute ? 0.0f : dry[n];
     } else {
@@ -88,7 +108,7 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
         for (unsigned n = 0; n < GP5_BLOCK; n++) right[n] = left[n] + wet[GP5_BLOCK + n], left[n] += wet[n];
         for (unsigned n = 0; n < GP5_BLOCK; n++) dry[n] = 0.5f * (left[n] + right[n]);
         uint32_t t1 = GP5_CYCLE_COUNT();
-        lean_looper_process(&looper, dry);          /* adds the loop to what was played */
+        if (GP5_BLOCK == 64u) lean_looper_process(&looper, dry);   /* adds the loop to what was played (its codec: 64) */
         looper_last = GP5_CYCLE_COUNT() - t1;
         looper_worst = looper_last > looper_worst ? looper_last : looper_worst;
         for (unsigned n = 0; n < GP5_BLOCK; n++) {
@@ -125,7 +145,16 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
     fw_worst = t > fw_worst ? t : fw_worst;
 }
 
-#ifdef GP5_LINK_EARLY
+#ifdef GP5_LINK_PIPELINED
+/* bench (build.py --bench pipe16): the block's input goes to the control CPU in the exchange starting it */
+static void fw_link_early(const int32_t *in, int32_t *out)
+{
+    for (unsigned n = 0; n < GP5_BLOCK; n++)
+        bench_dry[n] = input * (test_on ? test_input() : (float)in[n] * (1.0f / GP5_FULL_SCALE));
+    out[0] = (int32_t)++link_seq;
+    memcpy(out + 1, bench_dry, sizeof bench_dry);
+}
+#elif defined(GP5_LINK_EARLY)
 static void fw_link_early(const int32_t *in, int32_t *out) { (void)in; (void)out; }   /* the words fw_process left */
 #endif
 

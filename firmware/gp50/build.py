@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Build the lean LiveWDF GP-50 firmware into one flashable image (control app with the model pack + DSP rig).
 
-  firmware/gp50/build.py OPENGP5_TREE OUT.bin [--costs measured.json] [--keep-elf DSP.elf]
+  firmware/gp50/build.py OPENGP5_TREE OUT.bin [--costs measured.json] [--keep-elf DSP.elf] [--bench pipe16|block48]
 
 Packs the models (tools/pack_models.py), compiles the Lite player for the DSP the way the cycle bench measured it
 (image B, E23: -O3, its code and newlib's memcpy copied into the 128 KB bank as GP5_CODE_RAM) and for the simulator,
 then runs the fork's platform/build_firmware.sh --gp50-package with USB audio. Env GP5_SIM_DSP_OBJECTS for
 tools/simulate.py is printed at the end."""
-import argparse, os, re, shutil, subprocess, sys, tempfile
+import argparse, json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -43,6 +43,9 @@ def player_object(work, opengp5):
     return work / 'lite_hot.o'
 
 
+BENCH = {'pipe16': {'block': 16, 'link_words': 24, 'link_pipelined': True}, 'block48': {'block': 48, 'link_words': 104}}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('opengp5', type=Path)
@@ -51,6 +54,8 @@ def main():
     ap.add_argument('--keep-elf', type=Path)
     ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
     ap.add_argument('--all', action='store_true', help='every model of the collection (pack_models.py --all)')
+    ap.add_argument('--bench', choices=BENCH, help='a bench build: the link pipelined at 16-sample blocks with a series '
+                    'stage on the control CPU, or the rig at 48-sample blocks')
     a = ap.parse_args()
     work = Path(tempfile.mkdtemp(prefix='gp50rig-build-'))
     try:
@@ -66,8 +71,17 @@ def main():
         if a.keep_elf:
             env['GP5_KEEP_ELF'] = str(a.keep_elf.resolve())
         a.out.parent.mkdir(parents=True, exist_ok=True)
-        r = subprocess.run(['bash', 'platform/build_firmware.sh', '--gp50-package', str(HERE / 'opengp5'), str(a.out.resolve())],
-                           cwd=a.opengp5, env=env, text=True, capture_output=True)
+        manifest = HERE / 'opengp5/firmware.json'
+        shipped = manifest.read_text()
+        if a.bench:
+            m = json.loads(shipped)
+            m['audio'].update(BENCH[a.bench])
+            manifest.write_text(json.dumps(m, indent=2))
+        try:
+            r = subprocess.run(['bash', 'platform/build_firmware.sh', '--gp50-package', str(HERE / 'opengp5'), str(a.out.resolve())],
+                               cwd=a.opengp5, env=env, text=True, capture_output=True)
+        finally:
+            manifest.write_text(shipped)
         print(r.stdout[-3000:], r.stderr[-3000:], sep='\n')
         if r.returncode:
             sys.exit(r.returncode)

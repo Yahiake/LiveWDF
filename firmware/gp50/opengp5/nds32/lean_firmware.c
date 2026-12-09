@@ -306,8 +306,72 @@ static void on_block(const int32_t *in, int32_t *out)
     lean_wet p = { slot_plays(LEAN_DELAY, LEAN_ENGINE_DELAY), { rig_want.slot[LEAN_DELAY].knob[0],
                    rig_want.slot[LEAN_DELAY].knob[1], rig_want.slot[LEAN_DELAY].knob[2] },
                    slot_plays(LEAN_REVERB, LEAN_ENGINE_HALL), { rig_want.slot[LEAN_REVERB].knob[0], rig_want.slot[LEAN_REVERB].knob[1] } };
-    lean_wet_block(&p, (const float *)(const void *)(in + 1), (float *)(void *)(out + 1), (float *)(void *)(out + 65));
+    lean_wet_block(&p, (const float *)(const void *)(in + 1), (float *)(void *)(out + 1), (float *)(void *)(out + 1 + GP5_BLOCK));
     out[0] = in[0];
+}
+
+#ifdef GP5_LINK_PIPELINED
+#include <nds32_intrinsic.h>
+/* bench (build.py --bench pipe16): a series stage here, the DSP's block back at half level, then busy until bench_load %
+ * of the block; 10 s phases: answer in the next exchange at 0, 40 and 69 %, one exchange later at 69 %; fw_tick logs each */
+extern volatile uint32_t gp5_link_t_in, gp5_link_t_out, gp5_link_mid, gp5_link_lost, gp5_link_early;
+#define BENCH_BLOCK (GP5_CTL_MHZ * 1000000u / GP5_SAMPLE_RATE * GP5_BLOCK)
+static volatile uint32_t bench_load, bench_n, bench_dur, bench_gap = ~0u, bench_entry, bench_prev_in, bench_dsp[3];
+static void bench_block(const int32_t *in, int32_t *out)
+{
+    uint32_t t = __nds32__mfsr(NDS32_SR_PFMC0), dur = gp5_link_t_out - bench_prev_in, gap = gp5_link_t_in - gp5_link_t_out;
+    bench_prev_in = gp5_link_t_in;
+    if (bench_n++) {                        /* the handler before this one: its whole run, and the idle time since */
+        bench_dur = dur > bench_dur ? dur : bench_dur;
+        bench_gap = gap < bench_gap ? gap : bench_gap;
+    }
+    bench_entry = t - gp5_link_t_in > bench_entry ? t - gp5_link_t_in : bench_entry;
+    out[0] = in[0];
+    for (unsigned n = 1; n <= GP5_BLOCK; n++) ((float *)(void *)out)[n] = 0.5f * ((const float *)(const void *)in)[n];
+    for (unsigned i = 0; i < 3u; i++) bench_dsp[i] = (uint32_t)in[GP5_BLOCK + 1u + i];
+    while (__nds32__mfsr(NDS32_SR_PFMC0) - gp5_link_t_in < bench_load * (BENCH_BLOCK / 100u)) {}
+}
+
+#include "../../test/ctl_bench.c"
+static void bench_tick(uint32_t now)
+{
+    static uint32_t phase_end, mid, lost, early;
+    if (!phase_end) phase_end = now + 10000u, ctl_bench_run();
+    if ((int32_t)(now - phase_end) < 0) return;
+    gp5_log("pipe bench: answer %s, load %u %%, %u blocks, handler max %u cycles (on_block entry %u), min idle %u of %u; re-armed "
+            "mid-exchange %u, lost %u, early %u; DSP repeats %u, skips %u, lag %u blocks",
+            gp5_link_now ? "next exchange" : "one later", (unsigned)bench_load, (unsigned)bench_n, (unsigned)bench_dur, (unsigned)bench_entry, (unsigned)bench_gap,
+            (unsigned)BENCH_BLOCK, (unsigned)(gp5_link_mid - mid), (unsigned)(gp5_link_lost - lost),
+            (unsigned)(gp5_link_early - early), (unsigned)bench_dsp[0], (unsigned)bench_dsp[1], (unsigned)bench_dsp[2]);
+    mid = gp5_link_mid, lost = gp5_link_lost, early = gp5_link_early;
+    bench_n = bench_dur = bench_entry = 0, bench_gap = ~0u;
+    static const uint8_t phases[4][2] = { { 1, 0 }, { 1, 40 }, { 1, 69 }, { 0, 69 } };
+    static unsigned phase;
+    phase = (phase + 1u) % 4u;
+    gp5_link_now = phases[phase][0], bench_load = phases[phase][1];
+    phase_end = now + 10000u;
+}
+#endif
+
+/* The control CPU's clock against the audio clock (the codec's crystal): cycles between link interrupts over 60 s,
+ * logged at 1, 2, 5 and 10 minutes. */
+extern volatile uint32_t gp5_link_t_in;
+static void clock_tick(uint32_t now)
+{
+    static uint32_t next, t_last, b_last, blocks, logs;
+    static uint64_t cycles;
+    if ((int32_t)(now - next) < 0 || logs >= 4u) return;
+    next = now + 1000u;
+    uint32_t b = gp5_link_blocks, t = gp5_link_t_in;
+    if (b != gp5_link_blocks || b < 100u) return;          /* an exchange in between, or not running yet */
+    if (b_last) cycles += t - t_last, blocks += b - b_last;
+    t_last = t, b_last = b;
+    if (blocks < 60u * GP5_SAMPLE_RATE / GP5_BLOCK) return;
+    static const uint32_t at[4] = { 1u, 2u, 5u, 10u };
+    if (blocks < at[logs] * 60u * GP5_SAMPLE_RATE / GP5_BLOCK) return;
+    float hz = (float)cycles / (float)blocks * ((float)GP5_SAMPLE_RATE / (float)GP5_BLOCK);
+    gp5_log("control clock %u kHz against the audio clock (%u blocks)", (unsigned)(hz / 1000.0f + 0.5f), (unsigned)blocks);
+    logs++;
 }
 
 void fw_init(void)
@@ -315,7 +379,11 @@ void fw_init(void)
     for (unsigned s = 0; s < LEAN_SLOTS; s++) rig_want.slot[s].model = LEAN_NO_MODEL;
     fw_dsp_ready();
     lean_ui_init();
+#ifdef GP5_LINK_PIPELINED
+    gp5_link_start(bench_block);
+#else
     gp5_link_start(on_block);
+#endif
 }
 
 /* for the computer (gp5_link.py set / 7E 11): 0x100 + n loads patch n, 0x200 switches the DSP's test signal, 0x201 sends
@@ -336,7 +404,14 @@ int fw_param_set(uint32_t id, uint32_t value)
     return 0;
 }
 
-void fw_tick(void) { lean_ui_tick(gp5_ms()); }
+void fw_tick(void)
+{
+    lean_ui_tick(gp5_ms());
+    clock_tick(gp5_ms());
+#ifdef GP5_LINK_PIPELINED
+    bench_tick(gp5_ms());
+#endif
+}
 void fw_foot_down(void) { lean_ui_footswitch(0, 1, gp5_ms()); }
 void fw_foot_up(void) { lean_ui_footswitch(0, 0, gp5_ms()); }
 void fw_para_click(void) { lean_ui_para_click(); }
