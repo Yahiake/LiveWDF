@@ -81,7 +81,22 @@ typedef struct {
 } mod_player;
 
 /* A step: in, out (signal indices), chip (or ~0u), add, layers; then per layer a word kind | aux << 8 | params << 16 and
- * its params, a layer's state words last among them. */
+ * its params, a layer's state words last among them. mod_player_halves sets the other bits of add. */
+#define MOD_ADD 1u
+#define MOD_WET 2u        /* not on the dry half's way to the output */
+#define MOD_DRY 4u        /* the dry share of the output: not in the wet half */
+#define MOD_FEEDBACK 8u   /* the wet into the line's input: the wet half reads it its lead late */
+#define MOD_AHEAD 16u     /* a chip step whose input is the dry signal: the wet half reads its line its lead early */
+#define MOD_LEAD_MAX 128
+
+/* An analog delay split in two (the GP-50 control CPU plays the wet half, its output added lead samples after the dry
+ * half played that input): the wet half reads the first line of a chain lead samples early and feeds what it reads
+ * back into the line lead samples late, so echo and repeats land on time. */
+typedef struct {
+    uint32_t lead, at, ahead, started;  /* ahead: bit c, chip c reads early; at_r, phase_r: where it reads then */
+    uint32_t at_r[MOD_CHIPS];
+    float phase_r[MOD_CHIPS], ring[MOD_LEAD_MAX];
+} mod_lead;
 
 static inline float mod_lerp(const float *y, int n, float pos)
 {
@@ -232,13 +247,14 @@ GP5_CODE_RAM static void mod_history_write(mod_chip *h, int16_t *slot, int n, co
     h->write = at;
 }
 
-GP5_CODE_RAM static void mod_chip_read(mod_player *p, mod_chip *h, float t0, float dt, int n, float *out)
+/* at_r, phase_r: a read on its own position and clock phase (mod_lead), else where the writing is */
+GP5_CODE_RAM static void mod_chip_read(mod_player *p, mod_chip *h, float t0, float dt, int n, float *out, uint32_t *at_r, float *phase_r)
 {
     if (h->history) { mod_history_read(p, h, t0, dt, n, out); return; }
     const int16_t *cells = mod_cells(p) + h->ring;
-    float phase = h->phase, held = h->held, c1 = h->c1, c2 = h->c2, last = h->out1, g = h->retained * h->unit;
+    float phase = at_r ? *phase_r : h->phase, held = h->held, c1 = h->c1, c2 = h->c2, last = h->out1, g = h->retained * h->unit;
     float k0 = h->taps[0] * g, k1 = h->taps[1] * g, k2 = h->taps[2] * g;
-    uint32_t at = h->write, size = h->cells;
+    uint32_t size = h->cells, at = at_r ? *at_r : h->write;
     for (int i = 0; i < n; i++) {
         float t = t0 + dt * (float)(i + 1), from = 0.0f, acc = 0.0f;
         out[i] = last;
@@ -253,6 +269,7 @@ GP5_CODE_RAM static void mod_chip_read(mod_player *p, mod_chip *h, float t0, flo
         last = acc + held * (1.0f - from);
     }
     h->held = held, h->c1 = c1, h->c2 = c2, h->out1 = last;
+    if (at_r) *at_r = at, *phase_r = phase;
 }
 
 GP5_CODE_RAM static void mod_chip_write(mod_player *p, mod_chip *h, float t0, float dt, int n, const float *in)
@@ -324,20 +341,33 @@ GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, float *v, int n, 
     }
 }
 
-static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], int n, float c0, float dc, const float *t0, const float *dt)
+/* skip: MOD_WET for the dry half, MOD_DRY for the wet half, 0 for the whole device */
+static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], int n, float c0, float dc, const float *t0, const float *dt,
+                      uint32_t skip, mod_lead *lead)
 {
     uint32_t *w = (uint32_t *)(void *)(p + 1), *end = w + p->words;
     while (w < end) {
         uint32_t in = w[0], out = w[1], chip = w[2], add = w[3], layers = w[4];
         w += 5;
         if (chip < MOD_CHIPS) {
-            mod_chip_write(p, &p->chip[chip], t0[chip], dt[chip], n, sig[p->chip[chip].in]);
+            if (!(add & skip)) mod_chip_write(p, &p->chip[chip], t0[chip], dt[chip], n, sig[p->chip[chip].in]);
+            continue;
+        }
+        if (add & skip) {
+            if (!(add & MOD_ADD)) memset(sig[out], 0, 4u * (unsigned)n);
+            for (uint32_t l = 0; l < layers; l++) w += 1 + (w[0] >> 16);
             continue;
         }
         float v[MOD_BLOCK];
         memcpy(v, sig[in], 4u * (unsigned)n);
+        if (lead && (add & MOD_FEEDBACK))
+            for (int i = 0; i < n; i++) {
+                float late = lead->ring[lead->at];
+                lead->ring[lead->at] = v[i], v[i] = late;
+                if (++lead->at == lead->lead) lead->at = 0;
+            }
         for (uint32_t l = 0; l < layers; l++) mod_layer(p, w, v, n, c0, dc), w += 1 + (w[0] >> 16);
-        if (add) for (int i = 0; i < n; i++) sig[out][i] += v[i];
+        if (add & MOD_ADD) for (int i = 0; i < n; i++) sig[out][i] += v[i];
         else memcpy(sig[out], v, 4u * (unsigned)n);
     }
 }
@@ -377,8 +407,7 @@ GP5_CODE_RAM static float mod_phaser_sample(mod_phaser *f, float x, float contro
     return out_gain * mod_svf(f->out, f->out + 6, v + f->dry[color] * dry + f->thump_gain[color] * thump);
 }
 
-/* x: frames (at most MOD_BLOCK) in the plugin's full-scale units, in place; sig: MOD_SIGNALS x MOD_BLOCK floats of scratch */
-static void mod_player_process(mod_player *p, float *x, int frames, float (*sig)[MOD_BLOCK])
+static void mod_run(mod_player *p, float *x, int frames, float (*sig)[MOD_BLOCK], uint32_t skip, mod_lead *lead)
 {
     float c0 = p->lfo.control, c1 = mod_lfo_step(&p->lfo, p->knob, frames);
     if (c0 != c0) c0 = c1;
@@ -392,27 +421,110 @@ static void mod_player_process(mod_player *p, float *x, int frames, float (*sig)
         return;
     }
     float t[MOD_CHIPS], dt[MOD_CHIPS], least = 1e30f;
-    for (uint32_t c = 0; c < p->chips; c++) {               /* host samples per clock edge, linear in the clock volts */
+    uint32_t ahead[MOD_CHIPS] = { 0 }, chips = skip == MOD_WET ? 0 : p->chips;
+    for (uint32_t c = 0; c < chips; c++) {                  /* host samples per clock edge, linear in the clock volts */
         mod_chip *h = &p->chip[c];
         float a = h->period + h->slope * c0, b = h->period + h->slope * c1;
         a = a < 0.09f ? 0.09f : a, b = b < 0.09f ? 0.09f : b;
         t[c] = a, dt[c] = (b - a) / (float)frames;
         h->retained = mod_exp2(-0.1660964f * h->loss * sqrtf(1e3f * b / 44100.0f));
-        float reach = (float)(h->cells - 2u) * (a < b ? a : b);
+        if (lead && lead->ahead >> c & 1u) {                /* the read lead samples on: whole cells while the clock moves */
+            uint32_t size = h->cells;
+            if (!(lead->started >> c & 1u)) {
+                uint32_t k = (uint32_t)(((float)lead->lead - h->phase) / a) + 1u;
+                lead->at_r[c] = (h->write + k) % size, lead->phase_r[c] = h->phase + (float)k * a - (float)lead->lead;
+                lead->started |= 1u << c;
+                for (uint32_t d = 0; d < p->chips; d++)      /* a line fed by this one's output runs on the same clock lead samples on */
+                    if (!(lead->ahead >> d & 1u) && p->chip[d].period == h->period && p->chip[d].slope == h->slope)
+                        p->chip[d].phase = lead->phase_r[c];
+            }
+            for (int i = 0; i < 4; i++) {
+                uint32_t k = (lead->at_r[c] + size - h->write) % size;
+                float off = h->phase + (float)k * a - lead->phase_r[c], err = (float)lead->lead - off;
+                if (err > 0.5f * a && k < size - 4u) lead->at_r[c] = (lead->at_r[c] + 1u) % size;
+                else if (err < -0.5f * a && k) lead->at_r[c] = (lead->at_r[c] + size - 1u) % size;
+                else break;
+            }
+            ahead[c] = (lead->at_r[c] + size - h->write) % size;
+        }
+        float reach = (float)(h->cells - 2u - ahead[c]) * (a < b ? a : b);
         if (reach < least) least = reach;
     }
     int chunk = least >= (float)frames ? frames : least < 1.0f ? 1 : (int)least;
     for (int at = 0; at < frames; at += chunk) {
         int n = frames - at < chunk ? frames - at : chunk;
         float ts[MOD_CHIPS];
-        for (uint32_t c = 0; c < p->chips; c++) {
+        for (uint32_t c = 0; c < chips; c++) {
             ts[c] = t[c] + dt[c] * (float)at;
-            mod_chip_read(p, &p->chip[c], ts[c], dt[c], n, sig[p->chip[c].out]);
+            int r = lead && lead->ahead >> c & 1u;
+            mod_chip_read(p, &p->chip[c], ts[c], dt[c], n, sig[p->chip[c].out], r ? &lead->at_r[c] : 0, r ? &lead->phase_r[c] : 0);
         }
         memcpy(sig[0], x + at, 4u * (unsigned)n);
-        mod_steps(p, sig, n, c0 + dc * (float)at, dc, ts, dt);
+        mod_steps(p, sig, n, c0 + dc * (float)at, dc, ts, dt, skip, lead);
         for (int i = 0; i < n; i++) x[at + i] = p->gain * sig[p->output][i];
     }
+}
+
+/* x: frames (at most MOD_BLOCK) in the plugin's full-scale units, in place; sig: MOD_SIGNALS x MOD_BLOCK floats of scratch */
+static void mod_player_process(mod_player *p, float *x, int frames, float (*sig)[MOD_BLOCK]) { mod_run(p, x, frames, sig, 0, 0); }
+static void mod_player_dry(mod_player *p, float *x, int frames, float (*sig)[MOD_BLOCK]) { mod_run(p, x, frames, sig, MOD_WET, 0); }
+static void mod_player_wet(mod_player *p, float *x, int frames, float (*sig)[MOD_BLOCK], mod_lead *lead)
+{
+    mod_run(p, x, frames, sig, MOD_DRY, lead);
+}
+
+/* Marks the steps of a delay (kind 0) for its two halves; 0 when it has no such split (no line, or more than one place
+ * where the line's output meets the dry signal before the output). The output step's input is the wet share (from a
+ * chip) plus the dry share; the dry half keeps that and whatever the dry share needs. */
+static int mod_player_halves(mod_player *p, mod_lead *lead, uint32_t samples)
+{
+    enum { MOST = 64 };
+    uint32_t *step[MOST], prod[MOD_SIGNALS][4], np[MOD_SIGNALS] = { 0 }, early[MOD_SIGNALS] = { 0 }, ins[MOST][4], nin[MOST];
+    uint32_t steps = 0, early_in[MOST], out_at = MOST, feedback = 0, need[MOST] = { 0 };
+    if (p->kind != 0 || !p->chips) return 0;
+    for (uint32_t *w = (uint32_t *)(void *)(p + 1), *end = w + p->words; w < end && steps < MOST; steps++) {
+        step[steps] = w;
+        w += 5;
+        for (uint32_t l = 0; l < step[steps][4]; l++) w += 1 + (w[0] >> 16);
+    }
+    for (uint32_t i = 0; i < steps; i++)
+        if (step[i][1] == p->output && step[i][2] >= MOD_CHIPS) out_at = i;
+    if (out_at == MOST) return 0;
+    for (uint32_t c = 0; c < p->chips; c++) early[p->chip[c].out] = 1;
+    for (int pass = 0; pass < 2; pass++) {                      /* the second knows what a read before a write gets */
+        uint32_t last[MOD_SIGNALS];
+        memcpy(last, early, sizeof last), memset(np, 0, sizeof np), feedback = 0;
+        for (uint32_t i = 0; i < steps; i++) {
+            uint32_t *w = step[i], chip = w[2] < MOD_CHIPS, in = chip ? p->chip[w[2]].in : w[0], mixed = 0, any = last[in];
+            w[3] &= MOD_ADD, nin[i] = np[in];
+            for (uint32_t k = 0; k < np[in]; k++) ins[i][k] = prod[in][k], mixed |= early_in[prod[in][k]] + 1u;
+            if (np[in]) any = mixed >> 1;
+            if (mixed == 3u && i != out_at) {                   /* the line's output meets the dry signal: feedback */
+                for (uint32_t k = 0; k < np[in]; k++) if (early_in[prod[in][k]]) step[prod[in][k]][3] |= MOD_FEEDBACK, feedback++;
+                any = 0;
+            }
+            early_in[i] = any;
+            if (chip) { w[3] |= any ? MOD_WET : MOD_WET | MOD_AHEAD; continue; }
+            uint32_t o = w[1];
+            if (!(w[3] & MOD_ADD)) np[o] = 0;
+            if (np[o] == 4u) return 0;
+            prod[o][np[o]++] = i, early[o] = 0;
+            for (uint32_t k = 0; k < np[o]; k++) early[o] |= early_in[prod[o][k]];
+        }
+        for (uint32_t c = 0; c < p->chips; c++) early[p->chip[c].out] = 1;
+    }
+    if (feedback > 1u) return 0;
+    need[out_at] = 1;
+    for (uint32_t k = 0; k < nin[out_at]; k++) if (!early_in[ins[out_at][k]]) step[ins[out_at][k]][3] |= MOD_DRY, need[ins[out_at][k]] = 1;
+    for (uint32_t i = out_at; i-- > 0;)                         /* what the dry share needs */
+        if (need[i]) for (uint32_t k = 0; k < nin[i]; k++) need[ins[i][k]] = 1;
+    for (uint32_t i = 0; i < steps; i++) if (!need[i]) step[i][3] |= MOD_WET;
+    if (lead) {
+        memset(lead, 0, sizeof *lead);
+        lead->lead = samples;
+        for (uint32_t i = 0; i < steps; i++) if (step[i][3] & MOD_AHEAD) lead->ahead |= 1u << step[i][2];
+    }
+    return samples <= MOD_LEAD_MAX;
 }
 
 /* the body of a blob whose header is `header` and whose whole size is `bytes` plays from `room` bytes */
