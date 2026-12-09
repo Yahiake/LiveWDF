@@ -90,7 +90,10 @@ void validate(const wdf::Circuit& circuit, const wdf::LiveWDFDocument& document)
     if (first.a != "n8" || first.b != "0" || second.a != "0" || second.b != "n8" ||
         oa.model.type != wdf::OpAmpType::Lm741 || oa.out != "n4" || oa.neg != "n3" || oa.pos != "n6" ||
         oa.vcc != "n2" || oa.vee != "0" || oa.model.softRails || oa.model.hasClassABOutput())
-        throw std::runtime_error("expected the DOD 250's hard-railed LM741 and antiparallel diodes");
+        throw std::runtime_error("expected the DOD 250's hard-railed LM741 and antiparallel diodes, have " + first.a + "-" +
+                                 first.b + " " + second.a + "-" + second.b + " amp " + oa.out + "/" + oa.neg + "/" + oa.pos +
+                                 "/" + oa.vcc + "/" + oa.vee + " type " + std::to_string(int(oa.model.type)) + " soft " +
+                                 std::to_string(oa.model.softRails) + " classAB " + std::to_string(oa.model.hasClassABOutput()));
     const auto is4148 = [](const wdf::DiodeModel& model) {
         return model.isat == 4.352e-9 && model.n == 1.905 && model.rs == 0.56 && model.rp == 1e6 && model.bv == 0;
     };
