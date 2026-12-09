@@ -61,12 +61,18 @@ public:
         addChildComponent(box_);
     }
 
-    int captionWidth() const { return textWidth(caption_.getText()) + Ui::gap; }
+    int captionWidth() const { return textWidth(caption_.getText()) + caption_.getBorderSize().getLeftAndRight() + Ui::gap; }
     int preferredWidth() const {
         int width = captionWidth();
         for (const auto* segment : segments_)
             width += textWidth(segment->getButtonText()) + 2 * Ui::gutter + Ui::gap;
         return width;
+    }
+    int dropdownWidth() const {
+        int widest = 0;
+        for (const auto* segment : segments_)
+            widest = juce::jmax(widest, textWidth(segment->getButtonText()));
+        return captionWidth() + widest + 2 * Ui::gutter + Ui::deviceButton;
     }
 
     void resized() override {
@@ -1893,11 +1899,23 @@ void LiveWDFPluginEditor::resized() {
     // 4. Dynamic Switch Strip, directly above the knobs.
     if (!dynamicSwitchButtons_.empty()) {
         auto switchStrip = bounds.removeFromBottom(36).reduced(12, 2);
-        std::vector<int> widths;
+        std::vector<int> widths, narrow;
         int total = 0;
         for (const auto& control : dynamicSwitchButtons_) {
             const auto* selector = dynamic_cast<const SwitchSelector*>(control.get());
             total += widths.emplace_back(selector != nullptr ? selector->preferredWidth() : 160);
+            narrow.push_back(selector != nullptr ? selector->dropdownWidth() : 160);
+        }
+        // Too wide: the widest selectors turn into dropdowns first, so the rest keep every position on show.
+        while (total > switchStrip.getWidth()) {
+            size_t widest = widths.size();
+            for (size_t i = 0; i < widths.size(); ++i)
+                if (widths[i] > narrow[i] && (widest == widths.size() || widths[i] > widths[widest]))
+                    widest = i;
+            if (widest == widths.size())
+                break;
+            total -= widths[widest] - narrow[widest];
+            widths[widest] = narrow[widest];
         }
         int x = switchStrip.getX() + juce::jmax(0, switchStrip.getWidth() - total) / 2;
         for (size_t i = 0; i < widths.size(); ++i) {
@@ -2040,11 +2058,11 @@ void LiveWDFPluginEditor::resizedMobile() {
     std::vector<int> switchCells;
     int nextCell = 0;
     for (const auto& control : dynamicSwitchButtons_) {
-        const bool selector = dynamic_cast<const SwitchSelector*>(control.get()) != nullptr;
-        if (selector && nextCell % switchColumns != 0)
+        const bool ownRow = dynamic_cast<const SwitchSelector*>(control.get()) != nullptr;
+        if (ownRow && nextCell % switchColumns != 0)
             nextCell += switchColumns - nextCell % switchColumns;
         switchCells.push_back(nextCell);
-        nextCell += selector ? switchColumns : 1;
+        nextCell += ownRow ? switchColumns : 1;
     }
     const int switchesHeight = (nextCell + switchColumns - 1) / switchColumns * (Ui::deviceButton + Ui::gap);
     const int knobsHeight = ((knobCount + knobColumns - 1) / knobColumns) * Ui::deviceKnob;
@@ -2059,8 +2077,8 @@ void LiveWDFPluginEditor::resizedMobile() {
     // Switches gap apart, their outer edges on the page's.
     for (size_t index = 0; index < switchCells.size(); ++index) {
         const int at = switchCells[index];
-        const bool selector = dynamic_cast<const SwitchSelector*>(dynamicSwitchButtons_[index].get()) != nullptr;
-        dynamicSwitchButtons_[index]->setBounds(selector
+        const bool ownRow = dynamic_cast<const SwitchSelector*>(dynamicSwitchButtons_[index].get()) != nullptr;
+        dynamicSwitchButtons_[index]->setBounds(ownRow
             ? juce::Rectangle<int>{0, at / switchColumns * (Ui::deviceButton + Ui::gap), width, Ui::deviceButton}
             : cell(at, switchColumns, Ui::deviceButton + Ui::gap).withTrimmedBottom(Ui::gap)
                 .withTrimmedLeft(at % switchColumns == 0 ? 0 : Ui::gap / 2)
