@@ -4,3 +4,5 @@
 1.4  shot gp50rig-cab-detail
 1.5  middle turn 20
 1.7  shot gp50rig-cab-transparency
+1.9  right turn 1
+2.1  shot gp50rig-cab-adjusted

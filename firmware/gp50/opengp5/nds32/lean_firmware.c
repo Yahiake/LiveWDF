@@ -31,6 +31,8 @@ static unsigned last_n, resend, fails;
 static uint32_t quiet_until;              /* after a frame went unanswered three times: the UI loop keeps running */
 static uint32_t status_next;
 static uint32_t status[LEAN_STATUS_WORDS];
+static float cab_adjusted[(LEAN_BLOB_HEADER + 4u * (3u * LEAN_ADJUST_SECTIONS + LEAN_CAB_STEPS * (1u + 2u * LEAN_ADJUST_SECTIONS))) / 4u];
+static int cab_mix_at = -1;                /* the cab's mixes still to stream to the DSP while it plays, from this one */
 
 static void send(uint32_t id, uint32_t value)
 {
@@ -46,6 +48,22 @@ static unsigned head(uint8_t *p, unsigned cmd, unsigned len)
 {
     p[0] = (uint8_t)cmd; p[1] = (uint8_t)(cmd >> 8); p[2] = (uint8_t)len; p[3] = (uint8_t)(len >> 8);
     return len;
+}
+
+/* the cab adjusted for the amp it plays through (lean_cab_adjust), or the model's own data */
+static const uint8_t *model_data(unsigned s)
+{
+    const lean_model *m = &lean_model_table[rig_want.slot[s].model];
+    return m->engine == LEAN_ENGINE_CAB && rig_want.slot[s].knob[LEAN_CAB_FOR] && m->bytes <= sizeof cab_adjusted
+           ? (const uint8_t *)cab_adjusted : m->data;
+}
+
+static int cab_refit(void)                /* 1: the cab slot holds a cab */
+{
+    unsigned m = rig_want.slot[LEAN_CAB].model, p = rig_want.slot[LEAN_CAB].knob[LEAN_CAB_FOR];
+    if (m >= lean_model_count || lean_model_table[m].engine != LEAN_ENGINE_CAB) return 0;
+    if (p && lean_model_table[m].bytes <= sizeof cab_adjusted) lean_cab_adjust(lean_model_table[m].data, p - 1u, (uint8_t *)cab_adjusted);
+    return 1;
 }
 
 static int needs_data(unsigned s)
@@ -70,7 +88,7 @@ static unsigned next_frame(uint8_t *p)
         if ((uint32_t)blob_at < m->bytes) {
             uint32_t n = m->bytes - (uint32_t)blob_at < LEAN_BLOB_CHUNK ? m->bytes - (uint32_t)blob_at : LEAN_BLOB_CHUNK;
             p[4] = (uint8_t)s; p[5] = p[6] = p[7] = 0; put32(p + 8, (uint32_t)blob_at);
-            memcpy(p + 12, m->data + blob_at, n);
+            memcpy(p + 12, model_data(s) + blob_at, n);
             blob_at += (int32_t)n;
             return head(p, LEAN_CMD_BLOB_DATA, 12 + n);
         }
@@ -116,6 +134,17 @@ static unsigned next_frame(uint8_t *p)
             p[6] = k == 15u ? rig_want.slot[s].on : rig_want.slot[s].knob[k];
             return head(p, LEAN_CMD_KNOB, 7);
         }
+    if (cab_mix_at >= 0) {
+        const uint8_t *d = model_data(LEAN_CAB);
+        uint32_t sections, mixes;
+        memcpy(&sections, d + 8, 4);
+        mixes = LEAN_CAB_STEPS * (1u + 2u * sections);
+        unsigned n = mixes - (uint32_t)cab_mix_at < 2u ? 1u : 2u;
+        p[4] = LEAN_CAB; p[5] = (uint8_t)cab_mix_at;
+        memcpy(p + 6, d + LEAN_BLOB_HEADER + 4u * (3u * sections + (uint32_t)cab_mix_at), 4u * n);
+        cab_mix_at = cab_mix_at + (int)n < (int)mixes ? cab_mix_at + (int)n : -1;
+        return head(p, LEAN_CMD_CAB_MIX, 6 + 4 * n);
+    }
     if (q_tail != q_head) {
         p[4] = (uint8_t)queue[q_tail % 64u].id; p[5] = (uint8_t)(queue[q_tail % 64u].id >> 8);
         put32(p + 6, queue[q_tail % 64u].value);
@@ -157,6 +186,7 @@ void fw_dsp_ready(void)                    /* a (re)started DSP holds nothing */
     order_dirty = 1;
     hold_sent = 0;
     blob_at = -1;
+    cab_mix_at = -1;
     resend = 0;
 }
 
@@ -168,7 +198,11 @@ void lean_engine_load(const lean_patch *p)
             slot_dirty |= (uint8_t)(1u << s);
         }
     order_dirty |= memcmp(p->order, rig_want.order, LEAN_SLOTS) != 0;
+    if (cab_mix_at >= 0 || p->slot[LEAN_CAB].knob[LEAN_CAB_FOR] != rig_want.slot[LEAN_CAB].knob[LEAN_CAB_FOR])
+        dsp_model[LEAN_CAB] = DSP_UNKNOWN, blob_at = -1;     /* the cab goes again, whole, under the patch's hold */
     rig_want = *p;
+    cab_refit();
+    cab_mix_at = -1;
     status_reset = 1;
     send(LEAN_ID_TEMPO, p->bpm10);
     send(LEAN_ID_LEVEL, p->level);
@@ -178,6 +212,10 @@ void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value)
 {
     rig_want.slot[slot].knob[knob] = value;
     knob_dirty[slot] |= (uint16_t)(1u << knob);
+    if (slot == LEAN_CAB && knob == LEAN_CAB_FOR && cab_refit()) {
+        if (dsp_model[LEAN_CAB] == rig_want.slot[LEAN_CAB].model) cab_mix_at = 0;
+        else blob_at = -1;                                   /* an upload under way starts again with the new data */
+    }
 }
 
 void lean_engine_order(const uint8_t *order)

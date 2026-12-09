@@ -42,10 +42,11 @@ static uint32_t rig_total_worst;
 GP5_CODE_RAM static void cab_block(float *x, float level)
 {
     static float y[GP5_BLOCK];
-    cab_data.direct += 0.25f * (cab_to[0] - cab_data.direct);
+    /* a 32nd of the way a block: a whole new cab (Adjusted for) glides in without a click, a quarter clicked */
+    cab_data.direct += 0.03125f * (cab_to[0] - cab_data.direct);
     for (unsigned i = 0; i < cab_sections; i++) {
-        cab_data.s[i].n1 += 0.25f * (cab_to[1u + 2u * i] - cab_data.s[i].n1);
-        cab_data.s[i].n2 += 0.25f * (cab_to[2u + 2u * i] - cab_data.s[i].n2);
+        cab_data.s[i].n1 += 0.03125f * (cab_to[1u + 2u * i] - cab_data.s[i].n1);
+        cab_data.s[i].n2 += 0.03125f * (cab_to[2u + 2u * i] - cab_data.s[i].n2);
     }
     for (unsigned n = 0; n < GP5_BLOCK; n++) y[n] = cab_data.direct * x[n];
     for (unsigned i = 0; i < cab_sections; i += 2u) {        /* two sections a pass, as the Lite player pairs them */
@@ -168,6 +169,14 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
     if (cmd == LEAN_CMD_KNOB && n >= 7u && slot < LEAN_SLOTS) {
         if (p[5] == LEAN_KNOB_ON) rig[slot].on = p[6];
         else if (p[5] < LEAN_KNOBS) rig[slot].knob[p[5]] = p[6], rig[slot].knob_new |= (uint16_t)(1u << p[5]);
+        return 1;
+    }
+    if (cmd == LEAN_CMD_CAB_MIX && n >= 10u && slot < LEAN_SLOTS) {
+        uint32_t at = p[5], count = (n - 6u) / 4u, mixes = LEAN_CAB_STEPS * (1u + 2u * cab_sections);
+        if (rig[slot].engine == LEAN_ENGINE_CAB && rig[slot].ready && count <= 2u && at + count <= mixes) {
+            memcpy(cab_blob + 3u * cab_sections + at, p + 6, 4u * count);
+            if (at + count == mixes) rig[slot].knob_new |= 2u;
+        }
         return 1;
     }
     if (cmd < LEAN_CMD_BLOB_BEGIN || cmd > LEAN_CMD_SLOT || slot >= LEAN_SLOTS) return 0;

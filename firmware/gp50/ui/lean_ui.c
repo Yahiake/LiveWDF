@@ -241,12 +241,17 @@ static uint8_t *global_cell(unsigned k)
     return 0;
 }
 
+static int knob_top(const lean_model *m, unsigned k)    /* a cab's "Adjusted for" counts the playback amps */
+{
+    return m->kind == LEAN_CAB && k == LEAN_CAB_FOR ? (int)lean_playback_count : 255;
+}
+
 static void turn_knob(unsigned slot, unsigned k, int detents)
 {
     const lean_model *m = model_of(slot);
     if (!m || k >= m->knobs) return;
-    int v = ui.patch.slot[slot].knob[k] + detents * 5;
-    ui.patch.slot[slot].knob[k] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+    int top = knob_top(m, k), v = ui.patch.slot[slot].knob[k] + detents * (top < 255 ? 1 : 5);
+    ui.patch.slot[slot].knob[k] = (uint8_t)(v < 0 ? 0 : v > top ? top : v);
     lean_engine_knob(slot, k, ui.patch.slot[slot].knob[k]);
     ui.dirty = 1;
 }
@@ -513,9 +518,10 @@ static void loop_strip(int y)
     fill(0, y, den ? (int)((uint64_t)LEAN_W * num / den) : 0, 3, loop_colour[s->loop_state]);
 }
 
-static void knob_value(char *s, uint8_t v)
+static void knob_value(char *s, const lean_model *m, unsigned k, uint8_t v)
 {
-    put_tenths(s, (v * 100u + 127u) / 255u);
+    if (knob_top(m, k) < 255) put(s, v ? lean_playback_table[v - 1u].name : "None");
+    else put_tenths(s, (v * 100u + 127u) / 255u);
 }
 
 #define RIG_Y 20
@@ -579,10 +585,12 @@ static void draw_play(void)
             if (k >= m->knobs) continue;
             if (gp5_text_width(&gp5_font_sans_12, m->knob_name[k]) <= 50) text_center(cx, 66, &gp5_font_sans_12, m->knob_name[k], DIM);
             else text_clip(cx - 25, 66, &gp5_font_sans_12, m->knob_name[k], 50, DIM);
-            knob_value(s, ui.patch.slot[ui.focus].knob[k]);
-            text_center(cx, 79, &gp5_font_sans_20, s, FG);
+            int top = knob_top(m, k);
+            knob_value(s, m, k, ui.patch.slot[ui.focus].knob[k]);
+            if (top < 255 && gp5_text_width(&gp5_font_sans_12, s) > 50) text_clip(cx - 25, 83, &gp5_font_sans_12, s, 50, FG);
+            else text_center(cx, 79, top < 255 ? fit(s, 50, &gp5_font_sans_20) : &gp5_font_sans_20, s, FG);
             fill(cx - 22, 104, 44, 3, FAINT);
-            fill(cx - 22, 104, (44 * ui.patch.slot[ui.focus].knob[k] + 127) / 255, 3, MINT);
+            fill(cx - 22, 104, (44 * ui.patch.slot[ui.focus].knob[k] + top / 2) / top, 3, MINT);
         }
     } else text(x, 46, &gp5_font_sans_16, ui.row < LEAN_SLOTS ? "empty" : exp_name[ui.patch.exp], ui.row < LEAN_SLOTS ? DIM : FG);
     footer_budget(lean_patch_cycles(&ui.patch), lean_patch_cycles(&ui.patch));
@@ -612,7 +620,7 @@ static void knob(int cx, int cy, uint8_t v, uint32_t ink)
 #define DETAIL_ROW_H 44
 static void draw_detail(void)
 {
-    char s[12];
+    char s[16];
     const lean_model *m = model_of(ui.focus);
     if (!m) { draw_play(); return; }
     unsigned rows = (m->knobs + 2u) / 3u, first = ui.page / 2u * 2u;     /* two rows a page */
@@ -623,9 +631,14 @@ static void draw_detail(void)
     for (unsigned k = first * 3u; k < m->knobs && k < first * 3u + 6u; k++) {
         int y = 20 + (int)(k / 3u - first) * DETAIL_ROW_H, cx = 27 + 53 * (int)(k % 3u), active = k / 3u == ui.page;
         uint8_t v = ui.patch.slot[ui.focus].knob[k];
-        knob(cx - 12, y + 14, v, active ? MINT : FAINT);
-        knob_value(s, v);
-        text(cx + 1, y + 6, &gp5_font_sans_12, s, active ? FG : DIM);
+        int top = knob_top(m, k);
+        knob(cx - 12, y + 14, (uint8_t)(v * 255 / top), active ? MINT : FAINT);
+        knob_value(s, m, k, v);
+        if (top == 255) text(cx + 1, y + 6, &gp5_font_sans_12, s, active ? FG : DIM);
+        else {                                           /* the name takes the free row below */
+            text_center(80, 70, &gp5_font_sans_12, "Adjusted for", DIM);
+            text_center(80, 84, fit(s, 156, &gp5_font_sans_20), s, FG);
+        }
         if (gp5_text_width(&gp5_font_sans_12, m->knob_name[k]) <= 50) text_center(cx, y + 25, &gp5_font_sans_12, m->knob_name[k], DIM);
         else text_clip(cx - 25, y + 25, &gp5_font_sans_12, m->knob_name[k], 50, DIM);
     }

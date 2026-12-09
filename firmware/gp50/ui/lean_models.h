@@ -50,11 +50,24 @@ typedef struct {
     uint8_t order[LEAN_SLOTS];          /* the slots in signal order; delay and reverb stay last (the control CPU's) */
 } lean_patch;
 
+/* A cab's "Adjusted for" knob picks the amp the pedal plays through: 0 none, else lean_playback_table[v - 1], whose
+ * correction (pack_models.py) the control CPU refits into the cab's own sections, so it costs the DSP nothing. */
+#define LEAN_CAB_FOR 2u
+#define LEAN_ADJUST_POINTS 48u
+#define LEAN_ADJUST_SECTIONS 8u          /* the pack's cab fit; a cab with more plays unadjusted */
+typedef struct {
+    const char *name;
+    float correction[2u * LEAN_ADJUST_POINTS];   /* re, im at lean_adjust_w (radians per sample) */
+} lean_playback;
+
 extern const lean_model lean_model_table[];
 extern const unsigned lean_model_count;
 extern const uint32_t lean_pack_id;
 extern const lean_patch lean_factory[];
 extern const unsigned lean_factory_count;
+extern const float lean_adjust_w[LEAN_ADJUST_POINTS];
+extern const lean_playback lean_playback_table[];
+extern const unsigned lean_playback_count;
 extern const char *const lean_kind_name[LEAN_KINDS];
 
 uint32_t lean_model_cycles(unsigned model);               /* 0 for none */
@@ -64,4 +77,6 @@ uint32_t lean_patch_cycles(const lean_patch *p);
 uint32_t lean_budget_try(const lean_patch *p, unsigned slot, unsigned model, int *fits);
 unsigned lean_cycles_pct(uint32_t cycles);                /* percent of a block, rounded up */
 void lean_slot_set(lean_slot *s, unsigned model);        /* the model with its default knobs, on */
+/* cab model data (lean_link.h) with every transparency step's mixes refitted to the cab times playback amp p's correction */
+void lean_cab_adjust(const uint8_t *cab, unsigned p, uint8_t *out);
 #endif

@@ -10,10 +10,11 @@ per block: the E23 cost table for Lites, the rig's own measurement (rig_emu.py) 
 has a number. Writes firmware/gp50/opengp5/nds32/lean_pack.c (in git) and lean_pack_data.c (not), OUT_DIR/manifest.json and
 OUT_DIR/blobs/. Fails when a factory patch does not
 fit the budget rule (lean_models.c)."""
-import argparse, json, re, struct, subprocess, sys, zlib
+import argparse, csv, json, re, struct, subprocess, sys, zlib
 from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
+from scipy.ndimage import gaussian_filter1d
 from scipy.signal import resample_poly
 
 TREE = Path(__file__).resolve().parents[3]
@@ -71,6 +72,9 @@ RIG = [('Noise Gate', 'Gate', GATE, [('Thresh', 128)], 1875),
        ('Delay', 'Delay', DELAY, [('Mix', 70), ('Fdbk', 90), ('Time', 150)], 0),
        ('Hall', 'Reverb', HALL, [('Mix', 60), ('Decay', 70)], 0)]
 CAB_SLOTS = 6981                                # E23 cab_probe, 8 sections; rig_emu.py measures ours
+# extra amp-in-room cabs and the amps a player plays the pedal through (the cab's "Adjusted for"), mic removed
+EXTRA = TREE / 'firmware/gp50/cabs'
+ADJUST_POINTS = 48                              # the control CPU refits cab x correction at these (lean_cab_adjust)
 
 FACTORY = [
     ('Champ Clean', ['Champ 5F1', 'Champ PA', '1x12 Deluxe', 'Delay', 'Hall']),
@@ -139,6 +143,30 @@ def fit_cab(path):
         weights += struct.pack('<f', direct) + mix
     data = poles + weights
     return struct.pack('<4I', 0x4243574C, 2, CAB_SECTIONS, 16 + len(data)) + data
+
+
+def correction(path, nf=1 << 16):
+    """the minimum-phase inverse of a playback amp's 1/3-octave level (FRFR / room EQ practice, research/amp-correction.md),
+    at most 12 dB either way and only where it plays: within 12 dB of its 200 Hz - 4 kHz level, up to 8 kHz, fading to
+    none half an octave outside; sampled at the refit's points (re, im)"""
+    rate, x = wavfile.read(path)
+    x = resample_poly(x.astype(float), FS, rate)
+    f = np.maximum(np.fft.rfftfreq(nf, 1 / FS), 1)
+    db = 20 * np.log10(np.maximum(np.abs(np.fft.rfft(x, nf)), 1e-9))
+    grid = np.geomspace(1, f[-1], 4096)
+    db = np.interp(f, grid, gaussian_filter1d(np.interp(grid, f, db), 1 / 3 / 2.35482 / np.log2(grid[1] / grid[0]), mode='nearest'))
+    mid = (f >= 200) & (f <= 4000)
+    db -= np.average(db[mid], weights=1 / f[mid])
+    low = f[(f < 200) & (db < -12)].max(initial=20)
+    high = min(8000, f[(f > 2000) & (db < -12)].min(initial=FS / 2))
+    gate = np.sin(np.pi / 2 * np.clip(2 * np.log2(f / low) + 1, 0, 1) * np.clip(2 * np.log2(high / f) + 1, 0, 1)) ** 2
+    c = minimum_phase_spectrum(np.clip(-db, -12, 12) * gate * np.log(10) / 20, nf)
+    c = c[np.round(adjust_w() / (2 * np.pi) * nf).astype(int)]
+    return np.ravel(np.column_stack([c.real, c.imag]))
+
+
+def adjust_w():
+    return 2 * np.pi * np.geomspace(20, 20000, ADJUST_POINTS) / FS
 
 
 def minimum_phase_spectrum(log_magnitude, n):
@@ -256,12 +284,13 @@ def main():
         slots = measured.get('slots', {}).get(name, collection[profile]['slots'] if profile in collection else int(table[profile][6]))
         models.append(dict(name=name, kind=kind, engine=LITE, slots=slots, ram=len(blob) - 16, data=blob, file=f'blobs/{profile}.lite',
                            gain=0.1 / rms, knobs=knobs, source=profile))
-    for name, ir in cabs:
-        data = fit_cab(TREE / 'plugin/assets/ir/cabinet' / ir)
+    extra = list(csv.DictReader((EXTRA / 'SOURCES.csv').open()))
+    for name, ir in [(n, TREE / 'plugin/assets/ir/cabinet' / i) for n, i in cabs] + [(r['name'], EXTRA / r['file']) for r in extra if r['kind'] == 'cab']:
+        data = fit_cab(ir)
         (out / 'blobs' / f'{Path(ir).stem}.cab').write_bytes(data)
         models.append(dict(name=name, kind='Cab', engine=CAB, slots=measured.get('slots', {}).get(name, CAB_SLOTS), ram=0, data=data,
                            file=f'blobs/{Path(ir).stem}.cab',
-                           gain=1.0, knobs=[('Level', 128), (short('Transparency'), 0)], source=ir))
+                           gain=1.0, knobs=[('Level', 128), (short('Transparency'), 0), ('Adj for', 0)], source=ir.name))
     for name, kind, engine, knobs, slots in RIG:
         models.append(dict(name=name, kind=kind, engine=engine, slots=measured.get('slots', {}).get(name, slots), ram=0, data=b'',
                            gain=1.0, knobs=knobs, source='rig'))
@@ -313,7 +342,11 @@ def main():
         level = 128 if rms is None else min(255, round(128 * 10 ** ((TARGET_DBFS - rms) / 20)))
         c.append(f'    {{ {c_str(pname)}, 0, {level}, 1200, {{ {", ".join(body)} }}, {{ {", ".join(map(str, range(len(KINDS))))} }} }},')
         levels.append(level)
-    c += ['};', 'const unsigned lean_factory_count = sizeof lean_factory / sizeof lean_factory[0];', '']
+    c += ['};', 'const unsigned lean_factory_count = sizeof lean_factory / sizeof lean_factory[0];', '',
+          f'const float lean_adjust_w[{ADJUST_POINTS}] = {{ {", ".join(f"{v:.9e}f" for v in adjust_w())} }};', '',
+          'const lean_playback lean_playback_table[] = {']
+    c += [f'    {{ {c_str(r["name"])}, {{ {", ".join(f"{v:.6e}f" for v in correction(EXTRA / r["file"]))} }} }},' for r in extra if r['kind'] == 'playback']
+    c += ['};', 'const unsigned lean_playback_count = sizeof lean_playback_table / sizeof lean_playback_table[0];', '']
     fw = TREE / 'firmware/gp50/opengp5/nds32'
     (fw / 'lean_pack.c').write_text('\n'.join(c))
     (fw / 'lean_pack_data.c').write_text(
