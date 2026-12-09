@@ -31,6 +31,11 @@
 #define MOD_GRID 6
 #define MOD_SHAPE 32
 #define MOD_CURVE 9
+#if defined(__GNUC__) && !defined(__clang__)
+#define MOD_SMALL __attribute__((optimize("Os")))   /* the DSP's flash is full: the cheap-per-block devices' loops built for size */
+#else
+#define MOD_SMALL
+#endif
 #define MOD_NL 33
 #define MOD_STAGES 4
 #define MOD_TABLE 256
@@ -330,7 +335,7 @@ static inline float mod_law(const mod_player *p, float knob, const float *y)
     return knob < (float)MOD_KNOBS ? mod_lerp(y, MOD_LAW, p->knob[(int)knob]) : y[0];
 }
 
-GP5_CODE_RAM static void mod_dynamics_run(const mod_player *p, mod_dynamics *d, int sections, uint32_t feedback, float *v, int n)
+GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dynamics *d, int sections, uint32_t feedback, float *v, int n)
 {
     float attack = mod_law(p, d->knob[0], d->attack), release = mod_law(p, d->knob[1], d->release);
     float gain = mod_law(p, d->knob[2], d->gain), rest = mod_law(p, d->knob[3], d->quiescent), peak[6];
@@ -423,7 +428,7 @@ GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, float *v, int n, 
 }
 
 /* skip: MOD_WET for the dry half, MOD_DRY for the wet half, 0 for the whole device */
-static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], int n, float c0, float dc, const float *t0, const float *dt,
+MOD_SMALL static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], int n, float c0, float dc, const float *t0, const float *dt,
                       uint32_t skip)
 {
     uint32_t *w = (uint32_t *)(void *)(p + 1), *end = w + p->words;
@@ -448,7 +453,7 @@ static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], int n, float c0, f
 }
 
 /* ModulationLite::process, one sample */
-GP5_CODE_RAM static float mod_phaser_sample(mod_phaser *f, float x, float control, int color, float out_gain)
+GP5_CODE_RAM MOD_SMALL static float mod_phaser_sample(mod_phaser *f, float x, float control, int color, float out_gain)
 {
     float c = (control - f->lo) / (f->hi - f->lo), d[MOD_STAGES + 1], fb[MOD_STAGES + 1], h[MOD_STAGES + 1];
     if (f->attack > 0.0f || f->release > 0.0f) {          /* the lamp's light through the photocell's lag */
@@ -492,7 +497,7 @@ static inline float mod_facing(float phase)
     return x * (1.0f + x2 * (-1.0f / 6.0f + x2 * (1.0f / 120.0f + x2 * (-1.0f / 5040.0f))));
 }
 
-GP5_CODE_RAM static void mod_rotary_process(mod_player *p, float *x, int frames)
+GP5_CODE_RAM MOD_SMALL static void mod_rotary_process(mod_player *p, float *x, int frames)
 {
     mod_rotary *r = mod_rotary_of(p);
     float gain = 1.0f + 5.0f * p->knob[1], inverse = 1.0f / gain, mix = p->knob[2], co = r->crossover;
@@ -526,7 +531,7 @@ GP5_CODE_RAM static void mod_rotary_process(mod_player *p, float *x, int frames)
     for (int k = 0; k < 2; k++) r->phase[k] = phase[k], r->speed[k] = speed[k];
 }
 
-static void mod_run(mod_player *p, float *x, int frames, float (*sig)[MOD_BLOCK], uint32_t skip)
+MOD_SMALL static void mod_run(mod_player *p, float *x, int frames, float (*sig)[MOD_BLOCK], uint32_t skip)
 {
     if (p->kind == 2) { mod_rotary_process(p, x, frames); return; }
     float c0 = p->lfo.control, c1 = mod_lfo_step(&p->lfo, p->knob, frames);
