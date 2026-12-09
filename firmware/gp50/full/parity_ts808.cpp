@@ -37,7 +37,10 @@ int main(int argc, char** argv)
                     const float level = ((position * 31) % 101) / 100.0f;
                     if (!reference.setParametersByIndex({{0, tone}, {1, level}}, {{0, drive}}, {}))
                         throw std::runtime_error("reference knob update failed");
-                    ts808_set_controls(&model, drive, tone, level);
+                    const auto& tonePot = circuit.pots.at(0);
+                    const auto& driveRes = circuit.varRes.front();
+                    ts808_set_controls(&model, wdf::taperFraction(drive, driveRes.taper, driveRes.taperMid),
+                                       wdf::taperFraction(tone, tonePot.taper, tonePot.taperMid), level);
                 }
                 const float input = static_cast<float>(amplitude * (0.63 * std::sin(n * 0.062689377) +
                     0.29 * std::sin(n * 0.03632) + 0.08 * std::sin(n * 0.4123)));

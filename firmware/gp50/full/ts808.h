@@ -22,6 +22,7 @@ static inline float ts808_clamp(float value, float low, float high)
     return value < low ? low : value > high ? high : value;
 }
 
+/* drive and tone are fractions of their tracks: the knob's travel through its taper */
 static void ts808_set_controls(struct Ts808* s, float drive, float tone, float level)
 {
     s->level = 2.0f * ts808_clamp(level, 0.0001f, 0.9999f);

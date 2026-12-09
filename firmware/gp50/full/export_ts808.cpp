@@ -67,10 +67,9 @@ void generate(std::ostream& out, const wdf::LiveWDFDocument& doc)
     const auto& level = engine.pots().at(1);
     const auto& drive = engine.varRes().front();
     if (tone.name != "POT1" || level.name != "POT2" || drive.name != "VR1" ||
-        tone.taper != wdf::PotTaper::Linear || level.taper != wdf::PotTaper::Linear ||
-        drive.taper != wdf::PotTaper::Linear || level.position != .5 || level.wiper != "out" ||
+        level.taper != wdf::PotTaper::Linear || level.position != .5 || level.wiper != "out" ||
         level.n2 != "0")
-        throw std::runtime_error("expected linear Drive, Tone and unloaded Level");
+        throw std::runtime_error("expected a linear, unloaded Level");
     const auto touchesWiper = [&](const auto& part) { return part.a == level.wiper || part.b == level.wiper; };
     for (auto& r : circuit.res)
         if (r.name != "POT2_1" && r.name != "POT2_2" && touchesWiper(r))
