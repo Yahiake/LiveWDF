@@ -401,7 +401,7 @@ static void pick_device(void)
     int fits;
     uint32_t c = lean_budget_try(&ui.patch, ui.row, m, &fits);
     if (!fits) {
-        char a[28], b[28], *e;
+        char a[64], b[28], *e;
         e = put(a, lean_model_table[m].name); put(e, " won't fit");
         e = put(b, "patch would need "); e = put_u(e, lean_cycles_pct(c)); put(e, "%");
         char d[28];
