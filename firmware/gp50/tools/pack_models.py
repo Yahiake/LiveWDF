@@ -153,8 +153,45 @@ def short(name):
     """a knob name in about 8 characters, for a third of the 160-pixel screen"""
     words = {'Volume': 'Vol', 'Instrument': 'Inst', 'Microphone': 'Mic', 'Presence': 'Pres', 'Sensitivity': 'Sens',
              'Master': 'Mstr', 'Distortion': 'Dist', 'Sustain': 'Sust', 'Overdrive': 'Drive', 'Preamp': 'Pre',
-             'Middle': 'Mid', 'Frequency': 'Freq', 'Transparency': 'Transp', 'Channel': 'Ch', 'Normal': 'Norm', 'Bright': 'Brt', 'Output': 'Out'}
+             'Middle': 'Mid', 'Frequency': 'Freq', 'Transparency': 'Transp', 'Channel': 'Ch', 'Normal': 'Norm', 'Bright': 'Brt', 'Output': 'Out',
+             'Version': 'V', 'Professional': 'Pro'}
     return ' '.join(words.get(w, w) for w in name.split())
+
+
+KIND_OF = {'drive': 'Drive', 'amp preamp': 'Amp', 'power amp': 'Power', 'EQ': 'EQ', 'unreferenced': 'Power'}
+MAKERS = ('Fender ', 'Marshall ', 'Mesa Boogie ', 'Vox ', 'Ampeg ', 'Boss ', 'EHX ', 'MXR ', 'Pro Co ', 'Dunlop ')
+
+
+def display_name(stem, variant=''):
+    """a picker name from the document's: no maker for the well-known ones, no board revision codes"""
+    stem = stem.replace(' - ', ' ')
+    for maker in MAKERS:
+        if stem.startswith(maker):
+            stem = stem[len(maker):]
+    words = [w for w in stem.split() if not re.fullmatch(r'A[AB]\d+|EH\d+|VP\d+|\d+E\d+', w)]
+    return short(' '.join(words + [w.upper() if w in ('i', 'ii') else w.title() for w in variant.split('-') if w]))
+
+
+def collection_lites(collection):
+    """every Lite of the collection not in LITES: (name, kind, profile), a switch variant named after its document"""
+    curated = {p: k for _, k, p in LITES}
+    stem = lambda p, m: re.sub(r'-preamp$', '', p) if m['type'] == 'amp preamp' else p
+    docs = {stem(k, m): Path(m['doc']).stem for k, m in collection.items() if m.get('doc')}
+    extra = []
+    for p, m in collection.items():
+        if p in curated:
+            continue
+        kind, base = KIND_OF[m['type']], stem(p, m)
+        root = max((d for d in docs if base == d or base.startswith(d + '-')), key=len, default=None)
+        kind = curated.get(root, curated.get(f'{root}-preamp', kind)) if kind != 'Power' else kind
+        doc = docs[root] if root else base.replace('-', ' ').title()
+        extra.append((display_name(doc, base[len(root) + 1:] if root else '') + (' PA' if kind == 'Power' else ''), kind, p))
+    return extra
+
+
+def cab_name(ir):
+    words = re.sub(r'^air-', '', Path(ir).stem).rsplit('-', 1)[0].split('-')
+    return ' '.join(w.upper() if any(ch.isdigit() for ch in w) else w.title() for w in words)
 
 
 def cycles(slots):
@@ -176,6 +213,7 @@ def main():
     ap.add_argument('--costs', type=Path, default=Path(__file__).with_name('measured.json'),
                     help='worst slots per model and rms per patch, measured by test/rig_emu.py (default: measured.json here)')
     ap.add_argument('--lites', type=Path, help='a GP-50 Lite collection (blobs/, manifest.json) to take the Lites from instead of exporting the shipped ones')
+    ap.add_argument('--all', action='store_true', help='every Lite of --lites and every cab IR, not only the curated set')
     a = ap.parse_args()
     out = a.out
     (out / 'blobs').mkdir(parents=True, exist_ok=True)
@@ -190,7 +228,10 @@ def main():
     if refused.strip():
         sys.exit(refused)
     collection = {m['name']: m for m in json.loads((a.lites / 'manifest.json').read_text())['models']} if a.lites else {}
-    for _, _, p in LITES:
+    lites = LITES + (collection_lites(collection) if a.all else [])
+    cabs = CABS + ([(cab_name(ir.name), ir.name) for ir in sorted((TREE / 'plugin/assets/ir/cabinet').glob('*.wav'))
+                    if ir.name not in {i for _, i in CABS}] if a.all else [])
+    for _, _, p in lites:
         if p in collection:
             (out / 'blobs' / f'{p}.lite').write_bytes((a.lites / 'blobs' / f'{p}.lite').read_bytes())
     di = np.fromfile(DI, dtype=np.float32)
@@ -199,9 +240,9 @@ def main():
     di.tofile(out / 'di-44k1.f32')
 
     models = []
-    for name, kind, profile in LITES:
+    for name, kind, profile in lites:
         blob = (out / 'blobs' / f'{profile}.lite').read_bytes()
-        prof = json.loads((profiles / f'{profile}.json').read_text())
+        prof = json.loads(((a.lites / 'json' if profile in collection else profiles) / f'{profile}.json').read_text())
         knobs = []
         for kn in prof.get('knobs', []):
             d = kn.get('default', 0.5)
@@ -215,7 +256,7 @@ def main():
         slots = measured.get('slots', {}).get(name, collection[profile]['slots'] if profile in collection else int(table[profile][6]))
         models.append(dict(name=name, kind=kind, engine=LITE, slots=slots, ram=len(blob) - 16, data=blob, file=f'blobs/{profile}.lite',
                            gain=0.1 / rms, knobs=knobs, source=profile))
-    for name, ir in CABS:
+    for name, ir in cabs:
         data = fit_cab(TREE / 'plugin/assets/ir/cabinet' / ir)
         (out / 'blobs' / f'{Path(ir).stem}.cab').write_bytes(data)
         models.append(dict(name=name, kind='Cab', engine=CAB, slots=measured.get('slots', {}).get(name, CAB_SLOTS), ram=0, data=data,
@@ -224,7 +265,9 @@ def main():
     for name, kind, engine, knobs, slots in RIG:
         models.append(dict(name=name, kind=kind, engine=engine, slots=measured.get('slots', {}).get(name, slots), ram=0, data=b'',
                            gain=1.0, knobs=knobs, source='rig'))
-    models.sort(key=lambda m: (KINDS.index(m['kind']), m['slots']))
+    models.sort(key=lambda m: (KINDS.index(m['kind']), m['name'].lower()))
+    if len({m['name'] for m in models}) < len(models) or len(models) >= 0xFF:
+        sys.exit('model names must be unique and fewer than 255 (a patch holds a model index in a byte, 0xFF is none)')
     index = {m['name']: i for i, m in enumerate(models)}
 
     patches, report = [], []

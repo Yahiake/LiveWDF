@@ -50,11 +50,12 @@ def main():
     ap.add_argument('--costs', type=Path)
     ap.add_argument('--keep-elf', type=Path)
     ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
+    ap.add_argument('--all', action='store_true', help='every model of the collection (pack_models.py --all)')
     a = ap.parse_args()
     work = Path(tempfile.mkdtemp(prefix='gp50rig-build-'))
     try:
         pack = [sys.executable, HERE / 'tools/pack_models.py', work / 'pack'] + (['--costs', a.costs] if a.costs else []) \
-            + (['--lites', a.lites] if a.lites else [])
+            + (['--lites', a.lites] if a.lites else []) + (['--all'] if a.all else [])
         print(run(*pack), end='')
         hot = player_object(work, a.opengp5)
         sim = HERE / 'opengp5/build'
