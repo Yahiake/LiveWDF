@@ -55,72 +55,126 @@ LEAN_LOOP_HOT static void allocate(const uint8_t *sc, unsigned *bits)
 static float step_of(unsigned w, float scale) { return w > 1u ? scale / (float)((1 << (w - 1u)) - 1) : scale; }
 static float zero_of(unsigned w) { return w > 1u ? (float)((1 << (w - 1u)) - 1) : 0.5f; }
 
-LEAN_LOOP_HOT static void encode(const float *x, uint8_t *to)
+/* the scales and allocation of x (band-major), into the job's encoder; enc_band then writes one band a call */
+LEAN_LOOP_HOT static void enc_head(lean_looper *l, const float *x)
 {
-    uint8_t sc[4], b[LEAN_LOOP_BLOCK_BYTES] = { 0 }, *o = b;
-    unsigned bits[4], have = 0;
+    unsigned have = 0;
     uint32_t acc = 0;
+    uint8_t *o = l->enc_b;
+    for (unsigned i = 0; i < LEAN_LOOP_BLOCK_BYTES; i++) l->enc_b[i] = 0;
     for (unsigned k = 0; k < 4u; k++) {
         float peak = 0.0f;
         for (unsigned j = 0; j < BAND_N; j++) { float a = __builtin_fabsf(x[k * BAND_N + j]); peak = a > peak ? a : peak; }
-        unsigned i = peak > 1e-6f;
-        while (i && i < 63u && scales[i] < peak) i++;
-        sc[k] = (uint8_t)i;
+        unsigned i = 0, top = 63u;                   /* the first scale up to the peak, from 1, at most 63 */
+        if (peak > 1e-6f)
+            for (i = 1u; i < top;) { unsigned m = (i + top) / 2u; if (scales[m] < peak) i = m + 1u; else top = m; }
+        l->enc_sc[k] = (uint8_t)i;
         acc |= i << have;
         for (have += 6u; have >= 8u; have -= 8u, acc >>= 8) *o++ = (uint8_t)acc;
     }
-    allocate(sc, bits);
-    for (unsigned k = 0; k < 4u; k++) {
-        float inv = 0.0f, zero = 0.0f;
-        for (unsigned j = 0, w = 0, top = 0; j < BAND_N; j++) {
-            if (j == 0 || j == bits[k] % BAND_N) {
-                w = bits[k] / BAND_N + (j < bits[k] % BAND_N);
-                if (!w) break;
-                inv = 1.0f / step_of(w, scales[sc[k]]), zero = zero_of(w), top = (1u << w) - 1u - (w > 1u);
-            }
-            float v = x[k * BAND_N + j] * inv + zero + 0.5f;
-            unsigned q = v <= 0.0f ? 0u : (unsigned)v > top ? top : (unsigned)v;
-            acc |= q << have;
-            for (have += w; have >= 8u; have -= 8u, acc >>= 8) *o++ = (uint8_t)acc;
+    l->enc_o = o, l->enc_acc = acc, l->enc_have = have, l->enc_band = 0;
+}
+
+LEAN_LOOP_HOT static int enc_band(lean_looper *l, const float *x, uint8_t *to)    /* 1 when the block is stored */
+{
+    unsigned k = l->enc_band++, have = l->enc_have;
+    uint32_t acc = l->enc_acc;
+    uint8_t *o = l->enc_o;
+    float inv = 0.0f, zero = 0.0f;
+    for (unsigned j = 0, w = 0, top = 0; j < BAND_N; j++) {
+        if (j == 0 || j == l->enc_bits[k] % BAND_N) {
+            w = l->enc_bits[k] / BAND_N + (j < l->enc_bits[k] % BAND_N);
+            if (!w) break;
+            inv = 1.0f / step_of(w, scales[l->enc_sc[k]]), zero = zero_of(w), top = (1u << w) - 1u - (w > 1u);
         }
+        float v = x[k * BAND_N + j] * inv + zero + 0.5f;
+        unsigned q = v <= 0.0f ? 0u : (unsigned)v > top ? top : (unsigned)v;
+        acc |= q << have;
+        for (have += w; have >= 8u; have -= 8u, acc >>= 8) *o++ = (uint8_t)acc;
     }
+    l->enc_o = o, l->enc_acc = acc, l->enc_have = have;
+    if (k < 3u) return 0;
     if (have) *o = (uint8_t)acc;
-    store(to, b);
+    store(to, l->enc_b);
+    return 1;
 }
 
-LEAN_LOOP_HOT static void decode_add(const uint8_t *b, float *x)
+/* a block's scales and allocation, its bytes kept so any of its samples decodes on its own (dec_add) */
+LEAN_LOOP_HOT static void dec_head(const lean_looper *l, const uint8_t *p, lean_loop_dec *d)
 {
-    uint8_t sc[4];
-    unsigned bits[4], have = 0;
-    uint32_t acc = 0;
+    unsigned bits[4], at = 24u;
+    fetch(l, p, d->b);
+    for (unsigned k = 0; k < 4u; k++) d->sc[k] = (uint8_t)((d->b[0] | d->b[1] << 8 | (uint32_t)d->b[2] << 16) >> (6u * k) & 63u);
+    allocate(d->sc, bits);
     for (unsigned k = 0; k < 4u; k++) {
-        if (have < 6u) acc |= (uint32_t)*b++ << have, have += 8u;
-        sc[k] = (uint8_t)(acc & 63u);
-        acc >>= 6, have -= 6u;
-    }
-    allocate(sc, bits);
-    for (unsigned k = 0; k < 4u; k++) {
-        float step = 0.0f, off = 0.0f;
-        for (unsigned j = 0, w = 0; j < BAND_N; j++) {
-            if (j == 0 || j == bits[k] % BAND_N) {
-                w = bits[k] / BAND_N + (j < bits[k] % BAND_N);
-                if (!w) break;
-                step = step_of(w, scales[sc[k]]), off = zero_of(w) * step;
-            }
-            for (; have < w; have += 8u) acc |= (uint32_t)*b++ << have;
-            x[k * BAND_N + j] += (float)(acc & ((1u << w) - 1u)) * step - off;
-            acc >>= w, have -= w;
+        d->at[k] = (uint16_t)at, d->bits[k] = (uint16_t)bits[k], at += bits[k];
+        for (unsigned s = 0; s < 2u; s++) {
+            unsigned w = bits[k] / BAND_N + !s;
+            d->step[k][s] = w ? step_of(w, scales[d->sc[k]]) : 0.0f, d->off[k][s] = w ? zero_of(w) * d->step[k][s] : 0.0f;
         }
     }
+    d->band = 0;
 }
 
-LEAN_LOOP_HOT static void mix_into(const lean_looper *l, uint8_t *dst, const uint8_t *add)
+/* sample j of band k added to *x */
+LEAN_LOOP_HOT static void dec_add(const lean_loop_dec *d, unsigned k, unsigned j, float *x)
 {
-    float x[LEAN_LOOP_N] = { 0 };
-    uint8_t b[LEAN_LOOP_BLOCK_BYTES];
-    decode_add(fetch(l, dst, b), x);
-    decode_add(fetch(l, add, b), x);
-    encode(x, dst);
+    unsigned n = d->bits[k], s = j >= n % BAND_N, w = n / BAND_N + !s;
+    if (!w) return;
+    unsigned at = d->at[k] + j * (n / BAND_N) + (s ? n % BAND_N : j);
+    uint32_t v = (d->b[at >> 3] | d->b[(at >> 3) + 1u] << 8 | (uint32_t)d->b[(at >> 3) + 2u] << 16) >> (at & 7u);
+    *x += (float)(v & ((1u << w) - 1u)) * d->step[k][s] - d->off[k][s];
+}
+
+/* Jobs, each a program of steps: H/h encode held (head, a band), z clear work, D/S decode the job's dst/src head, b a
+ * band of it added into work, a/w the seam's tail/head weights (head w + tail (1 - w)), E/q encode work into dst, c
+ * copy src to dst. A block is read only once no queued job still writes it, so the bytes read are the same as if every
+ * job had run when it was queued. */
+#define JOB_ENCODE "HAhhhh"
+#define JOB_MIX "zDbbbbSbbbbEAqqqq"
+#define JOB_SEAM "zSbbbbaDbbbbwEAqqqq"
+#define JOB_COPY "c"
+
+LEAN_LOOP_HOT static void step(lean_looper *l)
+{
+    lean_loop_job *j = &l->job[l->job_at];
+    switch (*j->op++) {
+    case 'H': enc_head(l, l->held); break;
+    case 'h': if (enc_band(l, l->held, j->dst)) l->held_busy = 0; break;
+    case 'E': enc_head(l, l->work); break;
+    case 'A': allocate(l->enc_sc, l->enc_bits); break;
+    case 'q': enc_band(l, l->work, j->dst); break;
+    case 'z': for (unsigned n = 0; n < LEAN_LOOP_N; n++) l->work[n] = 0.0f; break;
+    case 'D': dec_head(l, j->dst, &l->dec); break;
+    case 'S': dec_head(l, j->src, &l->dec); break;
+    case 'b': for (unsigned k = l->dec.band++, n = 0; n < BAND_N; n++) dec_add(&l->dec, k, n, &l->work[k * BAND_N + n]); break;
+    case 'a': for (unsigned n = 0; n < LEAN_LOOP_N; n++) l->work[n] *= (float)BAND_N / ((float)(n % BAND_N) + 0.5f) - 1.0f; break;
+    case 'w': for (unsigned n = 0; n < LEAN_LOOP_N; n++) l->work[n] *= ((float)(n % BAND_N) + 0.5f) / (float)BAND_N; break;
+    case 'c': { uint8_t b[LEAN_LOOP_BLOCK_BYTES]; store(j->dst, fetch(l, j->src, b)); break; }
+    }
+    if (!*j->op) l->job_at = (uint8_t)((l->job_at + 1u) % LEAN_LOOP_JOBS), l->jobs--;
+}
+
+static void queue(lean_looper *l, const char *op, uint8_t *dst, const uint8_t *src)
+{
+    while (l->jobs == LEAN_LOOP_JOBS) step(l);
+    lean_loop_job *j = &l->job[(l->job_at + l->jobs++) % LEAN_LOOP_JOBS];
+    j->op = op, j->dst = dst, j->src = src;
+}
+
+static void queue_encode(lean_looper *l, const float *x, uint8_t *to)
+{
+    while (l->held_busy) step(l);
+    memcpy(l->held, x, sizeof l->held);
+    l->held_busy = 1;
+    queue(l, JOB_ENCODE, to, 0);
+}
+
+static int writes(const lean_looper *l, const uint8_t *p)     /* a queued job still writes block p */
+{
+    for (unsigned i = 0; i < l->jobs; i++)
+        if (l->job[(l->job_at + i) % LEAN_LOOP_JOBS].dst == p) return 1;
+    return 0;
 }
 
 /* 32 samples into 8 columns of the 4 bands (to[k * 8 + c]): the PQMF with its 8-periodic modulation folded */
@@ -303,7 +357,7 @@ LEAN_LOOP_HOT static void commit_entry(lean_looper *l)
     const uint8_t *in = l->ring + slot * LEAN_LOOP_BLOCK_BYTES;
     l->ring_tail++;
     if (i >= l->len) return;
-    if (!l->layered) { mix_into(l, base_block(l, i), in); return; }
+    if (!l->layered) { queue(l, JOB_MIX, base_block(l, i), in); return; }
     if (l->ring_idx[slot] & 0x80000000u) {
         uint32_t words = (l->half + 31u) / 32u;
         for (uint32_t w = 0; w < words; w++) {
@@ -313,10 +367,9 @@ LEAN_LOOP_HOT static void commit_entry(lean_looper *l)
         l->undone = 0;
         l->has_layer = 1;
     }
-    if (bit(l->latest, i)) { mix_into(l, layer_block(l, i), in); return; }
-    if (bit(l->valid, i)) mix_into(l, base_block(l, i), layer_block(l, i));
-    uint8_t b[LEAN_LOOP_BLOCK_BYTES];
-    store(layer_block(l, i), fetch(l, in, b));
+    if (bit(l->latest, i)) { queue(l, JOB_MIX, layer_block(l, i), in); return; }
+    if (bit(l->valid, i)) queue(l, JOB_MIX, base_block(l, i), layer_block(l, i));
+    queue(l, JOB_COPY, layer_block(l, i), in);
     set_bit(l->valid, i);
     set_bit(l->latest, i);
 }
@@ -349,15 +402,9 @@ LEAN_LOOP_HOT static void interpolate(lean_looper *l, const float *in, float *ou
 }
 
 /* The block recorded past the loop end crossfaded into the loop's first block, in the band domain. */
-LEAN_LOOP_HOT static void seam_step(lean_looper *l)
+static void seam_step(lean_looper *l)
 {
-    float x[LEAN_LOOP_N] = { 0 };                           /* one buffer: the 4 KB stack */
-    uint8_t buf[LEAN_LOOP_BLOCK_BYTES];
-    decode_add(fetch(l, base_block(l, l->len), buf), x);
-    for (unsigned n = 0; n < LEAN_LOOP_N; n++) x[n] *= (float)BAND_N / ((float)(n % BAND_N) + 0.5f) - 1.0f;
-    decode_add(fetch(l, base_block(l, 0), buf), x);
-    for (unsigned n = 0; n < LEAN_LOOP_N; n++) x[n] *= ((float)(n % BAND_N) + 0.5f) / (float)BAND_N;   /* head w + tail (1 - w) */
-    encode(x, base_block(l, 0));
+    queue(l, JOB_SEAM, base_block(l, 0), base_block(l, l->len));
     l->layered = l->len <= l->half;
     l->closing = l->seam_due = 0;
 }
@@ -381,7 +428,7 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
         for (unsigned k = 0; k < 4u; k++) l->rec_b[k * BAND_N + l->rphase] = cols[k * LEAN_LOOP_COLS + c];
         if (++l->rphase == BAND_N) {
             l->rphase = 0;
-            encode(l->rec_b, base_block(l, l->rec++));
+            queue_encode(l, l->rec_b, base_block(l, l->rec++));
             if (l->state == LEAN_LOOP_RECORDING && l->rec + LEAN_LOOP_SEAM >= l->cap) {
                 close_loop(l);
                 l->state = LEAN_LOOP_PLAYING;
@@ -392,13 +439,18 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
     for (unsigned c = 0; l->len && l->state != LEAN_LOOP_RECORDING && c < LEAN_LOOP_COLS; c++) {
         if (heard) {
             if (!l->phase) {
-                uint8_t b[LEAN_LOOP_BLOCK_BYTES];
-                memset(l->play_b, 0, sizeof l->play_b);
-                decode_add(fetch(l, base_block(l, l->pos), b), l->play_b);
-                if (l->layered && bit(l->valid, l->pos) && !(l->undone && bit(l->latest, l->pos)))
-                    decode_add(fetch(l, layer_block(l, l->pos), b), l->play_b);
+                l->play_layer = l->layered && bit(l->valid, l->pos) && !(l->undone && bit(l->latest, l->pos));
+                for (unsigned i = 0; i <= l->play_layer; i++) {
+                    uint8_t *p = i ? layer_block(l, l->pos) : base_block(l, l->pos);
+                    while (writes(l, p)) step(l);
+                    dec_head(l, p, &l->play[i]);
+                }
             }
-            for (unsigned k = 0; k < 4u; k++) from[k * LEAN_LOOP_COLS + c] = l->play_b[k * BAND_N + l->phase];
+            for (unsigned k = 0; k < 4u; k++) {
+                float v = 0.0f;
+                for (unsigned i = 0; i <= l->play_layer; i++) dec_add(&l->play[i], k, l->phase, &v);
+                from[k * LEAN_LOOP_COLS + c] = v;
+            }
         }
         if (l->state == LEAN_LOOP_OVERDUB)
             for (unsigned k = 0; k < 4u; k++) l->dub_b[k * BAND_N + l->phase] = cols[k * LEAN_LOOP_COLS + c];
@@ -406,7 +458,7 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
             l->phase = 0;
             if (l->state == LEAN_LOOP_OVERDUB && l->ring_head - l->ring_tail < LEAN_LOOP_RING) {
                 uint32_t slot = l->ring_head % LEAN_LOOP_RING;
-                encode(l->dub_b, l->ring + slot * LEAN_LOOP_BLOCK_BYTES);
+                queue_encode(l, l->dub_b, l->ring + slot * LEAN_LOOP_BLOCK_BYTES);
                 l->ring_idx[slot] = l->pos | (l->ring_head == l->ring_pending ? 0x80000000u : 0u);
                 l->ring_head++;
             }
@@ -416,6 +468,7 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
     }
     if (l->phase >= BAND_N / 2u && (l->phase - BAND_N / 2u) % 8u < LEAN_LOOP_COLS && l->ring_tail != (l->pending ? l->ring_pending : l->ring_head)) commit_entry(l);   /* off the decode and encode blocks */
     if (l->seam_due && l->rec >= l->len + LEAN_LOOP_SEAM) seam_step(l);
+    for (unsigned n = 0; n < LEAN_LOOP_STEPS && l->jobs; n++) step(l);
     if (!heard) return;
     interpolate(l, play, up);
     for (unsigned n = 0; n < LEAN_LOOP_IO; n++) {

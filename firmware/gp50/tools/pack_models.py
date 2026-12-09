@@ -364,7 +364,7 @@ def cycles(slots):
 
 
 def limit():
-    LOOPER, LOOPER_WORST = (2140 + 265 * SAMPLES) * 64 // SAMPLES, (58560 + 460 * SAMPLES) * 64 // SAMPLES   # lean_models.h
+    LOOPER, LOOPER_WORST = (2170 + 300 * SAMPLES) * 64 // SAMPLES, (9670 + 987 * SAMPLES) * 64 // SAMPLES   # lean_models.h
     reserve = max(OVERHEAD + LOOPER, OVERHEAD + LOOPER_WORST - BLOCK * (1000 - HEADROOM) // 1000)
     return BLOCK * HEADROOM // 1000 - reserve
 

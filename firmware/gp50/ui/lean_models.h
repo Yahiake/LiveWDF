@@ -17,10 +17,10 @@
 #ifndef GP5_BLOCK
 #define GP5_BLOCK 64u
 #endif
-/* the looper per 64 samples at GP5_BLOCK: a call costs a fixed part and a part per sample (M4 emulator at 16, 32, 64,
- * scaled to the pedal's 64), and its worst call (codec work) is mostly fixed, so small blocks see it more often */
-#define LEAN_LOOPER_CYCLES ((2140u + 265u * GP5_BLOCK) * 64u / GP5_BLOCK)
-#define LEAN_LOOPER_WORST_CYCLES ((58560u + 460u * GP5_BLOCK) * 64u / GP5_BLOCK)
+/* the looper per 64 samples at GP5_BLOCK: a call costs a fixed part and a part per sample (M4 emulator at 16, 24, 32,
+ * 64, scaled to the pedal's 64); its codec work runs a few steps a call, so the worst call is mostly per sample too */
+#define LEAN_LOOPER_CYCLES ((2170u + 300u * GP5_BLOCK) * 64u / GP5_BLOCK)
+#define LEAN_LOOPER_WORST_CYCLES ((9670u + 987u * GP5_BLOCK) * 64u / GP5_BLOCK)
 #define LEAN_RAM_ARENA 8192u            /* per Lite slot */
 /* A patch with slots on the control CPU (lean_patch.ctl): the DSP waits for the run's answer, which comes first in the
  * link's exchange; the wire's bytes up to it per 64 samples, 192 cycles a byte */

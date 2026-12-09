@@ -37,6 +37,12 @@
 #define LEAN_LOOP_HOT
 #endif
 
+#define LEAN_LOOP_JOBS 8u
+#define LEAN_LOOP_STEPS ((48u * LEAN_LOOP_IO + 255u) / 256u)   /* codec steps a call: 48 a codec block, more than its encode and two merges */
+
+typedef struct { uint8_t b[LEAN_LOOP_BLOCK_BYTES + 2u], sc[4], band; uint16_t at[4], bits[4]; float step[4][2], off[4][2]; } lean_loop_dec;
+typedef struct { const char *op; uint8_t *dst; const uint8_t *src; } lean_loop_job;
+
 enum lean_loop_state { LEAN_LOOP_EMPTY, LEAN_LOOP_RECORDING, LEAN_LOOP_PLAYING, LEAN_LOOP_OVERDUB, LEAN_LOOP_STOPPED };
 enum lean_loop_cmd {
     LEAN_LOOP_A_PRESS = 1, LEAN_LOOP_A_RELEASE, LEAN_LOOP_A_HOLD, LEAN_LOOP_B_PRESS, LEAN_LOOP_B_HOLD,
@@ -53,7 +59,14 @@ typedef struct {
     float gain, rec_level, play_level;
     float dec_hist[LEAN_LOOP_TAPS - 1u + 64u], int_hist[LEAN_LOOP_HOP + 16u];
     float ana_hist[LEAN_LOOP_QMF - 1u + LEAN_LOOP_HOP], syn_acc[LEAN_LOOP_QMF + LEAN_LOOP_HOP];
-    float rec_b[LEAN_LOOP_N], dub_b[LEAN_LOOP_N], play_b[LEAN_LOOP_N];   /* band-major: band k at k * 32 */
+    float rec_b[LEAN_LOOP_N], dub_b[LEAN_LOOP_N];   /* band-major: band k at k * 32 */
+    lean_loop_dec play[2], dec;                 /* the playing block and its layer; a job's block being decoded */
+    lean_loop_job job[LEAN_LOOP_JOBS];          /* the codec's byte work in order, a few steps a call */
+    uint8_t jobs, job_at, play_layer, enc_band, held_busy;
+    uint8_t enc_b[LEAN_LOOP_BLOCK_BYTES], enc_sc[4], *enc_o;
+    unsigned enc_bits[4], enc_have;
+    uint32_t enc_acc;
+    float held[LEAN_LOOP_N], work[LEAN_LOOP_N];  /* a finished block waiting for its encode; a job's mix */
 } lean_looper;
 
 void lean_looper_init(lean_looper *l, uint8_t *mem, uint32_t bytes);
