@@ -117,8 +117,7 @@ struct Spec {
 
 }  // namespace unit_draw
 
-/// The document as one unit of it plays. Every caller builds from what this returns, so the circuit, the live transfer
-/// and the compiled plan all see the same values. Ideal returns the drawn document untouched.
+/// The document as one unit of it plays. Ideal returns the drawn document untouched.
 inline LiveWDFDocument withUnit(const LiveWDFDocument& drawn, const Unit& unit) {
     if (unit.ideal())
         return drawn;
@@ -180,16 +179,6 @@ inline LiveWDFDocument withUnit(const LiveWDFDocument& drawn, const Unit& unit) 
                 part.values[param] = value;
             }
         }
-    }
-    // A Lite fitted to the drawn device stands for every unit of it until units get their own.
-    const auto drawnSections = drawn.sections();
-    const auto unitSections = doc.sections();
-    for (auto& section : doc.profileSections) {
-        const auto before = std::ranges::find(drawnSections, section.id, &ProfileSection::id);
-        const auto after = std::ranges::find(unitSections, section.id, &ProfileSection::id);
-        if (before != drawnSections.end() && after != unitSections.end() && !section.fingerprint.empty()
-            && section.fingerprint == drawn.sectionFingerprint(*before))
-            section.fingerprint = doc.sectionFingerprint(*after);
     }
     doc.unit = unit_draw::fnv1a(unit.toJson());
     return doc;

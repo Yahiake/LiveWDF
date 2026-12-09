@@ -354,7 +354,7 @@ public:
     std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
     std::function<bool(int sample)> forcedAbort_; // a test aborts the exact amp's solve at the host block's samples it returns true for
     LiteAdapt::Layers adaptLayers_ = LiteAdapt::fromEnvironment(); // a test sets it before loading
-    wdf::Unit unit_; // the unit this device plays, applied at every load; the drawn document stays the one kept and saved
+    wdf::Unit unit_; // the unit this device's engines play; Ideal by default
     bool fixedPlanScreen_ = false; // a pool render takes the same plans every time, see wdf::fixedPlanScreen
     bool ownAffineWorker_ = false; // a pool render runs a processor per core, each preparing its plans without queueing for the shared worker
 
@@ -991,7 +991,7 @@ private:
     double sampleRate_ = 48000.0;
     int samplesPerBlock_ = 512;
 
-    bool loadCircuitDocument(const wdf::LiveWDFDocument& drawn, bool initializePotParameters, bool readyBeforeSwap = false);
+    bool loadCircuitDocument(const wdf::LiveWDFDocument& doc, bool initializePotParameters, bool readyBeforeSwap = false);
     bool shouldForceAccurate() const;
     bool powerAmpProfileControlsAtDefaults() const;
     int effectiveOversamplingChoice() const;

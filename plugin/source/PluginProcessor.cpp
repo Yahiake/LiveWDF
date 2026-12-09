@@ -1330,10 +1330,12 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
     // covers the conversion that happens first.
     wdf::Circuit c;
     try {
-        c = wdf::circuitWithPortImpedances(doc, &portPositions, &fixtureNames);
+        // The unit's values reach every engine built here; the Lites and the kept document stay the drawn device.
+        const auto unitDoc = wdf::withUnit(doc, unit_);
+        c = wdf::circuitWithPortImpedances(unitDoc, &portPositions, &fixtureNames);
         modeTerms_ = modeTerms_ || c.hasClassABOutputs();
         if (const auto supply = mainsSupplyRequested(); supply != MainsSupply::drawn) {
-            wdf::replaceMainsSupplies(c, doc, fs, supply == MainsSupply::stiff);
+            wdf::replaceMainsSupplies(c, unitDoc, fs, supply == MainsSupply::stiff);
             c.useLinearOutputs();
         }
     } catch (const std::exception& e) {
@@ -1486,10 +1488,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     return true;
 }
 
-bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& drawn,
+bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc,
                                                  bool initializePotParameters, bool readyBeforeSwap) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
-    const auto doc = wdf::withUnit(drawn, unit_);
     lastError_.clear();
     liveControlUpdateFailed_.store(false, std::memory_order_relaxed);
 
@@ -1514,7 +1515,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& dra
             for (size_t i = 0; i < dspKnobs_.size(); ++i)
                 dspKnobs_[i] = i < potGroupsInCircuit_.size() ? knobParameters().getRawParameterValue(potParameterId(static_cast<int>(i))) : nullptr;
             currentFile_ = juce::File();
-            currentDoc_ = drawn;
+            currentDoc_ = doc;
             setCost(doc.name);
             processingLatencySamples_.store(0, std::memory_order_relaxed);
             dsp_.store(dsp, std::memory_order_relaxed);
@@ -1910,7 +1911,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& dra
     eqJob_ = {};
     auto adapt = std::make_unique<LiteAdapt>();
     adapt->load(newLight.layers(), adaptLayers_);
-    auto playedDoc = drawn;
+    auto playedDoc = doc;
     auto lightRight = std::make_unique<SectionModel>(newLight);
     auto preampRight = std::make_unique<SuperSimplePowerAmp>(newPreamp);
     auto modulationRight = newModulation;
