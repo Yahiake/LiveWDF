@@ -19,7 +19,9 @@ void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value);
 void lean_engine_slot_on(unsigned slot, int on);
 void lean_engine_order(const uint8_t *order);
 void lean_engine_tempo(uint16_t bpm10);
-void lean_engine_expression(unsigned mode, uint8_t value);
+void lean_engine_pedal_volume(uint8_t value);           /* the volume pedal on the patch's level, 255: full */
+int lean_engine_pedal_raw(unsigned *raw);               /* the expression jack's ADC count; 0: none read */
+void lean_engine_ring_led(unsigned sw, int on);          /* footswitch A / B: red on, green off; -1: the default */
 void lean_engine_looper(int cmd);                       /* enum lean_loop_cmd */
 void lean_engine_looper_levels(uint8_t rec, uint8_t play);
 void lean_engine_tuner(int on, int mute);
@@ -29,8 +31,11 @@ int lean_store_load(unsigned n, lean_patch *p);         /* 1: a saved patch was 
 int lean_store_save(unsigned n, const lean_patch *p);   /* 0: saved */
 
 #define LEAN_GAIN_0DB 120u                              /* gains in half dB from -60 dB */
-/* settings of the pedal, not of a patch; a4: Hz - 420, cab_for: the amp every cab is adjusted for (lean_models.h) */
-typedef struct { uint8_t input, output, usb, a4, cab_for; } lean_global;
+/* settings of the pedal, not of a patch; a4: Hz - 420, cab_for: the amp every cab is adjusted for (lean_models.h),
+ * jack: what the EXP/FS jack holds, reverse: two switches as next / previous, exp_heel / exp_toe: the pedal's ADC
+ * range, 0: stock's */
+enum { LEAN_JACK_VOLUME, LEAN_JACK_WAH, LEAN_JACK_SWITCH, LEAN_JACK_SWITCHES };
+typedef struct { uint8_t input, output, usb, a4, cab_for, jack, reverse; uint16_t exp_heel, exp_toe; } lean_global;
 void lean_engine_global(const lean_global *g);
 int lean_global_load(lean_global *g);                   /* 1: saved ones were there */
 int lean_global_save(const lean_global *g);             /* 0: saved */
