@@ -1,0 +1,94 @@
+device,insns_worst_block,insns_median_block,block_share_worst,null_db,null_db_hot,iterations_per_sample,worst_block_iterations,misses,root_ports,currents,law_ports,states,nodes,parts,not_exported
+MXR Micro Amp,27813,27813,0.16,-133.6,-133.5,2.00,128,0,3,1,3,5,9,1 opamp,
+Fender Tweed Champ 5F1 - Input 1 preamp,41778,40209,0.24,-117.2,-125.3,2.62,192,0,3,2,2,3,9,1 triode,
+Dallas Rangemaster Treble Booster,108361,93266,0.622,-86.6,-107.5,2.90,223,0,3,2,2,5,5,1 bjt,
+Marshall Major 1967 - Jumped preamp,193515,190988,1.111,-101.1,-113.3,2.70,194,0,6,4,4,9,19,2 triode,
+Fender Princeton Reverb AA1164 preamp,200091,192794,1.149,-90.1,-102.2,2.72,199,0,6,4,4,8,14,2 triode,
+Ampeg B-15N Portaflex preamp,205471,199071,1.18,-112.9,-116.6,2.81,208,0,6,4,4,8,18,2 triode,
+MXR Distortion+,212409,176436,1.22,-88.5,-94.6,2.77,232,0,5,3,5,6,10,2 diode 1 opamp,
+DOD 250 Overdrive Preamp Gray,217748,180778,1.25,-95.8,-101.8,2.85,240,0,5,3,5,6,11,2 diode 1 opamp,
+Orange OR120 Graphic MkII preamp,272391,231093,1.564,-111.1,-120.6,3.28,264,0,6,4,4,14,21,2 triode,
+Mosrite Fuzzrite Silicon,329133,269325,1.89,-89.9,-89.6,3.54,287,0,6,4,4,4,8,2 bjt,
+Dan Armstrong Orange Squeezer,397314,331448,2.281,-81.1,-84.1,2.71,222,0,8,4,8,11,18,1 diode 2 jfet 1 opamp,
+Ibanez TS_808,434983,362717,2.498,-89.6,-94.7,3.02,238,0,8,4,8,6,12,2 diode 2 opamp,
+Fuzz Face,447565,345720,2.57,-95.2,-86.7,4.06,350,0,6,4,4,5,8,2 bjt,
+Marshall Guv'nor,448887,394061,2.578,-108.4,-109.5,3.09,254,3,8,4,8,14,22,2 diode 2 opamp,
+Orange OR100 preamp,449612,378972,2.582,-101.7,-108.4,4.07,333,1,6,4,4,19,32,2 triode,
+Hiwatt DR103 preamp,509154,446078,2.924,-101.9,-113.8,2.77,218,0,9,6,6,9,21,3 triode,
+Roland JC-120 preamp,529252,502339,3.039,-8.2,-8.9,2.66,202,0,8,4,8,20,36,4 jfet,
+K-MD1 Mio Driver,532921,487389,3.06,-121.3,-104.6,2.04,144,1,14,6,14,11,22,2 diode 4 opamp,
+Dunlop Cry Baby GCB-95,572541,512168,3.288,-71.2,-83.3,2.50,192,0,9,6,6,8,14,3 bjt,
+Fender Dual Showman AB763 preamp,597216,525456,3.429,-91.7,-103.3,3.28,258,0,9,6,6,8,17,3 triode,
+Fender Tweed Deluxe 5E3 - Instrument preamp,704867,616928,4.047,-103.2,-113.7,3.79,326,1220,9,6,6,7,17,3 triode,
+Colorsound Power Boost 18V,714342,570783,4.102,-99.5,-107.7,2.80,247,0,9,6,6,13,20,3 bjt,
+MSA Pedal Steel Fuzz,813056,685926,4.669,-72.5,-95.3,3.48,275,1,8,6,6,5,10,2 bjt 2 diode,
+Jordan Boss Tone - Version 3,818795,674752,4.702,-72.8,-2.7,3.49,275,28,8,6,6,5,8,2 bjt 2 diode,
+Matchless DC30 preamp,822224,644263,4.721,-100.9,-105.5,3.97,337,6,9,6,6,15,22,3 triode,
+Pro Co RAT LM308,849739,604989,4.879,-100.9,-101.8,3.70,347,0,8,5,8,14,18,3 diode 1 jfet 1 opamp,
+K-YD1 Yui Driver,854042,728119,4.904,-99.3,-101.9,3.18,260,0,10,6,10,12,21,4 diode 2 opamp,
+Jordan Boss Tone - Version 1,904103,701193,5.192,-67.8,-67.2,3.66,320,31,8,6,6,6,11,2 bjt 2 diode,
+Klon Centaur,970422,831694,5.572,-113.9,-114.8,3.07,254,0,14,6,14,16,30,2 diode 4 opamp,
+Jordan Boss Tone - Version 2,997935,754920,5.73,-67.2,-70.2,3.95,339,116,8,6,6,5,8,2 bjt 2 diode,
+Sola Sound Tone Bender Professional Mk II,1147615,760826,6.59,-101.2,-93.9,4.00,385,0,9,6,6,10,10,3 bjt,
+Fender Super Reverb AB763 preamp,1224679,1198302,7.032,-76.0,-88.0,3.49,250,0,12,8,8,12,27,4 triode,
+ZVEX Fuzz Factory,1256569,805908,7.215,-59.3,-65.6,4.17,430,49,9,6,6,6,12,3 bjt,
+Fender Bassman 5F6-A preamp,1519884,1147205,8.727,-101.9,-113.7,3.43,300,0,12,8,8,8,19,4 triode,
+K-AD1 Azusa Driver,1549866,1263850,8.9,-93.3,-94.9,3.36,278,0,13,8,12,11,17,1 bjt 4 diode 2 opamp,
+Boss SD-1 Super OverDrive,1583398,1302564,9.092,-101.2,-104.4,3.12,248,0,14,8,12,10,22,2 bjt 2 diode 2 opamp,
+Orange Rockerverb 50w preamp,1681295,1358105,9.654,-101.4,-103.4,4.24,341,203,12,8,8,15,30,4 triode,
+Maestro FZ-1 Fuzz-Tone 1962,1787164,1450866,10.262,-93.3,-96.6,3.30,262,0,12,9,9,4,10,3 bjt 3 diode,
+Marshall JCM800 2203 - High Input preamp,1922316,1631615,11.038,-96.0,-103.4,4.67,424,4133,12,8,8,12,23,4 triode,
+Fender Twin Reverb AB763 preamp,2048341,1774264,11.762,-89.7,-101.2,3.21,251,0,15,10,10,9,22,5 triode,
+Marshall JTM45 preamp,2216040,1440360,12.725,-93.9,-105.3,4.33,445,0,12,8,8,9,21,4 triode,
+Vox AC30 - Top Boost preamp,2254904,1379705,12.948,-100.3,-103.9,4.21,463,1,12,8,8,9,25,4 triode,
+Marshall 1959 Super Lead - Jumped preamp,2262343,1652507,12.991,-96.9,-102.8,4.87,459,56,12,8,8,12,26,4 triode,
+Sunn Model T preamp,2363533,1611996,13.572,-103.5,-110.2,4.95,479,1,12,8,8,9,25,4 triode,
+Origin Effects Cali76 FET Compressor (Circuit Approximation),2396894,2008418,13.763,-99.5,-89.9,2.67,222,0,25,10,25,6,34,2 diode 1 jfet 7 opamp,
+Fender Deluxe Reverb AB763 preamp,2426762,2044774,13.935,-74.3,-86.0,3.80,293,0,15,10,10,12,22,5 triode,
+UMI Buzz Tone & Volume Expander,2823384,2616014,16.212,-121.3,-112.4,21.99,1536,1309944,7,5,5,9,13,2 bjt 1 diode,
+Laney GH100L - Drive preamp,2970803,2380739,17.059,-105.5,-99.0,4.37,354,0,15,10,10,12,29,5 triode,
+EHX Big Muff Pi Ram's Head Violet,3244752,2730818,18.632,-84.7,-90.2,3.06,247,0,16,12,12,13,25,4 bjt 4 diode,
+Mesa Boogie Mark IIC+ - Lead preamp,3291287,2874598,18.899,-53.4,-56.1,3.60,279,0,18,12,12,25,44,6 triode,
+Boss GE-7 Equalizer,3322412,2488175,19.078,-89.7,-101.9,2.24,192,0,30,11,29,22,61,1 bjt 9 opamp,
+MXR Phase 90 Script,3737011,3084658,21.459,-28.8,-29.9,2.45,194,1,29,12,28,18,34,1 bjt 4 jfet 6 opamp,
+Boss DS-1A Distortion,4140822,3040064,23.777,-95.8,-95.4,3.59,321,1,19,12,16,15,28,3 bjt 4 diode 2 opamp,
+Peavey 5150 - Lead preamp,4457592,3169642,25.596,-35.1,-38.2,4.52,447,34747,18,12,12,20,42,6 triode,
+Ampeg VT-40 preamp,4577330,3808223,26.284,-115.7,-116.5,3.19,262,0,21,14,14,22,47,7 triode,
+Nobels ODR-1 Natural Overdrive,4806132,4088126,27.598,-89.7,-88.4,3.02,249,0,23,12,22,31,44,1 bjt 4 diode 2 jfet 4 opamp,
+MXR M108S Ten Band EQ (Rev E Reference),4900802,4900802,28.141,-112.8,-112.8,2.00,129,0,45,15,45,30,64,15 opamp,
+Mesa Boogie Triple Rectifier preamp,4917701,3451063,28.238,-95.7,-97.0,6.61,781,58923,15,10,10,23,48,5 triode,
+ENGL E530 - Lead Hi Gain preamp,6445074,4527827,37.009,-62.9,-74.3,14.20,1293,682047,12,8,8,14,30,4 triode,
+Mesa Boogie Dual Rectifier preamp,7756639,3421601,44.54,-90.9,-94.8,9.02,1028,208351,15,10,10,24,57,5 triode,
+Roger Mayer Octavia Transistor,8137427,5659310,46.727,-69.8,-23.5,3.49,341,5,23,16,16,12,23,7 bjt 2 diode,
+Boss PQ-4 Parametric EQ,8938731,7659570,51.328,-110.5,-106.0,2.65,218,0,41,17,38,25,54,3 bjt 1 jfet 10 opamp,
+Soldano SLO-100 - Overdrive preamp,11029321,7602746,63.332,-87.5,-88.1,4.78,465,0,24,16,16,18,42,8 triode,
+Diezel VH4 - Channel 3 preamp,12979237,6212898,74.529,-88.4,-90.4,8.92,1177,176709,18,12,12,12,36,6 triode,
+EVH 5150 III 100S Stealth - Channel 3 preamp,13561267,6860722,77.871,-41.6,-49.7,7.19,999,90093,21,14,14,21,44,7 triode,
+Boss MT-2 Metal Zone,15761550,11535096,90.506,-95.0,-88.3,3.38,310,3,40,19,36,38,61,4 bjt 2 diode 1 jfet 8 opamp,
+Marshall Valvestate 8100 - Boost Channel preamp,20847396,20847396,119.71,10.4,40.1,23.91,1536,1463317,24,12,22,21,43,3 diode 5 opamp 2 triode,
+Boss DS-2 Turbo Distortion,22271578,22271578,127.888,8.2,0.3,23.83,1536,1452188,36,25,28,36,60,8 bjt 6 diode 3 jfet,
+Boss BD-2 Blues Driver,,,,,,,,,32,,,,43,,diode stack or vacuum diode
+Boss BF-2 Flanger,,,,,,,,,32,,,,51,,time-varying sources or controlled parts
+Boss CE-2 Chorus,,,,,,,,,24,,,,40,,time-varying sources or controlled parts
+Boss CS-3 Compression Sustainer (August 1986),,,,,,,,,35,,,,41,,time-varying sources or controlled parts
+Boss DM-2 Analog Delay,,,,,,,,,30,,,,62,,time-varying sources or controlled parts
+Boss HM-2 Heavy Metal,,,,,,,,,38,,,,54,,diode stack or vacuum diode
+Boss NS-2 Noise Suppressor,,,,,,,,,20,,,,44,,time-varying sources or controlled parts
+Boss TR-2 Tremolo,,,,,,,,,10,,,,34,,time-varying sources or controlled parts
+Diamond CPR-1 (Quartz Reference),,,,,,,,,22,,,,40,,time-varying sources or controlled parts
+EHX Deluxe Memory Man,,,,,,,,,37,,,,93,,time-varying sources or controlled parts
+EHX Electric Mistress 9V,,,,,,,,,18,,,,36,,time-varying sources or controlled parts
+EHX Small Clone MN3007,,,,,,,,,19,,,,39,,time-varying sources or controlled parts
+EHX Small Stone Issue J,,,,,,,,,52,,,,59,,time-varying sources or controlled parts
+ISP Decimator II G String (Noise Terminator Reference),,,,,,,,,40,,,,42,,time-varying sources or controlled parts
+MXR Carbon Copy Analog Delay,,,,,,,,,37,,,,92,,time-varying sources or controlled parts
+MXR Dyna Comp CA3080,,,,,,,,,22,,,,25,,time-varying sources or controlled parts
+MXR M234 Analog Chorus,,,,,,,,,37,,,,65,,time-varying sources or controlled parts
+Marshall 2555 Silver Jubilee - Lead preamp,,,,,,,,,15,,,,36,,diode stack or vacuum diode
+Marshall Bluesbreaker Mk I,,,,,,,,,8,,,,19,,diode stack or vacuum diode
+Mike Morin Preamp preamp,,,,,,,,,,,,,,,The circuit has no preamp output
+Musitronics Mu-Tron III,,,,,,,,,23,,,,34,,time-varying sources or controlled parts
+Orange Thunderverb 50w preamp,,,,,,,,,,,,,,,The circuit has no preamp output
+Peavey Decade preamp,,,,,,,,,,,,,,,The circuit has no preamp output
+Shin-ei Univox Uni-Vibe 915,,,,,,,,,45,,,,59,,time-varying sources or controlled parts
+Vox AC15 No. 3 - EF86 Normal preamp,,,,,,,,,3,,,,12,,pentode law not ported
