@@ -9,9 +9,9 @@
 
 #define RIG_LITE_ARENA 8192u
 /* ADC full scale at the jack over the plugin's Instrument full scale (-18 dBFS sine = 77.5 mV rms, 0.8706 V peak), so the
- * models hear a guitar as the plugin does. Jack: ES7243 AVDD/3.3 = 1 Vrms at 3.3 V, PGA 0x08 = 0x11 (+1 dB in ESP-ADF's
- * table), front end taken as unity (not measured): 1.26 V peak. */
-#define RIG_VOLTS (1.26f / 0.8706f)
+ * models hear a guitar as the plugin does. ES7243 AVDD/3.3 = 1 Vrms at 3.3 V with stock's PGA (0x08 = 0x11) gives 1.26 V
+ * peak, but the owner's playing reads 24 dB lower at the ADC than in his desktop takes (12-09): the front end attenuates. */
+#define RIG_VOLTS (15.848932f * 1.26f / 0.8706f)
 
 typedef struct {
     uint8_t model, on, engine, ready, knob[LEAN_KNOBS];
