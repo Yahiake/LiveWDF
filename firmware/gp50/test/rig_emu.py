@@ -148,11 +148,10 @@ def play(target, frames, models, slots, knobs, signal, test=False, move=True, on
     worst, out = 0, []
     half = len(signal) // BLOCK // 2
     for b in range(len(signal) // BLOCK):
-        if b == half and move:                            # every slot's first knob moves
+        if b == half and move:                            # every slot's first knob moves, as lean_firmware.c sends a turn
             for s, i in enumerate(slots):
-                k = list(knobs[s])
-                k[0] = (k[0] + 64) % 256
-                target.command(slot_frame(models, s, i, k, 1 if on is None else on[s]))
+                if i is not None:
+                    target.command(frame(CMD_KNOB, bytes([s, 0, (knobs[s][0] + 64) % 256])))
         c, lr = target.block_io(signal[b * BLOCK:(b + 1) * BLOCK])
         worst = max(worst, c)
         out.append(np.stack(lr))
@@ -200,7 +199,7 @@ def main():
     ap.add_argument('opengp5', type=Path)
     ap.add_argument('out', type=Path)
     ap.add_argument('--seconds', type=float, default=3.0)
-    ap.add_argument('--block', type=int, default=64, choices=(16, 32, 48, 64), help='samples per DSP block (firmware.json audio.block)')
+    ap.add_argument('--block', type=int, default=64, choices=(16, 24, 32, 48, 64), help='samples per DSP block (firmware.json audio.block)')
     ap.add_argument('--only', help='comma-separated patch names')
     ap.add_argument('--patches', action='store_true', help='the factory patches only')
     ap.add_argument('--all', action='store_true', help='every model of the collection (pack_models.py --all)')
