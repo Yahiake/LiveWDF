@@ -16,10 +16,9 @@ uint32_t lean_model_cycles(unsigned model)
 
 static rig_fit patch_fit(const lean_patch *p, unsigned slot, unsigned model)
 {
-    const uint32_t steady = LEAN_OVERHEAD_CYCLES + LEAN_LOOPER_CYCLES;
-    const uint32_t spike = LEAN_OVERHEAD_CYCLES + LEAN_LOOPER_WORST_CYCLES
-                           - LEAN_BLOCK_CYCLES * (1000u - RIG_BUDGET_HEADROOM_PERMILLE) / 1000u;
-    const rig_budget budget = { LEAN_BLOCK_CYCLES, steady > spike ? steady : spike, LEAN_LITE_SLOTS * LEAN_RAM_ARENA };
+    const rig_budget budget = { LEAN_BLOCK_CYCLES, LEAN_OVERHEAD_CYCLES + LEAN_LOOPER_WORST_CYCLES + LEAN_MARGIN_CYCLES
+                                - LEAN_BLOCK_CYCLES * (1000u - RIG_BUDGET_HEADROOM_PERMILLE) / 1000u,   /* our own margin, not the headroom */
+                                LEAN_LITE_SLOTS * LEAN_RAM_ARENA };
     rig_cost c[LEAN_SLOTS];
     for (unsigned s = 0; s < LEAN_SLOTS; s++) {
         unsigned m = s == slot ? model : p->slot[s].model;

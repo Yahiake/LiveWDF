@@ -10,17 +10,17 @@
 
 #define LEAN_BLOCK_CYCLES 278464u       /* DSP cycles per 64 samples at 44.1 kHz */
 #define LEAN_CYCLES_PER_KSLOT 2590u     /* cycles per 1000 emulated slots, code and state in the 128 KB bank */
-/* Measured on the pedal (E30, image 11, Champ Clean): the block outside the rig (platform, USB audio, audio link,
- * fw_process, idle looper) and the looper's typical (overdub) and worst (record -> play) blocks. The rig may take what
- * leaves the steady block at the headroom and the looper's worst block under 100 %. */
-#define LEAN_OVERHEAD_CYCLES 35200u
 #ifndef GP5_BLOCK
 #define GP5_BLOCK 64u
 #endif
-/* the looper per 64 samples at GP5_BLOCK: a call costs a fixed part and a part per sample (M4 emulator at 16, 24, 32,
- * 64, scaled to the pedal's 64); its codec work runs a few steps a call, so the worst call is mostly per sample too */
-#define LEAN_LOOPER_CYCLES ((2170u + 300u * GP5_BLOCK) * 64u / GP5_BLOCK)
-#define LEAN_LOOPER_WORST_CYCLES ((9670u + 987u * GP5_BLOCK) * 64u / GP5_BLOCK)
+/* What a block takes besides the rig, per 64 samples at GP5_BLOCK, measured on the pedal: the work outside the rig with
+ * the looper idle (34.7k at 64, image 11; 21.0k at 32, the busy status word without the link waits, 12-09), the looper's
+ * worst call (the M4 emulator's shape at 16-64, scaled to the pedal's 43.7k at 32 over record, play, overdub and punch)
+ * and the margin: the longest the main loop held the next block back (31.8k at 32, a status reply). The rig may take the
+ * rest, so its worst block plus all three stays inside the block. */
+#define LEAN_OVERHEAD_CYCLES ((7300u + 428u * GP5_BLOCK) * 64u / GP5_BLOCK)
+#define LEAN_LOOPER_WORST_CYCLES ((10230u + 1044u * GP5_BLOCK) * 64u / GP5_BLOCK)
+#define LEAN_MARGIN_CYCLES (31800u * 64u / GP5_BLOCK)
 #define LEAN_RAM_ARENA 7680u            /* per Lite slot: the largest Lite (5150 III) is 7556 B; ten fit the 128 KB bank */
 /* A patch with slots on the control CPU (lean_patch.ctl): the DSP waits for the run's answer, which comes first in the
  * link's exchange; the wire's bytes up to it per 64 samples, 192 cycles a byte */
