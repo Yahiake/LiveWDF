@@ -10,7 +10,7 @@ from pathlib import Path
 
 KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
 NAMES = ['loop', 'pos', 'len', 'rec', 'cap', 'tuner', 'in_peak', 'out_peak', 'rig_worst', 'late', 'ready',
-         'looper_last', 'looper_worst', 'fw_worst', 'link_lag']
+         'looper_last', 'looper_worst', 'fw_worst', 'link_lag', 'mix_peak', 'clips']
 WORDS = len(NAMES) + 16
 
 

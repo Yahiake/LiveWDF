@@ -32,6 +32,24 @@ static float test_input(void)
 }
 static float in_peak, out_peak, input = 1.0f, input_to = 1.0f, volume = 1.0f, volume_to = 1.0f;
 
+/* The end of the chain, after the global output level: a block gain that holds peaks at LIMIT_AT (down at once, up about
+ * 6 dB/s once the block peak is a dB under it), then a cubic knee from -6 dBFS that meets the ceiling with zero slope,
+ * so nothing hard-clips and a steady tone never sits in the knee. */
+#define LIMIT_KNEE 0.5f
+#define LIMIT_AT 0.75f
+#define LIMIT_UP 1.001f
+#define LIMIT_W (1.5f * (0.99f - LIMIT_KNEE))
+static float limit_g = 1.0f, mix_peak;   /* mix_peak: before the limiter, at the global output level */
+static uint32_t clips;                    /* samples past the old +-0.999 clamp, before the limiter */
+static inline float soft_knee(float x)
+{
+    float a = __builtin_fabsf(x);
+    if (a <= LIMIT_KNEE) return x;
+    float u = (a - LIMIT_KNEE) * (1.0f / LIMIT_W);
+    float y = u >= 1.0f ? 0.99f : LIMIT_KNEE + LIMIT_W * u * (1.0f - u * u * (1.0f / 3.0f));
+    return x < 0.0f ? -y : y;
+}
+
 static void fw_init(void)
 {
     lean_looper_init(&looper, LOOP_MEM, LEAN_LOOP_BYTES);
@@ -79,13 +97,24 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
         }
     }
     peak = out_peak;
-    float g = volume, step = (volume_to - volume) * (1.0f / GP5_BLOCK);
+    float g = volume, step = (volume_to - volume) * (1.0f / GP5_BLOCK), top = 0.0f;
     volume = volume_to;
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
         g += step;
-        float l = g * left[n], r = g * right[n];
-        l = l > 0.999f ? 0.999f : l < -0.999f ? -0.999f : l;
-        r = r > 0.999f ? 0.999f : r < -0.999f ? -0.999f : r;
+        left[n] *= g, right[n] *= g;
+        float a = __builtin_fabsf(left[n]), b = __builtin_fabsf(right[n]);
+        top = a > top ? a : top, top = b > top ? b : top;
+        clips += (a > 0.999f) + (b > 0.999f);
+    }
+    mix_peak = top > mix_peak ? top : mix_peak;
+    float lg = limit_g, lg_to = lg;
+    if (top * lg > LIMIT_AT) lg_to = LIMIT_AT / top;
+    else if (top * lg * LIMIT_UP < LIMIT_AT * 0.89f) lg_to = lg * LIMIT_UP < 1.0f ? lg * LIMIT_UP : 1.0f;
+    float lstep = (lg_to - lg) * (1.0f / GP5_BLOCK);
+    limit_g = lg_to;
+    for (unsigned n = 0; n < GP5_BLOCK; n++) {
+        lg += lstep;
+        float l = soft_knee(lg * left[n]), r = soft_knee(lg * right[n]);
         float a = __builtin_fabsf(l);
         peak = a > peak ? a : peak;
         out_left[n] = (int32_t)(l * GP5_FULL_SCALE);
@@ -116,7 +145,10 @@ static void put_status(uint8_t *p, int reset)
     w[LEAN_ST_LOOPER_WORST] = looper_worst;
     w[LEAN_ST_FW_WORST] = fw_worst;
     w[LEAN_ST_LINK_LAG] = link_lag;
-    in_peak = out_peak = 0.0f;
+    w[LEAN_ST_MIX_PEAK] = (uint32_t)(mix_peak * 1e6f);
+    w[LEAN_ST_CLIPS] = clips;
+    in_peak = out_peak = mix_peak = 0.0f;
+    clips = 0;
     if (reset) {
         rig_total_worst = looper_worst = fw_worst = 0;
         for (unsigned s = 0; s < LEAN_SLOTS; s++) rig[s].worst = 0;

@@ -4,7 +4,7 @@
   rig_emu.py OPENGP5_TREE OUT_DIR [--seconds S]
 
 For every factory patch and for every model alone in its slot: the frames the control side sends (lean_firmware.c's
-order: hold, model data, slot states, hold off), then take-143950 (44.1 kHz, volts / 1.2 V full scale) block by block,
+order: hold, model data, slot states, hold off), then take-143950 (44.1 kHz, plugin samples / RIG_VOLTS) block by block,
 a knob move on every slot half-way. Reported: the firmware's own per-slot cycle counters (in the emulator they read
 the emulated instruction count, so they are slots), the patch's worst block, the null of the M4 output against the
 same source built for the computer, and the DSP RAM. Writes OUT_DIR/rig_emu.json and OUT_DIR/measured.json (worst
@@ -23,7 +23,7 @@ import build                                                # noqa: E402  (the D
 
 KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
 CMD_BEGIN, CMD_DATA, CMD_END, CMD_SLOT, CMD_HOLD, CMD_STATUS, CMD_KNOB, CMD_SET = range(0x7F20, 0x7F28)
-ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 15
+ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 17
 CHUNK = 384
 STOP = 0x20006BF0
 
@@ -194,8 +194,8 @@ def main():
     sizes = dict((n, int(s, 16)) for n, s in __import__('re').findall(r'^\s*\d+\s+(\.\S+)\s+([0-9a-f]+)', run('arm-none-eabi-objdump', '-h', elf), __import__('re').M))
     m4, host = M4(elf), Host(so)
     x = np.fromfile(pack / 'di-44k1.f32', np.float32)[:int(a.seconds * 44100) // 64 * 64]
-    signal = np.clip(np.round(x.astype(np.float64) / 1.2 * 2 ** 31), -2 ** 31, 2 ** 31 - 1).astype(np.int32)
-    defaults = lambda i: [v for _, v in models[i]['knobs']] + [0] * (6 - len(models[i]['knobs'])) if i is not None else [0] * 6
+    signal = np.clip(np.round(x.astype(np.float64) / (1.26 / 0.8706) * 2 ** 31), -2 ** 31, 2 ** 31 - 1).astype(np.int32)
+    defaults = lambda i: [v for _, v in models[i]['knobs']] + [0] * (11 - len(models[i]['knobs'])) if i is not None else [0] * 11
     result = dict(ram=dict(text=sizes.get('.text'), vars=sizes.get('.data', 0) + sizes.get('.bss', 0),
                            large=sizes.get('.large'), code_ram=sizes.get('.code_ram')), patches=[], models=[])
     measured = json.loads((out / 'measured.json').read_text()) if (out / 'measured.json').exists() else {}
