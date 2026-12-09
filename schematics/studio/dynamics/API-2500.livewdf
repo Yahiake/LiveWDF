@@ -404,8 +404,8 @@
       "properties": {
         "select": "0",
         "label": "Old Feedback",
-        "steps": "Feed-forward|Feedback",
-        "display": "Detector"
+        "steps": "New|Old",
+        "display": "Type"
       },
       "values": {},
       "visual": {
@@ -1413,8 +1413,8 @@
       "properties": {
         "select": "0",
         "label": "Old Feedback",
-        "steps": "Feed-forward|Feedback",
-        "display": "Detector"
+        "steps": "New|Old",
+        "display": "Type"
       },
       "values": {},
       "visual": {

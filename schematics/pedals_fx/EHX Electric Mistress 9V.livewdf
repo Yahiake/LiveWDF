@@ -1125,7 +1125,7 @@
       "properties": {
         "label": "Filter Matrix",
         "select": "0",
-        "steps": "Flanger|Filter Matrix",
+        "steps": "Flanger|Matrix",
         "display": "Mode"
       },
       "type": "switch_res",
@@ -1142,7 +1142,7 @@
       "properties": {
         "label": "Filter Matrix",
         "select": "0",
-        "steps": "Flanger|Filter Matrix",
+        "steps": "Flanger|Matrix",
         "display": "Mode"
       },
       "type": "switch_res",
