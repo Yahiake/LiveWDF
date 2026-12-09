@@ -615,10 +615,13 @@ static void draw_detail(void)
     char s[12];
     const lean_model *m = model_of(ui.focus);
     if (!m) { draw_play(); return; }
-    draw_list_header(m->name, lean_kind_name[ui.focus]);
+    unsigned rows = (m->knobs + 2u) / 3u, first = ui.page / 2u * 2u;     /* two rows a page */
+    char head[16], *e = put(head, lean_kind_name[ui.focus]);
+    if (rows > 2u) { e = put_u(put(e, " "), ui.page / 2u + 1u); put_u(put(e, "/"), (rows + 1u) / 2u); }
+    draw_list_header(m->name, head);
     if (!m->knobs) text_center(80, 50, &gp5_font_sans_12, "no knobs", DIM);
-    for (unsigned k = 0; k < m->knobs; k++) {
-        int y = 20 + (int)(k / 3u) * DETAIL_ROW_H, cx = 27 + 53 * (int)(k % 3u), active = k / 3u == ui.page;
+    for (unsigned k = first * 3u; k < m->knobs && k < first * 3u + 6u; k++) {
+        int y = 20 + (int)(k / 3u - first) * DETAIL_ROW_H, cx = 27 + 53 * (int)(k % 3u), active = k / 3u == ui.page;
         uint8_t v = ui.patch.slot[ui.focus].knob[k];
         knob(cx - 12, y + 14, v, active ? MINT : FAINT);
         knob_value(s, v);
@@ -627,7 +630,7 @@ static void draw_detail(void)
         else text_clip(cx - 25, y + 25, &gp5_font_sans_12, m->knob_name[k], 50, DIM);
     }
     if (m->knobs) {
-        int y = 20 + ui.page * DETAIL_ROW_H;
+        int y = 20 + (int)(ui.page - first) * DETAIL_ROW_H;
         fill(0, y, LEAN_W, 1, MINT);
         fill(0, y + DETAIL_ROW_H - 2, LEAN_W, 1, MINT);
         fill(0, y, 1, DETAIL_ROW_H - 1, MINT);

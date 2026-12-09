@@ -24,7 +24,7 @@ static unsigned q_head, q_tail;
 static lean_patch rig_want;                /* what the DSP should play */
 static uint8_t dsp_model[LEAN_SLOTS];      /* whose data the DSP holds per slot */
 static uint8_t slot_dirty, hold_sent, status_reset, order_dirty;
-static uint8_t knob_dirty[LEAN_SLOTS];     /* bit k: knob k, bit 7: on / off */
+static uint16_t knob_dirty[LEAN_SLOTS];    /* bit k: knob k, bit 15: on / off */
 static int32_t blob_at = -1;               /* the upload of the first slot whose data the DSP lacks: -1 = not begun */
 static uint8_t last[LEAN_BLOB_CHUNK + 16u];
 static unsigned last_n, resend, fails;
@@ -110,10 +110,10 @@ static unsigned next_frame(uint8_t *p)
         if (knob_dirty[s]) {
             unsigned k = 0;
             while (!(knob_dirty[s] >> k & 1u)) k++;
-            knob_dirty[s] &= (uint8_t)~(1u << k);
+            knob_dirty[s] &= (uint16_t)~(1u << k);
             p[4] = (uint8_t)s;
-            p[5] = k == 7u ? LEAN_KNOB_ON : (uint8_t)k;
-            p[6] = k == 7u ? rig_want.slot[s].on : rig_want.slot[s].knob[k];
+            p[5] = k == 15u ? LEAN_KNOB_ON : (uint8_t)k;
+            p[6] = k == 15u ? rig_want.slot[s].on : rig_want.slot[s].knob[k];
             return head(p, LEAN_CMD_KNOB, 7);
         }
     if (q_tail != q_head) {
@@ -177,7 +177,7 @@ void lean_engine_load(const lean_patch *p)
 void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value)
 {
     rig_want.slot[slot].knob[knob] = value;
-    knob_dirty[slot] |= (uint8_t)(1u << knob);
+    knob_dirty[slot] |= (uint16_t)(1u << knob);
 }
 
 void lean_engine_order(const uint8_t *order)
@@ -189,7 +189,7 @@ void lean_engine_order(const uint8_t *order)
 void lean_engine_slot_on(unsigned slot, int on)
 {
     rig_want.slot[slot].on = (uint8_t)on;
-    knob_dirty[slot] |= 0x80u;
+    knob_dirty[slot] |= 0x8000u;
 }
 
 void lean_engine_tempo(uint16_t bpm10) { send(LEAN_ID_TEMPO, bpm10); }

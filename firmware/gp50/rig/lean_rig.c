@@ -11,7 +11,8 @@
 #define RIG_VOLTS 1.2f                    /* guitar volts at digital full scale, as the pack firmware */
 
 typedef struct {
-    uint8_t model, on, engine, ready, knob[LEAN_KNOBS], knob_new;
+    uint8_t model, on, engine, ready, knob[LEAN_KNOBS];
+    uint16_t knob_new;                    /* bit k: knob k changed */
     float gain;
     uint32_t bytes, received, last, worst;
     lite_player *lite;
@@ -88,7 +89,8 @@ static void cab_mix(uint8_t transparency)
 static void slot_knobs(rig_slot *s)
 {
     if (s->engine == LEAN_ENGINE_LITE && s->lite)
-        for (unsigned k = 0; k < LEAN_KNOBS; k++) lite_player_set_knob(s->lite, (int)k, (float)s->knob[k] / 255.0f);
+        for (unsigned k = 0; k < LEAN_KNOBS; k++)
+            if (s->knob_new >> k & 1u) lite_player_set_knob(s->lite, (int)k, (float)s->knob[k] / 255.0f);
     if (s->engine == LEAN_ENGINE_CAB) s->gain = powf(10.0f, ((float)s->knob[0] - 128.0f) * (12.0f / 128.0f / 20.0f)), cab_mix(s->knob[1]);
 }
 
@@ -102,7 +104,7 @@ GP5_CODE_RAM static void rig_process(const float *in, float *out)
     for (unsigned i = 0; i < LEAN_SLOTS; i++) {
         rig_slot *s = &rig[rig_order[i]];
         uint32_t t0 = GP5_CYCLE_COUNT();
-        if (s->knob_new) { s->knob_new = 0; slot_knobs(s); }
+        if (s->knob_new) { slot_knobs(s); s->knob_new = 0; }
         if (s->model == LEAN_NO_MODEL || !s->on || !s->ready || rig_hold) { s->last = 0; continue; }
         switch (s->engine) {
         case LEAN_ENGINE_LITE: lite_player_process(s->lite, x, (int)GP5_BLOCK); out_gain = s->gain; break;
@@ -162,7 +164,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
     }
     if (cmd == LEAN_CMD_KNOB && n >= 7u && slot < LEAN_SLOTS) {
         if (p[5] == LEAN_KNOB_ON) rig[slot].on = p[6];
-        else if (p[5] < LEAN_KNOBS) rig[slot].knob[p[5]] = p[6], rig[slot].knob_new = 1;
+        else if (p[5] < LEAN_KNOBS) rig[slot].knob[p[5]] = p[6], rig[slot].knob_new |= (uint16_t)(1u << p[5]);
         return 1;
     }
     if (cmd < LEAN_CMD_BLOB_BEGIN || cmd > LEAN_CMD_SLOT || slot >= LEAN_SLOTS) return 0;
@@ -187,7 +189,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         s->received = at;
     } else if (cmd == LEAN_CMD_BLOB_END) {
         s->ready = s->received == s->bytes && blob_check(s, arena);
-        s->knob_new = s->ready;
+        s->knob_new = s->ready ? 0xFFFFu : 0u;
         if (!s->ready) gp5_log("rig: slot %u model %u refused (%u of %u bytes)", slot, s->model, (unsigned)s->received, (unsigned)s->bytes);
     } else if (cmd == LEAN_CMD_SLOT && n >= 12u + LEAN_KNOBS) {
         uint8_t engine = p[7];
@@ -201,7 +203,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         uint32_t g = rig_get32(p + 8 + LEAN_KNOBS);
         memcpy(&s->gain, &g, 4);
         s->worst = 0;
-        s->knob_new = 1;
+        s->knob_new = 0xFFFFu;
 
     }
     return 1;

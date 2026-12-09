@@ -23,7 +23,7 @@ const lean_model lean_model_table[] = {
     { "Plexi 1959", 2, 0, 5, 17683u, 5692u, 1.603773636e+00f, lean_pack_data + 70248, 5708u, { "Loudness II", "Treble", "Bass", "Mid", "Loudness I" }, { 153, 133, 154, 148, 168 } },
     { "JCM800", 2, 0, 5, 17720u, 5692u, 2.371304144e+00f, lean_pack_data + 75960, 5708u, { "Pre Vol", "Treble", "Bass", "Mid", "Mstr Vol" }, { 83, 51, 154, 148, 153 } },
     { "5150 Lead", 2, 0, 5, 18924u, 5808u, 1.845659926e+00f, lean_pack_data + 81672, 5824u, { "Pre Gain", "High", "Low", "Mid", "Post Gain" }, { 51, 128, 145, 140, 157 } },
-    { "SLO-100", 2, 0, 6, 19341u, 6104u, 1.814643415e+00f, lean_pack_data + 87496, 6120u, { "Drive Pre", "Treble", "Bass", "Mid", "Norm Pre", "Norm Mstr" }, { 1, 140, 148, 140, 0, 128 } },
+    { "SLO-100", 2, 0, 7, 19341u, 6104u, 1.806004286e+00f, lean_pack_data + 87496, 6120u, { "Drive Pre", "Treble", "Bass", "Mid", "Norm Pre", "Norm Mstr", "Drive Mstr" }, { 1, 140, 148, 140, 0, 128, 150 } },
     { "Twin Reverb", 2, 0, 4, 20552u, 6268u, 1.713389709e+00f, lean_pack_data + 93616, 6284u, { "VOLUME", "TREBLE", "BASS", "MIDDLE" }, { 153, 164, 171, 178 } },
     { "Champ PA", 3, 0, 0, 20160u, 4164u, 1.001228644e+00f, lean_pack_data + 99904, 4180u, { 0 }, { 0 } },
     { "SLO PA", 3, 0, 1, 22318u, 5244u, 8.199745318e-01f, lean_pack_data + 104088, 5260u, { "Pres" }, { 128 } },
@@ -35,7 +35,7 @@ const lean_model lean_model_table[] = {
     { "JCM800 PA", 3, 0, 1, 26456u, 4628u, 1.442056868e+00f, lean_pack_data + 131872, 4644u, { "Pres" }, { 97 } },
     { "5150 PA", 3, 0, 2, 26858u, 4288u, 1.207667695e+00f, lean_pack_data + 136520, 4304u, { "Resonance", "Pres" }, { 214, 185 } },
     { "Neve 1073", 4, 0, 1, 12443u, 3884u, 1.306267357e+00f, lean_pack_data + 140824, 3900u, { "Line sensitivity 0 / -10 dBm" }, { 0 } },
-    { "Series 600", 4, 0, 6, 14216u, 6516u, 1.556418790e+00f, lean_pack_data + 144728, 6532u, { "Ch Fader", "+4 dBu Line", "Input Trim", "Low Cut", "High", "High Mid Gain" }, { 131, 255, 95, 0, 128, 128 } },
+    { "Series 600", 4, 0, 11, 14216u, 6516u, 1.542447902e+00f, lean_pack_data + 144728, 6532u, { "Ch Fader", "+4 dBu Line", "Input Trim", "Low Cut", "High", "High Mid Gain", "High Mid Freq", "Low Mid Gain", "Low Mid Freq", "Low", "EQ Bypass" }, { 131, 255, 95, 0, 128, 128, 111, 128, 111, 128, 0 } },
     { "API 312", 4, 0, 1, 17526u, 4568u, 7.621027756e-01f, lean_pack_data + 151264, 4584u, { "Gain" }, { 0 } },
     { "4x12 Green", 5, 1, 2, 7570u, 0u, 1.000000000e+00f, lean_pack_data + 155848, 860u, { "Level", "Transp" }, { 128, 0 } },
     { "1x12 Deluxe", 5, 1, 2, 7570u, 0u, 1.000000000e+00f, lean_pack_data + 156712, 860u, { "Level", "Transp" }, { 128, 0 } },
@@ -45,7 +45,7 @@ const lean_model lean_model_table[] = {
     { "Hall", 7, 4, 2, 0u, 0u, 1.000000000e+00f, 0, 0u, { "Mix", "Decay" }, { 60, 70 } },
 };
 const unsigned lean_model_count = sizeof lean_model_table / sizeof lean_model_table[0];
-const uint32_t lean_pack_id = 0x8d3cc80cu;
+const uint32_t lean_pack_id = 0xaa85a2f6u;
 
 const lean_patch lean_factory[] = {
     { "Champ Clean", 0, 252, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 10, 1, { 177 } }, { 20, 1, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 33, 1, { 128, 0 } }, { 36, 1, { 70, 90, 150 } }, { 37, 1, { 60, 70 } } }, { 0, 1, 2, 3, 4, 5, 6, 7 } },
@@ -56,7 +56,7 @@ const lean_patch lean_factory[] = {
     { "Plexi", 0, 137, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 15, 1, { 153, 133, 154, 148, 168 } }, { 22, 1, { 97 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 32, 1, { 128, 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 37, 1, { 60, 70 } } }, { 0, 1, 2, 3, 4, 5, 6, 7 } },
     { "JCM800", 0, 125, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 16, 1, { 83, 51, 154, 148, 153 } }, { 27, 1, { 97 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 32, 1, { 128, 0 } }, { 36, 1, { 70, 90, 150 } }, { 37, 1, { 60, 70 } } }, { 0, 1, 2, 3, 4, 5, 6, 7 } },
     { "5150 Lead", 0, 220, 1200, { { 0, 1, { 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 17, 1, { 51, 128, 145, 140, 157 } }, { 28, 1, { 214, 185 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 32, 1, { 128, 0 } }, { 36, 1, { 70, 90, 150 } }, { LEAN_NO_MODEL, 0, { 0 } } }, { 0, 1, 2, 3, 4, 5, 6, 7 } },
-    { "SLO Lead", 0, 181, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 18, 1, { 1, 140, 148, 140, 0, 128 } }, { 21, 1, { 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 34, 1, { 128, 0 } }, { 36, 1, { 70, 90, 150 } }, { 37, 1, { 60, 70 } } }, { 0, 1, 2, 3, 4, 5, 6, 7 } },
+    { "SLO Lead", 0, 181, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 18, 1, { 1, 140, 148, 140, 0, 128, 150 } }, { 21, 1, { 128 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 34, 1, { 128, 0 } }, { 36, 1, { 70, 90, 150 } }, { 37, 1, { 60, 70 } } }, { 0, 1, 2, 3, 4, 5, 6, 7 } },
     { "RAT Champ", 0, 139, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { 8, 1, { 99, 185, 124 } }, { 10, 1, { 177 } }, { 20, 1, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 34, 1, { 128, 0 } }, { 36, 1, { 70, 90, 150 } }, { 37, 1, { 60, 70 } } }, { 0, 1, 2, 3, 4, 5, 6, 7 } },
     { "DOD Champ", 0, 198, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { 4, 1, { 183, 146 } }, { 10, 1, { 177 } }, { 20, 1, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 33, 1, { 128, 0 } }, { 36, 1, { 70, 90, 150 } }, { 37, 1, { 60, 70 } } }, { 0, 1, 2, 3, 4, 5, 6, 7 } },
     { "Bass DI", 0, 252, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 29, 1, { 0 } }, { 35, 1, { 128, 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } } }, { 0, 1, 2, 3, 4, 5, 6, 7 } },

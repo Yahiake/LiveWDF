@@ -10,7 +10,7 @@ per block: the E23 cost table for Lites, the rig's own measurement (rig_emu.py) 
 has a number. Writes firmware/gp50/opengp5/nds32/lean_pack.c (in git) and lean_pack_data.c (not), OUT_DIR/manifest.json and
 OUT_DIR/blobs/. Fails when a factory patch does not
 fit the budget rule (lean_models.c)."""
-import argparse, json, struct, subprocess, sys, zlib
+import argparse, json, re, struct, subprocess, sys, zlib
 from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
@@ -203,7 +203,7 @@ def main():
         blob = (out / 'blobs' / f'{profile}.lite').read_bytes()
         prof = json.loads((profiles / f'{profile}.json').read_text())
         knobs = []
-        for kn in prof.get('knobs', [])[:6]:
+        for kn in prof.get('knobs', []):
             d = kn.get('default', 0.5)
             if isinstance(kn.get('pot_change'), dict) and kn['pot_change'].get('reversed'):
                 d = 1 - d
@@ -251,7 +251,10 @@ def main():
         where = f'lean_pack_data + {offsets[i]}, {len(m["data"])}u' if m['data'] else '0, 0u'
         c.append(f'    {{ {c_str(m["name"])}, {KINDS.index(m["kind"])}, {m["engine"]}, {len(m["knobs"])}, {m["slots"]}u, '
                  f'{m["ram"]}u, {m["gain"]:.9e}f, {where}, {{ {names} }}, {{ {defaults} }} }},')
-    pack_id = zlib.crc32('\n'.join(f'{m["name"]}/{m["kind"]}' for m in models).encode())
+    most = max(len(m['knobs']) for m in models)
+    if most > int(re.search(r'#define LEAN_KNOBS (\d+)u', (TREE / 'firmware/gp50/ui/lean_models.h').read_text()).group(1)):
+        sys.exit(f'a model has {most} knobs: raise LEAN_KNOBS in ui/lean_models.h')
+    pack_id = zlib.crc32('\n'.join(f'{m["name"]}/{m["kind"]}/{len(m["knobs"])}' for m in models).encode())
     c += ['};', 'const unsigned lean_model_count = sizeof lean_model_table / sizeof lean_model_table[0];',
           f'const uint32_t lean_pack_id = 0x{pack_id:08x}u;', '',
           'const lean_patch lean_factory[] = {']

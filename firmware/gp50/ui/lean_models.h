@@ -20,7 +20,7 @@
 
 enum lean_kind { LEAN_GATE, LEAN_DRIVE, LEAN_AMP, LEAN_POWER, LEAN_EQ, LEAN_CAB, LEAN_DELAY, LEAN_REVERB, LEAN_KINDS };
 #define LEAN_SLOTS LEAN_KINDS           /* the fixed slot order, one slot per kind */
-#define LEAN_KNOBS 6u
+#define LEAN_KNOBS 11u                  /* the most knobs a model in the pack has (pack_models.py checks) */
 #define LEAN_NO_MODEL 0xFFu
 
 typedef struct {
@@ -31,7 +31,7 @@ typedef struct {
     float gain;                         /* a Lite's output to the rig's digital level */
     const uint8_t *data;                /* model data sent to the DSP (Lite blob, cab sections), or 0 */
     uint32_t bytes;
-    const char *knob_name[LEAN_KNOBS];  /* the three most useful first: L / M / R */
+    const char *knob_name[LEAN_KNOBS];  /* in the plugin card's order, L / M / R a row of three */
     uint8_t knob_default[LEAN_KNOBS];
 } lean_model;
 
