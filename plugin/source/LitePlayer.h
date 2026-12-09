@@ -76,10 +76,12 @@ inline float expBelowZero(float x) noexcept {
     return exp2Approx(std::max(x, -87.f) * 1.44269504f);
 }
 
-// Within 2e-7 of the exact sigmoid.
-inline float sigmoidApprox(float value) noexcept {
-    const float term = expBelowZero(-std::abs(value));
-    return value >= 0.f ? 1.f / (1.f + term) : term / (1.f + term);
+// The sigmoid as 1/2 + tanh(x/2)/2 with JUCE's [7/6] Pade tanh (dsp::FastMathApproximations), clamped where it reaches 1:
+// within 4.8e-5 everywhere, one division and no exp.
+inline float sigmoidPade(float value) noexcept {
+    const float z = std::clamp(value * .5f, -4.97f, 4.97f), z2 = z * z;
+    const float t = z * (135135.f + z2 * (17325.f + z2 * (378.f + z2))) / (135135.f + z2 * (62370.f + z2 * (3150.f + z2 * 28.f)));
+    return .5f + .5f * std::clamp(t, -1.f, 1.f);
 }
 
 inline float sigmoid(float value) noexcept {
@@ -509,12 +511,15 @@ void LitePlayer<Real, limits>::Layer::process(
     const float drive = inputGain * clipDrive, level = outputGain * clipLevel;
     float last = previous, low = lowState, sagged = sagState;
     const auto mix = folded;
+    // Device: only the control rows the layer reads, and no gate where the texture is below 1e-3 (it moves the hardness by less).
+    const size_t used = memory ? 6 : biasEnv ? 5 : 4;
+    const bool gated = !device || texture > 1e-3f || memory || edge;
     for (int frame = 0; frame < frames; ++frame) {
         const auto at = static_cast<size_t>(frame);
         std::array<float, layerControls> controls{};
         if constexpr (device) {
             const float low = signals[0][at], fast = signals[1][at], slow = signals[2][at];
-            for (size_t output = 0; output < layerControls; ++output)
+            for (size_t output = 0; output < used; ++output)
                 controls[output] = mix[output][3] + mix[output][0] * low + mix[output][1] * fast + mix[output][2] * slow;
         }
         for (size_t output = 0; output < static_cast<size_t>(device ? 0 : rows); ++output) {
@@ -540,14 +545,20 @@ void LitePlayer<Real, limits>::Layer::process(
             bias -= sagAmount * lite::onePole(std::max(0.f, spiked), sagDecay, maxAlpha, sagged);
         float biased = spiked + bias;
         const float gateIn = (lite::smoothAbs(biased) - threshold) * sharpness;
-        const float gate = device ? lite::sigmoidApprox(gateIn) : lite::sigmoid(gateIn);
+        const float gate = !gated ? 0.f : device ? lite::sigmoidPade(gateIn) : lite::sigmoid(gateIn);
         float hardness = 1.f + controls[2] + texture * gate;
         if (memory)
             hardness += hysteresis * lite::sigmoid((lite::smoothAbs(signals[2][at] + controls[5]) - threshold) * sharpness);
         const float dynamicShape = shape * std::max(.25f, hardness);
         if (edge)
             biased += edgeAmount * gate * std::tanh(edgeGain * slope);
-        const float clipped = biased / (1.f + dynamicShape * lite::smoothAbs(biased)) - rest / (1.f + dynamicShape * restAbs);
+        float clipped;
+        if constexpr (device) {  // one division for both terms
+            const float a = 1.f + dynamicShape * lite::smoothAbs(biased), b = 1.f + dynamicShape * restAbs;
+            clipped = (biased * b - rest * a) / (a * b);
+        } else {
+            clipped = biased / (1.f + dynamicShape * lite::smoothAbs(biased)) - rest / (1.f + dynamicShape * restAbs);
+        }
         const float restored = lite::onePole((spiked - clipped) * lowInputGain, lowAlpha, maxAlpha, low);
         samples[frame] = device ? (clipped + leak * restored) * level : (clipped + leak * restored) * outputGain * clipLevel;
     }
