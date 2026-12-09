@@ -317,6 +317,7 @@ void fw_gp50_expression(unsigned value) { lean_ui_expression((uint8_t)value); }
 void fw_gp50_button(unsigned button, int down)
 {
     if (button == GP50_BUTTON_FS2) lean_ui_footswitch(1, down, gp5_ms());
+    else if (button == GP50_BUTTON_GLOBAL) lean_ui_global(down, gp5_ms());
     else if (down) lean_ui_button(button, gp5_ms());
 }
 

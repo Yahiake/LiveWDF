@@ -44,3 +44,15 @@
 13.2 shot gp50rig-global-row2
 13.4 global click
 13.6 shot gp50rig-global-back
+14.0 global down
+14.8 global up
+15.0 shot gp50rig-presets
+15.1 para turn 7
+15.3 shot gp50rig-presets-moved
+15.5 para click
+16.5 shot gp50rig-preset-loaded
+17.0 global down
+17.8 global up
+18.0 para turn 2
+18.2 save click
+18.4 shot gp50rig-preset-saved

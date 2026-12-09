@@ -29,6 +29,7 @@ void lean_ui_para_move(int detents);      /* turned while pushed: the device alo
 void lean_ui_para_click(void);
 void lean_ui_para_hold(void);
 void lean_ui_button(unsigned button, uint32_t ms);       /* pressed */
+void lean_ui_global(int down, uint32_t ms);              /* the Global button: a click opens the global page, a hold the factory rigs */
 void lean_ui_expression(uint8_t value);
 int lean_ui_patch(unsigned n);                           /* load patch n as a footswitch would; 0: refused */
 /* Draw the whole screen into fb when something changed; returns 1 if it did. */
