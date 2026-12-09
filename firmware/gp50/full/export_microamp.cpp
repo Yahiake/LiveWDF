@@ -148,7 +148,7 @@ void generate(std::ostream& out, const wdf::LiveWDFDocument& doc)
 {
     auto circuit = doc.toCircuit();
     if (circuit.pots.size() != 1 || circuit.pots.front().name != "R5" ||
-        circuit.pots.front().taper != wdf::PotTaper::RevLog || circuit.pots.front().position != 0.75)
+        circuit.pots.front().taper != wdf::PotTaper::RevLog)
         throw std::runtime_error("expected the factory MXR Micro Amp Gain control");
     const auto source = std::find_if(circuit.src.begin(), circuit.src.end(),
                                     [&](const auto& value) { return value.name == doc.inputId(); });
