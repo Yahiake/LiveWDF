@@ -33,7 +33,7 @@ static uint32_t quiet_until;              /* after a frame went unanswered three
 static uint32_t status_next;
 static uint32_t status[LEAN_STATUS_WORDS];
 static uint8_t held_reset;
-static float cab_adjusted[(LEAN_BLOB_HEADER + 4u * (3u * LEAN_ADJUST_SECTIONS + LEAN_CAB_STEPS * (1u + 2u * LEAN_ADJUST_SECTIONS))) / 4u];
+static float cab_adjusted[(LEAN_BLOB_HEADER + 4u * (3u * LEAN_ADJUST_SECTIONS + LEAN_CAB_STEPS * (1u + 2u * LEAN_ADJUST_SECTIONS + 2u * LEAN_CAB_ALLPASS))) / 4u];
 static int cab_mix_at = -1;                /* the cab's mixes still to stream to the DSP while it plays, from this one */
 static uint8_t cab_for, cab_for_new;       /* the global "Adjusted for" (lean_global), changed since the last frame */
 

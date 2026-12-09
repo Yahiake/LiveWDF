@@ -28,9 +28,10 @@ static rig_slot rig[LEAN_SLOTS];
 static uint8_t rig_lite_arena[LEAN_LITE_SLOTS][RIG_LITE_ARENA] __attribute__((aligned(8))) GP5_LARGE;
 static const uint8_t rig_lite_index[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 0xFF, 8, 0xFF };
 static struct { float direct; cab_section s[LEAN_CAB_SECTIONS]; } cab_data;
-static float cab_blob[LEAN_CAB_SECTIONS * 3u + LEAN_CAB_STEPS * (1u + 2u * LEAN_CAB_SECTIONS)] GP5_LARGE;   /* poles, then the mixes */
+static float cab_blob[LEAN_CAB_SECTIONS * 3u + LEAN_CAB_STEPS * (1u + 2u * LEAN_CAB_SECTIONS + 2u * LEAN_CAB_ALLPASS)] GP5_LARGE;   /* poles, mixes, all-passes */
 static float cab_to[1u + 2u * LEAN_CAB_SECTIONS];         /* the mix the knobs ask for, reached over a few blocks */
 static float cab_state[LEAN_CAB_SECTIONS][2];
+static float allpass[2u * LEAN_CAB_ALLPASS], allpass_to[2u * LEAN_CAB_ALLPASS], allpass_state[2];   /* a1, a2 */
 static uint32_t cab_sections;
 static float gate_env, gate_gain;
 static uint32_t gate_open;
@@ -48,6 +49,7 @@ GP5_CODE_RAM static void cab_block(float *x, float level)
         cab_data.s[i].n1 += 0.03125f * (cab_to[1u + 2u * i] - cab_data.s[i].n1);
         cab_data.s[i].n2 += 0.03125f * (cab_to[2u + 2u * i] - cab_data.s[i].n2);
     }
+    for (unsigned i = 0; i < 2u * LEAN_CAB_ALLPASS; i++) allpass[i] += 0.03125f * (allpass_to[i] - allpass[i]);
     for (unsigned n = 0; n < GP5_BLOCK; n++) y[n] = cab_data.direct * x[n];
     for (unsigned i = 0; i < cab_sections; i += 2u) {        /* two sections a pass, as the Lite player pairs them */
         cab_section c = cab_data.s[i], d = cab_data.s[i + 1u];
@@ -60,7 +62,13 @@ GP5_CODE_RAM static void cab_block(float *x, float level)
         }
         cab_state[i][0] = s1, cab_state[i][1] = s2, cab_state[i + 1u][0] = t1, cab_state[i + 1u][1] = t2;
     }
-    for (unsigned n = 0; n < GP5_BLOCK; n++) x[n] = level * y[n];
+    float a1 = allpass[0], a2 = allpass[1], d1 = allpass_state[0], d2 = allpass_state[1];
+    for (unsigned n = 0; n < GP5_BLOCK; n++) {               /* Tightness moves only the phase, as the plugin's CabShape */
+        float v = y[n], o = a2 * v + d1;
+        d1 = a1 * (v - o) + d2, d2 = v - a2 * o;
+        x[n] = level * o;
+    }
+    allpass_state[0] = d1, allpass_state[1] = d2;
 }
 
 GP5_CODE_RAM static void gate_block(const rig_slot *s, float *x)
@@ -80,14 +88,21 @@ static void rig_reset(void)
     for (unsigned s = 0; s < LEAN_SLOTS; s++) rig[s].model = LEAN_NO_MODEL, rig[s].gain = 1.0f;
 }
 
-static void cab_mix(uint8_t transparency)
+static void cab_step(const float *table, unsigned n, uint8_t knob, float *to)
 {
-    float t = (float)transparency * ((float)(LEAN_CAB_STEPS - 1u) / 255.0f), f;
-    unsigned k = (unsigned)t, n = 1u + 2u * cab_sections;
+    float t = (float)knob * ((float)(LEAN_CAB_STEPS - 1u) / 255.0f), f;
+    unsigned k = (unsigned)t;
     if (k >= LEAN_CAB_STEPS - 1u) k = LEAN_CAB_STEPS - 2u;
     f = t - (float)k;
-    const float *a = cab_blob + 3u * cab_sections + k * n, *b = a + n;
-    for (unsigned i = 0; i < n; i++) cab_to[i] = a[i] + f * (b[i] - a[i]);
+    const float *a = table + k * n, *b = a + n;
+    for (unsigned i = 0; i < n; i++) to[i] = a[i] + f * (b[i] - a[i]);
+}
+
+static void cab_mix(const uint8_t *knob)                     /* transparency's mix, tightness's all-passes */
+{
+    unsigned n = 1u + 2u * cab_sections;
+    cab_step(cab_blob + 3u * cab_sections, n, knob[1], cab_to);
+    cab_step(cab_blob + 3u * cab_sections + LEAN_CAB_STEPS * n, 2u * LEAN_CAB_ALLPASS, knob[2], allpass_to);
 }
 
 static void slot_knobs(rig_slot *s)
@@ -95,7 +110,7 @@ static void slot_knobs(rig_slot *s)
     if (s->engine == LEAN_ENGINE_LITE && s->lite)
         for (unsigned k = 0; k < LEAN_KNOBS; k++)
             if (s->knob_new >> k & 1u) lite_player_set_knob(s->lite, (int)k, (float)s->knob[k] / 255.0f);
-    if (s->engine == LEAN_ENGINE_CAB) s->gain = powf(10.0f, ((float)s->knob[0] - 128.0f) * (12.0f / 128.0f / 20.0f)), cab_mix(s->knob[1]);
+    if (s->engine == LEAN_ENGINE_CAB) s->gain = powf(10.0f, ((float)s->knob[0] - 128.0f) * (12.0f / 128.0f / 20.0f)), cab_mix(s->knob);
 }
 
 /* the rig on the guitar (digital level in and out) into out; delay and hall are the control CPU's (lean_wet.c) */
@@ -144,13 +159,14 @@ static int blob_check(rig_slot *s, unsigned arena)
         return 1;
     }
     if (s->engine == LEAN_ENGINE_CAB && magic == LEAN_CAB_MAGIC && count <= LEAN_CAB_SECTIONS && !(count & 1u)
-        && s->bytes == LEAN_BLOB_HEADER + 4u * (3u * count + LEAN_CAB_STEPS * (1u + 2u * count))) {
+        && s->bytes == LEAN_BLOB_HEADER + 4u * (3u * count + LEAN_CAB_STEPS * (1u + 2u * count + 2u * LEAN_CAB_ALLPASS))) {
         cab_sections = count;
         for (unsigned i = 0; i < count; i++) {
             cab_data.s[i].g1 = cab_blob[3u * i], cab_data.s[i].g2 = cab_blob[3u * i + 1u], cab_data.s[i].g3 = cab_blob[3u * i + 2u];
             cab_state[i][0] = cab_state[i][1] = 0.0f;
         }
-        cab_mix(s->knob[1]);
+        cab_mix(s->knob);
+        memcpy(allpass, allpass_to, sizeof allpass), memset(allpass_state, 0, sizeof allpass_state);
         cab_data.direct = cab_to[0];
         for (unsigned i = 0; i < count; i++) cab_data.s[i].n1 = cab_to[1u + 2u * i], cab_data.s[i].n2 = cab_to[2u + 2u * i];
         return 1;
