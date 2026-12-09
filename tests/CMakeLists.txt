@@ -145,6 +145,13 @@ gp50_full_kernel(microamp "MXR Micro Amp")
 add_executable(livewdf_gp50_full_export ${gp50_lean}/full/export_full.cpp)
 target_include_directories(livewdf_gp50_full_export PRIVATE ${gp50_lean}/full)
 target_link_libraries(livewdf_gp50_full_export PRIVATE livewdf)
+# The TS808's op-amps have the class-AB output, the RAT's LM308 sits on its rails
+foreach(pedal "Ibanez TS_808" "Pro Co RAT LM308")
+    string(MAKE_C_IDENTIFIER "${pedal}" test)
+    add_test(NAME livewdf_gp50_full_null_${test} COMMAND livewdf_gp50_full_export
+        "${PROJECT_SOURCE_DIR}/schematics/pedals_fx/${pedal}.livewdf"
+        "${PROJECT_SOURCE_DIR}/tests/fixtures/guitarjam-di/strat-neck-middle-di.wav" --max-null-db -80)
+endforeach()
 
 if(NOT CMAKE_CROSSCOMPILING)
     find_package(Python3 3.8 COMPONENTS Interpreter REQUIRED)
