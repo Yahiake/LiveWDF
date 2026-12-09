@@ -632,12 +632,11 @@ static void text_clip(int x, int y, const gp5_font_t *f, const char *s, int w, u
 static void budget_bar(int x, int y, int w, uint32_t cycles, uint32_t base)
 {
     uint32_t limit = lean_budget_limit();
-    int lim = (int)((uint64_t)w * limit / LEAN_BLOCK_CYCLES), now = (int)((uint64_t)w * base / LEAN_BLOCK_CYCLES);
-    int want = (int)((uint64_t)w * (cycles < LEAN_BLOCK_CYCLES ? cycles : LEAN_BLOCK_CYCLES) / LEAN_BLOCK_CYCLES);
+    int want = (int)((uint64_t)w * (cycles < limit ? cycles : limit) / limit);
+    int now = (int)((uint64_t)w * (base < limit ? base : limit) / limit);
     fill(x, y, w, 6, FAINT);
     fill(x, y, want, 6, cycles > limit ? RED : cycles > base ? AMBER : MINT);
     if (cycles > base) fill(x, y, now, 6, MINT);
-    fill(x + lim, y - 2, 2, 10, FG);
 }
 
 static void footer_budget(uint32_t cycles, uint32_t base)
