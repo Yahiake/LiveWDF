@@ -498,7 +498,8 @@
       "id": "Bypass",
       "properties": {
         "label": "Effect / Buffered Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Effect|Buffered Bypass"
       },
       "type": "switch_res",
       "values": {},

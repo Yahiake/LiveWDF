@@ -2239,7 +2239,8 @@
       "id": "RHYTHM CLIP",
       "properties": {
         "label": "Rhythm Clip",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},

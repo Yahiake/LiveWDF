@@ -1987,7 +1987,8 @@
       "properties": {
         "label": "Bright",
         "select": "0",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
