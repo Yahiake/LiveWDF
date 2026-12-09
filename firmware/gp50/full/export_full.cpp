@@ -40,7 +40,7 @@ void add(Row& target, const Row& term, double gain)
 }
 
 struct Export {
-    std::vector<float> open, z, out, next, state0, current0, pole0;
+    std::vector<float> open, z, out, next, v0, current0, unknown0;
     std::vector<FullDevice> devices;
     FullModel model{};
     int K = 0, nodes = 0;
@@ -53,9 +53,9 @@ struct Export {
         model.out = out.data();
         model.next = next.data();
         model.device = devices.data();
-        model.state0 = state0.data();
+        model.v0 = v0.data();
         model.current0 = current0.data();
-        model.pole0 = pole0.data();
+        model.unknown0 = unknown0.data();
     }
 };
 
@@ -119,14 +119,19 @@ Export compose(const wdf::Engine& e, int input, const std::string& outputNet, do
         return static_cast<unsigned char>(currentCol[port]);
     };
     std::vector<std::pair<int, double>> series;
+    size_t amps = 0;
     for (const auto& d : e.rootLayout().devices) {
         const int o = d.portBase;
         FullDevice f{};
         switch (d.kind) {
         case wdf::RootKind::Diode: {
             const auto& m = c.diode.at(d.compIndex).second;
-            if (m.stack || m.perveance > 0.0 || m.bv > 0.0) throw Unsupported("diode stack, vacuum diode or breakdown");
-            f = {FULL_DIODE, 0, {read(o)}, {conduct(o)}, {narrow(m.isat), narrow(1.0 / m.nvt), narrow(m.inv_rp)}};
+            if (m.stack || m.perveance > 0.0) throw Unsupported("diode stack or vacuum diode");
+            const auto& reverse = m.breakdownLaw ? *m.breakdownLaw : m;
+            f = {FULL_DIODE, 0, {read(o)}, {conduct(o)},
+                 {narrow(m.isat), narrow(1.0 / m.nvt), narrow(m.inv_rp),
+                  m.bv > 0.0 ? narrow(m.breakdownV - m.rs * m.breakdownI) : -1e30f, narrow(m.breakdownI),
+                  narrow(reverse.isat), narrow(1.0 / reverse.nvt)}};
             series.emplace_back(o, m.rs);
             break;
         }
@@ -156,18 +161,17 @@ Export compose(const wdf::Engine& e, int input, const std::string& outputNet, do
         }
         case wdf::RootKind::OpAmp: {
             const auto& m = e.opAmpModel(d.compIndex);
-            if (m.softRails || e.isOpAmpRailSagEnabled(d.compIndex)) throw Unsupported("op-amp soft rails or rail sag");
+            if (m.softRails || e.isOpAmpRailSagEnabled(d.compIndex) || (m.hasClassABOutput() && m.outputResistanceEmbedded))
+                throw Unsupported("op-amp soft rails, rail sag or an embedded class-AB output");
             const double a = std::clamp(wdf::OpAmpEngineLaw::alpha(m, e.fs()), 0., 1.);
             const double slew = wdf::OpAmpEngineLaw::maxDv(m, e.fs());
-            const int flags = (std::isfinite(slew) ? FULL_SLEW : 0) | (m.hasClassABOutput() ? FULL_CLASS_AB : 0) |
-                              (m.hasClassABOutput() && m.outputResistanceEmbedded ? FULL_EMBEDDED : 0);
+            const int flags = (std::isfinite(slew) ? FULL_SLEW : 0) | (m.hasClassABOutput() ? FULL_CLASS_AB : 0);
+            // The rails, the source offset and the error at rest are filled in once the resting point is known.
             f = {FULL_AMP, static_cast<unsigned char>(flags), {read(o), read(o + 1), read(o + 2)}, {conduct(o)},
                  {narrow(1. / (1. + a)), narrow(a * m.openLoopGain / (1. + a)), narrow(1. / m.outputImpedance),
-                  narrow(m.outputVoltageWeight()), narrow(m.railLow()), narrow(m.railHigh()),
-                  narrow(std::isfinite(slew) ? slew : 0.), narrow(m.outputCurrentLimit), narrow(m.outputJunctionIs),
-                  static_cast<float>(d.compIndex)}};
-            x.pole0.resize(std::max<size_t>(x.pole0.size(), d.compIndex + 1));
-            x.pole0[d.compIndex] = narrow(e.opAmpPole(d.compIndex));
+                  narrow(m.outputVoltageWeight()), 0.f, 0.f, narrow(std::isfinite(slew) ? slew : 0.),
+                  narrow(m.outputCurrentLimit), narrow(m.outputJunctionIs), static_cast<float>(d.compIndex)}};
+            amps = std::max<size_t>(amps, d.compIndex + 1);
             break;
         }
         default:
@@ -177,26 +181,14 @@ Export compose(const wdf::Engine& e, int input, const std::string& outputNet, do
         x.devices.push_back(f);
     }
     const int P = static_cast<int>(reads.size()), N = static_cast<int>(conducts.size());
-    if (nx > FULL_MAX_STATES || P > FULL_MAX_PORTS || N > FULL_MAX_CURRENTS || x.pole0.size() > FULL_MAX_AMPS)
+    if (nx > FULL_MAX_STATES || P > FULL_MAX_PORTS || N > FULL_MAX_CURRENTS || amps > FULL_MAX_AMPS)
         throw Unsupported("larger than the kernel's scratch");
 
-    // [1, states, sources, currents] -> [1, input, states, currents], other sources at their DC values.
-    const auto narrowRow = [&](const Row& row, bool currents) {
-        std::vector<float> r(2 + nx + (currents ? N : 0));
-        double constant = row[0];
-        for (int s = 0; s < ns; ++s)
-            if (s == input) r[1] = narrow(row[sourceBase + s]);
-            else constant += row[sourceBase + s] * e.dcValues().at(s);
-        r[0] = narrow(constant);
-        for (int k = 0; k < nx; ++k) r[2 + k] = narrow(row[1 + k]);
-        if (currents)
-            for (int k = 0; k < N; ++k) r[2 + nx + k] = narrow(row[currentBase + conducts[k]]);
-        return r;
-    };
+    if (e.dcValues().at(input) != 0.0) throw Unsupported("audio input with a DC offset");
+    std::vector<Row> openRows;
     for (int port : reads) {
         const auto& rp = e.rootPorts()[port];
-        const auto r = narrowRow(across(rp[0], rp[1], offset(e.rootOffsets()[port])), false);
-        x.open.insert(x.open.end(), r.begin(), r.end());
+        openRows.push_back(across(rp[0], rp[1], offset(e.rootOffsets()[port])));
         for (int k = 0; k < N; ++k) {
             double z = e.rootImpedance()[static_cast<size_t>(port) * K + conducts[k]];
             for (auto [diode, rs] : series)
@@ -210,7 +202,6 @@ Export compose(const wdf::Engine& e, int input, const std::string& outputNet, do
     Row outRow = representative.empty() ? zero : nodes.at(e.nodeIndex(representative));
     outRow[0] += potential[0];
     for (int s = 0; s < ns; ++s) outRow[sourceBase + s] += potential[1 + s];
-    x.out = narrowRow(outRow, true);
     std::vector<Row> next(nx, zero);
     for (int p = 0; p < e.elementCount(); ++p) {
         if (e.capOf()[p] < 0 && e.indOf()[p] < 0) continue;
@@ -218,20 +209,76 @@ Export compose(const wdf::Engine& e, int input, const std::string& outputNet, do
         next[j][1 + j] = e.capOf()[p] >= 0 ? -1. : 1.;
         add(next[j], across(e.elementPortA()[p], e.elementPortB()[p], offset(e.elementOffsets()[p])), 2.);
     }
-    for (const auto& row : next) {
-        const auto r = narrowRow(row, true);
+
+    // The kernel runs on deviations from the resting point: a quiet signal is then not lost in float rounding of
+    // bias voltages that cancel. Each row's constant is what is left of it at rest.
+    Row rest = zero;
+    rest[0] = 1.;
+    std::vector<double> state0(e.capacitorStates());
+    state0.insert(state0.end(), e.inductorStates().begin(), e.inductorStates().end());
+    for (int k = 0; k < nx; ++k) rest[1 + k] = state0[k];
+    for (int s = 0; s < ns; ++s) rest[sourceBase + s] = e.dcValues()[s];
+    std::vector<double> current0;
+    for (int port : conducts) current0.push_back(rest[currentBase + port] = e.rootCurrents()[port]);
+    const auto at = [&](const Row& row) {
+        double sum = 0.;
+        for (size_t k = 0; k < row.size(); ++k) sum += row[k] * rest[k];
+        return sum;
+    };
+    const auto narrowRow = [&](const Row& row, double constant, bool currents) {
+        std::vector<float> r(2 + nx + (currents ? N : 0));
+        r[0] = narrow(constant);
+        r[1] = narrow(row[sourceBase + input]);
+        for (int k = 0; k < nx; ++k) r[2 + k] = narrow(row[1 + k]);
+        if (currents)
+            for (int k = 0; k < N; ++k) r[2 + nx + k] = narrow(row[currentBase + conducts[k]]);
+        return r;
+    };
+    std::vector<double> v0;
+    for (int p = 0; p < P; ++p) {
+        double v = at(openRows[p]);
+        for (int k = 0; k < N; ++k) v -= x.z[p * N + k] * current0[k];
+        v0.push_back(v);
+        const auto r = narrowRow(openRows[p], 0., false);
+        x.open.insert(x.open.end(), r.begin(), r.end());
+        x.v0.push_back(narrow(v));
+    }
+    x.out = narrowRow(outRow, at(outRow), true);
+    for (int j = 0; j < nx; ++j) {
+        const auto r = narrowRow(next[j], at(next[j]) - state0[j], true);
         x.next.insert(x.next.end(), r.begin(), r.end());
     }
-    for (double s : e.capacitorStates()) x.state0.push_back(narrow(s));
-    for (double s : e.inductorStates()) x.state0.push_back(narrow(s));
-    for (int port : conducts) x.current0.push_back(narrow(e.rootCurrents()[port]));
+    for (double i : current0) x.current0.push_back(narrow(i));
+    x.unknown0 = x.current0;
+    for (auto& f : x.devices) {
+        if (f.kind != FULL_AMP) continue;
+        const auto& amp = e.opAmpModel(static_cast<size_t>(f.c[9]));
+        const double pole = e.opAmpPole(static_cast<size_t>(f.c[9])), weight = amp.outputVoltageWeight();
+        const double diff = v0[f.port[1]] - v0[f.port[2]];
+        f.c[4] = narrow(amp.railLow() - pole);
+        f.c[5] = narrow(amp.railHigh() - pole);
+        f.c[10] = narrow(double(f.c[0]) * pole + double(f.c[1]) * diff - pole);
+        f.c[11] = narrow(weight * v0[f.port[0]] - pole);
+        if (f.flags & FULL_CLASS_AB) {
+            double slope;
+            x.unknown0[f.col[0]] = narrow(amp.classABVoltageError(current0[f.col[0]], slope));
+        }
+    }
+    for (const auto& f : x.devices) {
+        const double p = (f.flags & FULL_FLIP) ? -1. : 1.;
+        if (f.kind == FULL_DIODE) x.unknown0[f.col[0]] = narrow(v0[f.port[0]]);
+        if (f.kind == FULL_BJT) {
+            x.unknown0[f.col[0]] = narrow(p * v0[f.port[1]]);
+            x.unknown0[f.col[1]] = narrow(p * (v0[f.port[1]] - v0[f.port[0]]));
+        }
+    }
     x.model.states = static_cast<unsigned short>(nx);
     x.model.ports = static_cast<unsigned short>(P);
     x.model.currents = static_cast<unsigned short>(N);
     x.model.devices = static_cast<unsigned short>(x.devices.size());
-    x.model.amps = static_cast<unsigned short>(x.pole0.size());
+    x.model.amps = static_cast<unsigned short>(amps);
     x.model.tolerance = narrow(tolerance);
-    for (auto* v : {&x.state0, &x.current0, &x.pole0, &x.next})
+    for (auto* v : {&x.v0, &x.current0, &x.unknown0, &x.next})
         if (v->empty()) v->push_back(0.f);
     x.link();
     return x;
@@ -249,16 +296,16 @@ void writeHeader(std::ostream& out, const Export& x, const std::string& name, co
 {
     const auto& m = x.model;
     out << "/* Generated by export_full from the LiveWDF " << name << " schematic at 44.1 kHz. */\n"
-        << "#define FULL_MAX_STATES " << std::max<int>(1, m.states) << "\n#define FULL_MAX_PORTS " << std::max<int>(1, m.ports)
-        << "\n#define FULL_MAX_CURRENTS " << std::max<int>(1, m.currents) << "\n#define FULL_MAX_AMPS "
-        << std::max<int>(1, m.amps) << "\n#include \"full.h\"\n";
+        << "#define FULL_EXACT\n#define FULL_MAX_STATES " << m.states << "\n#define FULL_MAX_PORTS " << m.ports
+        << "\n#define FULL_MAX_CURRENTS " << m.currents << "\n#define FULL_MAX_AMPS " << m.amps
+        << "\n#define FULL_MAX_DEVICES " << m.devices << "\n#include \"full.h\"\n";
     array(out, "float", "full_open", x.open);
     array(out, "float", "full_z", x.z);
     array(out, "float", "full_out", x.out);
     array(out, "float", "full_next", x.next);
-    array(out, "float", "full_state0", x.state0);
+    array(out, "float", "full_v0", x.v0);
     array(out, "float", "full_current0", x.current0);
-    array(out, "float", "full_pole0", x.pole0);
+    array(out, "float", "full_unknown0", x.unknown0);
     out << "static const struct FullDevice full_devices[] = {\n";
     for (const auto& d : x.devices) {
         out << "    {" << int(d.kind) << ", " << int(d.flags) << ", {" << int(d.port[0]) << ", " << int(d.port[1]) << ", "
@@ -268,7 +315,7 @@ void writeHeader(std::ostream& out, const Export& x, const std::string& name, co
     }
     out << "};\nstatic const struct FullModel full_model = {" << std::dec << m.states << ", " << m.ports << ", "
         << m.currents << ", " << m.devices << ", " << m.amps << ",\n    full_open, full_z, full_out, full_next, full_devices, "
-        << "full_state0, full_current0, full_pole0, " << std::hexfloat << narrow(doc.inputVoltsPerFullScale()) << "f, "
+        << "full_v0, full_current0, full_unknown0, " << std::hexfloat << narrow(doc.inputVoltsPerFullScale()) << "f, "
         << narrow(doc.outputFullScaleVolts()) << "f, " << m.tolerance << "f};\n";
 }
 
@@ -342,11 +389,12 @@ void writeProbe(std::ostream& out, const Export& x, const Parity& p, const std::
     for (auto [name, block] : {std::pair{"worst", p.worstBlock}, std::pair{"median", p.medianBlock}}) {
         const unsigned first = std::max(block, 1u) - 1;
         const FullState& s = p.blockStart.at(first);
-        std::vector<float> in(di.begin() + first * 64, di.begin() + first * 64 + 128), x0(s.x, s.x + 2 + x.model.states + x.model.currents),
-            poles(s.pole, s.pole + std::max<int>(1, x.model.amps));
+        std::vector<float> in(di.begin() + first * 64, di.begin() + first * 64 + 128), x0(s.x, s.x + 2 + x.model.states),
+            unknown(s.unknown, s.unknown + std::max<int>(1, x.model.currents)), poles(s.pole, s.pole + std::max<int>(1, x.model.amps));
         for (float& v : in) v *= volts;
         array(out, "float", (std::string("probe_input_") + name).c_str(), in);
         array(out, "float", (std::string("probe_x_") + name).c_str(), x0);
+        array(out, "float", (std::string("probe_unknown_") + name).c_str(), unknown);
         array(out, "float", (std::string("probe_pole_") + name).c_str(), poles);
     }
 }

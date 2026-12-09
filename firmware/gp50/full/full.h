@@ -1,51 +1,70 @@
-/* A LiveWDF Full circuit on the control CPU: the engine's R-type root solved for its conducting port currents.
+/* A LiveWDF Full circuit on the control CPU: the engine's R-type root solved per sample in float.
  *
  * The exporter (export_full.cpp) composes the linear network into rows over [1, input, reactive states] and the root
- * impedance Z, so every port voltage a device law reads is v = open - Z i. Each sample warm-starts from the previous
- * currents and runs Newton on F(i) = i - g(v(i)) with the engine's device laws in float, stops when no port moves by
- * more than the Preview tolerance, and then advances the output and the states with the same rows the engine uses.
- * Diode series resistance is folded into Z, so the diode law here is the junction's own. */
+ * impedance Z, so every port voltage a device law reads is v = open - Z i. All of it runs as deviations from the
+ * resting point, so float rounding of bias voltages that cancel does not bury a quiet signal; the laws see v0 + v.
+ * Diode series resistance is folded into Z, so the diode law here is the junction's own.
+ *
+ * Newton runs on one unknown per conducting current, with the engine's device laws. Junctions carry their own
+ * voltages, as the engine's and SPICE's Newton do, so each sample starts from where they were and a step is damped
+ * per junction; a class-AB output carries its error voltage, which the network fixes directly while its current
+ * saturates a few thermal voltages from idle (the engine solves it in volts too); the rest carry their currents.
+ * The unknowns stop when no port moves by more than the Preview tolerance, and the output and the states then
+ * advance with the same rows the engine uses. */
 #ifndef LIVEWDF_GP50_FULL_H
 #define LIVEWDF_GP50_FULL_H
 
 #include <math.h>
+#include <stdint.h>
 
-#ifndef FULL_MAX_STATES
+/* An exported header fixes the sizes; the host's checks run any circuit up to these. */
+#ifdef FULL_EXACT
+#define FULL_SIZE(m, field, max) (max)
+#else
 #define FULL_MAX_STATES 96
 #define FULL_MAX_PORTS 64
 #define FULL_MAX_CURRENTS 40
 #define FULL_MAX_AMPS 16
+#define FULL_MAX_DEVICES 64
+#define FULL_SIZE(m, field, max) ((m)->field)
 #endif
-#define FULL_MAX_ITERATIONS 12
+#define FULL_STATES(m) FULL_SIZE(m, states, FULL_MAX_STATES)
+#define FULL_PORTS(m) FULL_SIZE(m, ports, FULL_MAX_PORTS)
+#define FULL_CURRENTS(m) FULL_SIZE(m, currents, FULL_MAX_CURRENTS)
+#define FULL_AMPS(m) FULL_SIZE(m, amps, FULL_MAX_AMPS)
+#define FULL_DEVICES(m) FULL_SIZE(m, devices, FULL_MAX_DEVICES)
+#define FULL_MAX_ITERATIONS 16
 
 enum { FULL_DIODE, FULL_BJT, FULL_JFET, FULL_TRIODE, FULL_AMP };
-enum { FULL_FLIP = 1, FULL_GRID = 2, FULL_CLASS_AB = 4, FULL_EMBEDDED = 8, FULL_SLEW = 16 };
+enum { FULL_FLIP = 1, FULL_GRID = 2, FULL_CLASS_AB = 4, FULL_SLEW = 8 };
 
 /* Law constants, by kind:
- * diode   is, 1/nvt, 1/rp
+ * diode   is, 1/nvt, 1/rp, breakdown onset and current (junction volts), breakdown is, 1/(nbv vt)
  * bjt     is, bf, br, 1/(nf vt), 1/(nr vt), 1/alphaR, 1/vaf, 1/var, ise, 1/(ne vt), ikf
  * jfet    is0, vp, lambda
  * triode  kp2, kpg, cg, c0
- * amp     pole, gain, 1/ro, weight, low, high, slew, limit, junction is, amp index */
+ * amp     pole, gain, 1/ro, weight, low, high, slew, limit, junction is, amp index, source offset, error at rest;
+ *         the pole, its bounds and the source are deviations from the pole at rest */
 struct FullDevice {
     unsigned char kind, flags, port[3], col[2];
-    float c[11];
+    float c[12];
 };
 
 struct FullModel {
     unsigned short states, ports, currents, devices, amps;
-    const float *open;     /* ports x (2 + states) */
+    const float *open;     /* ports x (2 + states), over [1, input, states] */
     const float *z;        /* ports x currents */
     const float *out;      /* 2 + states + currents */
     const float *next;     /* states x (2 + states + currents) */
     const struct FullDevice *device;
-    const float *state0, *current0, *pole0;
+    const float *v0, *current0, *unknown0; /* port voltages and currents at rest, and the unknowns they stand for */
     float input_volts, output_volts, tolerance;
 };
 
 struct FullState {
-    float x[2 + FULL_MAX_STATES + FULL_MAX_CURRENTS]; /* 1, input, states, currents: one row's operand */
-    float pole[FULL_MAX_AMPS];
+    float x[2 + FULL_MAX_STATES + FULL_MAX_CURRENTS]; /* 1, input, states, currents, as deviations: a row's operand */
+    float unknown[FULL_MAX_CURRENTS], pole[FULL_MAX_AMPS];
+    unsigned char piece[FULL_MAX_AMPS]; /* 0 follows the pole, 1 and 2 sit on the lower and upper slew or rail bound */
     unsigned iterations, misses;
 };
 
@@ -53,9 +72,12 @@ static void full_reset(const struct FullModel *m, struct FullState *s)
 {
     s->x[0] = 1.0f;
     s->x[1] = 0.0f;
-    for (unsigned k = 0; k < m->states; ++k) s->x[2 + k] = m->state0[k];
-    for (unsigned k = 0; k < m->currents; ++k) s->x[2 + m->states + k] = m->current0[k];
-    for (unsigned k = 0; k < m->amps; ++k) s->pole[k] = m->pole0[k];
+    for (unsigned k = 0; k < FULL_STATES(m) + FULL_CURRENTS(m); ++k) s->x[2 + k] = 0.0f;
+    for (unsigned k = 0; k < FULL_CURRENTS(m); ++k) s->unknown[k] = m->unknown0[k];
+    for (unsigned k = 0; k < FULL_AMPS(m); ++k) {
+        s->pole[k] = 0.0f;
+        s->piece[k] = 0;
+    }
     s->iterations = s->misses = 0;
 }
 
@@ -74,18 +96,24 @@ static inline float full_exp(float x, float cap)
     return expf(x < cap ? x : cap);
 }
 
-/* The op-amp's internal source after its pole, slew and rails (OpAmpEngineLaw::sourceVoltage), and its slope. */
-static inline float full_source(const struct FullDevice *d, float pole, float diff, float *slope)
+/* The op-amp's internal source (OpAmpEngineLaw::sourceVoltage) on one piece: following its pole, or held on the
+ * tighter of the slew and rail bounds. full_piece names the piece a differential input selects. */
+static inline float full_bound(const struct FullDevice *d, float pole, unsigned piece)
 {
-    float source = pole * d->c[0] + d->c[1] * diff;
-    *slope = d->c[1];
-    if (d->flags & FULL_SLEW) {
-        if (source > pole + d->c[6]) { source = pole + d->c[6]; *slope = 0.0f; }
-        else if (source < pole - d->c[6]) { source = pole - d->c[6]; *slope = 0.0f; }
-    }
-    if (source > d->c[5]) { source = d->c[5]; *slope = 0.0f; }
-    else if (source < d->c[4]) { source = d->c[4]; *slope = 0.0f; }
-    return source;
+    const float slew = (d->flags & FULL_SLEW) ? d->c[6] : 1e30f;
+    return piece == 1 ? (pole - slew > d->c[4] ? pole - slew : d->c[4]) : (pole + slew < d->c[5] ? pole + slew : d->c[5]);
+}
+
+static inline unsigned full_piece(const struct FullDevice *d, float pole, float diff)
+{
+    const float raw = pole * d->c[0] + d->c[1] * diff + d->c[10];
+    return raw < full_bound(d, pole, 1) ? 1u : raw > full_bound(d, pole, 2) ? 2u : 0u;
+}
+
+static inline float full_source(const struct FullDevice *d, float pole, float diff, unsigned piece, float *slope)
+{
+    *slope = piece ? 0.0f : d->c[1];
+    return piece ? full_bound(d, pole, piece) : pole * d->c[0] + d->c[1] * diff + d->c[10];
 }
 
 /* One steering branch of the class-AB output (OpAmpModel::outputCurrent). */
@@ -99,20 +127,27 @@ static inline float full_branch(const struct FullDevice *d, float v, float *slop
     return current < 0.0f ? 0.0f : current > d->c[7] ? d->c[7] : current;
 }
 
-/* Currents of one device at port voltages v, and dI/dv into g[col][0..2] for its ports. */
-static void full_law(const struct FullDevice *d, const float *v, const float *pole, float *i, float g[][3])
+static inline unsigned full_unknowns(const struct FullDevice *d)
+{
+    return d->kind == FULL_BJT || (d->kind == FULL_TRIODE && (d->flags & FULL_GRID)) ? 2u : 1u;
+}
+
+/* The currents a device's unknowns stand for, and their derivatives by those unknowns (one row per current). */
+static void full_device_currents(const struct FullDevice *d, const float *u, float *i, float slope[][2])
 {
     const float *c = d->c;
-    switch (d->kind) {
-    case FULL_DIODE: {
-        const float e = full_exp(v[d->port[0]] * c[1], 80.0f);
-        i[0] = c[0] * (e - 1.0f) + v[d->port[0]] * c[2];
-        g[0][0] = c[0] * c[1] * e + c[2];
-        break;
-    }
-    case FULL_BJT: {
-        const float p = (d->flags & FULL_FLIP) ? -1.0f : 1.0f;
-        const float vbe = p * v[d->port[1]], vbc = p * (v[d->port[1]] - v[d->port[0]]);
+    if (d->kind == FULL_DIODE && u[0] < c[3]) {
+        /* DiodeModel::eval's breakdown branch: the forward law mirrored about the onset. */
+        const float x = c[3] - u[0], e = full_exp(x * c[6], 80.0f);
+        i[0] = c[4] - c[5] * (e - 1.0f) - x * c[2];
+        slope[0][0] = c[5] * c[6] * e + c[2];
+    } else if (d->kind == FULL_DIODE) {
+        const float e = full_exp(u[0] * c[1], 80.0f);
+        i[0] = c[0] * (e - 1.0f) + u[0] * c[2];
+        slope[0][0] = c[0] * c[1] * e + c[2];
+    } else if (d->kind == FULL_BJT) {
+        /* BjtModel::evaluateValidatedEM on the device's own junction voltages (vbe, vbc). */
+        const float p = (d->flags & FULL_FLIP) ? -1.0f : 1.0f, vbe = u[0], vbc = u[1];
         const float be = vbe * c[3], bc = vbc * c[4];
         const float eBe = full_exp(be, 40.0f), eBc = full_exp(bc, 40.0f);
         const float iBe = c[0] * (eBe - 1.0f), iBc = c[0] * (eBc - 1.0f);
@@ -139,8 +174,41 @@ static void full_law(const struct FullDevice *d, const float *v, const float *po
         }
         i[0] = p * ic;
         i[1] = p * ib;
-        g[0][0] = -dicBc; g[0][1] = dicBe + dicBc;
-        g[1][0] = -dibBc; g[1][1] = dibBe + dibBc;
+        slope[0][0] = p * dicBe; slope[0][1] = p * dicBc;
+        slope[1][0] = p * dibBe; slope[1][1] = p * dibBc;
+    } else if (d->flags & FULL_CLASS_AB) {
+        float in, out;
+        i[0] = full_branch(d, u[0], &in) - full_branch(d, -u[0], &out);
+        slope[0][0] = in + out;
+    } else {
+        for (unsigned k = 0; k < full_unknowns(d); ++k) i[k] = u[k];
+        slope[0][0] = slope[1][1] = 1.0f;
+        slope[0][1] = slope[1][0] = 0.0f;
+    }
+}
+
+static inline unsigned full_reads(const struct FullDevice *d)
+{
+    return d->kind == FULL_AMP ? 3u : d->kind == FULL_DIODE ? 1u : 2u;
+}
+
+/* What the network makes of a device's unknowns at port voltages v (deviations dv): a junction's voltages, a
+ * class-AB output's error, or the currents of the other laws; and their derivatives by the ports it reads. */
+static void full_law(const struct FullDevice *d, const float *v, const float *dv, const struct FullState *s, float *i,
+                     float g[][3])
+{
+    const float *c = d->c;
+    switch (d->kind) {
+    case FULL_DIODE:
+        i[0] = v[d->port[0]];
+        g[0][0] = 1.0f;
+        break;
+    case FULL_BJT: {
+        const float p = (d->flags & FULL_FLIP) ? -1.0f : 1.0f;
+        i[0] = p * v[d->port[1]];
+        i[1] = p * (v[d->port[1]] - v[d->port[0]]);
+        g[0][0] = 0.0f; g[0][1] = p;
+        g[1][0] = -p; g[1][1] = p;
         break;
     }
     case FULL_JFET: {
@@ -186,27 +254,26 @@ static void full_law(const struct FullDevice *d, const float *v, const float *po
         break;
     }
     case FULL_AMP: {
-        float slope, gout;
-        const float source = full_source(d, pole[(unsigned)c[9]], v[d->port[1]] - v[d->port[2]], &slope);
-        const float error = c[3] * v[d->port[0]] - source;
-        if (d->flags & FULL_CLASS_AB) {
-            float in, out;
-            i[0] = full_branch(d, error, &in) - full_branch(d, -error, &out);
-            gout = in + out;
-            /* A clamped stage has zero slope; keep the idle conductance so Newton can leave the clamp. */
-            if (gout < c[2]) gout = c[2];
-        } else {
-            gout = c[2];
-            i[0] = error * gout;
-        }
-        const float embedded = (d->flags & FULL_EMBEDDED) ? c[2] : 0.0f;
-        i[0] -= embedded * v[d->port[0]];
-        g[0][0] = c[3] * gout - embedded;
+        float slope;
+        const unsigned amp = (unsigned)c[9];
+        const float source = full_source(d, s->pole[amp], dv[d->port[1]] - dv[d->port[2]], s->piece[amp], &slope);
+        const float error = c[11] + c[3] * dv[d->port[0]] - source, gout = (d->flags & FULL_CLASS_AB) ? 1.0f : c[2];
+        i[0] = error * gout;
+        g[0][0] = c[3] * gout;
         g[0][1] = -slope * gout;
         g[0][2] = slope * gout;
         break;
     }
     }
+}
+
+/* SPICE's pnjlim (DiodeModel::limit): a forward step past the knee and over two thermal voltages goes
+ * logarithmically, and one from below the knee lands where the law's current matches the step's. */
+static inline float full_damp(float v, float change, float nvt, float is)
+{
+    const float next = v + change;
+    if (change <= 2.0f * nvt || next <= nvt * logf(nvt / (1.41421356f * is))) return change;
+    return (v > 0.0f ? v + nvt * logf(1.0f + change / nvt) : nvt * logf(next / nvt)) - v;
 }
 
 /* Solve a x = b in place by Gaussian elimination with partial pivoting; b becomes x. */
@@ -234,64 +301,141 @@ static void full_solve(float a[][FULL_MAX_CURRENTS], float *b, unsigned n)
     }
 }
 
+/* The currents the unknowns stand for, as deviations from rest, and Z times their derivatives by the unknowns. */
+static void full_currents(const struct FullModel *m, const float *unknown, float *current,
+                          float zd[][FULL_MAX_CURRENTS])
+{
+    const unsigned n = FULL_CURRENTS(m);
+    for (unsigned k = 0; k < FULL_DEVICES(m); ++k) {
+        const struct FullDevice *d = &m->device[k];
+        const unsigned base = d->col[0], count = full_unknowns(d);
+        float slope[2][2];
+        full_device_currents(d, unknown + base, current + base, slope);
+        for (unsigned p = 0; p < FULL_PORTS(m); ++p)
+            for (unsigned j = 0; j < count; ++j) {
+                float sum = 0.0f;
+                for (unsigned r = 0; r < count; ++r) sum += m->z[p * n + base + r] * slope[r][j];
+                zd[p][base + j] = sum;
+            }
+    }
+    for (unsigned k = 0; k < n; ++k) current[k] -= m->current0[k];
+}
+
+/* How far a change of the unknowns moves the circuit, in volts: through Z at every port, and a junction's own
+ * voltage directly, since a junction's current, and so its effect, can be small while its voltage is far off. */
+static float full_moved(const struct FullModel *m, float zd[][FULL_MAX_CURRENTS], const float *change)
+{
+    float moved = 0.0f;
+    for (unsigned p = 0; p < FULL_PORTS(m); ++p) {
+        const float r = fabsf(full_dot(zd[p], change, FULL_CURRENTS(m)));
+        if (r > moved) moved = r;
+    }
+    for (unsigned k = 0; k < FULL_DEVICES(m); ++k) {
+        const struct FullDevice *d = &m->device[k];
+        if (d->kind != FULL_DIODE && d->kind != FULL_BJT) continue;
+        for (unsigned c = 0; c < full_unknowns(d); ++c)
+            if (fabsf(change[d->col[c]]) > moved) moved = fabsf(change[d->col[c]]);
+    }
+    return moved;
+}
+
+/* An op-amp's differential input at the present currents. */
+static inline float full_diff(const struct FullModel *m, const struct FullDevice *d, const float *open, const float *current)
+{
+    return open[d->port[1]] - full_dot(m->z + d->port[1] * FULL_CURRENTS(m), current, FULL_CURRENTS(m)) - open[d->port[2]] +
+           full_dot(m->z + d->port[2] * FULL_CURRENTS(m), current, FULL_CURRENTS(m));
+}
+
 /* Input and output in volts. */
 static float full_step(const struct FullModel *m, struct FullState *s, float input)
 {
-    const unsigned width = 2u + m->states, n = m->currents, ports = m->ports;
-    float *current = s->x + width;
-    float open[FULL_MAX_PORTS], v[FULL_MAX_PORTS], f[FULL_MAX_CURRENTS], g[FULL_MAX_CURRENTS][3];
-    float jacobian[FULL_MAX_CURRENTS][FULL_MAX_CURRENTS];
+    const unsigned width = 2u + FULL_STATES(m), n = FULL_CURRENTS(m), ports = FULL_PORTS(m);
+    float *current = s->x + width, *unknown = s->unknown;
+    float open[FULL_MAX_PORTS], dv[FULL_MAX_PORTS], v[FULL_MAX_PORTS], f[FULL_MAX_CURRENTS], g[FULL_MAX_CURRENTS][3];
+    float zd[FULL_MAX_PORTS][FULL_MAX_CURRENTS], jacobian[FULL_MAX_CURRENTS][FULL_MAX_CURRENTS];
     s->x[1] = input;
     for (unsigned p = 0; p < ports; ++p) open[p] = full_dot(m->open + p * width, s->x, width);
 
-    unsigned iteration = 0;
-    for (;;) {
-        for (unsigned p = 0; p < ports; ++p) v[p] = open[p] - full_dot(m->z + p * n, current, n);
-        for (unsigned k = 0; k < m->devices; ++k) {
-            const struct FullDevice *d = &m->device[k];
-            float i[2];
-            full_law(d, v, s->pole, i, g + d->col[0]);
-            const unsigned conducting = d->kind == FULL_BJT || (d->kind == FULL_TRIODE && (d->flags & FULL_GRID)) ? 2u : 1u;
-            for (unsigned c = 0; c < conducting; ++c) f[d->col[c]] = i[c] - current[d->col[c]];
-        }
-        /* J = I + G Z over the ports each current's law reads. */
-        for (unsigned k = 0; k < m->devices; ++k) {
-            const struct FullDevice *d = &m->device[k];
-            const unsigned reads = d->kind == FULL_AMP ? 3u : d->kind == FULL_DIODE ? 1u : 2u;
-            const unsigned conducting = d->kind == FULL_BJT || (d->kind == FULL_TRIODE && (d->flags & FULL_GRID)) ? 2u : 1u;
-            for (unsigned c = 0; c < conducting; ++c) {
-                float *row = jacobian[d->col[c]];
-                for (unsigned col = 0; col < n; ++col) {
-                    float sum = col == d->col[c] ? 1.0f : 0.0f;
-                    for (unsigned r = 0; r < reads; ++r) sum += g[d->col[c]][r] * m->z[d->port[r] * n + col];
-                    row[col] = sum;
+    /* Each op-amp's slew and rail clamps are held fixed while Newton runs, so its law stays smooth; a solution whose
+     * unclamped source picks another piece is solved again on that piece (negative feedback makes it the one the
+     * engine's clamp lands on). Newton stops when no port moves by more than the tolerance, or, as the engine keeps a
+     * near miss, when a step under 0.1 mV no longer shrinks: float rounding amplified by an op-amp's gain sits there. */
+    unsigned iteration = 0, missed = 0;
+    for (unsigned pass = 0;; ++pass) {
+        for (float last = 1e30f;;) {
+            full_currents(m, unknown, current, zd);
+            for (unsigned p = 0; p < ports; ++p) {
+                dv[p] = open[p] - full_dot(m->z + p * n, current, n);
+                v[p] = m->v0[p] + dv[p];
+            }
+            for (unsigned k = 0; k < FULL_DEVICES(m); ++k) {
+                const struct FullDevice *d = &m->device[k];
+                float i[2];
+                full_law(d, v, dv, s, i, g + d->col[0]);
+                for (unsigned c = 0; c < full_unknowns(d); ++c) f[d->col[c]] = i[c] - unknown[d->col[c]];
+            }
+            if (++iteration >= FULL_MAX_ITERATIONS) { missed = 1; break; }
+            /* J = I + G Z D over the ports each law reads. */
+            for (unsigned k = 0; k < FULL_DEVICES(m); ++k) {
+                const struct FullDevice *d = &m->device[k];
+                for (unsigned c = 0; c < full_unknowns(d); ++c) {
+                    float *row = jacobian[d->col[c]];
+                    for (unsigned col = 0; col < n; ++col) {
+                        float sum = col == d->col[c] ? 1.0f : 0.0f;
+                        for (unsigned r = 0; r < full_reads(d); ++r) sum += g[d->col[c]][r] * zd[d->port[r]][col];
+                        row[col] = sum;
+                    }
                 }
             }
+            full_solve(jacobian, f, n);
+            for (unsigned k = 0; k < FULL_DEVICES(m); ++k) {
+                const struct FullDevice *d = &m->device[k];
+                float *u = unknown + d->col[0], *change = f + d->col[0];
+                if (d->kind == FULL_DIODE) {
+                    change[0] = full_damp(u[0], change[0], 1.0f / d->c[1], d->c[0]);
+                    change[0] = -full_damp(d->c[3] - u[0], -change[0], 1.0f / d->c[6], d->c[5]);
+                } else if (d->kind == FULL_BJT) {
+                    change[0] = full_damp(u[0], change[0], 1.0f / d->c[3], d->c[0]);
+                    change[1] = full_damp(u[1], change[1], 1.0f / d->c[4], d->c[0]);
+                } else if ((d->flags & FULL_CLASS_AB) && fabsf(u[0] + change[0]) > fabsf(u[0]) &&
+                           fabsf(change[0]) > 2.0f * FULL_THERMAL) {
+                    /* A class-AB error grows its branch currents exponentially below about five thermal voltages. */
+                    const float limited = 2.0f * FULL_THERMAL + FULL_THERMAL * logf(fabsf(change[0]) / FULL_THERMAL - 1.0f);
+                    change[0] = copysignf(limited, change[0]);
+                }
+            }
+            for (unsigned k = 0; k < n; ++k) unknown[k] += f[k];
+            const float moved = full_moved(m, zd, f);
+            if (moved <= m->tolerance || (moved <= 1e-4f && moved > 0.25f * last)) break;
+            last = moved;
         }
-        full_solve(jacobian, f, n);
-        float moved = 0.0f;
-        for (unsigned p = 0; p < ports; ++p) {
-            const float dv = fabsf(full_dot(m->z + p * n, f, n));
-            if (dv > moved) moved = dv;
+        full_currents(m, unknown, current, zd);
+        unsigned changed = 0;
+        for (unsigned k = 0; k < FULL_DEVICES(m); ++k) {
+            const struct FullDevice *d = &m->device[k];
+            if (d->kind != FULL_AMP) continue;
+            const unsigned amp = (unsigned)d->c[9], piece = full_piece(d, s->pole[amp], full_diff(m, d, open, current));
+            /* Leaving a bound goes through the free piece: the source moves monotonically with the network. */
+            const unsigned next = s->piece[amp] && piece != s->piece[amp] ? 0u : piece;
+            changed |= next != s->piece[amp];
+            s->piece[amp] = (unsigned char)next;
         }
-        for (unsigned k = 0; k < n; ++k) current[k] += f[k];
-        ++iteration;
-        if (moved <= m->tolerance) break;
-        if (iteration == FULL_MAX_ITERATIONS) { ++s->misses; break; }
+        if (missed || !changed) break;
+        if (pass == 3) { missed = 1; break; }
     }
     s->iterations += iteration;
+    s->misses += missed;
 
     const float output = full_dot(m->out, s->x, width + n);
     float next[FULL_MAX_STATES];
-    for (unsigned k = 0; k < m->states; ++k) next[k] = full_dot(m->next + k * (width + n), s->x, width + n);
-    for (unsigned k = 0; k < m->states; ++k) s->x[2 + k] = next[k];
-    for (unsigned k = 0; k < m->devices; ++k) {
+    for (unsigned k = 0; k < FULL_STATES(m); ++k) next[k] = full_dot(m->next + k * (width + n), s->x, width + n);
+    for (unsigned k = 0; k < FULL_STATES(m); ++k) s->x[2 + k] = next[k];
+    for (unsigned k = 0; k < FULL_DEVICES(m); ++k) {
         const struct FullDevice *d = &m->device[k];
         if (d->kind != FULL_AMP) continue;
         float slope, *pole = &s->pole[(unsigned)d->c[9]];
-        const float pos = open[d->port[1]] - full_dot(m->z + d->port[1] * n, current, n);
-        const float neg = open[d->port[2]] - full_dot(m->z + d->port[2] * n, current, n);
-        *pole = full_source(d, *pole, pos - neg, &slope);
+        const float diff = full_diff(m, d, open, current);
+        *pole = full_source(d, *pole, diff, full_piece(d, *pole, diff), &slope);
     }
     return output;
 }
