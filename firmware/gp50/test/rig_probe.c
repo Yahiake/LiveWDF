@@ -48,6 +48,7 @@ static uint32_t gp5_get32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 
 static int32_t probe_link[2][256];
 static const int32_t *gp5_link_in(void) { return probe_link[0]; }
 static int32_t *gp5_link_out(void) { return probe_link[1]; }
+static const int32_t *gp5_link_head(uint32_t at, uint32_t tag) { return (uint32_t)probe_link[0][at] == tag ? probe_link[0] : 0; }
 #endif
 #ifndef GP5_HOST                               /* rig_emu.py keeps the emulated slot count here (Unicorn has no DWT) */
 #undef GP5_CYCLE_COUNT
@@ -62,4 +63,5 @@ uint32_t probe_command(void)
     fw_command((uint32_t)(probe_frame[0] | probe_frame[1] << 8), probe_frame, probe_frame_len);
     return probe_reply_len;
 }
-void probe_block(void) { fw_process(probe_in, probe_left, probe_right); }
+void probe_block(void) { fw_link_early(probe_in, gp5_link_out()); fw_process(probe_in, probe_left, probe_right); }
+int32_t *probe_words(int out) { return out ? gp5_link_out() : (int32_t *)(uintptr_t)gp5_link_in(); }   /* the audio link's words */

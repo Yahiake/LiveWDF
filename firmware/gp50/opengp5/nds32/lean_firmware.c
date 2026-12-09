@@ -11,6 +11,10 @@
 #include "../../audio/lean_tuner.c"
 #include "../lean_link.h"
 #include "../../rig/lean_wet.c"
+#pragma GCC push_options
+#pragma GCC optimize ("O2")                /* the overflow Lites: -Os costs the player about a third more */
+#include "../../../embedded/lite_player.c"
+#pragma GCC pop_options
 
 #define STRIP_ROWS 24u                    /* rows sent per main-loop pass: 7.7 KB, the platform's guidance */
 #define STATUS_MS 50u
@@ -75,7 +79,33 @@ static int cab_refit(void)                /* 1: the cab slot holds a cab */
 static int needs_data(unsigned s)
 {
     unsigned m = rig_want.slot[s].model;
-    return m < lean_model_count && lean_model_table[m].data && dsp_model[s] != m;
+    return m < lean_model_count && lean_model_table[m].data && dsp_model[s] != m && !(rig_want.ctl >> s & 1u);
+}
+
+/* The patch's slots on the control CPU, in signal order: their Lites play here in on_block on the DSP's block, which
+ * comes back with its tag; set up in the main loop, which the link's interrupt never runs inside of. */
+#define OVF_MAX 4u
+static uint8_t ovf_arena[OVF_MAX][8192] __attribute__((aligned(8)));
+static struct { uint8_t slot, knob[LEAN_KNOBS]; lite_player *lite; } ovf[OVF_MAX];
+static volatile uint8_t ovf_count;
+
+static void ovf_setup(void)
+{
+    unsigned n = 0;
+    ovf_count = 0;
+    for (unsigned i = 0; i < LEAN_SLOTS && n < OVF_MAX; i++) {
+        unsigned s = rig_want.order[i], m = rig_want.slot[s].model;
+        if (!(rig_want.ctl >> s & 1u) || m >= lean_model_count || lean_model_table[m].engine != LEAN_ENGINE_LITE) continue;
+        const lean_model *d = &lean_model_table[m];
+        if (lite_player_size(d->data, d->bytes) > sizeof ovf_arena[n]) continue;
+        ovf[n].lite = lite_player_load(ovf_arena[n], d->data, d->bytes);
+        if (!ovf[n].lite) continue;
+        ovf[n].slot = (uint8_t)s;
+        for (unsigned k = 0; k < LEAN_KNOBS; k++)
+            lite_player_set_knob(ovf[n].lite, (int)k, (float)(ovf[n].knob[k] = rig_want.slot[s].knob[k]) / 255.0f);
+        n++;
+    }
+    ovf_count = (uint8_t)n;
 }
 
 /* the next frame; data and whole slot states only under the hold */
@@ -134,7 +164,8 @@ static unsigned next_frame(uint8_t *p)
     if (order_dirty) {
         order_dirty = 0;
         memcpy(p + 4, rig_want.order, LEAN_SLOTS);
-        return head(p, LEAN_CMD_ORDER, 4 + LEAN_SLOTS);
+        p[4 + LEAN_SLOTS] = (uint8_t)rig_want.ctl, p[5 + LEAN_SLOTS] = (uint8_t)(rig_want.ctl >> 8);
+        return head(p, LEAN_CMD_ORDER, 6 + LEAN_SLOTS);
     }
     for (s = 0; s < LEAN_SLOTS; s++)
         if (knob_dirty[s]) {
@@ -222,9 +253,10 @@ void lean_engine_load(const lean_patch *p)
             if (blob_at >= 0 && p->slot[s].model != rig_want.slot[s].model && needs_data(s)) blob_at = -1;
             slot_dirty |= (uint16_t)(1u << s);
         }
-    order_dirty |= memcmp(p->order, rig_want.order, LEAN_SLOTS) != 0;
+    order_dirty |= memcmp(p->order, rig_want.order, LEAN_SLOTS) != 0 || p->ctl != rig_want.ctl;
     if (cab_mix_at >= 0) dsp_model[LEAN_CAB] = DSP_UNKNOWN, blob_at = -1;     /* the cab goes again, whole, under the patch's hold */
     rig_want = *p;
+    ovf_setup();
     cab_mix_at = -1;
     status_reset = 1;
     send(LEAN_ID_TEMPO, p->bpm10);
@@ -241,6 +273,7 @@ void lean_engine_order(const uint8_t *order)
 {
     memcpy(rig_want.order, order, LEAN_SLOTS);
     order_dirty = 1;
+    ovf_setup();
 }
 
 void lean_engine_slot_on(unsigned slot, int on)
@@ -293,7 +326,7 @@ void lean_engine_status_get(lean_engine_status *s)
     for (unsigned i = 0; i < LEAN_SLOTS; i++) s->slot_cycles[i] = status[LEAN_ST_SLOT + 2u * i + 1u];
 }
 
-static uint32_t store_id(unsigned n) { return 0x4C575131u + n; }   /* "LWQ1".. ("LWP1".. held eight slots) */
+static uint32_t store_id(unsigned n) { return 0x4C575231u + n; }   /* "LWR1".. ("LWQ1".. had no control-CPU slots) */
 /* a saved patch names models by their place in this pack's table: one saved with another pack is not taken */
 typedef struct { uint32_t pack; lean_patch p; } stored_patch;
 
@@ -326,58 +359,37 @@ static int slot_plays(unsigned s, unsigned engine)
     return m < lean_model_count && lean_model_table[m].engine == engine && rig_want.slot[s].on;
 }
 
-/* the audio link's interrupt: the DSP's post-cab block in, the delay and hall to add back out (rig/lean_wet.c) */
+/* the audio link's interrupt: the DSP's post-cab block in, the delay and hall to add back out (rig/lean_wet.c); the
+ * run of slots on this CPU on the DSP's block, answered with its tag */
 static void on_block(const int32_t *in, int32_t *out)
 {
+    static float left[GP5_BLOCK], right[GP5_BLOCK];
+    uint32_t tag = (uint32_t)in[LEAN_OVF_OUT];
+    if (ovf_count && (tag & 0xFFF00000u) == LEAN_OVF_TAG(0)) {
+        float *y = (float *)(void *)out;
+        memcpy(y, in + LEAN_OVF_OUT + 1u, GP5_BLOCK * sizeof *y);
+        for (unsigned i = 0; i < ovf_count; i++) {
+            const lean_slot *s = &rig_want.slot[ovf[i].slot];
+            for (unsigned k = 0; k < LEAN_KNOBS; k++)
+                if (s->knob[k] != ovf[i].knob[k]) lite_player_set_knob(ovf[i].lite, (int)k, (float)(ovf[i].knob[k] = s->knob[k]) / 255.0f);
+            if (s->on) lite_player_process(ovf[i].lite, y, (int)GP5_BLOCK);
+        }
+        out[GP5_BLOCK] = (int32_t)tag;
+    }
     lean_wet p = { slot_plays(LEAN_DELAY, LEAN_ENGINE_DELAY), { rig_want.slot[LEAN_DELAY].knob[0],
                    rig_want.slot[LEAN_DELAY].knob[1], rig_want.slot[LEAN_DELAY].knob[2] },
                    slot_plays(LEAN_REVERB, LEAN_ENGINE_HALL), { rig_want.slot[LEAN_REVERB].knob[0], rig_want.slot[LEAN_REVERB].knob[1] } };
-    lean_wet_block(&p, (const float *)(const void *)(in + 1), (float *)(void *)(out + 1), (float *)(void *)(out + 1 + GP5_BLOCK));
-    out[0] = in[0];
-}
-
-#ifdef GP5_LINK_PIPELINED
-#include <nds32_intrinsic.h>
-/* bench (build.py --bench pipe16): a series stage here, the DSP's block back at half level, then busy until bench_load %
- * of the block; 10 s phases: answer in the next exchange at 0, 40 and 69 %, one exchange later at 69 %; fw_tick logs each */
-extern volatile uint32_t gp5_link_t_in, gp5_link_t_out, gp5_link_mid, gp5_link_lost, gp5_link_early;
-#define BENCH_BLOCK (GP5_CTL_MHZ * 1000000u / GP5_SAMPLE_RATE * GP5_BLOCK)
-static volatile uint32_t bench_load, bench_n, bench_dur, bench_gap = ~0u, bench_entry, bench_prev_in, bench_dsp[3];
-static void bench_block(const int32_t *in, int32_t *out)
-{
-    uint32_t t = __nds32__mfsr(NDS32_SR_PFMC0), dur = gp5_link_t_out - bench_prev_in, gap = gp5_link_t_in - gp5_link_t_out;
-    bench_prev_in = gp5_link_t_in;
-    if (bench_n++) {                        /* the handler before this one: its whole run, and the idle time since */
-        bench_dur = dur > bench_dur ? dur : bench_dur;
-        bench_gap = gap < bench_gap ? gap : bench_gap;
+    lean_wet_block(&p, (const float *)(const void *)(in + 1), left, right);
+    for (unsigned n = 0; n < GP5_BLOCK; n++) {
+        float l = left[n] * LEAN_WET_Q, r = right[n] * LEAN_WET_Q;
+        l = l > 32767.0f ? 32767.0f : l < -32767.0f ? -32767.0f : l, r = r > 32767.0f ? 32767.0f : r < -32767.0f ? -32767.0f : r;
+        out[LEAN_WET_BACK + n] = (int32_t)((uint32_t)(uint16_t)(int16_t)l | (uint32_t)(int16_t)r << 16);
     }
-    bench_entry = t - gp5_link_t_in > bench_entry ? t - gp5_link_t_in : bench_entry;
-    out[0] = in[0];
-    for (unsigned n = 1; n <= GP5_BLOCK; n++) ((float *)(void *)out)[n] = 0.5f * ((const float *)(const void *)in)[n];
-    for (unsigned i = 0; i < 3u; i++) bench_dsp[i] = (uint32_t)in[GP5_BLOCK + 1u + i];
-    while (__nds32__mfsr(NDS32_SR_PFMC0) - gp5_link_t_in < bench_load * (BENCH_BLOCK / 100u)) {}
+    out[LEAN_LINK_WORDS - 1u] = in[0];
 }
 
-#include "../../test/ctl_bench.c"
-static void bench_tick(uint32_t now)
-{
-    static uint32_t phase_end, mid, lost, early;
-    if (!phase_end) phase_end = now + 10000u, ctl_bench_run();
-    if ((int32_t)(now - phase_end) < 0) return;
-    gp5_log("pipe bench: answer %s, load %u %%, %u blocks, handler max %u cycles (on_block entry %u), min idle %u of %u; re-armed "
-            "mid-exchange %u, lost %u, early %u; DSP repeats %u, skips %u, lag %u blocks",
-            gp5_link_now ? "next exchange" : "one later", (unsigned)bench_load, (unsigned)bench_n, (unsigned)bench_dur, (unsigned)bench_entry, (unsigned)bench_gap,
-            (unsigned)BENCH_BLOCK, (unsigned)(gp5_link_mid - mid), (unsigned)(gp5_link_lost - lost),
-            (unsigned)(gp5_link_early - early), (unsigned)bench_dsp[0], (unsigned)bench_dsp[1], (unsigned)bench_dsp[2]);
-    mid = gp5_link_mid, lost = gp5_link_lost, early = gp5_link_early;
-    bench_n = bench_dur = bench_entry = 0, bench_gap = ~0u;
-    static const uint8_t phases[4][2] = { { 1, 0 }, { 1, 40 }, { 1, 69 }, { 0, 69 } };
-    static unsigned phase;
-    phase = (phase + 1u) % 4u;
-    gp5_link_now = phases[phase][0], bench_load = phases[phase][1];
-    phase_end = now + 10000u;
-}
-#endif
+void ctl_bench_tick(uint32_t now) __attribute__((weak));     /* build.py --bench ctl (test/ctl_bench.c) */
+int ctl_bench_param(uint32_t id, uint32_t *value) __attribute__((weak));
 
 /* The control CPU's clock against the audio clock (the codec's crystal): cycles between link interrupts over 60 s,
  * logged at 1, 2, 5 and 10 minutes. */
@@ -409,16 +421,14 @@ void fw_init(void)
     for (unsigned s = 0; s < LEAN_SLOTS; s++) rig_want.slot[s].model = LEAN_NO_MODEL;
     fw_dsp_ready();
     lean_ui_init();
-#ifdef GP5_LINK_PIPELINED
-    gp5_link_start(bench_block);
-#else
+    gp5_link_now = LEAN_OVF_LAG == 1u;
     gp5_link_start(on_block);
-#endif
 }
 
 /* for the computer (gp5_link.py set / 7E 11): 0x100 + n loads patch n, 0x200 switches the DSP's test signal, 0x201 sends
  * a looper command (enum lean_loop_cmd) as the footswitches would; 0x300 + 2i
  * and + 1 read the low and high half of the DSP's status word i (lean_link.h), 0x380 + 2i the SPI-1 sweep's (bench),
+ * 0x3A0 + 4k the control-CPU bench's cycles and instructions of kernel k (bench),
  * 0x3FE the USB transfers that failed, 0x3FF the patch the DSP plays */
 int fw_param_get(uint32_t id, uint32_t *value)
 {
@@ -434,6 +444,7 @@ int fw_param_get(uint32_t id, uint32_t *value)
     extern volatile uint32_t gp5_usb_errors;
     if (id == 0x3FEu) { *value = gp5_usb_errors & 0xFFFFu; return 1; }
 #endif
+    if (ctl_bench_param && ctl_bench_param(id, value)) return 1;
     if (id == 0x3FFu) { *value = (uint32_t)(hold_sent || blob_at >= 0) << 15 | ui.patch_no; return 1; }
     return 0;
 }
@@ -450,9 +461,7 @@ void fw_tick(void)
 {
     lean_ui_tick(gp5_ms());
     clock_tick(gp5_ms());
-#ifdef GP5_LINK_PIPELINED
-    bench_tick(gp5_ms());
-#endif
+    if (ctl_bench_tick) ctl_bench_tick(gp5_ms());
 }
 void fw_foot_down(void) { lean_ui_footswitch(0, 1, gp5_ms()); }
 void fw_foot_up(void) { lean_ui_footswitch(0, 0, gp5_ms()); }

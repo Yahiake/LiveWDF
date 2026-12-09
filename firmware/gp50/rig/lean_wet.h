@@ -3,9 +3,8 @@
 #define LEAN_WET_H
 #include <stdint.h>
 
-#define LEAN_WET_LEAD (4u * GP5_BLOCK)    /* samples from the DSP playing a block to its wet arriving: the link's 4
-                                           blocks with link_early (measured: LEAN_ST_LINK_LAG) */
-#define LEAN_WET_WORDS (2u * GP5_BLOCK + 8u)   /* link words each way: sequence + a block mono out, sequence + stereo back */
+#define LEAN_WET_LEAD ((LEAN_OVF_LAG + 1u) * GP5_BLOCK)   /* samples from the DSP playing a block to its wet arriving: sent
+                                           with the next block's exchange, answered LEAN_OVF_LAG exchanges on */
 
 typedef struct {
     uint8_t delay_on, delay[3], hall_on, hall[2];   /* the patch's delay knobs mix, feedback, time; hall mix, decay */

@@ -32,6 +32,12 @@ CAB_ALLPASS = 1                                 # second-order all-pass sections
 TARGET_DBFS = -20                               # every factory patch's rms on take-143950, by its level
 CYCLES_PER_KSLOT, BLOCK, HEADROOM = 2590, 278464, 850
 OVERHEAD, LOOPER, LOOPER_WORST = 35200, 19100, 88000      # lean_models.h, measured on the pedal
+# The control CPU (lean_firmware.c on_block) takes a run of Lites that don't fit the DSP, answering one exchange later:
+# its instructions per block (rig_emu.py --ctl) times CTL_CPI (2.4 until ctl_bench measures the pedal) within CTL_SHARE
+# of the block, next to the delay, hall and link (about a tenth). The DSP sends the run's input in the block's exchange,
+# which must end before the block does (USB audio's words ride it) and waits for the answer (lean_models.h).
+CTL_CPI, CTL_SHARE, CTL_MHZ = 2.4, 0.65, 288
+LINK_BYTE = 192                                 # DSP cycles per byte on the link at stock's SPI-1 clock
 
 # (shown name, kind, profile) — chosen from the E23 cost table and the E22 float-vs-desktop nulls: the cheapest, best
 # nulling and best known of each kind
@@ -153,13 +159,44 @@ def artist_rigs(models, collection):
             place(named['Hall'], {'mix': param.get('reverb_mix', 0) / 100})
         for kind in sorted((k for k in TRIM if KINDS.index(k) in slots and (k != 'Delay' or models[slots[KINDS.index(k)][0]]['engine'] == LITE)),
                            key=lambda k: slots[KINDS.index(k)][2]):
-            if sum(cycles(models[i]['slots']) for i, _, _ in slots.values()) <= limit():
+            if dsp_cycles(models, slots, overflow(models, slots, order)) <= limit():
                 break
             left.append(models[slots.pop(KINDS.index(kind))[0]]['name'] + ' (budget)')
             if kind == 'Delay':
                 place(named['Delay'], echo)
         rigs.append((path.stem[:13], slots, order, left))
     return rigs
+
+
+def dsp_cycles(models, slots, ctl):
+    return sum(cycles(models[i]['slots']) for s, (i, _, _) in slots.items() if not ctl >> s & 1) + (ovf_wait() if ctl else 0)
+
+
+def ovf_wait():                                 # lean_models.h LEAN_OVF_WAIT_CYCLES
+    return 64 // SAMPLES * (40 + 4 * SAMPLES) * LINK_BYTE
+
+
+def overflow(models, slots, order):
+    """the slots to play on the control CPU when the rig does not fit the DSP: of the runs in signal order (Lites and
+    empty slots) that make it fit and that the control CPU can take, the one with the least work there; 0 when none"""
+    if dsp_cycles(models, slots, 0) <= limit():
+        return 0
+    block = BLOCK * SAMPLES // 64
+    wire = (36 + 4 * (2 * SAMPLES + 2 + SAMPLES)) * LINK_BYTE      # firmware words + USB audio's, sync and pad
+    best = None
+    for i in range(len(order)):
+        for j in range(i, len(order)):
+            run = [s for s in order[i:j + 1] if s in slots]
+            if not run or any(models[slots[s][0]]['engine'] != LITE for s in run):
+                continue
+            ctl = sum(1 << s for s in order[i:j + 1])
+            pre = sum(cycles(models[slots[s][0]]['slots']) for s in order[:i] if s in slots) * SAMPLES // 64
+            w = [CTL.get(models[slots[s][0]]['name'], [models[slots[s][0]]['slots'] * SAMPLES // 40] * 2) for s in run]
+            work = (sum(x for x, _ in w) + max(k - x for x, k in w)) * CTL_CPI
+            if dsp_cycles(models, slots, ctl) <= limit() and pre + wire <= block * 9 // 10 \
+                    and work <= CTL_SHARE * CTL_MHZ * 1e6 * SAMPLES / FS and (best is None or work < best[0]):
+                best = (work, ctl)
+    return best[1] if best else 0
 
 
 def knob_key(name):
@@ -340,10 +377,15 @@ def main():
                     help='worst slots per model and rms per patch, measured by test/rig_emu.py (default: measured.json here)')
     ap.add_argument('--lites', type=Path, help='a GP-50 Lite collection (blobs/, manifest.json) to take the Lites from instead of exporting the shipped ones')
     ap.add_argument('--all', action='store_true', help='every Lite of --lites and every cab IR, not only the curated set')
+    ap.add_argument('--block', type=int, help='samples per DSP block (default firmware.json\'s)')
     a = ap.parse_args()
     out = a.out
     (out / 'blobs').mkdir(parents=True, exist_ok=True)
     measured = json.loads(a.costs.read_text()) if a.costs.exists() else {}
+    global SAMPLES, CTL
+    SAMPLES = json.loads((TREE / 'firmware/gp50/opengp5/firmware.json').read_text())['audio'].get('block', 64) if a.block is None else a.block
+    CTL = {n: [v * SAMPLES // measured['ctl_block'] for v in w] for n, w in measured.get('ctl', {}).items()}
+    per64 = lambda name, d: measured['slots'][name] * 64 // measured.get('block', 64) if name in measured.get('slots', {}) else d
     host = out / 'lite_host'
     if not host.exists():
         run('g++', '-std=c++20', '-O1', f'-I{TREE}/plugin/source', f'-I{TREE}/src', f'-I{TREE}/embedded',
@@ -382,7 +424,7 @@ def main():
         y = np.fromfile(out / 'ref.f32', dtype=np.float32)
         rms = float(np.sqrt(np.mean(y.astype(float) ** 2)))
         if name in measured.get('slots', {}) and (profile not in collection or measured.get('blobs', {}).get(name) == zlib.crc32(blob)):
-            slots = measured['slots'][name]
+            slots = per64(name, 0)
         else:
             slots = worst.get(profile, collection[profile]['slots']) if profile in collection else int(table[profile][6])
         models.append(dict(name=name, kind=kind, engine=LITE, slots=slots, ram=len(blob) - 16, data=blob, file=f'blobs/{profile}.lite',
@@ -391,11 +433,11 @@ def main():
     for name, ir in [(n, TREE / 'plugin/assets/ir/cabinet' / i) for n, i in cabs] + [(r['name'], EXTRA / r['file']) for r in extra if r['kind'] == 'cab']:
         data = fit_cab(ir)
         (out / 'blobs' / f'{Path(ir).stem}.cab').write_bytes(data)
-        models.append(dict(name=name, kind='Cab', engine=CAB, slots=measured.get('slots', {}).get(name, CAB_SLOTS), ram=0, data=data,
+        models.append(dict(name=name, kind='Cab', engine=CAB, slots=per64(name, CAB_SLOTS), ram=0, data=data,
                            file=f'blobs/{Path(ir).stem}.cab',
                            gain=1.0, knobs=[('Level', 128), (short('Transparency'), 0), (short('Tightness'), 128)], source=ir.name))
     for name, kind, engine, knobs, slots in RIG:
-        models.append(dict(name=name, kind=kind, engine=engine, slots=measured.get('slots', {}).get(name, slots), ram=0, data=b'',
+        models.append(dict(name=name, kind=kind, engine=engine, slots=per64(name, slots), ram=0, data=b'',
                            gain=1.0, knobs=knobs, source='rig'))
     models.sort(key=lambda m: (KINDS.index(m['kind']), m['name'].lower()))
     if len({m['name'] for m in models}) < len(models) or len(models) >= 0xFF:
@@ -403,14 +445,18 @@ def main():
     index = {m['name']: i for i, m in enumerate(models)}
 
     rigs = artist_rigs(models, collection)
-    for pname, slots, _, left in rigs:
-        print(f'{pname:14} left out: {", ".join(left)}' if left else f'{pname:14} complete', file=sys.stderr)
+    for pname, slots, order, left in rigs:
+        ctl = overflow(models, slots, order) if slots else 0
+        on_ctl = ', '.join(models[slots[s][0]]['name'] for s in slots or () if ctl >> s & 1)
+        print(f'{pname:14} ' + (f'left out: {", ".join(left)}' if left else 'complete') + (f'; control CPU: {on_ctl}' if ctl else ''),
+              file=sys.stderr)
     patches, report = [], []
     for pname, slots, order in [r[:3] for r in rigs if r[1]] + [(p, {KINDS.index(models[index[n]]['kind']): (
             index[n], [v for _, v in models[index[n]]['knobs']], 1) for n in names}, list(range(len(KINDS)))) for p, names in FACTORY]:
-        total = sum(cycles(models[i]['slots']) for i, _, _ in slots.values())
+        ctl = overflow(models, slots, order)
+        total = dsp_cycles(models, slots, ctl)
         report.append((pname, total, 100.0 * total / limit()))
-        patches.append((pname, [slots.get(k) for k in range(len(KINDS))], order))
+        patches.append((pname, [slots.get(k) for k in range(len(KINDS))], order, ctl))
     if len(patches) > 0x7D:
         sys.exit('the rig list holds at most 125 factory patches (lean_ui.c RIG_FACTORY)')
 
@@ -436,7 +482,7 @@ def main():
           f'const uint32_t lean_pack_id = 0x{pack_id:08x}u;', '',
           'const lean_patch lean_factory[] = {']
     levels = []
-    for pname, slots, order in patches:
+    for pname, slots, order, ctl in patches:
         body = []
         for slot in slots:
             if slot is None:
@@ -445,7 +491,7 @@ def main():
                 body.append('{ %d, %d, { %s } }' % (slot[0], slot[2], ', '.join(map(str, slot[1])) or '0'))
         rms = measured.get('patch_rms', {}).get(pname)
         level = 128 if rms is None else min(255, round(128 * 10 ** ((TARGET_DBFS - rms) / 20)))
-        c.append(f'    {{ {c_str(pname)}, 0, {level}, 1200, {{ {", ".join(body)} }}, {{ {", ".join(map(str, order))} }} }},')
+        c.append(f'    {{ {c_str(pname)}, 0, {level}, 1200, {{ {", ".join(body)} }}, {{ {", ".join(map(str, order))} }}, 0x{ctl:x} }},')
         levels.append(level)
     c += ['};', 'const unsigned lean_factory_count = sizeof lean_factory / sizeof lean_factory[0];', '',
           f'const float lean_adjust_w[{ADJUST_POINTS}] = {{ {", ".join(f"{v:.9e}f" for v in adjust_w())} }};', '',
@@ -463,8 +509,8 @@ def main():
                                  cycles=cycles(m['slots']), ram=m['ram'], bytes=len(m['data']), gain=m['gain'],
                                  knobs=m['knobs'], source=m['source']) for m in models],
                     patches=[dict(name=p, models=[models[i[0]]['name'] for i in s if i is not None], cycles=t, level=lv,
-                                  percent_of_limit=round(pc, 1), slots=s, order=o)
-                             for (p, s, o), (_, t, pc), lv in zip(patches, report, levels)],
+                                  percent_of_limit=round(pc, 1), slots=s, order=o, ctl=ctl)
+                             for (p, s, o, ctl), (_, t, pc), lv in zip(patches, report, levels)],
                     pack_bytes=sum(len(m['data']) for m in models))
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=1))
     for p, t, pc in report:

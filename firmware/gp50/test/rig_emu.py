@@ -8,7 +8,9 @@ order: hold, model data, slot states, hold off), then take-143950 (44.1 kHz, plu
 a knob move on every slot half-way. Reported: the firmware's own per-slot cycle counters (in the emulator they read
 the emulated instruction count, so they are slots), the patch's worst block, the null of the M4 output against the
 same source built for the computer, and the DSP RAM. Writes OUT_DIR/rig_emu.json and OUT_DIR/measured.json (worst
-slots per model, pack_models.py --costs). Needs unicorn (a venv), numpy, arm-none-eabi-gcc."""
+slots per model, pack_models.py --costs). Needs unicorn (a venv), numpy, arm-none-eabi-gcc. --ctl instead measures every
+Lite on the control CPU in the Andes simulator (test/ctl_bench.c, the fork's fw-build toolchain): its worst instructions
+per block and the block of a knob move, into measured.json's "ctl"."""
 import argparse, ctypes, json, math, struct, subprocess, sys, zlib
 from pathlib import Path
 import numpy as np
@@ -23,7 +25,7 @@ import build                                                # noqa: E402  (the D
 
 KINDS = ['Gate', 'Comp', 'Drive', 'Drive 2', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 CMD_BEGIN, CMD_DATA, CMD_END, CMD_SLOT, CMD_HOLD, CMD_STATUS, CMD_KNOB, CMD_SET, CMD_ORDER = range(0x7F20, 0x7F29)
-ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 17
+ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 18
 BLOCK = 64
 CHUNK = 384
 STOP = 0x20006BF0
@@ -53,7 +55,7 @@ def patch_frames(pack, models, slots, knobs, on=None, order=None):
     for s, i in enumerate(slots):
         out.append(slot_frame(models, s, i, knobs[s], 1 if on is None else on[s]))
     if order:
-        out.append(frame(CMD_ORDER, bytes(order)))
+        out.append(frame(CMD_ORDER, bytes(order) + b'\0\0'))
     return out + [frame(CMD_HOLD, b'\0')]
 
 
@@ -163,6 +165,36 @@ def null_db(a, b):
     return 10 * math.log10(max(np.sum((a - b) ** 2), 1e-300) / max(np.sum(a ** 2), 1e-300))
 
 
+def ctl_costs(opengp5, pack, models, block, measured):
+    """every Lite's instructions per block on the control CPU, built as the firmware builds it (-O2 player)"""
+    bin_ = opengp5 / 'fw-build/andes/v3s/nds32le-elf-mculib-v3s/bin'
+    work = pack.parent / 'ctl'
+    work.mkdir(exist_ok=True)
+    cc = [bin_ / 'nds32le-elf-gcc', '-std=gnu99', '-mcpu=d1088-spu', '-mext-dsp', '-mext-zol', '-mcmodel=medium', '-O2',
+          '-fsingle-precision-constant', '-DCTL_BENCH_MAIN', f'-DGP5_BLOCK={block}u', f'-I{opengp5 / "platform/dsp"}',
+          f'-I{opengp5 / "platform/nds32"}', '-include', 'gp5_math.h']
+    for src in (HERE / 'ctl_bench.c', TREE / 'embedded/lite_player.c', opengp5 / 'platform/dsp/gp5_math.c'):
+        run(*cc, '-c', src, '-o', work / f'{src.stem}.o')
+
+    def linked(path, name):                               # a file as an object: name .. name_end
+        stem = '_binary_' + ''.join(c if c.isalnum() else '_' for c in str(path))
+        run(bin_ / 'nds32le-elf-objcopy', '-I', 'binary', '-O', 'elf32-nds32le', '-B', 'nds32', f'--redefine-sym={stem}_start={name}',
+            f'--redefine-sym={stem}_end={name}_end', '--rename-section', '.data=.rodata', path, work / f'{name}.o')
+    di = np.fromfile(pack / 'di-44k1.f32', np.float32)[:44100 // block * block]
+    (work / 'di.f32').write_bytes(di.tobytes())
+    linked(work / 'di.f32', 'ctl_di')
+    for m in models:
+        if m['engine'] == 0 and m.get('file'):
+            (work / 'blob').write_bytes((pack / m['file']).read_bytes())
+            linked(work / 'blob', 'ctl_blob')
+            run(bin_ / 'nds32le-elf-gcc', '-mcpu=d1088-spu', '-mcmodel=medium', *[work / f'{s}.o' for s in
+                ('ctl_bench', 'lite_player', 'gp5_math', 'ctl_di', 'ctl_blob')], '-ldsp', '-o', work / 'ctl.elf')
+            worst, knob = map(int, run(bin_ / 'nds32le-elf-run', work / 'ctl.elf').split())
+            measured.setdefault('ctl', {})[m['name']] = [worst, knob]
+            print(m['name'], worst, knob, flush=True)
+    measured['ctl_block'] = block
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('opengp5', type=Path)
@@ -173,6 +205,7 @@ def main():
     ap.add_argument('--patches', action='store_true', help='the factory patches only')
     ap.add_argument('--all', action='store_true', help='every model of the collection (pack_models.py --all)')
     ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
+    ap.add_argument('--ctl', action='store_true', help='every Lite on the control CPU (Andes simulator) only')
     ap.add_argument('--test-signal', action='store_true', help='the DSP\'s own test signal, no knob moves: writes '
                     'OUT_DIR/ref-<patch>.f32 (stereo, the computer build) for the pedal check (hw_check.py)')
     a = ap.parse_args()
@@ -185,12 +218,17 @@ def main():
     manifest = json.loads((pack / 'manifest.json').read_text())
     models = manifest['models']
     index = {m['name']: i for i, m in enumerate(models)}
+    if a.ctl:
+        measured = json.loads(costs.read_text()) if costs.exists() else {}
+        ctl_costs(a.opengp5, pack, models, a.block, measured)
+        costs.write_text(json.dumps(measured, indent=1))
+        return
     hot = build.player_object(out / 'player', a.opengp5)
     plat = a.opengp5 / 'platform/dsp'
     global BLOCK
     BLOCK = a.block
     inc = [f'-I{plat}', f'-I{FW / "opengp5/dsp"}', f'-I{FW / "opengp5"}', '-DGP50_BOARD', '-DGP5_FIRMWARE', '-DAUDIO_SPI1',
-           f'-DGP5_BLOCK={BLOCK}u']
+           f'-DGP5_BLOCK={BLOCK}u', f'-DGP5_LINK_WORDS={(2 * BLOCK + 9) // 8 * 8}u']
     elf = out / 'rig_probe.elf'
     run('arm-none-eabi-gcc', *build.ARM, '-O2', '-ffreestanding', '-fno-math-errno', '-nostdlib', '-nostartfiles',
         '-ffunction-sections', '-fdata-sections', *inc, f'-Wl,-T,{HERE / "rig_probe.ld"}', '-Wl,--gc-sections',
@@ -236,6 +274,7 @@ def main():
                    rms_dbfs=round(10 * math.log10(max(np.mean(y_m4 ** 2), 1e-18)), 1))
         if what == 'model':
             measured.setdefault('slots', {})[name] = max(per_slot.values())
+            measured['block'] = BLOCK
             if models[index[name]].get('file'):
                 measured.setdefault('blobs', {})[name] = zlib.crc32((pack / models[index[name]]['file']).read_bytes())
             result['models'].append(row)

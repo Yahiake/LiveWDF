@@ -113,37 +113,56 @@ static void slot_knobs(rig_slot *s)
     if (s->engine == LEAN_ENGINE_CAB) s->gain = powf(10.0f, ((float)s->knob[0] - 128.0f) * (12.0f / 128.0f / 20.0f)), cab_mix(s->knob);
 }
 
-/* the rig on the guitar (digital level in and out) into out; delay and hall are the control CPU's (lean_wet.c) */
-GP5_CODE_RAM static void rig_process(const float *in, float *out)
+static uint16_t rig_ctl;                  /* slots on the control CPU, one run in signal order (LEAN_CMD_ORDER) */
+static struct { float x[GP5_BLOCK], out_gain; uint32_t total; unsigned at; int cabbed; } run;
+
+/* the slots in signal order from run.at up to the first in stop or the end */
+GP5_CODE_RAM static void rig_slots(uint16_t stop)
 {
-    static float x[GP5_BLOCK];
-    uint32_t total = 0;
-    float out_gain = 1.0f / RIG_VOLTS;
-    int cabbed = 0;
-    for (unsigned n = 0; n < GP5_BLOCK; n++) x[n] = RIG_VOLTS * in[n];
-    for (unsigned i = 0; i < LEAN_SLOTS; i++) {
-        rig_slot *s = &rig[rig_order[i]];
+    for (; run.at < LEAN_SLOTS && !(stop >> rig_order[run.at] & 1u); run.at++) {
+        rig_slot *s = &rig[rig_order[run.at]];
         uint32_t t0 = GP5_CYCLE_COUNT();
         if (s->knob_new) { slot_knobs(s); s->knob_new = 0; }
         if (s->model == LEAN_NO_MODEL || !s->on || !s->ready || rig_hold) { s->last = 0; continue; }
         switch (s->engine) {
         case LEAN_ENGINE_LITE:                    /* after the cab (an analog delay) the level is the cab's already */
-            lite_player_process(s->lite, x, (int)GP5_BLOCK);
-            if (!cabbed) out_gain = s->gain;
+            lite_player_process(s->lite, run.x, (int)GP5_BLOCK);
+            if (!run.cabbed) run.out_gain = s->gain;
             break;
         case LEAN_ENGINE_CAB:
-            cab_block(x, s->gain * out_gain);
-            out_gain = 1.0f, cabbed = 1;
+            cab_block(run.x, s->gain * run.out_gain);
+            run.out_gain = 1.0f, run.cabbed = 1;
             break;
-        case LEAN_ENGINE_GATE: gate_block(s, x); break;
+        case LEAN_ENGINE_GATE: gate_block(s, run.x); break;
         }
         s->last = GP5_CYCLE_COUNT() - t0;
         if (s->last > s->worst) s->worst = s->last;
-        total += s->last;
+        run.total += s->last;
     }
-    if (total > rig_total_worst) rig_total_worst = total;
+}
+
+/* the rig on the guitar (digital level) up to the control CPU's run: 1 when there is one, its input then in run.x */
+static int rig_front(const float *in)
+{
+    for (unsigned n = 0; n < GP5_BLOCK; n++) run.x[n] = RIG_VOLTS * in[n];
+    run.out_gain = 1.0f / RIG_VOLTS, run.total = 0, run.at = 0, run.cabbed = 0;
+    rig_slots(rig_ctl);
+    return run.at < LEAN_SLOTS;
+}
+
+/* the rest of the rig on the run's output y (when there is a run) into out (digital level) */
+GP5_CODE_RAM static void rig_back(const float *y, float *out)
+{
+    if (run.at < LEAN_SLOTS) memcpy(run.x, y, sizeof run.x);
+    for (; run.at < LEAN_SLOTS && rig_ctl >> rig_order[run.at] & 1u; run.at++) {
+        rig_slot *s = &rig[rig_order[run.at]];
+        s->knob_new = 0, s->last = 0;
+        if (s->engine == LEAN_ENGINE_LITE && s->model != LEAN_NO_MODEL && s->on && !run.cabbed) run.out_gain = s->gain;
+    }
+    rig_slots(0);
+    if (run.total > rig_total_worst) rig_total_worst = run.total;
     float target = rig_hold ? 0.0f : rig_level, step = (target - hold_gain) / GP5_BLOCK, g = hold_gain;
-    for (unsigned n = 0; n < GP5_BLOCK; n++) g += step, out[n] = g * out_gain * x[n];
+    for (unsigned n = 0; n < GP5_BLOCK; n++) g += step, out[n] = g * run.out_gain * run.x[n];
     hold_gain = target;
 }
 
@@ -180,10 +199,11 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
     unsigned slot = n > 4u ? p[4] : LEAN_SLOTS;
     if (cmd == LEAN_CMD_STATUS) return 0;
     if (cmd == LEAN_CMD_HOLD && n >= 5u) { rig_hold = p[4]; return 1; }
-    if (cmd == LEAN_CMD_ORDER && n >= 4u + LEAN_SLOTS) {
+    if (cmd == LEAN_CMD_ORDER && n >= 6u + LEAN_SLOTS) {
         unsigned seen = 0;
         for (unsigned i = 0; i < LEAN_SLOTS; i++) seen |= 1u << (p[4 + i] & 31u);
         if (seen == (1u << LEAN_SLOTS) - 1u) memcpy(rig_order, p + 4, LEAN_SLOTS);   /* only a whole permutation */
+        rig_ctl = (uint16_t)(p[4 + LEAN_SLOTS] | p[5 + LEAN_SLOTS] << 8);
         return 1;
     }
     if (cmd == LEAN_CMD_KNOB && n >= 7u && slot < LEAN_SLOTS) {

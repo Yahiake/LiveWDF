@@ -1,9 +1,13 @@
-/* Control-CPU cost bench (build.py --bench pipe16): each kernel once with interrupts off, timed with the cycle counter,
- * logged. On the computer (-DCTL_BENCH_MAIN, the Andes simulator) the same kernels give instruction counts. */
+/* Control-CPU cost bench (build.py --bench ctl): each kernel with interrupts off, timed with the cycle counter (PFMC0)
+ * and counted in completed instructions (PFMC1, SEL1 = 1), logged and served at 0x3A0 + 4k (hw.py ctl): the cycles per
+ * instruction of the Lite player there are what the packer's control-CPU costs assume. In the Andes simulator
+ * (-DCTL_BENCH_MAIN) the counters count instructions: a Lite blob on a DI, linked in, prints the player's worst
+ * instructions per block and those of a block with every knob moved (test/rig_emu.py --ctl). */
 #include <stdint.h>
 #include <string.h>
 #include <nds32_intrinsic.h>
 #include <nds32_transform_math.h>
+#include "../../../embedded/lite_player.h"
 
 #define CB_TAPS 1024
 #define CB_PART 64u                     /* cab: 4096 taps, uniform partitions of a 64-sample block (Wefers 2015) */
@@ -11,7 +15,7 @@ static float cb_fx[CB_TAPS + 64], cb_fh[CB_TAPS], cb_fy[64];
 static int32_t cb_qx[CB_TAPS + 64], cb_qy[64];
 static int16_t cb_qh[CB_TAPS];
 static double cb_dx[128], cb_dh[64], cb_dy[64];
-static float cb_spec[4096 / CB_PART][2 * CB_PART], cb_fdl[4096 / CB_PART][2 * CB_PART], cb_acc[2 * CB_PART], cb_tl[2 * CB_PART];
+static float cb_spec[4096 / CB_PART][2 * CB_PART], cb_fdl[4096 / CB_PART][2 * CB_PART] __attribute__((aligned(8))), cb_acc[2 * CB_PART], cb_tl[2 * CB_PART];
 
 static void cb_fir_f(void)
 {
@@ -64,28 +68,87 @@ static void cb_cab(unsigned parts)
 }
 static void cb_cab_full(void) { cb_cab(4096u / CB_PART); }
 
+static float cb_block[GP5_BLOCK];
+static lite_player *cb_lite;
+static void cb_player(void) { lite_player_process(cb_lite, cb_block, (int)GP5_BLOCK); }
+
 static const struct { const char *name; void (*run)(void); unsigned macs; } cb_kernels[] = {
     { "float FIR 1024 taps x 64", cb_fir_f, 65536u }, { "fixed FIR (kmmawb) 1024 taps x 64", cb_fir_q, 65536u },
     { "double FIR 64 taps x 64", cb_fir_d, 4096u }, { "cab FFT 4096 taps, 64-sample partitions, one block", cb_cab_full, 0u },
+    { "Lite player, one block", cb_player, 0u },
 };
+#define CB_N (sizeof cb_kernels / sizeof *cb_kernels)
 
 #ifdef CTL_BENCH_MAIN
-int main(void) { for (unsigned k = 0; k < sizeof cb_kernels / sizeof *cb_kernels; k++) if (k == CTL_BENCH_MAIN) cb_kernels[k].run(); return 0; }
+#include <stdio.h>
+static uint32_t cb_count(void) { return __nds32__mfsr(NDS32_SR_PFMC0); }
+/* the simulator passes no arguments and opens no files: rig_emu.py links the blob and the DI (float) in */
+extern const uint8_t ctl_blob[], ctl_blob_end[];
+extern const float ctl_di[], ctl_di_end[];
+int main(void)
+{
+    static uint8_t blob[8192] __attribute__((aligned(8))), cb_arena[8192] __attribute__((aligned(8)));
+    size_t n = (size_t)(ctl_blob_end - ctl_blob);
+    memcpy(blob, ctl_blob, n);
+    __nds32__mtsr(1u, NDS32_SR_PFM_CTL);
+    if (!(cb_lite = lite_player_load(cb_arena, blob, n))) { printf("cannot load\n"); return 1; }
+    uint32_t worst = 0, knob;                 /* worst instructions per block playing, then a block after every knob moved */
+    for (const float *x = ctl_di; x + GP5_BLOCK <= ctl_di_end; x += GP5_BLOCK) {
+        memcpy(cb_block, x, sizeof cb_block);
+        uint32_t t0 = cb_count();
+        cb_player();
+        t0 = cb_count() - t0;
+        worst = t0 > worst ? t0 : worst;
+    }
+    knob = cb_count();
+    for (int k = 0; k < 12; k++) lite_player_set_knob(cb_lite, k, 0.3f);
+    cb_player();
+    knob = cb_count() - knob;
+    printf("%u %u\n", (unsigned)worst, (unsigned)knob);
+    return 0;
+}
 #else
+static uint32_t cb_result[2u * CB_N];       /* cycles, instructions per kernel */
 static void ctl_bench_run(void)
 {
-    for (unsigned k = 0; k < sizeof cb_kernels / sizeof *cb_kernels; k++) {
-        uint32_t best = ~0u;
-        for (unsigned r = 0; r < 3u; r++) {
-            __nds32__setgie_dis();
-            uint32_t t0 = __nds32__mfsr(NDS32_SR_PFMC0);
-            cb_kernels[k].run();
-            uint32_t t = __nds32__mfsr(NDS32_SR_PFMC0) - t0;
-            __nds32__setgie_en();
-            best = t < best ? t : best;
+    static unsigned order[256];
+    unsigned n = 0;
+    for (unsigned m = 0; m < lean_model_count; m++)
+        if (lean_model_table[m].engine == LEAN_ENGINE_LITE && n < 256u) order[n++] = m;
+    for (unsigned i = 1; i < n; i++)          /* the Lite of median cost */
+        for (unsigned j = i; j && lean_model_table[order[j]].slots < lean_model_table[order[j - 1]].slots; j--) {
+            unsigned x = order[j]; order[j] = order[j - 1]; order[j - 1] = x;
         }
-        gp5_log("ctl bench: %s: %u cycles (%u per MAC x100)", cb_kernels[k].name, (unsigned)best,
-                cb_kernels[k].macs ? (unsigned)((uint64_t)best * 100u / cb_kernels[k].macs) : 0u);
+    const lean_model *lite = &lean_model_table[order[n / 2u]];
+    __nds32__mtsr(__nds32__mfsr(NDS32_SR_PFM_CTL) | 2u | 1u << 16, NDS32_SR_PFM_CTL);
+    for (unsigned k = 0; k < CB_N; k++) {
+        uint32_t best = ~0u, insns = 0;
+        if (k == CB_N - 1u) cb_lite = lite_player_load(cb_fdl, lite->data, lite->bytes);   /* the cab kernel's, done */
+        for (unsigned r = 0; r < 3u && (k < CB_N - 1u || cb_lite); r++) {
+            __nds32__setgie_dis();
+            uint32_t t0 = __nds32__mfsr(NDS32_SR_PFMC0), i0 = __nds32__mfsr(NDS32_SR_PFMC1);
+            cb_kernels[k].run();
+            uint32_t t = __nds32__mfsr(NDS32_SR_PFMC0) - t0, i = __nds32__mfsr(NDS32_SR_PFMC1) - i0;
+            __nds32__setgie_en();
+            if (t < best) best = t, insns = i;
+        }
+        cb_result[2u * k] = best, cb_result[2u * k + 1u] = insns;
+        gp5_log("ctl bench: %s: %u cycles, %u instructions", k == CB_N - 1u ? lite->name : cb_kernels[k].name,
+                (unsigned)best, (unsigned)insns);
     }
+}
+
+void ctl_bench_tick(uint32_t now)
+{
+    static uint32_t at;
+    if (!at) at = now + 2000u;                /* after start-up, once */
+    else if (at != 1u && (int32_t)(now - at) >= 0) at = 1u, ctl_bench_run();
+}
+
+int ctl_bench_param(uint32_t id, uint32_t *value)
+{
+    if (id < 0x3A0u || id >= 0x3A0u + 4u * CB_N) return 0;
+    *value = cb_result[(id - 0x3A0u) / 2u] >> (16u * (id & 1u)) & 0xFFFFu;
+    return 1;
 }
 #endif

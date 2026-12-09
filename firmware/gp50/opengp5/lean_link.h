@@ -23,19 +23,33 @@ enum {
     LEAN_CMD_STATUS,                     /* [1: start the worst counts again] -> LEAN_STATUS_WORDS u32 */
     LEAN_CMD_KNOB,                       /* slot, knob (LEAN_KNOB_ON: the slot on / off), value */
     LEAN_CMD_SET,                        /* id u16, value u32: the LEAN_ID_* settings */
-    LEAN_CMD_ORDER,                      /* the slots in signal order, LEAN_SLOTS bytes */
+    LEAN_CMD_ORDER,                      /* the slots in signal order, LEAN_SLOTS bytes, then the slots on the control CPU
+                                          * (lean_patch.ctl) u16 */
     LEAN_CMD_CAB_MIX,                    /* slot u8, index u8, up to two floats into the cab's mixes; the last remixes */
 };
+/* Audio link words (dsp/firmware.h, nds32/lean_firmware.c). The slots on the control CPU are one run in signal order:
+ * the DSP plays what is before it, sends the block with a tag and plays the rest on the answer, which comes back first
+ * in an exchange LEAN_OVF_LAG blocks later (the 64-sample hop answers in the next exchange, 16-sample blocks one later).
+ * DSP -> control: wet sequence, post-cab block, run tag, run input. Control -> DSP: run output, its tag, the wet as
+ * 16-bit left / right pairs (LEAN_WET_Q), the wet sequence last. */
+#define LEAN_OVF_LAG (GP5_BLOCK == 64u ? 1u : 2u)
+#define LEAN_OVF_OUT (GP5_BLOCK + 1u)
+#define LEAN_OVF_TAG(n) (0x0F700000u | ((n) & 0xFFFFFu))
+#define LEAN_WET_BACK (GP5_BLOCK + 1u)
+#define LEAN_WET_Q 16384.0f
+#define LEAN_LINK_WORDS (2u * GP5_BLOCK + 2u)
+
 #define LEAN_KNOB_ON 0xFFu
 #define LEAN_BLOB_CHUNK 384u             /* data bytes per frame: the platform's frames carry 400 */
 
 enum lean_engine { LEAN_ENGINE_LITE, LEAN_ENGINE_CAB, LEAN_ENGINE_GATE, LEAN_ENGINE_DELAY, LEAN_ENGINE_HALL };
 
 /* status words: looper, tuner, peaks, the rig's worst, late blocks, slots ready (bits), the looper's last and worst
- * cycles, fw_process's worst, the audio link's round trip in blocks, then per slot last and worst cycles */
+ * cycles, fw_process's worst, the audio link's round trip in blocks, peak and clamps before the limiter, blocks whose
+ * control-CPU answer was missing (played bypassed), then per slot last and worst cycles */
 enum { LEAN_ST_LOOP, LEAN_ST_POS, LEAN_ST_LEN, LEAN_ST_REC, LEAN_ST_CAP, LEAN_ST_TUNER, LEAN_ST_IN_PEAK,
        LEAN_ST_OUT_PEAK, LEAN_ST_TOTAL_WORST, LEAN_ST_LATE, LEAN_ST_READY, LEAN_ST_LOOPER_LAST, LEAN_ST_LOOPER_WORST,
-       LEAN_ST_FW_WORST, LEAN_ST_LINK_LAG, LEAN_ST_MIX_PEAK, LEAN_ST_CLIPS, LEAN_ST_SLOT };
+       LEAN_ST_FW_WORST, LEAN_ST_LINK_LAG, LEAN_ST_MIX_PEAK, LEAN_ST_CLIPS, LEAN_ST_OVF_MISS, LEAN_ST_SLOT };
 #define LEAN_STATUS_WORDS (LEAN_ST_SLOT + 2u * 11u)
 
 /* the cab's model data after its 16-byte header {magic, version, sections, bytes}: direct gain, then per section the

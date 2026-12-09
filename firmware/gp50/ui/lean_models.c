@@ -23,7 +23,7 @@ static rig_fit patch_fit(const lean_patch *p, unsigned slot, unsigned model)
     rig_cost c[LEAN_SLOTS];
     for (unsigned s = 0; s < LEAN_SLOTS; s++) {
         unsigned m = s == slot ? model : p->slot[s].model;
-        c[s].cycles = lean_model_cycles(m);
+        c[s].cycles = !(p->ctl >> s & 1u) ? lean_model_cycles(m) : p->ctl & ((1u << s) - 1u) ? 0u : LEAN_OVF_WAIT_CYCLES;
         c[s].ram_bytes = m < lean_model_count && lean_model_table[m].engine == 0u ? lean_model_table[m].ram : 0u;
     }
     return rig_fits(&budget, c, LEAN_SLOTS);
@@ -33,6 +33,7 @@ uint32_t lean_budget_limit(void)
 {
     lean_patch empty;
     for (unsigned s = 0; s < LEAN_SLOTS; s++) empty.slot[s].model = LEAN_NO_MODEL;
+    empty.ctl = 0;
     return patch_fit(&empty, LEAN_SLOTS, 0).limit_cycles;
 }
 

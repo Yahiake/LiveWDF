@@ -58,54 +58,76 @@ static void fw_init(void)
 }
 
 static uint32_t looper_last, looper_worst, fw_worst, link_seq, link_lag;
-#ifdef GP5_LINK_PIPELINED
-static float bench_dry[GP5_BLOCK];
-static uint32_t bench_seq, bench_repeat, bench_skip;
-#endif
+static float dry[GP5_BLOCK];
+static int ovf_on;
+static uint32_t ovf_n, ovf_miss;
+static float ovf_sent[LEAN_OVF_LAG + 1u][GP5_BLOCK], ovf_in_ms, ovf_out_ms;
+
+/* At the start of the block, before its exchange: the guitar, and with slots on the control CPU the rig up to them,
+ * whose block goes out in this exchange. */
+static void fw_link_early(const int32_t *in, int32_t *out)
+{
+    float peak = in_peak, gi = input, istep = (input_to - input) * (1.0f / GP5_BLOCK);
+    input = input_to;
+    for (unsigned n = 0; n < GP5_BLOCK; n++) {
+        gi += istep;
+        dry[n] = gi * (test_on && !rig_hold ? test_input() : (float)in[n] * (1.0f / GP5_FULL_SCALE));
+        float a = __builtin_fabsf(dry[n]);
+        peak = a > peak ? a : peak;
+    }
+    in_peak = peak;
+    ovf_on = rig_ctl && !tuner_on && rig_front(dry);
+    if (!ovf_on) return;
+    out[LEAN_OVF_OUT] = (int32_t)LEAN_OVF_TAG(++ovf_n);
+    memcpy(out + LEAN_OVF_OUT + 1u, run.x, sizeof run.x);
+    memcpy(ovf_sent[ovf_n % (LEAN_OVF_LAG + 1u)], run.x, sizeof run.x);
+}
+
+/* the run's answer to the block sent LEAN_OVF_LAG exchanges ago, or that block at the run's level (late or lost) */
+static const float *ovf_answer(void)
+{
+    static float y[GP5_BLOCK];
+    if (ovf_n <= LEAN_OVF_LAG) return memset(y, 0, sizeof y);      /* nothing sent yet */
+    const float *u = ovf_sent[(ovf_n - LEAN_OVF_LAG) % (LEAN_OVF_LAG + 1u)];
+    const int32_t *back = gp5_link_head(GP5_BLOCK, LEAN_OVF_TAG(ovf_n - LEAN_OVF_LAG));
+    float in = 0.0f, out = 0.0f;
+    if (back) memcpy(y, back, sizeof y);
+    for (unsigned n = 0; n < GP5_BLOCK; n++) in += u[n] * u[n], out += y[n] * y[n];
+    if (back) {
+        ovf_in_ms += 0.1f * (in - ovf_in_ms), ovf_out_ms += 0.1f * (out - ovf_out_ms);
+        return y;
+    }
+    float g = ovf_in_ms > 1e-12f ? sqrtf(ovf_out_ms / ovf_in_ms) : 1.0f;
+    for (unsigned n = 0; n < GP5_BLOCK; n++) y[n] = g * u[n];
+    ovf_miss++;
+    return y;
+}
 
 /* the post-cab signal goes to the control CPU (rig/lean_wet.c); its delay and hall come back LEAN_WET_LEAD samples
  * later and are added here, the dry signal untouched */
 static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
 {
-    static float dry[GP5_BLOCK], left[GP5_BLOCK], right[GP5_BLOCK];   /* off the 4 KB stack */
+    static float left[GP5_BLOCK], right[GP5_BLOCK];   /* off the 4 KB stack */
     uint32_t t0 = GP5_CYCLE_COUNT();
-    float peak = in_peak, gi = input, istep = (input_to - input) * (1.0f / GP5_BLOCK);
-    input = input_to;
-    for (unsigned n = 0; n < GP5_BLOCK; n++) {
-        gi += istep;
-#ifdef GP5_LINK_PIPELINED
-        dry[n] = bench_dry[n];
-#else
-        dry[n] = gi * (test_on && !rig_hold ? test_input() : (float)in[n] * (1.0f / GP5_FULL_SCALE));
-#endif
-        float a = __builtin_fabsf(dry[n]);
-        peak = a > peak ? a : peak;
-    }
-    in_peak = peak;
-#ifdef GP5_LINK_PIPELINED
-    if (1) {   /* bench: the control CPU's answer on the left (its series stage on an earlier block), this block dry on the right */
-        const int32_t *back = gp5_link_in();
-        uint32_t seq = (uint32_t)back[0];
-        bench_repeat += seq == bench_seq, bench_skip += seq != bench_seq && seq != bench_seq + 1u, bench_seq = seq;
-        link_lag = link_seq - seq;
-        memcpy(left, back + 1, sizeof left);
-        memcpy(right, dry, sizeof right);
-        int32_t *to = gp5_link_out();
-        to[GP5_BLOCK + 1u] = (int32_t)bench_repeat, to[GP5_BLOCK + 2u] = (int32_t)bench_skip, to[GP5_BLOCK + 3u] = (int32_t)link_lag;
-    } else
-#endif
+    float peak;
+    (void)in;
     if (tuner_on && GP5_BLOCK == 64u) {
         lean_tuner_process(&tuner, dry);
         for (unsigned n = 0; n < GP5_BLOCK; n++) left[n] = right[n] = tuner_mute ? 0.0f : dry[n];
     } else {
-        rig_process(dry, left);
-        const int32_t *back = gp5_link_in();
+        if (!ovf_on) rig_front(dry);
+        rig_back(ovf_on ? ovf_answer() : 0, left);
+        const int32_t *back = gp5_link_head(LEAN_LINK_WORDS - 1u, link_seq - LEAN_OVF_LAG);
         int32_t *to = gp5_link_out();
         to[0] = (int32_t)++link_seq;
         memcpy(to + 1, left, sizeof left);
-        if (back[0]) link_lag = link_seq - (uint32_t)back[0];
-        const float *wet = (const float *)(const void *)(back + 1);
-        for (unsigned n = 0; n < GP5_BLOCK; n++) right[n] = left[n] + wet[GP5_BLOCK + n], left[n] += wet[n];
+        link_lag = back ? LEAN_OVF_LAG + 1u : 0u;
+        for (unsigned n = 0; back && n < GP5_BLOCK; n++) {
+            uint32_t w = (uint32_t)back[LEAN_WET_BACK + n];
+            right[n] = left[n] + (float)(int16_t)(w >> 16) * (1.0f / LEAN_WET_Q);
+            left[n] += (float)(int16_t)w * (1.0f / LEAN_WET_Q);
+        }
+        if (!back) memcpy(right, left, sizeof right);
         for (unsigned n = 0; n < GP5_BLOCK; n++) dry[n] = 0.5f * (left[n] + right[n]);
         uint32_t t1 = GP5_CYCLE_COUNT();
         if (GP5_BLOCK == 64u) lean_looper_process(&looper, dry);   /* adds the loop to what was played (its codec: 64) */
@@ -145,19 +167,6 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
     fw_worst = t > fw_worst ? t : fw_worst;
 }
 
-#ifdef GP5_LINK_PIPELINED
-/* bench (build.py --bench pipe16): the block's input goes to the control CPU in the exchange starting it */
-static void fw_link_early(const int32_t *in, int32_t *out)
-{
-    for (unsigned n = 0; n < GP5_BLOCK; n++)
-        bench_dry[n] = input * (test_on ? test_input() : (float)in[n] * (1.0f / GP5_FULL_SCALE));
-    out[0] = (int32_t)++link_seq;
-    memcpy(out + 1, bench_dry, sizeof bench_dry);
-}
-#elif defined(GP5_LINK_EARLY)
-static void fw_link_early(const int32_t *in, int32_t *out) { (void)in; (void)out; }   /* the words fw_process left */
-#endif
-
 static void put_status(uint8_t *p, int reset)
 {
     uint32_t w[LEAN_STATUS_WORDS];
@@ -176,6 +185,7 @@ static void put_status(uint8_t *p, int reset)
     w[LEAN_ST_LINK_LAG] = link_lag;
     w[LEAN_ST_MIX_PEAK] = (uint32_t)(mix_peak * 1e6f);
     w[LEAN_ST_CLIPS] = clips;
+    w[LEAN_ST_OVF_MISS] = ovf_miss;
     in_peak = out_peak = mix_peak = 0.0f;
     clips = 0;
     if (reset) {

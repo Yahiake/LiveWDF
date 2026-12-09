@@ -476,9 +476,8 @@ void lite_player_process(lite_player* p, float* samples, int frames)
         const int n = frames - at < CHUNK ? frames - at : CHUNK;
         if (p->bandLimited)
             svf_process(&p->bandLimit, 1, block, n, 1.f);
-        float input[CHUNK];
+        static float input[CHUNK], signals[3][CHUNK];   /* off the control CPU's 4 KB stack, so not reentrant */
         memcpy(input, block, (size_t)n * sizeof *input);
-        float signals[3][CHUNK];
         {
             float low = c->lowState, fast = c->fastState, slow = c->slowState;
             const float lowA = clampf(c->lowAlpha, 0.f, c->maxAlpha), fastA = clampf(c->fastAlpha, 0.f, c->maxAlpha);

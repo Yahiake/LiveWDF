@@ -17,6 +17,13 @@
 #define LEAN_LOOPER_CYCLES 19100u
 #define LEAN_LOOPER_WORST_CYCLES 88000u
 #define LEAN_RAM_ARENA 8192u            /* per Lite slot */
+/* A patch with slots on the control CPU (lean_patch.ctl): the DSP waits for the run's answer, which comes first in the
+ * link's exchange; the wire's bytes up to it per 64 samples (16-sample blocks: four exchanges), 192 cycles a byte */
+#ifdef GP5_BLOCK
+#define LEAN_OVF_WAIT_CYCLES (64u / GP5_BLOCK * (40u + 4u * GP5_BLOCK) * 192u)
+#else
+#define LEAN_OVF_WAIT_CYCLES ((40u + 4u * 64u) * 192u)
+#endif
 
 /* the slots in the desktop's default order (ChainSlots.h defaultOrder), modulation and EQ in the amp's effects loop as
  * there; the second drive slot plays Drive models */
@@ -53,6 +60,7 @@ typedef struct {
     uint16_t bpm10;                     /* tap tempo, tenths of a BPM */
     lean_slot slot[LEAN_SLOTS];
     uint8_t order[LEAN_SLOTS];          /* the slots in signal order; delay and reverb stay last (the control CPU's) */
+    uint16_t ctl;                       /* bit s: slot s plays on the control CPU (one run in signal order, pack_models.py) */
 } lean_patch;
 
 /* lean_global.cab_for picks the amp the pedal plays through: 0 none, else lean_playback_table[v - 1], whose correction

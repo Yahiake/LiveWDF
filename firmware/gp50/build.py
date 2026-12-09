@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the lean LiveWDF GP-50 firmware into one flashable image (control app with the model pack + DSP rig).
 
-  firmware/gp50/build.py OPENGP5_TREE OUT.bin [--costs measured.json] [--keep-elf DSP.elf] [--bench pipe16|block48|block32] [--spi-clock N] [--spi-sweep]
+  firmware/gp50/build.py OPENGP5_TREE OUT.bin [--costs measured.json] [--keep-elf DSP.elf] [--bench ctl|hop64|block48|block32] [--spi-clock N] [--spi-sweep]
 
 Packs the models (tools/pack_models.py), compiles the Lite player for the DSP the way the cycle bench measured it
 (image B, E23: -O3, its code and newlib's memcpy copied into the 128 KB bank as GP5_CODE_RAM) and for the simulator,
@@ -43,8 +43,8 @@ def player_object(work, opengp5):
     return work / 'lite_hot.o'
 
 
-BENCH = {'pipe16': {'block': 16, 'link_words': 24, 'link_pipelined': True}, 'block48': {'block': 48, 'link_words': 104},
-         'block32': {'block': 32, 'link_words': 72}}
+BLOCKS = {'hop64': 64, 'block48': 48, 'block32': 32}    # the 64-sample hop is the fallback if the 16-sample link fails
+BENCH_C = '#include "gp5_firmware.h"\n#include "../../ui/lean_models.h"\n#include "../lean_link.h"\n#include "../../test/ctl_bench.c"\n'
 
 
 def main():
@@ -55,15 +55,16 @@ def main():
     ap.add_argument('--keep-elf', type=Path)
     ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
     ap.add_argument('--all', action='store_true', help='every model of the collection (pack_models.py --all)')
-    ap.add_argument('--bench', choices=BENCH, help='a bench build: the link pipelined at 16-sample blocks with a series '
-                    'stage on the control CPU, or the rig at 48- or 32-sample blocks')
+    ap.add_argument('--bench', choices=['ctl', *BLOCKS], help='a bench build: the control-CPU kernels timed after start-up '
+                    '(test/ctl_bench.c, hw.py ctl), or the rig at 64- (the hop\'s fallback), 48- or 32-sample blocks')
     ap.add_argument('--spi-clock', type=lambda v: int(v, 0), help='SPI-1 +0x10 for the audio link (stock 0x3EA)')
     ap.add_argument('--spi-sweep', action='store_true', help='the DSP tries faster SPI-1 clocks first (command 0x7F0F)')
     a = ap.parse_args()
     work = Path(tempfile.mkdtemp(prefix='gp50rig-build-'))
     try:
         pack = [sys.executable, HERE / 'tools/pack_models.py', work / 'pack'] + (['--costs', a.costs] if a.costs else []) \
-            + (['--lites', a.lites] if a.lites else []) + (['--all'] if a.all else [])
+            + (['--lites', a.lites] if a.lites else []) + (['--all'] if a.all else []) \
+            + (['--block', str(BLOCKS[a.bench])] if a.bench in BLOCKS else [])
         print(run(*pack), end='')
         hot = player_object(work, a.opengp5)
         sim = HERE / 'opengp5/build'
@@ -76,16 +77,21 @@ def main():
         a.out.parent.mkdir(parents=True, exist_ok=True)
         manifest = HERE / 'opengp5/firmware.json'
         shipped = manifest.read_text()
-        if a.bench or a.spi_clock or a.spi_sweep:
+        if a.bench in BLOCKS or a.spi_clock or a.spi_sweep:
             m = json.loads(shipped)
-            m['audio'].update(BENCH.get(a.bench, {}), **({'spi_clock': a.spi_clock} if a.spi_clock else {}),
+            b = BLOCKS.get(a.bench, m['audio']['block'])
+            m['audio'].update(block=b, link_words=(2 * b + 9) // 8 * 8, **({'spi_clock': a.spi_clock} if a.spi_clock else {}),
                               **({'spi_sweep': True} if a.spi_sweep else {}))
             manifest.write_text(json.dumps(m, indent=2))
+        bench = HERE / 'opengp5/nds32/lean_bench.c'
+        if a.bench == 'ctl':
+            bench.write_text(BENCH_C)
         try:
             r = subprocess.run(['bash', 'platform/build_firmware.sh', '--gp50-package', str(HERE / 'opengp5'), str(a.out.resolve())],
                                cwd=a.opengp5, env=env, text=True, capture_output=True)
         finally:
             manifest.write_text(shipped)
+            bench.unlink(missing_ok=True)
         print(r.stdout[-3000:], r.stderr[-3000:], sep='\n')
         if r.returncode:
             sys.exit(r.returncode)

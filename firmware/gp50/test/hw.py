@@ -5,13 +5,14 @@
   hw.py OPENGP5_TREE patch N           load factory patch N (0-based), as a footswitch would
   hw.py OPENGP5_TREE test 0|1          the DSP's test signal instead of the guitar
   hw.py OPENGP5_TREE sweep             the SPI-1 clock sweep's words (bench builds with --spi-sweep)
+  hw.py OPENGP5_TREE ctl               the control CPU's bench kernels (--bench ctl): cycles, instructions, per instruction
   hw.py OPENGP5_TREE log               the log"""
 import os, struct, subprocess, sys, time
 from pathlib import Path
 
 KINDS = ['Gate', 'Comp', 'Drive', 'Drive 2', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 NAMES = ['loop', 'pos', 'len', 'rec', 'cap', 'tuner', 'in_peak', 'out_peak', 'rig_worst', 'late', 'ready',
-         'looper_last', 'looper_worst', 'fw_worst', 'link_lag', 'mix_peak', 'clips']
+         'looper_last', 'looper_worst', 'fw_worst', 'link_lag', 'mix_peak', 'clips', 'ovf_miss']
 WORDS = len(NAMES) + 2 * len(KINDS)
 CHUNK = 7                                   # one 64-byte USB packet: longer 7E 11 replies come back cut since image 36
 
@@ -54,6 +55,10 @@ def main():
         print('taken' if pl and pl[2] == 1 else f'refused {pl}')
     elif cmd == 'sweep':
         print(' '.join(f'{x:08x}' for x in words(g, l, 0x380, 16)))
+    elif cmd == 'ctl':
+        w = words(g, l, 0x3A0, 10)
+        for c, n in zip(w[::2], w[1::2]):
+            print(c, n, f'{c / max(n, 1):.2f}')
     elif cmd == 'log':
         subprocess.run([sys.executable, tree / 'tools/gp5_link.py', 'log'])
 
