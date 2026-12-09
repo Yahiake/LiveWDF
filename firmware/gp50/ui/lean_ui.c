@@ -269,6 +269,17 @@ static void turn_knob(unsigned slot, unsigned k, int detents)
 {
     const lean_model *m = model_of(slot);
     if (!m || k >= m->knobs) return;
+    const lean_switch *sw = lean_switch_of(ui.patch.slot[slot].model);
+    if (sw && sw->knob == k) {                    /* a switch's knob snaps between the throws its Lites were fitted at */
+        unsigned t = (unsigned)((ui.patch.slot[slot].knob[k] * (sw->throws - 1u) + 127u) / 255u);
+        t = (unsigned)((int)t + detents + (int)sw->throws) % sw->throws;
+        ui.patch.slot[slot].knob[k] = (uint8_t)(t * 255u / (sw->throws - 1u));
+        ui.patch.slot[slot].model = (uint8_t)lean_throw_member(sw->model, t);   /* the throw's own Lite plays (PR 302:
+                                                                                   a throw's move reloads the Lite) */
+        lean_engine_load(&ui.patch);
+        ui.dirty = 1;
+        return;
+    }
     int v = ui.patch.slot[slot].knob[k] + detents * 5;
     ui.patch.slot[slot].knob[k] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
     lean_engine_knob(slot, k, ui.patch.slot[slot].knob[k]);
@@ -304,14 +315,14 @@ static unsigned pick_count(void)
 {
     unsigned n = 1;
     if (ui.pick_for) return ui.pick_for == PICK_JACK ? JACK_CALIBRATE + 1u : lean_playback_count + 1u;
-    for (unsigned m = 0; m < lean_model_count; m++) n += lean_model_table[m].kind == ui.row;
+    for (unsigned m = 0; m < lean_model_count; m++) n += lean_model_table[m].kind == ui.row && lean_throw_of(m) == 0xFFu;
     return n;
 }
 
-static unsigned pick_model(unsigned row)                  /* row 0: empty */
+static unsigned pick_model(unsigned row)                  /* row 0: empty; a switch's member rows stay hidden */
 {
     for (unsigned m = 0; m < lean_model_count && row; m++)
-        if (lean_model_table[m].kind == ui.row && !--row) return m;
+        if (lean_model_table[m].kind == ui.row && lean_throw_of(m) == 0xFFu && !--row) return m;
     return LEAN_NO_MODEL;
 }
 
@@ -423,7 +434,12 @@ void lean_ui_para_click(void)
         /* fall through: an empty slot goes straight to the picker */
     case S_DETAIL:
         ui.pick = ui.pick_for = PICK_DEVICE;
-        for (unsigned r = 1; r < pick_count(); r++) if (pick_model(r) == ui.patch.slot[ui.row].model) ui.pick = (uint8_t)r;
+        {                                                   /* a member sits in the slot under its lead's picker row */
+            unsigned m = ui.patch.slot[ui.row].model;
+            const lean_switch *sw = lean_switch_of(m);
+            if (sw) m = sw->model;
+            for (unsigned r = 1; r < pick_count(); r++) if (pick_model(r) == m) ui.pick = (uint8_t)r;
+        }
         enter(S_PICK);
         break;
     case S_PICK: pick_device(); break;
@@ -653,9 +669,13 @@ static void loop_strip(int y)
     fill(0, y, den ? (int)((uint64_t)LEAN_W * num / den) : 0, 3, loop_colour[s->loop_state]);
 }
 
-static void knob_value(char *s, uint8_t v)
+static void knob_value(unsigned slot, unsigned k, char *s)   /* a stepped knob reads its throw's name */
 {
-    put_tenths(s, (v * 100u + 127u) / 255u);
+    const lean_switch *sw = slot < LEAN_SLOTS ? lean_switch_of(ui.patch.slot[slot].model) : 0;
+    if (sw && sw->knob == k)
+        put(s, sw->name[(ui.patch.slot[slot].knob[k] * (sw->throws - 1u) + 127u) / 255u]);
+    else
+        put_tenths(s, (ui.patch.slot[slot].knob[k] * 100u + 127u) / 255u);
 }
 
 #define RIG_Y 20
@@ -730,7 +750,9 @@ static void draw_play(void)
     x = text(3, 49, &gp5_font_sans_12, lean_kind_name[ui.focus], DIM) + 6;
     if (x < 44) x = 44;
     if (m) {
-        text_clip(x, 46, &gp5_font_sans_16, m->name, 134 - x, ui.patch.slot[ui.focus].on ? FG : DIM);
+        const lean_switch *sw = lean_switch_of(ui.patch.slot[ui.focus].model);
+        const char *dev = sw ? lean_model_table[sw->model].name : m->name;   /* a member plays under its device's name */
+        text_clip(x, 46, &gp5_font_sans_16, dev, 134 - x, ui.patch.slot[ui.focus].on ? FG : DIM);
         if (m->knobs > 3u) {
             e = put_u(s, ui.page + 1u); e = put(e, "/"); put_u(e, (m->knobs + 2u) / 3u);
             text_right(157, 49, &gp5_font_sans_12, s, DIM);
@@ -741,7 +763,7 @@ static void draw_play(void)
             if (k >= m->knobs) continue;
             if (gp5_text_width(&gp5_font_sans_12, m->knob_name[k]) <= 50) text_center(cx, 66, &gp5_font_sans_12, m->knob_name[k], knob_ink(k));
             else text_clip(cx - 25, 66, &gp5_font_sans_12, m->knob_name[k], 50, knob_ink(k));
-            knob_value(s, ui.patch.slot[ui.focus].knob[k]);
+            knob_value(ui.focus, k, s);
             text_center(cx, 79, &gp5_font_sans_20, s, FG);
             fill(cx - 22, 104, 44, 3, FAINT);
             fill(cx - 22, 104, (44 * ui.patch.slot[ui.focus].knob[k] + 127) / 255, 3, MINT);
@@ -799,13 +821,14 @@ static void draw_detail(void)
     unsigned n = m->knobs, rows = (n + 2u) / 3u, first = ui.page / 2u * 2u, cab = m->kind == LEAN_CAB;  /* two rows a page */
     char head[16], *e = put(head, lean_kind_name[ui.focus]);
     if (rows > 2u) { e = put_u(put(e, " "), ui.page / 2u + 1u); put_u(put(e, "/"), (rows + 1u) / 2u); }
-    draw_list_header(m->name, ui.assigning ? "assign" : head);
+    const lean_switch *sw = lean_switch_of(ui.patch.slot[ui.focus].model);
+    draw_list_header(sw ? lean_model_table[sw->model].name : m->name, ui.assigning ? "assign" : head);
     if (!n && !cab) text_center(80, 50, &gp5_font_sans_12, "no knobs", DIM);
     for (unsigned k = first * 3u; k < n && k < first * 3u + 6u; k++) {
         int y = 20 + (int)(k / 3u - first) * DETAIL_ROW_H, cx = 27 + 53 * (int)(k % 3u), active = k / 3u == ui.page;
         uint8_t v = ui.patch.slot[ui.focus].knob[k];
         knob(cx - 12, y + 14, v, active ? MINT : FAINT);
-        knob_value(s, v);
+        knob_value(ui.focus, k, s);
         text(cx + 1, y + 6, &gp5_font_sans_12, s, active ? FG : DIM);
         if (gp5_text_width(&gp5_font_sans_12, m->knob_name[k]) <= 50) text_center(cx, y + 25, &gp5_font_sans_12, m->knob_name[k], knob_ink(k));
         else text_clip(cx - 25, y + 25, &gp5_font_sans_12, m->knob_name[k], 50, knob_ink(k));
@@ -906,7 +929,9 @@ static void draw_pick(void)
             continue;
         }
         lean_budget_try(&ui.patch, ui.row, m, &fits);
-        if (m == ui.patch.slot[ui.row].model) fill(3, y + 6, 5, 5, MINT);
+        const lean_switch *here = lean_switch_of(ui.patch.slot[ui.row].model);
+        if (m == ui.patch.slot[ui.row].model || (m != LEAN_NO_MODEL && here && here->model == m))
+            fill(3, y + 6, 5, 5, MINT);
         text_clip(12, y + 1, &gp5_font_sans_12, m == LEAN_NO_MODEL ? "Empty" : lean_model_table[m].name, 100,
                   fits ? FG : DIM);
         if (m == LEAN_NO_MODEL) continue;

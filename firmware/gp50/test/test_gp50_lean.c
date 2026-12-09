@@ -217,6 +217,31 @@ static void test_budget_refusal(void)
     CHECK(fits);
 }
 
+/* a device switch's throws are one model on the picker, each throw resolving to its own Lite with an equal level */
+static void test_switch_throws_are_one_model(void)
+{
+    CHECK(lean_switch_count >= 1);
+    for (unsigned i = 0; i < lean_switch_count; i++) {
+        const lean_switch *sw = &lean_switch_table[i];
+        CHECK(sw->model < lean_model_count && sw->throws >= 2 && sw->throws < LEAN_KNOBS + 1u);
+        CHECK(sw->knob < lean_model_table[sw->model].knobs);        /* the stepped knob is one of the row's knobs */
+        for (unsigned t = 0; t < sw->throws; t++) {
+            unsigned m = lean_throw_member(sw->model, t);
+            CHECK(m < lean_model_count && (m == sw->model || lean_throw_of(m) != 0xFFu));
+            CHECK(lean_model_table[m].kind == lean_model_table[sw->model].kind);
+        }
+        CHECK(lean_throw_member(sw->model, sw->throws - 1u) == sw->member[sw->throws - 1u]);
+    }
+    const lean_switch *sw = 0;
+    for (unsigned i = 0; i < lean_switch_count && !sw; i++)
+        if (!strcmp(lean_model_table[lean_switch_table[i].model].name, "Neve 1073")) sw = &lean_switch_table[i];
+    CHECK(sw && sw->throws == 7);
+    unsigned first = lean_throw_member(sw->model, 0), last = lean_throw_member(sw->model, sw->throws - 1u);
+    CHECK(first != last && lean_throw_of(first) == 0 && lean_throw_of(last) == 6);
+    CHECK(lean_model_table[first].data != lean_model_table[last].data);   /* each throw plays its own blob */
+    CHECK(fabsf(20.0f * log10f(lean_model_table[first].gain / lean_model_table[last].gain)) > 1.0f);
+}
+
 static void test_footswitch_chords(void)
 {
     lean_fs f;
@@ -332,6 +357,7 @@ int main(int argc, char **argv)
     test_looper_codec_round_trip();
     test_looper_long_loop_has_no_undo();
     test_budget_refusal();
+    test_switch_throws_are_one_model();
     test_footswitch_chords();
     test_tuner_synthetic();
     if (argc > 1) test_tuner_di(argv[1]);

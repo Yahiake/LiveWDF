@@ -369,6 +369,79 @@ def collection_lites(collection):
     return extra
 
 
+def collapse_switch_lites(models, collection):
+    """one model per device switch, in the shape the desktop's Lite switch uses (a throw's move reloads the Lite at
+    that throw): the base Lite's row leads with a stepped knob whose value is the throw, each fitted throw follows as a
+    hidden member row playing its own blob, knob table and gain; a throw without a fit rides the nearest fitted row,
+    never Full"""
+    rows = {}
+    for m in models:
+        c = collection.get(m.get('source', ''))
+        if c and c.get('doc') and c.get('section'):
+            rows.setdefault((c['doc'], c['section']), []).append(m)
+    leads = []
+    for (doc, _), rr in rows.items():
+        x = json.loads((TREE / doc).read_text())
+        props = {}
+        for c in x.get('components', []):
+            if c.get('type') == 'switch_res':
+                p = c.get('properties', {})
+                if p.get('label') and p['label'] not in props:
+                    props[p['label']] = (int(p.get('select', 0) or 0),
+                                         p.get('steps', '').split('|') if p.get('steps') else None)
+        bases, fitted = [], {}
+        for s in x.get('profileSections', []):
+            f = (s.get('model') or {}).get('file')
+            if not f:
+                continue
+            if s.get('when') and len(s['when']) == 1:
+                (lab, pos), = s['when'].items()
+                fitted.setdefault(lab, {})[int(pos)] = Path(f).stem
+            else:
+                bases.append(Path(f).stem)
+        bysrc = {m['source']: m for m in rr}
+        bases = [b for b in bases if b in bysrc]    # a when-less section of another bucket (the power base) is not this one's
+        if len(bases) != 1:
+            continue
+        for lab, pos_fits in fitted.items():
+            if lab not in props:
+                continue
+            fits = {p: bysrc[m] for p, m in pos_fits.items() if m in bysrc}
+            if not fits:
+                continue
+            lead = bysrc[bases[0]]
+            select, steps = props[lab]
+            throws = sorted(set(fits) | {select})
+            if len(throws) < 2 or len(throws) > 32 or lead.get('throws'):
+                continue
+            names = [(steps[p] if steps and p < len(steps) else str(p + 1)) for p in throws]
+            lead['throws'], lead['throw_names'] = len(throws), names
+            sn = short(lab)
+            at = next((k for k, (n, _) in enumerate(lead['knobs']) if n.lower().startswith(lab.lower())), None)
+            if at is None:
+                at = len(lead['knobs'])
+                lead['knobs'].append((sn, (throws.index(select) * 255 + len(throws) // 2) // (len(throws) - 1)))
+            lead['knobs'][at] = (sn, lead['knobs'][at][1])
+            lead['step_knob'] = at
+            members = [(throws.index(p), m) for p, m in fits.items() if m is not lead]
+            for t, m in sorted(members):
+                m['throw_of'], m['lead_of'] = t, lead
+            leads.append((lead, [m for _, m in sorted(members)]))
+    if not leads:
+        return models
+    after, hide = {}, set()                  # members ride with their lead even when a plain row sorts first
+    for lead, members in leads:
+        after[id(lead)] = members
+        hide.update(id(m) for m in members)
+    out = []
+    for m in models:
+        if id(m) in hide:
+            continue
+        out.append(m)
+        out.extend(after.get(id(m), []))
+    return out
+
+
 def cab_name(ir):
     words = re.sub(r'^air-', '', Path(ir).stem).rsplit('-', 1)[0].split('-')
     return ' '.join(w.upper() if any(ch.isdigit() for ch in w) else w.title() for w in words)
@@ -439,7 +512,10 @@ def main():
             d = kn.get('default', 0.5)
             if isinstance(kn.get('pot_change'), dict) and kn['pot_change'].get('reversed'):
                 d = 1 - d
-            knobs.append((short(kn['name']), int(round(255 * min(max(d, 0), 1)))))
+            if kn.get('switch_group'):
+                knobs.append((kn['name'], kn['default']))
+            else:
+                knobs.append((short(kn['name']), int(round(255 * min(max(d, 0), 1)))))
         run(host, 'play', out / 'blobs' / f'{profile}.lite', out / 'di-44k1.f32', out / 'ref.f32',
             *[f'{v / 255:.6f}' for _, v in knobs])
         y = np.fromfile(out / 'ref.f32', dtype=np.float32)
@@ -450,6 +526,9 @@ def main():
             slots = worst.get(profile, collection[profile]['slots']) if profile in collection else int(table[profile][6])
         models.append(dict(name=name, kind=kind, engine=LITE, slots=slots, ram=len(blob) - 16, data=blob, file=f'blobs/{profile}.lite',
                            gain=0.1 / rms, knobs=knobs, source=profile))
+    if a.all:
+        switch_rows = collapse_switch_lites([m for m in models if m['engine'] == LITE], collection)
+        models = switch_rows + [m for m in models if m['engine'] != LITE]
     extra = list(csv.DictReader((EXTRA / 'SOURCES.csv').open()))
     for name, ir in [(n, TREE / 'plugin/assets/ir/cabinet' / i) for n, i in cabs] + [(r['name'], EXTRA / r['file']) for r in extra if r['kind'] == 'cab']:
         data = fit_cab(ir)
@@ -498,10 +577,15 @@ def main():
     for i, m in enumerate(models):
         names = ', '.join(c_str(n) for n, _ in m['knobs']) or '0'
         defaults = ', '.join(str(v) for _, v in m['knobs']) or '0'
+        if 'throw_of' in m:
+            defaults += f', {m["throw_of"]}'          # a switch member row: lead's knob table, its own blob and gain
+        elif 'throws' in m:
+            defaults += f', {m["throws"]}'            # the lead's last byte past its knobs: throw count
         where = f'lean_pack_data + {offsets[i]}, {len(m["data"])}u' if m['data'] else '0, 0u'
         c.append(f'    {{ {c_str(m["name"])}, {KINDS.index(m["kind"])}, {m["engine"]}, {len(m["knobs"])}, {m["slots"]}u, '
                  f'{m["ram"]}u, {m["gain"]:.9e}f, {where}, {{ {names} }}, {{ {defaults} }} }},')
-    most, header = max(len(m['knobs']) for m in models), (TREE / 'firmware/gp50/ui/lean_models.h').read_text()
+    most, header = max(len(m['knobs']) + (1 if 'throw_of' in m or 'throws' in m else 0) for m in models), \
+        (TREE / 'firmware/gp50/ui/lean_models.h').read_text()
     if most > int(re.search(r'#define LEAN_KNOBS (\d+)u', header).group(1)):
         sys.exit(f'a model has {most} knobs: raise LEAN_KNOBS in ui/lean_models.h')
     if max(m['ram'] for m in models if m['engine'] == LITE) > int(re.search(r'#define LEAN_RAM_ARENA (\d+)u', header).group(1)):
@@ -527,6 +611,17 @@ def main():
           'const lean_playback lean_playback_table[] = {']
     c += [f'    {{ {c_str(r["name"])}, {{ {", ".join(f"{v:.6e}f" for v in correction(EXTRA / r["file"]))} }} }},' for r in extra if r['kind'] == 'playback']
     c += ['};', 'const unsigned lean_playback_count = sizeof lean_playback_table / sizeof lean_playback_table[0];', '']
+    switches = [(index[m['name']], m) for m in models if 'throws' in m]
+    for _, m in switches:
+        c.append(f'static const char *const throw_names_{index[m["name"]]}[] = '
+                 f'{{ {", ".join(c_str(n) for n in m["throw_names"])} }};')
+    c += ['', 'const lean_switch lean_switch_table[] = {']
+    for sw_model, m in switches:
+        members = {mm['throw_of']: index[mm['name']] for mm in models if 'throw_of' in mm and mm['lead_of'] is m}
+        nearest = lambda t: min(members, key=lambda p: t - p if p <= t else 99)    # the nearest fit below the throw
+        row = ', '.join(str(members.get(t, members[nearest(t)])) for t in range(m['throws']))
+        c.append(f'    {{ {sw_model}, {m["step_knob"]}, {m["throws"]}, throw_names_{index[m["name"]]}, {{ {row} }} }},')
+    c += ['};', 'const unsigned lean_switch_count = sizeof lean_switch_table / sizeof lean_switch_table[0];', '']
     fw = TREE / 'firmware/gp50/opengp5/nds32'
     (fw / 'lean_pack.c').write_text('\n'.join(c))
     (fw / 'lean_pack_data.c').write_text(
@@ -536,7 +631,9 @@ def main():
     manifest = dict(version=1, cycles_per_kslot=CYCLES_PER_KSLOT, limit_cycles=limit(),
                     models=[dict(name=m['name'], kind=m['kind'], engine=m['engine'], slots=m['slots'], file=m.get('file'),
                                  cycles=cycles(m['slots']), ram=m['ram'], bytes=len(m['data']), gain=m['gain'],
-                                 knobs=m['knobs'], source=m['source']) for m in models],
+                                 knobs=m['knobs'], source=m['source'], **({'throws': m['throws'], 'throw_names': m['throw_names'],
+                                                                           'step_knob': m['step_knob']} if 'throws' in m else {}))
+                            for m in models],
                     patches=[dict(name=p, models=[models[i[0]]['name'] for i in s if i is not None], cycles=t, level=lv,
                                   percent_of_limit=round(pc, 1), slots=s, order=o, ctl=ctl)
                              for (p, s, o, ctl), (_, t, pc), lv in zip(patches, report, levels)],
