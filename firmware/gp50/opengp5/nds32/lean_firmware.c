@@ -198,6 +198,24 @@ void lean_engine_looper(int cmd) { send(LEAN_ID_LOOPER, (uint32_t)cmd); }
 void lean_engine_looper_levels(uint8_t rec, uint8_t play) { send(LEAN_ID_LOOP_LEVELS, (uint32_t)play << 8 | rec); }
 void lean_engine_tuner(int on, int mute) { send(LEAN_ID_TUNER, (uint32_t)(on | mute << 1)); }
 
+static float gain_of(uint8_t half_db) { return powf(10.0f, ((float)half_db - (float)LEAN_GAIN_0DB) / 40.0f); }
+
+static void send_float(uint32_t id, float f)
+{
+    uint32_t w;
+    memcpy(&w, &f, 4);
+    send(id, w);
+}
+
+void lean_engine_global(const lean_global *g)
+{
+    send_float(LEAN_ID_INPUT, gain_of(g->input));
+    send_float(LEAN_ID_VOLUME, gain_of(g->output));
+#ifdef GP5_USB_AUDIO
+    gp5_usb_audio_set_play_level(gain_of(g->usb));
+#endif
+}
+
 void lean_engine_status_get(lean_engine_status *s)
 {
     uint32_t w = status[LEAN_ST_LOOP];
@@ -233,6 +251,10 @@ int lean_store_save(unsigned n, const lean_patch *p)
     stored_patch s = { lean_pack_id, *p };
     return gp5_store_save(store_id(n), &s, sizeof s);
 }
+
+#define GLOBAL_ID 0x4C574731u                                  /* "LWG1" */
+int lean_global_load(lean_global *g) { return gp5_store_load(GLOBAL_ID, g, sizeof *g) == sizeof *g; }
+int lean_global_save(const lean_global *g) { return gp5_store_save(GLOBAL_ID, g, sizeof *g); }
 
 static int slot_plays(unsigned s, unsigned engine)
 {

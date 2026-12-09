@@ -33,3 +33,14 @@
 11.1 para turn -2
 11.3 para up
 11.5 shot gp50rig-home-device-back
+12.0 global click
+12.2 shot gp50rig-global
+12.3 left turn 6
+12.4 right turn -4
+12.6 shot gp50rig-global-turned
+12.8 para turn 1
+13.0 left turn -10
+13.1 middle turn 2
+13.2 shot gp50rig-global-row2
+13.4 global click
+13.6 shot gp50rig-global-back

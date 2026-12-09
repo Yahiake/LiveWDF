@@ -14,7 +14,7 @@
 #include <math.h>
 #include <string.h>
 
-enum { S_PLAY, S_DETAIL, S_PICK, S_LOOPER, S_TUNER };
+enum { S_PLAY, S_DETAIL, S_PICK, S_LOOPER, S_TUNER, S_GLOBAL };
 enum { BG = 0x000000, FG = 0xFFFFFF, DIM = 0x8C8C8C, FAINT = 0x3A3A3A, MINT = 0x3FE0B0, RED = 0xFF4A4A,
        AMBER = 0xFFB020, GREEN = 0x45E05A, SEL = 0x1C3A4A };
 #define CHAIN_ROWS (LEAN_SLOTS + 1u)                     /* the slots and the EXP pedal */
@@ -27,6 +27,7 @@ static const char *const note_name[12] = { "C", "C#", "D", "D#", "E", "F", "F#",
 
 static struct {
     lean_patch patch;
+    lean_global global, saved_global;
     lean_fs fs;
     lean_engine_status st;
     uint32_t now, taps[4], ntaps, msg_until;
@@ -105,6 +106,9 @@ void lean_ui_init(void)
 {
     memset(&ui, 0, sizeof ui);
     ui.rec_level = ui.play_level = 100;
+    if (!lean_global_load(&ui.global)) ui.global = (lean_global){ LEAN_GAIN_0DB, LEAN_GAIN_0DB, LEAN_GAIN_0DB, 20 };
+    ui.saved_global = ui.global;
+    lean_engine_global(&ui.global);
     if (!load(0)) load(1);
     ui.dirty = 1;
 }
@@ -123,6 +127,8 @@ static void tap_tempo(void)
 
 static void enter(unsigned screen)
 {
+    if (ui.screen == S_GLOBAL && memcmp(&ui.global, &ui.saved_global, sizeof ui.global) && !lean_global_save(&ui.global))
+        ui.saved_global = ui.global;
     if (ui.screen == S_TUNER) lean_engine_tuner(0, 0);
     if (screen == S_TUNER) { ui.back = ui.screen == S_LOOPER ? S_LOOPER : S_PLAY; lean_engine_tuner(1, !ui.tuner_mute); }
     ui.screen = (uint8_t)screen;
@@ -183,7 +189,8 @@ void lean_ui_tick(uint32_t ms)
     drain_footswitch();
     if (ui.msg_until && (int32_t)(ms - ui.msg_until) >= 0) { ui.msg_until = 0; ui.dirty = 1; }
     lean_engine_status_get(&st);
-    st.in_peak = st.out_peak = 0.0f;                     /* meters are not drawn yet: no redraw for them */
+    if (ui.screen != S_GLOBAL) st.in_peak = 0.0f;       /* only the global page has a meter: no redraw for it elsewhere */
+    st.out_peak = 0.0f;
     if (memcmp(&st, &ui.st, sizeof st)) { ui.st = st; ui.dirty = 1; }
 }
 
@@ -191,6 +198,21 @@ static const lean_model *model_of(unsigned slot)
 {
     unsigned m = ui.patch.slot[slot].model;
     return m < lean_model_count ? &lean_model_table[m] : 0;
+}
+
+/* the global page: two rows of three knobs like a device's, a gap where nothing is yet */
+static const char *const global_name[6] = { "In dB", 0, "Out dB", "USB dB", "A Hz", 0 };
+static const int global_max[6] = { LEAN_GAIN_0DB + 48, 0, LEAN_GAIN_0DB + 12, LEAN_GAIN_0DB, 40, 0 };
+
+static uint8_t *global_cell(unsigned k)
+{
+    switch (k) {
+    case 0: return &ui.global.input;
+    case 2: return &ui.global.output;
+    case 3: return &ui.global.usb;
+    case 4: return &ui.global.a4;
+    }
+    return 0;
 }
 
 static void turn_knob(unsigned slot, unsigned k, int detents)
@@ -206,6 +228,16 @@ static void turn_knob(unsigned slot, unsigned k, int detents)
 void lean_ui_knob(unsigned knob, int detents)
 {
     ui.msg_until = 0;
+    if (ui.screen == S_GLOBAL) {
+        unsigned k = ui.page * 3u + knob;
+        uint8_t *v = global_cell(k);
+        if (!v) return;
+        int x = *v + detents;
+        *v = (uint8_t)(x < 0 ? 0 : x > global_max[k] ? global_max[k] : x);
+        lean_engine_global(&ui.global);
+        ui.dirty = 1;
+        return;
+    }
     if (ui.screen == S_LOOPER) {
         uint8_t *l = knob == LEAN_LEFT ? &ui.rec_level : knob == LEAN_RIGHT ? &ui.play_level : 0;
         if (!l) return;
@@ -264,6 +296,7 @@ void lean_ui_para_turn(int detents)
         ui.row = (uint8_t)slot_at((unsigned)wrap((int)pos_of(ui.row) + detents, (int)CHAIN_ROWS));
         if (ui.row < LEAN_SLOTS) { ui.focus = ui.row; ui.page = 0; }
         break;
+    case S_GLOBAL: ui.page = (uint8_t)wrap(ui.page + detents, 2); break;
     case S_DETAIL: {
         const lean_model *m = model_of(ui.focus);
         unsigned pages = m && m->knobs ? (m->knobs + 2u) / 3u : 1u;
@@ -329,6 +362,7 @@ void lean_ui_button(unsigned button, uint32_t ms)
     ui.now = ms;
     switch (button) {
     case LEAN_BUTTON_DRUM: tap_tempo(); break;
+    case LEAN_BUTTON_GLOBAL: ui.page = 0; enter(ui.screen == S_GLOBAL ? S_PLAY : S_GLOBAL); break;
     case LEAN_BUTTON_EXIT:
         if (ui.screen == S_PICK) enter(ui.patch.slot[ui.row].model == LEAN_NO_MODEL ? S_PLAY : S_DETAIL);
         else enter(ui.screen == S_TUNER ? ui.back : S_PLAY);
@@ -556,6 +590,33 @@ static void draw_detail(void)
     footer_budget(lean_patch_cycles(&ui.patch), lean_patch_cycles(&ui.patch));
 }
 
+static void draw_global(void)
+{
+    draw_list_header("Global", 0);
+    for (unsigned k = 0; k < 6u; k++) {
+        const uint8_t *v = global_cell(k);
+        if (!v) continue;
+        char s[12], *e = s;
+        int y = 20 + (int)(k / 3u) * DETAIL_ROW_H, cx = 27 + 53 * (int)(k % 3u), active = k / 3u == ui.page;
+        if (k == 4u) put_u(s, 420u + *v);
+        else {
+            int db2 = (int)*v - (int)LEAN_GAIN_0DB;
+            if (db2 < 0) *e++ = '-', db2 = -db2;
+            put_tenths(e, (unsigned)db2 * 5u);
+        }
+        knob(cx - 12, y + 14, (uint8_t)(*v * 255 / global_max[k]), active ? MINT : FAINT);
+        text(cx + 1, y + 6, &gp5_font_sans_12, s, active ? FG : DIM);
+        text_center(cx, y + 25, &gp5_font_sans_12, global_name[k], DIM);
+    }
+    int y = 20 + ui.page * DETAIL_ROW_H, peak = ui.st.in_peak > 0.0f ? (int)(50.0f + 20.0f * log10f(ui.st.in_peak)) : 0;
+    fill(0, y, LEAN_W, 1, MINT);
+    fill(0, y + DETAIL_ROW_H - 2, LEAN_W, 1, MINT);
+    fill(0, y, 1, DETAIL_ROW_H - 1, MINT);
+    fill(LEAN_W - 1, y, 1, DETAIL_ROW_H - 1, MINT);
+    fill(5, 20 + 2 * DETAIL_ROW_H + 4, 50, 3, FAINT);                    /* the guitar into the rig, -50..0 dBFS */
+    if (peak > 0) fill(5, 20 + 2 * DETAIL_ROW_H + 4, peak > 50 ? 50 : peak, 3, peak >= 50 ? RED : MINT);
+}
+
 #define ROWS 5
 #define ROW_H 18
 static void draw_pick(void)
@@ -623,9 +684,9 @@ static void draw_looper(void)
 
 static void draw_tuner(void)
 {
-    char s[24], *e;
+    char s[28], *e;
     float cents = 0.0f;
-    int note = lean_tuner_note(ui.st.tuner_hz, 440.0f, &cents);
+    int note = lean_tuner_note(ui.st.tuner_hz, 420.0f + (float)ui.global.a4, &cents);
     text(3, 0, &gp5_font_sans_16, "Tuner", MINT);
     text_right(157, 2, &gp5_font_sans_12, ui.tuner_mute ? "bypass" : "mute", ui.tuner_mute ? AMBER : DIM);
     fill(0, 18, LEAN_W, 1, FAINT);
@@ -652,7 +713,10 @@ static void draw_tuner(void)
         unsigned hz10 = (unsigned)(ui.st.tuner_hz * 10.0f + 0.5f);
         put(put_tenths(s, hz10), " Hz");
         text_center(80, 111, &gp5_font_sans_12, s, DIM);
-    } else text_center(80, 111, &gp5_font_sans_12, "A=440   any switch: exit", DIM);
+    } else {
+        put(put_u(put(s, "A="), 420u + ui.global.a4), "   any switch: exit");
+        text_center(80, 111, &gp5_font_sans_12, s, DIM);
+    }
 }
 
 /* A popup dims everything under it to a sixteenth, so the screen behind stays a shape and never reads as text. */
@@ -692,6 +756,7 @@ int lean_ui_render(uint16_t *frame)
     case S_PICK: draw_pick(); break;
     case S_LOOPER: draw_looper(); break;
     case S_TUNER: draw_tuner(); break;
+    case S_GLOBAL: draw_global(); break;
     }
     if (ui.hint) {
         popup(48, 32, AMBER);

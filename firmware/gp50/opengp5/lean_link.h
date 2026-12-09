@@ -9,7 +9,9 @@
 
 enum { LEAN_ID_LOOPER = 0x300, LEAN_ID_LOOP_LEVELS, LEAN_ID_TUNER, LEAN_ID_TEMPO, LEAN_ID_EXP,
        LEAN_ID_TEST,                     /* 1: the test signal (test_input) instead of the guitar, from its start */
-       LEAN_ID_LEVEL };                  /* the patch's output level, 128 = unity */
+       LEAN_ID_LEVEL,                    /* the patch's output level, 128 = unity */
+       LEAN_ID_INPUT,                    /* gain on the guitar before the rig, a float's bits */
+       LEAN_ID_VOLUME };                 /* the master volume at the very end, a float's bits */
 
 /* frames: [cmd u16][len u16] then the fields */
 enum {

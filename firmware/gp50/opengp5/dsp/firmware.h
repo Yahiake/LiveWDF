@@ -30,7 +30,7 @@ static float test_input(void)
     test_n++;
     return 0.25f * expf(-3.0f * (float)t / 44100.0f) * (sinf(ph) + 0.5f * sinf(2.0f * ph) + 0.25f * sinf(3.0f * ph));
 }
-static float in_peak, out_peak;
+static float in_peak, out_peak, input = 1.0f, input_to = 1.0f, volume = 1.0f, volume_to = 1.0f;
 
 static void fw_init(void)
 {
@@ -47,9 +47,11 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
 {
     static float dry[GP5_BLOCK], left[GP5_BLOCK], right[GP5_BLOCK];   /* off the 4 KB stack */
     uint32_t t0 = GP5_CYCLE_COUNT();
-    float peak = in_peak;
+    float peak = in_peak, gi = input, istep = (input_to - input) * (1.0f / GP5_BLOCK);
+    input = input_to;
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
-        dry[n] = test_on && !rig_hold ? test_input() : (float)in[n] * (1.0f / GP5_FULL_SCALE);
+        gi += istep;
+        dry[n] = gi * (test_on && !rig_hold ? test_input() : (float)in[n] * (1.0f / GP5_FULL_SCALE));
         float a = __builtin_fabsf(dry[n]);
         peak = a > peak ? a : peak;
     }
@@ -77,9 +79,13 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
         }
     }
     peak = out_peak;
+    float g = volume, step = (volume_to - volume) * (1.0f / GP5_BLOCK);
+    volume = volume_to;
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
-        float l = left[n] > 0.999f ? 0.999f : left[n] < -0.999f ? -0.999f : left[n];
-        float r = right[n] > 0.999f ? 0.999f : right[n] < -0.999f ? -0.999f : right[n];
+        g += step;
+        float l = g * left[n], r = g * right[n];
+        l = l > 0.999f ? 0.999f : l < -0.999f ? -0.999f : l;
+        r = r > 0.999f ? 0.999f : r < -0.999f ? -0.999f : r;
         float a = __builtin_fabsf(l);
         peak = a > peak ? a : peak;
         out_left[n] = (int32_t)(l * GP5_FULL_SCALE);
@@ -134,6 +140,8 @@ static int fw_command(uint32_t cmd, const uint8_t *payload, uint32_t n)
     else if (id == LEAN_ID_LOOP_LEVELS) { looper.rec_level = (float)(v & 255u) / 100.0f; looper.play_level = (float)(v >> 8) / 100.0f; }
     else if (id == LEAN_ID_TEST) { test_on = (uint8_t)v; test_n = 0; }
     else if (id == LEAN_ID_LEVEL) rig_level = (float)v / 128.0f;
+    else if (id == LEAN_ID_VOLUME) memcpy(&volume_to, &v, 4);
+    else if (id == LEAN_ID_INPUT) memcpy(&input_to, &v, 4);
     else if (id == LEAN_ID_TUNER) {
         if ((v & 1u) && !tuner_on) lean_tuner_init(&tuner);
         tuner_on = (uint8_t)(v & 1u);
