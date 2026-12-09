@@ -20,6 +20,8 @@ enum { BG = 0x000000, FG = 0xFFFFFF, DIM = 0x8C8C8C, FAINT = 0x3A3A3A, MINT = 0x
 #define CHAIN_ROWS (LEAN_SLOTS + 1u)                     /* the slots and the EXP pedal */
 #define MESSAGE_MS 1800u
 #define HOLD_MS 600u
+#define RIGS_MAX 66u                                     /* the two headings, saved patches and factory rigs */
+enum { RIG_FACTORY = 0x80u, RIG_MINE_HEAD = 0xFEu, RIG_FACTORY_HEAD = 0xFFu };
 #define TAP_TIMEOUT_MS 2000u
 
 static const char *const exp_name[LEAN_EXP_MODES] = { "Volume", "Wah", "Off" };
@@ -33,7 +35,7 @@ static struct {
     lean_engine_status st;
     uint32_t now, taps[4], ntaps, msg_until, global_t0;
     uint8_t screen, back, patch_no, focus, page, row, pick, swallow, tuner_mute, rec_level, play_level, dirty;
-    uint8_t msg_bad, hint, preset, global_down;
+    uint8_t msg_bad, hint, preset, global_down, nrigs, rigs[RIGS_MAX];
     char msg[3][28];
 } ui;
 
@@ -182,6 +184,28 @@ void lean_ui_footswitch(unsigned sw, int down, uint32_t ms)
     drain_footswitch();
 }
 
+static void rig_of(uint8_t item, lean_patch *p)
+{
+    if (item & RIG_FACTORY) factory_patch(item & 0x7Fu, p);
+    else lean_store_load(item, p);
+}
+
+/* the rig list: the saved patches, then the factory rigs, each under its heading */
+static void open_rigs(void)
+{
+    lean_patch p;
+    ui.nrigs = 0;
+    for (unsigned n = 0; n < lean_factory_count; n++)
+        if (lean_store_load(n, &p)) {
+            if (!ui.nrigs) ui.rigs[ui.nrigs++] = RIG_MINE_HEAD;
+            ui.rigs[ui.nrigs++] = (uint8_t)n;
+        }
+    ui.rigs[ui.nrigs++] = RIG_FACTORY_HEAD;
+    for (unsigned n = 0; n < lean_factory_count; n++) ui.rigs[ui.nrigs++] = (uint8_t)(RIG_FACTORY | n);
+    ui.preset = 1;
+    enter(S_PRESETS);
+}
+
 void lean_ui_tick(uint32_t ms)
 {
     lean_engine_status st;
@@ -189,7 +213,7 @@ void lean_ui_tick(uint32_t ms)
     lean_fs_tick(&ui.fs, ms);
     drain_footswitch();
     if (ui.msg_until && (int32_t)(ms - ui.msg_until) >= 0) { ui.msg_until = 0; ui.dirty = 1; }
-    if (ui.global_down && ms - ui.global_t0 >= HOLD_MS) { ui.global_down = 0; ui.preset = ui.patch_no; enter(S_PRESETS); }
+    if (ui.global_down && ms - ui.global_t0 >= HOLD_MS) { ui.global_down = 0; open_rigs(); }
     lean_engine_status_get(&st);
     if (ui.screen != S_GLOBAL) st.in_peak = 0.0f;       /* only the global page has a meter: no redraw for it elsewhere */
     st.out_peak = 0.0f;
@@ -299,7 +323,10 @@ void lean_ui_para_turn(int detents)
         if (ui.row < LEAN_SLOTS) { ui.focus = ui.row; ui.page = 0; }
         break;
     case S_GLOBAL: ui.page = (uint8_t)wrap(ui.page + detents, 2); break;
-    case S_PRESETS: ui.preset = (uint8_t)wrap(ui.preset + detents, (int)lean_factory_count); break;
+    case S_PRESETS:
+        for (int step = detents > 0 ? 1 : -1; detents; detents -= step)
+            do ui.preset = (uint8_t)wrap(ui.preset + step, ui.nrigs); while (ui.rigs[ui.preset] >= RIG_MINE_HEAD);
+        break;
     case S_DETAIL: {
         const lean_model *m = model_of(ui.focus);
         unsigned pages = m && m->knobs ? (m->knobs + 2u) / 3u : 1u;
@@ -348,7 +375,7 @@ void lean_ui_para_click(void)
         break;
     case S_PICK: pick_device(); break;
     case S_PRESETS:                                      /* into the patch being played, saved only by Save */
-        factory_patch(ui.preset, &ui.patch);
+        rig_of(ui.rigs[ui.preset], &ui.patch);
         focus_first();
         lean_engine_load(&ui.patch);
         enter(S_PLAY);
@@ -386,7 +413,7 @@ void lean_ui_button(unsigned button, uint32_t ms)
         else enter(ui.screen == S_TUNER ? ui.back : S_PLAY);
         break;
     case LEAN_BUTTON_SAVE:
-        if (ui.screen == S_PRESETS) lean_ui_para_click();    /* the highlighted factory rig into this slot, then saved */
+        if (ui.screen == S_PRESETS) lean_ui_para_click();    /* the highlighted rig into this slot, then saved */
         e = put(a, lean_store_save(ui.patch_no, &ui.patch) ? "not saved P" : "saved P");
         put_u(e, ui.patch_no + 1u);
         message(0, a, ui.patch.name, 0);
@@ -650,16 +677,22 @@ static void icon_small(int x, int y, unsigned n, uint32_t ink)   /* half size: a
 static void draw_presets(void)
 {
     int top = ui.preset < 2u ? 0 : ui.preset - 2;
-    if (top > (int)lean_factory_count - ROWS) top = (int)lean_factory_count - ROWS;
+    if (top > (int)ui.nrigs - ROWS) top = (int)ui.nrigs - ROWS;
     if (top < 0) top = 0;
-    draw_list_header("Factory rigs", 0);
-    for (int r = 0; r < ROWS && (unsigned)(top + r) < lean_factory_count; r++) {
-        const lean_patch *p = &lean_factory[top + r];
+    draw_list_header("Rigs", 0);
+    for (int r = 0; r < ROWS && top + r < (int)ui.nrigs; r++) {
+        uint8_t item = ui.rigs[top + r];
         int y = 20 + r * ROW_H, x = LEAN_W - 3;
-        if ((unsigned)(top + r) == ui.preset) fill(0, y, LEAN_W, ROW_H, SEL);
+        if (item >= RIG_MINE_HEAD) { text(4, y + 1, &gp5_font_sans_12, item == RIG_MINE_HEAD ? "My rigs" : "Factory", MINT); continue; }
+        lean_patch p;
+        char s[28];
+        rig_of(item, &p);
+        if (top + r == ui.preset) fill(0, y, LEAN_W, ROW_H, SEL);
         for (int i = LEAN_SLOTS - 1; i >= 0; i--)
-            if (p->slot[p->order[i]].model != LEAN_NO_MODEL) icon_small(x -= 9, y + 4, p->order[i], FG);
-        text_clip(4, y + 1, &gp5_font_sans_12, p->name, x - 8, FG);
+            if (p.slot[p.order[i]].model != LEAN_NO_MODEL) icon_small(x -= 9, y + 4, p.order[i], FG);
+        if (item & RIG_FACTORY) put(s, p.name);
+        else put(put(put_u(put(s, item < 9u ? "P0" : "P"), item + 1u), " "), p.name);
+        text_clip(4, y + 1, &gp5_font_sans_12, s, x - 8, FG);
     }
 }
 

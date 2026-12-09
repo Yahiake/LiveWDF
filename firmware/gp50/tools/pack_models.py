@@ -23,6 +23,7 @@ DI = Path.home() / 'Documents/livewdf-power-profile-data/validation-inputs-2026-
 KINDS = ['Gate', 'Drive', 'Amp', 'Power', 'EQ', 'Cab', 'Delay', 'Reverb']
 LITE, CAB, GATE, DELAY, HALL = range(5)
 CAB_SECTIONS = 8                                # owner 12-09: the 8-section fit "sounds pretty good"
+CAB_STEPS = 11                                  # transparency 0, 10 .. 100 %, the DSP goes between them
 TARGET_DBFS = -20                               # every factory patch's rms on take-143950, by its level
 CYCLES_PER_KSLOT, BLOCK, HEADROOM = 2590, 278464, 850
 OVERHEAD, LOOPER, LOOPER_WORST = 35200, 19100, 88000      # lean_models.h, measured on the pedal
@@ -102,8 +103,12 @@ def fit_cab(path):
     nf = 1 << 16
     w = 2 * np.pi * np.geomspace(20, 20000, 2000) / FS
     z = np.exp(-1j * w)
-    spectrum = np.fft.rfft(minimum_phase(x), nf)
-    target = spectrum[np.round(w / (2 * np.pi) * nf).astype(int)] / np.max(np.abs(spectrum))
+    magnitude = np.abs(np.fft.rfft(x, nf))
+    peak = magnitude.max()
+    log_magnitude = np.log(np.maximum(magnitude, peak * 1e-5))
+    f = np.arange(len(magnitude)) * FS / nf
+    low, high = (f / 200) ** 2, (f / 800) ** 2
+    band = low / (1 + low) / (1 + high) ** 2                # the plugin's CabShape: loudness held under a guitar amp
     theta = 2 * np.pi * np.geomspace(20, 20000, CAB_SECTIONS) / FS
     radius = np.exp(-np.gradient(theta) / 2)
     dens = [(-2 * r * np.cos(t), r * r) for r, t in zip(radius, theta)]
@@ -111,36 +116,44 @@ def fit_cab(path):
     for a1, a2 in dens:
         den = 1 + a1 * z + a2 * z * z
         cols += [1 / den, z / den]
-    m = np.array(cols).T
-    coef, *_ = np.linalg.lstsq(np.vstack([m.real, m.imag]), np.concatenate([target.real, target.imag]), rcond=None)
-    direct, sections = coef[0], b''
-    for i, (a1, a2) in enumerate(dens):
-        b0, b1, b2 = coef[1 + 2 * i], coef[2 + 2 * i], 0.0
+    m = np.vstack([np.array(cols).T.real, np.array(cols).T.imag])
+    svf = []
+    for a1, a2 in dens:
         g = np.sqrt((1 + a1 + a2) / (1 - a1 + a2))
         d0 = 4 / (1 - a1 + a2)
-        k = (d0 - 1 - g * g) / g
-        c0, c1, c2 = (b0 + b1 + b2) * d0 / (4 * g * g), (b0 - b2) * d0 / (2 * g), (b0 - b1 + b2) * d0 / 4
-        first = 1 / (1 + g * (g + k))
-        direct += c2
-        sections += struct.pack('<5f', first, g * first, g * g * first, c1 - c2 * k, c0 - c2)
-    data = struct.pack('<f', direct) + sections
-    return struct.pack('<4I', 0x4243574C, 1, CAB_SECTIONS, 16 + len(data)) + data
+        svf.append((g, d0, (d0 - 1 - g * g) / g))
+    poles = b''.join(struct.pack('<3f', 1 / (1 + g * (g + k)), g / (1 + g * (g + k)), g * g / (1 + g * (g + k))) for g, _, k in svf)
+    weights = b''
+    for t in np.linspace(0, 1, CAB_STEPS):                  # transparency: the log magnitude toward flat, minimum phase
+        shaped = (1 - t) * log_magnitude
+        shaped += 0.5 * np.log(np.sum(band * magnitude ** 2) / np.sum(band * np.exp(2 * shaped)))
+        spectrum = minimum_phase_spectrum(shaped, nf)
+        target = spectrum[np.round(w / (2 * np.pi) * nf).astype(int)] / peak
+        coef, *_ = np.linalg.lstsq(m, np.concatenate([target.real, target.imag]), rcond=None)
+        direct, mix = coef[0], b''
+        for i, (g, d0, k) in enumerate(svf):
+            b0, b1 = coef[1 + 2 * i], coef[2 + 2 * i]
+            c0, c1, c2 = (b0 + b1) * d0 / (4 * g * g), b0 * d0 / (2 * g), (b0 - b1) * d0 / 4
+            direct += c2
+            mix += struct.pack('<2f', c1 - c2 * k, c0 - c2)
+        weights += struct.pack('<f', direct) + mix
+    data = poles + weights
+    return struct.pack('<4I', 0x4243574C, 2, CAB_SECTIONS, 16 + len(data)) + data
 
 
-def minimum_phase(h):
-    n = 1 << 15
-    spectrum = np.log(np.maximum(np.abs(np.fft.fft(h, n)), 1e-9))
-    cep = np.fft.ifft(spectrum).real
+def minimum_phase_spectrum(log_magnitude, n):
+    """the minimum-phase spectrum (rfft bins) of a log magnitude given on n // 2 + 1 bins, by the folded real cepstrum"""
+    cep = np.fft.irfft(log_magnitude, n)
     fold = np.zeros(n)
     fold[0], fold[1:n // 2], fold[n // 2] = cep[0], 2 * cep[1:n // 2], cep[n // 2]
-    return np.fft.ifft(np.exp(np.fft.fft(fold))).real[:len(h)]
+    return np.exp(np.fft.rfft(fold))
 
 
 def short(name):
     """a knob name in about 8 characters, for a third of the 160-pixel screen"""
     words = {'Volume': 'Vol', 'Instrument': 'Inst', 'Microphone': 'Mic', 'Presence': 'Pres', 'Sensitivity': 'Sens',
              'Master': 'Mstr', 'Distortion': 'Dist', 'Sustain': 'Sust', 'Overdrive': 'Drive', 'Preamp': 'Pre',
-             'Middle': 'Mid', 'Frequency': 'Freq', 'Channel': 'Ch', 'Normal': 'Norm', 'Bright': 'Brt', 'Output': 'Out'}
+             'Middle': 'Mid', 'Frequency': 'Freq', 'Transparency': 'Transp', 'Channel': 'Ch', 'Normal': 'Norm', 'Bright': 'Brt', 'Output': 'Out'}
     return ' '.join(words.get(w, w) for w in name.split())
 
 
@@ -207,7 +220,7 @@ def main():
         (out / 'blobs' / f'{Path(ir).stem}.cab').write_bytes(data)
         models.append(dict(name=name, kind='Cab', engine=CAB, slots=measured.get('slots', {}).get(name, CAB_SLOTS), ram=0, data=data,
                            file=f'blobs/{Path(ir).stem}.cab',
-                           gain=1.0, knobs=[('Level', 128)], source=ir))
+                           gain=1.0, knobs=[('Level', 128), (short('Transparency'), 0)], source=ir))
     for name, kind, engine, knobs, slots in RIG:
         models.append(dict(name=name, kind=kind, engine=engine, slots=measured.get('slots', {}).get(name, slots), ram=0, data=b'',
                            gain=1.0, knobs=knobs, source='rig'))

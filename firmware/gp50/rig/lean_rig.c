@@ -24,6 +24,8 @@ static rig_slot rig[LEAN_SLOTS];
 static uint8_t rig_lite_arena[4][RIG_LITE_ARENA] __attribute__((aligned(8))) GP5_LARGE;
 static const uint8_t rig_lite_index[LEAN_SLOTS] = { 0xFF, 0, 1, 2, 3, 0xFF, 0xFF, 0xFF };
 static struct { float direct; cab_section s[LEAN_CAB_SECTIONS]; } cab_data;
+static float cab_blob[LEAN_CAB_SECTIONS * 3u + LEAN_CAB_STEPS * (1u + 2u * LEAN_CAB_SECTIONS)] GP5_LARGE;   /* poles, then the mixes */
+static float cab_to[1u + 2u * LEAN_CAB_SECTIONS];         /* the mix the knobs ask for, reached over a few blocks */
 static float cab_state[LEAN_CAB_SECTIONS][2];
 static uint32_t cab_sections;
 static float gate_env, gate_gain;
@@ -36,6 +38,11 @@ static uint32_t rig_total_worst;
 GP5_CODE_RAM static void cab_block(float *x, float level)
 {
     static float y[GP5_BLOCK];
+    cab_data.direct += 0.25f * (cab_to[0] - cab_data.direct);
+    for (unsigned i = 0; i < cab_sections; i++) {
+        cab_data.s[i].n1 += 0.25f * (cab_to[1u + 2u * i] - cab_data.s[i].n1);
+        cab_data.s[i].n2 += 0.25f * (cab_to[2u + 2u * i] - cab_data.s[i].n2);
+    }
     for (unsigned n = 0; n < GP5_BLOCK; n++) y[n] = cab_data.direct * x[n];
     for (unsigned i = 0; i < cab_sections; i += 2u) {        /* two sections a pass, as the Lite player pairs them */
         cab_section c = cab_data.s[i], d = cab_data.s[i + 1u];
@@ -68,11 +75,21 @@ static void rig_reset(void)
     for (unsigned s = 0; s < LEAN_SLOTS; s++) rig[s].model = LEAN_NO_MODEL, rig[s].gain = 1.0f;
 }
 
+static void cab_mix(uint8_t transparency)
+{
+    float t = (float)transparency * ((float)(LEAN_CAB_STEPS - 1u) / 255.0f), f;
+    unsigned k = (unsigned)t, n = 1u + 2u * cab_sections;
+    if (k >= LEAN_CAB_STEPS - 1u) k = LEAN_CAB_STEPS - 2u;
+    f = t - (float)k;
+    const float *a = cab_blob + 3u * cab_sections + k * n, *b = a + n;
+    for (unsigned i = 0; i < n; i++) cab_to[i] = a[i] + f * (b[i] - a[i]);
+}
+
 static void slot_knobs(rig_slot *s)
 {
     if (s->engine == LEAN_ENGINE_LITE && s->lite)
         for (unsigned k = 0; k < LEAN_KNOBS; k++) lite_player_set_knob(s->lite, (int)k, (float)s->knob[k] / 255.0f);
-    if (s->engine == LEAN_ENGINE_CAB) s->gain = powf(10.0f, ((float)s->knob[0] - 128.0f) * (12.0f / 128.0f / 20.0f));
+    if (s->engine == LEAN_ENGINE_CAB) s->gain = powf(10.0f, ((float)s->knob[0] - 128.0f) * (12.0f / 128.0f / 20.0f)), cab_mix(s->knob[1]);
 }
 
 /* the rig on the guitar (digital level in and out) into out; delay and hall are the control CPU's (lean_wet.c) */
@@ -116,10 +133,16 @@ static int blob_check(rig_slot *s, unsigned arena)
         lite_player_reset(s->lite);
         return 1;
     }
-    if (s->engine == LEAN_ENGINE_CAB && magic == LEAN_CAB_MAGIC && count <= LEAN_CAB_SECTIONS
-        && !(count & 1u) && s->bytes == LEAN_BLOB_HEADER + 4u + count * sizeof(cab_section)) {
+    if (s->engine == LEAN_ENGINE_CAB && magic == LEAN_CAB_MAGIC && count <= LEAN_CAB_SECTIONS && !(count & 1u)
+        && s->bytes == LEAN_BLOB_HEADER + 4u * (3u * count + LEAN_CAB_STEPS * (1u + 2u * count))) {
         cab_sections = count;
-        for (unsigned i = 0; i < count; i++) cab_state[i][0] = cab_state[i][1] = 0.0f;
+        for (unsigned i = 0; i < count; i++) {
+            cab_data.s[i].g1 = cab_blob[3u * i], cab_data.s[i].g2 = cab_blob[3u * i + 1u], cab_data.s[i].g3 = cab_blob[3u * i + 2u];
+            cab_state[i][0] = cab_state[i][1] = 0.0f;
+        }
+        cab_mix(s->knob[1]);
+        cab_data.direct = cab_to[0];
+        for (unsigned i = 0; i < count; i++) cab_data.s[i].n1 = cab_to[1u + 2u * i], cab_data.s[i].n2 = cab_to[2u + 2u * i];
         return 1;
     }
     return 0;
@@ -154,8 +177,8 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
     } else if (cmd == LEAN_CMD_BLOB_DATA && n >= 12u) {
         uint32_t at = rig_get32(p + 8), len = n - 12u;
         uint8_t *dst = s->engine == LEAN_ENGINE_LITE && arena != 0xFFu ? rig_lite_arena[arena]
-                     : s->engine == LEAN_ENGINE_CAB ? (uint8_t *)&cab_data : 0;
-        uint32_t room = s->engine == LEAN_ENGINE_LITE ? RIG_LITE_ARENA : sizeof cab_data;
+                     : s->engine == LEAN_ENGINE_CAB ? (uint8_t *)cab_blob : 0;
+        uint32_t room = s->engine == LEAN_ENGINE_LITE ? RIG_LITE_ARENA : sizeof cab_blob;
         if (!dst || at != s->received || at + len > s->bytes) return 1;
         for (uint32_t i = 0; i < len; i++, at++) {
             if (at < LEAN_BLOB_HEADER) s->header[at] = p[12 + i];
