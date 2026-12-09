@@ -336,7 +336,9 @@
       "id": "S2A",
       "properties": {
         "label": "HF Only",
-        "select": "0"
+        "select": "0",
+        "steps": "Full|HF only",
+        "display": "Band"
       },
       "type": "switch_res",
       "values": {},
@@ -351,7 +353,9 @@
       "id": "S2B",
       "properties": {
         "label": "HF Only",
-        "select": "0"
+        "select": "0",
+        "steps": "Full|HF only",
+        "display": "Band"
       },
       "type": "switch_res",
       "values": {},

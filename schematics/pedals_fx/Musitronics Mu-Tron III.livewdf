@@ -428,7 +428,9 @@
       "type": "switch_res",
       "properties": {
         "label": "Low Range",
-        "select": "1"
+        "select": "1",
+        "steps": "High|Low",
+        "display": "Range"
       },
       "values": {},
       "visual": {
@@ -539,7 +541,9 @@
       "type": "switch_res",
       "properties": {
         "label": "Low Range",
-        "select": "1"
+        "select": "1",
+        "steps": "High|Low",
+        "display": "Range"
       },
       "values": {},
       "visual": {
@@ -633,7 +637,9 @@
       "type": "switch_res",
       "properties": {
         "label": "Filter On",
-        "select": "1"
+        "select": "1",
+        "steps": "Off|On",
+        "display": "Filter"
       },
       "values": {},
       "visual": {
@@ -748,7 +754,9 @@
       "type": "switch_res",
       "properties": {
         "label": "Down Drive",
-        "select": "0"
+        "select": "0",
+        "steps": "Up|Down",
+        "display": "Drive"
       },
       "values": {},
       "visual": {
@@ -1035,7 +1043,9 @@
       "type": "switch_res",
       "properties": {
         "label": "Down Drive",
-        "select": "0"
+        "select": "0",
+        "steps": "Up|Down",
+        "display": "Drive"
       },
       "values": {},
       "visual": {

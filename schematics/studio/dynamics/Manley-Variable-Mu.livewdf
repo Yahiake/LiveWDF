@@ -4,7 +4,7 @@
   "category": "Dynamics",
   "powerAmpProfile": "manley-variable-mu.json",
   "author": "LiveWDF",
-  "description": "One transformer-coupled, balanced Vari-Mu lane reconstructed from Manley\u2019s 5670 service documentation. Paired 5670 gain stages, 12AX7 drivers, 5687 output tubes and a 12AL5 space-charge detector equivalent retain valve operation. The two compression modes share a physical attack and recovery network. Component and transformer values are estimated from published valve curves and device specifications. Stereo linking and metering are excluded.",
+  "description": "One transformer-coupled, balanced Vari-Mu lane reconstructed from Manley’s 5670 service documentation. Paired 5670 gain stages, 12AX7 drivers, 5687 output tubes and a 12AL5 space-charge detector equivalent retain valve operation. The two compression modes share a physical attack and recovery network. Component and transformer values are estimated from published valve curves and device specifications. Stereo linking and metering are excluded.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -59,7 +59,7 @@
       "properties": {
         "label": "Input",
         "taper": "Log",
-        "taperNote": "Manley manual: continuous, full attenuation CCW = pos 0, matches; Log no code, kept \u2014 undecidable"
+        "taperNote": "Manley manual: continuous, full attenuation CCW = pos 0, matches; Log no code, kept — undecidable"
       },
       "values": {
         "totalR": 10000,
@@ -90,7 +90,7 @@
       "id": "T1",
       "type": "transformer_ct",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -561,7 +561,7 @@
       "id": "T2",
       "type": "transformer_ct",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -600,7 +600,7 @@
       "properties": {
         "label": "Output",
         "taper": "Log",
-        "taperNote": "Manley manual: continuous, full attenuation CCW = pos 0, matches; Log no code, kept \u2014 undecidable"
+        "taperNote": "Manley manual: continuous, full attenuation CCW = pos 0, matches; Log no code, kept — undecidable"
       },
       "values": {
         "totalR": 10000,
@@ -661,7 +661,7 @@
       "id": "T3",
       "type": "transformer_ct",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -718,7 +718,7 @@
       "properties": {
         "label": "Threshold",
         "taper": "Linear",
-        "taperNote": "Manley manual: most reduction fully CCW; bench pos 0.1 compresses more, matches; Linear no code, kept \u2014 undecidable"
+        "taperNote": "Manley manual: most reduction fully CCW; bench pos 0.1 compresses more, matches; Linear no code, kept — undecidable"
       },
       "values": {
         "totalR": 50000,
@@ -908,7 +908,9 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Compression Off"
+        "label": "Compression Off",
+        "steps": "In|Out",
+        "display": "Compression"
       },
       "values": {},
       "visual": {

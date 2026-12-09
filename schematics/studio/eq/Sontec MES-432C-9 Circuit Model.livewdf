@@ -1088,7 +1088,9 @@
       "id": "SW_LS100",
       "properties": {
         "label": "Low Shelf 100 Hz",
-        "select": "0"
+        "select": "0",
+        "steps": "50 Hz|100 Hz",
+        "display": "Low shelf"
       },
       "type": "switch_res",
       "values": {},

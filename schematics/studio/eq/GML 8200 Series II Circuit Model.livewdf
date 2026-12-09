@@ -945,7 +945,9 @@
       "id": "SW_L",
       "properties": {
         "label": "Low Shelf",
-        "select": "0"
+        "select": "0",
+        "steps": "Bell|Shelf",
+        "display": "Low"
       },
       "type": "switch_res",
       "values": {},
@@ -2671,7 +2673,9 @@
       "id": "SW_H",
       "properties": {
         "label": "High Shelf",
-        "select": "0"
+        "select": "0",
+        "steps": "Bell|Shelf",
+        "display": "High"
       },
       "type": "switch_res",
       "values": {},
