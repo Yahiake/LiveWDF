@@ -2,7 +2,11 @@
  * Looper, tuner and the test signal arrive as LEAN_CMD_SET frames, the rig as its own frames (lean_link.h); the
  * control side polls the status with LEAN_CMD_STATUS. */
 #include "gp5_math.h"
+#if GP5_BLOCK <= 32
 #define LEAN_LOOP_HOT GP5_CODE_RAM          /* from flash the looper misses its fetch cache every block */
+#else   /* at 64 the code RAM is full: the looper stays in flash */
+#define LEAN_LOOP_HOT __attribute__((noinline, optimize("Os")))
+#endif
 #include "../../audio/lean_looper.c"
 #include "../../audio/lean_tuner.c"
 #include "../../rig/lean_rig.c"
@@ -182,7 +186,7 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
     link_wait += GP5_CYCLE_COUNT() - tw;
 }
 
-GP5_CODE_RAM static void put_status(uint8_t *p, int reset)
+LEAN_STATUS_RAM static void put_status(uint8_t *p, int reset)
 {
     uint32_t w[LEAN_STATUS_WORDS];
     w[LEAN_ST_LOOP] = (uint32_t)(looper.state | lean_looper_can_undo(&looper) << 8 | looper.undone << 9 | looper.rd << 10);

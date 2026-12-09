@@ -54,7 +54,7 @@ def main():
     ap.add_argument('--keep-elf', type=Path)
     ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
     ap.add_argument('--all', action='store_true', help='every model of the collection (pack_models.py --all)')
-    ap.add_argument('--block', type=int, choices=(16, 24, 32), help='samples per DSP block and link exchange (default '
+    ap.add_argument('--block', type=int, choices=(16, 24, 32, 64), help='samples per DSP block and link exchange (default '
                     'firmware.json\'s; the packer needs costs measured at it: test/rig_emu.py --block)')
     ap.add_argument('--bench', choices=['ctl'], help='a bench build: the control-CPU kernels timed after start-up '
                     '(test/ctl_bench.c, hw.py ctl)')

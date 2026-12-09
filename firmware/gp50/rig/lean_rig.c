@@ -9,6 +9,11 @@
 #include "../../../embedded/lite_player.h"
 #include "../../../embedded/mod_player.h"
 
+#if GP5_BLOCK <= 32
+#define LEAN_STATUS_RAM GP5_CODE_RAM    /* from flash a status reply holds the main loop past what a 32-sample block leaves free */
+#else
+#define LEAN_STATUS_RAM
+#endif
 #define RIG_LITE_ARENA LEAN_RAM_ARENA
 #define RIG_DELAY_EXTRA 4216u   /* the Delay slot's arena (the last) also holds an analog delay's BBD cells */
 #define RIG_ARENA(a) (rig_lite_arena + (a) * RIG_LITE_ARENA)
@@ -281,7 +286,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
     return 1;
 }
 
-GP5_CODE_RAM static void rig_status(uint32_t *w)
+LEAN_STATUS_RAM static void rig_status(uint32_t *w)
 {
     w[LEAN_ST_TOTAL_WORST] = rig_total_worst;
     w[LEAN_ST_LATE] = GP5_LATE_BLOCKS;
