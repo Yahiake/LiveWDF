@@ -1219,7 +1219,8 @@
         "powerAmp": "1",
         "enabledBy": "VIBRATO",
         "label": "Vibrato",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},

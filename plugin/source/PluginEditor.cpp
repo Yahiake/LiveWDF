@@ -858,10 +858,12 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
     const auto switchGroups = circuit().getSwitchGroups();
     for (size_t i = 0; i < switchGroups.size() && i < static_cast<size_t>(kMaxDynamicSwitches); ++i) {
         const int groupIndex = static_cast<int>(i);
-        dynamicSwitchNames_.push_back(juce::String(switchGroups[i].name).toUpperCase());
         const int throws = circuit().getSwitchGroupThrowCount(groupIndex);
         dynamicSwitchThrowCounts_.push_back(throws);
         const auto part = std::ranges::find(doc.components, switchGroups[i].members.front().id, &wdf::SchematicComponent::id);
+        // The label keys rigs and fitted Lites, so a clearer name for the player goes in `display`.
+        dynamicSwitchNames_.push_back(juce::String(part != doc.components.end() && part->properties.contains("display")
+            ? part->properties.at("display") : switchGroups[i].name).toUpperCase());
         dynamicSwitchSteps_.push_back(juce::StringArray::fromTokens(
             part != doc.components.end() && part->properties.contains("steps") ? juce::String(part->properties.at("steps")) : "", "|", ""));
 

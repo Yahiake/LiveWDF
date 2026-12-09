@@ -811,7 +811,9 @@
       "id": "SW_C301",
       "properties": {
         "label": "Low Bell",
-        "select": "0"
+        "select": "0",
+        "steps": "Shelf|Bell",
+        "display": "Low band"
       },
       "type": "switch_res",
       "values": {},
@@ -852,7 +854,9 @@
       "id": "SW_R303",
       "properties": {
         "label": "Low Bell",
-        "select": "0"
+        "select": "0",
+        "steps": "Shelf|Bell",
+        "display": "Low band"
       },
       "type": "switch_res",
       "values": {},

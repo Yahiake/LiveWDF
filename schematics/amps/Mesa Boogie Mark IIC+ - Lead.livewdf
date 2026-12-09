@@ -2461,7 +2461,8 @@
       "id": "MODE",
       "properties": {
         "label": "Mode",
-        "select": "1"
+        "select": "1",
+        "steps": "Rhythm|Lead"
       },
       "type": "switch_res",
       "values": {},

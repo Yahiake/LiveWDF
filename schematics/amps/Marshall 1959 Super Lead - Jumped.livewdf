@@ -1512,7 +1512,9 @@
       "id": "ERA",
       "properties": {
         "label": "JCM800 era",
-        "select": "0"
+        "select": "0",
+        "steps": "1970|1981",
+        "display": "Era"
       },
       "type": "switch_res",
       "values": {},
@@ -1594,7 +1596,8 @@
       "id": "INPUT",
       "properties": {
         "label": "Input",
-        "select": "0"
+        "select": "0",
+        "steps": "High|Low"
       },
       "type": "switch_res",
       "values": {},

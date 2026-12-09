@@ -155,7 +155,9 @@
       "id": "SPDT1",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -230,7 +232,9 @@
       "id": "SPDT2",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -299,7 +303,9 @@
       "id": "SPDT3",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -394,7 +400,9 @@
       "id": "SPDT3b",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -543,7 +551,9 @@
       "id": "SPDT4",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -914,7 +924,9 @@
       "id": "SPDT5",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -1013,7 +1025,9 @@
       "id": "SPDT6",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -1028,7 +1042,9 @@
       "id": "SPDT7",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -1043,7 +1059,9 @@
       "id": "SPDT8",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -1558,7 +1576,9 @@
       "properties": {
         "label": "RED",
         "preampTap": "in",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {
@@ -2250,7 +2270,9 @@
       "properties": {
         "label": "RED",
         "powerAmp": "1",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {

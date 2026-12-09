@@ -1349,7 +1349,8 @@
       "id": "INPUT",
       "properties": {
         "label": "Input",
-        "select": "0"
+        "select": "0",
+        "steps": "High|Low"
       },
       "type": "switch_res",
       "values": {},
@@ -1406,7 +1407,8 @@
       "id": "CHANNEL",
       "properties": {
         "label": "Channel",
-        "select": "0"
+        "select": "0",
+        "steps": "Top Boost|Normal"
       },
       "type": "switch_res",
       "values": {},
@@ -1463,7 +1465,8 @@
       "id": "CHANNEL GND",
       "properties": {
         "label": "Channel",
-        "select": "0"
+        "select": "0",
+        "steps": "Top Boost|Normal"
       },
       "type": "switch_res",
       "values": {},
@@ -1604,7 +1607,8 @@
       "id": "CHANNEL LO",
       "properties": {
         "label": "Channel",
-        "select": "0"
+        "select": "0",
+        "steps": "Top Boost|Normal"
       },
       "type": "switch_res",
       "values": {},
@@ -1661,7 +1665,8 @@
       "id": "CHANNEL TB idle",
       "properties": {
         "label": "Channel",
-        "select": "0"
+        "select": "0",
+        "steps": "Top Boost|Normal"
       },
       "type": "switch_res",
       "values": {},

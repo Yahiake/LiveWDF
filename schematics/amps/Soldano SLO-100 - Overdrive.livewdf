@@ -2223,7 +2223,8 @@
       "id": "CHANNEL",
       "properties": {
         "label": "Channel",
-        "select": "1"
+        "select": "1",
+        "steps": "Normal|Overdrive"
       },
       "type": "switch_res",
       "values": {},
@@ -2294,7 +2295,8 @@
       "id": "CRUNCH",
       "properties": {
         "label": "Crunch",
-        "select": "0"
+        "select": "0",
+        "steps": "Clean|Crunch"
       },
       "type": "switch_res",
       "values": {},

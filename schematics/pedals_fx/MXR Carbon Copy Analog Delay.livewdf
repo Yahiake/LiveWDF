@@ -2861,7 +2861,8 @@
       "id": "SW1B",
       "properties": {
         "label": "Mod",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},

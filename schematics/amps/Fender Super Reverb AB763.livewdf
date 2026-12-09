@@ -667,7 +667,8 @@
       "properties": {
         "enabledBy": "VIBRATO",
         "label": "Vibrato",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2383,7 +2384,8 @@
       "id": "CHANNEL",
       "properties": {
         "label": "Channel",
-        "select": "1"
+        "select": "1",
+        "steps": "Normal|Vibrato"
       },
       "type": "switch_res",
       "values": {},

@@ -2169,7 +2169,8 @@
       "id": "CHANNEL",
       "properties": {
         "label": "Channel",
-        "select": "1"
+        "select": "1",
+        "steps": "Rhythm|Lead"
       },
       "type": "switch_res",
       "values": {},

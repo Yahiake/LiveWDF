@@ -416,7 +416,9 @@
       "id": "SAT",
       "properties": {
         "label": "SAT",
-        "select": "1"
+        "select": "1",
+        "steps": "Normal|Sat",
+        "display": "Normal/Sat"
       },
       "type": "switch_res",
       "values": {},

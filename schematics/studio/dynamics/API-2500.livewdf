@@ -336,7 +336,7 @@
       "id": "T1",
       "type": "transformer",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -403,7 +403,9 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Old Feedback"
+        "label": "Old Feedback",
+        "steps": "Feed-forward|Feedback",
+        "display": "Detector"
       },
       "values": {},
       "visual": {
@@ -983,7 +985,7 @@
       "properties": {
         "label": "Threshold",
         "taper": "Linear",
-        "taperNote": "API 2500: continuous threshold, no drawing; Linear no code, kept \u2014 undecidable"
+        "taperNote": "API 2500: continuous threshold, no drawing; Linear no code, kept — undecidable"
       },
       "values": {
         "totalR": 100000,
@@ -1410,7 +1412,9 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Old Feedback"
+        "label": "Old Feedback",
+        "steps": "Feed-forward|Feedback",
+        "display": "Detector"
       },
       "values": {},
       "visual": {
