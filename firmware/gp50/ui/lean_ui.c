@@ -1,6 +1,7 @@
 #include "lean_ui.h"
 #include "lean_engine.h"
 #include "lean_footswitch.h"
+#include "lean_icons.h"
 #include "../audio/lean_looper.h"
 #include "../audio/lean_tuner.h"
 #include "gp5_font.h"
@@ -10,12 +11,13 @@
 #include "fonts/sans_24.h"
 #include "fonts/sans_32.h"
 #include "fonts/sans_40.h"
+#include <math.h>
 #include <string.h>
 
-enum { S_PLAY, S_CHAIN, S_PICK, S_LOOPER, S_TUNER };
+enum { S_PLAY, S_DETAIL, S_PICK, S_LOOPER, S_TUNER };
 enum { BG = 0x000000, FG = 0xFFFFFF, DIM = 0x8C8C8C, FAINT = 0x3A3A3A, MINT = 0x3FE0B0, RED = 0xFF4A4A,
        AMBER = 0xFFB020, GREEN = 0x45E05A, SEL = 0x1C3A4A };
-#define CHAIN_ROWS (LEAN_SLOTS + 1u)                     /* the slots and the EXP mode */
+#define CHAIN_ROWS (LEAN_SLOTS + 1u)                     /* the slots and the EXP pedal */
 #define MESSAGE_MS 1800u
 #define TAP_TIMEOUT_MS 2000u
 
@@ -65,6 +67,7 @@ static void focus_first(void)
     ui.focus = LEAN_AMP;
     for (unsigned s = 0; s < LEAN_SLOTS && ui.patch.slot[ui.focus].model == LEAN_NO_MODEL; s++)
         if (ui.patch.slot[s].model != LEAN_NO_MODEL) ui.focus = (uint8_t)s;
+    ui.row = ui.focus;
     ui.page = 0;
 }
 
@@ -212,8 +215,7 @@ void lean_ui_knob(unsigned knob, int detents)
         ui.dirty = 1;
         return;
     }
-    if (ui.screen == S_PLAY || ui.screen == S_CHAIN)
-        turn_knob(ui.focus, (ui.screen == S_PLAY ? ui.page * 3u : 0u) + knob, detents);
+    if ((ui.screen == S_PLAY && ui.row < LEAN_SLOTS) || ui.screen == S_DETAIL) turn_knob(ui.focus, ui.page * 3u + knob, detents);
 }
 
 static unsigned pick_count(void)
@@ -236,16 +238,16 @@ void lean_ui_para_turn(int detents)
 {
     ui.msg_until = 0;
     switch (ui.screen) {
-    case S_PLAY: {
-        const lean_model *m = model_of(ui.focus);
-        unsigned pages = m ? (m->knobs + 2u) / 3u : 1u;
-        ui.page = (uint8_t)wrap(ui.page + detents, (int)pages);
-        break;
-    }
-    case S_CHAIN:
+    case S_PLAY:
         ui.row = (uint8_t)wrap(ui.row + detents, (int)CHAIN_ROWS);
         if (ui.row < LEAN_SLOTS) { ui.focus = ui.row; ui.page = 0; }
         break;
+    case S_DETAIL: {
+        const lean_model *m = model_of(ui.focus);
+        unsigned pages = m && m->knobs ? (m->knobs + 2u) / 3u : 1u;
+        ui.page = (uint8_t)wrap(ui.page + detents, (int)pages);
+        break;
+    }
     case S_PICK: ui.pick = (uint8_t)wrap(ui.pick + detents, (int)pick_count()); break;
     case S_LOOPER: step_patch(detents > 0 ? 1 : -1); break;
     }
@@ -269,16 +271,19 @@ static void pick_device(void)
     if (m == LEAN_NO_MODEL) ui.patch.slot[ui.row].model = LEAN_NO_MODEL;
     else lean_slot_set(&ui.patch.slot[ui.row], m);
     lean_engine_load(&ui.patch);
-    enter(S_CHAIN);
+    ui.page = 0;
+    enter(m == LEAN_NO_MODEL ? S_PLAY : S_DETAIL);
 }
 
 void lean_ui_para_click(void)
 {
     if (ui.msg_until) { ui.msg_until = 0; ui.dirty = 1; return; }
     switch (ui.screen) {
-    case S_PLAY: ui.row = ui.focus; enter(S_CHAIN); break;
-    case S_CHAIN:
+    case S_PLAY:
         if (ui.row == LEAN_SLOTS) { ui.patch.exp = (uint8_t)((ui.patch.exp + 1u) % LEAN_EXP_MODES); ui.dirty = 1; break; }
+        if (ui.patch.slot[ui.row].model != LEAN_NO_MODEL) { enter(S_DETAIL); break; }
+        /* fall through: an empty slot goes straight to the picker */
+    case S_DETAIL:
         ui.pick = 0;
         for (unsigned r = 1; r < pick_count(); r++) if (pick_model(r) == ui.patch.slot[ui.row].model) ui.pick = (uint8_t)r;
         enter(S_PICK);
@@ -290,7 +295,7 @@ void lean_ui_para_click(void)
 
 void lean_ui_para_hold(void)
 {
-    if (ui.screen != S_CHAIN || ui.row >= LEAN_SLOTS || ui.patch.slot[ui.row].model == LEAN_NO_MODEL) return;
+    if (ui.screen != S_PLAY || ui.row >= LEAN_SLOTS || ui.patch.slot[ui.row].model == LEAN_NO_MODEL) return;
     ui.patch.slot[ui.row].on ^= 1u;
     lean_engine_slot_on(ui.row, ui.patch.slot[ui.row].on);
     ui.dirty = 1;
@@ -303,12 +308,8 @@ void lean_ui_button(unsigned button, uint32_t ms)
     switch (button) {
     case LEAN_BUTTON_DRUM: tap_tempo(); break;
     case LEAN_BUTTON_EXIT:
-        if (ui.screen == S_PICK) enter(S_CHAIN);
-        else if (ui.screen == S_TUNER) enter(ui.back);
-        else {
-            if (ui.patch.slot[ui.focus].model == LEAN_NO_MODEL) focus_first();
-            enter(S_PLAY);
-        }
+        if (ui.screen == S_PICK) enter(ui.patch.slot[ui.row].model == LEAN_NO_MODEL ? S_PLAY : S_DETAIL);
+        else enter(ui.screen == S_TUNER ? ui.back : S_PLAY);
         break;
     case LEAN_BUTTON_SAVE:
         e = put(a, lean_store_save(ui.patch_no, &ui.patch) ? "not saved P" : "saved P");
@@ -398,15 +399,16 @@ static void patch_label(char *s)
     put_u(e, ui.patch_no + 1u);
 }
 
+static const uint32_t loop_colour[] = { FAINT, RED, GREEN, AMBER, DIM };
+
 static void loop_strip(int y)
 {
-    static const uint32_t colour[] = { FAINT, RED, GREEN, AMBER, DIM };
     const lean_engine_status *s = &ui.st;
     if (s->loop_state == LEAN_LOOP_EMPTY) return;
     uint32_t num = s->loop_state == LEAN_LOOP_RECORDING ? s->loop_rec : s->loop_pos;
     uint32_t den = s->loop_state == LEAN_LOOP_RECORDING ? s->loop_cap : s->loop_len;
     fill(0, y, LEAN_W, 3, FAINT);
-    fill(0, y, den ? (int)((uint64_t)LEAN_W * num / den) : 0, 3, colour[s->loop_state]);
+    fill(0, y, den ? (int)((uint64_t)LEAN_W * num / den) : 0, 3, loop_colour[s->loop_state]);
 }
 
 static void knob_value(char *s, uint8_t v)
@@ -414,43 +416,73 @@ static void knob_value(char *s, uint8_t v)
     put_tenths(s, (v * 100u + 127u) / 255u);
 }
 
+#define RIG_Y 20
+static void icon(int x, int y, unsigned n, uint32_t ink, uint32_t bg)
+{
+    for (int j = 0; j < LEAN_ICON_H; j++) {
+        unsigned r = lean_icon[n][j];
+        if (!r) continue;
+        int a = 0, b = 15;
+        while (!(r >> (15 - a) & 1u)) a++;
+        while (!(r >> (15 - b) & 1u)) b--;
+        fill(x + a, y + j, b - a + 1, 1, bg);                /* solid, so the signal line stops at the device */
+        for (int i = a; i <= b; i++)
+            if (r >> (15 - i) & 1u) fill(x + i, y + j, 1, 1, ink);
+    }
+}
+
+/* every slot in signal order (an empty one as a dot), the EXP pedal, and the looper while it holds a loop */
+static void draw_rig(void)
+{
+    int w[CHAIN_ROWS + 1], n = (int)CHAIN_ROWS + (ui.st.loop_state != LEAN_LOOP_EMPTY), total = 0;
+    for (int i = 0; i < n; i++) total += w[i] = i < (int)LEAN_SLOTS && ui.patch.slot[i].model == LEAN_NO_MODEL ? 5 : LEAN_ICON_W;
+    int gap = (LEAN_W - total) / (n + 1);
+    if (gap > 6) gap = 6;
+    int x = (LEAN_W - total - gap * (n - 1)) / 2;
+    fill(0, RIG_Y + 10, LEAN_W, 1, FAINT);
+    for (int i = 0; i < n; x += w[i++] + gap) {
+        int on = i >= (int)LEAN_SLOTS || ui.patch.slot[i].on;
+        uint32_t ink = i == (int)CHAIN_ROWS ? loop_colour[ui.st.loop_state] : on ? FG : FAINT, bg = BG;
+        if (i == ui.row) { bg = on ? MINT : DIM; ink = BG; fill(x - 2, RIG_Y - 2, w[i] + 4, LEAN_ICON_H + 4, bg); }
+        if (w[i] < LEAN_ICON_W) fill(x + 1, RIG_Y + 9, 3, 3, i == ui.row ? BG : DIM);
+        else icon(x, RIG_Y, (unsigned)i, ink, bg);
+    }
+}
+
 static void draw_play(void)
 {
     char s[28], *e;
-    const lean_model *m = model_of(ui.focus);
+    const lean_model *m = ui.row < LEAN_SLOTS ? model_of(ui.focus) : 0;
     patch_label(s);
-    text(3, 0, &gp5_font_sans_16, s, MINT);
+    int x = text(3, 0, &gp5_font_sans_12, s, MINT);
+    text_clip(x + 5, 0, &gp5_font_sans_12, ui.patch.name, 110 - x, FG);
     e = put_u(s, (ui.patch.bpm10 + 5u) / 10u);
     put(e, " BPM");
-    text_right(157, 2, &gp5_font_sans_12, ui.st.loading ? "loading" : s, ui.st.loading ? AMBER : DIM);
-    loop_strip(17);
-    const gp5_font_t *f = fit(ui.patch.name, 154, &gp5_font_sans_24);
-    text_center(80, 21 + (24 - f->h) / 2, f, ui.patch.name, FG);
-    fill(0, 47, LEAN_W, 1, FAINT);
-    text(3, 50, &gp5_font_sans_12, lean_kind_name[ui.focus], DIM);
+    text_right(157, 0, &gp5_font_sans_12, ui.st.loading ? "loading" : s, ui.st.loading ? AMBER : DIM);
+    loop_strip(15);
+    draw_rig();
+    fill(0, 45, LEAN_W, 1, FAINT);
+    x = text(3, 49, &gp5_font_sans_12, ui.row < LEAN_SLOTS ? lean_kind_name[ui.focus] : "EXP", DIM) + 6;
+    if (x < 44) x = 44;
     if (m) {
-        text_clip(44, 48, &gp5_font_sans_16, m->name, 90, ui.patch.slot[ui.focus].on ? FG : DIM);
+        text_clip(x, 46, &gp5_font_sans_16, m->name, 134 - x, ui.patch.slot[ui.focus].on ? FG : DIM);
         if (m->knobs > 3u) {
             e = put_u(s, ui.page + 1u); e = put(e, "/"); put_u(e, (m->knobs + 2u) / 3u);
-            text_right(157, 50, &gp5_font_sans_12, s, DIM);
-        } else if (!ui.patch.slot[ui.focus].on) text_right(157, 50, &gp5_font_sans_12, "off", AMBER);
+            text_right(157, 49, &gp5_font_sans_12, s, DIM);
+        } else if (!ui.patch.slot[ui.focus].on) text_right(157, 49, &gp5_font_sans_12, "off", AMBER);
         for (unsigned i = 0; i < 3u; i++) {
             unsigned k = ui.page * 3u + i;
             int cx = 27 + 53 * (int)i;
             if (k >= m->knobs) continue;
-            if (gp5_text_width(&gp5_font_sans_12, m->knob_name[k]) <= 50) text_center(cx, 68, &gp5_font_sans_12, m->knob_name[k], DIM);
-            else text_clip(cx - 25, 68, &gp5_font_sans_12, m->knob_name[k], 50, DIM);
+            if (gp5_text_width(&gp5_font_sans_12, m->knob_name[k]) <= 50) text_center(cx, 66, &gp5_font_sans_12, m->knob_name[k], DIM);
+            else text_clip(cx - 25, 66, &gp5_font_sans_12, m->knob_name[k], 50, DIM);
             knob_value(s, ui.patch.slot[ui.focus].knob[k]);
-            text_center(cx, 82, &gp5_font_sans_20, s, FG);
-            fill(cx - 22, 105, 44, 3, FAINT);
-            fill(cx - 22, 105, (44 * ui.patch.slot[ui.focus].knob[k] + 127) / 255, 3, MINT);
+            text_center(cx, 79, &gp5_font_sans_20, s, FG);
+            fill(cx - 22, 104, 44, 3, FAINT);
+            fill(cx - 22, 104, (44 * ui.patch.slot[ui.focus].knob[k] + 127) / 255, 3, MINT);
         }
-    } else text(44, 48, &gp5_font_sans_16, "empty", DIM);
+    } else text(x, 46, &gp5_font_sans_16, ui.row < LEAN_SLOTS ? "empty" : exp_name[ui.patch.exp], ui.row < LEAN_SLOTS ? DIM : FG);
     footer_budget(lean_patch_cycles(&ui.patch), lean_patch_cycles(&ui.patch));
-    e = put(s, "EXP ");
-    memcpy(e, exp_name[ui.patch.exp], 3);
-    e[3] = 0;
-    text(40, 2, &gp5_font_sans_12, s, DIM);
 }
 
 static void draw_list_header(const char *title, const char *right)
@@ -460,51 +492,49 @@ static void draw_list_header(const char *title, const char *right)
     fill(0, 18, LEAN_W, 1, FAINT);
 }
 
-static void slot_cost(char *s, unsigned model, int plus)
+static void slot_cost(char *s, unsigned model)
 {
-    char *e = s;
-    if (plus) *e++ = '+';
-    e = put_u(e, lean_cycles_pct(lean_model_cycles(model)));
-    put(e, "%");
+    put(put_u(put(s, "+"), lean_cycles_pct(lean_model_cycles(model))), "%");
+}
+
+static void knob(int cx, int cy, uint8_t v, uint32_t ink)
+{
+    float a = (v * 270.0f / 255.0f - 135.0f) * 0.01745329f, dx = sinf(a), dy = -cosf(a);
+    for (int j = -9; j <= 9; j++)
+        for (int i = -9; i <= 9; i++)
+            if (i * i + j * j <= 90) fill(cx + i, cy + j, 1, 1, i * i + j * j > 64 ? ink : 0x1A1A1A);
+    for (int r = 2; r <= 8; r++) fill(cx + (int)floorf(r * dx + 0.5f), cy + (int)floorf(r * dy + 0.5f), 1, 1, FG);
+}
+
+#define DETAIL_ROW_H 44
+static void draw_detail(void)
+{
+    char s[12];
+    const lean_model *m = model_of(ui.focus);
+    if (!m) { draw_play(); return; }
+    draw_list_header(m->name, lean_kind_name[ui.focus]);
+    if (!m->knobs) text_center(80, 50, &gp5_font_sans_12, "no knobs", DIM);
+    for (unsigned k = 0; k < m->knobs; k++) {
+        int y = 20 + (int)(k / 3u) * DETAIL_ROW_H, cx = 27 + 53 * (int)(k % 3u), active = k / 3u == ui.page;
+        uint8_t v = ui.patch.slot[ui.focus].knob[k];
+        knob(cx - 12, y + 14, v, active ? MINT : FAINT);
+        knob_value(s, v);
+        text(cx + 1, y + 6, &gp5_font_sans_12, s, active ? FG : DIM);
+        if (gp5_text_width(&gp5_font_sans_12, m->knob_name[k]) <= 50) text_center(cx, y + 25, &gp5_font_sans_12, m->knob_name[k], DIM);
+        else text_clip(cx - 25, y + 25, &gp5_font_sans_12, m->knob_name[k], 50, DIM);
+    }
+    if (m->knobs) {
+        int y = 20 + ui.page * DETAIL_ROW_H;
+        fill(0, y, LEAN_W, 1, MINT);
+        fill(0, y + DETAIL_ROW_H - 2, LEAN_W, 1, MINT);
+        fill(0, y, 1, DETAIL_ROW_H - 1, MINT);
+        fill(LEAN_W - 1, y, 1, DETAIL_ROW_H - 1, MINT);
+    }
+    footer_budget(lean_patch_cycles(&ui.patch), lean_patch_cycles(&ui.patch));
 }
 
 #define ROWS 5
 #define ROW_H 18
-static void draw_chain(void)
-{
-    char s[28];
-    int top = ui.row < 2u ? 0 : ui.row - 2;
-    if (top > (int)CHAIN_ROWS - ROWS) top = (int)CHAIN_ROWS - ROWS;
-    patch_label(s);
-    draw_list_header("Chain", s);
-    for (int r = 0; r < ROWS; r++) {
-        unsigned row = (unsigned)(top + r);
-        int y = 20 + r * ROW_H;
-        if (row == ui.row) fill(0, y, LEAN_W, ROW_H, SEL);
-        if (row == LEAN_SLOTS) {
-            text(4, y + 1, &gp5_font_sans_12, "EXP", DIM);
-            text(48, y + 1, &gp5_font_sans_12, exp_name[ui.patch.exp], FG);
-            continue;
-        }
-        const lean_slot *sl = &ui.patch.slot[row];
-        text(4, y + 1, &gp5_font_sans_12, lean_kind_name[row], DIM);
-        if (sl->model == LEAN_NO_MODEL) { text(48, y + 1, &gp5_font_sans_12, "-", DIM); continue; }
-        uint32_t measured = ui.st.slot_cycles[row];          /* table % dim, the DSP's measured % mint beside it */
-        text_clip(48, y + 1, &gp5_font_sans_12, lean_model_table[sl->model].name, measured ? 54 : 74, sl->on ? FG : DIM);
-        if (!sl->on) { text_right(156, y + 1, &gp5_font_sans_12, "off", AMBER); continue; }
-        slot_cost(s, sl->model, 0);
-        text_right(measured ? 128 : 156, y + 1, &gp5_font_sans_12, s, DIM);
-        if (!measured) continue;
-        put(put_u(s, lean_cycles_pct(measured)), "%");
-        text_right(156, y + 1, &gp5_font_sans_12, s, MINT);
-    }
-    fill(0, 110, LEAN_W, 1, FAINT);
-    footer_budget(lean_patch_cycles(&ui.patch), lean_patch_cycles(&ui.patch));
-    uint32_t measured = 0;
-    for (unsigned i = 0; i < LEAN_SLOTS; i++) measured += ui.st.slot_cycles[i];
-    if (measured) fill(30, 125, (int)((uint64_t)92 * measured / LEAN_BLOCK_CYCLES), 2, MINT);
-}
-
 static void draw_pick(void)
 {
     char s[28];
@@ -523,7 +553,7 @@ static void draw_pick(void)
         text_clip(12, y + 1, &gp5_font_sans_12, m == LEAN_NO_MODEL ? "Empty" : lean_model_table[m].name, 100,
                   fits ? FG : DIM);
         if (m == LEAN_NO_MODEL) continue;
-        slot_cost(s, m, 1);
+        slot_cost(s, m);
         text_right(156, y + 1, &gp5_font_sans_12, s, fits ? DIM : RED);
     }
     fill(0, 110, LEAN_W, 1, FAINT);
@@ -635,7 +665,7 @@ int lean_ui_render(uint16_t *frame)
     fill(0, 0, LEAN_W, LEAN_H, BG);
     switch (ui.screen) {
     case S_PLAY: draw_play(); break;
-    case S_CHAIN: draw_chain(); break;
+    case S_DETAIL: draw_detail(); break;
     case S_PICK: draw_pick(); break;
     case S_LOOPER: draw_looper(); break;
     case S_TUNER: draw_tuner(); break;
