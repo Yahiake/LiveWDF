@@ -162,6 +162,12 @@ if(LIVEWDF_BUILD_TESTS)
     target_link_libraries(livewdf_lite_player_test PRIVATE livewdf_options)
     add_test(NAME livewdf_lite_player COMMAND livewdf_lite_player_test)
 
+    add_executable(livewdf_lite_player_c_test tests/test_lite_player_c.cpp source/SuperSimplePowerAmp.cpp ../embedded/lite_player.c)
+    target_include_directories(livewdf_lite_player_c_test PRIVATE source ../src ../embedded)
+    target_compile_definitions(livewdf_lite_player_c_test PRIVATE LITE_PROFILES="${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles")
+    target_link_libraries(livewdf_lite_player_c_test PRIVATE livewdf_options)
+    add_test(NAME livewdf_lite_player_c COMMAND livewdf_lite_player_c_test)
+
     add_executable(livewdf_split_reverb_test tests/test_split_reverb.cpp source/SplitReverb.cpp)
     target_compile_definitions(livewdf_split_reverb_test PRIVATE JUCE_USE_CURL=0)
     target_link_libraries(livewdf_split_reverb_test PRIVATE livewdf_options juce::juce_dsp)
