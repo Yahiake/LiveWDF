@@ -42,7 +42,7 @@ SAMPLE_RATE = 48_000
 FUSED_CLIP = True
 LAYER_PATTERN = ["biquad", "clip", "biquad", "clip", "fir", "clip"]
 PREAMP_PATTERN = ["biquad", "clip", "biquad", "clip", "biquad", "clip", "biquad"]
-KERNEL_SIZE = 32
+KERNEL_SIZE = int(os.environ.get("LITE_TAPS", "32"))  # FIR and knob FIR taps
 CHUNK = 8192
 LOSS = dict(mse=0.2, edge=0.04, esr=0.03, mel=0.05, sat_wave=2.0, sat_edge=4.0, sat_thr=1.5, sat_soft=0.25,
             mel_n_fft=8192, mel_hop=2048, mel_bins=256, mel_f_min=10.0, mel_f_max=24_000.0, late_tap=0.005, high_band=0.0, gap=0.0, bands=0.0, short=0.0, level=0.0, corner=0.0, dc=0.0, nam=0.0, nam_gain=1.0, nam_mrstft=5e-4)
@@ -57,6 +57,7 @@ BIQUAD_SECTION_SPECS = (
     ("peak", 150.0, 20_000.0, 500.0, 0.0, 0.9),
     ("peak", 150.0, 20_000.0, 900.0, 0.0, 0.9),  # full band: one band may move up to the top octaves
 )
+BIQUAD_SECTION_SPECS = tuple(BIQUAD_SECTION_SPECS[int(i)] for i in os.environ.get("LITE_SPECS", "0,1,2,3,4").split(","))  # a smaller shape keeps these
 Q_MIN, Q_MAX, GDB_MIN, GDB_MAX = 0.3, 4.0, -18.0, 18.0
 BOUNDS = dict(clip_shape=(0.25, 8.0), clip_gate_threshold=(0.1, 1.5), clip_gate_sharpness=(1.0, 12.0),
               texture_amount=(0.0, 2.0), edge_texture_amount=(-1.0, 1.0), edge_texture_gain=(1.0, 12.0),
