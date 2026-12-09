@@ -213,7 +213,7 @@ GP5_CODE_RAM static void put_status(uint8_t *p, int reset)
         for (unsigned b = 0; b < 4u; b++) p[4u + 4u * i + b] = (uint8_t)(w[i] >> (8u * b));
 }
 
-GP5_CODE_RAM static int fw_command(uint32_t cmd, const uint8_t *payload, uint32_t n)
+static int fw_command(uint32_t cmd, const uint8_t *payload, uint32_t n)
 {
     if (cmd == LEAN_CMD_STATUS) {
         uint8_t r[4u + 4u * LEAN_STATUS_WORDS] = { (uint8_t)cmd, (uint8_t)(cmd >> 8), sizeof r, 0 };

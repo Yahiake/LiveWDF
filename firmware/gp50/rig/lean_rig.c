@@ -10,7 +10,7 @@
 #include "../../../embedded/mod_player.h"
 
 #define RIG_LITE_ARENA LEAN_RAM_ARENA
-#define RIG_DELAY_EXTRA 4096u   /* the Delay slot's arena (the last) also holds an analog delay's BBD cells */
+#define RIG_DELAY_EXTRA 4216u   /* the Delay slot's arena (the last) also holds an analog delay's BBD cells */
 #define RIG_ARENA(a) (rig_lite_arena + (a) * RIG_LITE_ARENA)
 #define RIG_ROOM(a) ((a) == LEAN_LITE_SLOTS - 1u ? RIG_LITE_ARENA + RIG_DELAY_EXTRA : RIG_LITE_ARENA)
 /* ADC full scale at the jack over the plugin's Instrument full scale (-18 dBFS sine = 77.5 mV rms, 0.8706 V peak), so the
