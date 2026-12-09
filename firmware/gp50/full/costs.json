@@ -1,0 +1,8 @@
+[
+ {
+  "name": "Micro Amp",
+  "insns_per_block": 18628,
+  "cycles_est": 44707,
+  "block_share_est": 0.107
+ }
+]

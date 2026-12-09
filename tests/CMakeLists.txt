@@ -130,6 +130,8 @@ add_test(NAME livewdf_gp50_lean COMMAND livewdf_gp50_lean_tests
 
 add_executable(livewdf_gp50_full_export ${gp50_lean}/full/export_microamp.cpp)
 target_link_libraries(livewdf_gp50_full_export PRIVATE livewdf)
+add_executable(livewdf_gp50_full_export_dod250 ${gp50_lean}/full/export_dod250.cpp)
+target_link_libraries(livewdf_gp50_full_export_dod250 PRIVATE livewdf)
 
 if(NOT CMAKE_CROSSCOMPILING)
     find_package(Python3 3.8 COMPONENTS Interpreter REQUIRED)
