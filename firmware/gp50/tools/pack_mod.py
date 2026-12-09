@@ -9,7 +9,7 @@ SVF sections; the chips' transfer as a table; the output in the plugin's full-sc
 the chords, single-note and bends DIs at the default knobs (their mean in dB). Writes OUT_DIR/blobs/<profile>.mod and OUT_DIR/manifest.json (pack_models.py
 --mods). --verify renders take-143950 (10 s) through Full and the player into OUT_DIR/renders and prints level, rate
 and delay time against Full."""
-import argparse, json, math, os, struct, subprocess, sys, tempfile
+import argparse, json, math, os, re, struct, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
 from scipy.signal import resample_poly
@@ -197,39 +197,57 @@ def cycle(v):
 
 
 def lfo_tables(dev):
+    """the oscillator's tables; with a switch in it every knob is recorded at both throws (a switch can stop it)"""
     default = [k[2] for k in dev.knobs]
-    mean0, swing0, rate0, shape0, start = cycle(dev.control(default))
-    rate0 = rate0 if rate0 is not None else math.log(1 / FS)
     knobs = [i for i, k in enumerate(dev.knobs) if k[3]][:LFO_KNOBS]
-    rows, record = [], dict(default=dict(mean=mean0, swing=swing0, hz=math.exp(rate0) * FS))
-    for i in knobs:
-        switch = dev.knobs[i][4]
-        at = [0, .25, .49, .5, .75, 1] if switch else \
-            sorted({0, .25, .5, .75, 1, round(default[i], 4)} | ({.625} if round(default[i], 4) in (0, .25, .5, .75, 1) else set()))
-        got = []
-        for p in at:
-            q = float(p >= .5) if switch else p
-            m, s, r, sh = (mean0, swing0, rate0, shape0) if q == round(default[i], 4) else cycle(dev.control([q if j == i else d for j, d in enumerate(default)]))[:4]
-            got.append((m - mean0, s - swing0, (r - rate0) if r is not None and swing0 > 0 else 0.0, sh if s > 0 else shape0))
-        rows.append((i, at, got))
-        record[dev.knobs[i][0]] = [dict(at=p, mean=g[0] + mean0, swing=g[1] + swing0, hz=math.exp(g[2] + rate0) * FS) for p, g in zip(at, got)]
-    change = [max(float(np.sqrt(np.mean((g[3] - shape0) ** 2))) for g in got) for _, _, got in rows]
+    switch = next((j for j, i in enumerate(knobs) if dev.knobs[i][4]), LFO_KNOBS)
+    grids = [[0, .25, .49, .5, .75, 1] if dev.knobs[i][4] else
+             sorted({0, .25, .5, .75, 1, round(default[i], 4)} | ({.625} if round(default[i], 4) in (0, .25, .5, .75, 1) else set()))
+             for i in knobs]
+    at = grids + [[0, .2, .4, .6, .8, 1]] * (LFO_KNOBS - len(knobs))
+    sets, records, shapes = [], [], {}
+    for throw in ((0.0, 1.0) if switch < LFO_KNOBS else (None,)):
+        base = [throw if switch < LFO_KNOBS and j == knobs[switch] else d for j, d in enumerate(default)]
+        mean0, swing0, rate0, shape0, start = cycle(dev.control(base))
+        rate0 = rate0 if rate0 is not None else math.log(1 / FS)
+        record, got = dict(default=dict(mean=mean0, swing=swing0, hz=math.exp(rate0) * FS)), []
+        for j, i in enumerate(knobs):
+            row = []
+            for q in grids[j]:
+                if j == switch:
+                    row.append((0.0, 0.0, 0.0, shape0))
+                    continue
+                m, s, r, sh = (mean0, swing0, rate0, shape0) if q == round(base[i], 4) else cycle(dev.control([q if k == i else d for k, d in enumerate(base)]))[:4]
+                row.append((m - mean0, s - swing0, (r - rate0) if r is not None and swing0 > 0 else 0.0, sh if s > 0 else shape0))
+            got.append(row)
+            record[dev.knobs[i][0]] = [dict(at=q, mean=g[0] + mean0, swing=g[1] + swing0, hz=math.exp(g[2] + rate0) * FS) for q, g in zip(grids[j], row)]
+        got += [[(0, 0, 0, shape0)] * GRID] * (LFO_KNOBS - len(knobs))
+        flat = lambda k: [g[k] for row in got for g in row]
+        sets.append(struct.pack(f'<{GRID * LFO_KNOBS * 3}f', *flat(0), *flat(1), *flat(2)) + struct.pack('<3f', mean0, swing0, rate0))
+        records.append(record)
+        shapes[throw] = (got, shape0, start)
+    if len(sets) == 1:
+        sets.append(b'\0' * len(sets[0]))
+    got, shape0, phase = shapes[None if switch == LFO_KNOBS else float(default[knobs[switch]] >= .5)]
+    change = [max(float(np.sqrt(np.mean((g[3] - shape0) ** 2))) for g in row) for row in got[:len(knobs)]]
+    if switch < LFO_KNOBS:                          # the switch's throws play their own cycle
+        got[switch] = [(0, 0, 0, shapes[float(q >= .5)][1]) for q in grids[switch]]
+        change[switch] = float(np.sqrt(np.mean((shapes[0.0][1] - shapes[1.0][1]) ** 2)))
     shape_knob = int(np.argmax(change)) if change and max(change) > .02 else LFO_KNOBS
-    words = struct.pack('<5I', *([i for i, _, _ in rows] + [0] * LFO_KNOBS)[:LFO_KNOBS], len(rows), shape_knob)
-    pad = lambda a: (list(a) + [0.0] * GRID * LFO_KNOBS)
-    at = [r[1] for r in rows] + [[0, .2, .4, .6, .8, 1]] * (LFO_KNOBS - len(rows))
-    got = [r[2] for r in rows] + [[(0, 0, 0, shape0)] * GRID] * (LFO_KNOBS - len(rows))
-    flat = lambda j: [g[j] for row in got for g in row]
-    shapes = [g[3] for g in got[shape_knob]] if shape_knob < LFO_KNOBS else [shape0] * GRID
-    words += struct.pack(f'<{GRID * LFO_KNOBS * 4}f', *[a for row in at for a in row], *flat(0), *flat(1), *flat(2))
-    words += struct.pack('<3f', mean0, swing0, rate0) + struct.pack(f'<{GRID * SHAPE}f', *np.concatenate(shapes))
-    words += struct.pack('<2f', start, float('nan'))
-    record['shape_knob'] = dev.knobs[rows[shape_knob][0]][0] if shape_knob < LFO_KNOBS else None
+    words = struct.pack('<6I', *(knobs + [0] * LFO_KNOBS)[:LFO_KNOBS], len(knobs), shape_knob, switch)
+    words += struct.pack(f'<{GRID * LFO_KNOBS}f', *[a for row in at for a in row]) + sets[0] + sets[1]
+    words += struct.pack(f'<{GRID * SHAPE}f', *np.concatenate([g[3] for g in got[shape_knob]] if shape_knob < LFO_KNOBS else [shape0] * GRID))
+    words += struct.pack('<2f', phase, float('nan'))
+    record = records[0] if len(records) == 1 else dict(records[int(default[knobs[switch]] >= .5)], other_throw=records[int(default[knobs[switch]] < .5)])
+    record['shape_knob'] = dev.knobs[knobs[shape_knob]][0] if shape_knob < LFO_KNOBS else None
     return words, record
 
 
 def control_range(record):
     """the lowest and highest clock volts any knob setting reaches, each knob's widest swing and furthest centre added"""
+    if 'other_throw' in record:
+        (a, b), (c, d) = control_range({k: v for k, v in record.items() if k != 'other_throw'}), control_range(record['other_throw'])
+        return min(a, c), max(b, d)
     d = record['default']
     knobs = [v for k, v in record.items() if isinstance(v, list)]
     low = d['mean'] + sum(min(p['mean'] for p in v) - d['mean'] for v in knobs)
@@ -420,7 +438,7 @@ def phaser_body(dev):
     return body
 
 
-HEAD = struct.Struct('<6If')
+HEAD, VERSION = struct.Struct('<6If'), 2
 
 
 def blob(dev, lfo, gain, controls):
@@ -432,10 +450,26 @@ def blob(dev, lfo, gain, controls):
         words, chips, count, state, signals, output, kind = phaser_body(dev), b'', 0, 0, 1, 0, 1
     chips += b'\0' * ((CHIPS - count) * CHIP_SIZE)
     body = HEAD.pack(kind, signals, output, len(words) // 4, count, len(dev.knobs), gain) + struct.pack(f'<{KNOBS}f', *defaults) + lfo + chips + words
-    return struct.pack('<4I', 0x444F4D4C, 1, len(body), state) + body
+    return struct.pack('<4I', 0x444F4D4C, VERSION, len(body), state) + body
 
 
 CHIP_SIZE = 4 * (4 + NL + 2 + 3 + 3 + 8 + 4)
+LFO_SIZE = 4 * (6 + GRID * LFO_KNOBS + 2 * (3 * GRID * LFO_KNOBS + 3) + GRID * SHAPE + 2)
+LESLIE, RING = 'Leslie Rotary Speaker (DSP)', 256
+
+
+def leslie_blob():
+    """plugin/source/Leslie.h's constants at 44.1 kHz (mod_rotary); its knobs are the document's Speed, Drive, Mix"""
+    c = {k: (float(a), float(b)) for k, a, b in re.findall(r'(\w+)\{([\d.]+)f, ([\d.]+)f\}', (TREE / 'plugin/source/Leslie.h').read_text())}
+    per = lambda f: [f(r) for r in (0, 1)]
+    body = [1 - math.exp(-2 * math.pi * 800 / FS), *per(lambda r: c['slowHz'][r] / FS), *per(lambda r: c['fastHz'][r] / FS),
+            *per(lambda r: 1 - math.exp(-3 / (FS * c['spinSeconds'][r]))), *per(lambda r: 1 - math.exp(-2 / (FS * c['spinSeconds'][r]))),
+            *per(lambda r: c['delayMs'][r] * 1e-3 * FS), *c['depth'], 0, 0, 0, 0, 0, 0]
+    doc = json.loads((TREE / 'schematics/pedals_fx' / f'{LESLIE}.livewdf').read_text())
+    knobs = [(n, next(x['values']['pos'] for x in doc['components'] if x.get('properties', {}).get('label') == n)) for n in doc['layout']['pots']]
+    head = HEAD.pack(2, 0, 0, 0, 0, len(knobs), 1.0) + struct.pack(f'<{KNOBS}f', *[k for _, k in knobs], *[0.0] * (KNOBS - len(knobs)))
+    body = head + b'\0' * (LFO_SIZE + CHIPS * CHIP_SIZE) + struct.pack(f'<{len(body)}fI', *body, 0)
+    return struct.pack('<4I', 0x444F4D4C, VERSION, len(body), 4 * 2 * RING) + body, knobs
 
 
 def play(host, data, x, knobs, work):
@@ -500,6 +534,13 @@ def main():
             write_wav(r / f'{dev.profile}-pedal.wav', py, FS)
             models[dev.profile]['verify'] = dict(level_db=rms_db(py[FS:]) - rms_db(fy[FIT:]))
             print(f'  take-143950 level pedal - Full {models[dev.profile]["verify"]["level_db"]:+.2f} dB', flush=True)
+        manifest['models'] = sorted(models.values(), key=lambda m: m['source'])
+        manifest_path.write_text(json.dumps(manifest, indent=1))
+    if not a.only or 'leslie' in a.only.split(','):
+        data, knobs = leslie_blob()
+        (a.out / 'blobs/leslie.mod').write_bytes(data)
+        models[LESLIE] = dict(name='Leslie', kind='Mod', source=LESLIE, file='blobs/leslie.mod', bytes=len(data), state=4 * 2 * RING,
+                              knobs=[(n, int(round(255 * k))) for n, k in knobs])
         manifest['models'] = sorted(models.values(), key=lambda m: m['source'])
         manifest_path.write_text(json.dumps(manifest, indent=1))
     subprocess.run(['rm', '-rf', work])
