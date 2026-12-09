@@ -701,8 +701,9 @@ struct LiveWDFDocument {
     /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
     std::string sectionFingerprint(const ProfileSection& section) const;
     /// This saved copy of a factory circuit becomes `drawn`, the factory file as it ships now, so its Lites fit the circuit
-    /// they were fitted on. The copy keeps its switch throws and the Lites it fitted itself; a rotary now drawn as one
-    /// switch takes its position from the toggles its `toggles` names ("|SW-2|SW-3" for positions 1 and 2).
+    /// they were fitted on. The copy keeps its switch throws and the Lites it fitted itself; a selector once drawn as
+    /// toggles takes its position from the old ids its `toggles` names per position, the empty one for all off
+    /// ("|SW-2|SW-3").
     void followFactory(const LiveWDFDocument& drawn);
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
     /// `positionLevel`: the Power amp position's own output calibration (powerAmp*), fitted to the chain's hand-off; an amp

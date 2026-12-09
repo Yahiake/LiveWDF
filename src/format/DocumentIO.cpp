@@ -641,13 +641,20 @@ void LiveWDFDocument::followFactory(const LiveWDFDocument& drawn) {
             saved != components.end() && saved->properties.contains("select"))
             position = switchResPosition(*saved);
         else if (const auto toggles = part.properties.find("toggles"); toggles != part.properties.end()) {
-            // A rotary once drawn as toggles: the topmost toggle that was on won, and it is the highest position.
+            // A selector once drawn as toggles: the highest position whose toggle was on, else the empty entry's.
             std::istringstream ids(toggles->second);
-            int index = 0;
+            int index = 0, off = -1;
+            bool seen = false;
             for (std::string id; std::getline(ids, id, '|'); ++index)
-                if (const auto toggle = std::ranges::find(components, id, &SchematicComponent::id);
-                    !id.empty() && toggle != components.end())
-                    position = switchResPosition(*toggle) == 1 ? index : position.value_or(0);
+                if (const auto toggle = std::ranges::find(components, id, &SchematicComponent::id); id.empty())
+                    off = index;
+                else if (toggle != components.end()) {
+                    seen = true;
+                    if (switchResPosition(*toggle) == 1)
+                        position = index;
+                }
+            if (seen && !position)
+                position = off < 0 ? index : off;
         }
         if (position) {
             part.properties.try_emplace("drawnSelect", std::to_string(switchResPosition(part)));

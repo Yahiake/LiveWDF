@@ -1898,7 +1898,8 @@
         "label": "Channel",
         "select": "1",
         "throws": "3",
-        "steps": "Bright|Jumped|Normal"
+        "steps": "Bright|Jumped|Normal",
+        "toggles": "BRIGHT ONLY||NORMAL ONLY"
       },
       "type": "switch_res",
       "values": {},
@@ -2083,7 +2084,8 @@
         "label": "Channel",
         "select": "1",
         "throws": "3",
-        "steps": "Bright|Jumped|Normal"
+        "steps": "Bright|Jumped|Normal",
+        "toggles": "BRIGHT ONLY||NORMAL ONLY"
       },
       "type": "switch_res",
       "values": {},
