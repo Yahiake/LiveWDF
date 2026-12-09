@@ -33,7 +33,7 @@ static float cab_to[1u + 2u * LEAN_CAB_SECTIONS];         /* the mix the knobs a
 static float cab_state[LEAN_CAB_SECTIONS][2];
 static float allpass[2u * LEAN_CAB_ALLPASS], allpass_to[2u * LEAN_CAB_ALLPASS], allpass_state[2];   /* a1, a2 */
 static uint32_t cab_sections;
-static float gate_env, gate_gain;
+static float gate_env, gate_gain, gate_at;
 static uint32_t gate_open;
 static uint8_t rig_hold;
 static uint8_t rig_order[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
@@ -71,9 +71,9 @@ GP5_CODE_RAM static void cab_block(float *x, float level)
     allpass_state[0] = d1, allpass_state[1] = d2;
 }
 
-GP5_CODE_RAM static void gate_block(const rig_slot *s, float *x)
+GP5_CODE_RAM static void gate_block(float *x)
 {
-    float open_at = 1e-5f * powf(10.0f, 3.0f * (float)s->knob[0] / 255.0f);   /* -100..-40 dB of a volt */
+    const float open_at = gate_at;
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
         float a = x[n] < 0.0f ? -x[n] : x[n];
         gate_env += (a > gate_env ? 0.2f : 0.0005f) * (a - gate_env);
@@ -111,6 +111,7 @@ static void slot_knobs(rig_slot *s)
         for (unsigned k = 0; k < LEAN_KNOBS; k++)
             if (s->knob_new >> k & 1u) lite_player_set_knob(s->lite, (int)k, (float)s->knob[k] / 255.0f);
     if (s->engine == LEAN_ENGINE_CAB) s->gain = powf(10.0f, ((float)s->knob[0] - 128.0f) * (12.0f / 128.0f / 20.0f)), cab_mix(s->knob);
+    if (s->engine == LEAN_ENGINE_GATE) gate_at = 1e-5f * powf(10.0f, 3.0f * (float)s->knob[0] / 255.0f);   /* -100..-40 dB of a volt */
 }
 
 static uint16_t rig_ctl;                  /* slots on the control CPU, one run in signal order (LEAN_CMD_ORDER) */
@@ -122,8 +123,8 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
     for (; run.at < LEAN_SLOTS && !(stop >> rig_order[run.at] & 1u); run.at++) {
         rig_slot *s = &rig[rig_order[run.at]];
         uint32_t t0 = GP5_CYCLE_COUNT();
-        if (s->knob_new) { slot_knobs(s); s->knob_new = 0; }
         if (s->model == LEAN_NO_MODEL || !s->on || !s->ready || rig_hold) { s->last = 0; continue; }
+        if (s->knob_new) { slot_knobs(s); s->knob_new = 0; }
         switch (s->engine) {
         case LEAN_ENGINE_LITE:                    /* after the cab (an analog delay) the level is the cab's already */
             lite_player_process(s->lite, run.x, (int)GP5_BLOCK);
@@ -133,7 +134,7 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
             cab_block(run.x, s->gain * run.out_gain);
             run.out_gain = 1.0f, run.cabbed = 1;
             break;
-        case LEAN_ENGINE_GATE: gate_block(s, run.x); break;
+        case LEAN_ENGINE_GATE: gate_block(run.x); break;
         }
         s->last = GP5_CYCLE_COUNT() - t0;
         if (s->last > s->worst) s->worst = s->last;
