@@ -924,68 +924,68 @@
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 128504,
+      "evaluations": 126008,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 0,
-      "newton": 9252,
+      "newton": 9103,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.055838836718390315,
-        "mean": -0.0007080683420192824,
-        "peak": 0.14002249433542185,
-        "max_step": 0.08327852567919017,
-        "band_375": 0.040759796631841386,
-        "band_1500": 0.04005541191923831,
-        "band_6000": 0.029460783363243453
+        "ac_rms": 0.06016115634062397,
+        "mean": -0.0007627907680010507,
+        "peak": 0.1561051266350456,
+        "max_step": 0.08367853979580939,
+        "band_375": 0.04387369634615735,
+        "band_1500": 0.04313119079303591,
+        "band_6000": 0.031586508512732
       },
       "wave_bounds": {
-        "ac_rms": 0.055838836718390315,
-        "mean": -0.0007080683420192824,
-        "peak": 0.14002249433542185,
-        "max_step": 0.08327852567919017
+        "ac_rms": 0.06016115634062397,
+        "mean": -0.0007627907680010507,
+        "peak": 0.1561051266350456,
+        "max_step": 0.08367853979580939
       },
       "circuit_sha256": "327b25a060ac26b61ca39c58490feeabc556da060845a3689cc08be9a49f113c",
       "case": "Boss DS-1A Distortion",
-      "wave": "092d0214a4afb7c50948257e00fafe2215d0f9e0431f64d0c73b11d64b808cea.f32.gz",
-      "wave_sha256": "092d0214a4afb7c50948257e00fafe2215d0f9e0431f64d0c73b11d64b808cea",
+      "wave": "0bb3eeb59111eda3ee540db67afab87688a4ee680169bfc9a36c53d36c3b0d60.f32.gz",
+      "wave_sha256": "0bb3eeb59111eda3ee540db67afab87688a4ee680169bfc9a36c53d36c3b0d60",
       "reference_stride": 7
     },
     "Boss DS-1A Distortion/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 111448,
+      "evaluations": 108768,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "fast",
       "moves": 0,
-      "newton": 7925,
+      "newton": 7742,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.05583883650401625,
-        "mean": -0.0007080673923921179,
-        "peak": 0.1400224943554812,
-        "max_step": 0.08327852899098348,
-        "band_375": 0.04075979571214134,
-        "band_1500": 0.040055411816171616,
-        "band_6000": 0.029460783047161238
+        "ac_rms": 0.060161156226640436,
+        "mean": -0.0007627896534211589,
+        "peak": 0.15610512698071544,
+        "max_step": 0.08367862485705037,
+        "band_375": 0.04387369495916451,
+        "band_1500": 0.04313119080264244,
+        "band_6000": 0.03158650839633208
       },
       "wave_bounds": {
-        "ac_rms": 0.05583883650401625,
-        "mean": -0.0007080673923921179,
-        "peak": 0.1400224943554812,
-        "max_step": 0.08327852899098348
+        "ac_rms": 0.060161156226640436,
+        "mean": -0.0007627896534211589,
+        "peak": 0.15610512698071544,
+        "max_step": 0.08367862485705037
       },
       "circuit_sha256": "327b25a060ac26b61ca39c58490feeabc556da060845a3689cc08be9a49f113c",
       "case": "Boss DS-1A Distortion",
-      "wave": "351a751156addf848373358c8104a81ef1f200316504093d249095241bfc3fed.f32.gz",
-      "wave_sha256": "351a751156addf848373358c8104a81ef1f200316504093d249095241bfc3fed",
+      "wave": "1f124501a1d728a76c8b4fa94e0ab43d58bd6827914f01d64d30d1305780b3b1.f32.gz",
+      "wave_sha256": "1f124501a1d728a76c8b4fa94e0ab43d58bd6827914f01d64d30d1305780b3b1",
       "reference_stride": 7
     },
     "Boss DS-1A Distortion/preview": {
@@ -1002,24 +1002,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.05583707636910204,
-        "mean": -0.0007125204516440448,
-        "peak": 0.14005720470496824,
-        "max_step": 0.08326902418376904,
-        "band_375": 0.040758849242448596,
-        "band_1500": 0.04005579685175019,
-        "band_6000": 0.029456028253995795
+        "ac_rms": 0.06015931761924847,
+        "mean": -0.0007676841576671017,
+        "peak": 0.1561496533130548,
+        "max_step": 0.0836755975828226,
+        "band_375": 0.043872863294155344,
+        "band_1500": 0.04313158796411141,
+        "band_6000": 0.031581555877989095
       },
       "wave_bounds": {
-        "ac_rms": 0.05583707636910204,
-        "mean": -0.0007125204516440448,
-        "peak": 0.14005720470496824,
-        "max_step": 0.08326902418376904
+        "ac_rms": 0.06015931761924847,
+        "mean": -0.0007676841576671017,
+        "peak": 0.1561496533130548,
+        "max_step": 0.0836755975828226
       },
       "circuit_sha256": "327b25a060ac26b61ca39c58490feeabc556da060845a3689cc08be9a49f113c",
       "case": "Boss DS-1A Distortion",
-      "wave": "c2244bf6c265395f01f93997422b1916675297ce004fecd4b5b452b2c6404326.f32.gz",
-      "wave_sha256": "c2244bf6c265395f01f93997422b1916675297ce004fecd4b5b452b2c6404326",
+      "wave": "edc95c6b10eae2c95e0746751ec657babd264048dde6999acd745bc54787e801.f32.gz",
+      "wave_sha256": "edc95c6b10eae2c95e0746751ec657babd264048dde6999acd745bc54787e801",
       "reference_stride": 7
     },
     "Boss DS-2 Turbo Distortion/accurate": {
@@ -19384,8 +19384,8 @@
     }
   },
   "provenance": {
-    "declared_core_revision": "28d36b42d427f405cbb6aa0a594f13eb4995a8a8",
-    "renderer_sha256": "418b35a8ebde6f675aea233c4a89dc31938470d6133733c876ccdce86b60a718",
+    "declared_core_revision": "75ac19af07caff4eb09a7212c1e27faffa0adad6",
+    "renderer_sha256": "e2b49469a41c15cfca325f14622d19c1163b34dbc2df0003cc4faa5cff23c75c",
     "sample_rate": 48000,
     "block_size": 128,
     "oversampling": 1,
