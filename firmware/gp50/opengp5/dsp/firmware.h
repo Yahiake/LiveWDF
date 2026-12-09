@@ -49,7 +49,7 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
     uint32_t t0 = GP5_CYCLE_COUNT();
     float peak = in_peak;
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
-        dry[n] = test_on ? test_input() : (float)in[n] * (1.0f / GP5_FULL_SCALE);
+        dry[n] = test_on && !rig_hold ? test_input() : (float)in[n] * (1.0f / GP5_FULL_SCALE);
         float a = __builtin_fabsf(dry[n]);
         peak = a > peak ? a : peak;
     }
