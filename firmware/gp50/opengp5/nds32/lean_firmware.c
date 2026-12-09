@@ -27,7 +27,8 @@ static uint8_t slot_dirty, hold_sent, status_reset;
 static uint8_t knob_dirty[LEAN_SLOTS];     /* bit k: knob k, bit 7: on / off */
 static int32_t blob_at = -1;               /* the upload of the first slot whose data the DSP lacks: -1 = not begun */
 static uint8_t last[LEAN_BLOB_CHUNK + 16u];
-static unsigned last_n, resend;
+static unsigned last_n, resend, fails;
+static uint32_t quiet_until;              /* after a frame went unanswered three times: the UI loop keeps running */
 static uint32_t status_next;
 static uint32_t status[LEAN_STATUS_WORDS];
 
@@ -128,7 +129,9 @@ static unsigned next_frame(uint8_t *p)
 unsigned fw_take_frame(uint8_t *p, unsigned max)
 {
     (void)max;
-    if (!resend) last_n = next_frame(last);
+    if ((int32_t)(gp5_ms() - quiet_until) < 0) return 0;
+    if (resend && ++fails >= 3u) { resend = fails = 0; quiet_until = gp5_ms() + 500u; return 0; }
+    if (!resend) fails = 0, last_n = next_frame(last);
     resend = 0;
     memcpy(p, last, last_n);
     return last_n;
@@ -201,8 +204,22 @@ void lean_engine_status_get(lean_engine_status *s)
 }
 
 static uint32_t store_id(unsigned n) { return 0x4C575031u + n; }   /* "LWP1".. (LWP0.. held the stub layout) */
-int lean_store_load(unsigned n, lean_patch *p) { return gp5_store_load(store_id(n), p, sizeof *p) == sizeof *p; }
-int lean_store_save(unsigned n, const lean_patch *p) { return gp5_store_save(store_id(n), p, sizeof *p); }
+/* a saved patch names models by their place in this pack's table: one saved with another pack is not taken */
+typedef struct { uint32_t pack; lean_patch p; } stored_patch;
+
+int lean_store_load(unsigned n, lean_patch *p)
+{
+    stored_patch s;
+    if (gp5_store_load(store_id(n), &s, sizeof s) != sizeof s || s.pack != lean_pack_id) return 0;
+    *p = s.p;
+    return 1;
+}
+
+int lean_store_save(unsigned n, const lean_patch *p)
+{
+    stored_patch s = { lean_pack_id, *p };
+    return gp5_store_save(store_id(n), &s, sizeof s);
+}
 
 static int slot_plays(unsigned s, unsigned engine)
 {

@@ -45,6 +45,7 @@ const lean_model lean_model_table[] = {
     { "Hall", 7, 4, 2, 0u, 0u, 1.000000000e+00f, 0, 0u, { "Mix", "Decay" }, { 60, 70 } },
 };
 const unsigned lean_model_count = sizeof lean_model_table / sizeof lean_model_table[0];
+const uint32_t lean_pack_id = 0x8d3cc80cu;
 
 const lean_patch lean_factory[] = {
     { "Champ Clean", 0, 252, 1200, { { LEAN_NO_MODEL, 0, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 10, 1, { 177 } }, { 20, 1, { 0 } }, { LEAN_NO_MODEL, 0, { 0 } }, { 33, 1, { 128 } }, { 36, 1, { 70, 90, 150 } }, { 37, 1, { 60, 70 } } } },

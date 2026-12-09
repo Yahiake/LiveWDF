@@ -51,6 +51,7 @@ typedef struct {
 
 extern const lean_model lean_model_table[];
 extern const unsigned lean_model_count;
+extern const uint32_t lean_pack_id;
 extern const lean_patch lean_factory[];
 extern const unsigned lean_factory_count;
 extern const char *const lean_kind_name[LEAN_KINDS];
