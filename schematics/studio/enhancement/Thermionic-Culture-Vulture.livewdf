@@ -28,8 +28,7 @@
       "Overdrive",
       "Pentode P1",
       "Pentode P2",
-      "Low-pass 9 kHz",
-      "Low-pass 5 kHz",
+      "Low-pass",
       "Bypass"
     ]
   },
@@ -1197,36 +1196,6 @@
       }
     },
     {
-      "id": "FIL9",
-      "type": "switch_res",
-      "properties": {
-        "select": "0",
-        "label": "Low-pass 9 kHz"
-      },
-      "values": {},
-      "visual": {
-        "x": 229,
-        "y": 68,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "FIL5",
-      "type": "switch_res",
-      "properties": {
-        "select": "0",
-        "label": "Low-pass 5 kHz"
-      },
-      "values": {},
-      "visual": {
-        "x": 245,
-        "y": 78,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "EOUTBUF",
       "type": "vcvs",
       "properties": {
@@ -1569,6 +1538,108 @@
       "visual": {
         "x": 313,
         "y": 85,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "FIL",
+      "type": "switch_res",
+      "properties": {
+        "label": "Low-pass",
+        "throws": "3",
+        "steps": "Off|9 kHz|5 kHz",
+        "select": "0",
+        "toggles": "|FIL9|FIL5"
+      },
+      "values": {},
+      "visual": {
+        "x": 245,
+        "y": 78,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL FIL 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low-pass Off FIL"
+      },
+      "values": {},
+      "visual": {
+        "x": 245,
+        "y": 76,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL FIL 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low-pass Off FIL"
+      },
+      "values": {},
+      "visual": {
+        "x": 230,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL FIL 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low-pass 9 kHz FIL"
+      },
+      "values": {},
+      "visual": {
+        "x": 247,
+        "y": 76,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL FIL 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low-pass 9 kHz FIL"
+      },
+      "values": {},
+      "visual": {
+        "x": 232,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL FIL 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low-pass 5 kHz FIL"
+      },
+      "values": {},
+      "visual": {
+        "x": 249,
+        "y": 76,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL FIL 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low-pass 5 kHz FIL"
+      },
+      "values": {},
+      "visual": {
+        "x": 248,
+        "y": 76,
         "rotation": 0,
         "flipped": false
       }
@@ -2260,22 +2331,6 @@
         {
           "x": 137,
           "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 244,
-          "y": 76
-        },
-        {
-          "x": 244,
-          "y": 70
-        },
-        {
-          "x": 229,
-          "y": 70
         }
       ]
     },

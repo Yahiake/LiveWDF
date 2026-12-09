@@ -7156,24 +7156,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17159891519434795,
-        "mean": -0.0003566917057583885,
-        "peak": 0.5552922618694502,
-        "max_step": 0.12274836556253987,
-        "band_375": 0.1587664385747351,
-        "band_1500": 0.09601725622674483,
-        "band_6000": 0.061496442178138024
+        "ac_rms": 0.17159891531276228,
+        "mean": -0.0003566916880759028,
+        "peak": 0.5552922622458354,
+        "max_step": 0.12274836564810698,
+        "band_375": 0.15876643868349002,
+        "band_1500": 0.0960172562928479,
+        "band_6000": 0.061496442220975917
       },
       "wave_bounds": {
-        "ac_rms": 0.17159891519434795,
-        "mean": -0.0003566917057583885,
-        "peak": 0.5552922618694502,
-        "max_step": 0.12274836556253987
+        "ac_rms": 0.17159891531276228,
+        "mean": -0.0003566916880759028,
+        "peak": 0.5552922622458354,
+        "max_step": 0.12274836564810698
       },
-      "circuit_sha256": "caf614ae0112fd93209d6d1cb1912a05b76b63253609dc62d9d2d84b5b04bfed",
+      "circuit_sha256": "9770d4f4699ed4b4e8bbaa413facb2970207d7b0b7d648fe25ef520edc518e33",
       "case": "Thermionic-Culture-Vulture",
-      "wave": "b64f3fd864661d591ff73e8759c52ad63d37ca4bc6f627fe22852b1a7c25cdd5.f32.gz",
-      "wave_sha256": "b64f3fd864661d591ff73e8759c52ad63d37ca4bc6f627fe22852b1a7c25cdd5",
+      "wave": "34c431a524dfb1a01d5875091eaac73ea108a9fba8fccf81b6b77ff6cd434052.f32.gz",
+      "wave_sha256": "34c431a524dfb1a01d5875091eaac73ea108a9fba8fccf81b6b77ff6cd434052",
       "reference_stride": 7
     },
     "Thermionic-Culture-Vulture/fast": {
@@ -7190,58 +7190,58 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17159891506441682,
-        "mean": -0.0003566916823056019,
-        "peak": 0.5552922565670819,
-        "max_step": 0.12274836553557478,
-        "band_375": 0.15876643866744847,
-        "band_1500": 0.09601725652209034,
-        "band_6000": 0.061496440384541794
+        "ac_rms": 0.17159891518278628,
+        "mean": -0.00035669166423675687,
+        "peak": 0.5552922569431828,
+        "max_step": 0.1227483656211561,
+        "band_375": 0.15876643877618246,
+        "band_1500": 0.09601725658818511,
+        "band_6000": 0.061496440427381165
       },
       "wave_bounds": {
-        "ac_rms": 0.17159891506441682,
-        "mean": -0.0003566916823056019,
-        "peak": 0.5552922565670819,
-        "max_step": 0.12274836553557478
+        "ac_rms": 0.17159891518278628,
+        "mean": -0.00035669166423675687,
+        "peak": 0.5552922569431828,
+        "max_step": 0.1227483656211561
       },
-      "circuit_sha256": "caf614ae0112fd93209d6d1cb1912a05b76b63253609dc62d9d2d84b5b04bfed",
+      "circuit_sha256": "9770d4f4699ed4b4e8bbaa413facb2970207d7b0b7d648fe25ef520edc518e33",
       "case": "Thermionic-Culture-Vulture",
-      "wave": "6aec2d90387211f2f76fd2ce9b01c29b11def01b45ec7e2e0c7d9ed57998de08.f32.gz",
-      "wave_sha256": "6aec2d90387211f2f76fd2ce9b01c29b11def01b45ec7e2e0c7d9ed57998de08",
+      "wave": "2e91f03e898ab6d43821f1f85468f541a385925f22e41f3796731783fb21da46.f32.gz",
+      "wave_sha256": "2e91f03e898ab6d43821f1f85468f541a385925f22e41f3796731783fb21da46",
       "reference_stride": 7
     },
     "Thermionic-Culture-Vulture/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 37348,
+      "evaluations": 23052,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "preview",
       "moves": 0,
-      "newton": 8914,
+      "newton": 5366,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17159891506441682,
-        "mean": -0.0003566916823056019,
-        "peak": 0.5552922565670819,
-        "max_step": 0.12274836553557478,
-        "band_375": 0.15876643866744847,
-        "band_1500": 0.09601725652209034,
-        "band_6000": 0.061496440384541794
+        "ac_rms": 0.17159925847711946,
+        "mean": -0.0003570899955407797,
+        "peak": 0.5553186447132958,
+        "max_step": 0.12274851957078425,
+        "band_375": 0.1587660648962036,
+        "band_1500": 0.09601771784548281,
+        "band_6000": 0.06149686303131008
       },
       "wave_bounds": {
-        "ac_rms": 0.17159891506441682,
-        "mean": -0.0003566916823056019,
-        "peak": 0.5552922565670819,
-        "max_step": 0.12274836553557478
+        "ac_rms": 0.17159925847711946,
+        "mean": -0.0003570899955407797,
+        "peak": 0.5553186447132958,
+        "max_step": 0.12274851957078425
       },
-      "circuit_sha256": "caf614ae0112fd93209d6d1cb1912a05b76b63253609dc62d9d2d84b5b04bfed",
+      "circuit_sha256": "9770d4f4699ed4b4e8bbaa413facb2970207d7b0b7d648fe25ef520edc518e33",
       "case": "Thermionic-Culture-Vulture",
-      "wave": "6aec2d90387211f2f76fd2ce9b01c29b11def01b45ec7e2e0c7d9ed57998de08.f32.gz",
-      "wave_sha256": "6aec2d90387211f2f76fd2ce9b01c29b11def01b45ec7e2e0c7d9ed57998de08",
+      "wave": "117732bd98d471b568475438d43a158f5e29ab73a0dab489fdadae356843fce8.f32.gz",
+      "wave_sha256": "117732bd98d471b568475438d43a158f5e29ab73a0dab489fdadae356843fce8",
       "reference_stride": 7
     },
     "API 550A Proportional-Q Circuit Model/accurate": {
