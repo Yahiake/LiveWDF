@@ -119,7 +119,7 @@ def desktop_kinds():
 def doc_profiles(doc):
     path = TREE / doc
     return {Path(s['model']['file']).stem for s in json.loads(path.read_text()).get('profileSections', []) if 'model' in s} \
-        if path.exists() else set()
+        or {path.stem} if path.exists() else set()
 
 
 def artist_rigs(models, collection):
@@ -142,12 +142,16 @@ def artist_rigs(models, collection):
         def place(i, travel, on=True, kind=None):
             slots[KINDS.index(kind or models[i]['kind'])] = (i, [round(255 * min(max(travel.get(knob_key(n), v / 255), 0), 1))
                                                                   for n, v in models[i]['knobs']], int(on))
-        amp = [lite.get((doc('amp'), s)) for s in ('preamp', 'power')]
+        whole = lite.get((doc('amp'), 'amp'))           # a whole-amp Lite: no power section to add
+        amp = [lite.get((doc('amp'), 'preamp'), whole), lite.get((doc('amp'), 'power'))]
         if amp == [None, None]:
             rigs.append((path.stem, None, None, [Path(doc('amp')).stem]))
             continue
         for i, s in zip(amp, ('preamp', 'power amp')):
-            place(i, knobs('amp')) if i is not None else left.append(f'{Path(doc("amp")).stem} {s}')
+            if i is not None:
+                place(i, knobs('amp'))
+            elif whole is None:
+                left.append(f'{Path(doc("amp")).stem} {s}')
         for s, kind in PEDALS:
             if not x.get(f'{s}_file'):
                 continue
@@ -356,7 +360,7 @@ def collection_lites(collection):
     for p, m in collection.items():
         if p in curated:
             continue
-        kind, base = KIND_OF[m['type']], stem(p, m)
+        kind, base = 'Amp' if (m.get('section') or '').startswith('amp') else KIND_OF[m['type']], stem(p, m)
         own = docs.get(base)                    # a variant with its own document is named after that document's base Lite
         root = (min if own else max)((d for d in docs if (base == d or base.startswith(d + '-')) and docs[d] == (own or docs[d])),
                                      key=len, default=None)

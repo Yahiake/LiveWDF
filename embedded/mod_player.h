@@ -5,7 +5,8 @@
  * input between host samples and shifts one cell, and the output staircase is integrated over each host sample (Holters
  * and Parker, DAFx-18, with the fixed circuit filters at host rate around the line as in Raffel and Smith, DAFx-10).
  * The desktop Lite's fitted sections play as they are, biquads as Simper's trapezoidal SVF. A phaser or vibe
- * (modulation-lite) plays ModulationLite::process in float. One header, included by the rig and the host tool;
+ * (modulation-lite) plays ModulationLite::process in float, the Leslie (a DSP on the desktop too) plugin/source/Leslie.h's
+ * left mic. One header, included by the rig and the host tool;
  * no heap: the blob is copied into the slot's arena and its state lives there, the signals in caller scratch. A split
  * pair composes exactly to the whole (dry(t) + wet(t) >= -120 dB AC) except the Electric Mistress, only to about
  * -37 dB AC: its flanger loop recombines dry and wet before a clip, and clip(sum) is not sum(clip). */
@@ -21,7 +22,7 @@
 #endif
 
 #define MOD_MAGIC 0x444F4D4Cu /* "LMOD" */
-#define MOD_VERSION 1u
+#define MOD_VERSION 2u
 #define MOD_BLOCK 64
 #define MOD_KNOBS 8
 #define MOD_SIGNALS 16
@@ -33,6 +34,7 @@
 #define MOD_NL 33
 #define MOD_STAGES 4
 #define MOD_TABLE 256
+#define MOD_RING 256 /* Leslie.h's 4 ms line at 44.1 kHz */
 
 enum { MOD_BIQUAD, MOD_CLIP, MOD_GAIN, MOD_KNOB, MOD_COMPANDER, MOD_CONTROL };
 
@@ -54,10 +56,16 @@ typedef struct {
 } mod_chip;
 
 typedef struct {
-    uint32_t knob[MOD_LFO_KNOBS], count, shape_knob;   /* shape_knob: an index into knob[], or MOD_LFO_KNOBS */
-    float at[MOD_LFO_KNOBS][MOD_GRID];                 /* each knob's grid positions, ascending */
     float mean[MOD_LFO_KNOBS][MOD_GRID], swing[MOD_LFO_KNOBS][MOD_GRID], rate[MOD_LFO_KNOBS][MOD_GRID];
     float mean0, swing0, rate0;                        /* at the default knobs; rate: log cycles per sample */
+} mod_lfo_set;
+
+typedef struct {
+    uint32_t knob[MOD_LFO_KNOBS], count, shape_knob;   /* shape_knob: an index into knob[], or MOD_LFO_KNOBS */
+    uint32_t switch_knob;                              /* a switch among them, or MOD_LFO_KNOBS */
+    float at[MOD_LFO_KNOBS][MOD_GRID];                 /* each knob's grid positions, ascending */
+    mod_lfo_set set[2];                                /* recorded at the switch's lower and upper throw: a switch can
+                                                          stop the oscillator, so the knobs' moves follow it */
     float shape[MOD_GRID][MOD_SHAPE];                  /* over the shape knob's grid, zero-mean and unit peak */
     float phase, control;
 } mod_lfo;
@@ -72,8 +80,15 @@ typedef struct {
     float table[MOD_STAGES][MOD_TABLE];
 } mod_phaser;
 
+typedef struct {                                     /* Leslie.h, horn then drum; knobs Speed, Drive, Mix */
+    float crossover, slow[2], fast[2], rise[2], fall[2], delay[2], depth[2];   /* speeds in cycles a sample, delays in samples */
+    float low[2], phase[2], speed[2];
+    uint32_t at;
+    float ring[2][MOD_RING];                           /* the state bytes after the body */
+} mod_rotary;
+
 typedef struct {
-    uint32_t kind;                                     /* 0 steps around BBD chips (bbd-lite), 1 phaser (modulation-lite) */
+    uint32_t kind;                                     /* 0 steps around BBD chips (bbd-lite), 1 phaser (modulation-lite), 2 rotary */
     uint32_t signals, output, words, chips, knobs;
     float gain;
     float knob[MOD_KNOBS];
@@ -132,6 +147,7 @@ static inline float mod_svf(const float *c, float *s, float x)
 
 static inline int16_t *mod_cells(mod_player *p) { return (int16_t *)(void *)((uint8_t *)p + sizeof *p + 4u * p->words); }
 static inline mod_phaser *mod_phaser_of(mod_player *p) { return (mod_phaser *)(void *)((uint8_t *)p + sizeof *p); }
+static inline mod_rotary *mod_rotary_of(mod_player *p) { return (mod_rotary *)(void *)((uint8_t *)p + sizeof *p); }
 
 static void mod_player_reset(mod_player *p)
 {
@@ -146,7 +162,11 @@ static void mod_player_reset(mod_player *p)
                 w += 1 + n;
             }
         }
-    else {
+    else if (p->kind == 2) {
+        mod_rotary *r = mod_rotary_of(p);
+        memset(r->low, 0, sizeof r->low), memset(r->phase, 0, sizeof r->phase), memset(r->ring, 0, sizeof r->ring);
+        r->speed[0] = r->slow[0], r->speed[1] = r->slow[1], r->at = 0;
+    } else {
         mod_phaser *f = mod_phaser_of(p);
         memset(f->s, 0, sizeof f->s), memset(f->m, 0, sizeof f->m);
         f->in[6] = f->in[7] = f->out[6] = f->out[7] = f->light = 0.0f;
@@ -168,11 +188,12 @@ static void mod_player_set_knob(mod_player *p, int knob, float position)
 /* the clock volts at the end of the next n samples, the phase moved on by them */
 static float mod_lfo_step(mod_lfo *o, const float *knob, int n)
 {
-    float mean = o->mean0, swing = o->swing0, rate = o->rate0, shape_at = 0.0f;
+    const mod_lfo_set *set = &o->set[o->switch_knob < o->count && knob[o->knob[o->switch_knob]] >= 0.5f];
+    float mean = set->mean0, swing = set->swing0, rate = set->rate0, shape_at = 0.0f;
     for (uint32_t k = 0; k < o->count; k++) {
         float pos = knob[o->knob[k]];
-        mean += mod_grid(o->at[k], o->mean[k], pos), swing += mod_grid(o->at[k], o->swing[k], pos);
-        rate += mod_grid(o->at[k], o->rate[k], pos);
+        mean += mod_grid(o->at[k], set->mean[k], pos), swing += mod_grid(o->at[k], set->swing[k], pos);
+        rate += mod_grid(o->at[k], set->rate[k], pos);
         if (k == o->shape_knob) shape_at = pos;
     }
     float row = 0.0f;
@@ -389,8 +410,53 @@ GP5_CODE_RAM static float mod_phaser_sample(mod_phaser *f, float x, float contro
     return out_gain * mod_svf(f->out, f->out + 6, v + f->dry[color] * dry + f->thump_gain[color] * thump);
 }
 
+/* Leslie.h's left mic, (cos + sin) / sqrt 2 of a rotor at `phase` turns: sin 2 pi (phase + 1/8), within 2e-5 */
+static inline float mod_facing(float phase)
+{
+    float t = phase + 0.125f;
+    t = t >= 0.5f ? t - 1.0f : t;
+    t = t > 0.25f ? 0.5f - t : t < -0.25f ? -0.5f - t : t;
+    float x = 6.2831853f * t, x2 = x * x;
+    return x * (1.0f + x2 * (-1.0f / 6.0f + x2 * (1.0f / 120.0f + x2 * (-1.0f / 5040.0f))));
+}
+
+GP5_CODE_RAM static void mod_rotary_process(mod_player *p, float *x, int frames)
+{
+    mod_rotary *r = mod_rotary_of(p);
+    float gain = 1.0f + 5.0f * p->knob[1], inverse = 1.0f / gain, mix = p->knob[2], co = r->crossover;
+    float low0 = r->low[0], low1 = r->low[1], phase[2] = { r->phase[0], r->phase[1] }, speed[2] = { r->speed[0], r->speed[1] };
+    float target[2], rise[2], fall[2], delay[2], depth[2];
+    for (int k = 0; k < 2; k++)
+        target[k] = p->knob[0] > 0.5f ? r->fast[k] : r->slow[k], rise[k] = r->rise[k], fall[k] = r->fall[k],
+        delay[k] = r->delay[k], depth[k] = r->depth[k];
+    uint32_t at = r->at;
+    for (int i = 0; i < frames; i++) {
+        float in = x[i], u = in * gain, wet = 0.0f;
+        u = u < -3.0f ? -3.0f : u > 3.0f ? 3.0f : u;
+        float driven = u * (27.0f + u * u) / (27.0f + 9.0f * u * u) * inverse;
+        low0 += co * (driven - low0);
+        low1 += co * (low0 - low1);
+        float band[2] = { driven - low1, low1 };
+        for (int k = 0; k < 2; k++) {
+            speed[k] += (target[k] > speed[k] ? rise[k] : fall[k]) * (target[k] - speed[k]);
+            if ((phase[k] += speed[k]) >= 1.0f) phase[k] -= 1.0f;
+            float *ring = r->ring[k], facing = mod_facing(phase[k]);
+            ring[at] = band[k];
+            float read = (float)(at + MOD_RING) - (1.0f + delay[k] * (1.0f - facing));
+            uint32_t j = (uint32_t)read;
+            float a = ring[j & (MOD_RING - 1)], b = ring[(j + 1) & (MOD_RING - 1)];
+            wet += (1.0f + depth[k] * facing) * (a + (read - (float)j) * (b - a));
+        }
+        at = (at + 1) & (MOD_RING - 1);
+        x[i] = in + mix * (wet - in);
+    }
+    r->low[0] = low0, r->low[1] = low1, r->at = at;
+    for (int k = 0; k < 2; k++) r->phase[k] = phase[k], r->speed[k] = speed[k];
+}
+
 static void mod_run(mod_player *p, float *x, int frames, float (*sig)[MOD_BLOCK], uint32_t skip)
 {
+    if (p->kind == 2) { mod_rotary_process(p, x, frames); return; }
     float c0 = p->lfo.control, c1 = mod_lfo_step(&p->lfo, p->knob, frames);
     if (c0 != c0) c0 = c1;
     p->lfo.control = c1;
