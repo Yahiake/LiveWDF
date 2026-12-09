@@ -123,7 +123,7 @@ LEAN_LOOP_HOT static void mix_into(const lean_looper *l, uint8_t *dst, const uin
     encode(x, dst);
 }
 
-/* 32 samples into 8 columns of the 4 bands (to[k * 32 + c]): the PQMF with its 8-periodic modulation folded */
+/* 32 samples into 8 columns of the 4 bands (to[k * 8 + c]): the PQMF with its 8-periodic modulation folded */
 LEAN_LOOP_HOT static void analysis(lean_looper *l, const float *in, float *to)
 {
     float *h = l->ana_hist;
@@ -143,7 +143,7 @@ LEAN_LOOP_HOT static void analysis(lean_looper *l, const float *in, float *to)
             float s = 0.0f;
 #pragma GCC unroll 8
             for (unsigned i = 0; i < 8u; i++) s += cos_a[k][i] * y[i];
-            to[k * BAND_N + c] = s;
+            to[k * 8u + c] = s;
         }
     }
     memmove(h, h + LEAN_LOOP_HOP, (LEAN_LOOP_QMF - 1u) * sizeof *h);
@@ -351,22 +351,20 @@ LEAN_LOOP_HOT static void interpolate(lean_looper *l, const float *in, float *ou
 /* The block recorded past the loop end crossfaded into the loop's first block, in the band domain. */
 LEAN_LOOP_HOT static void seam_step(lean_looper *l)
 {
-    float head[LEAN_LOOP_N] = { 0 }, tail[LEAN_LOOP_N] = { 0 };
+    float x[LEAN_LOOP_N] = { 0 };                           /* one buffer: the 4 KB stack */
     uint8_t buf[LEAN_LOOP_BLOCK_BYTES];
-    decode_add(fetch(l, base_block(l, 0), buf), head);
-    decode_add(fetch(l, base_block(l, l->len), buf), tail);
-    for (unsigned n = 0; n < LEAN_LOOP_N; n++) {
-        float w = ((float)(n % BAND_N) + 0.5f) / (float)BAND_N;
-        head[n] = head[n] * w + tail[n] * (1.0f - w);
-    }
-    encode(head, base_block(l, 0));
+    decode_add(fetch(l, base_block(l, l->len), buf), x);
+    for (unsigned n = 0; n < LEAN_LOOP_N; n++) x[n] *= (float)BAND_N / ((float)(n % BAND_N) + 0.5f) - 1.0f;
+    decode_add(fetch(l, base_block(l, 0), buf), x);
+    for (unsigned n = 0; n < LEAN_LOOP_N; n++) x[n] *= ((float)(n % BAND_N) + 0.5f) / (float)BAND_N;   /* head w + tail (1 - w) */
+    encode(x, base_block(l, 0));
     l->layered = l->len <= l->half;
     l->closing = l->seam_due = 0;
 }
 
 LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
 {
-    float rec[LEAN_LOOP_HOP], play[LEAN_LOOP_HOP], up[64], cols[LEAN_LOOP_N];
+    float rec[LEAN_LOOP_HOP], play[LEAN_LOOP_HOP], up[64], cols[32];
     float target = l->state == LEAN_LOOP_PLAYING || l->state == LEAN_LOOP_OVERDUB ? 1.0f : 0.0f;
     int recording = (l->state == LEAN_LOOP_RECORDING || l->closing) && l->rec < l->cap;
     int heard = target > 0.0f || l->gain > 0.0f;
@@ -377,7 +375,7 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
         analysis(l, rec, cols);
     } else for (unsigned n = 0; n < LEAN_LOOP_TAPS - 1u; n++) l->dec_hist[n] = io[64u - (LEAN_LOOP_TAPS - 1u) + n] * l->rec_level;
     if (recording) {
-        for (unsigned k = 0; k < 4u; k++) memcpy(l->rec_b + k * BAND_N + l->rphase * 8u, cols + k * BAND_N, 8u * sizeof *cols);
+        for (unsigned k = 0; k < 4u; k++) memcpy(l->rec_b + k * BAND_N + l->rphase * 8u, cols + k * 8u, 8u * sizeof *cols);
         if (++l->rphase == 4u) {
             l->rphase = 0;
             encode(l->rec_b, base_block(l, l->rec++));
@@ -400,7 +398,7 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
             synthesis(l, l->play_b, l->phase * 8u, play);
         }
         if (l->state == LEAN_LOOP_OVERDUB)
-            for (unsigned k = 0; k < 4u; k++) memcpy(l->dub_b + k * BAND_N + l->phase * 8u, cols + k * BAND_N, 8u * sizeof *cols);
+            for (unsigned k = 0; k < 4u; k++) memcpy(l->dub_b + k * BAND_N + l->phase * 8u, cols + k * 8u, 8u * sizeof *cols);
         if (++l->phase == 4u) {
             l->phase = 0;
             if (l->state == LEAN_LOOP_OVERDUB && l->ring_head - l->ring_tail < LEAN_LOOP_RING) {
