@@ -364,16 +364,16 @@ static float full_moved(const struct FullModel *m, float zd[][FULL_MAX_CURRENTS]
 
 /* The linear rows: open-circuit port voltages, Z times the currents, the next states and the output. An exported
  * header brings them as code holding only their nonzero terms. */
+static void full_rows(const float *rows, unsigned count, unsigned width, const float *x, float *out)
+{
+    for (unsigned k = 0; k < count; ++k) out[k] = full_dot(rows + k * width, x, width);
+}
 #ifdef FULL_EXACT
 #define FULL_OPEN(m, x, o) full_open_rows(x, o)
 #define FULL_Z(m, i, o) full_z_rows(i, o)
 #define FULL_NEXT(m, x, o) full_next_rows(x, o)
 #define FULL_OUT(m, x) full_out_row(x)
 #else
-static void full_rows(const float *rows, unsigned count, unsigned width, const float *x, float *out)
-{
-    for (unsigned k = 0; k < count; ++k) out[k] = full_dot(rows + k * width, x, width);
-}
 #define FULL_OPEN(m, x, o) full_rows((m)->open, FULL_PORTS(m), 2u + FULL_STATES(m), x, o)
 #define FULL_Z(m, i, o) full_rows((m)->z, FULL_PORTS(m), FULL_CURRENTS(m), i, o)
 #define FULL_NEXT(m, x, o) full_rows((m)->next, FULL_STATES(m), 2u + FULL_STATES(m) + FULL_CURRENTS(m), x, o)
