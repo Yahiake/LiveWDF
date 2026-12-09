@@ -34,6 +34,7 @@ static uint32_t status[LEAN_STATUS_WORDS];
 static uint8_t held_reset;
 static float cab_adjusted[(LEAN_BLOB_HEADER + 4u * (3u * LEAN_ADJUST_SECTIONS + LEAN_CAB_STEPS * (1u + 2u * LEAN_ADJUST_SECTIONS))) / 4u];
 static int cab_mix_at = -1;                /* the cab's mixes still to stream to the DSP while it plays, from this one */
+static uint8_t cab_for, cab_for_new;       /* the global "Adjusted for" (lean_global), changed since the last frame */
 
 static void send(uint32_t id, uint32_t value)
 {
@@ -55,15 +56,15 @@ static unsigned head(uint8_t *p, unsigned cmd, unsigned len)
 static const uint8_t *model_data(unsigned s)
 {
     const lean_model *m = &lean_model_table[rig_want.slot[s].model];
-    return m->engine == LEAN_ENGINE_CAB && rig_want.slot[s].knob[LEAN_CAB_FOR] && m->bytes <= sizeof cab_adjusted
+    return m->engine == LEAN_ENGINE_CAB && cab_for && m->bytes <= sizeof cab_adjusted
            ? (const uint8_t *)cab_adjusted : m->data;
 }
 
 static int cab_refit(void)                /* 1: the cab slot holds a cab */
 {
-    unsigned m = rig_want.slot[LEAN_CAB].model, p = rig_want.slot[LEAN_CAB].knob[LEAN_CAB_FOR];
+    unsigned m = rig_want.slot[LEAN_CAB].model;
     if (m >= lean_model_count || lean_model_table[m].engine != LEAN_ENGINE_CAB) return 0;
-    if (p && lean_model_table[m].bytes <= sizeof cab_adjusted) lean_cab_adjust(lean_model_table[m].data, p - 1u, (uint8_t *)cab_adjusted);
+    if (cab_for && lean_model_table[m].bytes <= sizeof cab_adjusted) lean_cab_adjust(lean_model_table[m].data, cab_for - 1u, (uint8_t *)cab_adjusted);
     return 1;
 }
 
@@ -77,11 +78,17 @@ static int needs_data(unsigned s)
 static unsigned next_frame(uint8_t *p)
 {
     unsigned s = 0;
+    if (cab_for_new && cab_refit()) {                  /* the cab already playing glides to the new mixes */
+        if (dsp_model[LEAN_CAB] == rig_want.slot[LEAN_CAB].model) cab_mix_at = 0;
+        else blob_at = -1;                             /* an upload under way starts again with the new data */
+    }
+    cab_for_new = 0;
     while (s < LEAN_SLOTS && !needs_data(s)) s++;
     if ((s < LEAN_SLOTS || slot_dirty) && !hold_sent) { hold_sent = 1; p[4] = 1; return head(p, LEAN_CMD_HOLD, 5); }
     if (s < LEAN_SLOTS) {
         const lean_model *m = &lean_model_table[rig_want.slot[s].model];
         if (blob_at < 0) {
+            if (s == LEAN_CAB) cab_refit();            /* here, not in lean_engine_load: the patch change never waits */
             p[4] = (uint8_t)s; p[5] = m->engine; p[6] = rig_want.slot[s].model; p[7] = 0; put32(p + 8, m->bytes);
             blob_at = 0;
             return head(p, LEAN_CMD_BLOB_BEGIN, 12);
@@ -205,10 +212,8 @@ void lean_engine_load(const lean_patch *p)
             slot_dirty |= (uint8_t)(1u << s);
         }
     order_dirty |= memcmp(p->order, rig_want.order, LEAN_SLOTS) != 0;
-    if (cab_mix_at >= 0 || p->slot[LEAN_CAB].knob[LEAN_CAB_FOR] != rig_want.slot[LEAN_CAB].knob[LEAN_CAB_FOR])
-        dsp_model[LEAN_CAB] = DSP_UNKNOWN, blob_at = -1;     /* the cab goes again, whole, under the patch's hold */
+    if (cab_mix_at >= 0) dsp_model[LEAN_CAB] = DSP_UNKNOWN, blob_at = -1;     /* the cab goes again, whole, under the patch's hold */
     rig_want = *p;
-    cab_refit();
     cab_mix_at = -1;
     status_reset = 1;
     send(LEAN_ID_TEMPO, p->bpm10);
@@ -219,10 +224,6 @@ void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value)
 {
     rig_want.slot[slot].knob[knob] = value;
     knob_dirty[slot] |= (uint16_t)(1u << knob);
-    if (slot == LEAN_CAB && knob == LEAN_CAB_FOR && cab_refit()) {
-        if (dsp_model[LEAN_CAB] == rig_want.slot[LEAN_CAB].model) cab_mix_at = 0;
-        else blob_at = -1;                                   /* an upload under way starts again with the new data */
-    }
 }
 
 void lean_engine_order(const uint8_t *order)
@@ -254,6 +255,8 @@ static void send_float(uint32_t id, float f)
 
 void lean_engine_global(const lean_global *g)
 {
+    cab_for_new |= g->cab_for != cab_for;
+    cab_for = g->cab_for;
     send_float(LEAN_ID_INPUT, gain_of(g->input));
     send_float(LEAN_ID_VOLUME, gain_of(g->output));
 #ifdef GP5_USB_AUDIO
@@ -298,7 +301,12 @@ int lean_store_save(unsigned n, const lean_patch *p)
 }
 
 #define GLOBAL_ID 0x4C574731u                                  /* "LWG1" */
-int lean_global_load(lean_global *g) { return gp5_store_load(GLOBAL_ID, g, sizeof *g) == sizeof *g; }
+int lean_global_load(lean_global *g)       /* one saved before "Adjusted for" loads with it None */
+{
+    memset(g, 0, sizeof *g);
+    unsigned n = gp5_store_load(GLOBAL_ID, g, sizeof *g);
+    return n == sizeof *g || n == sizeof *g - sizeof g->cab_for;
+}
 int lean_global_save(const lean_global *g) { return gp5_store_save(GLOBAL_ID, g, sizeof *g); }
 
 static int slot_plays(unsigned s, unsigned engine)
@@ -362,7 +370,11 @@ static void bench_tick(uint32_t now)
 
 /* The control CPU's clock against the audio clock (the codec's crystal): cycles between link interrupts over 60 s,
  * logged at 1, 2, 5 and 10 minutes. */
+#ifdef GP5_HOST
+volatile uint32_t gp5_link_t_in;                        /* audio_link.c, which the simulator does not build */
+#else
 extern volatile uint32_t gp5_link_t_in;
+#endif
 static void clock_tick(uint32_t now)
 {
     static uint32_t next, t_last, b_last, blocks, logs;
