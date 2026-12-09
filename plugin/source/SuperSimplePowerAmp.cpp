@@ -85,7 +85,7 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         if (knobs.arrVal.size() > static_cast<size_t>(maxKnobs))
             return false;
         next.knobCount_ = static_cast<int>(knobs.arrVal.size());
-        if (!next.size(next.knobCurves_, knobs.arrVal.size()))
+        if (!next.size(next.knobCurves_, knobs.arrVal.size()) || !next.size(next.knobLevelCurves_, knobs.arrVal.size()))
             return false;
         for (int index = 0; index < next.knobCount_; ++index) {
             next.knobDefaults_[static_cast<size_t>(index)] = number(knobs[static_cast<size_t>(index)]["default"], 0.f);
@@ -94,6 +94,9 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
                 readNumbers(next, knobs[static_cast<size_t>(index)]["curve"], next.knobCurves_[static_cast<size_t>(index)]);
             if (next.knobCurveSizes_[static_cast<size_t>(index)] == 0)
                 return false;
+            next.knobLevelSizes_[static_cast<size_t>(index)] =
+                readNumbers(next, knobs[static_cast<size_t>(index)]["level_db"], next.knobLevelCurves_[static_cast<size_t>(index)]);
+            next.knobsMoved_ = next.knobsMoved_ || next.knobLevelSizes_[static_cast<size_t>(index)] > 0;
         }
     }
 
