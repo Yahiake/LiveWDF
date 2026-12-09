@@ -3,6 +3,8 @@
 in src/devices/Bjt.h, Jfet.h and Diode.h. Rows go to stdout; what each card loses and which names
 already have a hand row go to stderr. Hand rows stay authoritative: a name already in a table is
 reported and skipped. The card files are data only, so run it with `python3 -I`.
+A row only replaces a part once it is checked against the maker's datasheet points through our laws
+(~/Documents/livewdf-datasheets/bordodynov-ltspice/VERIFICATION.md): cards can be far off at the knee.
 
 usage: import_spice_parts.py LIBDIR [NAME ...]   (no names: every card, for the report)
 """
