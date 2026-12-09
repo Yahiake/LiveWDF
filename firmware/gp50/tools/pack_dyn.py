@@ -400,7 +400,7 @@ def main():
         data = blob(dev, m, float(np.sign(m['gains'][np.argmax(np.abs(m['gains']))])))
         assert np.all(np.sign(m['gains'][np.abs(m['gains']) > .01]) == np.sign(m['gains'][np.argmax(np.abs(m['gains']))]))
         (a.out / 'blobs' / f'{dev.profile}.mod').write_bytes(data)
-        rec = dict(name=name, kind=kind, source=dev.profile, file=f'blobs/{dev.profile}.mod', bytes=len(data), state=0,
+        rec = dict(name=name, kind=kind, source=dev.profile, doc=path, file=f'blobs/{dev.profile}.mod', bytes=len(data), state=0,
                    knobs=[(k, int(round(255 * min(max(v, 0), 1)))) for k, v in dev.knobs], feedback=m['feedback'],
                    sections=len(m['path']), sense_sections=len(m['sense']), control=[float(m['volts'][0]), float(m['volts'][-1])])
         if a.verify:

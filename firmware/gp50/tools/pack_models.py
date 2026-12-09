@@ -137,7 +137,7 @@ def artist_rigs(models, collection):
         doc = lambda slot: f'schematics/{x.get(slot + "_file")}'
         slots, order, left = {}, list(range(len(KINDS))), []
         pedal = lambda s: next(iter([i for (d, _), i in lite.items() if d == doc(s)] + [
-            i for i, m in enumerate(models) if m['engine'] == MOD and m['source'] in doc_profiles(doc(s))]), None)
+            i for i, m in enumerate(models) if m['engine'] == MOD and (m['source'] in doc_profiles(doc(s)) or m['kind'] == 'Comp' and m.get('doc') == doc(s))]), None)
 
         def place(i, travel, on=True, kind=None):
             slots[KINDS.index(kind or models[i]['kind'])] = (i, [round(255 * min(max(travel.get(knob_key(n), v / 255), 0), 1))
@@ -424,7 +424,7 @@ def collapse_switch_lites(models, collection):
             at = next((k for k, (n, _) in enumerate(lead['knobs']) if n.lower().startswith(lab.lower())), None)
             if at is None:
                 at = len(lead['knobs'])
-                lead['knobs'].append((sn, (throws.index(select) * 255 + len(throws) // 2) // (len(throws) - 1)))
+                lead['knobs'].append((sn, round(throws.index(select) * 255 / (len(throws) - 1))))
             lead['knobs'][at] = (sn, lead['knobs'][at][1])
             lead['step_knob'] = at
             members = [(throws.index(p), m) for p, m in fits.items() if m is not lead]
@@ -544,7 +544,7 @@ def main():
         data = (mods / m['file']).read_bytes()
         (out / m['file']).write_bytes(data)
         models.append(dict(name=m['name'], kind=m['kind'], engine=MOD, slots=per64(m['name'], MOD_SLOTS),
-                           ram=len(data) - 16 + m['state'], data=data, file=m['file'], gain=1.0,
+                           ram=len(data) - 16 + m['state'], data=data, file=m['file'], gain=1.0, doc=m.get('doc'),
                            knobs=[(short(n), v) for n, v in m['knobs']], source=m['source']))
     for name, kind, engine, knobs, slots in RIG:
         models.append(dict(name=name, kind=kind, engine=engine, slots=per64(name, slots), ram=0, data=b'',
@@ -578,19 +578,20 @@ def main():
          ' * itself (lean_pack_data.c) is written by the same run at build time */', '#include "../../ui/lean_models.h"', '',
          f'extern const uint8_t lean_pack_data[{len(data)}];', '',
          'const lean_model lean_model_table[] = {']
+    header = (TREE / 'firmware/gp50/ui/lean_models.h').read_text()
+    LEAN_KNOBS = int(re.search(r'#define LEAN_KNOBS (\d+)u', header).group(1))
     for i, m in enumerate(models):
         names = ', '.join(c_str(n) for n, _ in m['knobs']) or '0'
         defaults = ', '.join(str(v) for _, v in m['knobs']) or '0'
         if 'throw_of' in m:
             defaults += f', {m["throw_of"]}'          # a switch member row: lead's knob table, its own blob and gain
-        elif 'throws' in m:
-            defaults += f', {m["throws"]}'            # the lead's last byte past its knobs: throw count
+        elif len(m['knobs']) < LEAN_KNOBS:
+            defaults += ', 255'                       # not a member: the byte past its knobs reads 0xFF (lean_throw_of)
         where = f'lean_pack_data + {offsets[i]}, {len(m["data"])}u' if m['data'] else '0, 0u'
         c.append(f'    {{ {c_str(m["name"])}, {KINDS.index(m["kind"])}, {m["engine"]}, {len(m["knobs"])}, {m["slots"]}u, '
                  f'{m["ram"]}u, {m["gain"]:.9e}f, {where}, {{ {names} }}, {{ {defaults} }} }},')
-    most, header = max(len(m['knobs']) + (1 if 'throw_of' in m or 'throws' in m else 0) for m in models), \
-        (TREE / 'firmware/gp50/ui/lean_models.h').read_text()
-    if most > int(re.search(r'#define LEAN_KNOBS (\d+)u', header).group(1)):
+    most = max(len(m['knobs']) + ('throw_of' in m) for m in models)
+    if most > LEAN_KNOBS:
         sys.exit(f'a model has {most} knobs: raise LEAN_KNOBS in ui/lean_models.h')
     if max(m['ram'] for m in models if m['engine'] == LITE) > int(re.search(r'#define LEAN_RAM_ARENA (\d+)u', header).group(1)):
         sys.exit('a Lite is larger than the DSP arena: raise LEAN_RAM_ARENA in ui/lean_models.h')
