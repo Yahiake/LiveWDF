@@ -29,7 +29,8 @@ int lean_store_load(unsigned n, lean_patch *p);         /* 1: a saved patch was 
 int lean_store_save(unsigned n, const lean_patch *p);   /* 0: saved */
 
 #define LEAN_GAIN_0DB 120u                              /* gains in half dB from -60 dB */
-typedef struct { uint8_t input, output, usb, a4; } lean_global;   /* settings of the pedal, not of a patch; a4: Hz - 420 */
+/* settings of the pedal, not of a patch; a4: Hz - 420, cab_for: the amp every cab is adjusted for (lean_models.h) */
+typedef struct { uint8_t input, output, usb, a4, cab_for; } lean_global;
 void lean_engine_global(const lean_global *g);
 int lean_global_load(lean_global *g);                   /* 1: saved ones were there */
 int lean_global_save(const lean_global *g);             /* 0: saved */
