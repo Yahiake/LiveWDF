@@ -25,6 +25,9 @@
 #define LEAN_LOOP_SEAM 2u               /* blocks recorded past the loop end, crossfaded into its start */
 #define LEAN_LOOP_DRAIN 2u              /* ring blocks committed per DSP block while catching up */
 #define LEAN_LOOP_TAPS 31u
+#ifndef LEAN_LOOP_HOT
+#define LEAN_LOOP_HOT
+#endif
 
 enum lean_loop_state { LEAN_LOOP_EMPTY, LEAN_LOOP_RECORDING, LEAN_LOOP_PLAYING, LEAN_LOOP_OVERDUB, LEAN_LOOP_STOPPED };
 enum lean_loop_cmd {
