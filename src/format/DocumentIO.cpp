@@ -460,7 +460,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
                 doc.wires[w].net = nets.netNames[static_cast<std::size_t>(nets.netOfWire[w])];
 
         for (const char* terminal : {"in", "out"})
-            if (doc.terminal(terminal) == nullptr && !(doc.instrument && terminal[0] == 'i')) {
+            if (!doc.components.empty() && doc.terminal(terminal) == nullptr && !(doc.instrument && terminal[0] == 'i')) {
                 error = std::string("This sheet has no `") + terminal + "` terminal: draw an `" + terminal + "` part where the signal "
                         + (terminal[0] == 'i' ? "enters." : "leaves.");
                 return false;

@@ -8,6 +8,7 @@
 #include "wdf/EngineCompile.h"
 
 #include <optional>
+#include <span>
 
 namespace wdf {
 
