@@ -865,6 +865,11 @@ private:
             secondEngine;
     };
     BlockRoute chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo, bool compiledPreview, bool oversampled) const noexcept;
+    void blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag, const float* standbyTap,
+                       int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept;
+    void playCutRest(juce::AudioBuffer<float>& buffer, int at) noexcept;
+    void blendStandbyLite(float* standbyTap, const float* lite, int standbyDone, int numSamples) noexcept;
+    void publishProbes(const OutputSample& last, int outIdx) noexcept;
     void waitRight() noexcept {
         if (std::exchange(rightBusy_, false)) {
             rightWorker_.join();
