@@ -13,6 +13,7 @@
 #include "format/TransistorPolarity.h"
 #include "spice/SpiceNet.h"
 #include "wdf/Engine.h"
+#include "support/Part.h"
 
 // The general three-terminal JFET, after Bernardini, Vergani and Sarti (2020).
 //
@@ -975,12 +976,10 @@ TEST_CASE("built-in JFET presets work in a common-source stage",
 TEST_CASE("a .livewdf JFET part converts to a circuit with the documented pins",
           "[jfet][document]") {
     wdf::LiveWDFDocument doc;
-    wdf::SchematicComponent j;
-    j.id = "J1";
-    j.type = "jfet";
-    j.pins = {{"drain", "jd"}, {"gate", "g"}, {"source", "0"}};
-    j.properties = {{"model", "2N5952"}};
-    doc.components.push_back(j);
+    doc.components.push_back(part("J1", "jfet",
+        {{"drain", "jd"}, {"gate", "g"}, {"source", "0"}},
+        {},
+        {{"model", "2N5952"}}));
 
     const wdf::Circuit c = doc.toCircuit();
     REQUIRE(c.jfet.size() == 1);
@@ -991,12 +990,10 @@ TEST_CASE("a .livewdf JFET part converts to a circuit with the documented pins",
     REQUIRE(c.jfet[0].model.p.Is0 == Approx(wdf::k2N5952Params.Is0));
 
     wdf::LiveWDFDocument bad;
-    wdf::SchematicComponent b;
-    b.id = "J2";
-    b.type = "jfet";
-    b.pins = {{"drain", "d"}, {"gate", "g"}, {"source", "0"}};
-    b.properties = {{"model", "NotARealJfet"}};
-    bad.components.push_back(b);
+    bad.components.push_back(part("J2", "jfet",
+        {{"drain", "d"}, {"gate", "g"}, {"source", "0"}},
+        {},
+        {{"model", "NotARealJfet"}}));
     REQUIRE_THROWS_AS(bad.toCircuit(), std::runtime_error);
 }
 
