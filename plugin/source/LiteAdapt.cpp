@@ -80,7 +80,7 @@ void LiteAdapt::load(const SuperSimplePowerAmp* base, Layers layers) {
         const auto& layer = lite_.layers_[static_cast<size_t>(index)];
         if (layer.biquad && !layer.fir && !layer.clip && !layer.rail && layer.biquadCount == sections)
             return 'b';
-        if (layer.clip && !layer.fir && !layer.biquad && !layer.sag && !layer.memory && !layer.edge)
+        if (layer.clip && !layer.fir && !layer.biquad && !layer.sag && !layer.memory && !layer.edge && layer.clipKnee == 1.f)
             return 'c';
         // A knob FIR's taps are rebuilt from its corner sets at every knob move, so a profile that would adapt one plays as loaded.
         return layer.fir && !layer.clip && !layer.biquad && layer.kfirKnobCount == 0 ? 'f' : '\0';

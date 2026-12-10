@@ -83,7 +83,7 @@ struct Model {
     std::vector<double> theta;
     struct Layer {
         int freq = -1, gain = -1, q = -1, eq = -1, level = -1, out = -1, mix = -1, in = -1, over = -1, bias = -1;
-        int shape = -1, threshold = -1, sharpness = -1, texture = -1, leak = -1, taps = -1, branch = -1, rect = -1, kclip = -1;
+        int shape = -1, threshold = -1, sharpness = -1, texture = -1, leak = -1, taps = -1, branch = -1, rect = -1, kclip = -1, knee = -1;
     };
     std::vector<Layer> layer;
     int control = 0, curve = 0;

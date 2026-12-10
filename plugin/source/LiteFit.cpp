@@ -53,7 +53,8 @@ constexpr int skip = 8192, lbfgsHistory = 30, adamSteps = 1000, adamBatch = 16, 
 constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satWave = 2, satEdge = 4, satThr = 1.5, satSoft = .25, wLevel = .002,
                  wDc = 1, wLateTap = .005, wAmount = .01;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, mels = 256, bandCount = 5;
-constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, clipValues = 11 + 5 * (signals + maxKnobs), maxLayers = 7;
+constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, clipValues = 12 + 5 * (signals + maxKnobs), maxLayers = 7;
+constexpr int kneeAt = clipValues - 1;  // the clip's knee exponent n: x (1 + |x|^n)^(-1/n), 1 the rational curve
 #if defined(LITEFIT_LANES)
 constexpr int lanes = 8;  // a ymm register, two NEON registers
 #else
@@ -210,6 +211,20 @@ inline V expv(V x) {  // |rel err| < 1e-14 on [-700, 700]
 }
 #endif
 LITEFIT_HOT inline V sigmoidv(V z) { return 1.0 / (1.0 + expv(-z)); }
+LITEFIT_HOT inline V logv(V x) {  // x > 0: e ln 2 + 2 atanh(s), s = (m - 1) / (m + 1), m in [sqrt(1/2), sqrt(2))
+    V e, m;
+    for (int i = 0; i < lanes; i++) {
+        int k;
+        m.a[i] = std::frexp(x.a[i], &k) * 2;
+        e.a[i] = k - 1;
+        if (m.a[i] > 1.41421356) { m.a[i] /= 2; e.a[i] += 1; }
+    }
+    const V t = (m - 1.0) / (m + 1.0), t2 = t * t;
+    V sum = V{} + 1.0 / 19;
+    for (const double k : {1.0 / 17, 1.0 / 15, 1.0 / 13, 1.0 / 11, 1.0 / 9, 1.0 / 7, 1.0 / 5, 1.0 / 3, 1.0})
+        sum = sum * t2 + k;
+    return e * .6931471805599453 + 2.0 * t * sum;
+}
 template <typename F> LITEFIT_HOT V gather(F f) { V r; for (int i = 0; i < lanes; ++i) r.a[i] = f(i); return r; }
 
 // ---------------------------------------------------------------- per evaluation and per piece derived values
@@ -218,7 +233,7 @@ struct Shared {
     Recipe r;
     int L, nk, nkf;
     double lg, la, fa, sa, dlg, dla, dfa, dsa;
-    double og[maxLayers], dog[maxLayers], bg[maxLayers], p[maxLayers][clipValues], dp[maxLayers][11];
+    double og[maxLayers], dog[maxLayers], bg[maxLayers], p[maxLayers][clipValues], dp[maxLayers][12];
 };
 
 Shared derive(const Model& m, const Recipe& r) {
@@ -262,6 +277,8 @@ Shared derive(const Model& m, const Recipe& r) {
         p[4] = bounded(th(at.shape), .25, 8); d[4] = boundedSlope(th(at.shape), .25, 8);
         p[5] = bounded(th(at.texture), 0, 2); d[5] = boundedSlope(th(at.texture), 0, 2);
         p[6] = bounded(th(at.leak), 0, .35); d[6] = boundedSlope(th(at.leak), 0, .35);
+        const double rk = th(at.knee), rkc = std::clamp(rk, std::log(.5), std::log(8.0));
+        p[kneeAt] = std::exp(rkc); d[11] = rk == rkc ? p[kneeAt] : 0;
         p[7] = s.lg; p[8] = s.la; p[9] = s.og[l]; d[9] = s.dog[l];
         const double tb = std::tanh(th(at.bias));
         p[10] = 1.5 * tb; d[10] = 1.5 * (1 - tb * tb);
@@ -865,6 +882,19 @@ struct Pack {
     LITEFIT_HOT V restAbs(int l, bool inverse) const {
         return gather([&](int i) { const double b = s.p[l][10] + ln[i].kc[l][1], r = std::sqrt(b * b + 1e-6); return inverse ? 1 / r : r; });
     }
+    // the clip's gain q = (1 + u^n)^(-1/n) at u = sh |sb|, u^(n - 1) / (1 + u^n) (q's slope over u is -q times it) and d ln q / dn
+    struct Knee {
+        V q, wu, dn;
+    };
+    LITEFIT_HOT static Knee knee(V u, double n) {
+        const V lu = logv(u);
+        if (n == 1) {
+            const V q = 1.0 / (1.0 + u);
+            return {q, q, logv(1.0 + u) - u * q * lu};
+        }
+        const V un = expv(lu * n), L = logv(1.0 + un), w = un / (1.0 + un);
+        return {expv(L * (-1 / n)), w / u, (L * (1 / n) - w * lu) * (1 / n)};
+    }
     LITEFIT_HOT void clipForward(int l, std::vector<float>& out) {
         const int nc = signals + s.nk;
         const double* p = s.p[l];
@@ -884,7 +914,7 @@ struct Pack {
             const V sb = sp + p10 + mv[4], sa = root(sb * sb + 1e-6);
             const V gate = sigmoidv((sa - p[2] * atLeast(1.0 + mv[1], .25)) * p[3]);
             const V sh = p[4] * atLeast(1.0 + mv[2] + p[5] * gate, .25);
-            const V cl = sb / (1.0 + sh * sa) - p10 / (1.0 + sh * rest);
+            const V cl = p[kneeAt] == 1 ? sb / (1.0 + sh * sa) - p10 / (1.0 + sh * rest) : sb * knee(sh * sa, p[kneeAt]).q - p10 * knee(sh * rest, p[kneeAt]).q;
             restore = p[8] * restore + (1.0 - p[8]) * ((sp - cl) * p[7]);
             store(at(out, t), (cl + p[6] * restore) * p9);
             store(at(w.d[l], t), d);
@@ -998,7 +1028,7 @@ struct Pack {
         const int nc = signals + s.nk;
         const double* p = s.p[l];
         const double* m = p + 11;
-        V bs[5], acc[11], sig[5 * signals], tot[5], carryR, carryD;
+        V bs[5], acc[12], sig[5 * signals], tot[5], carryR, carryD;
         for (int j = 0; j < 5; j++)
             bs[j] = base(l, j);
         const V p0 = drive(l), p9 = level(l), p10 = bias(l), rest = restAbs(l, false), invRest = restAbs(l, true);
@@ -1015,7 +1045,8 @@ struct Pack {
             const V mtt = 1.0 + mv[1], thr = p[2] * atLeast(mtt, .25);
             const V gate = sigmoidv((sa - thr) * p[3]);
             const V mm = 1.0 + mv[2] + p[5] * gate, mmc = atLeast(mm, .25), sh = p[4] * mmc;
-            const V iden = 1.0 / (1.0 + sh * sa), iden0 = 1.0 / (1.0 + sh * rest), c1 = sb * iden, c0 = p10 * iden0, cl = c1 - c0;
+            const Knee k1 = knee(sh * sa, p[kneeAt]), k0 = knee(sh * rest, p[kneeAt]);
+            const V c1 = sb * k1.q, c0 = p10 * k0.q, cl = c1 - c0;
             const V uu = (sp - cl) * p[7];
             const V go = load(at(w.g, t));
             acc[9] += go * (cl + p[6] * r);
@@ -1028,11 +1059,12 @@ struct Pack {
             acc[7] += gu * (sp - cl);
             V gsp = gu * p[7];
             gcl -= gu * p[7];
-            V gsb = gcl * iden;
-            const V gden = -gcl * c1 * iden, gden0 = gcl * c0 * iden0;
+            V gsb = gcl * k1.q;
+            const V gden = -gcl * c1 * k1.wu, gden0 = gcl * c0 * k0.wu;
             const V gsh = gden * sa + gden0 * rest;
             V gsa = gden * sh;
-            acc[10] -= gcl * iden0 - gden0 * sh * p10 * invRest;
+            acc[10] -= gcl * k0.q - gden0 * sh * p10 * invRest;
+            acc[11] += gcl * (c1 * k1.dn - c0 * k0.dn);
             acc[4] += gsh * mmc;
             const V gmm = above(mm, .25, gsh * p[4]);
             acc[5] += gmm * gate;
@@ -1072,6 +1104,7 @@ struct Pack {
             a.gkc[l][0] += acc[0].a[i] * p[0] * e0; a.gkc[l][1] += acc[10].a[i]; a.gkc[l][2] += acc[9].a[i] * p[9] * e2;
             for (int k = 0; k < 11; k++)
                 gp[k] += acc[k].a[i] * (k == 0 ? e0 : k == 9 ? e2 : 1.0);
+            gp[kneeAt] += acc[11].a[i];
             for (int j = 0; j < 5; j++) {
                 for (int k = 0; k < signals; k++)
                     gp[11 + j * nc + k] += sig[j * signals + k].a[i];
@@ -1316,6 +1349,7 @@ void laneChain(const Shared& s, const Lane& a, Acc& acc) {
         } else {
             for (int i = 0; i < 11 + 5 * (signals + s.nk); i++)
                 acc.gp[l][i] += a.gp[l][i];
+            acc.gp[l][kneeAt] += a.gp[l][kneeAt];
             for (int c = 0; at.kclip >= 0 && c < 3; c++) {
                 acc.g[static_cast<size_t>(at.kclip + c * maxCurve + a.kci)] += a.gkc[l][c] * (1 - a.kcf);
                 acc.g[static_cast<size_t>(at.kclip + c * maxCurve + a.kci + 1)] += a.gkc[l][c] * a.kcf;
@@ -1388,6 +1422,7 @@ void sharedChain(const Shared& s, Acc& acc) {
             g[at.shape] += gp[4] * d[4]; g[at.texture] += gp[5] * d[5]; g[at.leak] += gp[6] * d[6];
             glg += gp[7]; gla += gp[8]; gog += gp[9];
             g[at.bias] += gp[10] * d[10];
+            g[at.knee] += gp[kneeAt] * d[11];
             for (int j = 0; j < 5; j++)
                 for (int k = 0; k < nc; k++) {
                     const double t = std::tanh(m.theta[static_cast<size_t>(at.mix + j * nc + k)]);
@@ -2045,6 +2080,7 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
             at.sharpness = add(p + "clip_gate_sharpness_raw", {rawBounded(6, 1, 12)});
             at.texture = add(p + "texture_amount_raw", {rawBounded(0, 0, 2)});
             at.leak = add(p + "post_clip_low_leak_raw", {rawBounded(.04, 0, .35)});
+            at.knee = add(p + "clip_knee_raw", {0.0});
             if (clipKnob >= 0)
                 at.kclip = add(p + "kclip", std::vector<double>(3 * maxCurve, 0.0));
         }
@@ -2119,6 +2155,7 @@ Model loadProfile(const std::string& text, int points) {
         set(at.sharpness, rawBounded(value(e.getProperty("clip_gate_sharpness", 6.0)), 1, 12));
         set(at.texture, rawBounded(value(e.getProperty("texture_amount", 0.0)), 0, 2));
         set(at.leak, rawBounded(value(e.getProperty("post_clip_low_leak", .04)), 0, .35));
+        set(at.knee, std::log(value(e.getProperty("clip_knee", 1.0))));
     }
     for (int j = 0; j < nk; j++) {  // F.interpolate(align_corners=True) onto the recipe's curve points
         const juce::var& c = d["knobs"][j]["curve"];
@@ -2177,7 +2214,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
             ", \"clip_enabled\": " + (isClip ? "true" : "false") + ", \"biquad_enabled\": " + (mode == biquad ? "true" : "false") +
             ", \"biquad_sections\": " + sectionsJson + ", \"post_clip_low_leak\": " + number(isClip ? s.p[l][6] : .04) +
             ", \"control_mix\": " + list(6, [&](int j) { return list(nc, [&](int k) { return number(isClip ? 2 * std::tanh(th(at.mix + j * nc + k)) : 0.0); }); }) +
-            ", \"clip_shape\": " + number(isClip ? s.p[l][4] : 1.0) + ", \"clip_gate_threshold\": " + number(isClip ? s.p[l][2] : .55) +
+            ", \"clip_shape\": " + number(isClip ? s.p[l][4] : 1.0) + (isClip && s.p[l][kneeAt] != 1 ? ", \"clip_knee\": " + number(s.p[l][kneeAt]) : "") + ", \"clip_gate_threshold\": " + number(isClip ? s.p[l][2] : .55) +
             ", \"clip_gate_sharpness\": " + number(isClip ? s.p[l][3] : 6.0) + ", \"texture_amount\": " + number(isClip ? s.p[l][5] : 0.0) +
             ", \"edge_texture_amount\": 0.0, \"edge_texture_gain\": 4.0, \"hysteresis_amount\": 0.0, \"sag_amount\": 0.0, \"sag_decay\": 0.988}";
         layersJson += (l ? ",\n  " : "") + json;
