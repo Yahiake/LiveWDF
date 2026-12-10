@@ -21,7 +21,7 @@
  * 64, scaled to the pedal's 64); its codec work runs a few steps a call, so the worst call is mostly per sample too */
 #define LEAN_LOOPER_CYCLES ((2170u + 300u * GP5_BLOCK) * 64u / GP5_BLOCK)
 #define LEAN_LOOPER_WORST_CYCLES ((9670u + 987u * GP5_BLOCK) * 64u / GP5_BLOCK)
-#define LEAN_RAM_ARENA 7680u            /* per Lite slot: the largest Lite (5150 III) is 7556 B; ten fit the 128 KB bank */
+#define LEAN_RAM_ARENA 7560u            /* per Lite slot: the largest Lite (5150 III) is 7556 B; ten fit the 128 KB bank */
 /* A patch with slots on the control CPU (lean_patch.ctl): the DSP waits for the run's answer, which comes first in the
  * link's exchange; the wire's bytes up to it per 64 samples, 192 cycles a byte */
 #define LEAN_OVF_WAIT_CYCLES ((40u + 4u * GP5_BLOCK) * 192u * 64u / GP5_BLOCK)

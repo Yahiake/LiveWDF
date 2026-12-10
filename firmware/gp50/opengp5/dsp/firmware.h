@@ -57,7 +57,7 @@ static void fw_init(void)
     rig_reset();
 }
 
-static uint32_t looper_last, looper_worst, fw_worst, link_seq, link_lag, link_wait, busy_worst, ovf_wait_worst;
+static uint32_t looper_last, looper_worst, fw_worst, link_seq, link_lag, link_wait, busy_worst, ovf_wait_worst, gap_worst;
 static float dry[GP5_BLOCK];
 static int ovf_on;
 static uint32_t ovf_n, ovf_miss;
@@ -115,6 +115,9 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
     uint32_t t0 = GP5_CYCLE_COUNT(), busy = GP5_CYCLES_LAST - link_wait;    /* the last block without its waits on the wire */
     float peak;
     (void)in;
+    static uint32_t t_last;                         /* the time between two blocks' starts: past one block, held back */
+    gap_worst = t0 - t_last > gap_worst ? t0 - t_last : gap_worst;
+    t_last = t0;
     busy_worst = busy > busy_worst ? busy : busy_worst;
     link_wait = 0;
     if (tuner_on) {
@@ -185,15 +188,17 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
 GP5_CODE_RAM static void put_status(uint8_t *p, int reset)
 {
     uint32_t w[LEAN_STATUS_WORDS];
+    gp5_yield();
     w[LEAN_ST_LOOP] = (uint32_t)(looper.state | lean_looper_can_undo(&looper) << 8 | looper.undone << 9 | looper.rd << 10);
     w[LEAN_ST_POS] = looper.pos;
     w[LEAN_ST_LEN] = looper.len;
     w[LEAN_ST_REC] = looper.rec;
     w[LEAN_ST_CAP] = looper.cap;
     w[LEAN_ST_TUNER] = tuner_on ? (uint32_t)(tuner.hz * 1000.0f) : 0u;
+    rig_status(w);
+    gp5_yield();
     w[LEAN_ST_IN_PEAK] = (uint32_t)(in_peak * 1e6f);
     w[LEAN_ST_OUT_PEAK] = (uint32_t)(out_peak * 1e6f);
-    rig_status(w);
     w[LEAN_ST_LOOPER_LAST] = looper_last;
     w[LEAN_ST_LOOPER_WORST] = looper_worst;
     w[LEAN_ST_FW_WORST] = fw_worst;
@@ -203,12 +208,14 @@ GP5_CODE_RAM static void put_status(uint8_t *p, int reset)
     w[LEAN_ST_OVF_MISS] = ovf_miss;
     w[LEAN_ST_BUSY_WORST] = busy_worst;
     w[LEAN_ST_OVF_WAIT_WORST] = ovf_wait_worst;
+    w[LEAN_ST_GAP_WORST] = gap_worst;
     in_peak = out_peak = mix_peak = 0.0f;
     clips = 0;
     if (reset) {
-        rig_total_worst = looper_worst = fw_worst = busy_worst = ovf_wait_worst = 0;
+        rig_total_worst = looper_worst = fw_worst = busy_worst = ovf_wait_worst = gap_worst = 0;
         for (unsigned s = 0; s < LEAN_SLOTS; s++) rig[s].worst = 0;
     }
+    gp5_yield();
     for (unsigned i = 0; i < LEAN_STATUS_WORDS; i++)
         for (unsigned b = 0; b < 4u; b++) p[4u + 4u * i + b] = (uint8_t)(w[i] >> (8u * b));
 }
