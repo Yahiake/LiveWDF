@@ -268,16 +268,27 @@ constexpr size_t maxSections = 32;
 
 // The biquads with these poles and zeros, after the coincident pairs cancel: none when a pole sits on or outside
 // the unit circle or there are too many. A pair cancels only while the error it leaves at its own peak is ~-100 dB.
+// A complex root cancels together with its conjugate: factors() builds both from the one above the axis, so a real
+// root taking one of a nearly real pair, as the rounding of a nearly double root decides, doubled the other.
 std::optional<std::vector<Section>> sections(Roots poles, Roots zeros) {
-    for (auto zero = zeros.begin(); zero != zeros.end();) {
-        const auto pole = std::ranges::min_element(poles, {}, [&](Complex p) { return std::abs(p - *zero); });
-        if (pole != poles.end() && std::abs(*pole - *zero) <= 1e-12 + 1e-5 * std::abs(1. - std::abs(*pole))) {
+    Roots kept;
+    for (const auto zero : zeros) {
+        if (zero.imag() < 0.)
+            continue;
+        const auto pole = std::ranges::min_element(poles, {}, [&](Complex p) { return p.imag() < 0. ? 4. : std::abs(p - zero); });
+        if (pole != poles.end() && pole->imag() >= 0. && (pole->imag() > 0.) == (zero.imag() > 0.)
+            && std::abs(*pole - zero) <= 1e-12 + 1e-5 * std::abs(1. - std::abs(*pole))) {
+            const Complex cancelled = *pole;
             poles.erase(pole);
-            zero = zeros.erase(zero);
+            if (cancelled.imag() > 0.)
+                poles.erase(std::ranges::find(poles, std::conj(cancelled)));
         } else {
-            ++zero;
+            kept.push_back(zero);
+            if (zero.imag() > 0.)
+                kept.push_back(std::conj(zero));
         }
     }
+    zeros = std::move(kept);
     if (std::ranges::any_of(poles, [](Complex p) { return std::abs(p) >= 1.; }))
         return std::nullopt;
     auto denominators = factors(poles), numerators = factors(zeros);
