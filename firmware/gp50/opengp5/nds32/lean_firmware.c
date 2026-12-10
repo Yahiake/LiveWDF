@@ -397,23 +397,136 @@ void lean_engine_status_get(lean_engine_status *s)
 }
 
 static uint32_t store_id(unsigned n) { return 0x4C575231u + n; }   /* "LWR1".. ("LWQ1".. had no control-CPU slots) */
-/* a saved patch names models by their place in this pack's table: one saved with another pack is not taken */
-typedef struct { uint32_t pack; lean_patch p; } stored_patch;
+/* A saved patch names each slot's model and knobs by their names' FNV-1a, so it loads with any pack: a knob it does
+ * not have takes the model's default, a model the pack lacks leaves the slot empty. The record: "LWP2", name, exp,
+ * level, bpm10, order, ctl, per switch its slot, other, on and knob id (0xFFFF: the slot on / off), then per slot the
+ * model id (0: none), on, the knob count and per knob its id and value. Older saves named models by their row in the
+ * pack they were saved with (stored_v1): lean_old_packs maps those rows. */
+#define STORE_V2 0x3250574Cu
+#define STORE_V2_SLOTS 51u
+typedef struct {
+    uint32_t pack; char name[14]; uint8_t exp, level; uint16_t bpm10;
+    struct { uint8_t model, on, knob[11]; } slot[LEAN_SLOTS]; uint8_t order[LEAN_SLOTS]; uint16_t ctl; lean_assign assign[LEAN_SWITCHES];
+} stored_v1;
+_Static_assert(sizeof(stored_v1) == 204u && offsetof(stored_v1, assign) == 192u, "the saves of the e8 and e9 images");
 
-int lean_store_load(unsigned n, lean_patch *p)       /* one saved before switch assignments loads with none */
+static uint32_t name_id(const char *s)
 {
-    stored_patch s;
-    memset(&s, 0, sizeof s);
-    unsigned got = gp5_store_load(store_id(n), &s, sizeof s);
-    if ((got != sizeof s && got != offsetof(stored_patch, p.assign)) || s.pack != lean_pack_id) return 0;
-    *p = s.p;
+    uint32_t h = 2166136261u;
+    while (*s) h = (h ^ (uint8_t)*s++) * 16777619u;
+    return h;
+}
+static unsigned knob_id(unsigned m, unsigned k)      /* a second knob of the same name counts on from the first's */
+{
+    const char *const *n = lean_model_table[m].knob_name;
+    uint32_t h = name_id(n[k]);
+    for (unsigned j = 0; j < k; j++) h += !strcmp(n[j], n[k]);
+    return (h ^ h >> 16) & 0xFFFFu;
+}
+static unsigned knob_of(unsigned m, unsigned id)     /* the model's knob with that id, or 0xFF */
+{
+    for (unsigned k = 0; m < lean_model_count && k < lean_model_table[m].knobs; k++)
+        if (knob_id(m, k) == id) return k;
+    return 0xFFu;
+}
+static unsigned model_of_id(uint32_t id)
+{
+    for (unsigned m = 0; id && m < lean_model_count; m++)
+        if (name_id(lean_model_table[m].name) == id) return m;
+    return LEAN_NO_MODEL;
+}
+
+static void slot_of(lean_slot *d, unsigned m, unsigned on)  /* the model at its defaults; the saved knobs go on top */
+{
+    lean_slot_set(d, m);
+    d->on = (uint8_t)(m != LEAN_NO_MODEL && on);
+}
+
+static int load_v1(const stored_v1 *s, lean_patch *p)
+{
+    const lean_old_pack *o = 0;
+    for (unsigned i = 0; i < lean_old_pack_count; i++) if (lean_old_packs[i].pack == s->pack) o = &lean_old_packs[i];
+    if (!o) return 0;
+    memcpy(p->name, s->name, sizeof p->name);
+    p->exp = s->exp, p->level = s->level, p->bpm10 = s->bpm10, p->ctl = s->ctl;
+    memcpy(p->order, s->order, sizeof p->order);
+    for (unsigned i = 0; i < LEAN_SLOTS; i++) {
+        const uint8_t *r = s->slot[i].model < o->count ? o->row[s->slot[i].model] : 0;
+        slot_of(&p->slot[i], r ? r[0] : LEAN_NO_MODEL, s->slot[i].on);
+        for (unsigned k = 0; r && r[0] != LEAN_NO_MODEL && k < LEAN_KNOBS; k++)
+            if (r[1u + k] < LEAN_KNOBS) p->slot[i].knob[r[1u + k]] = s->slot[i].knob[k];
+    }
+    for (unsigned w = 0; w < LEAN_SWITCHES; w++) {
+        lean_assign a = s->assign[w];
+        unsigned m = a.slot && a.slot <= LEAN_SLOTS ? s->slot[a.slot - 1u].model : 0xFFu;
+        if (a.knob != LEAN_ASSIGN_BLOCK) a.knob = m < o->count && a.knob < LEAN_KNOBS ? o->row[m][1u + a.knob] : 0xFFu;
+        p->assign[w] = m < o->count && a.knob != 0xFFu ? a : (lean_assign){ 0, 0, 0, 0 };
+    }
+    return 1;
+}
+
+int lean_store_load(unsigned n, lean_patch *p)
+{
+    static uint8_t b[GP5_STORE_MAX];
+    unsigned got = gp5_store_load(store_id(n), b, sizeof b), at = STORE_V2_SLOTS;
+    memset(p, 0, sizeof *p);
+    if (got < 4u) return 0;
+    if ((b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24) != STORE_V2) {   /* one saved before switch assignments: none */
+        stored_v1 s;
+        memset(&s, 0, sizeof s);
+        memcpy(&s, b, got < sizeof s ? got : sizeof s);
+        return (got == sizeof s || got == offsetof(stored_v1, assign)) && load_v1(&s, p);
+    }
+    if (got < at) return 0;
+    memcpy(p->name, b + 4, 14);
+    p->exp = b[18], p->level = b[19], p->bpm10 = (uint16_t)(b[20] | b[21] << 8);
+    memcpy(p->order, b + 22, LEAN_SLOTS);
+    p->ctl = (uint16_t)(b[34] | b[35] << 8);
+    for (unsigned i = 0; i < LEAN_SLOTS; i++) {
+        if (at + 6u > got) return 0;
+        unsigned m = model_of_id(b[at] | b[at + 1] << 8 | b[at + 2] << 16 | (uint32_t)b[at + 3] << 24), k = b[at + 5];
+        slot_of(&p->slot[i], m, b[at + 4]);
+        for (at += 6u; k-- && at + 3u <= got; at += 3u) {
+            unsigned q = knob_of(m, b[at] | b[at + 1] << 8);
+            if (q < LEAN_KNOBS) p->slot[i].knob[q] = b[at + 2];
+        }
+    }
+    for (unsigned w = 0; w < LEAN_SWITCHES; w++) {
+        const uint8_t *a = b + 36 + 5u * w;
+        unsigned s = a[0], id = a[3] | a[4] << 8;
+        lean_assign v = { a[0], LEAN_ASSIGN_BLOCK, a[1], a[2] };
+        if (s && s <= LEAN_SLOTS && id != 0xFFFFu) v.knob = (uint8_t)knob_of(p->slot[s - 1u].model, id);
+        p->assign[w] = s && s <= LEAN_SLOTS && v.knob != 0xFFu ? v : (lean_assign){ 0, 0, 0, 0 };
+    }
     return 1;
 }
 
 int lean_store_save(unsigned n, const lean_patch *p)
 {
-    stored_patch s = { lean_pack_id, *p };
-    return gp5_store_save(store_id(n), &s, sizeof s);
+    static uint8_t b[GP5_STORE_MAX];
+    unsigned at = STORE_V2_SLOTS;
+    put32(b, STORE_V2);
+    memcpy(b + 4, p->name, 14);
+    b[18] = p->exp, b[19] = p->level, b[20] = (uint8_t)p->bpm10, b[21] = (uint8_t)(p->bpm10 >> 8);
+    memcpy(b + 22, p->order, LEAN_SLOTS);
+    b[34] = (uint8_t)p->ctl, b[35] = (uint8_t)(p->ctl >> 8);
+    for (unsigned w = 0; w < LEAN_SWITCHES; w++) {
+        const lean_assign *a = &p->assign[w];
+        unsigned m = a->slot && a->slot <= LEAN_SLOTS ? p->slot[a->slot - 1u].model : LEAN_NO_MODEL;
+        unsigned id = a->knob == LEAN_ASSIGN_BLOCK || m >= lean_model_count ? 0xFFFFu : knob_id(m, a->knob);
+        uint8_t *d = b + 36 + 5u * w;
+        d[0] = a->slot, d[1] = a->other, d[2] = a->on, d[3] = (uint8_t)id, d[4] = (uint8_t)(id >> 8);
+    }
+    for (unsigned i = 0; i < LEAN_SLOTS; i++) {
+        unsigned m = p->slot[i].model, k = m < lean_model_count ? lean_model_table[m].knobs : 0u;
+        put32(b + at, m < lean_model_count ? name_id(lean_model_table[m].name) : 0u);
+        b[at + 4] = p->slot[i].on, b[at + 5] = (uint8_t)k;
+        for (at += 6u; k; k--, at += 3u) {
+            unsigned q = lean_model_table[m].knobs - k, id = knob_id(m, q);
+            b[at] = (uint8_t)id, b[at + 1] = (uint8_t)(id >> 8), b[at + 2] = p->slot[i].knob[q];
+        }
+    }
+    return gp5_store_save(store_id(n), b, at);
 }
 
 #define GLOBAL_ID 0x4C574731u                                  /* "LWG1" */

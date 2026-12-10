@@ -10,7 +10,7 @@ per block: the E23 cost table for Lites, the rig's own measurement (rig_emu.py) 
 has a number. Writes firmware/gp50/opengp5/nds32/lean_pack.c (in git) and lean_pack_data.c (not), OUT_DIR/manifest.json and
 OUT_DIR/blobs/. Fails when a factory patch does not
 fit the budget rule (lean_models.c)."""
-import argparse, csv, json, re, struct, subprocess, sys, zlib
+import argparse, csv, functools, json, re, struct, subprocess, sys, zlib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 import numpy as np
@@ -610,9 +610,24 @@ def main():
     arena, delay = (int(re.search(rf'#define {n} (\d+)u', header).group(1)) for n in ('LEAN_RAM_ARENA', 'LEAN_DELAY_EXTRA'))
     if any(m['ram'] > arena + delay * (m['kind'] == 'Delay') for m in models if m['engine'] in (LITE, MOD)):
         sys.exit('a model is larger than its DSP arena: raise LEAN_RAM_ARENA or LEAN_DELAY_EXTRA in ui/lean_models.h')
-    pack_id = zlib.crc32('\n'.join(f'{m["name"]}/{m["kind"]}/{len(m["knobs"])}' for m in models).encode())
-    c += ['};', 'const unsigned lean_model_count = sizeof lean_model_table / sizeof lean_model_table[0];',
-          f'const uint32_t lean_pack_id = 0x{pack_id:08x}u;', '',
+    fnv = lambda s: functools.reduce(lambda h, b: (h ^ b) * 16777619 & 0xFFFFFFFF, s.encode(), 2166136261)
+    knob_id = lambda h: (h ^ h >> 16) & 0xFFFF
+    knob_ids = lambda ks: {knob_id(fnv(n) + [k for k, _ in ks[:i]].count(n) & 0xFFFFFFFF) for i, (n, _) in enumerate(ks)}
+    if len({fnv(m['name']) for m in models} - {0}) < len(models) or any(len(knob_ids(m['knobs'])) < len(m['knobs']) for m in models):
+        sys.exit('a saved patch names models and knobs by their names\' FNV-1a (lean_firmware.c name_id): rename the clash')
+    c += ['};', 'const unsigned lean_model_count = sizeof lean_model_table / sizeof lean_model_table[0];', '']
+    old = json.loads(Path(__file__).with_name('saved_packs.json').read_text())     # packs whose saves named models by row
+    nth = lambda ks: [(k, ks[:j].count(k)) for j, k in enumerate(ks)]              # a repeated knob name by its turn
+    for o in old:                                  # per old row: this pack's row, then each old knob's place here
+        c.append(f'static const uint8_t old_{o["pack"]}[][1 + LEAN_KNOBS] = {{')
+        for name, *knobs in o['models']:
+            i = index.get(name)
+            new = nth([n for n, _ in models[i]['knobs']]) if i is not None else []
+            row = [0xFF if i is None else i] + [new.index(k) if k in new else 0xFF for k in nth(knobs)]
+            c.append(f'    {{ {", ".join(map(str, row + [0xFF] * (1 + LEAN_KNOBS - len(row))))} }},')
+        c.append('};')
+    c += ['const lean_old_pack lean_old_packs[] = {', *[f'    {{ 0x{o["pack"]}u, {len(o["models"])}u, old_{o["pack"]} }},' for o in old],
+          '};', 'const unsigned lean_old_pack_count = sizeof lean_old_packs / sizeof lean_old_packs[0];', '',
           'const lean_patch lean_factory[] = {']
     levels = []
     for pname, slots, order, ctl in patches:

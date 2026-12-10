@@ -107,7 +107,11 @@ typedef struct {
 
 extern const lean_model lean_model_table[];
 extern const unsigned lean_model_count;
-extern const uint32_t lean_pack_id;
+/* a pack whose saves named models by row (before saves named them by name): per old row this pack's row, then where
+ * each of the old row's knobs is here (0xFF: gone) */
+typedef struct { uint32_t pack; unsigned count; const uint8_t (*row)[1u + LEAN_KNOBS]; } lean_old_pack;
+extern const lean_old_pack lean_old_packs[];
+extern const unsigned lean_old_pack_count;
 extern const lean_patch lean_factory[];
 extern const unsigned lean_factory_count;
 extern const float lean_adjust_w[LEAN_ADJUST_POINTS];
