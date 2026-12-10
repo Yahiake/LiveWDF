@@ -859,6 +859,12 @@ private:
     void earlyStep(double sample, double scale) noexcept;
     // Stage 1 the audio thread did not wait for: until it finishes the amp plays on one core and leaves the right engine alone.
     bool rightBusy_ = false;
+    // Which engines and Lites play a block, decided once at its start.
+    struct BlockRoute {
+        bool profileOnly, lightOnly, modulationLite, modulationPlays, rightBusy, linked, lanesShared, processStereo, twoCores,
+            secondEngine;
+    };
+    BlockRoute chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo, bool compiledPreview, bool oversampled) const noexcept;
     void waitRight() noexcept {
         if (std::exchange(rightBusy_, false)) {
             rightWorker_.join();
