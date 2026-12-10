@@ -378,9 +378,9 @@ struct Linear {
 
 // By central differences of the step; base is left at the operating point.
 std::optional<Linear> linearise(wdf::Engine& base, wdf::Engine& probe, const EqLight::Moves& pots,
-                                             const EqLight::Moves& varRes, const EqLight::Moves& resistors,
-                                             const std::vector<double>& sources, size_t input, size_t outputIndex,
-                                             double& outputDc, std::string& error) {
+                                const EqLight::Moves& varRes, const EqLight::Moves& resistors,
+                                const std::vector<double>& sources, size_t input, size_t outputIndex,
+                                double& outputDc, std::string& error) {
     for (auto* engine : {&base, &probe}) {
         if (!engine->setParametersByIndex(pots, varRes, resistors)) {
             error = "the knob settings did not apply";
