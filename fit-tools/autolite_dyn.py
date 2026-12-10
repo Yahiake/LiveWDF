@@ -787,7 +787,8 @@ def fit(slug, ref=None, log=print):
 
 
 # ---------------------------------------------------------------- 5b. the static law calibrated to Full
-CAL_STAIR = np.arange(-60., 12.1, 3.)  # up to +12 dBFS: a device whose default threshold sits high still compresses
+CAL_STAIR = np.arange(-90., 12.1, 1.5)  # up to +12 dBFS: a device whose default threshold sits high still compresses; from -90 dBFS
+# in 1.5 dB steps: a gate rests below -70 dBFS and opens on a cliff a coarser grid steps over
 CAL_STEP, CAL_FRAME = RATE // 2, RATE // 50
 
 
@@ -871,7 +872,7 @@ def calibrate(doc, prof, slug, log=print):
     """The sidechain's static law fitted to Full's: the detector's diode, gain law (one value per position of its knob, or per
     throw of its switch) and attack/release scale outside, the map to control volts (resting volts per position of its knob,
     slopes) solved exactly inside, in dB of the gain element's measured law. Full's own sense and control volts drive it: a
-    3 dB 1 kHz staircase at default and at each of those positions, program material and a burst at default. The fit alone can park
+    1.5 dB 1 kHz staircase at default and at each of those positions, program material and a burst at default. The fit alone can park
     the diode above what the sense swings (dbx 160: no gain reduction at any level) or the rest volts off (CS-3 -5 dB)."""
     from scipy.optimize import least_squares, lsq_linear
     A = al()
@@ -904,7 +905,7 @@ def calibrate(doc, prof, slug, log=print):
                 out[i] = y
         return np.array(out)
     sp_, cp_ = (prof["sense"]["part"], prof["sense"]["pin"]), (prof["control"]["part"], prof["control"]["pin"])
-    key = json.dumps([A.circuit(doc), A.bench(bench_sha()), prof["removed"], sp_, cp_, [r[0] for r in rows]])
+    key = json.dumps([A.circuit(doc), A.bench(bench_sha()), prof["removed"], sp_, cp_, [r[0] for r in rows], CAL_STAIR.tolist()])
     cache = f"{OUT}/calibration/{slug}-{hashlib.sha1(key.encode()).hexdigest()[:10]}.npz"
     os.makedirs(os.path.dirname(cache), exist_ok=True)
     if not os.path.exists(cache):
