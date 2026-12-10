@@ -447,13 +447,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
         return loss / std::max(sum[features * features + features + 1], 1e-300);
     };
-    const auto solve = [&](auto sum, std::array<double, features>& best) {
-        // neighbouring slopes held together a little, so a knot the pool's levels never reach continues the last one they do
-        double ridge = 0;
-        for (size_t a = 0; a < features; ++a)
-            ridge += 1e-4 / features * sum[a * features + a];
-        for (size_t a = 2; a < features; ++a)
-            sum[a * features + a] += ridge, sum[(a - 1) * features + a - 1] += ridge, sum[(a - 1) * features + a] -= ridge;
+    const auto solve = [&](const auto& sum, std::array<double, features>& best) {
         double bestLoss = 1e300;
         for (const double sign : {1., -1.}) {
             std::array<double, features> map{};
