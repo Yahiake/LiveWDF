@@ -2323,12 +2323,12 @@
     {
       "id": "Bias pot",
       "properties": {
-        "calibrate": "-52 at Bias pot.wiper",
+        "calibrate": "-52..-35 at Bias pot.wiper",
         "internal": "true",
         "label": "Bias",
         "powerAmp": "1",
         "taper": "Linear",
-        "taperNote": "AB763 10K-L bias pot, set to the 8.1K / 1.9K split as drawn; the sheet's -52 V on the 6V6 grids"
+        "taperNote": "AB763 10K-L bias pot, set to the 8.1K / 1.9K split as drawn; the sheet gives -52 V, the service pre-set check about -35 V"
       },
       "type": "pot",
       "values": {

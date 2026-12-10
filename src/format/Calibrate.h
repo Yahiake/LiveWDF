@@ -10,6 +10,7 @@
 #include "format/Unit.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <stdexcept>
 #include <string>
@@ -52,14 +53,28 @@ inline Unit calibrated(const LiveWDFDocument& doc, Unit unit, double fs) {
         if (now >= low && now <= high)
             continue;
         const double target = now < low ? low : high;
-        auto& pos = unit.set[trim.id + ".pos"];
+        const auto key = trim.id + ".pos";
+        const double from = unit.set.contains(key) ? unit.set.at(key) : trim.values.at("pos");
+        auto& pos = unit.set[key];
         const auto error = [&](double p) { return pos = p, testPointVolts(doc, unit, point, fs) - target; };
-        double lo = 0., hi = 1., atLo = error(lo);
-        if (const double atHi = error(hi); atLo * atHi > 0.) {
-            pos = std::abs(atLo) < std::abs(atHi) ? lo : hi;
+        // The test point need not move one way over the whole travel (a bias trimmer can saturate a stage at
+        // one end), so the travel is scanned first and the crossing nearest the trimmer's place is taken.
+        constexpr int steps = 16;
+        std::array<double, steps + 1> errors{};
+        for (int i = 0; i <= steps; ++i)
+            errors[static_cast<size_t>(i)] = error(double(i) / steps);
+        int crossing = -1;
+        for (int i = 0; i < steps; ++i)
+            if (errors[static_cast<size_t>(i)] * errors[static_cast<size_t>(i) + 1] <= 0.
+                && (crossing < 0 || std::abs((i + .5) / steps - from) < std::abs((crossing + .5) / steps - from)))
+                crossing = i;
+        if (crossing < 0) {
+            const auto nearest = std::ranges::min_element(errors, {}, [](double e) { return std::abs(e); }) - errors.begin();
+            pos = double(nearest) / steps;
             continue;
         }
-        for (int step = 0; step < 16; ++step) {
+        double lo = double(crossing) / steps, hi = double(crossing + 1) / steps, atLo = errors[static_cast<size_t>(crossing)];
+        for (int step = 0; step < 12; ++step) {
             const double mid = (lo + hi) / 2., atMid = error(mid);
             if (atMid * atLo > 0.)
                 lo = mid, atLo = atMid;
