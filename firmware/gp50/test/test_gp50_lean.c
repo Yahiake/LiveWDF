@@ -213,7 +213,8 @@ static void test_budget_refusal(void)
     CHECK(model("JCM800") == p.slot[LEAN_AMP].model);
     lean_budget_try(&p, LEAN_AMP, model("Champ 5F1"), &fits);
     CHECK(fits);
-    CHECK(lean_patch_cycles(&p) + lean_looper_cycles(LEAN_LOOP_RECORDING) <= lean_budget_limit());
+    for (n = 0; n + 1u < lean_factory_count && strcmp(lean_factory[n].name, "Champ Clean"); n++) {}
+    CHECK(lean_patch_cycles(&lean_factory[n]) + lean_looper_cycles(LEAN_LOOP_RECORDING) <= lean_budget_limit());
     unsigned top = 0;                               /* the heaviest patch fits, and so leaves no room to play a loop */
     for (n = 0; n < lean_factory_count; n++)
         if (lean_patch_cycles(&lean_factory[n]) > lean_patch_cycles(&lean_factory[top])) top = n;

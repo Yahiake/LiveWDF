@@ -26,9 +26,8 @@ uint32_t lean_model_ctl_cycles(unsigned model)
 
 static rig_fit patch_fit(const lean_patch *p, unsigned slot, unsigned model)
 {
-    /* the 10 % margin on the measured overhead takes the place of rig_budget's headroom */
-    const rig_budget budget = { LEAN_BLOCK_CYCLES, LEAN_OVERHEAD_CYCLES * 11u / 10u
-                                - LEAN_BLOCK_CYCLES * (1000u - RIG_BUDGET_HEADROOM_PERMILLE) / 1000u,
+    /* the measured limit (lean_models.h) takes the place of rig_budget's headroom */
+    const rig_budget budget = { LEAN_BLOCK_CYCLES, LEAN_BLOCK_CYCLES * RIG_BUDGET_HEADROOM_PERMILLE / 1000u - LEAN_LIMIT_CYCLES,
                                 LEAN_LITE_SLOTS * LEAN_RAM_ARENA, GP5_BLOCK, LEAN_LINK_BYTES };
     rig_cost c[LEAN_SLOTS];
     for (unsigned s = 0; s < LEAN_SLOTS; s++) {

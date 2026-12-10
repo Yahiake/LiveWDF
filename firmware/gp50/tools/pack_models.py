@@ -30,8 +30,8 @@ CAB_SECTIONS = 8                                # owner 12-09: the 8-section fit
 CAB_STEPS = 11                                  # transparency 0, 10 .. 100 %, the DSP goes between them
 CAB_ALLPASS = 1                                 # second-order all-pass sections after the cab for Tightness
 TARGET_DBFS = -20                               # every factory patch's rms on take-143950, by its level
-CYCLES_PER_KSLOT, BLOCK, HEADROOM = 2590, 278464, 850
-OVERHEAD = 2 * (30000 + 4600 + 1600)            # lean_models.h, measured on the pedal
+CYCLES_PER_KSLOT, BLOCK = 2590, 278464
+FIXED = 66871                                    # lean_models.h LEAN_FIXED_CYCLES, measured on the pedal
 LOOPER = {'yes': 2 * 11 * (29100 - 1600) // 10, 'play-only': 2 * 11 * (12650 - 1600) // 10}   # lean_models.h LEAN_LOOP_*
 # The control CPU (lean_firmware.c on_block) takes a run of Lites that don't fit the DSP, answering in the next exchange:
 # its instructions per block (rig_emu.py --ctl) times CTL_CPI (2.4 until ctl_bench measures the pedal) within CTL_SHARE
@@ -457,7 +457,7 @@ def cycles(slots):
 
 
 def limit():
-    return BLOCK * HEADROOM // 1000 - (OVERHEAD * 11 // 10 - BLOCK * (1000 - HEADROOM) // 1000)
+    return BLOCK * 10 // 11 - FIXED
 
 
 def looper(total):

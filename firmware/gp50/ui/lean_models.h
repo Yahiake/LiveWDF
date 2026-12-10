@@ -10,12 +10,13 @@
 
 #define LEAN_BLOCK_CYCLES 278464u       /* DSP cycles per 64 samples at 44.1 kHz */
 #define LEAN_CYCLES_PER_KSLOT 2590u     /* cycles per 1000 emulated slots, code and state in the 128 KB bank */
-/* Measured on the pedal per 32-sample block (12-10, sessions 11-13), here x 2 in the 64-sample unit: outside the rig
- * 30.0k (platform, USB audio, audio link, fw_process), the status reply's hold-back 4.6k and the idle looper 1.6k. The
- * rig may take the block less these x 1.1. The looper's other states are a patch's own item on top, over its idle and
- * x 1.1 alike: recording 29.1k (its record -> play switch; overdub is 20.0k), playing 12.65k; it is refused where
- * they do not fit (lean_ui.c). */
-#define LEAN_OVERHEAD_CYCLES (2u * (30000u + 4600u + 1600u))
+/* Measured on the pedal (12-10, session 15, image 50): the heaviest patch with the looper (RAT Champ, recording) took
+ * at worst 265.2k a 64-sample block with the start lag, for a cost-table sum of 198.3k; the 66.9k between them is the
+ * block outside the cost table (platform, audio link, fw_process, status replies). A patch takes the block less 10 %,
+ * less that. The looper's states are a patch's own item on top, over its idle and x 1.1: recording 29.1k (its record ->
+ * play switch; overdub is 20.0k), playing 12.65k per 32 samples; it is refused where they do not fit (lean_ui.c). */
+#define LEAN_FIXED_CYCLES 66871u
+#define LEAN_LIMIT_CYCLES (LEAN_BLOCK_CYCLES * 10u / 11u - LEAN_FIXED_CYCLES)
 #ifndef GP5_BLOCK
 #define GP5_BLOCK 64u
 #endif
