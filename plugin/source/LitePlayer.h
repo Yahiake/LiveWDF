@@ -104,7 +104,7 @@ struct LitePlayer {
 
     struct Layer {
         int branches = 0, kernelSize = 0, biquadCount = 0;
-        bool fir = true, clip = true, biquad = false, rail = false;
+        bool fir = true, clip = true, biquad = false, rail = false, rect = false;
         std::array<float, maxBranches> branchGain{}, branchBias{};
         std::array<std::array<float, maxKernel>, maxBranches> taps{};
         // The last kernelSize - 1 inputs, oldest first.
@@ -134,6 +134,11 @@ struct LitePlayer {
         std::array<int, 3> clipPoints{};
         std::array<std::array<float, maxCurvePoints>, 3> clipCurves{};
         float clipDrive = 1.f, clipShift = 0.f, clipLevel = 1.f;
+        // rect: two diodes after a phase splitter, gp k(x - tp) + gn k(-x - tn) + leak x;
+        // control rows 0-4 move leak, gp, gn, tp, tn.
+        float rectGp = 0.f, rectGn = 0.f, rectTp = 0.f, rectTn = 0.f, rectWidth = .01f, rectLeak = 1.f;
+        std::array<float, layerControls> controlsAt(size_t at, const Signals& signals,
+                                                    const std::array<float, knobControls>& knobs) const noexcept;
         void follow(const std::array<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
         void process(float* samples, int frames, const Signals& signals, const std::array<float, knobControls>& knobs,
                      float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
@@ -251,6 +256,24 @@ void LitePlayer<Real, limits>::Layer::reset() noexcept {
     previous = lowState = sagState = 0.f;
 }
 
+template <class Real, LiteLimits limits>
+auto LitePlayer<Real, limits>::Layer::controlsAt(size_t at, const Signals& signals,
+                                                 const std::array<float, knobControls>& knobs) const noexcept
+    -> std::array<float, layerControls> {
+    std::array<float, layerControls> controls{};
+    for (size_t output = 0; output < static_cast<size_t>(rows); ++output) {
+        const auto& mix = controlMix[output];
+        float sum = 0.f;
+        sum += mix[0] * signals[0][at];
+        sum += mix[1] * signals[1][at];
+        sum += mix[2] * signals[2][at];
+        for (size_t source = 3; source < static_cast<size_t>(columns); ++source)
+            sum += mix[source] * knobs[source - 3];
+        controls[output] = sum;
+    }
+    return controls;
+}
+
 // The inputs before `samples` (the last kernelSize - 1, oldest first) and `samples` in one line, as CMSIS-DSP's FIR state.
 template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::Layer::process(
@@ -313,6 +336,17 @@ void LitePlayer<Real, limits>::Layer::process(
             samples[frame] = std::clamp(samples[frame] * outputGain, railLow, railHigh);
         return;
     }
+    if (rect) {
+        const float w2 = rectWidth * rectWidth;
+        const auto knee = [w2](float u) { return .5f * (u + std::sqrt(u * u + w2)); };
+        for (int frame = 0; frame < frames; ++frame) {
+            const auto c = controlsAt(static_cast<size_t>(frame), signals, knobs);
+            const float x = samples[frame], tp = rectTp + c[3], tn = rectTn + c[4];
+            samples[frame] = ((rectGp + c[1]) * (knee(x - tp) - knee(-tp)) + (rectGn + c[2]) * (knee(-x - tn) - knee(-tn))
+                              + (rectLeak + c[0]) * x) * outputGain;
+        }
+        return;
+    }
     if (!clip) {
         for (int frame = 0; frame < frames; ++frame)
             samples[frame] = samples[frame] * outputGain * knobLevel;
@@ -325,17 +359,7 @@ void LitePlayer<Real, limits>::Layer::process(
     float last = previous, low = lowState, sagged = sagState;
     for (int frame = 0; frame < frames; ++frame) {
         const auto at = static_cast<size_t>(frame);
-        std::array<float, layerControls> controls{};
-        for (size_t output = 0; output < static_cast<size_t>(rows); ++output) {
-            const auto& mix = controlMix[output];
-            float sum = 0.f;
-            sum += mix[0] * signals[0][at];
-            sum += mix[1] * signals[1][at];
-            sum += mix[2] * signals[2][at];
-            for (size_t source = 3; source < static_cast<size_t>(columns); ++source)
-                sum += mix[source] * knobs[source - 3];
-            controls[output] = sum;
-        }
+        const auto controls = controlsAt(at, signals, knobs);
         const float driveScale = std::max(.25f, 1.f + controls[0]);
         const float driven = samples[frame] * inputGain * clipDrive * driveScale;
         const float slope = driven - last;
