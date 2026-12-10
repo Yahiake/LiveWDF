@@ -233,7 +233,7 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
             layer.knobLevelDb[knob] = number(value["knob_level_db"][knob], 0.f);
         if (const auto& knobClip = value["knob_clip"]; knobClip.isObject()) {
             layer.clipKnob = knobClip["knob"].asInt(-1);
-            if (!(layer.clip || layer.rect) || layer.clipKnob < 0 || layer.clipKnob >= next.knobCount_ || knobClip["curve"].arrVal.size() != 3)
+            if (!layer.clip || layer.clipKnob < 0 || layer.clipKnob >= next.knobCount_ || knobClip["curve"].arrVal.size() != 3)
                 return false;
             for (size_t curve = 0; curve < 3; ++curve)
                 if ((layer.clipPoints[curve] = readNumbers(knobClip["curve"][curve], layer.clipCurves[curve])) == 0)

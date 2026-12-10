@@ -506,7 +506,7 @@ class Layer(nn.Module):
         self.level_mix = nn.Parameter(torch.zeros(knobs))
         for name, value in LAYER_DEFAULTS.items():
             setattr(self, f"{name}_raw", nn.Parameter(torch.tensor(raw_bounded(value, *BOUNDS[name]))))
-        if "K" in SHAPE_ROWS and mode in ("clip", "rect"):  # log drive, bias, log post-gain (a rect's bias row unused)
+        if "K" in SHAPE_ROWS and mode == "clip":  # log drive, bias, log post-gain
             self.kclip = nn.Parameter(torch.zeros(3, GAIN_POINTS))
         if "B" in SHAPE_ROWS:
             self.bypass = nn.Parameter(torch.ones(1, GAIN_POINTS))
@@ -567,9 +567,7 @@ class Layer(nn.Module):
             c = (torch.einsum("oc,bct->bot", mix[:, :3], controls) + (knobs @ mix[:, 3:].T).unsqueeze(-1)).unbind(1)
             gp, gn, tp, tn, w = self.rect[0] + c[1], self.rect[1] + c[2], self.rect[2] + c[3], self.rect[3] + c[4], self.rect[4].clamp(-9.0, 2.0).exp()
             k = lambda u: 0.5 * (u + torch.sqrt(u.square() + w * w))
-            kc = gain_curve(self.kclip, self.positions).exp().unsqueeze(-1) if getattr(self, "kclip", None) is not None else torch.ones(len(x), 3, 1)
-            x = x * kc[:, 0]
-            x = (gp * (k(x - tp) - k(-tp)) + gn * (k(-x - tn) - k(-tn)) + (self.rect[5] + c[0]) * x) * kc[:, 2]
+            x = gp * (k(x - tp) - k(-tp)) + gn * (k(-x - tn) - k(-tn)) + (self.rect[5] + c[0]) * x
         if self.mode != "clip":
             return x * output_gain
         knee = getattr(self, "clip_knee", 1.0)  # the in-app fit's knee exponent: x (1 + |x|^n)^(-1/n), scored on the plain path
