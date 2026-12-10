@@ -166,6 +166,15 @@
       <h3>Safety that also saves time</h3>
       <p>A sample only commits its state after a verified solve. A result that is not a voltage the circuit can hold (over 500 V on a rail, over 2 kV on a plate) is rejected and the last good state restored. Before this, one bad sample poisoned every later one and kept the CPU at its iteration limit. After eight rejected samples in a row the engine re-anchors at the resting point instead of repeating the same failing search.</p>
 
+      <h3>A work cap per buffer</h3>
+      <p>While playing, every solve in a buffer, retries and second methods included, draws on one allowance of Newton work, the way SPICE caps the iterations of a transient step (ngspice ITL4). It is counted in device evaluations as the solver goes: 64 iterations per sample on average in Preview, four times that in Fast and Accurate, which stop far tighter. Once it is spent, each remaining sample takes one iteration and keeps its last iterate if it passes the voltage checks, and a re-anchor waits for the next buffer. Exports have no cap, and the wall-clock cutoff with its Lite stand-in is unchanged. Two earlier budgets sized the allowance from a circuit's typical cost and then rejected, or loosely kept, the cut samples: they cut normal playing, caused re-anchors and clicked.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Gains most</th><td>Spikes with no time limit: a long run of failing samples, retries and re-anchors in one buffer.</td></tr>
+        <tr><th scope="row">Time</th><td>Bounds the worst buffer; not yet measured in real time.</td></tr>
+        <tr><th scope="row">Waveform difference</th><td>None below the cap: bit-identical renders on the JCM800 with a TS808 (Full, power Lite, forced fallback), Deluxe Reverb and Dual Rectifier. A hot 20 s take never reached it on nine amps across buffers of 16 and 128; the closest, the Deluxe at 16, first reaches it at half the Preview cap and half the Fast and Accurate cap.</td></tr>
+        <tr><th scope="row">Falls back to</th><td>The last iterate, one iteration per sample.</td></tr>
+      </table></div>
+
       <h3>Fallback cooldowns</h3>
       <p>A block solve that had to fall back is not paying for itself, so the engine runs the joint solve for 16 samples before trying blocks again. That sounds wasteful, but removing it in Preview was much worse: the SLO-100 went from 6,216 to 64,593 fallbacks on the recorded take and the JCM800 from 6,462 to 75,986 on the hot take.</p>
       <p>A second, runtime partition is only tried when the previous joint sample needed eight or more iterations and line-search trials, and then in short bursts, so a cheap low-frequency passage never pays its setup cost.</p>

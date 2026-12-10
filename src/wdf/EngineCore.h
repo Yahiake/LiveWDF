@@ -70,7 +70,7 @@ inline bool blockBound() {
 /// Newton iterations per step a played block may spend on average, one iteration being one evaluation of every root
 /// device, before its remaining samples keep their last iterate; LIVEWDF_WORK_CAP sets it for tests.
 inline long long workCapPerStep() {
-    static const long long cap = [] { const char* cap = std::getenv("LIVEWDF_WORK_CAP"); return cap ? std::atoll(cap) : 32; }();
+    static const long long cap = [] { const char* cap = std::getenv("LIVEWDF_WORK_CAP"); return cap ? std::atoll(cap) : 64; }();
     return cap;
 }
 
