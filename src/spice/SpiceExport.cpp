@@ -574,18 +574,16 @@ SpiceExportResult spiceExport(const Circuit& c,
           << spiceNum(k) << "," << spiceNum(lambda) << ")}\n";
     };
 
-    for (size_t i = 0; i < c.jfet.size(); ++i) {
-        const auto& j = c.jfet[i];
-        const std::string base = j.name.empty() ? ("J" + std::to_string(i)) : j.name;
-        emitFet(base, j.d, j.g, j.s, j.model.p.pChannel, j.model.p.Vp,
-                j.model.k(), j.model.p.lambda);
-    }
-    for (size_t i = 0; i < c.mosfet.size(); ++i) {
-        const auto& m = c.mosfet[i];
-        const std::string base = m.name.empty() ? ("M" + std::to_string(i)) : m.name;
-        emitFet(base, m.d, m.g, m.s, m.model.p.pChannel, m.model.p.Vth,
-                m.model.p.K, m.model.p.lambda);
-    }
+    const auto emitFets = [&](const auto& fets, const char* prefix) {
+        for (size_t i = 0; i < fets.size(); ++i) {
+            const auto& e = fets[i];
+            const auto& p = e.model.p;
+            emitFet(e.name.empty() ? prefix + std::to_string(i) : e.name, e.d, e.g, e.s,
+                    p.pChannel, p.threshold(), p.ohmicScale(), p.lambda);
+        }
+    };
+    emitFets(c.jfet, "J");
+    emitFets(c.mosfet, "M");
 
     // Native BJTs use the same Ebers-Moll parameters and let ngspice apply
     // its junction limiting while finding the operating point.

@@ -55,6 +55,18 @@ public:
             }
         }
 
+        const auto stampFet = [&](const auto& model) {
+            const auto cur = model.evaluate(vData[o + 1], vData[o]);
+            ++deviceEvals;
+            iData[o] = cur.valid ? cur.id : 0.0;
+            iData[o + 1] = 0.0;
+            if (jData) {
+                jData[o * K + o] = cur.valid ? cur.did_ds : 0.0;
+                jData[o * K + o + 1] = cur.valid ? cur.did_gs : 0.0;
+                jData[(o + 1) * K + o] = 0.0;
+                jData[(o + 1) * K + o + 1] = 0.0;
+            }
+        };
         switch (dev.kind) {
             case DeviceKind::Triode: {
                 const double vpk = vData[o];
@@ -144,32 +156,12 @@ public:
                 }
                 break;
             }
-            case DeviceKind::Jfet: {
-                const auto cur = comp.jfet[dev.compIndex].model.evaluate(vData[o + 1], vData[o]);
-                ++deviceEvals;
-                iData[o] = cur.valid ? cur.id : 0.0;
-                iData[o + 1] = 0.0;
-                if (jData) {
-                    jData[o * K + o] = cur.valid ? cur.did_ds : 0.0;
-                    jData[o * K + o + 1] = cur.valid ? cur.did_gs : 0.0;
-                    jData[(o + 1) * K + o] = 0.0;
-                    jData[(o + 1) * K + o + 1] = 0.0;
-                }
+            case DeviceKind::Jfet:
+                stampFet(comp.jfet[dev.compIndex].model);
                 break;
-            }
-            case DeviceKind::Mosfet: {
-                const auto cur = comp.mosfet[dev.compIndex].model.evaluate(vData[o + 1], vData[o]);
-                ++deviceEvals;
-                iData[o] = cur.valid ? cur.id : 0.0;
-                iData[o + 1] = 0.0;
-                if (jData) {
-                    jData[o * K + o] = cur.valid ? cur.did_ds : 0.0;
-                    jData[o * K + o + 1] = cur.valid ? cur.did_gs : 0.0;
-                    jData[(o + 1) * K + o] = 0.0;
-                    jData[(o + 1) * K + o + 1] = 0.0;
-                }
+            case DeviceKind::Mosfet:
+                stampFet(comp.mosfet[dev.compIndex].model);
                 break;
-            }
             case DeviceKind::Bjt: {
                 const double vce = vData[o];
                 const double vbe = vData[o + 1];
