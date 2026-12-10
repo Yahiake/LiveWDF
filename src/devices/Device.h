@@ -58,6 +58,9 @@ struct DeviceList {
     }
 };
 
+/// How far a Newton iterate may move a root port: like a plate, a grid, a diode junction, or freely.
+enum class Swing { Plate, Grid, Diode, Free };
+
 /// A root port's two nodes, positive first.
 using PortPins = std::array<std::string_view, 2>;
 

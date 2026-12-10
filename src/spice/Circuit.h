@@ -250,6 +250,7 @@ struct ControlledResDevice {
     using Element = ControlledRes;
     static double model(const ControlledRes& e) { return e.initialOhms; }
     static std::array<PortPins, 1> rootPorts(const ControlledRes& e) { return {{{e.a, e.b}}}; }
+    static constexpr std::array swing{Swing::Free};
     static constexpr std::array active{0};
 };
 

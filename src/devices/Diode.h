@@ -685,6 +685,7 @@ struct DiodeDevice {
     using Model = DiodeModel;
     using Element = Diode;
     static std::array<PortPins, 1> rootPorts(const Diode& e) { return {{{e.a, e.b}}}; }
+    static std::array<Swing, 1> swing(const DiodeModel& m) { return {m.perveance > 0.0 ? Swing::Plate : Swing::Diode}; }
     static constexpr std::array active{0};
 };
 

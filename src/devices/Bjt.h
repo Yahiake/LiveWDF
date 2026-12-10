@@ -493,6 +493,7 @@ struct BjtDevice {
     // The emitter-to-ground port is a third voltage variable; its current is
     // the return of the other two, so node reconstruction skips it.
     static std::array<PortPins, 3> rootPorts(const Bjt& e) { return {{{e.c, e.e}, {e.b, e.e}, {e.e, "0"}}}; }
+    static constexpr std::array swing{Swing::Plate, Swing::Grid};
     static constexpr std::array active{0, 1};
     static constexpr int nodePorts = 2;
     using Values = BjtModel;

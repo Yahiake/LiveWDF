@@ -283,6 +283,7 @@ struct JfetDevice {
     using Model = JfetModel;
     using Element = Jfet;
     static std::array<PortPins, 2> rootPorts(const Jfet& e) { return {{{e.d, e.s}, {e.g, e.s}}}; }
+    static constexpr std::array swing{Swing::Plate, Swing::Grid};
     static constexpr std::array active{0, 1};
     struct Values { double beta, vto, lambda, rd, rs, cgs, cgd, cds; };
     static constexpr Param<Values> params[] = {
