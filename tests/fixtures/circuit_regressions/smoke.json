@@ -7768,24 +7768,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17339278590951554,
-        "mean": -0.0011225535241280796,
-        "peak": 0.5168420674267212,
-        "max_step": 0.12400533939358914,
-        "band_375": 0.16177605230988887,
-        "band_1500": 0.09292306636910301,
-        "band_6000": 0.06372435532643111
+        "ac_rms": 0.1733927860177281,
+        "mean": -0.0011225535245382194,
+        "peak": 0.5168420689555427,
+        "max_step": 0.12400534099765237,
+        "band_375": 0.16177605222985972,
+        "band_1500": 0.09292306607891983,
+        "band_6000": 0.0637243563249291
       },
       "wave_bounds": {
-        "ac_rms": 0.17339278590951554,
-        "mean": -0.0011225535241280796,
-        "peak": 0.5168420674267212,
-        "max_step": 0.12400533939358914
+        "ac_rms": 0.1733927860177281,
+        "mean": -0.0011225535245382194,
+        "peak": 0.5168420689555427,
+        "max_step": 0.12400534099765237
       },
-      "circuit_sha256": "e13436104ea5882354ac96358195df939887caf937333ec73f8b3dba6ecaea5c",
+      "circuit_sha256": "ca2e5d950f79da912c0174880ee4b7b3936951e6cf260ad1bff2bc7e5ce0a7f6",
       "case": "Maag EQ4-500 Parallel Circuit Model",
-      "wave": "04df74aa620ef9c49d8b22b2f1a21c8f11c529f6c2af70de638c159b8280e6ab.f32.gz",
-      "wave_sha256": "04df74aa620ef9c49d8b22b2f1a21c8f11c529f6c2af70de638c159b8280e6ab",
+      "wave": "bddf9853ceda4772439ada02518c6e66ccc6447e5d6fb3e7271f37e90fcf9686.f32.gz",
+      "wave_sha256": "bddf9853ceda4772439ada02518c6e66ccc6447e5d6fb3e7271f37e90fcf9686",
       "reference_stride": 7
     },
     "Maag EQ4-500 Parallel Circuit Model/fast": {
@@ -7802,24 +7802,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17339278590951554,
-        "mean": -0.0011225535241280796,
-        "peak": 0.5168420674267212,
-        "max_step": 0.12400533939358914,
-        "band_375": 0.16177605230988887,
-        "band_1500": 0.09292306636910301,
-        "band_6000": 0.06372435532643111
+        "ac_rms": 0.1733927860177281,
+        "mean": -0.0011225535245382194,
+        "peak": 0.5168420689555427,
+        "max_step": 0.12400534099765237,
+        "band_375": 0.16177605222985972,
+        "band_1500": 0.09292306607891983,
+        "band_6000": 0.0637243563249291
       },
       "wave_bounds": {
-        "ac_rms": 0.17339278590951554,
-        "mean": -0.0011225535241280796,
-        "peak": 0.5168420674267212,
-        "max_step": 0.12400533939358914
+        "ac_rms": 0.1733927860177281,
+        "mean": -0.0011225535245382194,
+        "peak": 0.5168420689555427,
+        "max_step": 0.12400534099765237
       },
-      "circuit_sha256": "e13436104ea5882354ac96358195df939887caf937333ec73f8b3dba6ecaea5c",
+      "circuit_sha256": "ca2e5d950f79da912c0174880ee4b7b3936951e6cf260ad1bff2bc7e5ce0a7f6",
       "case": "Maag EQ4-500 Parallel Circuit Model",
-      "wave": "04df74aa620ef9c49d8b22b2f1a21c8f11c529f6c2af70de638c159b8280e6ab.f32.gz",
-      "wave_sha256": "04df74aa620ef9c49d8b22b2f1a21c8f11c529f6c2af70de638c159b8280e6ab",
+      "wave": "bddf9853ceda4772439ada02518c6e66ccc6447e5d6fb3e7271f37e90fcf9686.f32.gz",
+      "wave_sha256": "bddf9853ceda4772439ada02518c6e66ccc6447e5d6fb3e7271f37e90fcf9686",
       "reference_stride": 7
     },
     "Maag EQ4-500 Parallel Circuit Model/preview": {
@@ -7836,24 +7836,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17339278591274,
-        "mean": -0.001122553523998299,
-        "peak": 0.5168420674308306,
-        "max_step": 0.12400533940179888,
-        "band_375": 0.16177605231288342,
-        "band_1500": 0.09292306637088474,
-        "band_6000": 0.06372435532754542
+        "ac_rms": 0.17339278601933283,
+        "mean": -0.00112255352426179,
+        "peak": 0.5168420689294969,
+        "max_step": 0.12400534099699628,
+        "band_375": 0.16177605223138322,
+        "band_1500": 0.09292306607974907,
+        "band_6000": 0.06372435632568368
       },
       "wave_bounds": {
-        "ac_rms": 0.17339278591274,
-        "mean": -0.001122553523998299,
-        "peak": 0.5168420674308306,
-        "max_step": 0.12400533940179888
+        "ac_rms": 0.17339278601933283,
+        "mean": -0.00112255352426179,
+        "peak": 0.5168420689294969,
+        "max_step": 0.12400534099699628
       },
-      "circuit_sha256": "e13436104ea5882354ac96358195df939887caf937333ec73f8b3dba6ecaea5c",
+      "circuit_sha256": "ca2e5d950f79da912c0174880ee4b7b3936951e6cf260ad1bff2bc7e5ce0a7f6",
       "case": "Maag EQ4-500 Parallel Circuit Model",
-      "wave": "04df74aa620ef9c49d8b22b2f1a21c8f11c529f6c2af70de638c159b8280e6ab.f32.gz",
-      "wave_sha256": "04df74aa620ef9c49d8b22b2f1a21c8f11c529f6c2af70de638c159b8280e6ab",
+      "wave": "bddf9853ceda4772439ada02518c6e66ccc6447e5d6fb3e7271f37e90fcf9686.f32.gz",
+      "wave_sha256": "bddf9853ceda4772439ada02518c6e66ccc6447e5d6fb3e7271f37e90fcf9686",
       "reference_stride": 7
     },
     "Manley Massive Passive Standard Circuit Model/accurate": {
