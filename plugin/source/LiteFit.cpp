@@ -357,10 +357,10 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
     std::memset(ln.gp, 0, sizeof ln.gp); std::memset(ln.gkc, 0, sizeof ln.gkc);
 }
 
-bool directFit() {
-    static const bool on = std::getenv("LIVEWDF_LITE_DIRECT") && *std::getenv("LIVEWDF_LITE_DIRECT");
-    return on;
-}
+// set by fit(): its kernels (own FFT, the mel over all lanes, no gradient through the older warm-up); lossAndGradient, the
+// parity test's entry, keeps the reference fitter's
+std::atomic<bool> directRun{false};
+bool directFit() { return directRun.load(std::memory_order_relaxed); }
 
 // An n-point real FFT as an n/2-point complex radix-2 one plus the split, in juce::dsp::FFT's real-only layout (re, im of
 // bins 0..n/2; the inverse reads them as a Hermitian spectrum and scales by 1/n). JUCE's fallback transforms a full n-point
@@ -2196,8 +2196,8 @@ std::string Model::profileJson(double fullScaleVolts) const {
         }) : std::string()) + "}\n";
 }
 
-Setting setting(Kind kind) {
-    Setting s = kind == Kind::preamp ? Setting{512, 160, 1000} : Setting{256, 160, 1000};
+Setting setting(Kind) {
+    Setting s = {128, 60, 300, 512, 16384, 32};
     if (const char* direct = std::getenv("LIVEWDF_LITE_DIRECT"); direct && *direct) {
         s = {};
         std::sscanf(direct, "%d,%d,%d,%d,%d,%d", &s.pieces, &s.iterations, &s.adam, &s.pool, &s.length, &s.batch);
@@ -2232,6 +2232,7 @@ Result fitLanes(Kind kind, Pool pool, const std::string& start, int threads, con
 #endif
 Result fit(Kind kind, Pool pool, const std::string& start, int threads, const std::atomic<bool>& cancel,
            const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine) {
+    directRun = true;
 #if defined(LITEFIT_HAS_LANES)
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
     if (directFit() && &wdf::detail::runtimeKernels() == &wdf::detail::avx2Kernels)
@@ -2245,8 +2246,9 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
     const Recipe r = recipe(kind);
     const auto began = Clock::now();
     auto stageBegan = began;
-    double total = r.lbfgsPieces ? (26.0 + 1.25 * r.lbfgsIterations) * r.lbfgsPieces * chunk : 0, done = 0;
-    total += static_cast<double>(adamSteps) * adamBatch * pool.length;
+    const Setting plan = r.lbfgsPieces ? setting(kind) : Setting{0, 0, adamSteps, 0, pool.length, adamBatch};
+    const double unit = 2.0 * plan.pieces * chunk;  // the samples of one L-BFGS evaluation
+    double total = (5 + 1.25 * plan.iterations) * unit + static_cast<double>(plan.adam) * plan.batch * plan.length, done = 0;
     const auto report = [&](const char* stage, double units) {
         done += units;
         const double seconds = std::chrono::duration<double>(Clock::now() - began).count();
@@ -2349,7 +2351,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         }
 
         const Flat flat = flatten(pool);
-        const Setting set = r.lbfgsPieces ? setting(kind) : Setting{};
+        const Setting& set = plan;
         // the direct fit trains on its list alone: Adam and the polarity draw from it, the held-out mel scores the rest
         std::vector<int> kept = set.pieces ? trainingPieces(pool, set.pool) : flat.kept, heldOut = flat.heldOut;
         if (set.pieces) {
@@ -2509,7 +2511,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                     best = loss;
                     model = std::move(candidate);
                 }
-            report("drive start", (static_cast<double>(starts.size()) / 8 + 3) * 2.0 * r.lbfgsPieces * chunk);
+            report("drive start", 5 * unit);
             stage("start grid", 0, best);
             {  // fastfit.fit polarity: the loudest quarter of the pieces, at the lag where model and target line up best
                 const auto out = kernel.forward(model, pool, pieces, chunk);
@@ -2551,14 +2553,14 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             int evaluations = 0;
             double lbfgsLoss = 0;
             model.theta = lbfgs(objective, model.theta, directPieces ? directIterations : r.lbfgsIterations, [&](int it, double loss, int evals) {
-                report("L-BFGS", static_cast<double>(evals - evaluations) * r.lbfgsPieces * chunk);
+                report("L-BFGS", (evals - evaluations) * unit);
                 evaluations = evals;
                 lbfgsLoss = loss;
                 log("lbfgs iter " + std::to_string(it) + " loss " + number(loss) + " evals " + std::to_string(evals) + " seconds " +
                     number(std::chrono::duration<double>(Clock::now() - began).count()) + " phase thread-s copy/forward/loss/backward/chain/reduce/amount" +
                     list(7, [](int i) { return number(phaseNs[i] * 1e-9); }));
             });
-            report("L-BFGS", (1.25 * r.lbfgsIterations - evaluations) * r.lbfgsPieces * chunk);
+            report("L-BFGS", (1.25 * directIterations - evaluations) * unit);
             stage("L-BFGS", static_cast<double>(evaluations) * static_cast<double>(first.pieces.size()) * (directPieces ? 2 * chunk : chunk), lbfgsLoss);
             polarityCheck();
             for (size_t l = 0; l < model.pattern.size(); l++)
@@ -2590,7 +2592,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 model.theta[i] -= rate / c1 * m1[i] / (std::sqrt(m2[i]) / c2 + 1e-8);
             }
             log("adam step " + std::to_string(step) + " loss " + number(adamLoss));
-            report("Adam", static_cast<double>(batchSize) * pool.length);
+            report("Adam", static_cast<double>(batchSize) * length);
         }
         log("Adam batch targets " + number(batchSeconds) + " s");
         stage("Adam", static_cast<double>(steps) * batchSize * length, adamLoss);
