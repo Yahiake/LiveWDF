@@ -130,6 +130,27 @@ TEST_CASE("Rejected-state recovery leaves the stored DC starts alone", "[engine]
     CHECK_FALSE(stored);
 }
 
+TEST_CASE("A unit keeps no DC start, so rerolling one never grows the stored starts", "[engine][unit]") {
+    const auto folder = std::filesystem::temp_directory_path() / "livewdf-dc-unit-test";
+    std::filesystem::remove_all(folder);
+    wdf::engine::keepDcStartsIn(folder.string());
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.25);
+    c.addRes("in", "plus", 2200.);
+    c.addOpAmp("out", "out", "plus", "0", "0", wdf::OpAmpModel::fromType(wdf::OpAmpType::Tl072), "U1");
+    c.addRes("out", "0", 1000.);
+    c.unit = 4711;
+    wdf::Engine unit(c, 48000.);
+    const bool unitStored = std::filesystem::exists(folder);
+    c.unit = 0;
+    wdf::Engine drawn(c, 48000.);
+    const bool drawnStored = std::filesystem::exists(folder);
+    wdf::engine::keepDcStartsIn("");
+    std::filesystem::remove_all(folder);
+    CHECK_FALSE(unitStored);
+    CHECK(drawnStored);
+}
+
 TEST_CASE("Rejected-state recovery matches a fresh DC solve across live changes", "[engine][dc-recovery]") {
     class Probe : public wdf::Engine {
     public:
