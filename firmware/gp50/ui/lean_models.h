@@ -41,7 +41,7 @@
 #define LEAN_CTL_WET_CPI_X100 193u
 #define LEAN_CTL_WINDOW ((130000u * 9u / 10u - 1141u * LEAN_CTL_WET_CPI_X100 / 100u) * GP5_BLOCK / 32u)
 #define LEAN_OVF_MAX 4u
-#define LEAN_CTL_ARENA 8192u
+#define LEAN_CTL_ARENA 12288u
 
 /* the slots in the desktop's default order (ChainSlots.h circuitSlots, defaultOrder), modulation and EQ in the amp's
  * effects loop as there; each circuit slot offers its desktop list */
