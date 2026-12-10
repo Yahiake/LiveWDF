@@ -75,9 +75,8 @@ typedef struct {
     float unit, phase, x1, held, c1, c2, out1, retained;  /* unit: volts per cell step */
     uint32_t write;
     /* history > 0 (a chorus or flanger: a short line on a fast clock): the input is kept per host sample instead of per
-     * edge, with each sample's edges (Q12), and read where the edges since add up to the line's length: the same delay,
-     * edge by edge, without the work of every edge; the chip's own aliasing and images, above the circuit's filters
-     * at these clocks, are not played */
+     * edge and read cells x t samples back (mod_history_read); the chip's own aliasing and images, above the circuit's
+     * filters at these clocks, are not played */
     uint32_t history, edges, back;
 } mod_chip;
 
@@ -270,30 +269,24 @@ static float mod_lfo_step(mod_lfo *o, const float *knob, int n)
  * cells leaving the line, integrated over sample i - 1 (Full's chip is read a sample after it steps). Writing: the
  * input between samples, through the chip's transfer, into the cells. The cells read are always older than those
  * written in the same call (n edges never reach the line's length), so the two can run apart, read before any step. */
+/* A history chip as one line at host rate: out[i] = the input cells x t host samples back, between the two samples
+ * there, a sample late as Full's; t is the clock when the sample was half-way through the line. */
 GP5_CODE_RAM static void mod_history_read(mod_player *p, mod_chip *h, float t0, float dt, int n, float *out)
 {
-    int16_t *slot = mod_cells(p) + h->ring;              /* pairs: the input through the transfer, the sample's edges */
-    uint32_t size = h->history, at = h->write, back = h->back, edges = h->edges, line = h->cells << 12;
-    float last = h->out1, g = h->retained * h->unit;
+    const int16_t *slot = mod_cells(p) + h->ring;        /* pairs: the input through the transfer, a spare */
+    uint32_t size = h->history;
+    float last = h->out1, g = h->retained * h->unit, most = (float)(size - 2u);
+    float cells = (float)h->cells / (1.0f + 0.5f * (float)h->cells * dt);   /* the clock half the line back: dt holds */
+    float at = (float)(h->write + size);
     for (int i = 0; i < n; i++) {
         out[i] = last;
-        float t = t0 + dt * (float)(i + 1);
-        uint32_t d = (uint32_t)(4096.0f / t), next = back + 1 == size ? 0 : back + 1;
-        slot[2u * at + 1u] = (int16_t)(uint16_t)d;
-        edges += d;
-        if (++at == size) at = 0;
-        for (;;) {
-            uint32_t step = (uint16_t)slot[2u * next + 1u], held = at >= next ? at - next : at + size - next;
-            if (edges < line || (edges - step < line && held < size - 2u)) break;
-            edges -= step, back = next, next = back + 1 == size ? 0 : back + 1;
-        }
-        if (edges >= line) {
-            float f = (float)(edges - line) / (float)(uint16_t)slot[2u * next + 1u];
-            f = f > 1.0f ? 1.0f : f;
-            last = g * ((float)slot[2u * back] + ((float)slot[2u * next] - (float)slot[2u * back]) * f);
-        }
+        float d = cells * (t0 + dt * (float)(i + 1)), r = at + (float)i - (d < most ? d : most);
+        uint32_t j = (uint32_t)r, k;
+        float f = r - (float)j;
+        j = j >= size ? j - size : j, k = j + 1u == size ? 0u : j + 1u;
+        last = g * ((float)slot[2u * j] + ((float)slot[2u * k] - (float)slot[2u * j]) * f);
     }
-    h->back = back, h->edges = edges, h->out1 = last;
+    h->out1 = last;
 }
 
 GP5_CODE_RAM static void mod_history_write(mod_chip *h, int16_t *slot, int n, const float *in)
