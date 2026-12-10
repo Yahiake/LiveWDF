@@ -33,7 +33,7 @@ def tail(a):
     return a[:, SKIP:].reshape(-1, F.CHUNK)
 def shares(tag, m):
     """Loss parts on the Adam stage's fixed pieces (with its row weights), plus the raw spectral distances the grid sets weights from."""
-    tgt = F.prepare_target(tail(y[fixed]), SPECTRAL)
+    tgt = F.prepare_target(tail(y[fixed]), SPECTRAL, tail(x[fixed]))
     if os.environ.get("LOWVOL_WEIGHT"):
         tgt["row_w"] = torch.where(pos[fixed, 0] < 0.05, float(os.environ["LOWVOL_WEIGHT"]), 1.0).repeat_interleave(tail(y[fixed]).shape[0] // len(fixed))
     with torch.no_grad():
@@ -82,7 +82,7 @@ if steps:  # minibatch Adam over the pool, NAM-style: a fresh random mix every s
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.Adam(params, lr=lr)
     gen = torch.Generator().manual_seed(7 + int(os.environ.get("SEED", "0")))
-    fixed_t = F.prepare_target(tail(y[fixed]), SPECTRAL)
+    fixed_t = F.prepare_target(tail(y[fixed]), SPECTRAL, tail(x[fixed]))
     t0 = time.perf_counter()
     for step in range(steps):
         for group in opt.param_groups:
@@ -91,7 +91,7 @@ if steps:  # minibatch Adam over the pool, NAM-style: a fresh random mix every s
         if near is not None and step < 250:  # ramp from the near-default pieces to the whole pool
             pick = torch.where(torch.rand(batch, generator=gen) > step / 250, near[torch.randint(len(near), (batch,), generator=gen)], pick)
         opt.zero_grad()
-        tgt = F.prepare_target(tail(y[pick]), SPECTRAL)
+        tgt = F.prepare_target(tail(y[pick]), SPECTRAL, tail(x[pick]))
         if os.environ.get("LOWVOL_WEIGHT"):  # pieces below Volume 0.05 count this much in the Adam stage
             tgt["row_w"] = torch.where(pos[pick, 0] < 0.05, float(os.environ["LOWVOL_WEIGHT"]), 1.0).repeat_interleave(tail(y[pick]).shape[0] // len(pick))
         loss = F.objective(tail(model(x[pick], pos[pick])), tgt, model)

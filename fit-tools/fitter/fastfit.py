@@ -45,7 +45,7 @@ PREAMP_PATTERN = ["biquad", "clip", "biquad", "clip", "biquad", "clip", "biquad"
 KERNEL_SIZE = int(os.environ.get("LITE_TAPS", "32"))  # FIR and knob FIR taps
 CHUNK = 8192
 LOSS = dict(mse=0.2, edge=0.04, esr=0.03, mel=0.05, sat_wave=2.0, sat_edge=4.0, sat_thr=1.5, sat_soft=0.25,
-            mel_n_fft=8192, mel_hop=2048, mel_bins=256, mel_f_min=10.0, mel_f_max=24_000.0, late_tap=0.005, high_band=0.0, gap=0.0, bands=0.0, short=0.0, level=0.0, corner=0.0, dc=0.0, nam=0.0, nam_gain=1.0, nam_mrstft=5e-4)
+            mel_n_fft=8192, mel_hop=2048, mel_bins=256, mel_f_min=10.0, mel_f_max=24_000.0, late_tap=0.005, high_band=0.0, gap=0.0, bands=0.0, short=0.0, level=0.0, corner=0.0, dc=0.0, clipamt=0.0, nam=0.0, nam_gain=1.0, nam_mrstft=5e-4)
 for _k, _v in os.environ.items():  # LOSS_EDGE=0.4 etc. override a weight
     if _k.startswith("LOSS_") and _k[5:].lower() in LOSS:
         LOSS[_k[5:].lower()] = float(_v)
@@ -806,7 +806,7 @@ def nam_objective(pred, tgt):
 
 
 
-def prepare_target(target, spectral="mel"):
+def prepare_target(target, spectral="mel", inp=None):
     """Target-only parts of the trainer's loss, folded into per-sample weights so each eval is two weighted squares."""
     rms = torch.sqrt(torch.mean(target.square(), dim=-1, keepdim=True) + 1.0e-8)
     gate = torch.sigmoid((smooth_abs(target) - LOSS["sat_thr"] * rms) / torch.clamp(LOSS["sat_soft"] * rms, min=1.0e-3))
@@ -829,7 +829,42 @@ def prepare_target(target, spectral="mel"):
     gap_w = (level < level.amax(-1, keepdim=True) - 10).float().unsqueeze(-1)
     short = {f"short{n}": log_power_stft(target, n) for n in (128, 256)} if LOSS["short"] else {}
     return dict(**short, scale=scale, level_db=10 * torch.log10(target.square().mean(-1) + 1e-10), target=target, wave_w=wave_w, edge_w=edge_w, diff=torch.diff(target), spec=spec, spectral=spectral,
-                high=high_band_db(target), bands=bands, floor=floor, gap_w=gap_w)
+                high=high_band_db(target), bands=bands, floor=floor, gap_w=gap_w,
+                **(dict(input=inp, clipamt=clip_amount(inp, target)) if inp is not None and LOSS["clipamt"] else {}))
+
+
+CLIPAMT_BANDS = ((40, 150), (150, 400), (400, 2000), (2000, 8000))
+
+
+def clip_amount(x, y):
+    """How much y clips against its own input x, phase-free so Full and Lite compare without sample alignment: gain per
+    1024-sample frame (the compression curve), output level and nonlinear share (1 - input/output coherence) per band, and
+    the frame kurtosis (flat-topped waveforms read low). Returns (descriptors, frame weights)."""
+    X, Y = (torch.stft(a, 1024, 512, window=hann(1024), return_complex=True) for a in (x, y))
+    pxx, pyy = X.abs().square(), Y.abs().square()
+    lx = 10 * torch.log10(pxx.sum(1) + 1e-12)
+    gain = 10 * torch.log10(pyy.sum(1) + 1e-12) - lx
+    sxx, syy = pxx.sum(-1), pyy.sum(-1)
+    coh = ((X.conj() * Y).sum(-1).abs().square() / (sxx * syy + 1e-20)).clamp(max=1)
+    f = torch.fft.rfftfreq(1024, 1 / SAMPLE_RATE)
+    level, share = [], []
+    for lo, hi in CLIPAMT_BANDS:
+        b = (f >= lo) & (f < hi)
+        level.append(10 * torch.log10(syy[:, b].sum(-1) + 1e-12))
+        share.append(10 * torch.log10(((1 - coh[:, b]) * syy[:, b]).sum(-1) / (syy[:, b].sum(-1) + 1e-12) + 1e-4))
+    fr = y.unfold(-1, 1024, 512)
+    kurt = 10 * torch.log10(fr.pow(4).mean(-1) / (fr.square().mean(-1).square() + 1e-20) + 1e-6)
+    w = ((lx > lx.amax(-1, keepdim=True) - 50) & (lx > -100)).float()
+    return dict(gain=gain, level=torch.stack(level, -1), share=torch.stack(share, -1), kurt=kurt), w
+
+
+def clip_amount_loss(pred, tgt):
+    (p, _), (t, w) = clip_amount(tgt["input"], pred), tgt["clipamt"]
+    wk = w[:, 1:1 + p["kurt"].shape[-1]]
+    on = (w.sum(-1) > 0).float().unsqueeze(-1)
+    frame = lambda a, b, ww: (ww * (a - b).square()).sum() / ww.sum().clamp(min=1)
+    return (frame(p["gain"], t["gain"], w) + frame(p["kurt"], t["kurt"], wk) + frame(p["level"], t["level"], on.expand_as(t["level"]))
+            + frame(p["share"], t["share"], on.expand_as(t["share"])))
 
 
 def high_band_db(audio):
@@ -888,10 +923,11 @@ def objective(pred, tgt, model):
     level = ((10 * torch.log10(pred.square().mean(-1) + 1e-10) - tgt["level_db"]).square() * rw).mean() if LOSS["level"] else 0.0
     # Offset per piece against the piece's own level: asymmetric clipping leaves one that the waveform term hardly weighs.
     dc = ((pred.mean(-1) - tgt["target"].mean(-1)).square() / torch.clamp(tgt["target"].square().mean(-1), min=1.0e-4)).mean() if LOSS["dc"] else 0.0
+    clipamt = clip_amount_loss(pred, tgt) if "clipamt" in tgt else 0.0
     if RECORD:
-        PARTS.update(wave=wave, edge=edge, spec=LOSS["mel"] * spec, high=high, gap=gap, short=LOSS["short"] * short, level=LOSS["level"] * level,
+        PARTS.update(clipamt=LOSS["clipamt"] * clipamt, wave=wave, edge=edge, spec=LOSS["mel"] * spec, high=high, gap=gap, short=LOSS["short"] * short, level=LOSS["level"] * level,
                      dc=LOSS["dc"] * dc, late_tap=LOSS["late_tap"] * late_tap_penalty(model))
-    return LOSS["dc"] * dc + wave + edge + LOSS["mel"] * spec + high + gap + LOSS["short"] * short + LOSS["level"] * level + LOSS["late_tap"] * late_tap_penalty(model) + LOSS["corner"] * sum(
+    return LOSS["clipamt"] * clipamt + LOSS["dc"] * dc + wave + edge + LOSS["mel"] * spec + high + gap + LOSS["short"] * short + LOSS["level"] * level + LOSS["late_tap"] * late_tap_penalty(model) + LOSS["corner"] * sum(
         layer.corner.square().sum() for layer in model.layers if hasattr(layer, "corner"))
 
 
