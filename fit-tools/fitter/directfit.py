@@ -29,7 +29,7 @@ pick = torch.from_numpy(np.load(os.environ["DF_PICKS"]))[:N] if os.environ.get("
 xb, yb, pb = x[pick], y[pick], pos[pick]
 tail = lambda a: a[:, SKIP:].reshape(-1, F.CHUNK)
 tgt = F.prepare_target(tail(yb))
-tgt["row_w"] = torch.where(pb[:, 0] < 0.05, float(env.get("LOWVOL_WEIGHT", "1")), 1.0).repeat_interleave((PIECE - SKIP) // F.CHUNK)
+tgt["row_w"] = torch.where(pb[:, 0] < 0.05, float(os.environ.get("DF_LOWVOL", env.get("LOWVOL_WEIGHT", "1"))), 1.0).repeat_interleave((PIECE - SKIP) // F.CHUNK)
 
 model = F.Model(env.get("SHAPE", "biquad,clip,biquad,kfir,clip,biquad").split(","), knobs=knobs)
 F.break_symmetry(model, 0.0)  # its deterministic part only: band frequencies spread per layer, clip texture on
