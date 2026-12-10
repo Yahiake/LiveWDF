@@ -24,7 +24,20 @@ static lean_tuner tuner GP5_LARGE;
 static uint8_t tuner_on, tuner_mute, test_on;
 static uint32_t test_n;
 
-/* no test signal in the late-latch image: its sinf takes the flash the latch needs (LEAN_ID_TEST is ignored) */
+#ifndef GP5_LATE_LATCH            /* the latch takes this flash (LEAN_ID_TEST is ignored there) */
+/* A plucked note every second, low E, A, D, G in turn: three harmonics of 0.3 V decaying, the same on the pedal and in
+ * test/rig_emu.py, so a patch's output can be checked against the computer's without a guitar. */
+static float test_input(void)
+{
+    static const float hz[4] = { 82.41f, 110.0f, 146.83f, 196.0f };
+    uint32_t t = test_n % 44100u;
+    float ph = 6.2831853f * hz[(test_n / 44100u) % 4u] * (float)t / 44100.0f;
+    test_n++;
+    return 0.25f * expf(-3.0f * (float)t / 44100.0f) * (sinf(ph) + 0.5f * sinf(2.0f * ph) + 0.25f * sinf(3.0f * ph));
+}
+#else
+#define test_input() ((float)in[n] * (1.0f / GP5_FULL_SCALE))
+#endif
 static float in_peak, out_peak, input = 1.0f, input_to = 1.0f, volume = 1.0f, volume_to = 1.0f;
 
 /* The end of the chain, after the global output level: a block gain that holds peaks at LIMIT_AT (down at once, up about
@@ -66,7 +79,7 @@ static void fw_link_early(const int32_t *in, int32_t *out)
     input = input_to;
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
         gi += istep;
-        dry[n] = gi * ((float)in[n] * (1.0f / GP5_FULL_SCALE));
+        dry[n] = gi * (test_on && !rig_hold ? test_input() : (float)in[n] * (1.0f / GP5_FULL_SCALE));
         float a = __builtin_fabsf(dry[n]);
         peak = a > peak ? a : peak;
     }
@@ -127,7 +140,7 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
         if (!ovf_on) rig_front(dry);
         rig_back(ovf_on ? ovf_answer() : 0, left);
         uint32_t tw = GP5_CYCLE_COUNT();
-        gp5_blk[GP5_BLK_RIG] = tw;
+        GP5_MARK(GP5_BLK_RIG, tw);
         const int32_t *back = gp5_link_head(LEAN_LINK_WORDS - 1u, link_seq - LEAN_OVF_LAG);
         link_wait += GP5_CYCLE_COUNT() - tw;
         int32_t *to = gp5_link_out();
@@ -141,14 +154,15 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
         }
         if (!back) memcpy(right, left, sizeof right);
         for (unsigned n = 0; n < GP5_BLOCK; n++) dry[n] = 0.5f * (left[n] + right[n]);
-        uint32_t t1 = GP5_CYCLE_COUNT(), jobs = looper.jobs;
-        loop_steps = loop_bytes = 0;
-        gp5_blk[GP5_BLK_LOOP0] = t1;
+        uint32_t t1 = GP5_CYCLE_COUNT();
+        GP5_MARK(GP5_BLK_LOOP0, t1);
+        GP5_MARK(GP5_BLK_LOOPER, (uint32_t)looper.jobs << 8);
+        LOOP_NOTE(loop_steps = loop_bytes = 0);
         lean_looper_process(&looper, dry);         /* adds the loop to what was played */
         looper_last = GP5_CYCLE_COUNT() - t1;
-        gp5_blk[GP5_BLK_LOOP1] = t1 + looper_last;
-        gp5_blk[GP5_BLK_LOOPER] = looper.state | looper.closing << 4 | looper.seam_due << 5 | looper.pending << 6
-                                  | jobs << 8 | (uint32_t)looper.jobs << 16 | (uint32_t)rig_hold << 24 | (link_lag & 0x7Fu) << 25;
+        GP5_MARK(GP5_BLK_LOOP1, t1 + looper_last);
+        GP5_MARK(GP5_BLK_LOOPER, gp5_blk[GP5_BLK_LOOPER] | looper.state | looper.closing << 4 | looper.seam_due << 5
+                 | looper.pending << 6 | (uint32_t)looper.jobs << 16 | (uint32_t)rig_hold << 24 | (link_lag & 0x7Fu) << 25);
         looper_worst = looper_last > looper_worst ? looper_last : looper_worst;
         for (unsigned n = 0; n < GP5_BLOCK; n++) {
             float loop = dry[n] - 0.5f * (left[n] + right[n]);
@@ -182,11 +196,11 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
     out_peak = peak;
     uint32_t tw = GP5_CYCLE_COUNT(), t = tw - t0;
     fw_worst = t > fw_worst ? t : fw_worst;
-    gp5_blk[GP5_BLK_FW] = tw;
+    GP5_MARK(GP5_BLK_FW, tw);
     gp5_link_in();                                  /* the platform's wait for the exchange's end, here to be timed */
     link_wait += GP5_CYCLE_COUNT() - tw;
-    gp5_blk[GP5_BLK_LOOPMEM] = (loop_bytes & 0xFFFFu) | (loop_steps < 255u ? loop_steps : 255u) << 16
-                               | (link_wait >> 8 < 255u ? link_wait >> 8 : 255u) << 24;
+    GP5_MARK(GP5_BLK_LOOPMEM, (loop_bytes & 0xFFFFu) | (loop_steps < 255u ? loop_steps : 255u) << 16
+                              | (link_wait >> 8 < 255u ? link_wait >> 8 : 255u) << 24);
 }
 
 LEAN_STATUS_RAM static void put_status(uint8_t *p, int reset)

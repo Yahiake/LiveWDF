@@ -130,7 +130,7 @@ static void slot_knobs(rig_slot *s)
 }
 
 static uint16_t rig_ctl;                  /* slots on the control CPU, one run in signal order (LEAN_CMD_ORDER) */
-static struct { float x[GP5_BLOCK], out_gain; uint32_t total; unsigned at; int cabbed; } run;
+static struct { float x[GP5_BLOCK], out_gain; uint32_t total; unsigned at; int cabbed, knobbed; } run;
 
 /* the slots in signal order from run.at up to the first in stop or the end */
 GP5_CODE_RAM static void rig_slots(uint16_t stop)
@@ -138,8 +138,17 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
     for (; run.at < LEAN_SLOTS && !(stop >> rig_order[run.at] & 1u); run.at++) {
         rig_slot *s = &rig[rig_order[run.at]];
         uint32_t t0 = GP5_CYCLE_COUNT();
+        if (s->knob_new && s->ready && !run.knobbed) {   /* one slot's knobs a block, held ones too: a patch's land before the hold drops */
+            slot_knobs(s);
+            if (s->engine == LEAN_ENGINE_LITE) lite_player_process(s->lite, run.x, 0);   /* its layers follow the knobs now */
+            s->knob_new = 0, run.knobbed = 1;
+#ifdef GP5_LATE_LATCH
+            uint32_t tk = GP5_CYCLE_COUNT() - t0;
+            if (tk > GP5_LAT_EXTRA[24u + rig_order[run.at]]) GP5_LAT_EXTRA[24u + rig_order[run.at]] = tk;
+            GP5_LAT_EXTRA[36u + !rig_hold]++;
+#endif
+        }
         if (s->model == LEAN_NO_MODEL || !s->on || !s->ready || rig_hold) { s->last = 0; continue; }
-        if (s->knob_new) { slot_knobs(s); s->knob_new = 0; }
         if (s->engine == LEAN_ENGINE_LITE && rig_order[run.at] == LEAN_WAH)
             for (unsigned n = 0; n < GP5_BLOCK; n++) run.x[n] *= pedal_gain;   /* the treadle rides this slot: gain here, the wah curve in the player */
         switch (s->engine) {
@@ -164,7 +173,7 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
 static int rig_front(const float *in)
 {
     for (unsigned n = 0; n < GP5_BLOCK; n++) run.x[n] = RIG_VOLTS * in[n];
-    run.out_gain = 1.0f / RIG_VOLTS, run.total = 0, run.at = 0, run.cabbed = 0;
+    run.out_gain = 1.0f / RIG_VOLTS, run.total = 0, run.at = 0, run.cabbed = 0, run.knobbed = 0;
     rig_slots(rig_ctl);
     return run.at < LEAN_SLOTS;
 }
@@ -180,6 +189,14 @@ GP5_CODE_RAM static void rig_back(const float *y, float *out)
     }
     rig_slots(0);
     if (run.total > rig_total_worst) rig_total_worst = run.total;
+#ifdef GP5_LATE_LATCH
+    static unsigned after;                         /* blocks since the hold dropped: the worst first and second for the latch */
+    after = rig_hold ? 0u : after < 3u ? after + 1u : after;
+    if ((after == 1u || after == 2u) && run.total > GP5_LAT_EXTRA[37u + after]) {
+        for (unsigned s = 0; s < LEAN_SLOTS; s++) GP5_LAT_EXTRA[12u * (after - 1u) + s] = rig[s].last;
+        GP5_LAT_EXTRA[37u + after] = run.total;
+    }
+#endif
     float target = rig_hold ? 0.0f : rig_level, step = (target - hold_gain) / GP5_BLOCK, g = hold_gain;
     for (unsigned n = 0; n < GP5_BLOCK; n++) g += step, out[n] = g * run.out_gain * run.x[n];
     hold_gain = target;
