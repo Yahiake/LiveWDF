@@ -18,8 +18,8 @@ on:
         default: false
 
 concurrency:
-  group: tests-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.event_name == 'push' && github.ref == 'refs/heads/main' && 'push' || github.sha) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+  group: tests-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -109,7 +109,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.linux == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 150 || 60 }}
+    timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 200 || 60 }}
     env:
       CCACHE_MAXSIZE: 500M
     steps:
