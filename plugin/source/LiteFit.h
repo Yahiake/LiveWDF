@@ -60,18 +60,19 @@ void lowerThreadPriority();
 
 // fastfit.Model: the parameters it plays, in torch's named_parameters order and under torch's names.
 struct Model {
-    Model(std::vector<std::string> pattern, std::vector<Knob> knobs, std::vector<int> kfirKnobs, int curvePoints = 5);
+    Model(std::vector<std::string> pattern, std::vector<Knob> knobs, std::vector<int> kfirKnobs, int curvePoints = 5, int clipKnob = -1);
     std::vector<int> pattern;  // per layer: 0 biquad, 1 clip, 2 kfir, 3 fir, 4 rect
     std::vector<Knob> knobs;
     std::vector<int> kfirKnobs, zeroKnobs;
     int curvePoints, eqLayer = -1;  // eqLayer: the one biquad layer knobs move (fastfit.prune); -1 unpruned
+    int clipKnob;  // fastfit SHAPE_ROWS=K: this knob's 17-point curves move every clip's drive, bias and output; -1 none
     bool knobWarp = false, biasEnv = true, tied = true;  // tied: every corner of the knob FIR plays corner 0's taps
     double polarity = 1;
     std::vector<std::pair<std::string, int>> names;  // name, first index in theta
     std::vector<double> theta;
     struct Layer {
         int freq = -1, gain = -1, q = -1, eq = -1, level = -1, out = -1, mix = -1, in = -1, over = -1, bias = -1;
-        int shape = -1, threshold = -1, sharpness = -1, texture = -1, leak = -1, taps = -1, branch = -1, rect = -1;
+        int shape = -1, threshold = -1, sharpness = -1, texture = -1, leak = -1, taps = -1, branch = -1, rect = -1, kclip = -1;
     };
     std::vector<Layer> layer;
     int control = 0, curve = 0;

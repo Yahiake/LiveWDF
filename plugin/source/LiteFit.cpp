@@ -277,6 +277,8 @@ struct Lane {
     double coef[maxLayers][sections][5], dcoef[maxLayers][sections][5][5], lev[maxLayers];
     double w[maxCorners], taps[kernelSize], base[maxLayers][5];
     double gcoef[maxLayers][sections][5], glev[maxLayers], gog[maxLayers], gbr[maxLayers], gtaps[kernelSize], gk[maxKnobs], gp[maxLayers][clipValues];
+    double kc[maxLayers][3], gkc[maxLayers][3], kcf;  // the K rows at the clip knob: log drive, bias, log output; their gradient
+    int kci;
 };
 
 void deriveLane(Lane& ln, const Shared& s, const float* pos) {
@@ -294,6 +296,9 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
         ln.k[j] = at(pos[j], ln.ki[j], ln.kf[j]) - at(m.knobs[static_cast<size_t>(j)].defaultValue, ln.kd[j], ln.kdf[j]);
     }
     ln.outScale = m.polarity;
+    const double kx = m.clipKnob < 0 ? 0 : std::clamp(static_cast<double>(pos[m.clipKnob]), 0.0, 1.0) * (maxCurve - 1);
+    ln.kci = std::min(static_cast<int>(kx), maxCurve - 2);
+    ln.kcf = kx - ln.kci;
     for (const int z : m.zeroKnobs)
         ln.outScale *= std::clamp(static_cast<double>(pos[z]) * (points - 1), 0.0, 1.0);
     for (int l = 0; l < s.L; l++) {
@@ -333,6 +338,8 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
         } else if (mode == fir) {
             std::copy_n(th + at.taps, kernelSize, ln.taps);
         } else {
+            for (int c = 0; c < 3; c++)  // fastfit.gain_curve
+                ln.kc[l][c] = at.kclip < 0 ? 0 : th[at.kclip + c * maxCurve + ln.kci] * (1 - ln.kcf) + th[at.kclip + c * maxCurve + ln.kci + 1] * ln.kcf;
             const int nc = signals + s.nk;
             const double* mix = s.p[l] + 11;
             for (int j = 0; j < 5; j++) {
@@ -345,7 +352,7 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
     }
     std::memset(ln.gcoef, 0, sizeof ln.gcoef); std::memset(ln.glev, 0, sizeof ln.glev); std::memset(ln.gog, 0, sizeof ln.gog);
     std::memset(ln.gbr, 0, sizeof ln.gbr); std::memset(ln.gtaps, 0, sizeof ln.gtaps); std::memset(ln.gk, 0, sizeof ln.gk);
-    std::memset(ln.gp, 0, sizeof ln.gp);
+    std::memset(ln.gp, 0, sizeof ln.gp); std::memset(ln.gkc, 0, sizeof ln.gkc);
 }
 
 bool directFit() {
@@ -717,6 +724,12 @@ struct Pack {
         }
     }
     LITEFIT_HOT V base(int l, int j) const { return gather([&](int i) { return ln[i].base[l][j]; }); }
+    LITEFIT_HOT V drive(int l) const { return gather([&](int i) { return s.p[l][0] * std::exp(ln[i].kc[l][0]); }); }
+    LITEFIT_HOT V bias(int l) const { return gather([&](int i) { return s.p[l][10] + ln[i].kc[l][1]; }); }
+    LITEFIT_HOT V level(int l) const { return gather([&](int i) { return s.p[l][9] * std::exp(ln[i].kc[l][2]); }); }
+    LITEFIT_HOT V restAbs(int l, bool inverse) const {
+        return gather([&](int i) { const double b = s.p[l][10] + ln[i].kc[l][1], r = std::sqrt(b * b + 1e-6); return inverse ? 1 / r : r; });
+    }
     LITEFIT_HOT void clipForward(int l, std::vector<float>& out) {
         const int nc = signals + s.nk;
         const double* p = s.p[l];
@@ -724,21 +737,21 @@ struct Pack {
         V bs[5];
         for (int j = 0; j < 5; j++)
             bs[j] = base(l, j);
-        const double restAbs = std::sqrt(p[10] * p[10] + 1e-6);
+        const V p0 = drive(l), p9 = level(l), p10 = bias(l), rest = restAbs(l, false);
         V previous, restore;
         for (int t = 0; t < N; t++) {
             const V c0 = load(at(w.c[0], t)), c1 = load(at(w.c[1], t)), c2 = load(at(w.c[2], t));
             V mv[5];
             for (int j = 0; j < 5; j++)
                 mv[j] = bs[j] + m[j * nc] * c0 + m[j * nc + 1] * c1 + m[j * nc + 2] * c2;
-            const V d = load(at(w.s[l][0], t)) * p[0] * atLeast(1.0 + mv[0], .25);
+            const V d = load(at(w.s[l][0], t)) * p0 * atLeast(1.0 + mv[0], .25);
             const V sp = d + p[1] * atLeast(1.0 + mv[3], 0) * (d - previous);
-            const V sb = sp + p[10] + mv[4], sa = root(sb * sb + 1e-6);
+            const V sb = sp + p10 + mv[4], sa = root(sb * sb + 1e-6);
             const V gate = sigmoidv((sa - p[2] * atLeast(1.0 + mv[1], .25)) * p[3]);
             const V sh = p[4] * atLeast(1.0 + mv[2] + p[5] * gate, .25);
-            const V cl = sb / (1.0 + sh * sa) - p[10] / (1.0 + sh * restAbs);
+            const V cl = sb / (1.0 + sh * sa) - p10 / (1.0 + sh * rest);
             restore = p[8] * restore + (1.0 - p[8]) * ((sp - cl) * p[7]);
-            store(at(out, t), (cl + p[6] * restore) * p[9]);
+            store(at(out, t), (cl + p[6] * restore) * p9);
             store(at(w.d[l], t), d);
             store(at(w.r[l], t), restore);
             previous = d;
@@ -853,7 +866,7 @@ struct Pack {
         V bs[5], acc[11], sig[5 * signals], tot[5], carryR, carryD;
         for (int j = 0; j < 5; j++)
             bs[j] = base(l, j);
-        const double restAbs = std::sqrt(p[10] * p[10] + 1e-6);
+        const V p0 = drive(l), p9 = level(l), p10 = bias(l), rest = restAbs(l, false), invRest = restAbs(l, true);
         for (int t = N - 1; t >= from; t--) {
             const V cc[signals] = {load(at(w.c[0], t)), load(at(w.c[1], t)), load(at(w.c[2], t))};
             V mv[5];
@@ -863,15 +876,15 @@ struct Pack {
             const V r = load(at(w.r[l], t)), rprev = t > 0 ? load(at(w.r[l], t - 1)) : V{};
             const V bf = atLeast(1.0 + mv[3], 0), be = p[1] * bf;
             const V sp = d + be * (d - dprev);
-            const V sb = sp + p[10] + mv[4], sa = root(sb * sb + 1e-6);
+            const V sb = sp + p10 + mv[4], sa = root(sb * sb + 1e-6);
             const V mtt = 1.0 + mv[1], thr = p[2] * atLeast(mtt, .25);
             const V gate = sigmoidv((sa - thr) * p[3]);
             const V mm = 1.0 + mv[2] + p[5] * gate, mmc = atLeast(mm, .25), sh = p[4] * mmc;
-            const V iden = 1.0 / (1.0 + sh * sa), iden0 = 1.0 / (1.0 + sh * restAbs), c1 = sb * iden, c0 = p[10] * iden0, cl = c1 - c0;
+            const V iden = 1.0 / (1.0 + sh * sa), iden0 = 1.0 / (1.0 + sh * rest), c1 = sb * iden, c0 = p10 * iden0, cl = c1 - c0;
             const V uu = (sp - cl) * p[7];
             const V go = load(at(w.g, t));
             acc[9] += go * (cl + p[6] * r);
-            V gcl = go * p[9];
+            V gcl = go * p9;
             const V gr = gcl * p[6] + carryR;
             acc[6] += gcl * r;
             acc[8] += gr * (rprev - uu);
@@ -882,9 +895,9 @@ struct Pack {
             gcl -= gu * p[7];
             V gsb = gcl * iden;
             const V gden = -gcl * c1 * iden, gden0 = gcl * c0 * iden0;
-            const V gsh = gden * sa + gden0 * restAbs;
+            const V gsh = gden * sa + gden0 * rest;
             V gsa = gden * sh;
-            acc[10] -= gcl * iden0 - gden0 * sh * p[10] * (1.0 / restAbs);
+            acc[10] -= gcl * iden0 - gden0 * sh * p10 * invRest;
             acc[4] += gsh * mmc;
             const V gmm = above(mm, .25, gsh * p[4]);
             acc[5] += gmm * gate;
@@ -902,9 +915,9 @@ struct Pack {
             acc[1] += gsp * (d - dprev) * bf;
             const V gbm = above(1.0 + mv[3], 0, gsp * (d - dprev) * p[1]);
             const V drive = atLeast(1.0 + mv[0], .25), xv = load(at(w.s[l][0], t));
-            store(at(w.g, t), gd * p[0] * drive);
+            store(at(w.g, t), gd * p0 * drive);
             acc[0] += gd * xv * drive;
-            const V gdm = above(1.0 + mv[0], .25, gd * xv * p[0]);
+            const V gdm = above(1.0 + mv[0], .25, gd * xv * p0);
             const V gj[5] = {gdm, gtm, gmm, gbm, gsb};
             for (int j = 0; j < 5; j++)
                 tot[j] += gj[j];
@@ -920,8 +933,10 @@ struct Pack {
         for (int i = 0; i < lanes; i++) {
             Lane& a = ln[i];
             double* gp = a.gp[l];
+            const double e0 = std::exp(a.kc[l][0]), e2 = std::exp(a.kc[l][2]);
+            a.gkc[l][0] += acc[0].a[i] * p[0] * e0; a.gkc[l][1] += acc[10].a[i]; a.gkc[l][2] += acc[9].a[i] * p[9] * e2;
             for (int k = 0; k < 11; k++)
-                gp[k] += acc[k].a[i];
+                gp[k] += acc[k].a[i] * (k == 0 ? e0 : k == 9 ? e2 : 1.0);
             for (int j = 0; j < 5; j++) {
                 for (int k = 0; k < signals; k++)
                     gp[11 + j * nc + k] += sig[j * signals + k].a[i];
@@ -1160,6 +1175,10 @@ void laneChain(const Shared& s, const Lane& a, Acc& acc) {
         } else {
             for (int i = 0; i < 11 + 5 * (signals + s.nk); i++)
                 acc.gp[l][i] += a.gp[l][i];
+            for (int c = 0; at.kclip >= 0 && c < 3; c++) {
+                acc.g[static_cast<size_t>(at.kclip + c * maxCurve + a.kci)] += a.gkc[l][c] * (1 - a.kcf);
+                acc.g[static_cast<size_t>(at.kclip + c * maxCurve + a.kci + 1)] += a.gkc[l][c] * a.kcf;
+            }
         }
     }
     for (int j = 0; j < s.nk; j++) {
@@ -1745,8 +1764,8 @@ void lowerThreadPriority() {
 #endif
 }
 
-Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<int> kfirs, int points)
-    : knobs(std::move(k)), kfirKnobs(std::move(kfirs)), curvePoints(points) {
+Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<int> kfirs, int points, int gainKnob)
+    : knobs(std::move(k)), kfirKnobs(std::move(kfirs)), curvePoints(points), clipKnob(gainKnob) {
     for (const auto& name : shape)
         pattern.push_back(static_cast<int>(std::find_if(std::begin(modeName), std::end(modeName), [&](const char* m) { return name == m; }) - std::begin(modeName)));
     layer.resize(pattern.size());
@@ -1807,6 +1826,8 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
             at.sharpness = add(p + "clip_gate_sharpness_raw", {rawBounded(6, 1, 12)});
             at.texture = add(p + "texture_amount_raw", {rawBounded(0, 0, 2)});
             at.leak = add(p + "post_clip_low_leak_raw", {rawBounded(.04, 0, .35)});
+            if (clipKnob >= 0)
+                at.kclip = add(p + "kclip", std::vector<double>(3 * maxCurve, 0.0));
         }
     }
     std::vector<double> curves;
@@ -1925,6 +1946,9 @@ std::string Model::profileJson(double fullScaleVolts) const {
             ", \"output_gain\": " + number(s.og[l]) + ", \"clip_bias\": " + number(isClip ? s.p[l][10] : 0.0);
         if (mode == rect)
             json += ", \"rect\": " + list(6, [&](int i) { return number(s.p[l][i]); });
+        if (at.kclip >= 0)
+            json += ", \"knob_clip\": {\"knob\": " + std::to_string(clipKnob) + ", \"curve\": " +
+                list(3, [&](int c) { return list(maxCurve, [&](int i) { return number(th(at.kclip + c * maxCurve + i)); }); }) + "}";
         if (mode == biquad && nk)
             json += ", \"knob_level_db\": " + list(nk, [&](int j) { return number(20 * th(at.level + j)); });
         if (mode == kfir)
@@ -2026,6 +2050,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
 
         std::vector<std::string> shape = {"biquad", "clip", "biquad", "kfir", "clip", "biquad"};
         std::vector<int> kfirKnobs, zeroKnobs;
+        int gain = kind == Kind::preamp && nk > 0 ? 0 : -1;  // autolite's K candidate: the clips follow the preamp's first knob, a pedal's gain knob
         bool warp = false;
         if (kind == Kind::preamp) {  // autolite.candidates("preamp"): the knob FIR follows the two strongest tone knobs, by name
             const char* toneWords[][2] = {{"treble", "high"}, {"bass", "low"}, {"mid", nullptr}, {"contour", "tone"}};
@@ -2055,7 +2080,6 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         } else if (kind != Kind::power) {  // autolite.candidates("drive"): the tone knobs, else one tone knob and the gain knob
             const std::regex gainWord("gain|drive|dist|fuzz|sustain|attack|boost", std::regex::icase);
             std::vector<int> rest, tone;
-            int gain = -1;
             for (int j = 0; j < nk; j++)
                 if (gain < 0 && !knobs[static_cast<size_t>(j)].isSwitch && std::regex_search(knobs[static_cast<size_t>(j)].name, gainWord))
                     gain = j;
@@ -2074,7 +2098,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 kfirKnobs.push_back(0);
         }
         const auto fresh = [&](const std::vector<std::string>& layers) {
-            Model m(layers, knobs, kfirKnobs, r.curvePoints);
+            Model m(layers, knobs, kfirKnobs, r.curvePoints, gain);
             m.knobWarp = warp;
             m.zeroKnobs = zeroKnobs;
             m.eqLayer = r.eqLayer < 0 ? -1 : r.eqLayer + static_cast<int>(layers.size() - shape.size());  // past the inserted rect
