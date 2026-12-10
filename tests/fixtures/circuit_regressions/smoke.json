@@ -20299,10 +20299,112 @@
       "wave": "0def6fe621bddd63cc5eaf1e3575c141243917791f84841556c9354f685d0439.f32.gz",
       "wave_sha256": "0def6fe621bddd63cc5eaf1e3575c141243917791f84841556c9354f685d0439",
       "reference_stride": 7
+    },
+    "FMR-RNLA7239/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 211806,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 13618,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.1085305276199647,
+        "mean": -8.523251449170543e-09,
+        "peak": 0.31971416832347616,
+        "max_step": 0.07817423290201311,
+        "band_375": 0.10011955254025011,
+        "band_1500": 0.06007012085752958,
+        "band_6000": 0.04003043789608634
+      },
+      "wave_bounds": {
+        "ac_rms": 0.1085305276199647,
+        "mean": -8.523251449170543e-09,
+        "peak": 0.31971416832347616,
+        "max_step": 0.07817423290201311
+      },
+      "circuit_sha256": "f6054a7452a24c63a9b76f52c36bf45c28da655f94eddaec5cea88af5540d1a6",
+      "case": "FMR-RNLA7239",
+      "wave": "97ddb0e0ec20b6818a31179ec1ee305a2a9dcf4006d869db2060d401df5f2f02.f32.gz",
+      "wave_sha256": "97ddb0e0ec20b6818a31179ec1ee305a2a9dcf4006d869db2060d401df5f2f02",
+      "reference_stride": 7
+    },
+    "FMR-RNLA7239/fast": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 197906,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "fast",
+      "moves": 0,
+      "newton": 12419,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.10853052762002724,
+        "mean": -8.523230015238627e-09,
+        "peak": 0.31971416832354005,
+        "max_step": 0.07817423290222562,
+        "band_375": 0.10011955254036153,
+        "band_1500": 0.060070120857525625,
+        "band_6000": 0.040030437896133454
+      },
+      "wave_bounds": {
+        "ac_rms": 0.10853052762002724,
+        "mean": -8.523230015238627e-09,
+        "peak": 0.31971416832354005,
+        "max_step": 0.07817423290222562
+      },
+      "circuit_sha256": "f6054a7452a24c63a9b76f52c36bf45c28da655f94eddaec5cea88af5540d1a6",
+      "case": "FMR-RNLA7239",
+      "wave": "97ddb0e0ec20b6818a31179ec1ee305a2a9dcf4006d869db2060d401df5f2f02.f32.gz",
+      "wave_sha256": "97ddb0e0ec20b6818a31179ec1ee305a2a9dcf4006d869db2060d401df5f2f02",
+      "reference_stride": 7
+    },
+    "FMR-RNLA7239/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 170224,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 12066,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.10853052762391743,
+        "mean": -8.521483317773058e-09,
+        "peak": 0.3197141683234867,
+        "max_step": 0.07817423292182377,
+        "band_375": 0.10011955254758277,
+        "band_1500": 0.060070120862349606,
+        "band_6000": 0.04003043790107329
+      },
+      "wave_bounds": {
+        "ac_rms": 0.10853052762391743,
+        "mean": -8.521483317773058e-09,
+        "peak": 0.3197141683234867,
+        "max_step": 0.07817423292182377
+      },
+      "circuit_sha256": "f6054a7452a24c63a9b76f52c36bf45c28da655f94eddaec5cea88af5540d1a6",
+      "case": "FMR-RNLA7239",
+      "wave": "a246f90e081ae796914f53a5f568121868589b1ff353cdb773f63e4cdfda65c4.f32.gz",
+      "wave_sha256": "a246f90e081ae796914f53a5f568121868589b1ff353cdb773f63e4cdfda65c4",
+      "reference_stride": 7
     }
   },
   "provenance": {
-    "declared_core_revision": "887846db0118c18c1c826d5230643ebec5830e87",
+    "declared_core_revision": "f5c947171aa7641e92344ef1505b92b0759bd789",
     "renderer_sha256": "b731ebf306f4093f304f5d71b28967a213f303d3141a3a901b79b3ff57c0c98e",
     "sample_rate": 48000,
     "block_size": 128,

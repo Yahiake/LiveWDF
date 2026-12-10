@@ -66,6 +66,7 @@ inline constexpr Option compressors[] = {
     {"UREI-1176LN-Rev-D", 6661, 0, 535},
     {"Lindell-7X-500-VIN", 7950},
     {"Drawmer-OC1", 450},
+    {"FMR-RNLA7239", 700}, // estimated from the Drawmer OC1 by Preview render time, not measured
     {"Boss CS-3 Compression Sustainer (August 1986)", 2504, 0, 868},
     {"UREI-LA-3A", 7421, 0, 766},
 };
