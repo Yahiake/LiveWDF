@@ -767,8 +767,9 @@ const float* scored(const Pool& pool, const Batch& b, size_t slot) {
     return pool.target.data() + static_cast<size_t>(b.pieces[slot]) * static_cast<size_t>(pool.length) + static_cast<size_t>(pool.length - b.samples + b.leadIn);
 }
 
-// thread-nanoseconds per phase of the evaluations (input copy, forward, loss, backward, lane chain, reduction): direct-fit timing experiment
-std::atomic<long long> phaseNs[6];
+// thread-nanoseconds per phase of the evaluations (input copy, forward, loss, backward, lane chain, reduction, the clip amount
+// inside loss): direct-fit timing experiment
+std::atomic<long long> phaseNs[7];
 long long nowNs() { return std::chrono::steady_clock::now().time_since_epoch().count(); }
 void addPhase(int i, long long& since) { const long long t = nowNs(); phaseNs[i] += t - since; since = t; }
 
@@ -1170,7 +1171,9 @@ struct Pack {
                     for (int t = 0; t < chunk; t++)
                         w.input[static_cast<size_t>(t)] = w.x[static_cast<size_t>(o + t) * lanes + static_cast<size_t>(lane)];
                     Amount a;
+                    const long long since = nowNs();
                     total += w.amount(w.input.data(), w.frame.data(), a, &tg[lane].amount[static_cast<size_t>(c)], b.amountScale, w.gframe.data());
+                    phaseNs[6] += nowNs() - since;
                 }
                 if (s.r.bands > 0) {  // fastfit.band_db against the target's, under the target's floor
                     double powers[64 * bandCount], gB[64 * bandCount];
@@ -2382,11 +2385,13 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 report("drive start", 2.0 * r.lbfgsPieces * chunk);
             };
             const Model seeded = seed(fresh(shape));
+            stage("spectral seed", 0, 0);
             for (int i = 0; i < 13; i++) {
                 Model candidate = seeded;
                 drive(candidate, .25 * std::pow(64.0, i / 12.0));
                 consider(candidate, "drive " + number(.25 * std::pow(64.0, i / 12.0)));
             }
+            stage("drive grid", 26.0 * r.lbfgsPieces * chunk, best);
             if (kind == Kind::drive) {  // a full-wave rectifier stage (octave fuzz) after the first filter, the clips near-linear
                 constexpr int rectAt = 3;
                 auto withRect = shape;
@@ -2408,6 +2413,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                     candidate.theta[static_cast<size_t>(candidate.layer[rectAt].rect + 4)] = std::log(knee);
                     consider(candidate, "rect knee " + number(knee));
                 }
+                stage("rect start", 12.0 * r.lbfgsPieces * chunk, best);
             }
             {  // fastfit.fit polarity: the loudest quarter of the pieces, at the lag where model and target line up best
                 const auto out = kernel.forward(model, pool, pieces, chunk);
@@ -2440,7 +2446,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 if (strongest < 0)
                     model.polarity = -model.polarity;
             }
-            stage("drive start", 26.0 * r.lbfgsPieces * chunk, best);
+            stage("polarity", 0, best);
 
             const Objective objective = [&](const Vec& x, Vec& g) {
                 model.theta = x;
@@ -2453,14 +2459,15 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 evaluations = evals;
                 lbfgsLoss = loss;
                 log("lbfgs iter " + std::to_string(it) + " loss " + number(loss) + " evals " + std::to_string(evals) + " seconds " +
-                    number(std::chrono::duration<double>(Clock::now() - began).count()) + " phase thread-s copy/forward/loss/backward/chain/reduce" +
-                    list(6, [](int i) { return number(phaseNs[i] * 1e-9); }));
+                    number(std::chrono::duration<double>(Clock::now() - began).count()) + " phase thread-s copy/forward/loss/backward/chain/reduce/amount" +
+                    list(7, [](int i) { return number(phaseNs[i] * 1e-9); }));
             });
             report("L-BFGS", (1.25 * r.lbfgsIterations - evaluations) * r.lbfgsPieces * chunk);
             stage("L-BFGS", static_cast<double>(evaluations) * static_cast<double>(first.pieces.size()) * (directPieces ? 2 * chunk : chunk), lbfgsLoss);
             if (directPieces)
                 log("direct fit loss on the whole pieces " + number(kernel.evaluate(model, pool, kernel.batch(pool, pieces, pool.length, skip, true), nullptr)));
             polarityCheck();
+            stage("whole-piece loss, polarity", 0, 0);
             for (size_t l = 0; l < model.pattern.size(); l++)
                 for (size_t c = 1; model.tied && model.pattern[l] == kfir && c < size_t{1} << kfirKnobs.size(); c++)
                     std::copy_n(model.theta.begin() + model.layer[l].taps, kernelSize, model.theta.begin() + model.layer[l].taps + static_cast<std::ptrdiff_t>(c * kernelSize));
@@ -2470,14 +2477,17 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         // poolfit ADAM_STEPS: a fresh random batch every step (torch.randint, seed 7), cosine rate down to 5 %
         std::mt19937 generator(7);
         Vec m1(model.theta.size(), 0.0), m2(model.theta.size(), 0.0), g;
-        double adamLoss = 0;
+        double adamLoss = 0, batchSeconds = 0;
         const int steps = directPieces ? directAdam : adamSteps;
         for (int step = 0; step < steps; step++) {
             const double rate = r.rate * (.05 + .95 * .5 * (1 + std::cos(pi * step / steps)));
             std::vector<int> pick;
             for (int i = 0; i < adamBatch; i++)
                 pick.push_back(kept[generator() % static_cast<std::uint32_t>(K)]);
-            adamLoss = kernel.evaluate(model, pool, kernel.batch(pool, pick, pool.length, skip, true), &g);
+            const auto batchBegan = Clock::now();
+            const Batch batch = kernel.batch(pool, pick, pool.length, skip, true);
+            batchSeconds += std::chrono::duration<double>(Clock::now() - batchBegan).count();
+            adamLoss = kernel.evaluate(model, pool, batch, &g);
             const double c1 = 1 - std::pow(.9, step + 1), c2 = std::sqrt(1 - std::pow(.999, step + 1));
             for (size_t i = 0; i < g.size(); i++) {
                 m1[i] += (g[i] - m1[i]) * .1;
@@ -2487,6 +2497,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             log("adam step " + std::to_string(step) + " loss " + number(adamLoss));
             report("Adam", static_cast<double>(adamBatch) * pool.length);
         }
+        log("Adam batch targets " + number(batchSeconds) + " s");
         stage("Adam", static_cast<double>(steps) * adamBatch * pool.length, adamLoss);
         polarityCheck();
 
