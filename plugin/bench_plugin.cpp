@@ -3384,14 +3384,14 @@ bool checkLivePreviewPotMotion(const juce::File& file) {
     const auto switches = processor.getSwitchGroups();
     const auto pots = processor.getPotGroups();
     const auto band = std::find_if(switches.begin(), switches.end(),
-        [](const auto& control) { return control.name == "Upper Presence 1.5 kHz"; });
+        [](const auto& control) { return control.name == "Upper Presence"; });
     const auto gain = std::find_if(pots.begin(), pots.end(),
         [](const auto& control) { return control.name == "Upper Presence Gain"; });
     if (band == switches.end() || gain == pots.end()) {
         std::fprintf(stderr, "Missing the presence EQ controls in the regression fixture.\n");
         return false;
     }
-    processor.setSwitchGroupB(static_cast<int>(band - switches.begin()), true);
+    processor.setSwitchGroupPosition(static_cast<int>(band - switches.begin()), 1);
     auto* knob = parameters.getParameter("pot_" + juce::String(static_cast<int>(gain - pots.begin())));
     parameters.getParameter("solve_quality")->setValueNotifyingHost(1.f);
     parameters.getParameter("compiled_preview")->setValueNotifyingHost(1.f);
