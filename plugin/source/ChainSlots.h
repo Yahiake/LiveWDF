@@ -179,7 +179,7 @@ inline constexpr Option eqs[] = {
     {"SSL 4000 E 82E242 Black EQ", 540},
     {"API 560 Graphic EQ Gyrator Model", 675, 0, 104},
     {"Motown Graphic EQ", 680},
-    {"Drawmer-MQ-2", 1670},
+    {"Drawmer-MQ-2", 1900}, // estimated from the previous card by Preview render time, not measured
     {"Pultec MEQ-5 Mid-Range Equalizer", 801, 0, 52},
     {"Neve 1081 Gold Label Equalizer", 748, 0, 75},
     {"API 550A Proportional-Q Circuit Model", 869},

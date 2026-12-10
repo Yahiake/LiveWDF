@@ -3,7 +3,7 @@
   "name": "Drawmer MQ-2",
   "category": "Studio EQ",
   "author": "LiveWDF",
-  "description": "Drawmer MQ-2, one channel of the 500-series Motown-style EQ and compressor, drawn from the maker's manual because no Drawmer schematic is public; an approximation that says so. From the MQ-2 manual: seven fixed bells at 50, 130, 320, 800 Hz, 2, 5 and 12.5 kHz, +-10 dB with centre detents and proportional Q; a one-knob Compress with programme-dependent timing and up to 20 dB of reduction; Crush acting on boosted bands only; Order EQ>Comp or Comp>EQ ahead of the output Gain of +-14 dB; hard-wired Bypass; 20k input. Derived, not documented: the EQ is the textbook gyrator graphic network the maker names (series C plus a simulated inductor per band across a unity mixer with 3.3k ends, R1 910 and sqrt(L/C) 1.53k solved on the whole seven-band network for +-10 dB and a full-boost half-gain width equal to the band spacing, E24 capacitors and E96 resistors); NE5532 stages on the 500-series +-16 V rails; the compressor is the dbx 160 VU card's VCA, RMS detector and threshold/ratio network with both controls on the one Compress shaft and its gain fixed at 0 dB, so the timing is the dbx programme-dependent RMS law; Crush is two 1N4148 each way through 1k across the mixer's feedback resistor, which carries only the boosted bands' signal; the Gain stage is an inverting amplifier with a 10k linear pot between 2.49k ends. One channel stands for both: every MQ-2 control acts on the two channels at once. The meters are outside the audio model.",
+  "description": "Drawmer MQ-2, one channel of the 500-series Motown-style EQ and compressor. An approximation: no Drawmer schematic is public, so the controls and the signal order are the maker's and the circuit values are derived. From the MQ-2 manual: seven fixed bells at 50, 130, 320, 800 Hz, 2, 5 and 12.5 kHz with a centre detent and proportional Q; a one-knob Compress with programme-dependent timing and up to 20 dB of reduction; Crush, a fixed time constant, auto gain make-up compressor with harmonics, at the output gain stage per the block diagram, acting more as bands are boosted; Order EQ>Comp or Comp>EQ ahead of the output Gain of +-14 dB; hard-wired Bypass; 20k input. From the board photos: 470n and 100n film capacitors and op-amp sections per band, no coils (which bands they serve is not legible). Derived, not documented: the EQ is the standard op-amp graphic equaliser, one mixer op-amp with 3.3k from the input to its + input and 3.3k from its output to its - input, and per band a 100k W-law pot between the two inputs whose wiper drives a series leg to ground: a resistor, a capacitor and a grounded one-op-amp gyrator (a capacitor to the follower, a resistor to ground and a small resistor from the follower back), so each band is a series RLC to ground and the network stays stable at any setting. The gyrator capacitors fall with frequency, 470n at 50 Hz and 100n at 320 Hz (the board's two values) and 220n, 47n, 22n, 10n and 4.7n derived, so the follower's bandwidth and the gyrator's own corners stay out of the audio band. The band values and the pot law are fitted (generator kept with the design notes) to our Motown Graphic EQ card: peaks at the Motown resonances and the Motown shapes at full boost, full cut and half travel, so the range is the Motown's +-8 dB rather than the manual's +-10 dB; E24 capacitors and E96 resistors, within half a dB of the Motown card from 15 Hz to 20 kHz. NE5532 stages on +-16 V rails. The compressor is the dbx 160 VU card's VCA, RMS detector and threshold/ratio network with both controls on the one Compress shaft, so its timing is the dbx programme-dependent RMS law. Crush is a 10k/1k pad into a 2N5457 shunt without linearising feedback (second harmonics) and an x11 make-up that cancels the pad, the gate pinched off at rest and pulled up by a 1 ms attack, 100 ms release peak detector on the stage output, so it only works above about +2 dBu at the gain stage. The Gain stage is an inverting amplifier with a 10k linear pot between 2.49k ends. Runs at twice the host rate so the 12.5 kHz band keeps its shape. One channel stands for both; the meters are outside the audio model.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -403,12 +403,13 @@
       "type": "pot",
       "properties": {
         "label": "Sub-bass 50 Hz",
-        "taper": "Linear",
-        "taperNote": "MQ-2 manual: fixed bell at 50 Hz, +-10 dB, centre detent; gyrator virtual inductor in a proportional-Q network (Sound On Sound). No Drawmer values are public: derived as the textbook gyrator graphic band (series C plus simulated L = R1 R2 Cg across a unity mixer with 3.3k ends); R1 910 and sqrt(L/C) 1.53k solved on the whole seven-band network with the other bands centred for +-10 dB and a full-boost half-gain width equal to the 1.32-octave band spacing. Linear, centre flat."
+        "taper": "W",
+        "taperNote": "Drawmer MQ-2 manual: fixed bell, +-10 dB with a centre detent. Derived: a 100k W-law boost/cut pot between the mixer inputs, its law (taperMid) fitted with the band values so full travel and half travel match the Motown card at 8 dB and 4 dB."
       },
       "values": {
-        "totalR": 10000,
-        "pos": 0.5
+        "totalR": 100000,
+        "pos": 0.5,
+        "taperMid": 0.9521
       },
       "visual": {
         "x": 122,
@@ -464,7 +465,7 @@
       "type": "cap",
       "properties": {},
       "values": {
-        "value": 2e-06
+        "value": 1e-06
       },
       "visual": {
         "x": 138,
@@ -477,7 +478,7 @@
       "id": "NL19_W1",
       "type": "net_label",
       "properties": {
-        "name": "W1"
+        "name": "S1"
       },
       "values": {},
       "visual": {
@@ -506,7 +507,7 @@
       "type": "cap",
       "properties": {},
       "values": {
-        "value": 5.6e-08
+        "value": 4.7e-07
       },
       "visual": {
         "x": 154,
@@ -548,7 +549,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 100000.0
+        "value": 274000.0
       },
       "visual": {
         "x": 10,
@@ -588,7 +589,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 910
+        "value": 66.5
       },
       "visual": {
         "x": 26,
@@ -718,12 +719,13 @@
       "type": "pot",
       "properties": {
         "label": "Bass 130 Hz",
-        "taper": "Linear",
-        "taperNote": "MQ-2 manual: fixed bell at 130 Hz, +-10 dB, centre detent; gyrator virtual inductor in a proportional-Q network (Sound On Sound). No Drawmer values are public: derived as the textbook gyrator graphic band (series C plus simulated L = R1 R2 Cg across a unity mixer with 3.3k ends); R1 910 and sqrt(L/C) 1.53k solved on the whole seven-band network with the other bands centred for +-10 dB and a full-boost half-gain width equal to the 1.32-octave band spacing. Linear, centre flat."
+        "taper": "W",
+        "taperNote": "Drawmer MQ-2 manual: fixed bell, +-10 dB with a centre detent. Derived: a 100k W-law boost/cut pot between the mixer inputs, its law (taperMid) fitted with the band values so full travel and half travel match the Motown card at 8 dB and 4 dB."
       },
       "values": {
-        "totalR": 10000,
-        "pos": 0.5
+        "totalR": 100000,
+        "pos": 0.5,
+        "taperMid": 0.9521
       },
       "visual": {
         "x": 58,
@@ -779,7 +781,7 @@
       "type": "cap",
       "properties": {},
       "values": {
-        "value": 8.199999999999999e-07
+        "value": 4.3e-07
       },
       "visual": {
         "x": 74,
@@ -792,7 +794,7 @@
       "id": "NL33_W2",
       "type": "net_label",
       "properties": {
-        "name": "W2"
+        "name": "S2"
       },
       "values": {},
       "visual": {
@@ -821,7 +823,7 @@
       "type": "cap",
       "properties": {},
       "values": {
-        "value": 2e-08
+        "value": 2.2e-07
       },
       "visual": {
         "x": 90,
@@ -863,7 +865,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 100000.0
+        "value": 237000.0
       },
       "visual": {
         "x": 106,
@@ -903,7 +905,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 910
+        "value": 57.6
       },
       "visual": {
         "x": 122,
@@ -1033,12 +1035,13 @@
       "type": "pot",
       "properties": {
         "label": "Low midrange 320 Hz",
-        "taper": "Linear",
-        "taperNote": "MQ-2 manual: fixed bell at midrange 320 Hz, +-10 dB, centre detent; gyrator virtual inductor in a proportional-Q network (Sound On Sound). No Drawmer values are public: derived as the textbook gyrator graphic band (series C plus simulated L = R1 R2 Cg across a unity mixer with 3.3k ends); R1 910 and sqrt(L/C) 1.53k solved on the whole seven-band network with the other bands centred for +-10 dB and a full-boost half-gain width equal to the 1.32-octave band spacing. Linear, centre flat."
+        "taper": "W",
+        "taperNote": "Drawmer MQ-2 manual: fixed bell, +-10 dB with a centre detent. Derived: a 100k W-law boost/cut pot between the mixer inputs, its law (taperMid) fitted with the band values so full travel and half travel match the Motown card at 8 dB and 4 dB."
       },
       "values": {
-        "totalR": 10000,
-        "pos": 0.5
+        "totalR": 100000,
+        "pos": 0.5,
+        "taperMid": 0.9521
       },
       "visual": {
         "x": 154,
@@ -1094,7 +1097,7 @@
       "type": "cap",
       "properties": {},
       "values": {
-        "value": 3.2999999999999996e-07
+        "value": 1.8e-07
       },
       "visual": {
         "x": 10,
@@ -1107,7 +1110,7 @@
       "id": "NL47_W3",
       "type": "net_label",
       "properties": {
-        "name": "W3"
+        "name": "S3"
       },
       "values": {},
       "visual": {
@@ -1136,7 +1139,7 @@
       "type": "cap",
       "properties": {},
       "values": {
-        "value": 8.199999999999999e-09
+        "value": 1e-07
       },
       "visual": {
         "x": 26,
@@ -1178,7 +1181,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 100000.0
+        "value": 221000.0
       },
       "visual": {
         "x": 42,
@@ -1218,7 +1221,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 910
+        "value": 54.9
       },
       "visual": {
         "x": 58,
@@ -1348,12 +1351,13 @@
       "type": "pot",
       "properties": {
         "label": "Midrange 800 Hz",
-        "taper": "Linear",
-        "taperNote": "MQ-2 manual: fixed bell at 800 Hz, +-10 dB, centre detent; gyrator virtual inductor in a proportional-Q network (Sound On Sound). No Drawmer values are public: derived as the textbook gyrator graphic band (series C plus simulated L = R1 R2 Cg across a unity mixer with 3.3k ends); R1 910 and sqrt(L/C) 1.53k solved on the whole seven-band network with the other bands centred for +-10 dB and a full-boost half-gain width equal to the 1.32-octave band spacing. Linear, centre flat."
+        "taper": "W",
+        "taperNote": "Drawmer MQ-2 manual: fixed bell, +-10 dB with a centre detent. Derived: a 100k W-law boost/cut pot between the mixer inputs, its law (taperMid) fitted with the band values so full travel and half travel match the Motown card at 8 dB and 4 dB."
       },
       "values": {
-        "totalR": 10000,
-        "pos": 0.5
+        "totalR": 100000,
+        "pos": 0.5,
+        "taperMid": 0.9521
       },
       "visual": {
         "x": 90,
@@ -1409,7 +1413,7 @@
       "type": "cap",
       "properties": {},
       "values": {
-        "value": 1.3e-07
+        "value": 7.5e-08
       },
       "visual": {
         "x": 106,
@@ -1422,7 +1426,7 @@
       "id": "NL61_W4",
       "type": "net_label",
       "properties": {
-        "name": "W4"
+        "name": "S4"
       },
       "values": {},
       "visual": {
@@ -1451,7 +1455,7 @@
       "type": "cap",
       "properties": {},
       "values": {
-        "value": 3.3e-09
+        "value": 4.7e-08
       },
       "visual": {
         "x": 122,
@@ -1493,7 +1497,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 102000.0
+        "value": 191000.0
       },
       "visual": {
         "x": 138,
@@ -1533,7 +1537,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 910
+        "value": 53.6
       },
       "visual": {
         "x": 154,
@@ -1663,12 +1667,13 @@
       "type": "pot",
       "properties": {
         "label": "Upper midrange 2 kHz",
-        "taper": "Linear",
-        "taperNote": "MQ-2 manual: fixed bell at midrange 2 kHz, +-10 dB, centre detent; gyrator virtual inductor in a proportional-Q network (Sound On Sound). No Drawmer values are public: derived as the textbook gyrator graphic band (series C plus simulated L = R1 R2 Cg across a unity mixer with 3.3k ends); R1 910 and sqrt(L/C) 1.53k solved on the whole seven-band network with the other bands centred for +-10 dB and a full-boost half-gain width equal to the 1.32-octave band spacing. Linear, centre flat."
+        "taper": "W",
+        "taperNote": "Drawmer MQ-2 manual: fixed bell, +-10 dB with a centre detent. Derived: a 100k W-law boost/cut pot between the mixer inputs, its law (taperMid) fitted with the band values so full travel and half travel match the Motown card at 8 dB and 4 dB."
       },
       "values": {
-        "totalR": 10000,
-        "pos": 0.5
+        "totalR": 100000,
+        "pos": 0.5,
+        "taperMid": 0.9521
       },
       "visual": {
         "x": 26,
@@ -1724,7 +1729,7 @@
       "type": "cap",
       "properties": {},
       "values": {
-        "value": 5.1e-08
+        "value": 3e-08
       },
       "visual": {
         "x": 42,
@@ -1737,7 +1742,7 @@
       "id": "NL75_W5",
       "type": "net_label",
       "properties": {
-        "name": "W5"
+        "name": "S5"
       },
       "values": {},
       "visual": {
@@ -1766,7 +1771,7 @@
       "type": "cap",
       "properties": {},
       "values": {
-        "value": 1.3e-09
+        "value": 2.2e-08
       },
       "visual": {
         "x": 58,
@@ -1808,7 +1813,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 105000.0
+        "value": 102000.0
       },
       "visual": {
         "x": 74,
@@ -1848,7 +1853,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 910
+        "value": 82.5
       },
       "visual": {
         "x": 90,
@@ -1978,12 +1983,13 @@
       "type": "pot",
       "properties": {
         "label": "Presence 5 kHz",
-        "taper": "Linear",
-        "taperNote": "MQ-2 manual: fixed bell at 5 kHz, +-10 dB, centre detent; gyrator virtual inductor in a proportional-Q network (Sound On Sound). No Drawmer values are public: derived as the textbook gyrator graphic band (series C plus simulated L = R1 R2 Cg across a unity mixer with 3.3k ends); R1 910 and sqrt(L/C) 1.53k solved on the whole seven-band network with the other bands centred for +-10 dB and a full-boost half-gain width equal to the 1.32-octave band spacing. Linear, centre flat."
+        "taper": "W",
+        "taperNote": "Drawmer MQ-2 manual: fixed bell, +-10 dB with a centre detent. Derived: a 100k W-law boost/cut pot between the mixer inputs, its law (taperMid) fitted with the band values so full travel and half travel match the Motown card at 8 dB and 4 dB."
       },
       "values": {
-        "totalR": 10000,
-        "pos": 0.5
+        "totalR": 100000,
+        "pos": 0.5,
+        "taperMid": 0.9521
       },
       "visual": {
         "x": 122,
@@ -2039,7 +2045,7 @@
       "type": "cap",
       "properties": {},
       "values": {
-        "value": 2e-08
+        "value": 1.2e-08
       },
       "visual": {
         "x": 138,
@@ -2052,7 +2058,7 @@
       "id": "NL89_W6",
       "type": "net_label",
       "properties": {
-        "name": "W6"
+        "name": "S6"
       },
       "values": {},
       "visual": {
@@ -2081,7 +2087,7 @@
       "type": "cap",
       "properties": {},
       "values": {
-        "value": 5.6e-10
+        "value": 1e-08
       },
       "visual": {
         "x": 154,
@@ -2123,7 +2129,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 100000.0
+        "value": 46400.0
       },
       "visual": {
         "x": 10,
@@ -2163,7 +2169,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 910
+        "value": 165.0
       },
       "visual": {
         "x": 26,
@@ -2293,12 +2299,13 @@
       "type": "pot",
       "properties": {
         "label": "Brilliance 12.5 kHz",
-        "taper": "Linear",
-        "taperNote": "MQ-2 manual: fixed bell at 12.5 kHz, +-10 dB, centre detent; gyrator virtual inductor in a proportional-Q network (Sound On Sound). No Drawmer values are public: derived as the textbook gyrator graphic band (series C plus simulated L = R1 R2 Cg across a unity mixer with 3.3k ends); R1 910 and sqrt(L/C) 1.53k solved on the whole seven-band network with the other bands centred for +-10 dB and a full-boost half-gain width equal to the 1.32-octave band spacing. Linear, centre flat."
+        "taper": "W",
+        "taperNote": "Drawmer MQ-2 manual: fixed bell, +-10 dB with a centre detent. Derived: a 100k W-law boost/cut pot between the mixer inputs, its law (taperMid) fitted with the band values so full travel and half travel match the Motown card at 8 dB and 4 dB."
       },
       "values": {
-        "totalR": 10000,
-        "pos": 0.5
+        "totalR": 100000,
+        "pos": 0.5,
+        "taperMid": 0.9521
       },
       "visual": {
         "x": 58,
@@ -2354,7 +2361,7 @@
       "type": "cap",
       "properties": {},
       "values": {
-        "value": 8.199999999999999e-09
+        "value": 5.1e-09
       },
       "visual": {
         "x": 74,
@@ -2367,7 +2374,7 @@
       "id": "NL103_W7",
       "type": "net_label",
       "properties": {
-        "name": "W7"
+        "name": "S7"
       },
       "values": {},
       "visual": {
@@ -2396,7 +2403,7 @@
       "type": "cap",
       "properties": {},
       "values": {
-        "value": 2.2000000000000002e-10
+        "value": 4.7e-09
       },
       "visual": {
         "x": 90,
@@ -2438,7 +2445,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 97600.0
+        "value": 78700.0
       },
       "visual": {
         "x": 106,
@@ -2478,7 +2485,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 910
+        "value": 63.4
       },
       "visual": {
         "x": 122,
@@ -2599,262 +2606,6 @@
       "visual": {
         "x": 138,
         "y": 69,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "SW_CRUSH",
-      "type": "switch_res",
-      "properties": {
-        "label": "Crush",
-        "steps": "Off|On",
-        "select": "0",
-        "throws": "2",
-        "stepsNote": "MQ-2 manual: Crush, a fixed-time-constant compressor that adds harmonics on boosted bands only, from the Drawmer 1971. No circuit is published: derived stand-in, the voltage across the mixer feedback resistor is exactly the boosted bands' signal, so two 1N4148 each way through 1k across it limit only the boost, more with more boost."
-      },
-      "values": {},
-      "visual": {
-        "x": 154,
-        "y": 66,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "NL114_EQ_Y",
-      "type": "net_label",
-      "properties": {
-        "name": "EQ_Y"
-      },
-      "values": {},
-      "visual": {
-        "x": 156,
-        "y": 68,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "NL115_CR_A",
-      "type": "net_label",
-      "properties": {
-        "name": "CR_A"
-      },
-      "values": {},
-      "visual": {
-        "x": 157,
-        "y": 64,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "R_CR",
-      "type": "res",
-      "properties": {},
-      "values": {
-        "value": 1000
-      },
-      "visual": {
-        "x": 10,
-        "y": 80,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "NL116_CR_A",
-      "type": "net_label",
-      "properties": {
-        "name": "CR_A"
-      },
-      "values": {},
-      "visual": {
-        "x": 12,
-        "y": 78,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "NL117_CR_B",
-      "type": "net_label",
-      "properties": {
-        "name": "CR_B"
-      },
-      "values": {},
-      "visual": {
-        "x": 12,
-        "y": 82,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "D_CR1",
-      "type": "diode",
-      "properties": {
-        "model": "1N4148"
-      },
-      "values": {},
-      "visual": {
-        "x": 26,
-        "y": 80,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "NL118_CR_B",
-      "type": "net_label",
-      "properties": {
-        "name": "CR_B"
-      },
-      "values": {},
-      "visual": {
-        "x": 28,
-        "y": 78,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "NL119_CR_M1",
-      "type": "net_label",
-      "properties": {
-        "name": "CR_M1"
-      },
-      "values": {},
-      "visual": {
-        "x": 28,
-        "y": 82,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "D_CR2",
-      "type": "diode",
-      "properties": {
-        "model": "1N4148"
-      },
-      "values": {},
-      "visual": {
-        "x": 42,
-        "y": 80,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "NL120_CR_M1",
-      "type": "net_label",
-      "properties": {
-        "name": "CR_M1"
-      },
-      "values": {},
-      "visual": {
-        "x": 44,
-        "y": 78,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "NL121_EQ_OUT",
-      "type": "net_label",
-      "properties": {
-        "name": "EQ_OUT"
-      },
-      "values": {},
-      "visual": {
-        "x": 44,
-        "y": 82,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "D_CR3",
-      "type": "diode",
-      "properties": {
-        "model": "1N4148"
-      },
-      "values": {},
-      "visual": {
-        "x": 58,
-        "y": 80,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "NL122_EQ_OUT",
-      "type": "net_label",
-      "properties": {
-        "name": "EQ_OUT"
-      },
-      "values": {},
-      "visual": {
-        "x": 60,
-        "y": 78,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "NL123_CR_M2",
-      "type": "net_label",
-      "properties": {
-        "name": "CR_M2"
-      },
-      "values": {},
-      "visual": {
-        "x": 60,
-        "y": 82,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "D_CR4",
-      "type": "diode",
-      "properties": {
-        "model": "1N4148"
-      },
-      "values": {},
-      "visual": {
-        "x": 74,
-        "y": 80,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "NL124_CR_M2",
-      "type": "net_label",
-      "properties": {
-        "name": "CR_M2"
-      },
-      "values": {},
-      "visual": {
-        "x": 76,
-        "y": 78,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "NL125_CR_B",
-      "type": "net_label",
-      "properties": {
-        "name": "CR_B"
-      },
-      "values": {},
-      "visual": {
-        "x": 76,
-        "y": 82,
         "rotation": 0,
         "flipped": false
       }
@@ -3055,7 +2806,7 @@
       "id": "NL135_G_IN",
       "type": "net_label",
       "properties": {
-        "name": "G_IN"
+        "name": "G_IN2"
       },
       "values": {},
       "visual": {
@@ -4764,6 +4515,916 @@
         "rotation": 0,
         "flipped": false
       }
+    },
+    {
+      "id": "SW_CRUSH",
+      "type": "switch_res",
+      "properties": {
+        "label": "Crush",
+        "steps": "Off|On",
+        "select": "0",
+        "throws": "2",
+        "stepsNote": "MQ-2 manual: Crush adds a fixed time constant, auto gain make-up compressor with harmonics; block diagram: at the output gain stage. Derived stand-in: a 10k/1k pad into a 2N5457 shunt with no linearising feedback (second harmonics), x11 make-up that cancels the pad, the gate pinched off at rest and pulled up by a 1 ms attack, 100 ms release peak detector on the stage output; it only acts above about +2 dBu, so boosted bands reach it first."
+      },
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 341,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL0",
+      "type": "net_label",
+      "properties": {
+        "name": "G_IN2"
+      },
+      "values": {},
+      "visual": {
+        "x": 14,
+        "y": 343,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL1",
+      "type": "net_label",
+      "properties": {
+        "name": "G_IN"
+      },
+      "values": {},
+      "visual": {
+        "x": 13,
+        "y": 337,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL2",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_OUT"
+      },
+      "values": {},
+      "visual": {
+        "x": 15,
+        "y": 335,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CR_S",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 10000.0
+      },
+      "visual": {
+        "x": 26,
+        "y": 341,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL3",
+      "type": "net_label",
+      "properties": {
+        "name": "G_IN"
+      },
+      "values": {},
+      "visual": {
+        "x": 28,
+        "y": 339,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL4",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_X"
+      },
+      "values": {},
+      "visual": {
+        "x": 28,
+        "y": 343,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CR_P",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1000.0
+      },
+      "visual": {
+        "x": 40,
+        "y": 341,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL5",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_X"
+      },
+      "values": {},
+      "visual": {
+        "x": 42,
+        "y": 339,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZG6",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 40,
+        "y": 345,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "Q_CR",
+      "type": "jfet",
+      "properties": {
+        "model": "2N5457"
+      },
+      "values": {},
+      "visual": {
+        "x": 54,
+        "y": 341,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL7",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_X"
+      },
+      "values": {},
+      "visual": {
+        "x": 56,
+        "y": 338,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL8",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_G"
+      },
+      "values": {},
+      "visual": {
+        "x": 53,
+        "y": 341,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZG9",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 54,
+        "y": 346,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_CR",
+      "type": "opamp",
+      "properties": {
+        "model": "NE5532"
+      },
+      "values": {},
+      "visual": {
+        "x": 68,
+        "y": 341,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL10",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_OUT"
+      },
+      "values": {},
+      "visual": {
+        "x": 73,
+        "y": 341,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL11",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 67,
+        "y": 340,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL12",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_X"
+      },
+      "values": {},
+      "visual": {
+        "x": 67,
+        "y": 342,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZV13",
+      "type": "rail",
+      "properties": {
+        "label": "+16 V"
+      },
+      "values": {
+        "dc": 16.0
+      },
+      "visual": {
+        "x": 68,
+        "y": 338,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZV14",
+      "type": "rail",
+      "properties": {
+        "label": "-16 V"
+      },
+      "values": {
+        "dc": -16.0
+      },
+      "visual": {
+        "x": 68,
+        "y": 344,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CR_F",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 10000.0
+      },
+      "visual": {
+        "x": 82,
+        "y": 341,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL15",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_OUT"
+      },
+      "values": {},
+      "visual": {
+        "x": 84,
+        "y": 339,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL16",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 84,
+        "y": 343,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CR_G",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1000.0
+      },
+      "visual": {
+        "x": 96,
+        "y": 341,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL17",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 98,
+        "y": 339,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZG18",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 96,
+        "y": 345,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR",
+      "type": "diode",
+      "properties": {
+        "model": "1N4148"
+      },
+      "values": {},
+      "visual": {
+        "x": 10,
+        "y": 375,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL19",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_OUT"
+      },
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 373,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL20",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 377,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CR_A",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1000.0
+      },
+      "visual": {
+        "x": 24,
+        "y": 375,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL21",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 26,
+        "y": 373,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL22",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_D"
+      },
+      "values": {},
+      "visual": {
+        "x": 26,
+        "y": 377,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C_CR",
+      "type": "cap",
+      "properties": {},
+      "values": {
+        "value": 1e-06
+      },
+      "visual": {
+        "x": 38,
+        "y": 375,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL23",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_D"
+      },
+      "values": {},
+      "visual": {
+        "x": 40,
+        "y": 373,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZG24",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 38,
+        "y": 379,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CR_R",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 100000.0
+      },
+      "visual": {
+        "x": 52,
+        "y": 375,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL25",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_D"
+      },
+      "values": {},
+      "visual": {
+        "x": 54,
+        "y": 373,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZG26",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 52,
+        "y": 379,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CR_B2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 100000.0
+      },
+      "visual": {
+        "x": 66,
+        "y": 375,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL27",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_D"
+      },
+      "values": {},
+      "visual": {
+        "x": 68,
+        "y": 373,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL28",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_G"
+      },
+      "values": {},
+      "visual": {
+        "x": 68,
+        "y": 377,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CR_B1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 680000.0
+      },
+      "visual": {
+        "x": 80,
+        "y": 375,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL29",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_G"
+      },
+      "values": {},
+      "visual": {
+        "x": 82,
+        "y": 373,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZV30",
+      "type": "rail",
+      "properties": {
+        "label": "-16 V"
+      },
+      "values": {
+        "dc": -16.0
+      },
+      "visual": {
+        "x": 80,
+        "y": 377,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_S1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1820.0
+      },
+      "visual": {
+        "x": 10,
+        "y": 389,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL31",
+      "type": "net_label",
+      "properties": {
+        "name": "W1"
+      },
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 387,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL32",
+      "type": "net_label",
+      "properties": {
+        "name": "S1"
+      },
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 391,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_S2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1690.0
+      },
+      "visual": {
+        "x": 24,
+        "y": 389,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL33",
+      "type": "net_label",
+      "properties": {
+        "name": "W2"
+      },
+      "values": {},
+      "visual": {
+        "x": 26,
+        "y": 387,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL34",
+      "type": "net_label",
+      "properties": {
+        "name": "S2"
+      },
+      "values": {},
+      "visual": {
+        "x": 26,
+        "y": 391,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_S3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1620.0
+      },
+      "visual": {
+        "x": 38,
+        "y": 389,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL35",
+      "type": "net_label",
+      "properties": {
+        "name": "W3"
+      },
+      "values": {},
+      "visual": {
+        "x": 40,
+        "y": 387,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL36",
+      "type": "net_label",
+      "properties": {
+        "name": "S3"
+      },
+      "values": {},
+      "visual": {
+        "x": 40,
+        "y": 391,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_S4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1620.0
+      },
+      "visual": {
+        "x": 52,
+        "y": 389,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL37",
+      "type": "net_label",
+      "properties": {
+        "name": "W4"
+      },
+      "values": {},
+      "visual": {
+        "x": 54,
+        "y": 387,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL38",
+      "type": "net_label",
+      "properties": {
+        "name": "S4"
+      },
+      "values": {},
+      "visual": {
+        "x": 54,
+        "y": 391,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_S5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1580.0
+      },
+      "visual": {
+        "x": 66,
+        "y": 389,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL39",
+      "type": "net_label",
+      "properties": {
+        "name": "W5"
+      },
+      "values": {},
+      "visual": {
+        "x": 68,
+        "y": 387,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL40",
+      "type": "net_label",
+      "properties": {
+        "name": "S5"
+      },
+      "values": {},
+      "visual": {
+        "x": 68,
+        "y": 391,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_S6",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1500.0
+      },
+      "visual": {
+        "x": 80,
+        "y": 389,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL41",
+      "type": "net_label",
+      "properties": {
+        "name": "W6"
+      },
+      "values": {},
+      "visual": {
+        "x": 82,
+        "y": 387,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL42",
+      "type": "net_label",
+      "properties": {
+        "name": "S6"
+      },
+      "values": {},
+      "visual": {
+        "x": 82,
+        "y": 391,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_S7",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1780.0
+      },
+      "visual": {
+        "x": 94,
+        "y": 389,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL43",
+      "type": "net_label",
+      "properties": {
+        "name": "W7"
+      },
+      "values": {},
+      "visual": {
+        "x": 96,
+        "y": 387,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ZNL44",
+      "type": "net_label",
+      "properties": {
+        "name": "S7"
+      },
+      "values": {},
+      "visual": {
+        "x": 96,
+        "y": 391,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
   "tolerances": {
@@ -6401,6 +7062,31 @@
           "y": 285
         }
       ]
+    },
+    {
+      "points": [
+        {
+          "x": 11,
+          "y": 339
+        },
+        {
+          "x": 11,
+          "y": 337
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 13,
+          "y": 339
+        },
+        {
+          "x": 13,
+          "y": 335
+        }
+      ]
     }
-  ]
+  ],
+  "oversampling": 2
 }
