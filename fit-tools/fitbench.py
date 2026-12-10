@@ -23,7 +23,9 @@ OUT, TAKE = f"{A.DATA}/fitbench", f"{A.H}/Music/livewdf-take-214050-di.wav"
 GATE = ("sel", "lev", "clip", "clip_worst", "hot_p95")
 DI = tuple(f"{s}_{m}" for s in ("def", "max") for m in ("loud", "attack", "top", "clip"))
 SWITCH = {"dynamics": "lite_dynamics", "modulation": "lite_modulation"}
-WORK, LOCK = threading.Semaphore(2), threading.Lock()  # pool renders and held-out scoring
+WORK, LOCK = threading.Semaphore(4), threading.Lock()  # pool renders and held-out scoring, one thread each
+_slots = A.Slots
+A.Slots = lambda kind, n: _slots(kind, 3 if kind == "local" else n)  # three bench renders at a time, not autolite's one
 sha = lambda b: hashlib.sha1(b if isinstance(b, bytes) else b.encode()).hexdigest()[:10]
 
 
@@ -131,7 +133,7 @@ def device(dev, bench, setting, tag, x):
             if not os.path.exists(p + ".ok"):  # written once gen_pool's own verify passed
                 with WORK:
                     t = time.monotonic()
-                    r = subprocess.run([A.PY, f"{A.tools()}/gen_pool.py", {"drive": "device"}.get(kind, kind), dev["doc"], bench, p],
+                    r = subprocess.run([A.PY, f"{A.tools()}/gen_pool.py", "power", dev["doc"], bench, p],
                                        capture_output=True, text=True, env=dict(os.environ, POOL_REF=A.REF, OMP_NUM_THREADS="1"))
                 if r.returncode:
                     raise RuntimeError(f"{dev['name']} gen_pool: {r.stderr[-300:]}")
@@ -215,14 +217,15 @@ def main():
     torch.set_num_threads(1)
     t0 = time.monotonic()
     try:
-        with ThreadPoolExecutor(len(devs)) as ex:  # fits queue on Slots("fit"), renders on autolite's one local slot
+        with ThreadPoolExecutor(len(devs)) as ex:  # fits queue on Slots("fit"), renders on Slots("local")
             futs = {d["name"]: ex.submit(device, d, a.bin, d["setting"] if a.setting == "config" else a.setting or FAST, a.tag, x) for d in devs}
             res = {n: f.result() for n, f in futs.items()}
     finally:
         shutil.rmtree(SCR, ignore_errors=True)
     wall = time.monotonic() - t0
     json.dump(dict(bin=a.bin, setting=a.setting, wall_s=wall, devices=res), open(f"{OUT}/{a.tag}/results.json", "w"), indent=1)
-    olds = sorted((os.path.getmtime(p), p) for p in (f"{OUT}/{t}/results.json" for t in os.listdir(OUT)) if os.path.exists(p) and f"/{a.tag}/" not in p)
+    olds = sorted((os.path.getmtime(p), p) for p in (f"{OUT}/{t}/results.json" for t in os.listdir(OUT))  # the last round at the same setting
+                  if os.path.exists(p) and f"/{a.tag}/" not in p and json.load(open(p))["setting"] == a.setting)
     prev = olds and (os.path.basename(os.path.dirname(olds[-1][1])), json.load(open(olds[-1][1]))["devices"])
     md = table(res, prev, a.tag, a.setting or FAST, a.bin, wall, f"{AT_ONCE} fits at once, {THREADS} threads each, {' '.join(PREFIX)}")
     open(f"{OUT}/{a.tag}/table.md", "w").write(md)
