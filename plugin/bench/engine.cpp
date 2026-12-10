@@ -1324,31 +1324,17 @@ int runWiring(const juce::File& file) {
         for (const auto& e : c.src)
             if (e.a == net || e.b == net)
                 out.push_back(e.name + " src dc=" + fmt(e.dc) + " ac=" + fmt(e.ac) + " [" + e.a + "," + e.b + "]");
-        for (const auto& e : c.ctrlRes)
-            if (e.a == net || e.b == net) out.push_back(e.name + " ctrlres " + fmt(e.initialOhms));
-        for (const auto& e : c.diode)
-            if (e.a == net || e.b == net) out.push_back(e.name + " diode [" + e.a + "," + e.b + "]");
         for (const auto& e : c.pots)
             if (e.n1 == net || e.wiper == net || e.n2 == net)
                 out.push_back(e.name + " pot " + fmt(e.totalResistance) + " pos=" + fmt(e.position));
-        for (const auto& e : c.tri)
-            if (e.g == net || e.p == net || e.k == net || e.gi == net)
-                out.push_back(e.name + " triode");
-        for (const auto& e : c.pent)
-            if (e.p == net || e.s == net || e.g == net || e.k == net)
-                out.push_back(e.name + " pentode");
-        for (const auto& e : c.opamp)
-            if (e.out == net || e.neg == net || e.pos == net || e.vcc == net || e.vee == net)
-                out.push_back(e.name + " opamp");
         for (const auto& e : c.vcvs)
             if (e.outA == net || e.outB == net || e.inA == net || e.inB == net)
                 out.push_back(e.name + " vcvs");
-        for (const auto& e : c.jfet)
-            if (e.d == net || e.g == net || e.s == net || e.dExt == net || e.gExt == net ||
-                e.sExt == net)
-                out.push_back(e.name + " jfet");
-        for (const auto& e : c.bjt)
-            if (e.c == net || e.b == net || e.e == net) out.push_back(e.name + " bjt");
+        wdf::RootDevices::forEach([&]<class D>(D) {
+            for (const auto& e : c.of<D>())
+                if (const auto pins = D::nodes(e); std::ranges::find(pins, net) != pins.end())
+                    out.push_back(e.name + " " + std::string(D::type));
+        });
         return out;
     };
 

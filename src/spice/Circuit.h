@@ -250,6 +250,7 @@ struct ControlledResDevice {
     using Element = ControlledRes;
     static double model(const ControlledRes& e) { return e.initialOhms; }
     static std::array<PortPins, 1> rootPorts(const ControlledRes& e) { return {{{e.a, e.b}}}; }
+    static std::array<std::string_view, 2> nodes(const ControlledRes& e) { return {e.a, e.b}; }
     static constexpr std::array active{0};
 };
 
@@ -1053,60 +1054,21 @@ struct Circuit {
             push(s.a);
             push(s.b);
         }
-        for (const auto& t : tri) {
-            push(t.g);
-            push(t.p);
-            push(t.k);
-            push(t.gi);
-        }
-        for (const auto& d : diode) {
-            push(d.a);
-            push(d.b);
-        }
-        for (const auto& cr : ctrlRes) {
-            push(cr.a);
-            push(cr.b);
+        RootDevices::forEach([&]<class D>(D) {
+            for (const auto& e : of<D>())
+                for (const auto n : D::nodes(e))
+                    push(std::string(n));
+        });
+        for (const auto& cr : ctrlRes)
             if (cr.photo) {
                 push(cr.photo->sensePos);
                 push(cr.photo->senseNeg);
             }
-        }
         for (const auto& v : vcvs) {
             push(v.outA);
             push(v.outB);
             push(v.inA);
             push(v.inB);
-        }
-        for (const auto& pt : pent) {
-            push(pt.p);
-            push(pt.s);
-            push(pt.g);
-            push(pt.k);
-        }
-        for (const auto& j : jfet) {
-            push(j.d);
-            push(j.g);
-            push(j.s);
-            push(j.dExt);
-            push(j.gExt);
-            push(j.sExt);
-        }
-        for (const auto& m : mosfet) {
-            push(m.d);
-            push(m.g);
-            push(m.s);
-        }
-        for (const auto& bj : bjt) {
-            push(bj.c);
-            push(bj.b);
-            push(bj.e);
-        }
-        // Op-amp ports are all referenced to ground in the compiled model;
-        // only the signal terminals (out, neg, pos) are compiled nodes.
-        for (const auto& oa : opamp) {
-            push(oa.out);
-            push(oa.neg);
-            push(oa.pos);
         }
     }
 

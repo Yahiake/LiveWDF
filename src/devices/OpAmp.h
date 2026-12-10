@@ -874,6 +874,7 @@ struct OpAmpDevice {
     using Model = OpAmpModel;
     using Element = OpAmp;
     static std::array<PortPins, 3> rootPorts(const OpAmp& e) { return {{{e.out, "0"}, {e.pos, "0"}, {e.neg, "0"}}}; }
+    static std::array<std::string_view, 5> nodes(const OpAmp& e) { return {e.out, e.neg, e.pos, e.vcc, e.vee}; }
     static constexpr std::array active{0, 1, 2};
 };
 
