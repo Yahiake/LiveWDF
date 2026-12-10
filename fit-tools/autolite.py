@@ -19,10 +19,6 @@ REPO = os.path.dirname(HERE)
 REF = os.environ.get("AUTOLITE_REF") or subprocess.run(["git", "-C", REPO, "rev-parse", "origin/main"], capture_output=True, text=True).stdout.strip()
 PY = os.environ.get("AUTOLITE_PY", f"{H}/development/rpi-pedal-buildroot/.venv/bin/python")
 FITTER = f"{HERE}/fitter"  # poolfit.py, finetune.py + fastfit.py: every candidate's fitter
-# KgM: the Fuzzrite's shipped recipe (K, drive start grid 4..64, mel + short-STFT losses at its weights); KM: K with the loss grid's
-# m50s mel + short-STFT terms (mean of its two preamp rows, loss-balance-grid-2026-12-03 jcmpre/dlxpre-m50s)
-KGM, M_PRE = dict(DRIVE_GRID="4,64", LOSS_MEL="2.19", LOSS_SHORT="29.1"), dict(LOSS_MEL="0.362", LOSS_SHORT="1.538")
-M90 = 9.0  # drive only: mel weight for a 90 % spectral share at the recipe fit's end state (loss grid row m90, LEDGER "Joint verdict 2026-12-04")
 HOLDOUT = f"{FITTER}/holdout.py"
 LITESDB = f"{HERE}/litesdb.py"
 SCR = os.environ.get("AUTOLITE_SCRATCH", "/tmp/autolite")
@@ -57,6 +53,11 @@ TONE = (("treble", "high"), ("bass", "low"), ("mid",), ("contour", "tone"))
 GAINWORD = re.compile(r"gain|drive|dist|fuzz|sustain|attack|boost", re.I)
 SWITCH = {"drive": ["lite_drives"], "preamp": ["lite_preamp", "lite_power_amp"], "power": ["lite_preamp", "lite_power_amp"]}
 SETTLE, NOISE = 4800, dict(joint=1.0, worst=0.5)
+# Preamp and drive starts are picked on the pool pieces no start trained on (NAM and Wright et al. pick by a validation slice).
+# A start passes when it is within GATE of the shipped Lite (BAR without one) on sel, held-out level, clip and hot p95 and its
+# silent-input output is below SILENT; the small shape (SMALL, low cut kept so silence stays exact) is fitted first.
+GATED, SMALL, SILENT = ("preamp", "drive"), dict(LITE_SPECS="0,1,2,4", LITE_TAPS="16"), 1e-12
+GATE, BAR = dict(sel=0.5, lev=0.1, clip=0.3, hot_p95=0.5), dict(sel=34.0, lev=2.6, clip=-5.6, hot_p95=400.0)
 TIE_DB = 40  # the pool generator's level bar (gen_pool LEVEL_DB): a tone knob this far below the strongest one is not playing
 MEL_UNIT, LEFT_UNIT = 1.0, 1.0  # the joint figure: one mel point trades against one dB of difference left
 # An EQ is also scored with every boost knob up on the hot take, where Full clips: a Lite louder than Full there by more than HOT_BAR dB loses.
@@ -302,27 +303,27 @@ def candidates(kind, ctl, start):
         # A default inside the first step of the 17-point curve cannot be placed by it: warp the curve, let level knobs fade out.
         if any(0 < ctl[j]["default"] < 1 / (int(env["CURVE_POINTS"]) - 1) for j in knobs):
             env.update(KNOB_WARP="1", **({"LEVEL_ZERO": ",".join(map(str, level))} if level else {}))
-        shape = SHAPES["pre" if tone else "pre-notone"]
-        K, D = dict(SHAPE_ROWS="K", GAIN_KNOB="0"), dict(POOL_DEFAULT_FIRST="0.15")
-        rows = [("recipe", {}), ("default-first", D), ("K", K), ("default-first+K", {**D, **K}), ("KM", {**K, **M_PRE})]
-        return [(n, dict(env, **e), FITTER, "poolfit.py", shape) for n, e in rows]
+        return starts(env, [("recipe", {}), ("K", dict(SHAPE_ROWS="K", GAIN_KNOB="0"))], SHAPES["pre" if tone else "pre-notone"])
     if kind == "drive":
         rest = [j for j in knobs if j not in level]
         gain = next((j for j in knobs if GAINWORD.search(ctl[j]["name"])), rest[0] if len(rest) == 1 else None)  # pools flag a Dist knob as level too
         tone = [j for j in rest if j != gain]
         kfir = tone[:3] if len(tone) >= 2 else tone + ([gain] if gain is not None else [])
         env = dict(RECIPE["drive"], KFIR_KNOBS=",".join(map(str, kfir or [0])))
-        rows = [("recipe", {})] + ([("K", dict(SHAPE_ROWS="K", GAIN_KNOB=str(gain))), ("KB2", dict(SHAPE_ROWS="K,B2", GAIN_KNOB=str(gain)))] if gain is not None else [])
-        fz = dict({k: v for k, v in env.items() if k not in ("DRIVE_START", "SYMBREAK")}, **KGM)  # KgM's settings for every drive: K rows need a gain knob
-        fzr = ("KgM", dict(fz, SHAPE_ROWS="K", GAIN_KNOB=str(gain))) if gain is not None else ("gM", fz)
-        return [(n, dict(env, **e), FITTER, "poolfit.py", SHAPES["pre"]) for n, e in rows] + [(*fzr, FITTER, "poolfit.py", SHAPES["pre"])]
+        return starts(env, [("recipe", {})] + ([("K", dict(SHAPE_ROWS="K", GAIN_KNOB=str(gain)))] if gain is not None else []), SHAPES["pre"])
     if kind == "eq":  # the drive recipe; the app's derived EqLight is the other candidate
-        return candidates("drive", ctl, start)[:1]
+        return [("recipe", *c[1:]) for c in candidates("drive", ctl, start) if c[0] == "full-recipe"]
     if kind == "power":
         if start:
             return [("finetune", dict(RECIPE["power"], START="start.json"), FITTER, "finetune.py", "from the existing profile")]
         return [("scratch", dict(RECIPE["power"], POOL_PICK="256", POOL_ITERS="50"), FITTER, "poolfit.py", SHAPES["power"])]
     return []
+
+
+def starts(env, rows, shape):
+    """The rows x seeds 0 and 1 at the small shape, then at the full one (fitted only when no small start passes the gate)."""
+    return [(f"{p}{n}{s}", dict(env, **e, **lite, **({"SEED": "1"} if s else {})), FITTER, "poolfit.py", shape)
+            for p, lite in (("small-", SMALL), ("full-", {})) for n, e in rows for s in ("", "-s1")]
 
 
 def effects(doc, ctl, bnch):
@@ -352,7 +353,7 @@ def awake(t0, t1):
     return t1 - t0 - sum(b - a for a, b in zip(went, back))
 
 
-BOX = threading.Lock()  # the bfit box takes one fit at a time: candidates queue here, so a 75 only ever means a timing run took the box
+BOX = threading.Lock()  # either fit box takes one fit at a time: starts queue here, so a 75 only ever means another job took the box
 
 
 class Yielded(Exception):
@@ -407,10 +408,7 @@ def fit_once(slug, section, cand, pool, kind, start, log):
     while machine is None:  # the pod first, the laptop's one local job when it is free, else ask the pod again in a minute
         t = time.monotonic()
         with open(f"{work}/out.log", "w") as lf:
-            if "bfit" in RUNNER[0]:
-                with BOX:
-                    rc = subprocess.run([*RUNNER, work, "--", "env", *envs, "python", *args], stdout=lf, stderr=subprocess.STDOUT).returncode
-            else:
+            with BOX:
                 rc = subprocess.run([*RUNNER, work, "--", "env", *envs, "python", *args], stdout=lf, stderr=subprocess.STDOUT).returncode
             if rc == 75:
                 raise Yielded(f"{RUNNER[0]} gave the box back during {slug} {section} {name}")
@@ -475,6 +473,84 @@ def torch_mode(fdir, envfile, pt, out, xin, posfile, yout):
     with torch.no_grad():
         y = F.settled(m, torch.from_numpy(np.fromfile(xin, "<f4").copy()).view(1, -1), pos)[0] * gain
     y.numpy().astype("<f4").tofile(yout)
+
+
+def held_mode(kind, pool, envfile, path):
+    """Subprocess: a Lite (fit .pt or profile JSON) in torch on the held-out pool pieces against the pool's Preview Full target.
+    Medians over all pieces (held), the loudest quarter by input peak (hot) and pieces with a gain-type knob at 0.95 or more (gain);
+    sel and clip average held and hot. clip is the fit's saturation term as an error: dB of the residue over the target on the
+    samples the loss gates as above sat_thr x RMS. p95: 95th percentile of mel + left. silence: output RMS, last of 4 s of zeros."""
+    env = json.load(open(envfile))
+    if path.endswith(".json"):  # a profile plays its own knob FIR corners
+        env.update({"KFIR_KNOBS": ",".join(map(str, l["kfir_knobs"])) for l in json.load(open(path))["layers"] if l.get("kfir_knobs")})
+    os.environ.update({k: v for k, v in env.items() if k not in ("KFIR_TIE", "START")})
+    sys.path.insert(0, FITTER)
+    import torch, fastfit as F
+    from holdout import load
+    torch.set_num_threads(1)
+    xin, _, held, peak, piece, skip = heldout(pool, kind)
+    x, y = torch.from_numpy(xin).view(len(held), piece), np.memmap(f"{pool}/target.f32", "<f4", "r").reshape(-1, piece)
+    model, gain, knobs = load(path)
+    names = [c["name"] for c in json.load(open(f"{pool}/controls.json"))]
+    pos = torch.from_numpy(np.load(f"{pool}/positions.npy")[held][:, [names.index(k if k in names else {"Orange Gain": "GAIN"}[k]) for k, _ in knobs]]).float()  # the shipped Dual Rec names its gain knob apart
+    word = sa.DRIVE if kind == "preamp" else GAINWORD
+    gk = [j for j, (k, _) in enumerate(knobs) if word.search(k)]
+    hot, hi = set(np.argsort(-peak)[:len(held) // 4]), set(np.nonzero((pos[:, gk] >= 0.95).any(1).numpy())[0]) if gk else set()
+    rows = []
+    with torch.no_grad():
+        for k in range(0, len(held), 32):
+            out = (model(x[k:k + 32], pos[k:k + 32]) * gain).reshape(len(x[k:k + 32]), -1)[:, -(piece - skip):]
+            t = torch.from_numpy(np.array(y[held[k:k + 32], skip:]))
+            rms = t.square().mean(-1, keepdim=True).add(1e-8).sqrt()
+            g = torch.sigmoid((F.smooth_abs(t) - F.LOSS["sat_thr"] * rms) / torch.clamp(F.LOSS["sat_soft"] * rms, min=1e-3))
+            clip = 10 * torch.log10((g * (out - t).square()).sum(-1) / (g * t.square()).sum(-1).clamp(min=1e-30))
+            for j in range(len(t)):
+                if t[j].std() > 1e-7:
+                    m = sp.segments_metrics(t[j].numpy(), out[j].numpy())
+                    rows.append((k + j, m["mel_pct"] + m["difference_left_db"], m["mel_pct"], m["difference_left_db"], abs(m["level_db"]), float(clip[j])))
+        z = model(torch.zeros(1, 4 * 48000), torch.tensor([[v for _, v in knobs]]).float()) * gain
+    a = np.array(rows)
+    s = {n: dict(n=int(m.sum()), mel=float(np.median(a[m, 2])), left=float(np.median(a[m, 3])), lev=float(np.median(a[m, 4])), clip=float(np.median(a[m, 5])),
+                 p95=float(np.percentile(a[m, 1], 95))) if m.any() else None
+         for n, m in (("held", a[:, 0] >= 0), ("hot", np.isin(a[:, 0], list(hot))), ("gain", np.isin(a[:, 0], list(hi))))}
+    print(json.dumps(dict(s, sel=(s["held"]["mel"] + s["held"]["left"] + s["hot"]["mel"] + s["hot"]["left"]) / 2, lev=s["held"]["lev"],
+                          clip=(s["held"]["clip"] + s["hot"]["clip"]) / 2, hot_p95=s["hot"]["p95"], gain_p95=s["gain"] and s["gain"]["p95"],
+                          silence=float(z[..., -48000:].square().mean().sqrt()))))
+
+
+def heldscore(kind, pool, env, path):
+    envf = f"{SCR}/env-held-{hashlib.sha1(path.encode()).hexdigest()[:12]}.json"
+    json.dump(env, open(envf, "w"))
+    r = subprocess.run(["taskset", "-c", CORES, "nice", "-n", "19", PY, __file__, "_held", kind, pool, envf, path], capture_output=True, text=True,
+                       env=dict(os.environ, OMP_NUM_THREADS="1"))
+    os.remove(envf)
+    if r.returncode:
+        raise RuntimeError(f"held-out score {path}: {r.stderr[-400:]}")
+    return json.loads(r.stdout.splitlines()[-1])
+
+
+def lite_size(text):
+    """The player's work per sample: enabled biquad sections, FIR and knob FIR taps, clips; per-block knob tables left out."""
+    return sum(len(l["biquad_sections"]) * l["biquad_enabled"] + len(l["fir_taps"]) * l["fir_enabled"] + len((l.get("kfir_taps") or [[]])[0]) + l["clip_enabled"]
+               for l in json.loads(text)["layers"])
+
+
+def gate(held):
+    """(kept start, Lite to ship, verdict) from the held-out scores with size. The kept start is the passing one with the lowest sel
+    (else the lowest sel); it replaces the shipped Lite when it passes and is smaller, or as large with a lower sel; never larger. A
+    device without a shipped Lite ships its kept start even below BAR: every device ships a Lite."""
+    sh = held.get("shipped")
+    ref, tol = (sh, GATE) if sh else (BAR, dict.fromkeys(GATE, 0.0))
+    fails = {n: [k for k in GATE if h[k] > ref[k] + tol[k]] + (["silence"] if h["silence"] >= SILENT else []) for n, h in held.items() if n != "shipped"}
+    kept = min(fails, key=lambda n: (bool(fails[n]), held[n]["sel"]))
+    h = held[kept]
+    if fails[kept]:
+        return kept, "shipped" if sh else kept, f"no start passes ({kept}: {', '.join(fails[kept])})"
+    if not sh:
+        return kept, kept, "passes the bar"
+    if h["size"] < sh["size"] or h["size"] == sh["size"] and h["sel"] < sh["sel"]:
+        return kept, kept, f"replaces shipped (size {h['size']} vs {sh['size']}, sel {h['sel']:.2f} vs {sh['sel']:.2f})"
+    return kept, "shipped", f"keeps shipped (size {h['size']} vs {sh['size']}, sel {h['sel']:.2f} vs {sh['sel']:.2f})"
 
 
 # ---------- 4. the uniform scorer through the plugin ----------
@@ -688,7 +764,7 @@ def section(slug, stem, doc, sid, kind, shipped_file, log, timing):
         return y
 
     with ThreadPoolExecutor(len(cands) + len(x_in)) as ex:
-        fits = [ex.submit(run_fit, slug, sid, c, pool, kind, shipped, log) for c in cands]
+        fits = [ex.submit(run_fit, slug, sid, c, pool, kind, shipped, log) for c in (cands[:len(cands) // 2] if kind in GATED else cands)]
         refs = {n: ex.submit(full, n) for n in x_in}
         href = ex.submit(render, bnch, doc, hx, htab, piece, flags(kind, False), f"{rdir}/pool-heldout.f32")
         fits = [f.result() for f in fits]
@@ -716,8 +792,29 @@ def section(slug, stem, doc, sid, kind, shipped_file, log, timing):
         models[f["name"]] = (open(prof).read(), np.fromfile(yt, "<f4")); os.remove(yt); os.remove(envf)
     for f in fits:
         export(f)
+
+    def fitted(new):  # fit and export extra candidates
+        with ThreadPoolExecutor(len(new)) as ex:
+            got = list(ex.map(lambda c: run_fit(slug, sid, c, pool, kind, shipped, log), new))
+        fits.extend(got)
+        timing["fit_s"].update({f["name"]: f["seconds"] for f in got}); timing["fit_machine"].update({f["name"]: f["machine"] for f in got})
+        for f in got:
+            export(f)
+        return got
     if shipped:
         models["shipped"] = (shipped, None)
+    hs, verdict, best = {}, None, None
+    if kind in GATED:
+        if shipped:
+            open(f"{pdir}/shipped.json", "w").write(shipped)
+            hs["shipped"] = dict(heldscore(kind, pool, RECIPE[kind], f"{pdir}/shipped.json"), size=lite_size(shipped))
+        new = fits
+        while new:
+            hs.update({f["name"]: dict(heldscore(kind, pool, f["env"], f["pt"]), size=lite_size(models[f["name"]][0])) for f in new})
+            kept, best, verdict = gate(hs)
+            new = fitted(cands[len(fits):]) if verdict.startswith("no start") and len(fits) < len(cands) else []
+        log(f"[{sid}] held-out gate: {verdict}; " + "; ".join(f"{n} sel {h['sel']:.2f} lev {h['lev']:.2f} clip {h['clip']:.2f} hot p95 {h['hot_p95']:.1f} size {h['size']}" for n, h in hs.items()))
+        models = {n: models[n] for n in {kept, "shipped"} & models.keys()}
     if kind == "eq":
         models["derived"] = (None, None)
     lite_s, scored, parity = [0.0], {}, {}
@@ -749,26 +846,16 @@ def section(slug, stem, doc, sid, kind, shipped_file, log, timing):
         list(ex.map(score, models))
 
     def more(new):  # fit, export and score extra candidates
-        with ThreadPoolExecutor(len(new)) as ex:
-            got = list(ex.map(lambda c: run_fit(slug, sid, c, pool, kind, shipped, log), new))
-        fits.extend(got); cands.extend(new)
-        timing["fit_s"].update({f["name"]: f["seconds"] for f in got}); timing["fit_machine"].update({f["name"]: f["machine"] for f in got})
-        for f in got:
-            export(f)
+        got = fitted(new); cands.extend(new)
         with ThreadPoolExecutor(3) as ex:
             list(ex.map(score, [f["name"] for f in got]))
 
-    rec = next((f for f in fits if f["name"] == "recipe"), None)
-    ends = [json.loads(l.split(" ", 2)[2]) for l in open(rec["log"]) if l.startswith("SHARES end ")] if kind == "drive" and rec else []
-    if ends:  # m90: the recipe again with the mel weight that makes mel 90 % of the loss at the recipe fit's end state
-        d = ends[-1]; other = d["total"] - d.get("spec", 0.0) - d.get("short", 0.0)
-        more([("m90", dict(rec["env"], LOSS_MEL=f"{M90 * other / d['mel_raw']:.6g}"), FITTER, "poolfit.py", SHAPES["pre"])])
-    best = pick(scored)
+    best = best if kind in GATED else pick(scored)
     first, runner = best, None
     for n in (n for n, v in scored.items() if n not in (best, "shipped", "derived") and plays(v)):
         runner = n if runner is None or better(scored[n], scored[runner]) else runner
     near = [n for n in {runner, "shipped"} if n in scored and n != best and best and abs(joint(scored[n], scored[best])) <= NOISE["joint"]]
-    again = [c for c in cands if near and os.environ.get("AUTOLITE_SEED2", "1") == "1" and c[0] in {best, *near} and c[3] == "poolfit.py"]  # finetune.py seeds itself: no second draw
+    again = [c for c in cands if near and kind not in GATED and os.environ.get("AUTOLITE_SEED2", "1") == "1" and c[0] in {best, *near} and c[3] == "poolfit.py"]  # finetune.py seeds itself: no second draw
     if again:
         log(f"[{sid}] {best} is within the noise bar of {', '.join(near)}: second seed of " + ", ".join(c[0] for c in again))
         more([(f"{n}-s1", dict(e, SEED="1"), d, sc, sh) for n, e, d, sc, sh in again])
@@ -786,10 +873,10 @@ def section(slug, stem, doc, sid, kind, shipped_file, log, timing):
               for n, v in scored.items() if n != "shipped"} if "shipped" in scored else {}
     if best not in (None, "shipped", "derived"):
         shutil.copy(f"{pdir}/{best}.json", f"{OUT}/{slug}/{(shipped_file or stem + ('-preamp' if kind == 'preamp' else '') + '.json')}")
-    dbrows(slug, stem, sid, kind, shipped_file, pool, fits, scored, parity, best, sdir, len(x_in))
+    dbrows(slug, stem, sid, kind, shipped_file, pool, fits, scored, parity, best, sdir, len(x_in), hs, verdict)
     results_md()
     return dict(section=sid, kind=kind, pool=pool_note, pick=best, scored=scored, joints=joints, parity=parity, timing=timing,
-                seed2=None if not again else first != best)
+                seed2=None if not again else first != best, held=hs, verdict=verdict)
 
 
 def litesdb(*a):
@@ -803,12 +890,11 @@ def litesdb(*a):
     raise RuntimeError(r.stderr)
 
 
-def dbrows(slug, stem, sid, kind, shipped_file, pool, fits, scored, parity, best, sdir, n_in):
+def dbrows(slug, stem, sid, kind, shipped_file, pool, fits, scored, parity, best, sdir, n_in, hs, verdict):
     device = (shipped_file or f"{stem}{'-preamp' if kind == 'preamp' else ''}.json")[:-5]
     derived = dict(name="derived", shape="n/a (derived EqLight, no training)", script="", env={}, fitter="none (the app derives it)", sha1="",
                    log=f"{OUT}/{slug}/autolite.log", machine="none")
     for f in fits + ([derived] if "derived" in scored else []):
-        s = scored[f["name"]]
         with sqlite3.connect(f"{DATA}/lites.sqlite3", timeout=60) as c:  # a re-run supersedes this candidate's earlier row
             c.execute("update fit set status='superseded' where device=? and kind=? and status='experiment' and note like ?",
                       (device, kind, f"autolite candidate {f['name']};%"))
@@ -821,7 +907,15 @@ def dbrows(slug, stem, sid, kind, shipped_file, pool, fits, scored, parity, best
                       "loss_settings=" + " ".join(f"{k}={v}" for k, v in f["env"].items()), f"fitter_file={f['fitter'] + '/' + f['script'] + ' + fastfit.py' if f['script'] else f['fitter']}",
                       f"fitter_sha1={f['sha1']}", f"command_or_log={f['log']}", f"machine={f['machine']}", f"ledger={OUT}/RESULTS.md",
                       f"note=autolite candidate {f['name']}; " + ("PICK" if best == f["name"] else f"not picked (pick: {best})")
-                      + (f"; replaces shipped fit {old} at merge" if old else "") + (f"; attempt {f['attempt']}" if f.get("attempt", 1) > 1 else ""))
+                      + (f"; replaces shipped fit {old} at merge" if old else "") + (f"; attempt {f['attempt']}" if f.get("attempt", 1) > 1 else "")
+                      + (f"; held-out gate: {verdict}" if verdict else ""))
+        for k, v in hs.get(f["name"], {}).items():
+            if k in ("sel", "lev", "clip", "hot_p95", "gain_p95", "silence", "size") and v is not None:
+                litesdb("add-result", fid, "measured_by=autolite held-out gate (torch)", "input=held-out pool pieces", "setting=pool knobs", f"metric={k}",
+                        f"value={v:.6g}", f"unit={dict(lev='dB', clip='dB', silence='rms', size='values').get(k, 'mel % + dB')}", f"source={OUT}/{slug}/RESULT.json")
+        s = scored.get(f["name"])
+        if not s:
+            continue
         for metric, setting, v, unit in (("mel_pct", "all (default + extremes)", s["mel"], "%"), ("mel_pct", "default", s["mel_default"], "%"),
                                          ("level_db", "worst over settings", s["worst"], "dB"), ("level_db", "default", s["level_default"], "dB"),
                                          ("difference_left_db", "all (default + extremes)", s["left"], "dB")):
@@ -893,7 +987,7 @@ def repick():
     for p in sorted(glob.glob(f"{OUT}/*/RESULT.json")):
         r = json.load(open(p))
         for s in r["sections"]:
-            if s.get("scored"):
+            if s.get("scored") and not s.get("verdict"):
                 new = pick(s["scored"])
                 if new != s["pick"]:
                     print(f"{r['slug']} {s['section']}: pick {s['pick']} -> {new}")
@@ -921,6 +1015,9 @@ def main(path):
         P = [p for p, sec in zip(P, [s for s in doc["profileSections"] if not s.get("detected")]) if ids.count(p[0]) == 1 or sec is playing(doc, p[0])]
     log(f"== {path} ({git('rev-parse', '--short', REF).decode().strip()}): parts from {source}: " + ", ".join(f"{s} -> {k}" for s, k, _ in P)
         + (f"; whole-device rule: {whole[0]} ({whole[1]})" if whole else ""))
+    P = [p for p in P if p[1] in os.environ.get("AUTOLITE_KINDS", p[1]).split(",")]  # a run that refits some types only
+    if not P:
+        return
     mod = module_for(P[0][1]) if len(P) == 1 else None
     rec = mod.run(path, REF) if mod else None
     if rec:  # a kind module fitted the device end to end and returns the record this file writes
@@ -940,6 +1037,8 @@ def main(path):
 if __name__ == "__main__":
     if sys.argv[1] == "_torch":
         torch_mode(*sys.argv[2:9])
+    elif sys.argv[1] == "_held":
+        held_mode(*sys.argv[2:6])
     elif sys.argv[1] == "--classify-all":
         classify_all()
     elif sys.argv[1] == "--repick":
