@@ -177,7 +177,6 @@
 
       <h3>Fallback cooldowns</h3>
       <p>A block solve that had to fall back is not paying for itself, so the engine runs the joint solve for 16 samples before trying blocks again. That sounds wasteful, but removing it in Preview was much worse: the SLO-100 went from 6,216 to 64,593 fallbacks on the recorded take and the JCM800 from 6,462 to 75,986 on the hot take.</p>
-      <p>A second, runtime partition is only tried when the previous joint sample needed eight or more iterations and line-search trials, and then in short bursts, so a cheap low-frequency passage never pays its setup cost.</p>
 
       <h3>Real-time plumbing</h3>
       <ul>
@@ -538,6 +537,7 @@
         <li><strong>A stall break</strong> in powered Preview solves. On the SLO-100 lead it handed back a bad answer, samples got rejected and the amp restarted from its resting point with a thump.</li>
         <li><strong>Keeping a block's answer on a near miss, per circuit.</strong> It gave the EVH and ENGL a lot of headroom but was a per-circuit switch. Removed, brought back when the ENGL dimed at +12 dB overran (2.75 against 62.97 M instructions), and removed for good once repairs bounded the exact route: 5.28 M on the ENGL and 19.66 M on the EVH, against 2.33 and 18.81 with the shortcut. A more exact, simpler path was worth that headroom.</li>
         <li><strong>One 6L6GC table everywhere.</strong> Merged, then reverted the same day for the deadline misses shown above.</li>
+        <li><strong>A runtime partition</strong>, tried in short bursts after a costly joint sample. Only benches and tests switched it on; the 2026-12-10 path audit found it never ran on the 141 factory devices, so it went.</li>
         <li><strong>Automatic Lite while playing.</strong> It kept switching a chosen Full back to Lite. Now Full or Lite is picked once at load and is yours after that.</li>
       </ul>
     </section>
