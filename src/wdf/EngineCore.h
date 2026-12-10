@@ -29,8 +29,6 @@
 // Everything the audio loop touches is allocated before the first sample.
 // `EngineStep::step()` performs no allocation.
 
-#include "wdf/solver/SharedNewtonColumns.h"
-#include "wdf/solver/TriodeDomainTransfer.h"
 #include "spice/DiodeStackFold.h"
 #include <algorithm>
 #include <array>
@@ -74,11 +72,11 @@ inline long long workCapPerStep() {
     return cap;
 }
 
-/// Exact routes Preview prepares, and two approximate ones (bipolar, lamp) to measure. Fast and Accurate play packed,
-/// triode and optical; Accurate also plan, affine, motion, shared and zerorows, unscreened: each certifies its own residual.
+/// Exact routes Preview prepares, and two approximate ones (bipolar, lamp) to measure. Fast and Accurate play packed
+/// and optical; Accurate also plan, affine, motion and zerorows, unscreened: each certifies its own residual.
 namespace exact {
 enum Route : unsigned {
-    pentode = 1, plan = 2, affine = 4, motion = 8, packed = 16, shared = 32, triode = 64,
+    pentode = 1, plan = 2, affine = 4, motion = 8, packed = 16,
     zerorows = 128, optical = 256, mixed = 512, repair = 1024, bipolar = 2048, lamp = 4096, none = 1u << 31
 };
 unsigned routes(bool fast);
@@ -1062,8 +1060,6 @@ protected:
                 zrRow[j] = zRow[rc[j]];
             }
         }
-        sharedNewtonColumns_.refresh(Zred_, K_, nRed_);
-        triodeDomainTransfer_.refresh(Z_, K_);
     }
 
     // ------------------------------------------------------------------ //
@@ -1171,8 +1167,6 @@ protected:
     int nRed_ = 0;
     std::vector<int> redCol_, redRow_;
     std::vector<double> Zred_;
-    solver::SharedNewtonColumns sharedNewtonColumns_;
-    solver::TriodeDomainTransfer triodeDomainTransfer_;
     bool loadedJunctionEnabled_ = false;
     unsigned exactRoutes_ = exact::routes(true);
     bool exactRoute(unsigned route) const noexcept { return exactRoutes_ & route; }

@@ -235,8 +235,6 @@ protected:
     solver::NewtonContext makeNewtonContext() {
         return solver::NewtonContext{
             vv_, ii_, J_, F_, vOc_, lampFolded() ? lamp_.Z : Z_, lampFolded() ? lamp_.Zred : Zred_,
-            (loadedJunctionEnabled_ || exactRoute(exact::shared)) && sharedNewtonColumns_.hasPackedResidual() ? &sharedNewtonColumns_ : nullptr,
-            loadedJunctionEnabled_ || exactRoute(exact::triode) ? &triodeDomainTransfer_ : nullptr,
             vvPrev_, vvPrev2_, predUp_, predDown_, stepUp_, stepDown_, lampFolded() ? lamp_.redCol : redCol_,
             redToActive_, activeRedCol_, Mr_, rN_, dv_, vt_, ft_, Jt_, iv_,
             bestV_, bestI_, gridJunctionLimiters_, junctionLimiters_, rootLayout_,

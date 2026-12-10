@@ -134,7 +134,7 @@ public:
         unsigned char* LIVEWDF_RESTRICT triodeDomainPin,
         const Compiled& comp,
         const RootDevice* LIVEWDF_RESTRICT rootDevices,
-        int K, const double* loaded = nullptr) noexcept
+        int K) noexcept
     {
         if (comp.of<TriodeDevice>().empty()) return false;
         bool changed = false;
@@ -147,8 +147,8 @@ public:
                     continue;
                 const int o = dev.portBase;
                 const TriodeModel& m = comp.of<TriodeDevice>()[dev.compIndex].model;
-                double voPk = loaded ? loaded[2 * dev.compIndex] : foldPort(view, o, view.count, zData, vOcData, iiData, K);
-                double voGik = loaded ? loaded[2 * dev.compIndex + 1] : foldPort(view, o + 2, view.count, zData, vOcData, iiData, K);
+                double voPk = foldPort(view, o, view.count, zData, vOcData, iiData, K);
+                double voGik = foldPort(view, o + 2, view.count, zData, vOcData, iiData, K);
                 voPk += zData[static_cast<size_t>(o) * K + o] * iiData[o];
                 voGik += zData[static_cast<size_t>(o + 2) * K + o] * iiData[o];
                 if (dev.numActiveRows == 2) {
