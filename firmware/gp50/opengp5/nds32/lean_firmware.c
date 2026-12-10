@@ -156,17 +156,17 @@ static unsigned next_frame(uint8_t *p)
         if (sl->model >= lean_model_count || !lean_model_table[sl->model].data) dsp_model[s] = sl->model;
         return head(p, LEAN_CMD_SLOT, 12 + LEAN_KNOBS);
     }
-    if (hold_sent) {
-        hold_sent = 0;
-        gp5_log("rig: patch %u on the DSP", ui.patch_no + 1u);
-        p[4] = 0;
-        return head(p, LEAN_CMD_HOLD, 5);
-    }
     if (order_dirty) {
         order_dirty = 0;
         memcpy(p + 4, rig_want.order, LEAN_SLOTS);
         p[4 + LEAN_SLOTS] = (uint8_t)rig_want.ctl, p[5 + LEAN_SLOTS] = (uint8_t)(rig_want.ctl >> 8);
         return head(p, LEAN_CMD_ORDER, 6 + LEAN_SLOTS);
+    }
+    if (hold_sent) {
+        hold_sent = 0;
+        gp5_log("rig: patch %u on the DSP", ui.patch_no + 1u);
+        p[4] = 0;
+        return head(p, LEAN_CMD_HOLD, 5);
     }
     for (s = 0; s < LEAN_SLOTS; s++)
         if (knob_dirty[s]) {

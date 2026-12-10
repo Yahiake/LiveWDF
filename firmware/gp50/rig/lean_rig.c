@@ -140,7 +140,9 @@ static void slot_knobs(rig_slot *s)
 }
 
 static uint16_t rig_ctl;                  /* slots on the control CPU, one run in signal order (LEAN_CMD_ORDER) */
-static struct { float x[GP5_BLOCK], out_gain; uint32_t total; unsigned at; int cabbed, knobbed; } run;
+/* quiet: held, or a slot's whole knob setup (a load's) has not run yet: a setup lands on a muted block, never on top of a
+ * playing rig, so a load's first live block costs what the slots cost */
+static struct { float x[GP5_BLOCK], out_gain; uint32_t total; unsigned at; int cabbed, knobbed, quiet; uint32_t knob_cycles; } run;
 
 /* the slots in signal order from run.at up to the first in stop or the end */
 GP5_CODE_RAM static void rig_slots(uint16_t stop)
@@ -151,14 +153,13 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
         if (s->knob_new && s->ready && !run.knobbed) {   /* one slot's knobs a block, held ones too: a patch's land before the hold drops */
             slot_knobs(s);
             if (s->engine == LEAN_ENGINE_LITE) lite_player_process(s->lite, run.x, 0);   /* its layers follow the knobs now */
-            s->knob_new = 0, run.knobbed = 1;
+            s->knob_new = 0, run.knobbed = 1 + rig_order[run.at];
 #ifdef GP5_LATE_LATCH
-            uint32_t tk = GP5_CYCLE_COUNT() - t0;
-            if (tk > GP5_LAT_EXTRA[24u + rig_order[run.at]]) GP5_LAT_EXTRA[24u + rig_order[run.at]] = tk;
-            GP5_LAT_EXTRA[36u + !rig_hold]++;
+            run.knob_cycles = GP5_CYCLE_COUNT() - t0;
+            GP5_LAT_EXTRA[46u + run.quiet]++;
 #endif
         }
-        if (s->model == LEAN_NO_MODEL || !s->on || !s->ready || rig_hold) { s->last = 0; continue; }
+        if (s->model == LEAN_NO_MODEL || !s->on || !s->ready || run.quiet) { s->last = 0; continue; }
         if (s->engine == LEAN_ENGINE_LITE && rig_order[run.at] == LEAN_WAH)
             for (unsigned n = 0; n < GP5_BLOCK; n++) run.x[n] *= pedal_gain;   /* the treadle rides this slot: gain here, the wah curve in the player */
         switch (s->engine) {
@@ -183,7 +184,8 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
 static int rig_front(const float *in)
 {
     for (unsigned n = 0; n < GP5_BLOCK; n++) run.x[n] = RIG_VOLTS * in[n];
-    run.out_gain = 1.0f / RIG_VOLTS, run.total = 0, run.at = 0, run.cabbed = 0, run.knobbed = 0;
+    run.out_gain = 1.0f / RIG_VOLTS, run.total = 0, run.at = 0, run.cabbed = 0, run.knobbed = 0, run.quiet = rig_hold;
+    for (unsigned s = 0; s < LEAN_SLOTS; s++) run.quiet |= rig[s].ready && rig[s].knob_new == 0xFFFFu;
     rig_slots(rig_ctl);
     return run.at < LEAN_SLOTS;
 }
@@ -198,16 +200,19 @@ GP5_CODE_RAM static void rig_back(const float *y, float *out)
         if (s->engine == LEAN_ENGINE_LITE && s->model != LEAN_NO_MODEL && s->on && !run.cabbed) run.out_gain = s->gain;
     }
     rig_slots(0);
-    if (run.total > rig_total_worst) rig_total_worst = run.total;
 #ifdef GP5_LATE_LATCH
-    static unsigned after;                         /* blocks since the hold dropped: the worst first and second for the latch */
-    after = rig_hold ? 0u : after < 3u ? after + 1u : after;
-    if ((after == 1u || after == 2u) && run.total > GP5_LAT_EXTRA[37u + after]) {
-        for (unsigned s = 0; s < LEAN_SLOTS; s++) GP5_LAT_EXTRA[12u * (after - 1u) + s] = rig[s].last;
-        GP5_LAT_EXTRA[37u + after] = run.total;
+    /* the worst rig block since the status reset, slot by slot (latch extra 32..43; audio.h has 0..31), its total, and
+     * the blocks since the rig went live | the slot whose knobs it set up (1 + slot, 0 none) << 8 | their cycles / 16 << 16 */
+    static uint32_t after;
+    after = run.quiet ? 0u : after < 255u ? after + 1u : after;
+    if (run.total > rig_total_worst) {
+        for (unsigned s = 0; s < LEAN_SLOTS; s++) GP5_LAT_EXTRA[32u + s] = rig[s].last;
+        GP5_LAT_EXTRA[44] = run.total;
+        GP5_LAT_EXTRA[45] = after | (uint32_t)run.knobbed << 8 | (run.knobbed ? run.knob_cycles >> 4 : 0u) << 16;
     }
 #endif
-    float target = rig_hold ? 0.0f : rig_level, step = (target - hold_gain) / GP5_BLOCK, g = hold_gain;
+    if (run.total > rig_total_worst) rig_total_worst = run.total;
+    float target = run.quiet ? 0.0f : rig_level, step = (target - hold_gain) / GP5_BLOCK, g = hold_gain;
     for (unsigned n = 0; n < GP5_BLOCK; n++) g += step, out[n] = g * run.out_gain * run.x[n];
     hold_gain = target;
 }
