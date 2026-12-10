@@ -23,6 +23,8 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <memory>
@@ -1710,6 +1712,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
 
         // poolfit POOL_FLATTEN: per 6 dB bin of input level, at most 200 pieces
         std::vector<int> bin(static_cast<size_t>(P));
+        std::vector<double> level(static_cast<size_t>(P));
         for (int i = 0; i < P; i++) {
             const float* x = pool.input.data() + static_cast<size_t>(i) * static_cast<size_t>(pool.length) + skip;
             const int n = pool.length - skip;
@@ -1719,7 +1722,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             const double mean = sum / n;
             for (int t = 0; t < n; t++)
                 sq += (x[t] - mean) * (x[t] - mean);
-            const double db = 20 * std::log10(std::sqrt(sq / (n - 1)) + 1e-9);
+            const double db = level[static_cast<size_t>(i)] = 20 * std::log10(std::sqrt(sq / (n - 1)) + 1e-9);
             bin[static_cast<size_t>(i)] = std::clamp(static_cast<int>(std::floor((db + 66) / 6)), 0, 10);
         }
         std::vector<int> kept, heldOut;
@@ -1751,16 +1754,29 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         };
         stage("pool view, flatten", 0, 0);
 
+        // experiment (directfit.py): LIVEWDF_LITE_DIRECT="pieces,iterations" fits whole pieces picked evenly over input level by
+        // L-BFGS alone, untied from the start, no Adam: nothing random
+        int directPieces = 0, directIterations = 0;
+        if (const char* direct = std::getenv("LIVEWDF_LITE_DIRECT"))
+            std::sscanf(direct, "%d,%d", &directPieces, &directIterations);
         if (r.lbfgsPieces) {
             std::vector<int> pieces;
+            if (directPieces) {
+                auto byLevel = kept;
+                std::stable_sort(byLevel.begin(), byLevel.end(), [&](int a, int b) { return level[static_cast<size_t>(a)] < level[static_cast<size_t>(b)]; });
+                for (int i = 0; i < directPieces; i++)
+                    pieces.push_back(byLevel[static_cast<size_t>(i * K / directPieces)]);
+                model.tied = false;
+            }
             for (const int i : randperm(K, 0))
-                if (static_cast<int>(pieces.size()) < r.lbfgsPieces)
+                if (static_cast<int>(pieces.size()) < r.lbfgsPieces && !directPieces)
                     pieces.push_back(kept[static_cast<size_t>(i)]);
-            const Batch first = kernel.batch(pool, pieces, chunk, 0, false);
+            const Batch first = directPieces ? kernel.batch(pool, pieces, pool.length, skip, true) : kernel.batch(pool, pieces, chunk, 0, false);
             // fastfit.drive_start: every clip's drive scaled alike over a grid, the output level matched, the best kept
             double best = INFINITY;
             for (int i = 0; i < 13; i++) {
                 Model candidate = fresh();
+                candidate.tied = !directPieces;
                 for (size_t l = 0; l < shape.size(); l++)
                     if (candidate.pattern[l] == clip)
                         candidate.theta[static_cast<size_t>(candidate.layer[l].in)] += std::log(.25 * std::pow(64.0, i / 12.0));
@@ -1822,17 +1838,18 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             };
             int evaluations = 0;
             double lbfgsLoss = 0;
-            model.theta = lbfgs(objective, model.theta, r.lbfgsIterations, [&](int it, double loss, int evals) {
+            model.theta = lbfgs(objective, model.theta, directPieces ? directIterations : r.lbfgsIterations, [&](int it, double loss, int evals) {
                 report("L-BFGS", static_cast<double>(evals - evaluations) * r.lbfgsPieces * chunk);
                 evaluations = evals;
                 lbfgsLoss = loss;
-                log("lbfgs iter " + std::to_string(it) + " loss " + number(loss) + " evals " + std::to_string(evals));
+                log("lbfgs iter " + std::to_string(it) + " loss " + number(loss) + " evals " + std::to_string(evals) + " seconds " +
+                    number(std::chrono::duration<double>(Clock::now() - began).count()));
             });
             report("L-BFGS", (1.25 * r.lbfgsIterations - evaluations) * r.lbfgsPieces * chunk);
-            stage("L-BFGS", static_cast<double>(evaluations) * r.lbfgsPieces * chunk, lbfgsLoss);
+            stage("L-BFGS", static_cast<double>(evaluations) * static_cast<double>(first.pieces.size()) * (directPieces ? pool.length - skip : chunk), lbfgsLoss);
             polarityCheck();
             for (size_t l = 0; l < shape.size(); l++)
-                for (size_t c = 1; model.pattern[l] == kfir && c < size_t{1} << kfirKnobs.size(); c++)
+                for (size_t c = 1; model.tied && model.pattern[l] == kfir && c < size_t{1} << kfirKnobs.size(); c++)
                     std::copy_n(model.theta.begin() + model.layer[l].taps, kernelSize, model.theta.begin() + model.layer[l].taps + static_cast<std::ptrdiff_t>(c * kernelSize));
             model.tied = false;
         }
@@ -1841,7 +1858,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         std::mt19937 generator(7);
         Vec m1(model.theta.size(), 0.0), m2(model.theta.size(), 0.0), g;
         double adamLoss = 0;
-        for (int step = 0; step < adamSteps; step++) {
+        for (int step = 0; step < (directPieces ? 0 : adamSteps); step++) {
             const double rate = r.rate * (.05 + .95 * .5 * (1 + std::cos(pi * step / adamSteps)));
             std::vector<int> pick;
             for (int i = 0; i < adamBatch; i++)

@@ -69,7 +69,8 @@ with torch.no_grad():
 print(f"start drive {best[1]:.2f} polarity {best[2]:+.0f} loss {best[0]:.5f} seconds {time.perf_counter() - t0:.1f}", flush=True)
 if os.environ.get("DF_START"):  # continue an earlier solve on other pieces
     model = torch.load(os.environ["DF_START"], weights_only=False)[0]; F.prune(model, int(env["PRUNE_EQ_LAYER"])); og = model.layers[-1].output_gain_raw
-params = [p for p in model.parameters() if p.requires_grad and p is not og]
+PROJECT = os.environ.get("DF_PROJECT", "1") == "1"  # 0: the gain solved once at the start, then a free parameter like the rest
+params = [p for p in model.parameters() if p.requires_grad and (p is not og or not PROJECT)]
 evals = [0]
 
 
@@ -78,7 +79,7 @@ def loss_and_grad(flat):
     with torch.enable_grad():
         for p in params:
             p.grad = None
-        pred, g = project(model(xb, pb))
+        pred, g = project(model(xb, pb)) if PROJECT else (tail(model(xb, pb)), 1.0)
         loss = F.objective(pred, tgt, model)
         loss.backward()
     with torch.no_grad():
@@ -98,7 +99,7 @@ with torch.no_grad():
     for seg in [s for s in (10, 20, 40, 80, 160) if s <= iters]:
         vector_to_parameters(F.lbfgs(loss_and_grad, parameters_to_vector(params), seg - done), params)
         done = seg
-        pred, g = project(model(xb, pb))
+        pred, g = project(model(xb, pb)) if PROJECT else (tail(model(xb, pb)), 1.0)
         og.add_(math.log(g)); loss = float(F.objective(pred, tgt, model))  # the line search's last evaluation may not be the accepted point
         rec = dict(iters=seg, evals=evals[0], seconds=round(time.perf_counter() - t0, 1), loss=loss, pieces=N, subset=sub, threads=torch.get_num_threads())
         print(json.dumps(rec), flush=True); log.write(json.dumps(rec) + "\n"); log.flush()
