@@ -151,7 +151,8 @@
       "id": "D14",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -165,7 +166,8 @@
       "id": "D15",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -179,7 +181,8 @@
       "id": "D16",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -193,7 +196,8 @@
       "id": "D17",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -667,7 +671,8 @@
       "id": "CD1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -681,7 +686,8 @@
       "id": "CD2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -869,7 +875,8 @@
       "id": "CD3",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1055,7 +1062,8 @@
       "id": "LD1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1069,7 +1077,8 @@
       "id": "LD2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1257,7 +1266,8 @@
       "id": "LD3",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -2810,7 +2820,8 @@
       "id": "CDAU2",
       "type": "diode",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -2852,7 +2863,8 @@
       "id": "CDAU1",
       "type": "diode",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {

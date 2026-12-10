@@ -538,7 +538,8 @@
       "id": "DGATE",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -671,7 +672,8 @@
       "type": "bjt",
       "properties": {
         "model": "BC182B",
-        "label": "BC182"
+        "label": "BC182",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -744,7 +746,8 @@
       "id": "ZD56",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1291,7 +1294,8 @@
       "id": "D1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1305,7 +1309,8 @@
       "id": "D2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1501,7 +1506,8 @@
       "id": "DH1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1548,7 +1554,8 @@
       "id": "DH2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1732,7 +1739,8 @@
       "id": "DDECAY",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1779,7 +1787,8 @@
       "id": "DATTACK",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -2403,6 +2412,10 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "wires": [
     {
       "points": [

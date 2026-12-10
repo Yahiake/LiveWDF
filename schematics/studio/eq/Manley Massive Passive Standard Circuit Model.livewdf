@@ -304,7 +304,8 @@
     {
       "id": "V_M1_A",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1465,7 +1466,8 @@
     {
       "id": "V_M2_A",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -8437,6 +8439,9 @@
   },
   "name": "Manley Massive Passive Standard Circuit Model",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

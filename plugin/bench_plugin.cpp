@@ -15,6 +15,7 @@
 #include "source/PluginEditor.h"
 #include "source/SplitReverb.h"
 
+#include "format/Calibrate.h"
 #include "format/AcSource.h"
 #include "format/Document.h"
 #include "format/PortImpedance.h"
@@ -674,7 +675,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
                       const std::vector<std::tuple<long long, std::string, float>>& moves, long long resetEvery,
                       const std::vector<std::string>& knobIds, const std::vector<std::vector<double>>& knobRows,
                       int blockSize, const std::function<bool(long long)>& forcedFallback, bool forceAbort,
-                      std::optional<livewdf::LiteAdapt::Layers> adapt, bool likeApp, bool paced) {
+                      std::optional<livewdf::LiteAdapt::Layers> adapt, bool likeApp, bool paced, const wdf::Unit& unit) {
     std::ifstream source(inPath, std::ios::binary);
     std::ofstream dest(outPath, std::ios::binary);
     if (!source || !dest)
@@ -684,6 +685,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     const auto set = [&](const char* id, float value) { setParameter(processor, id, value); };
     processor.adaptLayers_ = adapt.value_or(processor.adaptLayers_);
     processor.fixedPlanScreen_ = resetEvery > 0 || !likeApp;
+    processor.setUnits(unit, unit);
     prepareCalibrationProcessor(processor, fastLive, livePreview, preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f, powerAmpProfile, blockSize);
     if (!order.empty()) {
         livewdf::chain::Order places{};
@@ -5069,7 +5071,7 @@ static int uiSnapshot(int argc, char** argv) {
     const int width = std::atoi(argv[3]), height = std::atoi(argv[4]);
     float scale = 1.f;
     juce::String preset = "Gilmour Lead", hover;
-    int slot = -1;
+    int slot = -1, unitPick = 0;
     bool android = false, tuner = false, browse = false, presets = false, routing = false, settings = false;
     juce::BorderSize<int> insets;
     const auto slotNamed = [](const char* name) {
@@ -5095,6 +5097,8 @@ static int uiSnapshot(int argc, char** argv) {
             hover = argv[++i];
         else if (flag == "--slot" && i + 1 < argc)
             slot = slotNamed(argv[++i]);
+        else if (flag == "--unit-pick" && i + 1 < argc)
+            unitPick = std::atoi(argv[++i]);
         else if (flag == "--browse") {
             browse = true;
             if (i + 1 < argc && argv[i + 1][0] != '-')
@@ -5109,7 +5113,7 @@ static int uiSnapshot(int argc, char** argv) {
             slot = livewdf::ChainView::slotCount;
     }
     if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
-        std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--rig-preset <name|file.rig>] "
+        std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--unit-pick <id>] [--rig-preset <name|file.rig>] "
                     "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot] [--hover <device>]] [--presets] [--tuner] [--routing] [--settings] [--android [--insets top,left,bottom,right]]\n");
         return 1;
     }
@@ -5154,13 +5158,18 @@ static int uiSnapshot(int argc, char** argv) {
     bool settled = false;
     juce::TimedCallback poll([&] {
         const auto elapsed = juce::Time::getMillisecondCounter() - start;
+        // The unit box's item is picked once the device has loaded, and the reload it starts is waited for too.
+        if (unitPick > 0 && elapsed > 2000 && !processor.loading())
+            for (auto* child : editor->getChildren())
+                if (auto* box = dynamic_cast<juce::ComboBox*>(child); box != nullptr && box->getItemText(4) == "Service...")
+                    box->setSelectedId(std::exchange(unitPick, 0), juce::sendNotificationSync);
         for (int block = 0; tuner && block < 19; ++block) {
             for (int i = 0; i < tone.getNumSamples(); ++i, phase += step)
                 for (int channel = 0; channel < tone.getNumChannels(); ++channel)
                     tone.setSample(channel, i, .3f * static_cast<float>(std::sin(juce::MathConstants<double>::twoPi * phase)));
             processor.processBlock(tone, midi);
         }
-        settled = elapsed > 2000 && !processor.loading();
+        settled = elapsed > 2000 && unitPick == 0 && !processor.loading();
         if (settled || elapsed > 30000)
             juce::MessageManager::getInstance()->stopDispatchLoop();
     });
@@ -5307,7 +5316,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--series <csv> [--expect <f32>]] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--no-adapt] [--adapt-all] [--like-app] [--slot-costs] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--series <csv> [--expect <f32>]] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--unit <serial or unit json>] [--calibrate] [--no-adapt] [--adapt-all] [--like-app] [--slot-costs] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -5410,9 +5419,13 @@ int main(int argc, char** argv) {
         bool forceAbort = false;
         std::optional<livewdf::LiteAdapt::Layers> adapt;
         bool likeApp = false, paced = false;
+        wdf::Unit unit;
+        bool calibrate = false;
         for (int i = 5; i < argc; ++i) {
             const std::string flag(argv[i]);
             if (flag == "--fast-live") fastLive = true;
+            else if (flag == "--unit" && i + 1 < argc) unit = wdf::Unit::parse(argv[++i]);
+            else if (flag == "--calibrate") calibrate = true;
             else if (flag == "--live-preview") fastLive = livePreview = true;
             else if (flag == "--preamp-only") preampOnly = true;
             else if (flag == "--power-amp-only") powerAmpOnly = true;
@@ -5475,10 +5488,23 @@ int main(int argc, char** argv) {
             }
             else return 1;
         }
+        if (calibrate) {
+            wdf::LiveWDFDocument doc;
+            std::string error;
+            if (!wdf::LiveWDFDocument::loadFromFile(file.getFullPathName().toStdString(), doc, error))
+                return 1;
+            const auto start = std::chrono::steady_clock::now();
+            unit = wdf::calibrated(doc, unit, kSampleRate);
+            std::printf("calibrated in %.2f s: %s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), unit.toJson().c_str());
+            for (const auto& part : doc.components)
+                if (const auto spec = part.properties.find("calibrate"); spec != part.properties.end())
+                    std::printf("  %s: %s reads %.3f V\n", part.id.c_str(), spec->second.c_str(),
+                                wdf::testPointVolts(doc, unit, spec->second.substr(spec->second.find(" at ") + 4), kSampleRate));
+        }
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
                                  preampOnly, powerAmpOnly, chainInput, chainOutput,
                                  powerAmpProfile, cabinet, reverb, channel, slots, order, taps, settings, moves, resetEvery, knobIds, knobRows,
-                                 blockSize, forcedFallback, forceAbort, adapt, likeApp, paced);
+                                 blockSize, forcedFallback, forceAbort, adapt, likeApp, paced, unit);
     }
 
     bool validate = false;

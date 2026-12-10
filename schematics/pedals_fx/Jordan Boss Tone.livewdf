@@ -362,7 +362,8 @@
       "properties": {
         "model": "1N914",
         "enabledBy": "VERSION",
-        "enabledAt": "0"
+        "enabledAt": "0",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -380,7 +381,8 @@
       "properties": {
         "model": "1N914",
         "enabledBy": "VERSION",
-        "enabledAt": "0"
+        "enabledAt": "0",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -812,7 +814,8 @@
       "properties": {
         "model": "1N914",
         "enabledBy": "VERSION",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -830,7 +833,8 @@
       "properties": {
         "model": "1N914",
         "enabledBy": "VERSION",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -1131,7 +1135,8 @@
       "properties": {
         "model": "1N914",
         "enabledBy": "VERSION",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -1149,7 +1154,8 @@
       "properties": {
         "model": "1N914",
         "enabledBy": "VERSION",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -1432,6 +1438,9 @@
     ]
   },
   "name": "Jordan Boss Tone",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

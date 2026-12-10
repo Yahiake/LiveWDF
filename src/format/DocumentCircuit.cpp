@@ -142,6 +142,8 @@ Circuit LiveWDFDocument::toCircuit() const {
                                       : DiodeModel(getVal("isat", 1e-14), getVal("n", 1.0),
                                                    getVal("rs", 0.0), 1e6, getVal("bv", 0.0),
                                                    getVal("ibv", 1e-3), getVal("nbv", 0.0));
+                if (entry && comp.values.contains("isat"))
+                    dm = DiodeModel(comp.values.at("isat"), entry->n, entry->rs, entry->rp, entry->bv, entry->ibv, entry->nbv);
                 c.addDiode(getPin("anode"), getPin("cathode"), dm, comp.id);
             } else if (comp.type == "triode") {
                 const std::string modelName = getProp("model", "12AX7");
@@ -337,6 +339,7 @@ Circuit LiveWDFDocument::toCircuit() const {
                     userModel.Br = comp.values.at("br");
                     userModel.Nf = comp.values.at("nf");
                     userModel.Nr = comp.values.at("nr");
+                    userModel.Ise = getVal("ise", userModel.Ise);
                     userModel.prepare();
                     if (!userModel.valid())
                         throw std::runtime_error("BJT '" + comp.id + "' has invalid model values");
@@ -596,6 +599,7 @@ Circuit LiveWDFDocument::toCircuit() const {
                 model.setVRailBounds(model.railLow() + (*vee + model.supplyVolts),
                                      model.railHigh() + (*vcc - model.supplyVolts));
         }
+        c.unit = unit;
         return c;
     }
 

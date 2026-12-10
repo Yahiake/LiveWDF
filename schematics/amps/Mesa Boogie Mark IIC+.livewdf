@@ -74,7 +74,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -354,7 +355,8 @@
       "properties": {
         "label": "Volume 1",
         "taper": "Log",
-        "taperNote": "IIC+ factory drawing: Volume 1 1M, no code; audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "IIC+ factory drawing: Volume 1 1M, no code; audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -384,7 +386,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -543,7 +546,8 @@
         "taper": "Log",
         "taperNote": "IIC+ factory drawing: Lead drive 1M, no code; audio, no maker printed, 15% (alt 10%)",
         "section": "preamp",
-        "enabledBy": "MODE"
+        "enabledBy": "MODE",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -604,7 +608,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "MODE"
+        "enabledBy": "MODE",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -811,7 +816,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "MODE"
+        "enabledBy": "MODE",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1142,7 +1148,8 @@
     {
       "id": "V2B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1354,7 +1361,8 @@
     {
       "id": "V2A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1605,7 +1613,8 @@
       "id": "Power PI A",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1622,7 +1631,8 @@
       "id": "Power PI B",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -2879,6 +2889,10 @@
     ]
   },
   "name": "Mesa Boogie Mark IIC+",
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

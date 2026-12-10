@@ -3353,7 +3353,8 @@
     {
       "id": "CR13",
       "properties": {
-        "model": "1N4003"
+        "model": "1N4003",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -3367,7 +3368,8 @@
     {
       "id": "CR14",
       "properties": {
-        "model": "1N4003"
+        "model": "1N4003",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -3409,7 +3411,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -3580,6 +3583,9 @@
   },
   "name": "UREI 545 Parametric Equalizer",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

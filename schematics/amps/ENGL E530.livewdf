@@ -74,7 +74,8 @@
     {
       "id": "V1a",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -200,7 +201,8 @@
       "properties": {
         "label": "Lead Gain",
         "taper": "Log",
-        "taperNote": "E530 drawing: Lead gain 1M A; no maker printed, 15% (alt 10%)"
+        "taperNote": "E530 drawing: Lead gain 1M A; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -233,7 +235,8 @@
         "model": "12AX7",
         "section": "preamp",
         "enabledBy": "CHANNEL",
-        "enabledAt": "2|3"
+        "enabledAt": "2|3",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -616,7 +619,8 @@
         "model": "12AX7",
         "section": "preamp",
         "enabledBy": "GAIN",
-        "enabledAt": "1|3"
+        "enabledAt": "1|3",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -760,7 +764,8 @@
     {
       "id": "V2b",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -971,7 +976,8 @@
         "taperNote": "E530 drawing: Lead bass 1M A, wiper tied to top lug; no maker printed, 15% (alt 10%)",
         "section": "preamp",
         "enabledBy": "CHANNEL",
-        "enabledAt": "2|3"
+        "enabledAt": "2|3",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1933,7 +1939,8 @@
         "taper": "Log",
         "taperNote": "E530 drawing: Clean gain 1M A; no maker printed, 15% (alt 10%)",
         "enabledBy": "!CHANNEL",
-        "enabledAt": "0|1"
+        "enabledAt": "0|1",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -2976,6 +2983,10 @@
     ]
   },
   "name": "ENGL E530",
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

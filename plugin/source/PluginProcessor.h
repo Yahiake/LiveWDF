@@ -20,6 +20,7 @@
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
+#include "format/Unit.h"
 #include "gui/DualOscilloscope.h"
 #include "ChainSlots.h"
 
@@ -355,6 +356,11 @@ public:
     std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
     std::function<bool(int sample)> forcedAbort_; // a test aborts the exact amp's solve at the host block's samples it returns true for
     LiteAdapt::Layers adaptLayers_ = LiteAdapt::fromEnvironment(); // a test sets it before loading
+    /// The units this device plays left and right, Ideal by default; a change rebuilds its engines at the next options pass.
+    void setUnits(const wdf::Unit& left, const wdf::Unit& right);
+    std::array<wdf::Unit, 2> units() const;
+    /// Whether the device grades any part, so a unit can differ from Ideal.
+    bool unitsOffered() const noexcept { return unitsOffered_.load(std::memory_order_relaxed); }
     bool fixedPlanScreen_ = false; // a pool render takes the same plans every time, see wdf::fixedPlanScreen
     bool ownAffineWorker_ = false; // a pool render runs a processor per core, each preparing its plans without queueing for the shared worker
 
@@ -803,6 +809,13 @@ private:
     int samplesUntilPotUpdate_ = 0;
     bool potsMoving_ = false;
     bool rightIdle_ = false, rightStale_ = false, rightFollowsLeft_ = false;
+    mutable std::mutex unitsMutex_;
+    std::array<wdf::Unit, 2> units_, playingUnits_; // asked for, and loaded under the load lock
+    std::atomic<bool> unitsChanged_{false};
+    std::atomic<bool> unitsOffered_{false};
+    bool unitsFolded_ = false, unitsSplit_ = false; // the last load: mono played the left unit on both engines; the engines play different units
+    bool rightOwnUnit_ = false; // the right engine plays another unit, so it cannot run half of the left channel
+    static bool unitsDiffer(const std::array<wdf::Unit, 2>& units) { return units[0].toJson() != units[1].toJson(); }
     std::atomic<bool> liveControlUpdateFailed_{false};
     std::atomic<bool> gatedSwitchChanged_{false};
     // A circuit whose cards differ per mode rebuilds on a mode switch.

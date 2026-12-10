@@ -160,7 +160,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 42,
@@ -505,7 +506,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 155,
@@ -762,7 +764,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 243,
@@ -1366,7 +1369,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 158,
@@ -1430,6 +1434,9 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [

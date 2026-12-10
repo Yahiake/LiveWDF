@@ -115,7 +115,9 @@
     },
     {
       "id": "C21-A",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 5e-05
@@ -144,7 +146,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "!INPUT",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -286,7 +289,8 @@
       "id": "Preamp Volume",
       "properties": {
         "taper": "Log",
-        "taperNote": "2203 drawing: VR1 1M log; no maker printed, 15% (alt 10%)"
+        "taperNote": "2203 drawing: VR1 1M log; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -330,7 +334,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -454,7 +459,8 @@
     {
       "id": "V2A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -510,7 +516,8 @@
     {
       "id": "V2B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -627,7 +634,8 @@
       "id": "Bass",
       "properties": {
         "taper": "Log",
-        "taperNote": "2203 drawing: VR5 1M log, wiper tied to top lug; no maker printed, 15% (alt 10%)"
+        "taperNote": "2203 drawing: VR5 1M log, wiper tied to top lug; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -676,7 +684,8 @@
       "id": "Master Volume",
       "properties": {
         "taper": "Log",
-        "taperNote": "2203 drawing: VR2 1M log; no maker printed, 15% (alt 10%)"
+        "taperNote": "2203 drawing: VR2 1M log; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -753,7 +762,8 @@
       "id": "PI-A",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -770,7 +780,8 @@
       "id": "PI-B",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1454,7 +1465,8 @@
       "id": "1N4007 bridge 1",
       "properties": {
         "model": "1N4007",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1469,7 +1481,8 @@
       "id": "1N4007 bridge 2",
       "properties": {
         "model": "1N4007",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1484,7 +1497,8 @@
       "id": "1N4007 bridge 3",
       "properties": {
         "model": "1N4007",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1499,7 +1513,8 @@
       "id": "1N4007 bridge 4",
       "properties": {
         "model": "1N4007",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1513,7 +1528,8 @@
     {
       "id": "100uF reservoir upper",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1530,7 +1546,8 @@
     {
       "id": "100uF reservoir lower",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1579,7 +1596,8 @@
     {
       "id": "100uF screen filter upper",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1596,7 +1614,8 @@
     {
       "id": "100uF screen filter lower",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1677,7 +1696,8 @@
     {
       "id": "100uF PI filter",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1710,7 +1730,8 @@
     {
       "id": "50uF preamp filter",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1884,6 +1905,11 @@
     ]
   },
   "name": "Marshall JCM800 2203",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

@@ -2624,6 +2624,9 @@
   },
   "name": "API 560 Graphic EQ Gyrator Model",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

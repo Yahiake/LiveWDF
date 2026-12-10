@@ -176,7 +176,8 @@
       "id": "V1A",
       "type": "triode",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -260,7 +261,8 @@
       "id": "V1B",
       "type": "triode",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -616,7 +618,8 @@
       "id": "V3A",
       "type": "triode",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -630,7 +633,8 @@
       "id": "V3B",
       "type": "triode",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -954,7 +958,8 @@
       "id": "D1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -968,7 +973,8 @@
       "id": "D2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1379,6 +1385,9 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [
