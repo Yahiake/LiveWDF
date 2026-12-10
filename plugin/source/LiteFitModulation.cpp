@@ -380,7 +380,7 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
         offsets.push_back(means[d] - a * means[d + 1]);
     const double b = median(offsets);
 
-    // Full's control net over the pool's pieces, in the cut's volts
+    // Full's control net over the pieces trained on, in the cut's volts
     const auto probed = probeAt(full, pin);
     const size_t length = static_cast<size_t>(pool.length), count = static_cast<size_t>(pool.pieces()), k = pool.knobs.size();
     std::vector<std::string> ids;
@@ -389,9 +389,12 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
         for (const auto& p : full.components)
             if (p.values.contains("pos") && name(p) == pool.knobs[q].name)
                 ids.push_back(p.id), columns.push_back(q);
+    const Setting plan = setting(Kind::modulation);
+    const auto train = trainingPieces(pool, plan.pieces);
     std::vector<float> recorded(count * length);
     jobs.clear();
-    for (size_t i = 0; i < count; ++i) {
+    for (const int piece : train) {
+        const auto i = static_cast<size_t>(piece);
         std::vector<double> row;
         for (const size_t q : columns)
             row.push_back(pool.positions[i * k + q]);
@@ -403,9 +406,13 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
     std::vector<double> control(recorded.size());
     for (size_t t = 0; t < control.size(); ++t)
         control[t] = (recorded[t] - b) / a;
-    const auto [lo, hi] = std::minmax_element(control.begin(), control.end());
-    profile["control"]["lo"] = *lo;
-    profile["control"]["hi"] = *hi;
+    double lo = 1e300, hi = -1e300;
+    for (const int i : train) {
+        const auto [low, high] = std::minmax_element(control.begin() + i * static_cast<std::ptrdiff_t>(length), control.begin() + (i + 1) * static_cast<std::ptrdiff_t>(length));
+        lo = std::min(lo, *low), hi = std::max(hi, *high);
+    }
+    profile["control"]["lo"] = lo;
+    profile["control"]["hi"] = hi;
     // the pool holds the switches where the document ships them (POOL-SPEC rule 10), so the Lite claims no Color: a moved one plays Full
     profile["lfo"].objVal.erase("color");
 
@@ -444,8 +451,6 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
         return profile.serialize();
     };
     // the loss: squared error after the lead-in, each piece over its own power, down to 15 dB under the mean (fit.py loss_terms)
-    const Setting plan = setting(Kind::modulation);
-    const auto train = trainingPieces(pool, plan.pieces);
     std::vector<double> weight(count), lagged(control.size());
     double meanPower = 0;
     ModulationLite lagging;
