@@ -76,7 +76,9 @@
     {
       "id": "C24",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 0.001
       },
@@ -102,7 +104,9 @@
     {
       "id": "C25",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 0.00022
       },
@@ -128,7 +132,9 @@
     {
       "id": "C26",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 0.00022
       },
@@ -208,7 +214,9 @@
     {
       "id": "C1",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -279,7 +287,9 @@
     {
       "id": "C3",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -307,7 +317,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -334,7 +345,9 @@
     {
       "id": "C2",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -414,7 +427,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -481,7 +495,9 @@
     {
       "id": "C5",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -523,7 +539,9 @@
     {
       "id": "Cell_C1",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -584,7 +602,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -653,7 +672,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -732,7 +752,9 @@
     {
       "id": "Bootstrap_C1",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -760,7 +782,9 @@
     {
       "id": "Cell_C2",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -821,7 +845,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -890,7 +915,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -969,7 +995,9 @@
     {
       "id": "Bootstrap_C2",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -997,7 +1025,9 @@
     {
       "id": "Cell_C3",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1058,7 +1088,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1127,7 +1158,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1206,7 +1238,9 @@
     {
       "id": "Bootstrap_C3",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1234,7 +1268,9 @@
     {
       "id": "Cell_C4",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1295,7 +1331,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1362,7 +1399,9 @@
     {
       "id": "Bootstrap_C4",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1402,7 +1441,9 @@
     {
       "id": "C18",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1586,7 +1627,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1601,7 +1643,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1666,7 +1709,9 @@
     {
       "id": "C19",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06,
         "initialVolts": 0.0
@@ -1681,7 +1726,9 @@
     {
       "id": "C20",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1695,7 +1742,9 @@
     {
       "id": "C21",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1855,7 +1904,9 @@
     {
       "id": "C22",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1900,7 +1951,9 @@
     {
       "id": "C23",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 0.0001
       },
@@ -1970,7 +2023,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -2068,6 +2122,12 @@
       }
     }
   ],
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3",
+    "varres": "20% unif"
+  },
   "wires": [
     {
       "points": [

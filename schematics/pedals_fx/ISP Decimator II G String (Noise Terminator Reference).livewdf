@@ -654,7 +654,8 @@
     {
       "id": "D3",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -668,7 +669,8 @@
     {
       "id": "D4",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -741,7 +743,8 @@
     {
       "id": "D5",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -755,7 +758,8 @@
     {
       "id": "D6",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -976,7 +980,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1063,7 +1068,8 @@
     {
       "id": "D15",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1310,7 +1316,8 @@
         "internal": "true",
         "label": "Unity Trim",
         "taper": "Linear",
-        "taperNote": "Noise Terminator 1.1: 1M trimpot, internal trim"
+        "taperNote": "Noise Terminator 1.1: 1M trimpot, internal trim",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1336,6 +1343,9 @@
   },
   "name": "ISP Decimator II G String (Noise Terminator Reference)",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {
