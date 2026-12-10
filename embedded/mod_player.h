@@ -174,10 +174,10 @@ MOD_INLINE float mod_svf(const float *c, float *s, float x)
 /* mod_svf with g2 = g g1 and g3 = g g2 taken out: v2 = s2 + g v1, so the output is n0 x + (n1 + n2 g) v1 + n2 s2 and
  * s2 moves by 2 g v1, eight operations a sample */
 typedef struct { float g1, g2, g, n0, n1, n2; } mod_sect;
-MOD_INLINE mod_sect mod_sect_of(const float *c)
+MOD_INLINE mod_sect mod_sect_of(const float *c, float gain)
 {
     float g = c[2] / c[1];
-    return (mod_sect){ c[0], c[1], 2.0f * g, c[3], c[4] + c[5] * g, c[5] };
+    return (mod_sect){ c[0], c[1], 2.0f * g, gain * c[3], gain * (c[4] + c[5] * g), gain * c[5] };
 }
 MOD_INLINE float mod_sect_step(const mod_sect *c, float *s1, float *s2, float x)
 {
@@ -186,13 +186,18 @@ MOD_INLINE float mod_sect_step(const mod_sect *c, float *s1, float *s2, float x)
     return y;
 }
 
-/* two sections a pass, so a sample is loaded and stored once per two */
-GP5_CODE_RAM static void mod_sect_pair(float *q, float *r, const float *x, float *v, int n)
+/* one section or two (r 0: one) a pass, so a sample is loaded and stored once per two, and the gain layer after them
+ * (gain, offset) taken into the last */
+GP5_CODE_RAM static void mod_sects(float *q, float *r, const float *gain, const float *x, float *v, int n)
 {
-    mod_sect c = mod_sect_of(q), d = mod_sect_of(r);
-    float s1 = q[6], s2 = q[7], t1 = r[6], t2 = r[7];
-    for (int i = 0; i < n; i++) v[i] = mod_sect_step(&d, &t1, &t2, mod_sect_step(&c, &s1, &s2, x[i]));
-    q[6] = s1, q[7] = s2, r[6] = t1, r[7] = t2;
+    mod_sect c = mod_sect_of(q, r ? 1.0f : gain[0]), d = mod_sect_of(r ? r : q, gain[0]);
+    float o = gain[1], s1 = q[6], s2 = q[7], t1 = r ? r[6] : 0.0f, t2 = r ? r[7] : 0.0f;
+    if (r) {
+        for (int i = 0; i < n; i++) v[i] = o + mod_sect_step(&d, &t1, &t2, mod_sect_step(&c, &s1, &s2, x[i]));
+        r[6] = t1, r[7] = t2;
+    } else
+        for (int i = 0; i < n; i++) v[i] = o + mod_sect_step(&c, &s1, &s2, x[i]);
+    q[6] = s1, q[7] = s2;
 }
 
 static inline int16_t *mod_cells(mod_player *p) { return (int16_t *)(void *)((uint8_t *)p + sizeof *p + 4u * p->words); }
@@ -277,10 +282,11 @@ GP5_CODE_RAM static void mod_history_read(mod_player *p, mod_chip *h, float t0, 
     uint32_t size = h->history;
     float last = h->out1, g = h->retained * h->unit, most = (float)(size - 2u);
     float cells = (float)h->cells / (1.0f + 0.5f * (float)h->cells * dt);   /* the clock half the line back: dt holds */
-    float at = (float)(h->write + size);
-    for (int i = 0; i < n; i++) {
+    float d0 = cells * (t0 + dt), d1 = cells * (t0 + dt * (float)n);       /* the delay is linear over the call */
+    d0 = d0 < most ? d0 : most, d1 = d1 < most ? d1 : most;
+    float r = (float)(h->write + size) - d0, step = n > 1 ? 1.0f - (d1 - d0) / (float)(n - 1) : 1.0f;
+    for (int i = 0; i < n; i++, r += step) {
         out[i] = last;
-        float d = cells * (t0 + dt * (float)(i + 1)), r = at + (float)i - (d < most ? d : most);
         uint32_t j = (uint32_t)r, k;
         float f = r - (float)j;
         j = j >= size ? j - size : j, k = j + 1u == size ? 0u : j + 1u;
@@ -292,12 +298,14 @@ GP5_CODE_RAM static void mod_history_read(mod_player *p, mod_chip *h, float t0, 
 GP5_CODE_RAM static void mod_history_write(mod_chip *h, int16_t *slot, int n, const float *in)
 {
     uint32_t size = h->history, at = h->write;
+    const float *nl = h->nl, lo = h->nl_lo, step = h->nl_step;
     for (int i = 0; i < n; i++) {
-        float u = (in[i] - h->nl_lo) * h->nl_step;
-        u = u < 0.0f ? 0.0f : u > (float)(MOD_NL - 1) - 1e-3f ? (float)(MOD_NL - 1) - 1e-3f : u;
-        int k = (int)u;
-        float v = h->nl[k] + (h->nl[k + 1] - h->nl[k]) * (u - (float)k);
-        slot[2u * at] = (int16_t)(v < -32767.0f ? -32767.0f : v > 32767.0f ? 32767.0f : v);
+        float u = (in[i] - lo) * step;
+        int k = (int)u;                                   /* the clamps in integers: no compare of floats */
+        k = k < 0 ? 0 : k > MOD_NL - 2 ? MOD_NL - 2 : k;
+        float f = u - (float)k;
+        int32_t c = (int32_t)(nl[k] + (nl[k + 1] - nl[k]) * (f < 0.0f ? 0.0f : f));
+        slot[2u * at] = (int16_t)(c < -32767 ? -32767 : c > 32767 ? 32767 : c);
         if (++at == size) at = 0;
     }
     h->write = at;
@@ -420,13 +428,6 @@ GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, const float *x, f
     uint32_t kind = w[0] & 0xFFu, aux = (w[0] >> 8) & 0xFFu;
     float *q = (float *)(void *)(w + 1);
     switch (kind) {
-    case MOD_BIQUAD: {                                  /* the coefficients as locals: v might alias them */
-        mod_sect c = mod_sect_of(q);
-        float s1 = q[6], s2 = q[7];
-        for (int i = 0; i < n; i++) v[i] = mod_sect_step(&c, &s1, &s2, x[i]);
-        q[6] = s1, q[7] = s2;
-        break;
-    }
     case MOD_CLIP: {                                    /* drive, bias, out / drive, the bias's own value */
         float a = q[0], b = q[1], o = q[2], r = q[3];
         for (int i = 0; i < n; i++) {
@@ -494,10 +495,15 @@ MOD_SMALL static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], const fl
         if (!layers) mod_mix(v, x, 0.0f, 1.0f, n);
         for (uint32_t l = 0; l < layers; l++, x = v) {
             uint32_t *u = w + 1 + (w[0] >> 16);
-            if ((w[0] & 0xFFu) == MOD_BIQUAD && l + 1 < layers && (u[0] & 0xFFu) == MOD_BIQUAD)
-                mod_sect_pair((float *)(void *)(w + 1), (float *)(void *)(u + 1), x, v, n), w = u + 1 + (u[0] >> 16), l++;
-            else
+            if ((w[0] & 0xFFu) != MOD_BIQUAD) {
                 mod_layer(p, w, x, v, n, c0, dc), w = u;
+                continue;
+            }
+            uint32_t pair = l + 1 < layers && (u[0] & 0xFFu) == MOD_BIQUAD, *after = pair ? u + 1 + (u[0] >> 16) : u;
+            static const float none[2] = { 1.0f, 0.0f };
+            const float *gain = l + 1 + pair < layers && (after[0] & 0xFFu) == MOD_GAIN ? (const float *)(void *)(after + 1) : none;
+            mod_sects((float *)(void *)(w + 1), pair ? (float *)(void *)(u + 1) : 0, gain, x, v, n);
+            l += pair + (gain != none), w = gain != none ? after + 3 : after;
         }
         if (add & MOD_ADD) mod_mix(sig[out], v, 1.0f, 1.0f, n);
     }
