@@ -149,13 +149,15 @@ TEST_CASE("A source survives a save and reopen with its AC settings") {
         {{"pos", "n1"}, {"neg", "0"}},
         {{"dc", 12.0}, {"ac", 2.0}, {"freq", 1.0}},
         {{"mode", "AC"}}));
+    doc.components.push_back(part("IN1", "in", {{"sig", "n1"}}));
+    doc.components.push_back(part("OUT1", "out", {{"sig", "n1"}}));
 
     const auto json = doc.toJson();
 
     wdf::LiveWDFDocument back;
     std::string error;
     REQUIRE(wdf::LiveWDFDocument::fromJson(json, back, error));
-    REQUIRE(back.components.size() == 1);
+    REQUIRE(back.components.size() == 3);
 
     CHECK(wdf::sourceModeOf(back.components[0]) == wdf::SourceMode::AC);
     CHECK(back.components[0].values.at("ac") == 2.0);

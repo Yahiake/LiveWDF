@@ -18,6 +18,7 @@
 #include "SectionModel.h"
 #include "TremoloLite.h"
 #include "format/LiveWDFFile.h"
+#include "format/MidiCv.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
 #include "format/Unit.h"
@@ -188,7 +189,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "LiveWDF"; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return chain::synth; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override;
@@ -378,7 +379,6 @@ private:
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
-    friend bool checkSwapUncut(const juce::File& a, const juce::File& b);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate);
     friend int checkHeldHelper(const juce::File& amp, const juce::File& wav);
@@ -388,8 +388,8 @@ private:
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
+    friend bool checkHeldMidi(const juce::File& voice);
     friend bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings);
-    friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
@@ -438,6 +438,13 @@ private:
     std::atomic<std::uint32_t> feeds_{0};
     static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
     std::array<int, kJacks> jackSources_{-1, -1, -1};
+    wdf::MidiCv midiCv_;
+    // MIDI of blocks that could not play it, the engine busy or the block too long, played at the next block's start.
+    struct HeldMidi { std::array<std::uint8_t, 3> bytes; int size; };
+    std::array<HeldMidi, 512> heldMidi_{};
+    size_t heldMidiCount_ = 0;
+    // LIVEWDF_SMOKE_NOTE: the smoke test has no MIDI device on Linux, so each loaded instrument holds middle C.
+    bool smokeNote_ = false;
     // This chunk's cable audio per input jack, from where this slot is in the block.
     std::array<const float*, kJacks> feed_{};
     int blockAt_ = 0;
@@ -861,6 +868,17 @@ private:
     void earlyStep(double sample, double scale) noexcept;
     // Stage 1 the audio thread did not wait for: until it finishes the amp plays on one core and leaves the right engine alone.
     bool rightBusy_ = false;
+    // Which engines and Lites play a block, decided once at its start.
+    struct BlockRoute {
+        bool profileOnly, lightOnly, modulationLite, modulationPlays, rightBusy, linked, lanesShared, processStereo, twoCores,
+            secondEngine;
+    };
+    BlockRoute chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo, bool compiledPreview, bool oversampled) const noexcept;
+    void blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag, const float* standbyTap,
+                       int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept;
+    void playCutRest(juce::AudioBuffer<float>& buffer, int at) noexcept;
+    void blendStandbyLite(float* standbyTap, const float* lite, int standbyDone, int numSamples) noexcept;
+    void publishProbes(const OutputSample& last, int outIdx) noexcept;
     void waitRight() noexcept {
         if (std::exchange(rightBusy_, false)) {
             rightWorker_.join();

@@ -43,6 +43,7 @@ public:
         if (!rebuildLinear() && !(embedOpAmpOutputResistance() && rebuildLinear()) &&
             !(keepFloatingNodes() && rebuildLinear()))
             throw std::runtime_error("rootTransfer failed (singular linear network)");
+        detectSwitchLatches();
         allocateBuffers();
         reset();
         preparePlainBjts();

@@ -707,6 +707,205 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     return true;
 }
 
+LiveWDFPluginProcessor::BlockRoute LiveWDFPluginProcessor::chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo,
+                                                                     bool compiledPreview, bool oversampled) const noexcept {
+    BlockRoute r;
+    const int numChannels = buffer.getNumChannels();
+    // Stereo needs a live right engine. Mono deliberately leaves it untouched,
+    // which is where the CPU saving comes from: one engine instead of two.
+    // A power amp alone on its Light profile solves nothing: its input is already the signal at the cut.
+    r.profileOnly = (powerAmpProfileActive_ && ampSection_ == AmpSection::powerAmp) || dynamicsWhole_;
+    r.lightOnly = r.profileOnly || preampLight_;
+    r.modulationLite = lfoEngine_ && liteRequested(liteSwitch_);
+    // While the Lite plays or fades, the one-core path plays both channels: one LFO drives each channel's own Lite and Full.
+    r.modulationPlays = lfoEngine_ && (r.modulationLite || modulationMix_ > 0.);
+    // A stage 1 still finishing from an earlier block keeps the right engine, so this block plays on one core.
+    r.rightBusy = rightBusy_ && !rightWorker_.finished();
+    // A linked stereo unit is one engine with both lanes in it: the one-engine path plays the right channel beside the left.
+    r.linked = linkOut_ >= 0 && numChannels > 1;
+    // A dynamics Lite with the same input in both lanes plays one engine while the right one still follows the left,
+    // and the right one takes the left's state once the lanes part.
+    r.lanesShared = wantStereo && dynamicsControl_ >= 0 && numChannels > 1 && rightFollowsLeft_
+        && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + buffer.getNumSamples(), buffer.getReadPointer(1));
+    r.processStereo = wantStereo && rightEngine_ != nullptr && !r.rightBusy && !r.lightOnly && !r.modulationPlays && !r.linked
+        && !r.lanesShared;
+    // Two cores needs the worker: one engine step per hand-over, at most two in a host sample.
+    const int pipeSteps = oversampled ? currentOversamplingFactor_ : 1;
+    // Only a circuit with power tubes has a cut; anything else keeps its one-core Preview routes.
+    r.twoCores = !r.processStereo && !r.linked && !r.lanesShared && !rightOwnUnit_ && numChannels > 1 && compiledPreview && rightEngine_
+        && !r.rightBusy && !useHalfBand_ && pipeSteps <= 2 && leftEngine_->pentodeCount() > 0 && kAmpTwoCores && !r.lightOnly;
+    r.secondEngine = r.processStereo || r.twoCores;
+    return r;
+}
+
+void LiveWDFPluginProcessor::blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag,
+                                           const float* standbyTap, int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept {
+    const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
+    if (fallbackTap == nullptr) {
+        liteAdapt_->interrupt();
+        fallbackDelayed_.store(false, std::memory_order_relaxed);
+        standInOffset_ = {};
+        return;
+    }
+    float* out = buffer.getWritePointer(0);
+    if (!standIn) {
+        // Only the standby tap lines up with the exact output; the recorded one has not been through the down-sampler.
+        const bool alone = standbyTap && fallbackPhase_ <= 0.f && fallbackHold_ == 0
+            && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
+        liteAdapt_->adapt(alone, !timed);
+        if (knobsMoved)
+            liteAdapt_->restore();
+        for (const auto& [knob, position] : lightKnobs_)
+            liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
+        // The standby preamp feeds the profile throughout, so a miss that stops the exact preamp never switches its input.
+        if (standbyTap)
+            std::copy_n(standbyTap, preampLeft_->loaded() ? numSamples : standbyDone, fallbackTap);
+        if (tremolo_ && tremolo_->power)
+            tremolo_->process(&fallbackTap, 1, numSamples);
+        liteAdapt_->process(fallbackTap, numSamples);
+        liteAdapt_->learn(out, numSamples, alone);
+        if (rightTap) {
+            for (const auto& [knob, position] : lightKnobs_)
+                lightRight_->setKnob(knob, position->load(std::memory_order_relaxed));
+            lightRight_->process(rightTap, numSamples);
+        }
+    }
+    // A stand-in hands over its whole block at once, so it fades in place over its own solved samples, with no delay.
+    const int delay = standIn ? 0 : kFallbackCheck;
+    const int lanes = rightTap ? 2 : 1;
+    float* const outs[] = {out, buffer.getWritePointer(lanes - 1)};
+    float* const exacts[] = {standIn ? out : profileFallback_.getWritePointer(2), standIn ? outs[1] : profileFallback_.getWritePointer(4)};
+    const float* const lites[] = {fallbackTap - delay, (rightTap ? rightTap : fallbackTap) - delay};
+    if (!standIn && !fallbackDelayed_.exchange(true, std::memory_order_relaxed)) {
+        for (const int ch : {0, 2, 3, 4})
+            std::fill_n(profileFallback_.getWritePointer(ch), kFallbackCheck, outs[ch / 3][0]);
+        std::fill_n(fallbackFlag - kFallbackCheck, kFallbackCheck, 0.f);
+    }
+    for (int c = 0; !standIn && c < lanes; ++c)
+        std::copy_n(outs[c], numSamples, exacts[c] + kFallbackCheck);
+    const float* flag = fallbackFlag - delay;
+    // A miss fades the profile in over the solved samples before it, up to its longest fade in. It keeps
+    // playing for a fixed hold, so the power section's state catches up on the real signal unheard, then fades back.
+    const int unplayed = numSamples + delay;
+    const int firstFlag = static_cast<int>(std::find_if(flag, flag + unplayed, [](float f) { return f > 0.f; }) - flag);
+    const int fadeIn = static_cast<int>(kFallbackFadeIn * sampleRate_);
+    const auto fadeOut = static_cast<float>(1. / (kFallbackFadeOut * sampleRate_));
+    // Late before a whole fade in is solved, a stand-in takes over at once: the Lite starts offset to the last solved
+    // sample and the offset dies away over a fade in.
+    const bool jump = standIn && firstFlag < fadeIn && firstFlag < unplayed && fallbackPhase_ <= 0.f;
+    std::array<float, 2> handedOver{};
+    for (int c = 0; jump && c < lanes; ++c)
+        handedOver[c] = firstFlag > 0 ? outs[c][firstFlag - 1] - lites[c][firstFlag - 1] : lastOut_[c] - lastLite_[c];
+    const auto offsetDecay = static_cast<float>(std::exp(-4. / fadeIn));
+    for (int i = 0; i < numSamples; ++i) {
+        if (jump && i == firstFlag)
+            standInOffset_ = handedOver;
+        fallbackHold_ = flag[i] > 0.f ? static_cast<int>(kFallbackHold * sampleRate_) : std::max(fallbackHold_ - 1, 0);
+        // The fade in ends on the first flagged sample, from wherever an earlier fade left it.
+        const bool before = !jump && firstFlag < unplayed && i < firstFlag && i >= firstFlag - fadeIn;
+        profileFallbacks_ += fallbackPhase_ <= 0.f && (before || fallbackHold_ > 0);
+        fallbackPhase_ = before ? fallbackPhase_ + (1.f - fallbackPhase_) / static_cast<float>(firstFlag - i)
+            : fallbackHold_ > 0 ? 1.f : std::max(fallbackPhase_ - fadeOut, 0.f);
+        // Lite and the exact amp are close to in phase, so the fade keeps their gains summing to one.
+        const float mix = .5f - .5f * std::cos(juce::MathConstants<float>::pi * fallbackPhase_);
+        for (int c = 0; c < lanes; ++c) {
+            outs[c][i] = exacts[c][i] + mix * (lites[c][i] - exacts[c][i]) + standInOffset_[c];
+            standInOffset_[c] *= offsetDecay;
+        }
+        standInSamples_ += mix > 0.f;
+        coverSamples_ += mix > 0.f && flag[i] > 0.f;
+    }
+    for (int c = 0; c < lanes; ++c) {
+        lastOut_[c] = outs[c][numSamples - 1];
+        lastLite_[c] = lites[c][numSamples - 1];
+    }
+    if (fallbackPhase_ > 0.f)
+        (host_ ? host_->cpu_ : cpu_).cut();
+    followRail(out, numSamples);
+    // Mono keeps the right lines with the left's, so stereo switching on finds them in step.
+    for (int ch = 4; !standIn && ch >= 0; --ch)
+        std::copy_n(profileFallback_.getReadPointer(rightTap || ch < 3 ? ch : 2 * ch - 6) + numSamples, kFallbackCheck,
+                    profileFallback_.getWritePointer(ch));
+    if (numChannels > 1 && !rightTap)
+        buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
+}
+
+void LiveWDFPluginProcessor::playCutRest(juce::AudioBuffer<float>& buffer, int at) noexcept {
+    const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
+    // The rest of a cut block plays the unit's input, times the gain it last applied for a compressor or gate, eased in
+    // from its last played sample over one chunk. Its circuit skipped those samples, so it fades back in over the
+    // fallback's fade-out while its state catches up on the real signal.
+    const int fade = static_cast<int>(kFallbackFadeOut * sampleRate_);
+    const std::string_view kind = chain::circuitSlots[static_cast<size_t>(slotIndex_)].id;
+    const bool dynamics = kind == "compressor" || kind == "gate";
+    // Before any gain is measured a gate stays closed and a compressor passes its input.
+    if (std::exchange(cutFor_, engineGeneration_) != engineGeneration_)
+        cutGain_ = kind == "gate" ? 0. : 1., cutFade_ = 0, cutEnd_ = {}, cutSums_ = {};
+    if (dynamics && cutFade_ == 0) {
+        const float* in = cutInput_.getReadPointer(0);
+        const float* out = buffer.getReadPointer(0);
+        auto& [inIn, inOut, outOut] = cutSums_;
+        for (int i = 0; i < at; ++i) {
+            const double x = in[i], y = out[i];
+            inIn = kCutGainDecay * inIn + x * x, inOut = kCutGainDecay * inOut + x * y, outOut = kCutGainDecay * outOut + y * y;
+        }
+        if (const double gain = std::copysign(std::sqrt(outOut / inIn), inOut); inIn > 1e-8 && std::isfinite(gain))
+            cutGain_ = gain;
+    }
+    const float gain = dynamics ? static_cast<float>(cutGain_) : 1.f;
+    // A pipelined chain plays the block in chunks: one that starts inside the cut carries on the ease, not a new one.
+    const bool carried = at == 0 && cutFade_ == fade;
+    const int eased = carried ? cutEased_ : 0;
+    for (int ch = 0, fading = cutFade_; ch < std::min(numChannels, cutInput_.getNumChannels()); ++ch) {
+        float* out = buffer.getWritePointer(ch);
+        const float* in = cutInput_.getReadPointer(ch);
+        cutFade_ = fading;
+        for (int i = 0; i < at && cutFade_ > 0; ++i, --cutFade_)
+            out[i] += static_cast<float>(cutFade_) / fade * (gain * in[i] - out[i]);
+        auto& offset = cutOffset_[static_cast<size_t>(ch)];
+        if (!carried)
+            offset = at > 0 ? out[at - 1] - gain * in[at - 1] : cutEnd_[static_cast<size_t>(ch)] - gain * in[0];
+        for (int i = at; i < numSamples; ++i)
+            out[i] = gain * in[i] + offset * std::max(0.f, 1.f - static_cast<float>(eased + i - at + 1) / kFallbackCheck);
+        cutEnd_[static_cast<size_t>(ch)] = out[numSamples - 1];
+    }
+    cutEased_ = std::min(eased + numSamples - at, kFallbackCheck);
+    cutFade_ = at < numSamples ? fade : cutFade_;
+    cutSamples_ += numSamples - at;
+    if (at < numSamples)
+        (host_ ? host_->cpu_ : cpu_).cut();
+}
+
+void LiveWDFPluginProcessor::blendStandbyLite(float* standbyTap, const float* lite, int standbyDone, int numSamples) noexcept {
+    if (preampLeft_->loaded()) {
+        // A standby that runs out of time hands the power Lite's input to the preamp Lite, switch positions or not, as a
+        // late exact amp hands its output over: faded, held while the standby catches up unheard, faded back.
+        const int fadeIn = std::min(standbyDone, static_cast<int>(kFallbackFadeIn * sampleRate_));
+        for (int i = 0; i < numSamples; ++i) {
+            standbyLiteHold_ = i >= standbyDone ? static_cast<int>(kFallbackHold * sampleRate_) : std::max(standbyLiteHold_ - 1, 0);
+            standbyLitePhase_ = standbyLiteHold_ > 0 ? 1.f : std::max(standbyLitePhase_ - static_cast<float>(1. / (kFallbackFadeOut * sampleRate_)), 0.f);
+            const float in = standbyDone < numSamples ? std::clamp((i - standbyDone + fadeIn + 1.f) / (fadeIn + 1.f), 0.f, 1.f) : 0.f;
+            standbyTap[i] += std::max(in, standbyLitePhase_) * (lite[i] - standbyTap[i]);
+        }
+        liteChainBlocks_ += standbyDone < numSamples;
+    }
+    if (tremolo_ && !tremolo_->power)
+        tremolo_->process(&standbyTap, 1, numSamples);
+}
+
+void LiveWDFPluginProcessor::publishProbes(const OutputSample& last, int outIdx) noexcept {
+    // From the last processed sample. **Do not step again here.** An extra step advances the engine's state and
+    // makes the probe readout a different circuit from the one just heard.
+    std::unique_lock<std::mutex> lock(probeMutex_, std::try_to_lock);
+    for (size_t i = 0; lock.owns_lock() && i < probeNodes_.size(); ++i) {
+        const auto node = static_cast<size_t>(probeNodes_[i].second);
+        if (last.nodes != nullptr && node < last.nodes->size())
+            probeVoltages_[i] = (*last.nodes)[node];
+        else if (probeNodes_[i].second == outIdx)
+            probeVoltages_[i] = last.volts;
+    }
+}
+
 void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
     // Denormals for the whole callback. The WDF state is a network of
     // capacitors and tube junctions; as a note decays the state can reach
@@ -771,12 +970,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     } fadeIn{buffer, top ? &calibrationFade_ : nullptr, static_cast<float>(1. / (.02 * sampleRate_))};
     if (ampPart == AmpPart::tail && !host_)
         return finishSplitAmp(buffer);
-
-    juce::ignoreUnused(midiMessages);
-
     const int numChannels = buffer.getNumChannels();
     const int numSamples = buffer.getNumSamples();
-
     if (numChannels == 0 || numSamples == 0) return;
     if (host_ && dsp_.load(std::memory_order_relaxed) != Dsp::none)
         return playDsp(buffer);
@@ -810,10 +1005,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
     }
     const int hostSamples = hostBlock_ > 0 ? hostBlock_ : numSamples;
-
     for (int ch = getMainBusNumInputChannels(); ch < numChannels; ++ch)
         buffer.clear(ch, 0, numSamples);
-
     // A bounce can apply pending processing options itself. Host latency
     // notifications are sent by the control thread.
     if (isNonRealtime()) {
@@ -822,15 +1015,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         applyCabinetShape();
         applyPendingCircuitOptions();
     }
-
     const bool fastLive = !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
-
-    // Read audio gain parameters
     const float inputTrimDb = *apvts_.getRawParameterValue("input_trim");
     const float outputMasterDb = *apvts_.getRawParameterValue("output_master");
     const float mixPercent = *apvts_.getRawParameterValue("mix");
     const bool stereoRequested = *apvts_.getRawParameterValue("stereo") > 0.5f;
-
     float inputGain = juce::Decibels::decibelsToGain(inputTrimDb);
     float outputGain = juce::Decibels::decibelsToGain(outputMasterDb);
     const float wetMix = mixPercent * 0.01f;
@@ -860,10 +1049,32 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // so what plays after it takes that level at pedal level and hands it back unchanged.
     const bool matchOutput = !afterAmp_ && (outputAtSpeakerLevel() || (chain::rig && !host_)
         || (lastInChain_ && *chainRoute.getRawParameterValue("match_output") > 0.5f));
-
     const bool wantStereo = stereoRequested && numChannels > 1;
-
     std::unique_lock<std::mutex> lock = tryLockEngine();
+    // A rig chunk would replay the host block's MIDI; slicing it per chunk comes with the Rig Synth.
+    const bool takesMidi = !pipelineChunk_ && (!lock.owns_lock() || !midiCv_.ports().empty());
+    const bool playsCv = takesMidi && lock.owns_lock() && numSamples <= wdf::MidiCv::kMaxBlock;
+    if (playsCv) {
+        for (const auto& held : std::span(heldMidi_).first(heldMidiCount_))
+            midiCv_.play(0, held.bytes.data(), held.size);
+        if (std::exchange(smokeNote_, false)) {
+            const std::uint8_t noteOn[] = {0x90, 60, 100};
+            midiCv_.play(0, noteOn, 3);
+        }
+        for (const auto event : midiMessages)
+            midiCv_.play(event.samplePosition, event.data, event.numBytes);
+        midiCv_.finish(numSamples);
+    } else if (takesMidi) {
+        for (const auto event : midiMessages)
+            if (event.numBytes <= 3 && heldMidiCount_ < heldMidi_.size()) {
+                auto& held = heldMidi_[heldMidiCount_++];
+                std::copy_n(event.data, event.numBytes, held.bytes.begin());
+                held.size = event.numBytes;
+            }
+    }
+    if (playsCv || !takesMidi)
+        heldMidiCount_ = 0;
+    const auto cvPorts = playsCv ? std::span(midiCv_.ports()) : std::span<const wdf::MidiCv::Port>{};
     const double presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
     const double inputScale = afterAmp_ ? afterAmpVolts_ : chainInput ? chainVolts : presetInput;
@@ -882,7 +1093,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool circuitBypassed = *apvts_.getRawParameterValue("circuit_bypass") > 0.5f;
     const bool canProcess = !circuitBypassed && lock.owns_lock() && leftEngine_ && outNodeIndex_ >= 0
         && !(activeOversampler && numSamples > samplesPerBlock_) && !previewLoading;
-
     // Keep untrimmed separate channels in the history, including at Mix 100%.
     // Host bypass can then return the delayed original input immediately.
     const bool dryAvailable = canProcess && wetMix < 0.999f && dryBuffer_.getNumSamples() >= numSamples;
@@ -925,7 +1135,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     };
     const bool meterGainReduction = canProcess && dynamicsCircuit_.load(std::memory_order_relaxed);
     const double inputPower = meterGainReduction ? meanSquare(grInputFilter_) : 0.;
-
     if (!chain::rig)
         inputScopeBuffer_.pushBlock(buffer.getReadPointer(0), static_cast<size_t>(numSamples));
     if (previewLoading) {
@@ -947,12 +1156,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         processOutputEffects(buffer);
         return;
     }
-
     const auto solveStart = std::chrono::steady_clock::now();
     const double solveTolerance = compiledPreview ? previewTolerance_.load(std::memory_order_relaxed)
         : fastLive ? wdf::Engine::kFastLiveTolerance : wdf::Engine::kDefaultTolerance;
     constexpr int maxIterations = wdf::Engine::kDefaultMaxIterations;
-
     const double modeTrim = compiledPreview ? outputPreviewTrim_.load(std::memory_order_relaxed)
         : fastLive ? outputFastTrim_.load(std::memory_order_relaxed) : 1.0;
     // Level match plays a circuit at its level-matched loudness and still hands the next one volts.
@@ -960,55 +1167,31 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const float outputScale = static_cast<float>((levelMakeup ? presetInput / (engineOutputFullScaleVolts_ * modeTrim) : 1.)
         / (afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
     const float dryMix = (1.0f - wetMix) * dryScale;
-
-    // Stereo needs a live right engine. Mono deliberately leaves it untouched,
-    // which is where the CPU saving comes from: one engine instead of two.
-    // A power amp alone on its Light profile solves nothing: its input is already the signal at the cut.
-    const bool profileOnly = (powerAmpProfileActive_ && ampSection_ == AmpSection::powerAmp) || dynamicsWhole_;
-    const bool lightOnly = profileOnly || preampLight_;
-    const bool modulationLite = lfoEngine_ && liteRequested(liteSwitch_);
-    // While the Lite plays or fades, the one-core path plays both channels: one LFO drives each channel's own Lite and Full.
-    const bool modulationPlays = lfoEngine_ && (modulationLite || modulationMix_ > 0.);
-    // A stage 1 still finishing from an earlier block keeps the right engine, so this block plays on one core.
-    const bool rightBusy = rightBusy_ && !rightWorker_.finished();
-    if (!rightBusy)
+    const BlockRoute route = chooseRoute(buffer, wantStereo, compiledPreview, activeOversampler != nullptr);
+    if (!route.rightBusy)
         waitRight();
-    // A linked stereo unit is one engine with both lanes in it: the one-engine path plays the right channel beside the left.
-    const bool linked = linkOut_ >= 0 && numChannels > 1;
-    // A dynamics Lite with the same input in both lanes plays one engine while the right one still follows the left,
-    // and the right one takes the left's state once the lanes part.
-    const bool lanesShared = wantStereo && dynamicsControl_ >= 0 && numChannels > 1 && rightFollowsLeft_
-        && std::equal(buffer.getReadPointer(0), buffer.getReadPointer(0) + numSamples, buffer.getReadPointer(1));
-    const bool processStereo = wantStereo && rightEngine_ != nullptr && !rightBusy && !lightOnly && !modulationPlays && !linked && !lanesShared;
-    if (processStereo && std::exchange(rightFollowsLeft_, false)) {
+    if (route.processStereo && std::exchange(rightFollowsLeft_, false)) {
         rightEngine_->copyStateFrom(*leftEngine_);
         svRight_ = svLeft_;
         *lightRight_->sidechain() = *lightLeft_->sidechain();
         halfBandOversamplerR_ = halfBandOversamplerL_;
     }
-    // Two cores needs the worker: one engine step per hand-over, at most two in a host sample.
-    const int pipeSteps = activeOversampler ? currentOversamplingFactor_ : 1;
-    // Only a circuit with power tubes has a cut; anything else keeps its one-core Preview routes.
-    const bool twoCores = !processStereo && !linked && !lanesShared && !rightOwnUnit_ && numChannels > 1 && compiledPreview && rightEngine_ && !rightBusy && !useHalfBand_ && pipeSteps <= 2 &&
-        leftEngine_->pentodeCount() > 0 && kAmpTwoCores && !lightOnly;
-    const bool secondEngine = processStereo || twoCores;
-    rightIdle_ = !(processStereo || (lfoEngine_ && wantStereo));
-    if (rightStale_ && rightEngine_ && !rightBusy && (!rightIdle_ || !potsMoving_)) {
+    rightIdle_ = !(route.processStereo || (lfoEngine_ && wantStereo));
+    if (rightStale_ && rightEngine_ && !route.rightBusy && (!rightIdle_ || !potsMoving_)) {
         rightStale_ = false;
         rightEngine_->setLiveControls(potMoves_, varResMoves_);
     }
-
     // In Fast Live, finish a gesture in the callback that first receives it.
     // Measure the ramp in host frames for every oversampling setting.
     const int normalRamp = std::max(1, static_cast<int>(sampleRate_ * .015));
     const int rampSamples = fastLive && !isNonRealtime() ? std::min(hostSamples, normalRamp) : normalRamp;
     readLivePotTargets(rampSamples);
-    applySettledLiveTransfer(secondEngine);
+    applySettledLiveTransfer(route.secondEngine);
     audioTransferRevision_.store(potsMoving_ || leftEngine_->hasAdjustedLiveTransfer()
         ? adjustedAudioTransfer : leftEngine_->linearRebuilds(), std::memory_order_relaxed);
     captureSettledTransferIfRequested();
     leftEngine_->useCompiledOptical(compiledPreview);
-    if (secondEngine) rightEngine_->useCompiledOptical(compiledPreview);
+    if (route.secondEngine) rightEngine_->useCompiledOptical(compiledPreview);
     if ((eqLight_ || warpCorrected_) && isNonRealtime())
         deriveEqLight(true);
     // The jack the chain feeds, and the cable audio the host set for the other jacks.
@@ -1021,45 +1204,37 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (feed_[j] && j != chainJack && jackSources_[j] >= 0)
             cabled[cabledCount++] = {static_cast<size_t>(jackSources_[j]), feed_[j]};
     // Bipolar Preview is a function of the main input alone.
-    const bool tryBipolar = (compiledPreview ? previewPrepared_ : wdf::exact::routes(fastLive) & wdf::exact::bipolar) && outputOnlyPreviewAllowed_ && !twoCores && dynamicsControl_ < 0
-        && cabledCount == 0 && !linked && inIdx == inSourceIndex_;
+    const bool tryBipolar = (compiledPreview ? previewPrepared_ : wdf::exact::routes(fastLive) & wdf::exact::bipolar) && outputOnlyPreviewAllowed_ && !route.twoCores && dynamicsControl_ < 0
+        && cabledCount == 0 && !route.linked && inIdx == inSourceIndex_;
     for (const auto& [knob, position] : lightKnobs_)
         if (dynamicsControl_ >= 0 || dynamicsWhole_) {
             lightLeft_->setKnob(knob, position->load(std::memory_order_relaxed));
-            if (!rightBusy)
+            if (!route.rightBusy)
                 lightRight_->setKnob(knob, position->load(std::memory_order_relaxed));
         }
     if (!tryBipolar) {
         leftEngine_->releaseBipolarPreview();
-        if (rightEngine_ && !rightBusy) rightEngine_->releaseBipolarPreview();
+        if (rightEngine_ && !route.rightBusy) rightEngine_->releaseBipolarPreview();
     }
-    leftEngine_->useLoadedJunctionPreview(compiledPreview);
-    leftEngine_->useTriodePreview(compiledPreview && !isNonRealtime());
-    if (secondEngine) {
-        rightEngine_->useLoadedJunctionPreview(compiledPreview);
-        rightEngine_->useTriodePreview(compiledPreview && !isNonRealtime());
+    for (auto* engine : {leftEngine_.get(), route.secondEngine ? rightEngine_.get() : nullptr}) {
+        if (!engine)
+            continue;
+        engine->useLoadedJunctionPreview(compiledPreview);
+        engine->useTriodePreview(compiledPreview && !isNonRealtime());
+        engine->useMixedAffineReduction(fastLive);
+        engine->useCircuitPlan(fastLive);
+        engine->useExactRoutes(fastLive);
+        engine->usePlainBjts(fastLive);
+        engine->useSlowLag(fastLive);
     }
-    leftEngine_->useMixedAffineReduction(fastLive);
-    leftEngine_->useCircuitPlan(fastLive);
-    leftEngine_->useExactRoutes(fastLive);
-    leftEngine_->usePlainBjts(fastLive);
-    leftEngine_->useSlowLag(fastLive);
-    if (secondEngine) {
-        rightEngine_->useMixedAffineReduction(fastLive);
-        rightEngine_->useCircuitPlan(fastLive);
-        rightEngine_->useExactRoutes(fastLive);
-        rightEngine_->usePlainBjts(fastLive);
-        rightEngine_->useSlowLag(fastLive);
-    }
-
     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svLeft_.begin());
-    if (secondEngine)
+    if (route.secondEngine)
         std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svRight_.begin());
     const double targetPad = compiledPreview && *apvts_.getRawParameterValue("preview_pad") > 0.5f
         ? previewPadScale_ : 1.;
     const auto retryPaddedPreview = [&] {
         leftEngine_->retryBipolarPreviewAfterAttenuation();
-        if (rightEngine_ && !rightBusy) rightEngine_->retryBipolarPreviewAfterAttenuation();
+        if (rightEngine_ && !route.rightBusy) rightEngine_->retryBipolarPreviewAfterAttenuation();
     };
     if (isNonRealtime() || !compiledPreview) {
         if (targetPad < previewPadGain_.getCurrentValue())
@@ -1126,10 +1301,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     float* rightLite = nullptr;
     int rightAt = 0;
     const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
-        if (!modulationPlays || &engine != leftEngine_.get())
+        if (!route.modulationPlays || &engine != leftEngine_.get())
             return exact(engine, sources, sample, scale);
         wdf::Engine* right = rightLite ? rightEngine_.get() : nullptr;
-        if (modulationLite && modulationMix_ == 0.) {
+        if (route.modulationLite && modulationMix_ == 0.) {
             modulation_.reset();
             modulationRight_.reset();
             bbd_.exchange(engine, true);
@@ -1139,10 +1314,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
         // Leaving Lite, the paused full engine first runs unheard for two seconds: its stale states take that long to
         // settle at Rate max with Color on.
-        const bool warming = !modulationLite && modulationMix_ >= 1. && fullWarm_ < static_cast<int>(2. * sampleRate_);
-        fullWarm_ = modulationLite ? 0 : fullWarm_ + warming;
+        const bool warming = !route.modulationLite && modulationMix_ >= 1. && fullWarm_ < static_cast<int>(2. * sampleRate_);
+        fullWarm_ = route.modulationLite ? 0 : fullWarm_ + warming;
         if (!warming)
-            modulationMix_ = std::clamp(modulationMix_ + (modulationLite ? modulationStep : -modulationStep), 0., 1.);
+            modulationMix_ = std::clamp(modulationMix_ + (route.modulationLite ? modulationStep : -modulationStep), 0., 1.);
         const bool runFull = modulationMix_ < 1. || warming;
         if (runFull && std::exchange(fullPaused_, false))
             for (auto* full : {&engine, right})
@@ -1172,11 +1347,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     OutputSample lastLeft{};
     float maxAbsOut = 0.0f;
     bool pipelined = false;
-
     // Any live solve hands a late span to the profile, so no mode plays a late block; exports stay exact.
     // A drive pedal or a preamp alone on Full falls back to its own Lite, played on the block's input.
     // A modulation device on Full runs its Lite alongside, so a miss hands over mid-sweep.
-    const bool modulationStandIn = lfoEngine_ && !modulationLite && modulationMix_ == 0.;
+    const bool modulationStandIn = lfoEngine_ && !route.modulationLite && modulationMix_ == 0.;
     const bool standIn = preampStandIn_ || modulationStandIn;
     // A device in a rig times against the host's block, so one played outside any host block never falls back.
     const bool timed = (host_ ? host_ : this)->timedFallback_;
@@ -1184,11 +1358,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool stereoCovered = !modulationStandIn && preampLeft_->loaded() && (preampStandIn_ || (standbyEngine_ && !useHalfBand_ && !activeOversampler));
     const bool fallback = !isNonRealtime() && (timed || forcedFallback_) && !powerAmpProfileActive_
         && (!host_ || hostBlock_ > 0)
-        && (powerAmpTapIndex_ >= 0 || standIn) && (!processStereo || stereoCovered) && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
+        && (powerAmpTapIndex_ >= 0 || standIn) && (!route.processStereo || stereoCovered) && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     shadowStarted_ = shadowStarted_ && fallback && modulationStandIn;
     // The amp plays the last few solved samples a block late, so a fade into the profile can start before a miss.
     float* fallbackTap = fallback ? profileFallback_.getWritePointer(0) + kFallbackCheck : nullptr;
-    float* rightTap = fallback && processStereo ? profileFallback_.getWritePointer(3) + kFallbackCheck : nullptr;
+    float* rightTap = fallback && route.processStereo ? profileFallback_.getWritePointer(3) + kFallbackCheck : nullptr;
     for (int i = 0; fallback && preampStandIn_ && i < numSamples; ++i) {
         standInDelay_.pushSample(0, buffer.getSample(0, i));
         fallbackTap[i] = standInDelay_.popSample(0);
@@ -1225,7 +1399,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     float* standbyTap = fallbackTap && standbyEngine_ && !useHalfBand_ && !activeOversampler ? standbyTap_.getWritePointer(0) : nullptr;
     // With the standby preamp feeding the profile, a miss can stop both stages and solve the rest of the block later,
     // so the exact amp's state never skips a sample. Cabled and AC sources are not kept for that, so those amps hold instead.
-    const bool deferMisses = standbyTap && cabledCount == 0 && acSources_.empty() && static_cast<size_t>(blockSamples) <= deferred_.capacity();
+    const bool deferMisses = standbyTap && cabledCount == 0 && acSources_.empty() && !playsCv && static_cast<size_t>(blockSamples) <= deferred_.capacity();
     // The real power stage loads the cut to its own DC, so only the swing goes to the profile.
     auto lastTap = solveStart;
     const auto recordTap = [&](int s, double gainMakeup) {
@@ -1266,7 +1440,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // The exact amp stops solving at the fallback budget, so a slow sample hands the rest of the block to the Lite.
     const double share = (fallback && timed) || unitBound ? unitCutoffShare(blockSamples, fallback) : 0.;
     // A stereo unit runs both engines outside the cut's path, so it plays uncut as before the bound.
-    const bool unitCut = unitBound && !fallback && !processStereo && share > 0.;
+    const bool unitCut = unitBound && !fallback && !route.processStereo && share > 0.;
     const auto cutoff = ((fallback && timed) || unitCut) && deadlineShare(kFallbackBudget) > 0. ? blockStart
         + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(share))
         : std::chrono::steady_clock::time_point::max();
@@ -1276,7 +1450,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         return unitCut && cutStep < 0 && (std::chrono::steady_clock::now() > cutoff || (forcedAbort_ && forcedAbort_(blockDone + sample)));
     };
     lastCutoff_ = cutoff;
-    if (!rightBusy)
+    if (!route.rightBusy)
         earlyCut_.store(false, std::memory_order_relaxed);
     // Time past the cutoff by where it went: the bench splits a cut block by it, and the Lite's share of it is reserved
     // before the cutoff.
@@ -1309,7 +1483,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         pastCutoff_.handoff += ns;
         waitNs_[site].fetch_add(ns, std::memory_order_relaxed);
     };
-
     juce::dsp::AudioBlock<float> processed = block;
     if (!useHalfBand_ && activeOversampler)
         processed = activeOversampler->processSamplesUp(block);
@@ -1376,7 +1549,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool standbyPosted = standbyRuns && standbyWorker_.post(standbyJob_);
     pastCutoff_.handoffs += standbyPosted;
     const int oversampling = !useHalfBand_ && activeOversampler ? currentOversamplingFactor_ : 1;
-
     // The send jack's voltage in the input's units, as the next device takes a signal.
     const auto sendOut = [&](const OutputSample& result, size_t host, double scale) {
         if (!send_ || sendNode_ < 0 || !result.nodes)
@@ -1417,12 +1589,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                         setAcSources();
                     for (size_t j = 0; j < cabledCount; ++j)
                         sources[cabled[j].first] = cabled[j].second[s] * scale;
+                    for (const auto& port : cvPorts)
+                        sources[port.source] = port.buffer[static_cast<size_t>(s)];
                     if (powerAmpProfileActive_)
                         railsAt(sources, (s + 1.) / numSamples);
-                    if (linked && last)
+                    if (route.linked && last)
                         sources[static_cast<size_t>(linkIn_)] = halfBandOversamplerR_.up(rightData[s], step++) * scale;
                     const auto result = solveStep(engine, sources, osIn, scale);
-                    if (linked && last)
+                    if (route.linked && last)
                         right = halfBandOversamplerR_.down(rightOut(result, gainMakeup) * outputScale);
                     if (last) *last = result;
                     if (last) sendOut(result, static_cast<size_t>(s), scale);
@@ -1431,7 +1605,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 });
                 if (last && fallbackTap) recordTap(s, gainMakeup);
                 data[s] = static_cast<float>(out);
-                if (linked && last)
+                if (route.linked && last)
                     rightData[s] = static_cast<float>(right);
                 peak = std::max(peak, std::abs(data[s]));
             }
@@ -1444,9 +1618,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 setAcSources();
             for (size_t j = 0; j < cabledCount; ++j)
                 sources[cabled[j].first] = cabled[j].second[s / static_cast<size_t>(oversampling)] * scale;
+            for (const auto& port : cvPorts)
+                sources[port.source] = port.buffer[s / static_cast<size_t>(oversampling)];
             if (powerAmpProfileActive_)
                 railsAt(sources, (s + 1.) / (numSamples * oversampling));
-            if (linked && last)
+            if (route.linked && last)
                 sources[static_cast<size_t>(linkIn_)] = rightData[s] * scale;
             const auto result = solveStep(engine, sources, data[s], scale);
             if (last) *last = result;
@@ -1457,16 +1633,15 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                     recordTap(static_cast<int>(s) / oversampling, gainMakeup);
             }
             data[s] = static_cast<float>(compensate(result.volts, gainMakeup)) * outputScale;
-            if (linked && last)
+            if (route.linked && last)
                 rightData[s] = static_cast<float>(rightOut(result, gainMakeup)) * outputScale;
             peak = std::max(peak, std::abs(data[s]));
         }
         return peak;
     };
-
     // A moving control runs on one core: stage 1's copied blocks hold the settled transfer.
     // The split comes back once the settled rebuild is installed and stage 1 is re-copied from stage 2.
-    const bool split = twoCores && !potsMoving_ && !leftEngine_->hasAdjustedLiveTransfer();
+    const bool split = route.twoCores && !potsMoving_ && !leftEngine_->hasAdjustedLiveTransfer();
     if (split && !(leftEngine_->pipelinePrepared() && rightEngine_->pipelinePrepared()) &&
         pipeTried_ != leftEngine_->linearRebuilds()) {
         pipeTried_ = leftEngine_->linearRebuilds();
@@ -1476,7 +1651,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     // A deferred rest that would not fit the budget on one core, at twice the two-core pace, is skipped by both stages
     // past what stage 1 already solved. A forced miss never is, so the clock never decides a test render.
-    if (blockDone == 0 && !forcedFallback_ && !rightBusy && 2. * fallbackSampleCost_ * static_cast<double>(deferred_.size()) > kFallbackBudget * blockSamples / sampleRate_)
+    if (blockDone == 0 && !forcedFallback_ && !route.rightBusy && 2. * fallbackSampleCost_ * static_cast<double>(deferred_.size()) > kFallbackBudget * blockSamples / sampleRate_)
         deferred_.resize(static_cast<size_t>(pipeEarlyDone_.load(std::memory_order_relaxed) - pipeStep_));
     if (split && leftEngine_->pipelinePrepared() && rightEngine_->pipelinePrepared()) {
         // First block, or the first after a late one: stage 1 restarts from stage 2's state.
@@ -1493,9 +1668,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         pipelined = true;
     } else {
         leftEngine_->pausePipeline();
-        if (rightEngine_ && !rightBusy) rightEngine_->pausePipeline();
+        if (rightEngine_ && !route.rightBusy) rightEngine_->pausePipeline();
         deferred_.clear();
-        if (!twoCores) pipeTried_ = -1;
+        if (!route.twoCores) pipeTried_ = -1;
     }
     const auto solveFrom = clk::now();
     const long long handoffBefore = pastCutoff_.handoff;
@@ -1505,7 +1680,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         lfoEngine_->setDeadline(cutoff);
     if (pipelined || rightTap)
         rightEngine_->setDeadline(cutoff);
-    if (!processStereo && !pipelined && !lightOnly) {
+    if (!route.processStereo && !pipelined && !route.lightOnly) {
         // The Lite stands in for the rest of a late block, so the exact circuit holds its state until the next one.
         const auto solveInTime = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
             const bool shadow = fallback && modulationStandIn;
@@ -1544,14 +1719,14 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 cutStep = unitSteps - 1;
             return result;
         };
-        rightLite = modulationPlays && wantStereo && rightEngine_ ? rightData : nullptr;
+        rightLite = route.modulationPlays && wantStereo && rightEngine_ ? rightData : nullptr;
         maxAbsOut = runChannel(*leftEngine_, svLeft_, halfBandOversamplerL_, leftData, 0, numSamples, acSampleCounter_,
                                &lastLeft, [&](int, double& scale, double& gainMakeup) {
             advanceControls(true);
             scale = paddedInputScale;
             gainMakeup = makeup;
         }, solveInTime);
-        if (rightData && !rightLite && !linked)
+        if (rightData && !rightLite && !route.linked)
             std::copy(leftData, leftData + processed.getNumSamples(), rightData);
     }
     // The right channel is timed as the left is: a rejected state flags its sample, and an abort, a forced abort or a
@@ -1590,7 +1765,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             rightMissAt = std::min(rightMissAt, s + 1);
         return result;
     };
-    for (int from = 0; secondEngine && pipelined != processStereo && from < numSamples; from += kControlChunk) {
+    for (int from = 0; route.secondEngine && pipelined != route.processStereo && from < numSamples; from += kControlChunk) {
         const int to = std::min(numSamples, from + kControlChunk);
         int potRows = 0;
         for (int s = from; s < to; ++s) {
@@ -1794,49 +1969,19 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             engine->setUnboundedRetry(isNonRealtime());
         }
     helperCuts_ += (pipelined && earlyCut_.load(std::memory_order_relaxed)) || standbyDone < numSamples;
-    if (standbyTap && preampLeft_->loaded()) {
-        // A standby that runs out of time hands the power Lite's input to the preamp Lite, switch positions or not, as a
-        // late exact amp hands its output over: faded, held while the standby catches up unheard, faded back.
-        const int fadeIn = std::min(standbyDone, static_cast<int>(kFallbackFadeIn * sampleRate_));
-        for (int i = 0; i < numSamples; ++i) {
-            standbyLiteHold_ = i >= standbyDone ? static_cast<int>(kFallbackHold * sampleRate_) : std::max(standbyLiteHold_ - 1, 0);
-            standbyLitePhase_ = standbyLiteHold_ > 0 ? 1.f : std::max(standbyLitePhase_ - static_cast<float>(1. / (kFallbackFadeOut * sampleRate_)), 0.f);
-            const float in = standbyDone < numSamples ? std::clamp((i - standbyDone + fadeIn + 1.f) / (fadeIn + 1.f), 0.f, 1.f) : 0.f;
-            standbyTap[i] += std::max(in, standbyLitePhase_) * (standbyLite.getSample(0, i) - standbyTap[i]);
-        }
-        liteChainBlocks_ += standbyDone < numSamples;
-    }
-    if (standbyTap && tremolo_ && !tremolo_->power)
-        tremolo_->process(&standbyTap, 1, numSamples);
-
-    // Read live node probe voltages for UI from the last processed sample.
-    // **Do not step again here.** An extra step advances the engine's state and
-    // makes the probe readout a different circuit from the one just heard.
-    {
-        std::unique_lock<std::mutex> pLock(probeMutex_, std::try_to_lock);
-        if (pLock.owns_lock()) {
-            for (size_t i = 0; i < probeNodes_.size(); ++i) {
-                const auto node = static_cast<size_t>(probeNodes_[i].second);
-                if (lastLeft.nodes != nullptr && node < lastLeft.nodes->size())
-                    probeVoltages_[i] = (*lastLeft.nodes)[node];
-                else if (probeNodes_[i].second == outIdx)
-                    probeVoltages_[i] = lastLeft.volts;
-            }
-        }
-    }
-
+    if (standbyTap)
+        blendStandbyLite(standbyTap, standbyLite.getReadPointer(0), standbyDone, numSamples);
+    publishProbes(lastLeft, outIdx);
     signalActivity_.store(std::min(1.0f, maxAbsOut * 0.5f), std::memory_order_relaxed);
     if (compiledPreview && !previewPrepared_ && std::chrono::steady_clock::now() - solveStart >
             std::chrono::duration<double>(numSamples / sampleRate_))
         ++previewLoadOverruns_;
-
-    // Downsample if oversampling was active
     if (activeOversampler) {
         activeOversampler->processSamplesDown(block);
     } else if (useHalfBand_) {
         juce::dsp::ProcessContextReplacing<float> context(block);
         // A Lite alone never went through the half-band filters, so it waits their whole latency.
-        (lightOnly ? standInDelay_ : halfBandPadding_).process(context);
+        (route.lightOnly ? standInDelay_ : halfBandPadding_).process(context);
     }
     // Fitted on the device's calibrated input to the cut in volts, so the engine output's scale carries it on.
     const auto playPreampLite = [&](juce::AudioBuffer<float>& lite, bool stereo) {
@@ -1874,7 +2019,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
     }
     // A power amp Lite plays the whole amp's output, which is the level the Power amp position is calibrated to.
-    if (profileOnly)
+    if (route.profileOnly)
         buffer.applyGain(static_cast<float>(inputScale / presetInput));
     if (powerAmpProfileActive_)
         playInTime([&](auto& part) {
@@ -1890,163 +2035,22 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             else if (part.getNumChannels() > 1)
                 part.copyFrom(1, 0, part, 0, 0, part.getNumSamples());
         });
-    if (fallback) {
-        float* out = buffer.getWritePointer(0);
-        if (!standIn) {
-            // Only the standby tap lines up with the exact output; the recorded one has not been through the down-sampler.
-            const bool alone = standbyTap && fallbackPhase_ <= 0.f && fallbackHold_ == 0
-                && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
-            liteAdapt_->adapt(alone, !timed);
-            if (moved || targetMoved)
-                liteAdapt_->restore();
-            for (const auto& [knob, position] : lightKnobs_)
-                liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
-            // The standby preamp feeds the profile throughout, so a miss that stops the exact preamp never switches its input.
-            if (standbyTap)
-                std::copy_n(standbyTap, preampLeft_->loaded() ? numSamples : standbyDone, fallbackTap);
-            if (tremolo_ && tremolo_->power)
-                tremolo_->process(&fallbackTap, 1, numSamples);
-            liteAdapt_->process(fallbackTap, numSamples);
-            liteAdapt_->learn(out, numSamples, alone);
-            if (rightTap) {
-                for (const auto& [knob, position] : lightKnobs_)
-                    lightRight_->setKnob(knob, position->load(std::memory_order_relaxed));
-                lightRight_->process(rightTap, numSamples);
-            }
-        }
-        // A stand-in hands over its whole block at once, so it fades in place over its own solved samples, with no delay.
-        const int delay = standIn ? 0 : kFallbackCheck;
-        const int lanes = rightTap ? 2 : 1;
-        float* const outs[] = {out, buffer.getWritePointer(lanes - 1)};
-        float* const exacts[] = {standIn ? out : profileFallback_.getWritePointer(2), standIn ? outs[1] : profileFallback_.getWritePointer(4)};
-        const float* const lites[] = {fallbackTap - delay, (rightTap ? rightTap : fallbackTap) - delay};
-        if (!standIn && !fallbackDelayed_.exchange(true, std::memory_order_relaxed)) {
-            for (const int ch : {0, 2, 3, 4})
-                std::fill_n(profileFallback_.getWritePointer(ch), kFallbackCheck, outs[ch / 3][0]);
-            std::fill_n(fallbackFlag - kFallbackCheck, kFallbackCheck, 0.f);
-        }
-        for (int c = 0; !standIn && c < lanes; ++c)
-            std::copy_n(outs[c], numSamples, exacts[c] + kFallbackCheck);
-        const float* flag = fallbackFlag - delay;
-        // A miss fades the profile in over the solved samples before it, up to its longest fade in. It keeps
-        // playing for a fixed hold, so the power section's state catches up on the real signal unheard, then fades back.
-        const int unplayed = numSamples + delay;
-        const int firstFlag = static_cast<int>(std::find_if(flag, flag + unplayed, [](float f) { return f > 0.f; }) - flag);
-        const int fadeIn = static_cast<int>(kFallbackFadeIn * sampleRate_);
-        const auto fadeOut = static_cast<float>(1. / (kFallbackFadeOut * sampleRate_));
-        // Late before a whole fade in is solved, a stand-in takes over at once: the Lite starts offset to the last solved
-        // sample and the offset dies away over a fade in.
-        const bool jump = standIn && firstFlag < fadeIn && firstFlag < unplayed && fallbackPhase_ <= 0.f;
-        std::array<float, 2> handedOver{};
-        for (int c = 0; jump && c < lanes; ++c)
-            handedOver[c] = firstFlag > 0 ? outs[c][firstFlag - 1] - lites[c][firstFlag - 1] : lastOut_[c] - lastLite_[c];
-        const auto offsetDecay = static_cast<float>(std::exp(-4. / fadeIn));
-        for (int i = 0; i < numSamples; ++i) {
-            if (jump && i == firstFlag)
-                standInOffset_ = handedOver;
-            fallbackHold_ = flag[i] > 0.f ? static_cast<int>(kFallbackHold * sampleRate_) : std::max(fallbackHold_ - 1, 0);
-            // The fade in ends on the first flagged sample, from wherever an earlier fade left it.
-            const bool before = !jump && firstFlag < unplayed && i < firstFlag && i >= firstFlag - fadeIn;
-            profileFallbacks_ += fallbackPhase_ <= 0.f && (before || fallbackHold_ > 0);
-            fallbackPhase_ = before ? fallbackPhase_ + (1.f - fallbackPhase_) / static_cast<float>(firstFlag - i)
-                : fallbackHold_ > 0 ? 1.f : std::max(fallbackPhase_ - fadeOut, 0.f);
-            // Lite and the exact amp are close to in phase, so the fade keeps their gains summing to one.
-            const float mix = .5f - .5f * std::cos(juce::MathConstants<float>::pi * fallbackPhase_);
-            for (int c = 0; c < lanes; ++c) {
-                outs[c][i] = exacts[c][i] + mix * (lites[c][i] - exacts[c][i]) + standInOffset_[c];
-                standInOffset_[c] *= offsetDecay;
-            }
-            standInSamples_ += mix > 0.f;
-            coverSamples_ += mix > 0.f && flag[i] > 0.f;
-        }
-        for (int c = 0; c < lanes; ++c) {
-            lastOut_[c] = outs[c][numSamples - 1];
-            lastLite_[c] = lites[c][numSamples - 1];
-        }
-        if (fallbackPhase_ > 0.f)
-            (host_ ? host_->cpu_ : cpu_).cut();
-        followRail(out, numSamples);
-        // Mono keeps the right lines with the left's, so stereo switching on finds them in step.
-        for (int ch = 4; !standIn && ch >= 0; --ch)
-            std::copy_n(profileFallback_.getReadPointer(rightTap || ch < 3 ? ch : 2 * ch - 6) + numSamples, kFallbackCheck,
-                        profileFallback_.getWritePointer(ch));
-        if (numChannels > 1 && !rightTap)
-            buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
-    } else {
-        liteAdapt_->interrupt();
-        fallbackDelayed_.store(false, std::memory_order_relaxed);
-        standInOffset_ = {};
-    }
+    blendFallback(buffer, fallbackTap, rightTap, fallbackFlag, standbyTap, standbyDone, standIn, timed, moved || targetMoved);
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(grOutputFilter_),
                             (matchOutput ? getCircuitOutputFullScaleVolts() : afterAmp_ ? afterAmpVolts_ : chainVolts) / inputScale, numSamples);
-
     applyAmpMakeUp(buffer);
-    // Apply output master gain & dry/wet mix
+    // A host mutes the whole track on a single NaN/inf sample, so none leaves here, not even a bad host input on the dry path.
     for (int ch = 0; ch < numChannels; ++ch) {
         float* channelData = buffer.getWritePointer(ch);
         const float* dryData = dryAvailable ? dryBuffer_.getReadPointer(ch) : nullptr;
-
         for (int i = 0; i < numSamples; ++i) {
-            float outSample = channelData[i] * outputGain;
-            if (dryData) {
-                outSample = dryData[i] * dryMix + outSample * wetMix;
-            }
-            // Last line of defence: a host mutes the whole track on a single
-            // NaN/inf sample, and a plugin should never hand one to it. The
-            // engine rejects non-physical states too; this also covers a bad
-            // input buffer or a dry-path sample from the host.
-            if (!std::isfinite(outSample)) {
-                outSample = 0.0f;
-            }
-            channelData[i] = outSample;
+            const float outSample = dryData ? dryData[i] * dryMix + channelData[i] * outputGain * wetMix : channelData[i] * outputGain;
+            channelData[i] = std::isfinite(outSample) ? outSample : 0.f;
         }
     }
-
-    if (unitCut) {
-        // The rest of a cut block plays the unit's input, times the gain it last applied for a compressor or gate, eased in
-        // from its last played sample over one chunk. Its circuit skipped those samples, so it fades back in over the
-        // fallback's fade-out while its state catches up on the real signal.
-        const int at = cutStep < 0 ? numSamples : lightOnly ? cutStep : cutStep / stepsPerSample, fade = static_cast<int>(kFallbackFadeOut * sampleRate_);
-        const std::string_view kind = chain::circuitSlots[static_cast<size_t>(slotIndex_)].id;
-        const bool dynamics = kind == "compressor" || kind == "gate";
-        // Before any gain is measured a gate stays closed and a compressor passes its input.
-        if (std::exchange(cutFor_, engineGeneration_) != engineGeneration_)
-            cutGain_ = kind == "gate" ? 0. : 1., cutFade_ = 0, cutEnd_ = {}, cutSums_ = {};
-        if (dynamics && cutFade_ == 0) {
-            const float* in = cutInput_.getReadPointer(0);
-            const float* out = buffer.getReadPointer(0);
-            auto& [inIn, inOut, outOut] = cutSums_;
-            for (int i = 0; i < at; ++i) {
-                const double x = in[i], y = out[i];
-                inIn = kCutGainDecay * inIn + x * x, inOut = kCutGainDecay * inOut + x * y, outOut = kCutGainDecay * outOut + y * y;
-            }
-            if (const double gain = std::copysign(std::sqrt(outOut / inIn), inOut); inIn > 1e-8 && std::isfinite(gain))
-                cutGain_ = gain;
-        }
-        const float gain = dynamics ? static_cast<float>(cutGain_) : 1.f;
-        // A pipelined chain plays the block in chunks: one that starts inside the cut carries on the ease, not a new one.
-        const bool carried = at == 0 && cutFade_ == fade;
-        const int eased = carried ? cutEased_ : 0;
-        for (int ch = 0, fading = cutFade_; ch < std::min(numChannels, cutInput_.getNumChannels()); ++ch) {
-            float* out = buffer.getWritePointer(ch);
-            const float* in = cutInput_.getReadPointer(ch);
-            cutFade_ = fading;
-            for (int i = 0; i < at && cutFade_ > 0; ++i, --cutFade_)
-                out[i] += static_cast<float>(cutFade_) / fade * (gain * in[i] - out[i]);
-            auto& offset = cutOffset_[static_cast<size_t>(ch)];
-            if (!carried)
-                offset = at > 0 ? out[at - 1] - gain * in[at - 1] : cutEnd_[static_cast<size_t>(ch)] - gain * in[0];
-            for (int i = at; i < numSamples; ++i)
-                out[i] = gain * in[i] + offset * std::max(0.f, 1.f - static_cast<float>(eased + i - at + 1) / kFallbackCheck);
-            cutEnd_[static_cast<size_t>(ch)] = out[numSamples - 1];
-        }
-        cutEased_ = std::min(eased + numSamples - at, kFallbackCheck);
-        cutFade_ = at < numSamples ? fade : cutFade_;
-        cutSamples_ += numSamples - at;
-        if (at < numSamples)
-            (host_ ? host_->cpu_ : cpu_).cut();
-    }
+    if (unitCut)
+        playCutRest(buffer, cutStep < 0 ? numSamples : route.lightOnly ? cutStep : cutStep / stepsPerSample);
     // The card's own 1x plays it uncorrected; it moves without a reload.
     const bool warpCorrected = warpCorrected_ && apvts_.getRawParameterValue("card_oversampling")->load(std::memory_order_relaxed) < .5f;
     for (int ch = 0; warpCorrected && ch < std::min(numChannels, 2); ++ch)

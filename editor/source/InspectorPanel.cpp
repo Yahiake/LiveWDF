@@ -2,9 +2,7 @@
 #include "CircuitSession.h"
 #include "DiagLog.h"
 #include "ElementAccess.h"
-#include "devices/Jfet.h"
-#include "devices/Mosfet.h"
-#include "devices/MosfetPresets.h"
+#include "format/DeviceParts.h"
 #include "format/TransistorPolarity.h"
 #include "format/PartLibrary.h"
 #include "format/PartModels.h"
@@ -1024,33 +1022,9 @@ void InspectorPanel::commitEdit(const std::string& displayedKey, const juce::Str
 
         // When selecting a named preset/model, load its nominal parameters back
         // into the editable values so the user starts from the preset.
-        if ((key == "model" && it->type == "jfet") || (key == "preset" && it->type == "mosfet") ||
-            (key == "model" && it->type == "bjt")) {
+        if (key == wdf::cardKey(it->type)) {
             const std::string presetName = text.toStdString();
-            if (it->type == "jfet") {
-                const auto* jm = wdf::findJfetByName(presetName.c_str());
-                if (jm) {
-                    const auto& p = jm->model.p;
-                    it->properties[wdf::kPolarityProperty] =
-                        p.pChannel ? wdf::kPChannel : wdf::kNChannel;
-                    it->values["beta"] = p.Is0 / (p.Vp * p.Vp);
-                    it->values["vto"] = p.Vp;
-                    it->values["lambda"] = p.lambda;
-                    it->values["rd"] = p.rd;
-                    it->values["rs"] = p.rs;
-                    it->values["cgs"] = p.cgs;
-                    it->values["cgd"] = p.cgd;
-                    it->values["cds"] = p.cds;
-                }
-            } else if (it->type == "mosfet") {
-                if (const auto* preset = wdf::findMosfetPreset(presetName)) {
-                    it->properties[wdf::kPolarityProperty] =
-                        preset->pChannel ? wdf::kPChannel : wdf::kNChannel;
-                    it->values["k"] = preset->K;
-                    it->values["vth"] = preset->Vth;
-                    it->values["lambda"] = preset->lambda;
-                }
-            } else if (it->type == "bjt") {
+            if (!wdf::applyCard(*it, presetName) && it->type == "bjt") {
                 // Only the Ebers-Moll parameters are reloaded. The Gummel-Poon
                 // fields a legacy file carries stay untouched in the document
                 // as backend data -- the law never reads them -- so choosing a
@@ -1079,21 +1053,16 @@ void InspectorPanel::commitEdit(const std::string& displayedKey, const juce::Str
         // not keep its N-channel name while conducting as a P-channel part.
         // The parameter values stay exactly as they are, so this is a polarity
         // edit, not a model reload.
-        if (key == wdf::kPolarityProperty &&
-            (it->type == "jfet" || it->type == "mosfet")) {
+        if (key == wdf::kPolarityProperty && wdf::Devices::visit(it->type, [](auto) {})) {
             const bool pChannel = text.toStdString() == wdf::kPChannel;
-            const char* identityKey = it->type == "jfet" ? "model" : "preset";
+            const std::string identityKey(wdf::cardKey(it->type));
             const auto identity = it->properties.find(identityKey);
             bool matches = false;
-            if (identity != it->properties.end()) {
-                if (it->type == "jfet") {
-                    if (const auto* card = wdf::findJfetByName(identity->second.c_str()))
-                        matches = card->model.p.pChannel == pChannel;
-                } else {
-                    if (const auto* card = wdf::findMosfetPreset(identity->second))
-                        matches = card->pChannel == pChannel;
-                }
-            }
+            if (identity != it->properties.end())
+                wdf::Devices::visit(it->type, [&](auto d) {
+                    const auto card = decltype(d)::card(identity->second);
+                    matches = card && decltype(d)::pType(*card) == pChannel;
+                });
             if (!matches)
                 it->properties[identityKey] = "Custom";
         }

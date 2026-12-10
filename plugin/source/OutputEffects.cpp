@@ -651,15 +651,11 @@ OutputEffects::Impulse OutputEffects::factoryImpulse(bool room, juce::StringRef 
 }
 
 bool OutputEffects::selectFactoryImpulse(bool room, juce::StringRef id) {
-    try {
-        auto impulse = factoryImpulse(room, id);
-        if (impulse.factoryId.isEmpty())
-            return false;
-        setImpulse(room, std::move(impulse));
-        return true;
-    } catch (const std::exception&) {
+    auto impulse = factoryImpulse(room, id);
+    if (impulse.factoryId.isEmpty())
         return false;
-    }
+    setImpulse(room, std::move(impulse));
+    return true;
 }
 
 Buffer OutputEffects::atRate(const Impulse& impulse, double rate) {

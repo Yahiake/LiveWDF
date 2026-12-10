@@ -137,145 +137,80 @@ const wdf::ProfileSection* playingSection(const wdf::LiveWDFDocument& doc, const
 // ==============================================================================
 juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::createParameterLayout() {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
-
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{"input_trim", 1}, "Input Trim",
-        juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 0.0f,
-        juce::AudioParameterFloatAttributes().withLabel("dB")));
-
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{"output_master", 1}, "Output Master",
-        juce::NormalisableRange<float>(-48.0f, 18.0f, 0.1f), 0.0f,
-        juce::AudioParameterFloatAttributes().withLabel("dB")));
-
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{"mix", 1}, "Mix",
-        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 100.0f,
-        juce::AudioParameterFloatAttributes().withLabel("%")));
-
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID{"oversampling", 1}, "Oversampling",
-        juce::StringArray{ "1x (Direct)", "2x (Polyphase)", "4x (Polyphase)", "8x (Polyphase)",
-                           "2x (Halfband IIR)", "4x (Halfband IIR)" }, 0));
-
-    params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"grid_current", 1}, "Grid Current", true));
-
-    // Mono is the default because one engine is half the work of two and most
-    // guitar/amp chains are mono until the very end. Stereo is opt-in, and the
-    // editor exposes it as a button next to the oversampling choice.
-    params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"stereo", 1}, "Stereo circuits", false));
-    params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"two_cores", 1}, "Two cores", true));
-
-    // Dynamic Potentiometers. The layout has to exist before the document is
-    // known, so this is the ceiling: kMaxPotKnobs groups always get a
-    // parameter, and a document with more keeps their saved positions.
-    const auto dial = juce::AudioParameterFloatAttributes()  // read as the 0 to 10 a pot's dial shows
+    const auto addFloat = [&](const juce::String& id, int version, const juce::String& name, float min, float max, float step,
+                              float start, const juce::AudioParameterFloatAttributes& attributes = {}) {
+        params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{id, version}, name,
+                                                                     juce::NormalisableRange<float>(min, max, step), start, attributes));
+    };
+    const auto addBool = [&](const juce::String& id, int version, const juce::String& name, bool start, bool automatable = true) {
+        params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id, version}, name, start,
+                                                                    juce::AudioParameterBoolAttributes().withAutomatable(automatable)));
+    };
+    const auto addChoice = [&](const juce::String& id, int version, const juce::String& name, const juce::StringArray& choices, int start) {
+        params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{id, version}, name, choices, start));
+    };
+    const auto dB = juce::AudioParameterFloatAttributes().withLabel("dB"), percent = juce::AudioParameterFloatAttributes().withLabel("%");
+    // Read as the 0 to 10 a pot's dial shows.
+    const auto dial = juce::AudioParameterFloatAttributes()
         .withStringFromValueFunction([](float value, int) { return juce::String(value * 10.0f, 1); })
         .withValueFromStringFunction([](const juce::String& text) { return text.getFloatValue() / 10.0f; });
-    for (int i = 0; i < kMaxPotKnobs; ++i) {
-        const juce::String potId = "pot_" + juce::String(i);
-        const juce::String potName = "Pot " + juce::String(i + 1);
-        params.push_back(std::make_unique<juce::AudioParameterFloat>(
-            juce::ParameterID{potId, 1}, potName,
-            juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f, dial));
-    }
 
-    params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"report_latency", 1}, "Report Latency", true,
-        juce::AudioParameterBoolAttributes().withAutomatable(false)));
-
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID{"solve_quality", 1}, "Solve Quality",
-        juce::StringArray{"Accurate", "Fast Live"}, 1));
-
-    params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"accurate_export", 1}, "Accurate export", true));
-
-    params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"export_4x", 1}, "4x export", true));
-
-    params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"noise_hum", 1}, "Noise and hum", true,
-        juce::AudioParameterBoolAttributes().withAutomatable(false)));
-
-    params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"compiled_preview", 1}, "Compiled Preview", true));
-
-    params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"chain_input", 1}, "Input from physical chain", false,
-        juce::AudioParameterBoolAttributes().withAutomatable(false)));
-    params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"match_output", 1}, "Match output level", true,
-        juce::AudioParameterBoolAttributes().withAutomatable(false)));
-
+    addFloat("input_trim", 1, "Input Trim", -24.0f, 24.0f, 0.1f, 0.0f, dB);
+    addFloat("output_master", 1, "Output Master", -48.0f, 18.0f, 0.1f, 0.0f, dB);
+    addFloat("mix", 1, "Mix", 0.0f, 100.0f, 0.5f, 100.0f, percent);
+    addChoice("oversampling", 1, "Oversampling", {"1x (Direct)", "2x (Polyphase)", "4x (Polyphase)", "8x (Polyphase)",
+                                                  "2x (Halfband IIR)", "4x (Halfband IIR)"}, 0);
+    addBool("grid_current", 1, "Grid Current", true);
+    // Mono is the default because one engine is half the work of two and most
+    // guitar/amp chains are mono until the very end.
+    addBool("stereo", 1, "Stereo circuits", false);
+    addBool("two_cores", 1, "Two cores", true);
+    // The layout has to exist before the document is known, so this is the ceiling: kMaxPotKnobs groups always get a
+    // parameter, and a document with more keeps their saved positions.
+    for (int i = 0; i < kMaxPotKnobs; ++i)
+        addFloat("pot_" + juce::String(i), 1, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+    addBool("report_latency", 1, "Report Latency", true, false);
+    addChoice("solve_quality", 1, "Solve Quality", {"Accurate", "Fast Live"}, 1);
+    addBool("accurate_export", 1, "Accurate export", true);
+    addBool("export_4x", 1, "4x export", true);
+    addBool("noise_hum", 1, "Noise and hum", true, false);
+    addBool("compiled_preview", 1, "Compiled Preview", true);
+    addBool("chain_input", 1, "Input from physical chain", false, false);
+    addBool("match_output", 1, "Match output level", true, false);
     for (size_t i = 0; i < numPorts; ++i)
-        params.push_back(std::make_unique<juce::AudioParameterFloat>(
-            juce::ParameterID{portParameterIds[i], 1}, i == 0 ? "Source impedance" : "Output load",
-            juce::NormalisableRange<float>(0.f, 1.f, static_cast<float>(wdf::PortImpedanceRange::step)), 0.f));
-
-    params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"preview_pad", 1}, "Preview pad", false));
-
-    params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"cab_enabled", 1}, "Cabinet IR", false));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{"reverb_mix", 1}, "Reverb Level",
-        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 0.0f,
-        juce::AudioParameterFloatAttributes().withLabel("%")));
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID{"power_amp", 3}, "Power Amp",
-        juce::StringArray{"Preamp", "Power amp", "Both"}, 2));
+        addFloat(portParameterIds[i], 1, i == 0 ? "Source impedance" : "Output load", 0.f, 1.f,
+                 static_cast<float>(wdf::PortImpedanceRange::step), 0.f);
+    addBool("preview_pad", 1, "Preview pad", false);
+    addBool("cab_enabled", 1, "Cabinet IR", false);
+    addFloat("reverb_mix", 1, "Reverb Level", 0.0f, 100.0f, 0.5f, 0.0f, percent);
+    addChoice("power_amp", 3, "Power Amp", {"Preamp", "Power amp", "Both"}, 2);
     for (const auto* id : liteSwitches)
-        params.push_back(std::make_unique<juce::AudioParameterChoice>(
-            juce::ParameterID{id, 1}, "Lite " + juce::String(id).fromFirstOccurrenceOf("_", false, false),
-            juce::StringArray{"Full", "Auto", "Lite"}, 1));
+        addChoice(id, 1, "Lite " + juce::String(id).fromFirstOccurrenceOf("_", false, false), {"Full", "Auto", "Lite"}, 1);
     // A block's own choice; Kind plays the switch of its kind above, as states saved before the per-block choice do.
     for (const auto* id : {"lite_block", "lite_block_preamp"})
-        params.push_back(std::make_unique<juce::AudioParameterChoice>(
-            juce::ParameterID{id, 1}, id, juce::StringArray{"Kind", "Full", "Auto", "Lite"}, 0));
+        addChoice(id, 1, id, {"Kind", "Full", "Auto", "Lite"}, 0);
     // A card's own oversampling; Card plays the factor its document asks for. The chain's choice stays the floor.
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID{"card_oversampling", 1}, "Card oversampling", juce::StringArray{"Card", "1x", "2x", "4x"}, 0));
-
-    const auto addOutputControl = [&](const char* id, const char* label, float min, float max,
-                                      float step, float start, const char* units) {
-        params.push_back(std::make_unique<juce::AudioParameterFloat>(
-            juce::ParameterID{id, 3}, label, juce::NormalisableRange<float>(min, max, step), start,
-            juce::AudioParameterFloatAttributes().withLabel(units)));
-    };
-    addOutputControl("reverb_size", "Reverb Size", 50.0f, 150.0f, 1.0f, 100.0f, "%");
-    addOutputControl("cab_tightness", "Cab Tightness", 0.0f, 100.0f, 1.0f, 50.0f, "%");
-    addOutputControl("cab_transparency", "Cab Transparency", 0.0f, 100.0f, 1.0f, 15.0f, "%");
-    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"cab_adjust_on", 1}, "Cab Adjustments", false));
-    addOutputControl("reverb_predelay", "Reverb Pre-delay", 0.0f, OutputEffects::maxPreDelayMs, 1.0f, 0.0f, "ms");
-    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"circuit_bypass", 1}, "Circuit Bypass", false));
-    if (chain::rig)
-        params.push_back(std::make_unique<juce::AudioParameterBool>(
-            juce::ParameterID{"experimental_presets", 4}, "Experimental devices", false,
-            juce::AudioParameterBoolAttributes().withAutomatable(false)));
-    if (chain::rig)
-        params.push_back(std::make_unique<juce::AudioParameterFloat>(
-            juce::ParameterID{"amp_input_trim", 4}, "Amp Input Trim",
-            juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 0.0f,
-            juce::AudioParameterFloatAttributes().withLabel("dB")));
-    if (chain::rig)
-        params.push_back(std::make_unique<juce::AudioParameterFloat>(
-            juce::ParameterID{"amp_make_up", 6}, "Amp Make Up",
-            juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f), 0.0f,
-            juce::AudioParameterFloatAttributes().withLabel("dB")));
+    addChoice("card_oversampling", 1, "Card oversampling", {"Card", "1x", "2x", "4x"}, 0);
+    addFloat("reverb_size", 3, "Reverb Size", 50.0f, 150.0f, 1.0f, 100.0f, percent);
+    addFloat("cab_tightness", 3, "Cab Tightness", 0.0f, 100.0f, 1.0f, 50.0f, percent);
+    addFloat("cab_transparency", 3, "Cab Transparency", 0.0f, 100.0f, 1.0f, 15.0f, percent);
+    addBool("cab_adjust_on", 1, "Cab Adjustments", false);
+    addFloat("reverb_predelay", 3, "Reverb Pre-delay", 0.0f, OutputEffects::maxPreDelayMs, 1.0f, 0.0f,
+             juce::AudioParameterFloatAttributes().withLabel("ms"));
+    addBool("circuit_bypass", 1, "Circuit Bypass", false);
+    if (chain::rig) {
+        addBool("experimental_presets", 4, "Experimental devices", false, false);
+        addFloat("amp_input_trim", 4, "Amp Input Trim", -24.0f, 24.0f, 0.1f, 0.0f, dB);
+        addFloat("amp_make_up", 6, "Amp Make Up", -24.0f, 24.0f, 0.1f, 0.0f, dB);
+    }
     for (const auto& slot : chain::circuitSlots) {
         if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
             continue;
         const juce::String id(slot.id), name = juce::String(slot.title) + " ";
-        params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id + "_bypass", 4}, name + "Bypass", false));
-        params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id + "_makeup", 5}, name + "Level match", false));
+        addBool(id + "_bypass", 4, name + "Bypass", false);
+        addBool(id + "_makeup", 5, name + "Level match", false);
         for (int i = 0; i < kMaxPotKnobs; ++i)
-            params.push_back(std::make_unique<juce::AudioParameterFloat>(
-                juce::ParameterID{id + "_pot_" + juce::String(i), 4}, name + "Pot " + juce::String(i + 1),
-                juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f, dial));
+            addFloat(id + "_pot_" + juce::String(i), 4, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
     }
 
     return { params.begin(), params.end() };
@@ -286,7 +221,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
 // ==============================================================================
 LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp)
     : AudioProcessor([&] {
-          const auto buses = BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), true)
+          const auto buses = BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), !chain::synth)
                                               .withOutput("Output", juce::AudioChannelSet::stereo(), true);
           // Off until the host routes something to it.
           return chain::rig && !host ? buses.withInput("Sidechain", juce::AudioChannelSet::stereo(), false) : buses;
@@ -325,8 +260,9 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     if (const auto installed = FactorySchematics::ensureInstalled(); installed.failed())
         juce::Logger::writeToLog("Factory schematics: " + installed.getErrorMessage());
     else if (loadDefaultAmp)
-        loadCircuitFromFile(FactorySchematics::folder().getChildFile("amps")
-            .getChildFile("Marshall JCM800 2203.livewdf"));
+        loadCircuitFromFile(chain::synth ? FactorySchematics::folder().getChildFile("synths").getChildFile("Mono Voice.livewdf")
+                                         : FactorySchematics::folder().getChildFile("amps")
+                                               .getChildFile("Marshall JCM800 2203.livewdf"));
 }
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
@@ -1099,8 +1035,8 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
                 pendingSettledTransfer_.store(result.release(), std::memory_order_release);
                 settledTransferPublished_ = true;
             }
-        } catch (const std::exception&) {
-            // The adjusted transfer remains active.
+        } catch (const std::exception& e) {
+            juce::Logger::writeToLog(juce::String("Settled transfer failed: ") + e.what());
         }
         return;
     }
@@ -1156,8 +1092,9 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
             settledTransferJob_.wait();
         preparedTransferRevision_ = revision;
         initialTransferPending_ = false;
-    } catch (const std::exception&) {
+    } catch (const std::exception& e) {
         affineWorker().clear(std::memory_order_release);
+        juce::Logger::writeToLog(juce::String("Settled transfer did not start: ") + e.what());
     }
 }
 
@@ -1233,8 +1170,9 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
             return;
         try {
             readyAffine_ = affineJob_.get();
-        } catch (const std::exception&) {
-            return; // The ordinary Fast Live solver is already running.
+        } catch (const std::exception& e) {
+            juce::Logger::writeToLog(juce::String("Preview plan failed: ") + e.what());
+            return;
         }
     }
 
@@ -1313,9 +1251,9 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
         if (tickSync || waitsForTails())
             affineJob_.wait();
         requestedAffineKey_ = key;
-    } catch (const std::exception&) {
+    } catch (const std::exception& e) {
         affineWorker().clear(std::memory_order_release);
-        // Leave the current solver active if the worker cannot start.
+        juce::Logger::writeToLog(juce::String("Preview plan did not start: ") + e.what());
     }
 }
 
@@ -1351,6 +1289,10 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         c = circuitFor(playingUnits_[0]);
         if (unitsDiffer(playingUnits_))
             cRight = circuitFor(playingUnits_[1]);
+        // The Input terminal converts to a source named after itself; an instrument has none.
+        inSrcIdx = doc.instrument ? -1 : static_cast<int>(std::ranges::find(c.src, doc.inputId(), &wdf::Src::name) - c.src.begin());
+        if (inSrcIdx == static_cast<int>(c.src.size()))
+            throw std::runtime_error("the sheet has no Input terminal");
     } catch (const std::exception& e) {
         left.reset();
         right.reset();
@@ -1369,37 +1311,6 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         acSourcesOut.clear();
         lastError_ = "circuit rejected (unknown error)";
         return;
-    }
-
-    // Where the audio enters.
-    //
-    // The Input terminal is a part, and it converts to a source *named after
-    // itself* -- so this is a lookup, not a guess. The guess is still here, as
-    // the fallback for a document with no Input terminal: a source called
-    // "Vin", or one with a non-zero AC amplitude, or the first source there is.
-    // A document that has an Input terminal never reaches it.
-    inSrcIdx = -1;
-
-    const std::string inputId = doc.inputId();
-    if (!inputId.empty()) {
-        for (size_t i = 0; i < c.src.size(); ++i) {
-            if (c.src[i].name == inputId) {
-                inSrcIdx = static_cast<int>(i);
-                break;
-            }
-        }
-    }
-
-    if (inSrcIdx == -1) {
-        for (size_t i = 0; i < c.src.size(); ++i) {
-            if (c.src[i].name == "Vin" || c.src[i].name == "in" || c.src[i].ac != 0.0) {
-                inSrcIdx = static_cast<int>(i);
-                break;
-            }
-        }
-    }
-    if (inSrcIdx == -1 && !c.src.empty()) {
-        inSrcIdx = 0; // Default to first source
     }
 
     baseSources.resize(c.src.size());
@@ -1456,6 +1367,8 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
             varyingSources.push_back(static_cast<std::size_t>(inSrcIdx));
         for (const auto& source : acSourcesOut)
             varyingSources.push_back(static_cast<std::size_t>(source.index));
+        for (const wdf::MidiCv cv(doc, c.src, fs); const auto& port : cv.ports())
+            varyingSources.push_back(port.source);
         try {
             auto reduced = c;
             auto reducedRight = cRight.value_or(c);
@@ -1856,6 +1769,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             if (const auto at = std::ranges::find(sources, parts[j]->id, &wdf::Src::name); at != sources.end())
                 jackSources[j + 1] = static_cast<int>(at - sources.begin());
     }
+    wdf::MidiCv midiCv(playbackDoc, playbackDoc.instrument ? playbackDoc.toCircuit().src : std::vector<wdf::Src>{}, sampleRate_);
     std::unique_ptr<wdf::Engine> newStandby;
     std::vector<double> standbySources;
     int standbyIn = -1, standbyOut = -1;
@@ -1920,7 +1834,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             probeNodes.emplace_back(probe.second, idx);
     }
 
-    const bool outputOnly = acSources.empty() && !attemptedStereoLink_ &&
+    const bool outputOnly = acSources.empty() && !attemptedStereoLink_ && !doc.instrument &&
         std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
     // A switch that gates parts swaps in a circuit that plays at once: its knobs set and the settled transfer's plan and
     // Preview installed here, as the timer would install them ticks after the swap. The old circuit plays until the swap.
@@ -2058,6 +1972,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
         inSourceIndex_ = inSrcIdx;
         jackSources_ = jackSources;
+        std::swap(midiCv_, midiCv);
+        smokeNote_ = std::getenv("LIVEWDF_SMOKE_NOTE") != nullptr;
         outNodeIndex_ = outIdx;
         linkIn_ = linkIn;
         linkOut_ = linkOut;
@@ -3477,5 +3393,6 @@ juce::AudioProcessorEditor* LiveWDFPluginProcessor::createEditor() {
 // JUCE Plugin Entry Point
 // ==============================================================================
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
-    return new livewdf::LiveWDFPluginProcessor(false);
+    // An instrument without a voice plays nothing, so only the Synth starts on its default.
+    return new livewdf::LiveWDFPluginProcessor(livewdf::chain::synth);
 }

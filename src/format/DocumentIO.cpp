@@ -13,6 +13,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The pin frame and the drawing's own nets: a `.livewdf` file stores geometry,
@@ -73,6 +74,10 @@ std::string LiveWDFDocument::toJson() const {
                 sectionsJson.arrVal.push_back(std::move(entry));
             }
             root["profileSections"] = std::move(sectionsJson);
+        }
+        if (instrument) {
+            root["instrument"]["priority"] = instrument->priority;
+            root["instrument"]["retrigger"] = instrument->retrigger;
         }
         if (allowPreviewInputPad)
             root["allowPreviewInputPad"] = true;
@@ -212,6 +217,9 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         doc.description = root["description"].asString("");
         doc.powerAmpProfile = root["powerAmpProfile"].asString("");
         doc.allowPreviewInputPad = root["allowPreviewInputPad"].asBool(false);
+        doc.instrument.reset();
+        if (const auto& instrument = std::as_const(root)["instrument"]; instrument.isObject())
+            doc.instrument = Instrument{instrument["priority"].asString("last"), instrument["retrigger"].asBool(true)};
         const double padDb = root["previewPadDb"].asDouble();
         doc.previewPadDb = validPreviewPadDb(padDb) ? padDb : 0.;
         const int oversampling = root["oversampling"].asInt(1);
@@ -451,20 +459,12 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             if (nets.netOfWire[w] >= 0)
                 doc.wires[w].net = nets.netNames[static_cast<std::size_t>(nets.netOfWire[w])];
 
-        // The one case where a name from the file is still the only answer: a
-        // sheet whose audio has no drawn entry or exit. Then `inputNet()`/
-        // `outputNet()` fall back to the names the file carries -- and under a
-        // geometry-only format those are names the *drawing* does not make, so
-        // using them silently is a circuit that runs somewhere the user cannot
-        // point at. Saying so is the whole point of putting the fallback here
-        // rather than in every caller.
-        if (doc.terminal("in") == nullptr)
-            doc.loadWarnings.push_back("This sheet has no `in` terminal: the audio enters at the name the file carries ('" +
-                doc.inputNode + "'), which is a name the drawing never made. Draw an `in` part where the signal enters.");
-        if (doc.terminal("out") == nullptr)
-            doc.loadWarnings.push_back("This sheet has no `out` terminal: the audio leaves at the name the file carries ('" +
-                doc.outputNode + "'), which is a name the drawing never made. Draw an `out` part where the signal leaves.");
-
+        for (const char* terminal : {"in", "out"})
+            if (doc.terminal(terminal) == nullptr && !(doc.instrument && terminal[0] == 'i')) {
+                error = std::string("This sheet has no `") + terminal + "` terminal: draw an `" + terminal + "` part where the signal "
+                        + (terminal[0] == 'i' ? "enters." : "leaves.");
+                return false;
+            }
         return true;
 }
 
