@@ -171,20 +171,6 @@
       }
     },
     {
-      "id": "R7",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 47
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": -9,
-        "y": 6
-      }
-    },
-    {
       "id": "GND1",
       "properties": {},
       "type": "gnd",
@@ -261,7 +247,8 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 50000
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -281,7 +268,8 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 5000
+        "totalR": 5000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -386,7 +374,7 @@
     {
       "id": "U2",
       "properties": {
-        "model": "JRC4558",
+        "model": "TL072",
         "enabledBy": "CHANNEL",
         "enabledAt": "0"
       },
@@ -614,13 +602,13 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 12.382308
+        "fullScaleVolts": 0.65922748
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 55,
-        "y": -44
+        "x": 78,
+        "y": -50
       }
     },
     {
@@ -968,7 +956,8 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 100000
+        "totalR": 100000,
+        "taperMid": 0.3
       },
       "visual": {
         "flipped": true,
@@ -1430,7 +1419,8 @@
       "type": "pot",
       "values": {
         "pos": 0.8,
-        "totalR": 50000
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -1530,14 +1520,15 @@
       "id": "POT15",
       "properties": {
         "label": "Tight Bass",
-        "taper": "Linear",
+        "taper": "RevLog",
         "enabledBy": "CHANNEL",
         "enabledAt": "1"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 100000
+        "totalR": 250000,
+        "taperMid": 0.3
       },
       "visual": {
         "flipped": true,
@@ -1579,7 +1570,7 @@
       },
       "type": "cap",
       "values": {
-        "value": 1e-06
+        "value": 1e-09
       },
       "visual": {
         "flipped": false,
@@ -1746,7 +1737,8 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 100000
+        "totalR": 100000,
+        "taperMid": 0.3
       },
       "visual": {
         "flipped": false,
@@ -1965,7 +1957,8 @@
       "type": "pot",
       "values": {
         "pos": 0.8,
-        "totalR": 50000
+        "totalR": 50000,
+        "taperMid": 0.3
       },
       "visual": {
         "flipped": true,
@@ -2391,7 +2384,8 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 100000
+        "totalR": 100000,
+        "taperMid": 0.3
       },
       "visual": {
         "flipped": true,
@@ -2783,7 +2777,8 @@
       "type": "pot",
       "values": {
         "pos": 0.9,
-        "totalR": 50000
+        "totalR": 50000,
+        "taperMid": 0.3
       },
       "visual": {
         "flipped": true,
@@ -2945,7 +2940,8 @@
       "type": "pot",
       "values": {
         "pos": 0.9,
-        "totalR": 50000
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -3283,7 +3279,8 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 250000
+        "totalR": 250000,
+        "taperMid": 0.3
       },
       "visual": {
         "flipped": true,
@@ -3492,7 +3489,8 @@
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 100000
+        "totalR": 100000,
+        "taperMid": 0.3
       },
       "visual": {
         "flipped": false,
@@ -3683,9 +3681,117 @@
         "rotation": 180,
         "flipped": false
       }
+    },
+    {
+      "id": "GND35",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 141,
+        "y": 3
+      }
+    },
+    {
+      "id": "U11",
+      "properties": {
+        "model": "JRC4558"
+      },
+      "type": "opamp",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 70,
+        "y": -50
+      }
+    },
+    {
+      "id": "VDC21",
+      "properties": {},
+      "type": "rail",
+      "values": {
+        "dc": 16
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 70,
+        "y": -54
+      }
+    },
+    {
+      "id": "VDC22",
+      "properties": {},
+      "type": "rail",
+      "values": {
+        "dc": -16
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 70,
+        "y": -46
+      }
+    },
+    {
+      "id": "R67",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 39000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 70,
+        "y": -60
+      }
+    },
+    {
+      "id": "C50",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 70,
+        "y": -64
+      }
+    },
+    {
+      "id": "GND36",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 65,
+        "y": -44
+      }
+    },
+    {
+      "id": "NET10",
+      "properties": {
+        "name": "Channel Out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 61,
+        "y": -51
+      }
     }
   ],
-  "description": "Fender MH-500 Metalhead preamp, op-amp stages on \u00b115 V: Channel picks Clean (Volume, Treble, Mid, Bass) or the Drive channel's Tight or Loose voice, each with its own Drive, Presence, Volume, Treble, Mid and Bass and diode clipping, after one shared input buffer. The drawing ends at the preamp output, so there is no power amp.",
+  "description": "Fender MH-500 Metalhead preamp, op-amp stages on \u00b116 V: Channel picks Clean (Volume, Treble, Mid, Bass) or the Drive channel's Tight or Loose voice, each with its own Drive, Presence, Volume, Treble, Mid and Bass and diode clipping, after one shared input buffer. The drawing ends at the preamp output, so there is no power amp.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -4389,30 +4495,6 @@
         {
           "x": 35,
           "y": -44
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 34,
-          "y": -44
-        },
-        {
-          "x": 34,
-          "y": -40
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 34,
-          "y": -40
-        },
-        {
-          "x": 37,
-          "y": -40
         }
       ]
     },
@@ -8241,6 +8323,138 @@
         {
           "x": 25,
           "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": -9,
+          "y": 4
+        },
+        {
+          "x": -9,
+          "y": 8
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 63,
+          "y": -51
+        },
+        {
+          "x": 67,
+          "y": -51
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 66,
+          "y": -51
+        },
+        {
+          "x": 66,
+          "y": -64
+        },
+        {
+          "x": 68,
+          "y": -64
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 66,
+          "y": -60
+        },
+        {
+          "x": 68,
+          "y": -60
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 67,
+          "y": -49
+        },
+        {
+          "x": 65,
+          "y": -49
+        },
+        {
+          "x": 65,
+          "y": -46
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 70,
+          "y": -53
+        },
+        {
+          "x": 70,
+          "y": -54
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 70,
+          "y": -47
+        },
+        {
+          "x": 70,
+          "y": -46
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 73,
+          "y": -50
+        },
+        {
+          "x": 76,
+          "y": -50
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 74,
+          "y": -50
+        },
+        {
+          "x": 74,
+          "y": -64
+        },
+        {
+          "x": 72,
+          "y": -64
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 74,
+          "y": -60
+        },
+        {
+          "x": 72,
+          "y": -60
         }
       ]
     }
