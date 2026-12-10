@@ -38,6 +38,7 @@ void lean_ui_global(int down, uint32_t ms);              /* the Global button: a
 void lean_ui_expression(uint8_t value);
 void lean_ui_jack(unsigned line, int down);              /* a switch on the EXP/FS jack: 0 tip, 1 ring */
 int lean_ui_patch(unsigned n);                           /* load patch n as a footswitch would; 0: refused */
+int lean_ui_looper(int cmd);                             /* a looper command (lean_looper.h) as A / B would; 0: refused */
 /* Draw the whole screen into fb when something changed; returns 1 if it did. */
 int lean_ui_render(uint16_t *fb);
 #endif

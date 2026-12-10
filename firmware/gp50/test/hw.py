@@ -9,8 +9,13 @@
   hw.py OPENGP5_TREE sweep             the SPI-1 clock sweep's words (bench builds with --spi-sweep)
   hw.py OPENGP5_TREE ctl               the control CPU's bench kernels (--bench ctl): cycles, instructions, per instruction
   hw.py OPENGP5_TREE log               the log
-  hw.py OPENGP5_TREE latch             the late-block latch's words (build.py --late-latch, OpenGP5 audio.h)"""
-import os, struct, subprocess, sys, time
+  hw.py OPENGP5_TREE latch             the late-block latch's words (build.py --late-latch, OpenGP5 audio.h)
+  hw.py OPENGP5_TREE patches MANIFEST OUT [N ...]
+                                       a latch build's marks per factory patch (all, or N ...) into OUT/sweep.csv and
+                                       OUT/sweep.md: load, 2 s, then 4 s idle and, where the image's manifest lets the
+                                       looper, a record (yes) and playback, each window from cleared marks, the input the
+                                       latch build's noise (the looper coder's worst case)"""
+import csv, json, os, struct, subprocess, sys, time
 from pathlib import Path
 
 KINDS = ['Gate', 'Wah', 'Comp', 'Drive', 'Dist', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
@@ -34,22 +39,89 @@ def words(g, l, at, n):
     for first in range(at, at + 2 * n, CHUNK):
         pl = g.ask(l, [0x7E, 0x11, first & 0xFF, first >> 8, min(CHUNK, at + 2 * n - first)])
         h += struct.unpack_from(f'<{pl[2]}H', bytes(pl), 3)
-    return [h[2 * i] | h[2 * i + 1] << 16 for i in range(n)]
+    return [h[2 * i] | h[2 * i + 1] << 16 for i in range(len(h) // 2)]
 
 
 def status(g, l):
     w = words(g, l, 0x300, WORDS)
     pl = g.ask(l, [0x7E, 0x11, 0xFE, 0x03, 2])
-    st = dict(zip(NAMES, w))
+    named = len(w) - 2 * len(KINDS)
+    if named not in (18, 20, len(NAMES)):       # 46b-combined and 48c answer 18 named words, gp50-all images 20
+        return {'raw_words': w}
+    st = dict(zip(NAMES[:named], w))
     st['usb_errors'], st['patch'] = struct.unpack_from('<2H', bytes(pl), 3)
-    st['slots'] = {KINDS[s]: (w[len(NAMES) + 2 * s], w[len(NAMES) + 2 * s + 1]) for s in range(len(KINDS)) if st['ready'] >> s & 1}
+    st['slots'] = {KINDS[s]: (w[named + 2 * s], w[named + 2 * s + 1]) for s in range(len(KINDS)) if st['ready'] >> s & 1}
     return st
+
+
+def sweep(g, l, patches, out, only):
+    put = lambda id_, v: g.ask(l, [0x7E, 0x10, id_ & 0xFF, id_ >> 8, *struct.pack('<I', v)])[2] == 1
+    press = lambda c: put(0x201, c) and put(0x201, 7)     # a footswitch: its press, then its commit
+
+    def head():                                            # the latch's header (OpenGP5 audio.h lat)
+        w = []
+        while len(w) < 20:
+            pl = g.ask(l, [0x7E, 0x20, *struct.pack('<I', len(w))])
+            w += struct.unpack(f'<{(pl[3] - 8) // 4}I', bytes(pl[12:4 + pl[3]]))
+        return w
+
+    def load(reset=False):                                 # 7E 14: the control CPU's and the DSP's load
+        return struct.unpack_from('<15I', bytes(g.ask(l, [0x7E, 0x14] + [1] * reset)), 3)
+
+    def clear():
+        status(g, l)                                       # reading the status starts the DSP's worst values again
+        g.ask(l, [0x7E, 0x20, *struct.pack('<I', 0xFFFFFFFF)])
+        load(True)
+
+    def marks():
+        st, h, v = status(g, l), head(), load()
+        return dict(whole=h[16], dt=h[1], lag=h[15], late=v[10], ctl_pct=round(100 * v[2] / v[0], 1), rig=st['rig_worst'],
+                    looper=st['looper_worst'], busy=st['busy_worst'], gap=st['gap_worst'],
+                    **{k: st['slots'].get(k, (0, 0))[1] for k in KINDS}, state=st['loop'] & 15)
+
+    out.mkdir(parents=True, exist_ok=True)
+    put(0x200, 1)
+    rows, f = [], (out / 'sweep.csv').open('a', newline='')
+    w = csv.writer(f)
+    if not f.tell():
+        w.writerow(['patch', 'name', 'looper', 'ctl', 'window', 'whole', 'dt', 'lag', 'late', 'ctl_pct', 'rig', 'looper_worst',
+                    'busy', 'gap', *KINDS, 'state'])
+    for n in only or range(len(patches)):
+        p = patches[n]
+        if status(g, l)['loop'] & 15 in (1, 2, 3):
+            press(4)
+            time.sleep(2)
+        if not put(0x100 + n, 1):
+            print(f'P{n} {p["name"]}: load refused')
+            continue
+        time.sleep(2)
+        clear(), time.sleep(4)
+        got = [('idle', marks())]
+        if p['looper'] == 'yes':
+            put(0x201, 5)                                  # B held: the loop cleared
+            time.sleep(2)
+            clear(), press(1), time.sleep(2.5), press(1), time.sleep(2.5)
+            got.append(('record+play', marks()))
+        elif p['looper'] == 'play-only' and status(g, l)['loop'] & 15 == 4:
+            clear(), press(1), time.sleep(3)
+            got.append(('play', marks()))
+        for name, r in got:
+            w.writerow([n, p['name'], p['looper'], p['ctl'], name, *r.values()])
+            rows.append((n, p['name'], name, r))
+        f.flush()
+        print(f'P{n} {p["name"]}: ' + ', '.join(f'{k} {r["whole"]} late {r["late"]}' for k, r in got), flush=True)
+    put(0x200, 0)
+    f.close()
+    late = sum(r['late'] for *_, r in rows)
+    with (out / 'sweep.md').open('a') as m:
+        m.write('| patch | window | whole | dt | lag | late | ctl % |\n|---|---|---|---|---|---|---|\n')
+        m.writelines(f'| P{n} {name} | {k} | {r["whole"]} | {r["dt"]} | {r["lag"]} | {r["late"]} | {r["ctl_pct"]} |\n'
+                     for n, name, k, r in rows)
+    print(f'{len({n for n, *_ in rows})} patches, worst whole {max((r["whole"] for *_, r in rows), default=0)}, late {late}')
 
 
 def main():
     tree, cmd = Path(sys.argv[1]), sys.argv[2]
-    if subprocess.run('lsusb | grep -qE "1209:0001"', shell=True).returncode:
-        sys.exit('no GP-50 running the open firmware on USB')
     g, l = link(tree)
     if cmd == 'status':
         print(status(g, l))
@@ -72,9 +144,13 @@ def main():
                 sys.exit(f'no latch reply at word {len(w)}: {pl}')
             w += struct.unpack(f'<{(pl[3] - 8) // 4}I', bytes(pl[12:4 + pl[3]]))
         print(w[:LATCH])
+    elif cmd == 'patches':
+        sweep(g, l, json.loads(Path(sys.argv[3]).read_text())['patches'], Path(sys.argv[4]), [int(n) for n in sys.argv[5:]])
     elif cmd == 'log':
         subprocess.run([sys.executable, tree / 'tools/gp5_link.py', 'log'])
 
 
 if __name__ == '__main__':
-    main()
+    sys.path.insert(0, str(Path(sys.argv[1]) / 'tools'))
+    import gp50_session
+    gp50_session.hardware(main)

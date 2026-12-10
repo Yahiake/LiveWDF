@@ -7,6 +7,11 @@
 #include "../opengp5/lean_link.h"
 #include "../ui/lean_models.h"
 #include "../../../embedded/lite_player.h"
+#ifndef GP5_HOST
+float lite_expf(float x);               /* the maths' copy in code RAM (build.py player_object): from flash a knob's powf took
+                                           26k cycles of a block; the modulations' LFOs take it too (the DSP's flash is full) */
+#define expf lite_expf
+#endif
 #include "../../../embedded/mod_player.h"
 
 #ifndef GP5_HOST
