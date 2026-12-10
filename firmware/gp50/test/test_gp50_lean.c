@@ -280,7 +280,7 @@ static float tune(const float *x, unsigned samples)
 {
     lean_tuner t;
     lean_tuner_init(&t);
-    for (unsigned i = 0; i + 64u <= samples; i += 64u) lean_tuner_process(&t, x + i);
+    for (unsigned i = 0; i + 64u <= samples; i += 64u) lean_tuner_process(&t, x + i, 64u);
     return t.hz;
 }
 
@@ -344,7 +344,7 @@ static void test_tuner_di(const char *path)
     if (!x) return;
     lean_tuner_init(&t);
     for (unsigned i = 0; i + 64u <= frames && k < sizeof notes / sizeof *notes; i += 64u) {
-        lean_tuner_process(&t, x + i);
+        lean_tuner_process(&t, x + i, 64u);
         if (t.estimates != notes[k].estimate) continue;
         float c = cents_off(t.hz, notes[k].hz);
         printf("tuner DI estimate %u: %.2f Hz, reference %.2f Hz, %.2f cents\n", (unsigned)t.estimates, t.hz, notes[k].hz, c);
