@@ -449,8 +449,10 @@ int liteScore(const juce::File&, int, char** argv) {
         }
         return power;
     };
+    // the ESR again after the one sign and integer lag (Full later by lag) that suit the pieces best: an offset is not a miss
+    constexpr int window = 128;
     double bandError = 0;
-    std::vector<double> esr;
+    std::vector<double> esr, playedEnergy, fullEnergy, cross;
     std::vector<float> out(L);
     for (size_t p = 0; p < P; p++) {
         lite.reset();
@@ -469,6 +471,19 @@ int liteScore(const juce::File&, int, char** argv) {
         if (energy < 1e-10 * static_cast<double>(L - leadIn))
             continue;
         esr.push_back(error / std::max(energy, 1e-20));
+        double own = 0, edge = 0;
+        for (size_t t = window; t < L - leadIn - window; t++) {
+            own += static_cast<double>(played[t]) * played[t];
+            edge += static_cast<double>(full[t]) * full[t];
+        }
+        playedEnergy.push_back(own);
+        fullEnergy.push_back(std::max(edge, 1e-20));
+        for (int lag = -window; lag <= window; lag++) {
+            double sum = 0;
+            for (size_t t = window; t < L - leadIn - window; t++)
+                sum += static_cast<double>(full[t]) * played[static_cast<std::ptrdiff_t>(t) - lag];
+            cross.push_back(sum);
+        }
         const size_t frames = (L - leadIn - n) / hop + 1;
         const auto a = spectrum(full, frames), b = spectrum(played, frames);
         const double floor = *std::max_element(a.begin(), a.end()) * 1e-6 + 1e-30;
@@ -477,9 +492,27 @@ int liteScore(const juce::File&, int, char** argv) {
             sum += std::fabs(10 * std::log10((b[i] + floor) / (a[i] + floor)));
         bandError += sum / static_cast<double>(a.size());
     }
-    const size_t heard = esr.size();
+    const size_t heard = esr.size(), lags = 2 * window + 1;
+    int best = 0;
+    double bestSum = 0;
+    for (size_t l = 0; l < lags; l++) {
+        double sum = 0;
+        for (size_t p = 0; p < heard; p++)
+            sum += cross[p * lags + l] / fullEnergy[p];
+        if (std::fabs(sum) > std::fabs(bestSum)) {
+            bestSum = sum;
+            best = static_cast<int>(l);
+        }
+    }
+    const double sign = bestSum < 0 ? -1 : 1;
+    std::vector<double> aligned;
+    for (size_t p = 0; p < heard; p++)
+        aligned.push_back((playedEnergy[p] + fullEnergy[p] - 2 * sign * cross[p * lags + static_cast<size_t>(best)]) / fullEnergy[p]);
     std::nth_element(esr.begin(), esr.begin() + static_cast<std::ptrdiff_t>(heard / 2), esr.end());
-    std::printf("%zu of %zu pieces: mel-band error %.3f dB, median ESR %.4f\n", heard, P, bandError / static_cast<double>(std::max<size_t>(heard, 1)), heard ? esr[heard / 2] : 0.0);
+    std::nth_element(aligned.begin(), aligned.begin() + static_cast<std::ptrdiff_t>(heard / 2), aligned.end());
+    std::printf("%zu of %zu pieces: mel-band error %.3f dB, median ESR %.4f, aligned ESR %.4f (sign %c, lag %d)\n", heard, P,
+                bandError / static_cast<double>(std::max<size_t>(heard, 1)), heard ? esr[heard / 2] : 0.0, heard ? aligned[heard / 2] : 0.0,
+                sign < 0 ? '-' : '+', best - window);
     return 0;
 }
 
