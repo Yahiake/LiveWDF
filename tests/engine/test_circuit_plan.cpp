@@ -46,7 +46,6 @@ TEST_CASE("Packed Preview drive follows the sparse drive through factory knob tu
     REQUIRE(preview.hasPackedDrivePlan());
     if (scattered)
         REQUIRE(preview.hasScatteredShortPanel());
-    REQUIRE_FALSE(preview.hasLinearDrivePlan());
     Engine reference = preview;
     reference.disablePackedDrive();
     auto sources = preview.dcValues();
@@ -93,44 +92,6 @@ TEST_CASE("Packed Preview drive follows the sparse drive through factory knob tu
     }
     REQUIRE(preview.setPotPosition(0, .8));
     REQUIRE_FALSE(preview.hasPackedDrivePlan());
-}
-
-TEST_CASE("Compiled RLC drive preserves reactive history, sources and transfer edits", "[engine][circuit-plan]") {
-    wdf::Circuit c;
-    c.addSrc("in", "0", 0.2);
-    c.addRes("in", "tap", 470, "feed");
-    c.addCap("tap", "in", 22e-9);
-    c.addInd("tap", "out", 18e-3);
-    c.addRes("out", "0", 3300);
-    c.addIsrc("out", "0", 3e-6);
-
-    for (const double rate : {44100.0, 48000.0, 96000.0}) {
-        CAPTURE(rate);
-        wdf::Engine compiled(c, rate), reference(c, rate);
-        compiled.prepareCircuitPlan();
-        REQUIRE(compiled.hasLinearDrivePlan());
-        for (int n = 0; n < 512; ++n) {
-            if (n == 127) {
-                REQUIRE(compiled.setResistance("feed", 870));
-                REQUIRE(reference.setResistance("feed", 870));
-                REQUIRE_FALSE(compiled.hasLinearDrivePlan());
-            }
-            if (n == 191) {
-                compiled.prepareCircuitPlan();
-                REQUIRE(compiled.hasLinearDrivePlan());
-            }
-            compiled.useCircuitPlan((n / 64) % 2 == 0);
-            const double inputs[] = {0.2 + 0.4 * std::sin(0.029 * n), 8e-5 * std::cos(0.013 * n)};
-            // Exercise both a missing voltage input and a missing current input with DC fallback.
-            const size_t count = n % 17 == 0 ? 0 : n % 3 == 0 ? 1 : 2;
-            const auto& expected = reference.step(inputs, count);
-            const auto& actual = compiled.step(inputs, count);
-            for (size_t i = 0; i < actual.size(); ++i)
-                REQUIRE(actual[i] == Approx(expected[i]).margin(1e-11));
-            REQUIRE(compiled.getCapacitorState(0) == Approx(reference.getCapacitorState(0)).margin(1e-11));
-            REQUIRE(compiled.getInductorState(0) == Approx(reference.getInductorState(0)).margin(1e-11));
-        }
-    }
 }
 
 TEST_CASE("Compiled loaded BJT predictor retains the full law through clipping and recovery", "[engine][circuit-plan]") {
@@ -197,7 +158,6 @@ TEST_CASE("Screened worker plans follow switch revisions without replacing live 
     const auto revision = live.linearRebuilds();
     REQUIRE(live.installLiveTransferSetup(updated));
     REQUIRE(live.circuitPlanPrepared());
-    REQUIRE_FALSE(live.hasLinearDrivePlan());
     REQUIRE(live.capacitorStates() == states);
     REQUIRE(live.linearRebuilds() == revision);
     REQUIRE_FALSE(live.installLiveTransferSetup(updated));

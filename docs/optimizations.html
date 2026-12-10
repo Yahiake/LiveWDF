@@ -107,7 +107,7 @@
       <p>Every nonlinear part sits behind root ports: three per triode, one per diode. Each sample the engine solves for those few currents and nothing else, then reconstructs every node voltage from them. A preamp has about 18 such unknowns.</p>
 
       <h3>Blocks in signal order</h3>
-      <p>The root is split into blocks: groups of parts that really pull on each other within a sample. They are solved in signal order, so each block sees the currents of the blocks before it. False loops through the power rails are pruned by a directed signal-flow check. A triode's grid current is predicted from the last two samples instead of merging the stage with the one driving it, and a stage whose prediction missed is solved again. A single tightly coupled group can be split further into fine blocks with extra relaxation sweeps, which converge to the same answer as solving it whole.</p>
+      <p>The root is split into blocks: groups of parts that really pull on each other within a sample. They are solved in signal order, so each block sees the currents of the blocks before it. False loops through the power rails are pruned by a directed signal-flow check. A triode's grid current is predicted from the last two samples instead of merging the stage with the one driving it, and a stage whose prediction missed is solved again.</p>
       <p>Whatever path a sample took, the full circuit residual is checked before anything is committed. If it fails, the whole circuit is solved together (the joint solve).</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Amps and pedals with several separate stages. A circuit that is one big loop, such as a phaser, gains nothing.</td></tr>
@@ -174,7 +174,6 @@
 
       <h3>Fallback cooldowns</h3>
       <p>A block solve that had to fall back is not paying for itself, so the engine runs the joint solve for 16 samples before trying blocks again. That sounds wasteful, but removing it in Preview was much worse: the SLO-100 went from 6,216 to 64,593 fallbacks on the recorded take and the JCM800 from 6,462 to 75,986 on the hot take.</p>
-      <p>A second, runtime partition is only tried when the previous joint sample needed eight or more iterations and line-search trials, and then in short bursts, so a cheap low-frequency passage never pays its setup cost.</p>
 
       <h3>Real-time plumbing</h3>
       <ul>
@@ -250,8 +249,8 @@
       </ol>
       <p>A circuit only gets a route after it passes a test with tones and transients when it loads. Most of these routes are prepared on a background thread; until they are ready, Preview plays through the normal solver.</p>
 
-      <h3>Compiled drive</h3>
-      <p>The step from capacitor states to network voltages is composed into one prepared matrix with the source offsets folded in, and nodes that share inputs are packed so the multiply streams. It stays active while knobs turn, with the live correction applied on top.</p>
+      <h3>Packed drive</h3>
+      <p>Network rows that read the same inputs are packed side by side so the step from capacitor states to network voltages streams. It stays active while knobs turn, with the live correction applied on top.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Large passive networks such as EQs and tone stacks.</td></tr>
         <tr><th scope="row">Time</th><td>Not measured on its own.</td></tr>
@@ -535,6 +534,10 @@
         <li><strong>A stall break</strong> in powered Preview solves. On the SLO-100 lead it handed back a bad answer, samples got rejected and the amp restarted from its resting point with a thump.</li>
         <li><strong>Keeping a block's answer on a near miss, per circuit.</strong> It gave the EVH and ENGL a lot of headroom but was a per-circuit switch. Removed, brought back when the ENGL dimed at +12 dB overran (2.75 against 62.97 M instructions), and removed for good once repairs bounded the exact route: 5.28 M on the ENGL and 19.66 M on the EVH, against 2.33 and 18.81 with the shortcut. A more exact, simpler path was worth that headroom.</li>
         <li><strong>One 6L6GC table everywhere.</strong> Merged, then reverted the same day for the deadline misses shown above.</li>
+        <li><strong>A runtime partition</strong>, tried in short bursts after a costly joint sample. Only benches and tests switched it on; the 2026-12-10 path audit found it never ran on the 141 factory devices, so it went.</li>
+        <li><strong>Fine blocks with relaxation sweeps</strong> inside one tightly coupled group. Nothing but a bench flag switched them on, and the 2026-12-10 path audit found they never ran on the factory devices.</li>
+        <li><strong>A bracketed FET fallback</strong> behind the JFET and MOSFET closed forms. The 2026-12-10 path audit found it never fired on the 141 factory devices in Preview or Fast; a closed form that fails now hands the sample to the joint solve.</li>
+        <li><strong>The compiled drive matrix</strong>, capacitor states and sources composed into one prepared matrix per node. Off, its 14 users nulled at −132 to −175 dB with no more CPU in the 2026-12-10 path audit; the packed rows do the same work.</li>
         <li><strong>Shared columns and the triode domain transfer</strong>: parallel parts solved as one summed current, and packed plate and grid rows for the triode domain choice. With either off all 10 renders of the 2026-12-10 path audit were bit-identical and CPU did not rise.</li>
         <li><strong>Automatic Lite while playing.</strong> It kept switching a chosen Full back to Lite. Now Full or Lite is picked once at load and is yours after that.</li>
       </ul>

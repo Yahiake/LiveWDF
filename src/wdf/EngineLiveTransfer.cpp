@@ -13,8 +13,7 @@
 namespace wdf {
 
 bool Engine::captureLiveTransferSetup(LiveTransferSetup& setup, bool planOnly) const noexcept {
-    if (setup.prepared_ || hasAdjustedLiveTransfer() == planOnly || !explicitRootsAllowed_ || runtimeBlockEnabled_ ||
-        fineBlockSolver_ || powerSagEnabled_ ||
+    if (setup.prepared_ || hasAdjustedLiveTransfer() == planOnly || !explicitRootsAllowed_ || powerSagEnabled_ ||
         setup.circuit_.res.size() != circuit_.res.size() ||
         setup.circuit_.pots.size() != circuit_.pots.size() ||
         setup.circuit_.varRes.size() != circuit_.varRes.size())
@@ -521,7 +520,7 @@ bool Engine::canInstallLiveTransferSetup(const LiveTransferSetup& setup) const n
            (!setup.planOnly_ || setup.affineRevision_ == mixedAffineRevision()) &&
            setup.linearRevision_ == linearRebuilds() &&
            setup.controlRevision_ == liveControlRevision() &&
-           explicitRootsAllowed_ && !runtimeBlockEnabled_ && !fineBlockSolver_ &&
+           explicitRootsAllowed_ &&
            !powerSagEnabled_ &&
            std::equal(opAmps_.begin(), opAmps_.end(), prepared->opAmps_.begin(),
                       prepared->opAmps_.end(), [](const auto& a, const auto& b) {
@@ -542,8 +541,6 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
     auto& preparedEngine = *setup.prepared_;
     if (preparedEngine.hasRecoveryState())
         std::swap(recovery_, preparedEngine.recovery_);
-    driveCoefficients_.swap(preparedEngine.driveCoefficients_);
-    driveInputs_.swap(preparedEngine.driveInputs_);
     std::swap(affineRoot_, preparedEngine.affineRoot_);
     certifiedResistance_.swap(preparedEngine.certifiedResistance_);
     affineRootCooldown_ = 0;

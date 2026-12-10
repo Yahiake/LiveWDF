@@ -137,8 +137,6 @@ bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode) {
             engine->affineRoot_ = {};
         if (rootFactors_.empty())
             engine->rootFactors_.clear();
-        if (driveCoefficients_.empty())
-            engine->driveCoefficients_.clear();
     }
     candidate.affineNodes_ = std::move(affineNodes_);
     candidate.affineNodes_.revision = candidate.linearRebuilds();
@@ -169,8 +167,7 @@ bool Engine::LiveTransferSetup::screenCircuitPlan(LiveTransferSetup& peer, size_
         return false;
     auto& candidate = *prepared_;
     auto& reference = *peer.prepared_;
-    const bool eligible = !candidate.rootFactors_.empty() || candidate.hasLinearDrivePlan() ||
-                          candidate.hasAffineRootPlan();
+    const bool eligible = !candidate.rootFactors_.empty() || candidate.hasAffineRootPlan();
     if (eligible && maskCount_ == peer.maskCount_ &&
         std::equal(affineMasks_.begin(), affineMasks_.begin() + maskCount_, peer.affineMasks_.begin()) &&
         rate_ == peer.rate_ && candidate.net_.eG == reference.net_.eG &&
@@ -204,8 +201,6 @@ bool Engine::LiveTransferSetup::screenCircuitPlan(LiveTransferSetup& peer, size_
     }
 
     for (auto* engine : {&candidate, &reference}) {
-        engine->driveCoefficients_.clear();
-        engine->driveInputs_.clear();
         engine->affineRoot_ = {};
         engine->rootFactors_.clear();
         engine->circuitResidualColumns_.clear();

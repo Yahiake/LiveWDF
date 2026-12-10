@@ -158,15 +158,6 @@ inline bool isScalarBlock(const NewtonBlock& block, const RootDevice* devices) n
     return static_cast<int>(block.ports.size()) == (dev.kind == DeviceKind::Triode ? activePortCount(dev) : 1);
 }
 
-/// One precomputed runtime partition. The vector-of-blocks is built at
-/// topology time, so selecting a partition in the audio loop is a pointer
-/// assignment, not a graph traversal.
-struct RuntimePartition {
-    std::vector<NewtonBlock> blocks;
-    std::vector<int> order;
-    int count = 0;
-};
-
 /// A block list plus the order it is solved in.
 struct BlockView {
     const std::vector<NewtonBlock>* blocks = nullptr;

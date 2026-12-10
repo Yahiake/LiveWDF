@@ -241,14 +241,10 @@ public:
         }
     }
     bool slowLagActive() const noexcept {
-        return (loadedJunctionEnabled_ || slowLagEnabled_) && lagCount_ > 1 && lagRevision_ == linearRebuilds() && blockCount_ > 1 &&
-               !fineBlockSolver_;
+        return (loadedJunctionEnabled_ || slowLagEnabled_) && lagCount_ > 1 && lagRevision_ == linearRebuilds() && blockCount_ > 1;
     }
     long long triodePreviewHits() const noexcept { return triodePreviewHits_; }
     bool circuitPlanPrepared() const noexcept { return circuitPlanRevision_ == linearRebuilds(); }
-    bool hasLinearDrivePlan() const noexcept {
-        return circuitPlanRevision_ == linearRebuilds() && !driveCoefficients_.empty();
-    }
     bool hasPackedDrivePlan() const noexcept {
         return packedDrive_.revision == linearRebuilds();
     }
@@ -341,16 +337,8 @@ protected:
     }
 
     void resetSolverHistory() {
-        // A reset starts a new solve history: the runtime gate's evidence from
-        // the old history would describe a different operating point.
-        runtimeGateCooldown_ = runtimeBlockEnabled_ ? 1 : 0;
         blockFallbackCooldown_ = 0;
         triodePreviewCooldown_ = 0;
-        jointLastIters_ = 0;
-        jointLastTrials_ = 0;
-        runtimeBlockUsed_ = false;
-        runtimeBlockCount_ = 0;
-        runtimePartition_ = nullptr;
     }
 
     // For a fixed netlist and sample rate these DC states depend only on
@@ -520,7 +508,6 @@ protected:
     int affineRootCooldown_ = 0, affineRootRetry_ = 8;
     bool factorCircuitTangent(const std::vector<double>& jacobian) noexcept;
     bool tryCompiledRoot(double tolerance) noexcept;
-    bool applyCompiledDrive(const double* sources, size_t count) noexcept;
     struct PackedDrive {
         long long revision = -1;
         std::vector<detail::DrivePanel> panels;
@@ -530,7 +517,7 @@ protected:
     };
     PackedDrive packedDrive_;
     void preparePackedDrive();
-    std::vector<double> driveCoefficients_, driveInputs_, rootFactors_, circuitResidualColumns_;
+    std::vector<double> rootFactors_, circuitResidualColumns_;
     std::vector<int> rootPivots_;
     long long circuitPlanRevision_ = -1, circuitPlanAttempts_ = 0, circuitPlanHits_ = 0, circuitPlanSamples_ = 0;
     int circuitPlanCooldown_ = 0, circuitPlanRetry_ = 8;

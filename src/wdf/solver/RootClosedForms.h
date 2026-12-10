@@ -389,7 +389,7 @@ public:
         iiData[e] = i;
     }
 
-    /// One FET kind in scalar closed form, the bracketed reference as fallback.
+    /// One FET kind in scalar closed form.
     template <class Fet>
     static inline void solveFetGroup(
         int g,
@@ -403,7 +403,6 @@ public:
         const Compiled& comp,
         const RootDevice* LIVEWDF_RESTRICT rootDevices,
         int K,
-        long long& fallbacks,
         bool& solveFailed) noexcept
     {
         const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
@@ -418,12 +417,7 @@ public:
         const double zgd = zData[static_cast<size_t>(o + 1) * K + o];
         const double seed = std::isfinite(iiData[o]) ? iiData[o] : 0.0;
 
-        auto sol = m.solveGroup(voDs, voGs, zdd, zgd, seed);
-        if (!sol.ok) {
-            ++fallbacks;
-            sol = m.solveReferenceSeeded(voDs, voGs, zdd, zgd, seed);
-            sol.usedReference = true;
-        }
+        const auto sol = m.solveGroup(voDs, voGs, zdd, zgd, seed);
         if (!sol.ok) {
             iiData[o] = 0.0;
             iiData[o + 1] = 0.0;
