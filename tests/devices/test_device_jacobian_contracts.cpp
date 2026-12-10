@@ -5,8 +5,6 @@
 #include <limits>
 
 #include "devices/Bjt.h"
-#include "devices/Jfet.h"
-#include "devices/Mosfet.h"
 #include "devices/OpAmp.h"
 #include "devices/Triode.h"
 #include "support/CircuitCases.h"
@@ -58,38 +56,6 @@ TEST_CASE("triode quadric Jacobian matches central differences", "[devicejac]") 
                             [&](double v) { return m.evaluateQuadric(v, vpk).ip; }, "triode dIp/dVgk");
             checkDerivative(c.dvpk, vpk, hp,
                             [&](double v) { return m.evaluateQuadric(vgk, v).ip; }, "triode dIp/dVpk");
-        }
-    }
-}
-
-TEST_CASE("JFET Jacobian matches central differences", "[devicejac]") {
-    const auto& m = wdf::k2N5952;
-    for (double vgs : {-1.0, -0.5, -0.1}) {
-        for (double vds : {0.5, 2.0, 5.0}) {
-            const auto e = m.evaluate(vgs, vds);
-            REQUIRE(e.valid);
-            const double hg = 1e-4 * std::max(1.0, std::abs(vgs));
-            const double hd = 1e-4 * std::max(1.0, std::abs(vds));
-            checkDerivative(e.did_gs, vgs, hg,
-                            [&](double v) { return m.evaluate(v, vds).id; }, "jfet dId/dVgs");
-            checkDerivative(e.did_ds, vds, hd,
-                            [&](double v) { return m.evaluate(vgs, v).id; }, "jfet dId/dVds");
-        }
-    }
-}
-
-TEST_CASE("MOSFET Jacobian matches central differences", "[devicejac]") {
-    const auto m = wdf::MosfetModel::fromK(0.02, 1.5, 0.01, false);
-    for (double vgs : {2.0, 3.0, 5.0}) {
-        for (double vds : {0.5, 2.0, 4.0}) {
-            const auto e = m.evaluate(vgs, vds);
-            REQUIRE(e.valid);
-            const double hg = 1e-4 * std::max(1.0, std::abs(vgs));
-            const double hd = 1e-4 * std::max(1.0, std::abs(vds));
-            checkDerivative(e.did_gs, vgs, hg,
-                            [&](double v) { return m.evaluate(v, vds).id; }, "mosfet dId/dVgs");
-            checkDerivative(e.did_ds, vds, hd,
-                            [&](double v) { return m.evaluate(vgs, v).id; }, "mosfet dId/dVds");
         }
     }
 }

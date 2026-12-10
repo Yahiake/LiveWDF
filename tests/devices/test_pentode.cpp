@@ -1,9 +1,7 @@
 #include <catch2.hpp>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -483,8 +481,3 @@ TEST_CASE("Reefman Pentode audio transient simulation converges with fresh resid
         }
     }
 }
-
-// =============================================================================
-// Benchmark: Reefman Pentode vs Koren Pentode
-// =============================================================================
-
