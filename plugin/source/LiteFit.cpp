@@ -592,7 +592,7 @@ struct Work {
     Stft mel{13, 2048, chunk}, bands{10, 512, chunk}, spectra{10, 512, chunk};
     std::vector<double> frame = std::vector<double>(chunk), gframe = std::vector<double>(chunk), melPower = std::vector<double>(static_cast<size_t>(mel.frames * mel.bins)),
                         bandPower = std::vector<double>(static_cast<size_t>(bands.frames * bands.bins)), lm = std::vector<double>(static_cast<size_t>(mels * mel.frames)), lanePower, laneGradient,
-                        amountPower, amountInput, amountBins, input = std::vector<double>(chunk);
+                        amountPower, amountBins, input = std::vector<double>(chunk);
     void resize(int samples, const std::vector<int>& shape) {
         if (n == samples && pattern == shape)
             return;
@@ -630,21 +630,28 @@ struct Work {
                 into[b * mel.frames + f] = std::log1p(sum);
             }
     }
-    // y's clip amount against x into a; against a target t (weights by `scale`: gain, kurtosis, bands) also the loss term,
-    // its gradient added onto gy
-    double amount(const double* x, const double* y, Amount& a, const Amount* t, const double* scale, double* gy) {
+    // what amount() needs of the input x, which stays the same over a fit: its spectra (floats widened, so kept exactly) and
+    // its level per frame in dB
+    static constexpr size_t amountSpectra = static_cast<size_t>(amountFrames) * (1024 / 2 + 1) * 2;  // spectra: 1024-point frames
+    void inputSpectra(const double* x, float* X, double* lx) {
+        const int F = spectra.frames, K = spectra.bins;
+        amountPower.resize(static_cast<size_t>(F * K));
+        spectra.power(x, amountPower.data(), true);
+        std::copy(spectra.kept.begin(), spectra.kept.end(), X);
+        for (int f = 0; f < F; f++)
+            lx[f] = 10 * std::log10(std::accumulate(amountPower.data() + f * K, amountPower.data() + (f + 1) * K, 0.0) + 1e-12);
+    }
+    // y's clip amount against x (its inputSpectra) into a; against a target t (weights by `scale`: gain, kurtosis, bands) also
+    // the loss term, its gradient added onto gy
+    double amount(const float* X, const double* lx, const double* y, Amount& a, const Amount* t, const double* scale, double* gy) {
         const int F = spectra.frames, K = spectra.bins;
         const double k10 = 10 / ln10;
-        amountPower.resize(static_cast<size_t>(F * K) * 2);
-        double *pxx = amountPower.data(), *pyy = pxx + F * K;
-        spectra.power(x, pxx, true);
-        amountInput = spectra.kept;
+        amountPower.resize(static_cast<size_t>(F * K));
+        double* pyy = amountPower.data();
         spectra.power(y, pyy, true);
-        const auto& X = amountInput;
         const auto& Y = spectra.kept;
-        double lx[amountFrames], py[amountFrames], loudest = -1e300;
+        double py[amountFrames], loudest = -1e300;
         for (int f = 0; f < F; f++) {
-            lx[f] = 10 * std::log10(std::accumulate(pxx + f * K, pxx + (f + 1) * K, 0.0) + 1e-12);
             py[f] = std::accumulate(pyy + f * K, pyy + (f + 1) * K, 0.0);
             a.gain[f] = 10 * std::log10(py[f] + 1e-12) - lx[f];
             loudest = std::max(loudest, lx[f]);
@@ -658,7 +665,7 @@ struct Work {
             for (int k = 0; k < K; k++) {
                 const size_t u = static_cast<size_t>(f * K + k);
                 double* b = syy.data() + k * 4;
-                b[0] += pyy[u]; b[1] += pxx[u];
+                b[0] += pyy[u]; b[1] += static_cast<double>(X[2 * u]) * X[2 * u] + static_cast<double>(X[2 * u + 1]) * X[2 * u + 1];
                 b[2] += X[2 * u] * Y[2 * u] + X[2 * u + 1] * Y[2 * u + 1];
                 b[3] += X[2 * u] * Y[2 * u + 1] - X[2 * u + 1] * Y[2 * u];
             }
@@ -751,6 +758,8 @@ struct Target {
     std::vector<double> mel;  // per chunk [mels][frames]
     std::vector<double> bands, floor;  // per chunk [frames][bands] in dB, and the floor under it
     std::vector<Amount> amount;  // per chunk
+    std::vector<float> amountX;  // per chunk the input's spectra for Work::amount
+    std::vector<double> amountLx;  // and its level per frame
 };
 struct Row {
     double a, b, c, d, z, weight, den;  // wave weight a + b gate, edge weight c + d gate gate', z, row weight, dc denominator
@@ -1168,11 +1177,9 @@ struct Pack {
                 if (!wide)
                     w.mel.adjoint(gP, w.gframe.data());
                 if (s.r.amount > 0) {
-                    for (int t = 0; t < chunk; t++)
-                        w.input[static_cast<size_t>(t)] = w.x[static_cast<size_t>(o + t) * lanes + static_cast<size_t>(lane)];
                     Amount a;
                     const long long since = nowNs();
-                    total += w.amount(w.input.data(), w.frame.data(), a, &tg[lane].amount[static_cast<size_t>(c)], b.amountScale, w.gframe.data());
+                    total += w.amount(tg[lane].amountX.data() + Work::amountSpectra * static_cast<size_t>(c), tg[lane].amountLx.data() + amountFrames * c, w.frame.data(), a, &tg[lane].amount[static_cast<size_t>(c)], b.amountScale, w.gframe.data());
                     phaseNs[6] += nowNs() - since;
                 }
                 if (s.r.bands > 0) {  // fastfit.band_db against the target's, under the target's floor
@@ -1469,6 +1476,8 @@ public:
                 v->resize(static_cast<size_t>(nch));
             T.mel.resize(static_cast<size_t>(nch) * mels * static_cast<size_t>(w.mel.frames));
             T.amount.resize(r_.amount > 0 ? static_cast<size_t>(nch) : 0);
+            T.amountX.resize(T.amount.size() * Work::amountSpectra);
+            T.amountLx.resize(T.amount.size() * amountFrames);
             if (r_.bands > 0) {
                 T.bands.resize(static_cast<size_t>(nch * w.bands.frames * bandCount));
                 T.floor.resize(static_cast<size_t>(nch));
@@ -1494,7 +1503,10 @@ public:
                 if (r_.amount > 0) {
                     const float* x = pool.input.data() + (y - pool.target.data()) + c * chunk;
                     std::copy_n(x, chunk, w.input.begin());
-                    w.amount(w.input.data(), w.frame.data(), T.amount[u], nullptr, nullptr, nullptr);
+                    float* X = T.amountX.data() + u * Work::amountSpectra;
+                    double* lx = T.amountLx.data() + u * amountFrames;
+                    w.inputSpectra(w.input.data(), X, lx);
+                    w.amount(X, lx, w.frame.data(), T.amount[u], nullptr, nullptr, nullptr);
                 }
                 if (r_.bands > 0) {
                     double* bands = T.bands.data() + u * static_cast<size_t>(w.bands.frames * bandCount);
