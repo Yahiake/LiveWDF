@@ -186,7 +186,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const Doc senseFull = probe(doc, sense), controlFull = docs[0], senseCut = probe(restCut, sense);
 
     // the pool's pieces again at the control and the sense
-    const int piece = pool.length;
+    const size_t piece = static_cast<size_t>(pool.length);
     const size_t k = pool.knobs.size(), n = static_cast<size_t>(pool.pieces());
     // every player knob, the pool's dead ones too: a time knob does nothing on the pool probe's loudest second
     struct Player {
@@ -220,7 +220,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (size_t i = 0; i < 2 * n; ++i)
         jobs.push_back({i < n ? &controlFull : &senseFull, row([&](size_t q) { return position(q, i % n); }),
                         pool.input.data() + i % n * piece, volts.data() + i * piece});
-    if (!renderJobs(jobs, ids, piece, threads, callTimers, cancel))
+    if (!renderJobs(jobs, ids, pool.length, threads, callTimers, cancel))
         return result.message = "the pool did not render at the sidechain", result;
     const float *controlVolts = volts.data(), *senseVolts = volts.data() + n * piece;
     report("measuring the knobs", .6);

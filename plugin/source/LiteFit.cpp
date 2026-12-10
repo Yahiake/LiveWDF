@@ -1984,10 +1984,10 @@ std::string Model::profileJson(double fullScaleVolts) const {
         }) : std::string()) + "}\n";
 }
 
-double lossAndGradient(const Model& model, Kind kind, const Pool& pool, const std::vector<int>& pieces, int samples, int leadIn,
+double lossAndGradient(const Model& model, Kind kind, const Pool& pool, const std::vector<int>& pieces, int samples, int scoredFrom,
                        std::vector<double>* gradient, int threads) {
     Kernel kernel(threads, nullptr, recipe(kind));
-    return kernel.evaluate(model, pool, kernel.batch(pool, pieces, samples, leadIn, leadIn > 0), gradient);
+    return kernel.evaluate(model, pool, kernel.batch(pool, pieces, samples, scoredFrom, scoredFrom > 0), gradient);
 }
 #endif
 
