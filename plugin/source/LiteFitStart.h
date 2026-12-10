@@ -1,9 +1,8 @@
-// The direct fit's start (LiteFit.cpp includes this inside its anonymous namespace): per stage family (plain clips; for a drive
-// also the rectifier) the linear chain from the spectral seed on every fourth list piece (Eichas, Moeller and Zoelzer, DAFx-17:
-// the small-signal filters first), the output gain by least squares with its sign as the polarity; and a type prior, every clip
-// and rectifier stage at the median of other devices' shipped Lites of the kind and pattern with each stage's small-signal gain
-// kept. The lowest loss on the whole list is the start. Probing Full with multisines and fitting the clips on them was tried and
-// scored worse on the list (directfit-2026-12-10/cpp-start/README.md).
+// The direct fit's start (LiteFit.cpp includes this inside its anonymous namespace): the fixed shape's linear chain from the
+// spectral seed on every fourth list piece (Eichas, Moeller and Zoelzer, DAFx-17: the small-signal filters first), the output gain
+// by least squares with its sign as the polarity; and a type prior, every clip stage at the median of other devices' shipped
+// Lites of the kind and pattern with each stage's small-signal gain kept. The lower loss on the whole list is the start. Probing
+// Full with multisines and fitting the clips on them was tried and scored worse on the list (directfit-2026-12-10/cpp-start/README.md).
 
 double median(std::vector<double> v) {
     std::ranges::sort(v);
@@ -11,7 +10,7 @@ double median(std::vector<double> v) {
 }
 
 template <typename Fresh, typename Seed>
-std::pair<double, Model> measuredStart(Kind kind, const Pool& pool, const std::vector<int>& pieces, const Batch& first, Kernel& kernel,
+std::pair<double, Model> measuredStart(const Pool& pool, const std::vector<int>& pieces, const Batch& first, Kernel& kernel,
                                        const std::vector<std::string>& shape, const Fresh& fresh, const Seed& seed,
                                        const std::function<void(const std::string&)>& log) {
     std::vector<int> quarter, few;
@@ -34,11 +33,7 @@ std::pair<double, Model> measuredStart(Kind kind, const Pool& pool, const std::v
         m.theta[static_cast<size_t>(m.layer.back().out)] += std::log(pp <= 1e-12 ? 1.0 : std::clamp(std::fabs(pt) / pp, 1e-3, 1e3));
         return kernel.evaluate(m, pool, first, nullptr);
     };
-    std::vector<std::vector<std::string>> families{shape};
-    if (kind == Kind::drive) {  // a full-wave rectifier (octave fuzz) after the first filter
-        families.push_back(shape);
-        families.back().insert(families.back().begin() + 3, "rect");
-    }
+    const std::vector<std::vector<std::string>> families{shape};
     std::pair<double, Model> best{INFINITY, fresh(shape)};
     Model seeded = best.second;
     for (const auto& layers : families) {
