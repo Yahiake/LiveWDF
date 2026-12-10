@@ -552,10 +552,10 @@ SpiceExportResult spiceElements(const Circuit& c) {
 
     // Defined kinds as native ngspice devices: the card from the definition,
     // the element on the nodes the circuit holds.
-    const auto emitDevices = [&](auto d, const auto& placed, auto nodes) {
+    const auto emitDevices = [&](auto d) {
         using D = decltype(d);
         using S = typename D::Spice;
-        for (const auto& e : placed) {
+        for (const auto& e : c.of<D>()) {
             const auto card = S::card(e.model);
             const std::string modelName = spiceUnique(std::string(1, S::letter) + "mod_" + spiceSafe(e.name), used);
             const std::string deviceName = spiceUnique(std::string(1, S::letter) + "_" + spiceSafe(e.name), used);
@@ -567,18 +567,18 @@ SpiceExportResult spiceElements(const Circuit& c) {
                     gap = " ";
                 }
             f << ")\n" << deviceName;
-            const auto pin = nodes(e);
-            for (const auto& node : pin)
-                f << " " << nodeOrGround(node);
+            const auto pin = D::nodes(e);
+            for (size_t i = 0; i < D::pins.size(); ++i)
+                f << " " << nodeOrGround(std::string(pin[i]));
             if constexpr (requires { D::tiedPins; })
                 for (const auto& tied : D::tiedPins)
-                    f << " " << nodeOrGround(pin[static_cast<size_t>(tied.second)]);
+                    f << " " << nodeOrGround(std::string(pin[static_cast<size_t>(tied.second)]));
             f << " " << modelName << "\n";
         }
     };
-    emitDevices(JfetDevice{}, c.jfet, [](const auto& e) { return std::array{e.d, e.g, e.s}; });
-    emitDevices(MosfetDevice{}, c.mosfet, [](const auto& e) { return std::array{e.d, e.g, e.s}; });
-    emitDevices(BjtDevice{}, c.bjt, [](const auto& e) { return std::array{e.c, e.b, e.e}; });
+    emitDevices(JfetDevice{});
+    emitDevices(MosfetDevice{});
+    emitDevices(BjtDevice{});
 
     r.netlist = f.str();
     r.ok = true;
@@ -631,12 +631,11 @@ SpiceExportResult spiceExport(const Circuit& c,
     for (const auto& e : c.src) { addNode(e.a); addNode(e.b); }
     for (const auto& e : c.isrc) { addNode(e.a); addNode(e.b); }
     for (const auto& e : c.vcvs) { addNode(e.outA); addNode(e.outB); addNode(e.inA); addNode(e.inB); }
-    for (const auto& e : c.tri) { addNode(e.g); addNode(e.p); addNode(e.k); addNode(e.gi); }
-    for (const auto& e : c.diode) { addNode(e.a); addNode(e.b); }
-    for (const auto& e : c.pent) { addNode(e.p); addNode(e.s); addNode(e.g); addNode(e.k); }
-    for (const auto& e : c.jfet) { addNode(e.dExt); addNode(e.gExt); addNode(e.sExt); }
-    for (const auto& e : c.mosfet) { addNode(e.d); addNode(e.g); addNode(e.s); }
-    for (const auto& e : c.bjt) { addNode(e.c); addNode(e.b); addNode(e.e); }
+    RootDevices::forEach([&]<class D>(D) {
+        for (const auto& e : c.of<D>())
+            for (const auto n : D::nodes(e))
+                addNode(std::string(n));
+    });
     bool first = true;
     for (const auto& n : nodes) {
         if (!first) f << " ";

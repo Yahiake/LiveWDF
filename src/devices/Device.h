@@ -8,8 +8,10 @@
 #include <array>
 #include <concepts>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace wdf {
@@ -58,8 +60,32 @@ struct DeviceList {
     }
 };
 
+/// How far a Newton iterate may move a root port: like a plate, a grid, a diode junction, or freely.
+enum class Swing { Plate, Grid, Diode, Free };
+
 /// A root port's two nodes, positive first.
 using PortPins = std::array<std::string_view, 2>;
+
+/// What a root device is driven by and what it drives, for stage partitioning.
+struct FlowPins {
+    std::vector<std::string> in, out;
+    bool barrierInput = false;
+};
+
+/// A three-terminal device: `control` drives `outputs`; an unrailed `common` is
+/// driven too, and is the input when the control is railed (grounded grid, common gate).
+inline FlowPins commonFlow(const std::string& control, std::vector<std::string> outputs,
+                           const std::string& common, const auto& isRail) {
+    FlowPins f{{control}, std::move(outputs), true};
+    if (!isRail(common)) {
+        f.out.push_back(common);
+        if (isRail(control)) {
+            f.in.push_back(common);
+            f.barrierInput = false;
+        }
+    }
+    return f;
+}
 
 /// The engine's nonlinear root devices, in root-port order (ngspice DEVices[]).
 /// Each supplies its `Element`, `rootPorts(element)` and the `active` port
