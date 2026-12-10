@@ -483,8 +483,11 @@ def held_mode(kind, pool, envfile, path):
     sel and clip average held and hot. clip is the fit's saturation term as an error: dB of the residue over the target on the
     samples the loss gates as above sat_thr x RMS. p95: 95th percentile of mel + left. silence: output RMS, last of 4 s of zeros."""
     env = json.load(open(envfile))
-    if path.endswith(".json"):  # a profile plays its own knob FIR corners
-        env.update({"KFIR_KNOBS": ",".join(map(str, l["kfir_knobs"])) for l in json.load(open(path))["layers"] if l.get("kfir_knobs")})
+    if path.endswith(".json"):  # a profile: the model its rows need, or the loader drops its knob clip curves, skip path and knob warp
+        d = json.load(open(path)); clip = [l["knob_clip"]["knob"] for l in d["layers"] if "knob_clip" in l]
+        env.update({"KFIR_KNOBS": ",".join(map(str, l["kfir_knobs"])) for l in d["layers"] if l.get("kfir_knobs")})
+        env.update(SHAPE_ROWS=",".join(["K"] * bool(clip) + ["B2"] * ("skip" in d)), GAIN_KNOB=str((clip or [d.get("skip", {}).get("knob", 1)])[0]),
+                   KNOB_WARP="1" if d.get("knob_warp") else "", LEVEL_ZERO=",".join(map(str, d.get("zero_knobs", []))))
     os.environ.update({k: v for k, v in env.items() if k not in ("KFIR_TIE", "START")})
     sys.path.insert(0, FITTER)
     import torch, fastfit as F
@@ -494,7 +497,9 @@ def held_mode(kind, pool, envfile, path):
     x, y = torch.from_numpy(xin).view(len(held), piece), np.memmap(f"{pool}/target.f32", "<f4", "r").reshape(-1, piece)
     model, gain, knobs = load(path)
     names = [c["name"] for c in json.load(open(f"{pool}/controls.json"))]
-    pos = torch.from_numpy(np.load(f"{pool}/positions.npy")[held][:, [names.index(k if k in names else {"Orange Gain": "GAIN"}[k]) for k, _ in knobs]]).float()  # the shipped Dual Rec names its gain knob apart
+    P = np.load(f"{pool}/positions.npy")[held]
+    col = lambda k, v: P[:, names.index(k)] if k in names else np.full(len(held), v)  # a knob the pool holds still plays its default
+    pos = torch.from_numpy(np.stack([col(k if k in names else {"Orange Gain": "GAIN"}.get(k, k), v) for k, v in knobs], 1) if knobs else np.zeros((len(held), 0))).float()  # the shipped Dual Rec names its gain knob apart
     word = sa.DRIVE if kind == "preamp" else GAINWORD
     gk = [j for j, (k, _) in enumerate(knobs) if word.search(k)]
     hot, hi = set(np.argsort(-peak)[:len(held) // 4]), set(np.nonzero((pos[:, gk] >= 0.95).any(1).numpy())[0]) if gk else set()
