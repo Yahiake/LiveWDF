@@ -58,6 +58,7 @@ SETTLE, NOISE = 4800, dict(joint=1.0, worst=0.5)
 # silent-input output is below SILENT; the small shape (SMALL, low cut kept so silence stays exact) is fitted first.
 GATED, SMALL, SILENT = ("preamp", "drive"), dict(LITE_SPECS="0,1,2,4", LITE_TAPS="16"), 1e-12
 GATE, BAR = dict(sel=0.5, lev=0.1, clip=0.3, hot_p95=0.5), dict(sel=34.0, lev=2.6, clip=-5.6, hot_p95=400.0)
+BIGGER, MUCH = 1.05, 1.5  # a passing refit this much larger with sel this much lower is listed for a hand install, not installed
 TIE_DB = 40  # the pool generator's level bar (gen_pool LEVEL_DB): a tone knob this far below the strongest one is not playing
 MEL_UNIT, LEFT_UNIT = 1.0, 1.0  # the joint figure: one mel point trades against one dB of difference left
 # An EQ is also scored with every boost knob up on the hot take, where Full clips: a Lite louder than Full there by more than HOT_BAR dB loses.
@@ -550,7 +551,8 @@ def gate(held):
         return kept, kept, "passes the bar"
     if h["size"] < sh["size"] or h["size"] == sh["size"] and h["sel"] < sh["sel"]:
         return kept, kept, f"replaces shipped (size {h['size']} vs {sh['size']}, sel {h['sel']:.2f} vs {sh['sel']:.2f})"
-    return kept, "shipped", f"keeps shipped (size {h['size']} vs {sh['size']}, sel {h['sel']:.2f} vs {sh['sel']:.2f})"
+    much = h["size"] <= BIGGER * sh["size"] and h["sel"] < sh["sel"] - MUCH
+    return kept, "shipped", f"{'bigger but much better' if much else 'keeps shipped'} (size {h['size']} vs {sh['size']}, sel {h['sel']:.2f} vs {sh['sel']:.2f})"
 
 
 # ---------- 4. the uniform scorer through the plugin ----------
