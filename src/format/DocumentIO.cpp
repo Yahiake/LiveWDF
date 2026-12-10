@@ -13,6 +13,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The pin frame and the drawing's own nets: a `.livewdf` file stores geometry,
@@ -73,6 +74,10 @@ std::string LiveWDFDocument::toJson() const {
                 sectionsJson.arrVal.push_back(std::move(entry));
             }
             root["profileSections"] = std::move(sectionsJson);
+        }
+        if (instrument) {
+            root["instrument"]["priority"] = instrument->priority;
+            root["instrument"]["retrigger"] = instrument->retrigger;
         }
         if (allowPreviewInputPad)
             root["allowPreviewInputPad"] = true;
@@ -209,6 +214,9 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         doc.description = root["description"].asString("");
         doc.powerAmpProfile = root["powerAmpProfile"].asString("");
         doc.allowPreviewInputPad = root["allowPreviewInputPad"].asBool(false);
+        doc.instrument.reset();
+        if (const auto& instrument = std::as_const(root)["instrument"]; instrument.isObject())
+            doc.instrument = Instrument{instrument["priority"].asString("last"), instrument["retrigger"].asBool(true)};
         const double padDb = root["previewPadDb"].asDouble();
         doc.previewPadDb = validPreviewPadDb(padDb) ? padDb : 0.;
         const int oversampling = root["oversampling"].asInt(1);
@@ -449,7 +457,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
                 doc.wires[w].net = nets.netNames[static_cast<std::size_t>(nets.netOfWire[w])];
 
         for (const char* terminal : {"in", "out"})
-            if (doc.terminal(terminal) == nullptr) {
+            if (doc.terminal(terminal) == nullptr && !(doc.instrument && terminal[0] == 'i')) {
                 error = std::string("This sheet has no `") + terminal + "` terminal: draw an `" + terminal + "` part where the signal "
                         + (terminal[0] == 'i' ? "enters." : "leaves.");
                 return false;

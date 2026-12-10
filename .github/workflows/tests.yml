@@ -70,7 +70,6 @@ jobs:
               esac
             done <<< "$files"
           fi
-          # The most demanding file decides: the fast path only when no file asked for more.
           if [[ $full == true ]]; then
             linux=true desktop=true lint=true python=true audit=all
             [[ ${BASE:-$GITHUB_REF_NAME} != main || $FULL_AUDIT == true ]] || audit=default
@@ -184,7 +183,6 @@ jobs:
           if [[ $AUDIT == all ]]; then
             circuits=(schematics/*/*.livewdf)
           elif [[ $AUDIT == changed ]]; then
-            # The devices whose schematic or fitted profile the pull request changed.
             mapfile -t circuits < <(while read -r file; do
                 case $file in
                   schematics/*.livewdf) [[ ! -e $file ]] || echo "$file" ;;
@@ -276,7 +274,7 @@ jobs:
         id: build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF ${{ matrix.cmake }}
-          cmake --build build --config Release --parallel 4 --target LiveWDF_Editor LiveWDF_Plugin_Standalone LiveWDF_Rig_Standalone LiveWDF_Plugin_VST3 LiveWDF_Rig_VST3
+          cmake --build build --config Release --parallel 4 --target LiveWDF_Editor LiveWDF_Plugin_Standalone LiveWDF_Rig_Standalone LiveWDF_Synth_Standalone LiveWDF_Plugin_VST3 LiveWDF_Rig_VST3
           ccache -s
 
       - uses: actions/cache/save@v6
@@ -292,7 +290,6 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: tests/smoke/start_apps.sh build
 
-      # macOS gives worker threads 512 KB of stack, where the Lites load.
       - name: Load every factory device on a 512 KB thread
         if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.os == 'macos-arm64' }}
         run: |

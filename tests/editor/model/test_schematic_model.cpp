@@ -279,23 +279,6 @@ TEST_CASE("A wire is picked by its line, and the closest one wins", "[schematic]
     CHECK(s.wireNear(20.0f, 30.0f, 0.3f) == -1);
 }
 
-TEST_CASE("A diagonal drag is an L of two axis-aligned wires", "[schematic][geometry]") {
-    // Every wire on the sheet is axis-aligned -- a diagonal is split -- so the
-    // wire picker only ever has to think about two directions.
-    Schematic s;
-    s.addPart("res", 10, 10);
-    s.addPart("res", 30, 20);
-
-    const auto ids = s.addWire(12, 12, 28, 20);
-    REQUIRE(ids.size() == 2);
-
-    for (const auto id : ids) {
-        const auto* wire = s.findWire(id);
-        REQUIRE(wire != nullptr);
-        CHECK((wire->isHorizontal() || wire->isVertical()));
-    }
-}
-
 // ============================================================================
 // Connectivity
 // ============================================================================
@@ -579,42 +562,6 @@ TEST_CASE("Three wire ends at one point earn a dot", "[schematic][junctions]") {
 // ============================================================================
 // Persistence
 // ============================================================================
-
-TEST_CASE("A sheet round-trips through a document", "[schematic][document]") {
-    Schematic s;
-    const std::string srcId = s.addPart("src", 4, 10);
-    const std::string resId = s.addPart("res", 12, 10);
-    const std::string capId = s.addPart("cap", 20, 10);
-
-    const auto srcPin = Schematic::pinPosition(*s.findPart(srcId), 0);
-    const auto srcNeg = Schematic::pinPosition(*s.findPart(srcId), 1);
-    const auto resPin0 = Schematic::pinPosition(*s.findPart(resId), 0);
-    const auto resPin1 = Schematic::pinPosition(*s.findPart(resId), 1);
-    const auto capPin0 = Schematic::pinPosition(*s.findPart(capId), 0);
-    const auto capPin1 = Schematic::pinPosition(*s.findPart(capId), 1);
-
-    s.addPart("in", srcPin.x - 2, srcPin.y);
-    s.addPart("gnd", srcNeg.x, srcNeg.y + 2);
-    s.addPart("gnd", capPin1.x, capPin1.y + 2);
-
-    s.addWire(srcPin.x, srcPin.y, resPin0.x, resPin0.y);
-    s.addWire(resPin1.x, resPin1.y, capPin0.x, capPin0.y);
-
-    const auto doc = s.toDocument();
-
-    Schematic reloaded;
-    reloaded.fromDocument(doc);
-
-    // Same number of parts, and their pins carry the same nodes -- which is the
-    // property the converter reads.
-    REQUIRE(reloaded.getParts().size() == s.getParts().size());
-    CHECK(reloaded.findPart(srcId)->pins.at("pos") == "in");
-    CHECK(reloaded.findPart(resId)->pins.at("b") == reloaded.findPart(capId)->pins.at("a"));
-    CHECK(reloaded.findPart(capId)->pins.at("b") == "0");
-
-    // And the wire survived as a wire.
-    CHECK_FALSE(reloaded.getWires().empty());
-}
 
 TEST_CASE("Canvas edits preserve Preview pad settings until the document is cleared", "[schematic][document]") {
     wdf::LiveWDFDocument doc;

@@ -126,22 +126,14 @@ private:
 
             case 1:
                 // Click them. This is the step that used to be fatal.
-                for (const char* type : {"triode", "pot"}) {
-                    const bool ok = window_->selfTestSelectPart(type);
-                    check(juce::String("clicking a ") + type
-                              + (ok ? juce::String() : juce::String(" -- ") + window_->selfTestNote()),
-                          ok);
-                }
+                for (const char* type : {"triode", "pot"})
+                    checkNoted(juce::String("clicking a ") + type, window_->selfTestSelectPart(type));
                 break;
 
             case 2:
                 // Change the picker's value.
-                for (const char* type : {"triode", "pot"}) {
-                    const bool ok = window_->selfTestChangeFirstChoice(type);
-                    check(juce::String("changing a ") + type + "'s picker"
-                              + (ok ? juce::String() : juce::String(" -- ") + window_->selfTestNote()),
-                          ok);
-                }
+                for (const char* type : {"triode", "pot"})
+                    checkNoted(juce::String("changing a ") + type + "'s picker", window_->selfTestChangeFirstChoice(type));
                 break;
 
             case 3:
@@ -160,12 +152,8 @@ private:
                 // the part again is what the user does next -- to look at it, to
                 // check the new model took, to move on -- and it is the step
                 // where the crash was.
-                for (const char* type : {"triode", "pot"}) {
-                    const bool ok = window_->selfTestSelectPart(type);
-                    check(juce::String("clicking a ") + type + " again"
-                              + (ok ? juce::String() : juce::String(" -- ") + window_->selfTestNote()),
-                          ok);
-                }
+                for (const char* type : {"triode", "pot"})
+                    checkNoted(juce::String("clicking a ") + type + " again", window_->selfTestSelectPart(type));
                 break;
 
             case 5:
@@ -191,12 +179,7 @@ private:
                 // circuit: the Rebuild button has to unlock, and the document
                 // has to follow -- or pressing Rebuild would compile the
                 // circuit with the part where it used to be.
-                {
-                    const bool ok = window_->selfTestDragPart();
-                    check(juce::String("dragging a part marks the sheet as changed")
-                              + (ok ? juce::String() : " -- " + window_->selfTestNote()),
-                          ok);
-                }
+                checkNoted("dragging a part marks the sheet as changed", window_->selfTestDragPart());
 
                 // **The tabs and the title.** The title bar answers "which
                 // circuit am I in", so it has to follow the tab: it used to be
@@ -243,24 +226,9 @@ private:
                 // buildable.** A dropdown that is visible with zero width and a
                 // drawer that never takes height are both invisible to a
                 // unit test, and both look like a live button to the user.
-                {
-                    const bool ok = window_->selfTestPresetLibrary();
-                    check("the preset library opens and closes"
-                              + (ok ? juce::String() : " -- " + window_->selfTestNote()),
-                          ok);
-                }
-                {
-                    const bool ok = window_->selfTestMessageConsole();
-                    check("the message console opens and closes"
-                              + (ok ? juce::String() : " -- " + window_->selfTestNote()),
-                          ok);
-                }
-                {
-                    const bool ok = window_->selfTestMessageConsoleAutoOpen();
-                    check("a build problem opens the message console"
-                              + (ok ? juce::String() : " -- " + window_->selfTestNote()),
-                          ok);
-                }
+                checkNoted("the preset library opens and closes", window_->selfTestPresetLibrary());
+                checkNoted("the message console opens and closes", window_->selfTestMessageConsole());
+                checkNoted("a build problem opens the message console", window_->selfTestMessageConsoleAutoOpen());
                 break;
 
             case 7:
@@ -268,34 +236,19 @@ private:
                 // pass with the window wired up wrong, so this step asks the
                 // window: Undo is dark while the pointer is down, one press
                 // takes the whole drag back, and redo puts it where it ended.
-                {
-                    const bool ok = window_->selfTestUndoRedo();
-                    check("undo/redo steps a whole drag"
-                              + (ok ? juce::String() : " -- " + window_->selfTestNote()),
-                          ok);
-                }
+                checkNoted("undo/redo steps a whole drag", window_->selfTestUndoRedo());
 
                 // **An inspector edit, posted.** The panel edits the document and
                 // tells the host asynchronously, so this step only types the
                 // number; the undo is checked on the next tick, once the message
                 // loop has delivered the change.
-                {
-                    const bool ok = window_->selfTestInspectorValueEdit();
-                    check("typing a value into the inspector"
-                              + (ok ? juce::String() : " -- " + window_->selfTestNote()),
-                          ok);
-                }
+                checkNoted("typing a value into the inspector", window_->selfTestInspectorValueEdit());
                 break;
 
             case 8:
                 // The message loop has delivered the edit the last step posted, so
                 // Undo has to have a step to take and the number has to go back.
-                {
-                    const bool ok = window_->selfTestInspectorUndo();
-                    check("undoing an inspector edit"
-                              + (ok ? juce::String() : " -- " + window_->selfTestNote()),
-                          ok);
-                }
+                checkNoted("undoing an inspector edit", window_->selfTestInspectorUndo());
                 break;
 
             default:
@@ -313,6 +266,10 @@ private:
         say(juce::String(ok ? "  ok   " : "  FAIL ") + what);
         if (!ok)
             ++failures_;
+    }
+
+    void checkNoted(const juce::String& what, bool ok) {
+        check(ok ? what : what + " -- " + window_->selfTestNote(), ok);
     }
 
     static void say(const juce::String& text) {

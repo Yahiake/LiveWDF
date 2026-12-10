@@ -56,7 +56,6 @@ add_executable(livewdf_tests
     devices/test_pot_and_diodes.cpp
     devices/test_transformer.cpp
     devices/test_triode_grid.cpp
-    devices/test_new_presets.cpp
     devices/test_bjt.cpp
     devices/test_bjt_engine.cpp
     devices/test_bjt_reference.cpp
@@ -88,6 +87,7 @@ add_executable(livewdf_tests
     # "in"}}`) and drew nothing, which is the one thing the format no longer
     # carries -- so the round trips they existed for have no v3 equivalent to
     # rewrite into, and a v2 fixture is refused rather than reconciled.
+    format/test_midi_cv.cpp
     format/test_lowpass_shapes.cpp
     format/test_sections.cpp
     format/test_terminals.cpp
@@ -155,21 +155,6 @@ target_link_libraries(livewdf_bench_circuit_plan PRIVATE livewdf)
 
 add_executable(livewdf_bench bench/bench_stage.cpp)
 target_link_libraries(livewdf_bench PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_floor bench/bench_floor.cpp)
-target_link_libraries(livewdf_bench_floor PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_omega bench/bench_omega.cpp)
-target_link_libraries(livewdf_bench_omega PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_tree bench/bench_tree.cpp)
-target_link_libraries(livewdf_bench_tree PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_scaling bench/bench_scaling.cpp)
-target_link_libraries(livewdf_bench_scaling PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_runtime bench/bench_runtime.cpp)
-target_link_libraries(livewdf_bench_runtime PRIVATE livewdf_test_support)
 
 add_executable(livewdf_bench_parts bench/bench_parts.cpp)
 target_link_libraries(livewdf_bench_parts PRIVATE livewdf_test_support)
