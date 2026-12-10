@@ -885,6 +885,7 @@ struct OpAmpDevice {
     }
     static std::array<std::string_view, 5> nodes(const OpAmp& e) { return {e.out, e.neg, e.pos, e.vcc, e.vee}; }
     static constexpr std::array active{0, 1, 2};
+    static constexpr bool scalarClosedForm = false;
 };
 
 }  // namespace wdf

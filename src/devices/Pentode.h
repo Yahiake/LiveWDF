@@ -824,6 +824,7 @@ struct PentodeDevice {
     static FlowPins flow(const Pent& e, const auto& isRail) { return commonFlow(e.g, {e.p, e.s}, e.k, isRail); }
     static std::array<std::string_view, 4> nodes(const Pent& e) { return {e.p, e.s, e.g, e.k}; }
     static constexpr std::array active{0, 1, 2};
+    static constexpr bool scalarClosedForm = false;
 };
 
 }  // namespace wdf

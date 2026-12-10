@@ -498,6 +498,7 @@ struct BjtDevice {
     static FlowPins flow(const Bjt& e, const auto& isRail) { return commonFlow(e.b, {e.c}, e.e, isRail); }
     static std::array<std::string_view, 3> nodes(const Bjt& e) { return {e.c, e.b, e.e}; }
     static constexpr std::array active{0, 1};
+    static constexpr bool scalarClosedForm = false;
     static constexpr int nodePorts = 2;
     using Values = BjtModel;
     static constexpr Param<Values> params[] = {
