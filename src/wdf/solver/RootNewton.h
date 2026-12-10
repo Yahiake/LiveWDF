@@ -12,8 +12,6 @@
 #include "wdf/solver/RootResidual.h"
 #include "wdf/solver/PentodePlatePair.h"
 #include "wdf/solver/RootJacobian.h"
-#include "wdf/solver/SharedNewtonColumns.h"
-#include "wdf/solver/TriodeDomainTransfer.h"
 #include "wdf/solver/RootClosedForms.h"
 
 #if defined(_MSC_VER)
@@ -35,8 +33,6 @@ struct NewtonContext {
     const std::vector<double>& vOc;
     const std::vector<double>& Z;
     const std::vector<double>& Zred;
-    SharedNewtonColumns* sharedColumns;
-    const TriodeDomainTransfer* triodeTransfer;
     const std::vector<double>& vvPrev;
     const std::vector<double>& vvPrev2;
     const std::vector<double>& predUp;
@@ -139,9 +135,7 @@ public:
     static inline void residualInto(const NewtonContext& ctx, const std::vector<double>& v,
                                     const std::vector<double>& vOc, const std::vector<double>& Z,
                                     const std::vector<double>& i, std::vector<double>& F) noexcept {
-        if (ctx.sharedColumns && ctx.sharedColumns->residual(
-                v.data(), vOc.data(), i.data(), ctx.redCol.data(), ctx.K, F.data())) {
-        } else if (!ctx.Zred.empty()) {
+        if (!ctx.Zred.empty()) {
             RootResidual::residualIntoFast(
                 v.data(), vOc.data(), ctx.Zred.data(), i.data(), F.data(),
                 ctx.redCol.data(), ctx.nRed, ctx.K);
@@ -388,43 +382,31 @@ public:
 
             const double firstBase = base;
             tPhase = tick();
-            const bool compact = ctx.sharedColumns && ctx.sharedColumns->available();
-            const auto assembleFull = [&] {
-                if (!ctx.Zred.empty()) {
-                    RootJacobian::reducedAssembleFast(
-                        ctx.Zred.data(), ctx.J.data(), ctx.F.data(), ctx.nRed, ctx.K,
-                        ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
-                } else {
-                    RootJacobian::reducedAssemble(
-                        ctx.Z.data(), ctx.J.data(), ctx.F.data(), ctx.redCol.data(), ctx.nRed, ctx.K,
-                        ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
-                }
-            };
-            if (compact)
-                ctx.sharedColumns->assemble(ctx.J.data(), ctx.F.data(), ctx.K,
-                                            ctx.redCol.data(), ctx.rootDevices);
-            else
-                assembleFull();
+            if (!ctx.Zred.empty()) {
+                RootJacobian::reducedAssembleFast(
+                    ctx.Zred.data(), ctx.J.data(), ctx.F.data(), ctx.nRed, ctx.K,
+                    ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
+            } else {
+                RootJacobian::reducedAssemble(
+                    ctx.Z.data(), ctx.J.data(), ctx.F.data(), ctx.redCol.data(), ctx.nRed, ctx.K,
+                    ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
+            }
             if (ctx.prof)
                 tock(ctx.prof->jacobian);
 
             tPhase = tick();
-            bool solved = compact && ctx.sharedColumns->finish(ctx.F.data(), ctx.K, ctx.dv.data());
-            if (!solved) {
-                if (compact)
-                    assembleFull();
-                if (ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty()) {
-                    solved = detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed);
-                    if (solved)
-                        RootJacobian::backsubFast(ctx.rN.data(), ctx.Zred.data(), ctx.F.data(),
-                                                   ctx.nRed, ctx.K, ctx.dv.data());
-                } else {
-                    solved = !ctx.Zred.empty()
-                        ? RootJacobian::reducedFinishFast(ctx.Mr.data(), ctx.rN.data(), ctx.nRed,
-                              ctx.Zred.data(), ctx.F.data(), ctx.K, ctx.dv.data())
-                        : RootJacobian::reducedFinish(ctx.Mr.data(), ctx.rN.data(), ctx.nRed,
-                              ctx.Z.data(), ctx.F.data(), ctx.redCol.data(), ctx.K, ctx.dv.data());
-                }
+            bool solved;
+            if (ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty()) {
+                solved = detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed);
+                if (solved)
+                    RootJacobian::backsubFast(ctx.rN.data(), ctx.Zred.data(), ctx.F.data(),
+                                               ctx.nRed, ctx.K, ctx.dv.data());
+            } else {
+                solved = !ctx.Zred.empty()
+                    ? RootJacobian::reducedFinishFast(ctx.Mr.data(), ctx.rN.data(), ctx.nRed,
+                          ctx.Zred.data(), ctx.F.data(), ctx.K, ctx.dv.data())
+                    : RootJacobian::reducedFinish(ctx.Mr.data(), ctx.rN.data(), ctx.nRed,
+                          ctx.Z.data(), ctx.F.data(), ctx.redCol.data(), ctx.K, ctx.dv.data());
             }
             if (ctx.prof)
                 tock(ctx.prof->lu);
@@ -466,7 +448,7 @@ public:
             // full residual. A few more backtracks avoid a discarded sample in
             // Preview. Fast and Accurate always retry a failed pass, which gets
             // past the rail in a few steps; there they only creep along it.
-            const int maxTrials = allowExtraBacktracking && compact && ctx.skipIdenticalRetry && !ctx.opAmps.empty() ? 10 : 4;
+            const int maxTrials = allowExtraBacktracking && ctx.skipIdenticalRetry && !ctx.opAmps.empty() ? 10 : 4;
             int h = 0;
             for (; h < maxTrials; ++h) {
                 ++ctx.lineTrials;
@@ -573,12 +555,10 @@ public:
     }
 
     static bool pinDomains(NewtonContext& ctx, const BlockView& view) noexcept {
-        const bool folded = ctx.triodeTransfer && ctx.triodeTransfer->fold(
-            view, ctx.vOc.data(), ctx.ii.data(), ctx.dv.data());
         return RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             const_cast<unsigned char*>(ctx.triodeDomainPin.data()), ctx.comp,
-            ctx.rootDevices.data(), ctx.K, folded ? ctx.dv.data() : nullptr);
+            ctx.rootDevices.data(), ctx.K);
     }
 
     /// The callers pin from the previous sample's currents before solving, so

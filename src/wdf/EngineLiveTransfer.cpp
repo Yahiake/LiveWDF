@@ -136,16 +136,10 @@ void Engine::prepareExactRoutes(size_t inputSource, int outputNode) {
         prepareBipolarPreview(inputSource, outputNode);
     if (exactRoute(exact::lamp))
         prepareLampReplay();
-    const bool folded = lamp_.held > 0.0;
-    if (exactRoute(exact::shared))
-        sharedNewtonColumns_.prepare(folded ? lamp_.Zred : Zred_, K_, folded ? lamp_.nRed : nRed_,
-                                     folded ? lamp_.devices : rootDevices_);
-    if (exactRoute(exact::triode))
-        triodeDomainTransfer_.prepare(folded ? lamp_.Z : Z_, K_, rootDevices_);
 }
 
 unsigned exact::routes(bool fast) {
-    return packed | triode | optical | (fast ? 0 : plan | affine | motion | shared | zerorows);
+    return packed | optical | (fast ? 0 : plan | affine | motion | zerorows);
 }
 
 bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
@@ -166,17 +160,11 @@ void Engine::prepareCompiledPreview(size_t inputSource, int outputNode, bool all
         railedJunction_ = junctionSource->railedJunction_;
     } else
         prepareLoadedJunctionPreview(inputSource);
-    sharedNewtonColumns_.prepare(Zred_, K_, nRed_, rootDevices_);
-    triodeDomainTransfer_.prepare(Z_, K_, rootDevices_);
     prepareSlowLag();
     if (lampSource && lampSource->lamp_.period)
         lamp_ = lampSource->lamp_;
     else
         prepareLampReplay(quickLamp);
-    if (lamp_.held > 0.0) {
-        sharedNewtonColumns_.prepare(lamp_.Zred, K_, lamp_.nRed, lamp_.devices);
-        triodeDomainTransfer_.prepare(lamp_.Z, K_, rootDevices_);
-    }
 }
 
 void EngineStep::prepareLampReplay(bool quick) {
@@ -574,8 +562,6 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
             lagRevision_ = lagPrepared ? linearRebuilds() : -1;
         }
         if (setup.compiledPreview_ || setup.exactRoutes_) {
-            std::swap(sharedNewtonColumns_, preparedEngine.sharedNewtonColumns_);
-            std::swap(triodeDomainTransfer_, preparedEngine.triodeDomainTransfer_);
             std::swap(packedDrive_, preparedEngine.packedDrive_);
             if (!packedDrive_.panels.empty())
                 packedDrive_.revision = linearRebuilds();
@@ -610,10 +596,6 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
     auto live = transfer(*this);
     auto prepared = transfer(*setup.prepared_);
     live.swap(prepared);
-    if (!setup.compiledPreview_) {
-        sharedNewtonColumns_.refresh(Zred_, K_, nRed_);
-        triodeDomainTransfer_.refresh(Z_, K_);
-    }
     ++linearRebuilds_;
     circuitPlanRevision_ = preparedEngine.circuitPlanPrepared() ? linearRebuilds() : -1;
     installPreview();

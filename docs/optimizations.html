@@ -152,9 +152,6 @@
         <tr><th scope="row">Falls back to</th><td>The full set of tubes when the guards do not hold.</td></tr>
       </table></div>
 
-      <h3>Shared columns</h3>
-      <p>Parts wired in parallel inject the same column into the network. The solver then solves for their summed current once and splits it, instead of carrying each as a separate unknown. Not measured on its own; exact.</p>
-
       <h3>Knob moves without rebuilding</h3>
       <p>A knob ramps over 15 ms, updated every eight samples, and lands exactly on its end value. A pot move only changes a few conductances, so instead of rebuilding the network the engine applies a small prepared correction from storage made at load. The capacitor and delay states carry straight through, and the circuit's blocks follow the moving pot instead of falling back to the joint solve.</p>
       <div class="facts-wrap"><table class="facts">
@@ -541,6 +538,7 @@
         <li><strong>Fine blocks with relaxation sweeps</strong> inside one tightly coupled group. Nothing but a bench flag switched them on, and the 2026-12-10 path audit found they never ran on the factory devices.</li>
         <li><strong>A bracketed FET fallback</strong> behind the JFET and MOSFET closed forms. The 2026-12-10 path audit found it never fired on the 141 factory devices in Preview or Fast; a closed form that fails now hands the sample to the joint solve.</li>
         <li><strong>The compiled drive matrix</strong>, capacitor states and sources composed into one prepared matrix per node. Off, its 14 users nulled at −132 to −175 dB with no more CPU in the 2026-12-10 path audit; the packed rows do the same work.</li>
+        <li><strong>Shared columns and the triode domain transfer</strong>: parallel parts solved as one summed current, and packed plate and grid rows for the triode domain choice. With either off all 10 renders of the 2026-12-10 path audit were bit-identical and CPU did not rise.</li>
         <li><strong>Automatic Lite while playing.</strong> It kept switching a chosen Full back to Lite. Now Full or Lite is picked once at load and is yours after that.</li>
       </ul>
     </section>

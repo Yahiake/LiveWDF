@@ -587,8 +587,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         auto& L = lamp_;
         if (L.foldedControls != liveControlRevision()) {
             foldLamp();
-            sharedNewtonColumns_.refresh(L.Zred, K_, L.nRed);
-            triodeDomainTransfer_.refresh(L.Z, K_);
         }
         // Held part solved with the circuit; the swing on top reads the other ports' currents one sample late.
         const size_t r = size_t(L.port);
