@@ -820,6 +820,9 @@ struct PentodeDevice {
     using Element = Pent;
     static std::array<PortPins, 3> rootPorts(const Pent& e) { return {{{e.p, e.k}, {e.g, e.k}, {e.s, e.k}}}; }
     static constexpr std::array swing{Swing::Plate, Swing::Grid, Swing::Plate};
+    static constexpr std::string_view prefix = "P";
+    static FlowPins flow(const Pent& e, const auto& isRail) { return commonFlow(e.g, {e.p, e.s}, e.k, isRail); }
+    static std::array<std::string_view, 4> nodes(const Pent& e) { return {e.p, e.s, e.g, e.k}; }
     static constexpr std::array active{0, 1, 2};
 };
 
