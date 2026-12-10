@@ -1,7 +1,6 @@
 #include "lean_models.h"
 #include "../../../embedded/rig_budget.h"
 #include "../opengp5/lean_link.h"
-#include "../audio/lean_looper.h"
 #include <math.h>
 #include <string.h>
 
@@ -41,12 +40,6 @@ uint32_t lean_budget_limit(void)
     for (unsigned s = 0; s < LEAN_SLOTS; s++) empty.slot[s].model = LEAN_NO_MODEL;
     empty.ctl = 0;
     return patch_fit(&empty, LEAN_SLOTS, 0).limit_cycles;
-}
-
-uint32_t lean_looper_cycles(unsigned state)
-{
-    return state == LEAN_LOOP_RECORDING || state == LEAN_LOOP_OVERDUB ? LEAN_LOOP_REC_CYCLES
-           : state == LEAN_LOOP_PLAYING ? LEAN_LOOP_PLAY_CYCLES : 0u;
 }
 
 uint32_t lean_patch_cycles(const lean_patch *p) { return patch_fit(p, LEAN_SLOTS, 0).total_cycles; }

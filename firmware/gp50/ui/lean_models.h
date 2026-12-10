@@ -14,16 +14,15 @@
  * device-costs-52a.json): a 32-sample block is the devices (their worst marks x 0.853: the worst blocks of different
  * slots don't coincide; tools/measured.json) plus a fixed part per window, idle 50.2k, playing 71.0k, recording
  * 80.9k (platform, audio link, start lag, status replies), rms error 2.4k. A patch takes the block less 10 %, less
- * twice the idle part per 64. The looper's states add 10.1k per 64: their worst, the record -> play switch, 4.6k per 32,
- * x 2 x 1.1 (its window over idle 3.2k per 32 once the main loop runs from code RAM, session 25); it is refused where
- * they do not fit (lean_ui.c). */
+ * twice the idle part per 64. The looper is reserved up front, outside every patch, so it can always record: its worst
+ * state, the record -> play switch, 4.6k per 32, x 2 x 1.1 = 10.1k per 64 (its window over idle 3.2k per 32 once the
+ * main loop runs from code RAM, session 25). */
 #define LEAN_FIXED_CYCLES 100340u
-#define LEAN_LIMIT_CYCLES (LEAN_BLOCK_CYCLES * 10u / 11u - LEAN_FIXED_CYCLES)
+#define LEAN_LOOP_CYCLES 10087u
+#define LEAN_LIMIT_CYCLES (LEAN_BLOCK_CYCLES * 10u / 11u - LEAN_FIXED_CYCLES - LEAN_LOOP_CYCLES)
 #ifndef GP5_BLOCK
 #define GP5_BLOCK 64u
 #endif
-#define LEAN_LOOP_REC_CYCLES 10087u
-#define LEAN_LOOP_PLAY_CYCLES 10087u
 #define LEAN_RAM_ARENA 7560u            /* per Lite slot: the largest Lite (5150 III) is 7556 B; ten fit the 128 KB bank */
 /* A patch with slots on the control CPU (lean_patch.ctl): the DSP waits for the run's answer, which comes first in
  * the link's exchange; the wire's bytes up to it per 64 samples, 111 cycles a byte (SPI-1 divider 7) */
@@ -116,7 +115,6 @@ extern const char *const lean_kind_name[LEAN_KINDS];
 uint32_t lean_model_cycles(unsigned model);               /* 0 for none */
 uint32_t lean_model_ctl_cycles(unsigned model);           /* the control CPU's, scaled to the DSP block; 0 for none */
 uint32_t lean_budget_limit(void);                         /* cycles a patch may take */
-uint32_t lean_looper_cycles(unsigned state);              /* enum lean_loop_state: the looper's worst block over idle */
 uint32_t lean_patch_cycles(const lean_patch *p);
 /* The cycles p would take with `model` (or LEAN_NO_MODEL) in `slot`; *fits says whether it is admitted. */
 uint32_t lean_budget_try(const lean_patch *p, unsigned slot, unsigned model, int *fits);

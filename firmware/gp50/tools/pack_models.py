@@ -32,7 +32,7 @@ CAB_ALLPASS = 1                                 # second-order all-pass sections
 TARGET_DBFS = -20                               # every factory patch's rms on take-143950, by its level
 CYCLES_PER_KSLOT, BLOCK = 2590, 278464
 FIXED = 100340                                   # lean_models.h LEAN_FIXED_CYCLES, measured on the pedal
-LOOPER = {'yes': 10087, 'play-only': 10087}      # lean_models.h LEAN_LOOP_*
+LOOPER = 10087                                   # lean_models.h LEAN_LOOP_CYCLES, reserved before any device
 PEDAL = set()                                    # measured.json pedal: devices with a mark on the pedal, the only ones packed
 # The control CPU (lean_firmware.c on_block) takes a run of Lites and mod pedals that don't fit the DSP, answering in
 # the next exchange: per block its instructions (rig_emu.py --ctl, a knob move's included) times CTL_CPI plus CTL_WET
@@ -460,11 +460,7 @@ def cycles(slots):
 
 
 def limit():
-    return BLOCK * 10 // 11 - FIXED
-
-
-def looper(total):
-    return next((k for k, c in LOOPER.items() if total + c <= limit()), 'no')
+    return BLOCK * 10 // 11 - FIXED - LOOPER
 
 
 def c_str(s):
@@ -651,12 +647,12 @@ def main():
                                                                            'step_knob': m['step_knob']} if 'throws' in m else {}))
                             for m in models],
                     patches=[dict(name=p, models=[models[i[0]]['name'] for i in s if i is not None], cycles=t, level=lv,
-                                  percent_of_limit=round(pc, 1), looper=looper(t), slots=s, order=o, ctl=ctl)
+                                  percent_of_limit=round(pc, 1), slots=s, order=o, ctl=ctl)
                              for (p, s, o, ctl), (_, t, pc), lv in zip(patches, report, levels)],
                     pack_bytes=sum(len(m['data']) for m in models))
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=1))
     for p, t, pc in report:
-        print(f'{p:14} {t:7} cycles {pc:5.1f} % of the limit, looper {looper(t)}')
+        print(f'{p:14} {t:7} cycles {pc:5.1f} % of the limit')
     print(f'{len(models)} models, {manifest["pack_bytes"]} bytes of model data')
     if any(t > limit() for _, t, _ in report):
         sys.exit('a factory patch does not fit the budget')

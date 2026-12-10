@@ -96,7 +96,7 @@ def sweep(g, l, patches, out, only):
     rows, f = [], (out / 'sweep.csv').open('a', newline='')
     w = csv.writer(f)
     if not f.tell():
-        w.writerow(['patch', 'name', 'looper', 'ctl', 'window', 'whole', 'dt', 'lag', 'late', 'ctl_pct', 'rig', 'looper_worst',
+        w.writerow(['patch', 'name', 'ctl', 'window', 'whole', 'dt', 'lag', 'late', 'ctl_pct', 'rig', 'looper_worst',
                     'busy', 'gap', *KINDS, 'state', 'pump', 'pump_cmd', 'b_dt', 'b_lag', 'b_gap', 'b_pre', 'b_rig', 'b_mid',
                     'b_loop', 'b_post', 'b_wait', 'b_tail', 'b_cmd', 'b_loopbits', 'b_mem', 'p_dt', 'p_lag', 'p_gap', 'p_loop', 'p_rig'])
     for n in only or range(len(patches)):
@@ -110,14 +110,13 @@ def sweep(g, l, patches, out, only):
         time.sleep(2)
         clear(), time.sleep(4)
         got = [('idle', marks())]
-        if only or p['looper'] != 'no':                    # each window from its command on, the loop cleared after
-            clear(), press(1), time.sleep(2.5)
-            got.append(('record', marks()))
-            clear(), press(1), time.sleep(2.5)
-            got.append(('play', marks()))
-            press(5), time.sleep(2)                       # the UI holds the loop's share 1.5 s after it drops
+        clear(), press(1), time.sleep(2.5)                # each window from its command on, the loop cleared after
+        got.append(('record', marks()))
+        clear(), press(1), time.sleep(2.5)
+        got.append(('play', marks()))
+        press(5), time.sleep(2)
         for name, r in got:
-            w.writerow([n, p['name'], p['looper'], p['ctl'], name, *r.values()])
+            w.writerow([n, p['name'], p['ctl'], name, *r.values()])
             rows.append((n, p['name'], name, r))
         f.flush()
         print(f'P{n} {p["name"]}: ' + ', '.join(f'{k} {r["whole"]} late {r["late"]}' for k, r in got), flush=True)

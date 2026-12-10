@@ -501,8 +501,7 @@ int fw_param_set(uint32_t id, uint32_t value)
 {
     if (id >= 0x100u && id < 0x100u + lean_factory_count) return lean_ui_patch(id - 0x100u);
     if (id == 0x200u) { send(LEAN_ID_TEST, value); return 1; }
-    if (id == 0x201u) return lean_ui_looper((int)value);
-    if (id == 0x203u) { lean_engine_looper((int)value); return 1; }
+    if (id == 0x201u || id == 0x203u) { lean_engine_looper((int)value); return 1; }
     if (id == 0x204u) { lean_engine_tuner((int)(value & 1u), (int)(value >> 1 & 1u)); return 1; }
     if (id == 0x205u && (value >> 8) < LEAN_SLOTS) { lean_engine_slot_on(value >> 8, (int)(value & 1u)); return 1; }
     if (id == 0x202u && (value >> 16) < LEAN_SLOTS && (value >> 8 & 0xFFu) < LEAN_KNOBS) {
