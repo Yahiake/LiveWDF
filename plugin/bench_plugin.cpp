@@ -3182,16 +3182,17 @@ bool checkPowerAmp(const juce::File& file) {
         const auto switches = processor.getSwitchGroups();
         const int index = static_cast<int>(std::ranges::find(switches, preampSection->switches.front(), &wdf::LiveControlGroup::name) - switches.begin());
         const int drawn = processor.getSwitchGroupPosition(index);
+        const auto other = [](int position) { return position == 0 ? 1 : 0; };
         const bool variant = std::ranges::any_of(doc.profileSections, [&](const wdf::ProfileSection& section) {
             const auto fitted = section.when.find(preampSection->switches.front());
-            return section.type == "preamp" && fitted != section.when.end() && fitted->second == 1 - drawn;
+            return section.type == "preamp" && fitted != section.when.end() && fitted->second == other(drawn);
         });
         const auto preampLiteAt = [&](int position) {
             processor.setSwitchGroupPosition(index, position);
             processor.applyPendingCircuitOptions();
             return processor.preampLight_;
         };
-        if (!processor.preampLight_ || preampLiteAt(1 - drawn) != variant || !preampLiteAt(drawn)) {
+        if (!processor.preampLight_ || preampLiteAt(other(drawn)) != variant || !preampLiteAt(drawn)) {
             std::fprintf(stderr, "The preamp Lite plays off the throws it was fitted at\n");
             return false;
         }
@@ -3210,13 +3211,13 @@ bool checkPowerAmp(const juce::File& file) {
             std::vector<int> at;
             for (size_t i = 0; i < count; ++i) {
                 at.push_back(static_cast<int>(std::ranges::find(switches, names[i], &wdf::LiveControlGroup::name) - switches.begin()));
-                placeholder.when[names[i]] = 1 - processor.getSwitchGroupPosition(at.back());
+                placeholder.when[names[i]] = other(processor.getSwitchGroupPosition(at.back()));
             }
             auto withVariant = doc;
             withVariant.profileSections.push_back(placeholder);
             const auto variantPlaysAt = [&](bool moved) {
                 for (size_t i = 0; i < count; ++i)
-                    fresh.setSwitchGroupPosition(at[i], moved ? placeholder.when[names[i]] : 1 - placeholder.when[names[i]]);
+                    fresh.setSwitchGroupPosition(at[i], moved ? placeholder.when[names[i]] : other(placeholder.when[names[i]]));
                 fresh.applyPendingCircuitOptions();
                 const auto played = fresh.getCurrentDocument().sections();
                 return fresh.preampLight_ && !std::ranges::find(played, "preamp", &wdf::ProfileSection::type)->when.empty();
