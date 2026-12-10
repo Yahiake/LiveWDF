@@ -1,8 +1,8 @@
-// fit-tools/autolite.py's recipes ported unchanged from their fitters: drive and eq from loss-balance-grid-2026-12-03/fitter/iir,
-// preamp from preamp-K-grid-2026-12-03/fitter (17-point curves, knob warp, level knobs fading out), power from
-// fit-records-2026-12-03/autofit/iir finetune.py (Adam from the shipped profile, band loss, FIR late-tap penalty). fastfit.py's
-// model and objective, poolfit.py's stages: pool view and flatten, drive_start, polarity, prune masks, L-BFGS with torch's
-// strong-Wolfe search, the knob FIR untied, Adam with a cosine rate on batches of 16.
+// The gain kinds' and the power amp's model and loss on LiteFitCore.h's driver. fit-tools/autolite.py's recipes ported from their
+// fitters: drive and eq from loss-balance-grid-2026-12-03/fitter/iir, preamp from preamp-K-grid-2026-12-03/fitter (17-point
+// curves, knob warp, level knobs fading out), power from fit-records-2026-12-03/autofit/iir finetune.py (from the shipped profile,
+// band loss, FIR late-tap penalty). fastfit.py's model and objective, poolfit.py's stages: pool view and flatten, drive_start,
+// polarity, prune masks, then L-BFGS and Adam as the setting says.
 // The gradient is hand-written: pieces sit in the lanes of a 4-wide vector, one thread runs a pack of four through the
 // forward pass (every intermediate kept, float like the fitter), the loss and its gradient, then the reverse-time adjoints.
 // Random draws use torch's CPU generator (mt19937), so a fit picks the pieces and batches the reference picks.
@@ -40,7 +40,6 @@
 namespace livewdf::litefit {
 namespace {
 
-constexpr int adamSteps = 1000, adamBatch = 16;
 constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satWave = 2, satEdge = 4, satThr = 1.5, satSoft = .25, wLevel = .002,
                  wDc = 1, wLateTap = .005, wAmount = .01, melKnee = .1;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, mels = 256, bandCount = 5;
@@ -60,7 +59,7 @@ constexpr int sectionKind[] = {0, 1, 2, 2, 2};
 constexpr const char* sectionType[] = {"low_cut", "low_shelf", "peak"};
 constexpr double bandEdges[] = {0, 300, 2000, 6000, 12000, 24000};
 
-// autolite RECIPE per kind with the fitter defaults it leaves in place (lbfgsPieces 0: no L-BFGS, the fit starts from a profile)
+// autolite RECIPE per kind with the fitter defaults it leaves in place (lbfgsPieces 0: the power amp, which continues its shipped profile)
 struct Recipe {
     int lbfgsPieces, lbfgsIterations, curvePoints, eqLayer;
     double esr, balanceFloor, bands, rate;
@@ -2015,7 +2014,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
     const Recipe r = recipe(kind);
     const auto began = Clock::now();
     auto stageBegan = began;
-    const Setting plan = r.lbfgsPieces ? setting(kind) : Setting{0, 0, adamSteps, 0, pool.length, adamBatch};
+    const Setting plan = setting(kind);
     const double unit = 2.0 * plan.pieces * chunk;  // the samples of one L-BFGS evaluation
     double total = (5 + 1.25 * plan.iterations) * unit + static_cast<double>(plan.adam) * plan.batch * plan.length, done = 0;
     const auto report = [&](const char* stage, double units) {
@@ -2149,8 +2148,8 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         stage("pool view, flatten", 0, 0);
 
         // directfit.py: whole pieces picked evenly over input level, L-BFGS untied from the start, then Adam on the list
-        const int directPieces = set.pieces, directIterations = set.iterations, directAdam = set.adam;
-        if (r.lbfgsPieces) {
+        const int directPieces = set.pieces, directIterations = set.iterations;
+        if (r.lbfgsPieces || directPieces) {
             std::vector<int> pieces;
             if (directPieces) {
                 for (int i = 0, n = std::min(directPieces, K); i < n; i++)
@@ -2161,174 +2160,176 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 if (static_cast<int>(pieces.size()) < r.lbfgsPieces && !directPieces)
                     pieces.push_back(kept[static_cast<size_t>(i)]);
             const Batch first = directPieces ? kernel.batch(pool, pieces, 2 * chunk, chunk, true) : kernel.batch(pool, pieces, chunk, 0, false);
-            const auto seed = [&](Model seeded, const Pool& from, const std::vector<int>& on) {
-                if (!directPieces)
-                    return seeded;
-                // directfit.py: fastfit.break_symmetry(model, 0), then fastfit.spectral_seed on the picked pieces
-                seeded.tied = false;
-                const double biquads = static_cast<double>(std::count(seeded.pattern.begin(), seeded.pattern.end(), biquad));
-                double nth = 0;
-                for (size_t l = 0; l < seeded.pattern.size(); l++) {
-                    const auto& at = seeded.layer[l];
-                    if (seeded.pattern[l] == biquad) {
-                        for (int sec = 2; sec < sections; sec++)
-                            seeded.theta[static_cast<size_t>(at.freq + sec)] += 4 * ((nth + .5) / biquads - .5);
-                        nth++;
-                    } else if (seeded.pattern[l] == clip)
-                        seeded.theta[static_cast<size_t>(at.texture)] = rawBounded(.1, 0, 2);
-                }
-                Stft st(12, 1024, from.length - leadIn);
-                std::vector<int> linear;
-                std::vector<double> response;
-                const auto quiet = [&](const float* a) {
-                    const int n = from.length - leadIn;
-                    const double mean = std::accumulate(a, a + n, 0.0) / n;
-                    return std::sqrt(std::accumulate(a, a + n, 0.0, [&](double sum, float v) { return sum + (v - mean) * (v - mean); }) / (n - 1)) <= 1e-6;
-                };
-                for (const int piece : on) {
-                    const size_t at = static_cast<size_t>(piece) * static_cast<size_t>(from.length) + leadIn;
-                    double db[seedBands];
-                    if (quiet(from.input.data() + at) || quiet(from.target.data() + at))
-                        continue;
-                    transferDb(st, from.input.data() + at, from.target.data() + at, db);
-                    if (std::all_of(db, db + seedBands, [](double v) { return std::isfinite(v); })) {
-                        linear.push_back(piece);
-                        response.insert(response.end(), db, db + seedBands);
+            if (kind != Kind::power) {  // a power amp starts from its shipped profile
+                const auto seed = [&](Model seeded, const Pool& from, const std::vector<int>& on) {
+                    if (!directPieces)
+                        return seeded;
+                    // directfit.py: fastfit.break_symmetry(model, 0), then fastfit.spectral_seed on the picked pieces
+                    seeded.tied = false;
+                    const double biquads = static_cast<double>(std::count(seeded.pattern.begin(), seeded.pattern.end(), biquad));
+                    double nth = 0;
+                    for (size_t l = 0; l < seeded.pattern.size(); l++) {
+                        const auto& at = seeded.layer[l];
+                        if (seeded.pattern[l] == biquad) {
+                            for (int sec = 2; sec < sections; sec++)
+                                seeded.theta[static_cast<size_t>(at.freq + sec)] += 4 * ((nth + .5) / biquads - .5);
+                            nth++;
+                        } else if (seeded.pattern[l] == clip)
+                            seeded.theta[static_cast<size_t>(at.texture)] = rawBounded(.1, 0, 2);
                     }
-                }
-                const Objective seedObjective = [&](const Vec& x, Vec& g) {
-                    Model m = seeded;
-                    m.theta = x;
-                    return seedLoss(m, r, from, linear, response, &g, threads);
-                };
-                const double before = seedLoss(seeded, r, from, linear, response, nullptr, threads);
-                seeded.theta = lbfgs(seedObjective, seeded.theta, 200, [](int, double, int) {});
-                log("spectral seed dB^2 " + number(before) + " -> " + number(seedLoss(seeded, r, from, linear, response, nullptr, threads)));
-                return seeded;
-            };
-            // fastfit.drive_start: every clip's drive scaled alike over a grid, the output level matched, the best kept
-            double best = INFINITY;
-            const auto drive = [&](Model& candidate, double scale) {
-                candidate.tied = !directPieces;
-                for (size_t l = 0; l < candidate.pattern.size(); l++)
-                    if (candidate.pattern[l] == clip) {
-                        candidate.theta[static_cast<size_t>(candidate.layer[l].in)] += std::log(scale);
-                        if (directPieces)  // directfit.scale_drives: the small-signal gain the seed fitted stays
-                            candidate.theta[static_cast<size_t>(candidate.layer[l].out)] -= std::log(scale);
-                    }
-            };
-            // successive halving (Jamieson and Talwalkar 2016): every start on an eighth of the pieces, the best three on all of them
-            std::vector<int> few;
-            for (size_t j = 0; j < pieces.size() && few.size() < std::max<size_t>(lanes, pieces.size() / 8 / lanes * lanes); j += 8)
-                few.push_back(pieces[j]);
-            const Batch firstFew = directPieces ? kernel.batch(pool, few, 2 * chunk, chunk, true) : kernel.batch(pool, few, chunk, 0, false);
-            std::vector<std::pair<Model, std::string>> starts;
-            const auto score = [&](Model candidate, const std::vector<int>& on, const Batch& b, const std::string& name) {
-                const auto out = kernel.forward(candidate, pool, on, chunk);
-                double pp = 0, pt = 0;
-                for (size_t j = 0; j < on.size(); j++) {
-                    const float* y = pool.target.data() + static_cast<size_t>(on[j] + 1) * static_cast<size_t>(pool.length) - chunk;
-                    for (int t = 0; t < chunk; t++) {
-                        const double p = out[j * chunk + static_cast<size_t>(t)];
-                        pp += p * p;
-                        pt += p * y[t];
-                    }
-                }
-                candidate.theta[static_cast<size_t>(candidate.layer.back().out)] += std::log(pp <= 1e-12 ? 1.0 : std::clamp(pt / pp, .05, 20.0));
-                const double loss = kernel.evaluate(candidate, pool, b, nullptr);
-                log("drive_start " + name + " loss " + number(loss));
-                return std::pair{loss, std::move(candidate)};
-            };
-            const auto consider = [&](Model candidate, const std::string& name) { starts.emplace_back(std::move(candidate), name); };
-            const bool measured = directPieces && !std::getenv("LIVEWDF_LITE_OLD_START");
-            if (measured)
-                std::tie(best, model) = measuredStart(kind, pool, pieces, first, kernel, shape, fresh, seed, log);
-            const Model seeded = measured ? model : seed(fresh(shape), pool, pieces);
-            stage("spectral seed", 0, 0);
-            for (int i = 0; i < 13 && !measured; i++) {
-                Model candidate = seeded;
-                drive(candidate, .25 * std::pow(64.0, i / 12.0));
-                consider(candidate, "drive " + number(.25 * std::pow(64.0, i / 12.0)));
-            }
-            if (kind == Kind::drive && !measured) {  // a full-wave rectifier stage (octave fuzz) after the first filter, the clips near-linear
-                constexpr int rectAt = 3;
-                auto withRect = shape;
-                withRect.insert(withRect.begin() + rectAt, "rect");
-                const Model rectified = seed(fresh(withRect), pool, pieces);
-                Model front = fresh({shape.begin(), shape.begin() + rectAt});  // what the stage hears: its knee scale
-                std::copy_n(rectified.theta.begin(), front.curve, front.theta.begin());  // the same layout up to the stage, the knob curves last
-                std::copy(rectified.theta.begin() + rectified.curve, rectified.theta.end(), front.theta.begin() + front.curve);
-                const auto heard = kernel.forward(front, pool, pieces, chunk);
-                std::vector<double> levels(pieces.size());
-                for (size_t j = 0; j < pieces.size(); j++)
-                    for (int t = 0; t < chunk; t++)
-                        levels[j] += heard[j * chunk + static_cast<size_t>(t)] * heard[j * chunk + static_cast<size_t>(t)] / chunk;
-                std::sort(levels.begin(), levels.end());
-                const double median = std::sqrt(levels[levels.size() / 2]), quiet = std::sqrt(levels[levels.size() / 10]) / median;
-                for (int i = -3; i <= 2; i++)  // thresholds off centre by a tenth of the median, or a dead zone at the quiet tenth
-                    for (const double dead : {0.0, quiet}) {
-                        Model candidate = rectified;
-                        drive(candidate, 1.0 / 16);
-                        const double knee = std::clamp(median * std::pow(4.0, i), std::exp(-9.0), std::exp(2.0));
-                        auto& at = candidate.layer[rectAt];
-                        at.unit = median;
-                        candidate.theta[static_cast<size_t>(at.rect + 2)] = dead ? dead : .1;
-                        candidate.theta[static_cast<size_t>(at.rect + 3)] = dead ? dead : -.1;
-                        candidate.theta[static_cast<size_t>(at.rect + 4)] = std::log(knee);
-                        consider(candidate, "rect knee " + number(knee) + (dead ? " dead " + number(dead * median) : ""));
-                    }
-                stage("rect seed", 0, 0);
-            }
-            std::vector<std::pair<double, size_t>> ranked;
-            for (size_t i = 0; i < starts.size(); i++)
-                if (const double loss = score(starts[i].first, few, firstFew, starts[i].second + " (few)").first; !std::isnan(loss))
-                    ranked.emplace_back(loss, i);
-            std::sort(ranked.begin(), ranked.end());
-            std::vector<size_t> finalists;  // the best three and each family's best (plain clip, rectifier): families only compete on all pieces
-            for (const auto& [loss, i] : ranked) {
-                const auto family = starts[i].second.substr(0, starts[i].second.find(' ') + 1);
-                if (finalists.size() < 3 || std::ranges::none_of(finalists, [&](size_t f) { return starts[f].second.starts_with(family); }))
-                    finalists.push_back(i);
-            }
-            for (const size_t i : finalists)
-                if (auto [loss, candidate] = score(starts[i].first, pieces, first, starts[i].second); loss < best) {
-                    best = loss;
-                    model = std::move(candidate);
-                }
-            report("drive start", 5 * unit);
-            stage("start grid", 0, best);
-            {  // fastfit.fit polarity: the loudest quarter of the pieces, at the lag where model and target line up best
-                const auto out = kernel.forward(model, pool, pieces, chunk);
-                std::vector<double> power;
-                for (const int piece : pieces) {
-                    const float* y = pool.target.data() + static_cast<size_t>(piece + 1) * static_cast<size_t>(pool.length) - chunk;
-                    double sum = 0;
-                    for (int t = 0; t < chunk; t++)
-                        sum += static_cast<double>(y[t]) * y[t];
-                    power.push_back(sum / chunk);
-                }
-                auto sorted = power;
-                std::sort(sorted.begin(), sorted.end());
-                const double at = .75 * static_cast<double>(sorted.size() - 1), frac = at - std::floor(at);
-                const size_t lo = static_cast<size_t>(at);
-                const double quantile = sorted[lo] + (lo + 1 < sorted.size() ? (sorted[lo + 1] - sorted[lo]) * frac : 0);
-                double strongest = 0;
-                for (int lag = -32; lag <= 32; lag++) {
-                    double sum = 0;
-                    for (size_t j = 0; j < pieces.size(); j++) {
-                        if (power[j] < quantile)
+                    Stft st(12, 1024, from.length - leadIn);
+                    std::vector<int> linear;
+                    std::vector<double> response;
+                    const auto quiet = [&](const float* a) {
+                        const int n = from.length - leadIn;
+                        const double mean = std::accumulate(a, a + n, 0.0) / n;
+                        return std::sqrt(std::accumulate(a, a + n, 0.0, [&](double sum, float v) { return sum + (v - mean) * (v - mean); }) / (n - 1)) <= 1e-6;
+                    };
+                    for (const int piece : on) {
+                        const size_t at = static_cast<size_t>(piece) * static_cast<size_t>(from.length) + leadIn;
+                        double db[seedBands];
+                        if (quiet(from.input.data() + at) || quiet(from.target.data() + at))
                             continue;
-                        const float* y = pool.target.data() + static_cast<size_t>(pieces[j] + 1) * static_cast<size_t>(pool.length) - chunk;
-                        for (int t = 32; t < chunk - 32; t++)
-                            sum += static_cast<double>(out[j * chunk + static_cast<size_t>(t + lag)]) * y[t];
+                        transferDb(st, from.input.data() + at, from.target.data() + at, db);
+                        if (std::all_of(db, db + seedBands, [](double v) { return std::isfinite(v); })) {
+                            linear.push_back(piece);
+                            response.insert(response.end(), db, db + seedBands);
+                        }
                     }
-                    if (std::fabs(sum) > std::fabs(strongest))
-                        strongest = sum;
+                    const Objective seedObjective = [&](const Vec& x, Vec& g) {
+                        Model m = seeded;
+                        m.theta = x;
+                        return seedLoss(m, r, from, linear, response, &g, threads);
+                    };
+                    const double before = seedLoss(seeded, r, from, linear, response, nullptr, threads);
+                    seeded.theta = lbfgs(seedObjective, seeded.theta, 200, [](int, double, int) {});
+                    log("spectral seed dB^2 " + number(before) + " -> " + number(seedLoss(seeded, r, from, linear, response, nullptr, threads)));
+                    return seeded;
+                };
+                // fastfit.drive_start: every clip's drive scaled alike over a grid, the output level matched, the best kept
+                double best = INFINITY;
+                const auto drive = [&](Model& candidate, double scale) {
+                    candidate.tied = !directPieces;
+                    for (size_t l = 0; l < candidate.pattern.size(); l++)
+                        if (candidate.pattern[l] == clip) {
+                            candidate.theta[static_cast<size_t>(candidate.layer[l].in)] += std::log(scale);
+                            if (directPieces)  // directfit.scale_drives: the small-signal gain the seed fitted stays
+                                candidate.theta[static_cast<size_t>(candidate.layer[l].out)] -= std::log(scale);
+                        }
+                };
+                // successive halving (Jamieson and Talwalkar 2016): every start on an eighth of the pieces, the best three on all of them
+                std::vector<int> few;
+                for (size_t j = 0; j < pieces.size() && few.size() < std::max<size_t>(lanes, pieces.size() / 8 / lanes * lanes); j += 8)
+                    few.push_back(pieces[j]);
+                const Batch firstFew = directPieces ? kernel.batch(pool, few, 2 * chunk, chunk, true) : kernel.batch(pool, few, chunk, 0, false);
+                std::vector<std::pair<Model, std::string>> starts;
+                const auto score = [&](Model candidate, const std::vector<int>& on, const Batch& b, const std::string& name) {
+                    const auto out = kernel.forward(candidate, pool, on, chunk);
+                    double pp = 0, pt = 0;
+                    for (size_t j = 0; j < on.size(); j++) {
+                        const float* y = pool.target.data() + static_cast<size_t>(on[j] + 1) * static_cast<size_t>(pool.length) - chunk;
+                        for (int t = 0; t < chunk; t++) {
+                            const double p = out[j * chunk + static_cast<size_t>(t)];
+                            pp += p * p;
+                            pt += p * y[t];
+                        }
+                    }
+                    candidate.theta[static_cast<size_t>(candidate.layer.back().out)] += std::log(pp <= 1e-12 ? 1.0 : std::clamp(pt / pp, .05, 20.0));
+                    const double loss = kernel.evaluate(candidate, pool, b, nullptr);
+                    log("drive_start " + name + " loss " + number(loss));
+                    return std::pair{loss, std::move(candidate)};
+                };
+                const auto consider = [&](Model candidate, const std::string& name) { starts.emplace_back(std::move(candidate), name); };
+                const bool measured = directPieces && !std::getenv("LIVEWDF_LITE_OLD_START");
+                if (measured)
+                    std::tie(best, model) = measuredStart(kind, pool, pieces, first, kernel, shape, fresh, seed, log);
+                const Model seeded = measured ? model : seed(fresh(shape), pool, pieces);
+                stage("spectral seed", 0, 0);
+                for (int i = 0; i < 13 && !measured; i++) {
+                    Model candidate = seeded;
+                    drive(candidate, .25 * std::pow(64.0, i / 12.0));
+                    consider(candidate, "drive " + number(.25 * std::pow(64.0, i / 12.0)));
                 }
-                if (strongest < 0)
-                    model.polarity = -model.polarity;
+                if (kind == Kind::drive && !measured) {  // a full-wave rectifier stage (octave fuzz) after the first filter, the clips near-linear
+                    constexpr int rectAt = 3;
+                    auto withRect = shape;
+                    withRect.insert(withRect.begin() + rectAt, "rect");
+                    const Model rectified = seed(fresh(withRect), pool, pieces);
+                    Model front = fresh({shape.begin(), shape.begin() + rectAt});  // what the stage hears: its knee scale
+                    std::copy_n(rectified.theta.begin(), front.curve, front.theta.begin());  // the same layout up to the stage, the knob curves last
+                    std::copy(rectified.theta.begin() + rectified.curve, rectified.theta.end(), front.theta.begin() + front.curve);
+                    const auto heard = kernel.forward(front, pool, pieces, chunk);
+                    std::vector<double> levels(pieces.size());
+                    for (size_t j = 0; j < pieces.size(); j++)
+                        for (int t = 0; t < chunk; t++)
+                            levels[j] += heard[j * chunk + static_cast<size_t>(t)] * heard[j * chunk + static_cast<size_t>(t)] / chunk;
+                    std::sort(levels.begin(), levels.end());
+                    const double median = std::sqrt(levels[levels.size() / 2]), quiet = std::sqrt(levels[levels.size() / 10]) / median;
+                    for (int i = -3; i <= 2; i++)  // thresholds off centre by a tenth of the median, or a dead zone at the quiet tenth
+                        for (const double dead : {0.0, quiet}) {
+                            Model candidate = rectified;
+                            drive(candidate, 1.0 / 16);
+                            const double knee = std::clamp(median * std::pow(4.0, i), std::exp(-9.0), std::exp(2.0));
+                            auto& at = candidate.layer[rectAt];
+                            at.unit = median;
+                            candidate.theta[static_cast<size_t>(at.rect + 2)] = dead ? dead : .1;
+                            candidate.theta[static_cast<size_t>(at.rect + 3)] = dead ? dead : -.1;
+                            candidate.theta[static_cast<size_t>(at.rect + 4)] = std::log(knee);
+                            consider(candidate, "rect knee " + number(knee) + (dead ? " dead " + number(dead * median) : ""));
+                        }
+                    stage("rect seed", 0, 0);
+                }
+                std::vector<std::pair<double, size_t>> ranked;
+                for (size_t i = 0; i < starts.size(); i++)
+                    if (const double loss = score(starts[i].first, few, firstFew, starts[i].second + " (few)").first; !std::isnan(loss))
+                        ranked.emplace_back(loss, i);
+                std::sort(ranked.begin(), ranked.end());
+                std::vector<size_t> finalists;  // the best three and each family's best (plain clip, rectifier): families only compete on all pieces
+                for (const auto& [loss, i] : ranked) {
+                    const auto family = starts[i].second.substr(0, starts[i].second.find(' ') + 1);
+                    if (finalists.size() < 3 || std::ranges::none_of(finalists, [&](size_t f) { return starts[f].second.starts_with(family); }))
+                        finalists.push_back(i);
+                }
+                for (const size_t i : finalists)
+                    if (auto [loss, candidate] = score(starts[i].first, pieces, first, starts[i].second); loss < best) {
+                        best = loss;
+                        model = std::move(candidate);
+                    }
+                report("drive start", 5 * unit);
+                stage("start grid", 0, best);
+                {  // fastfit.fit polarity: the loudest quarter of the pieces, at the lag where model and target line up best
+                    const auto out = kernel.forward(model, pool, pieces, chunk);
+                    std::vector<double> power;
+                    for (const int piece : pieces) {
+                        const float* y = pool.target.data() + static_cast<size_t>(piece + 1) * static_cast<size_t>(pool.length) - chunk;
+                        double sum = 0;
+                        for (int t = 0; t < chunk; t++)
+                            sum += static_cast<double>(y[t]) * y[t];
+                        power.push_back(sum / chunk);
+                    }
+                    auto sorted = power;
+                    std::sort(sorted.begin(), sorted.end());
+                    const double at = .75 * static_cast<double>(sorted.size() - 1), frac = at - std::floor(at);
+                    const size_t lo = static_cast<size_t>(at);
+                    const double quantile = sorted[lo] + (lo + 1 < sorted.size() ? (sorted[lo + 1] - sorted[lo]) * frac : 0);
+                    double strongest = 0;
+                    for (int lag = -32; lag <= 32; lag++) {
+                        double sum = 0;
+                        for (size_t j = 0; j < pieces.size(); j++) {
+                            if (power[j] < quantile)
+                                continue;
+                            const float* y = pool.target.data() + static_cast<size_t>(pieces[j] + 1) * static_cast<size_t>(pool.length) - chunk;
+                            for (int t = 32; t < chunk - 32; t++)
+                                sum += static_cast<double>(out[j * chunk + static_cast<size_t>(t + lag)]) * y[t];
+                        }
+                        if (std::fabs(sum) > std::fabs(strongest))
+                            strongest = sum;
+                    }
+                    if (strongest < 0)
+                        model.polarity = -model.polarity;
+                }
+                stage("polarity", 0, best);
             }
-            stage("polarity", 0, best);
 
             const Objective objective = [&](const Vec& x, Vec& g) {
                 model.theta = x;
@@ -2357,9 +2358,8 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         std::mt19937 generator(7);
         double adamLoss = 0, batchSeconds = 0;
         std::map<int, Target> prepared;  // a short list's targets, each piece prepared once
-        const int length = std::min(set.length, pool.length), batchSize = set.pieces ? set.batch : adamBatch;
-        const int steps = directPieces ? directAdam : adamSteps;
-        adam(model.theta, steps, r.rate, [&](int step, Vec& g) {
+        const int length = std::min(set.length, pool.length), batchSize = set.batch;
+        adam(model.theta, set.adam, r.rate, [&](int step, Vec& g) {
             std::vector<int> pick;
             for (int i = 0; i < batchSize; i++)
                 pick.push_back(kept[generator() % static_cast<std::uint32_t>(K)]);
@@ -2371,7 +2371,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             report("Adam", static_cast<double>(batchSize) * length);
         });
         log("Adam batch targets " + number(batchSeconds) + " s");
-        stage("Adam", static_cast<double>(steps) * batchSize * length, adamLoss);
+        stage("Adam", static_cast<double>(set.adam) * batchSize * length, adamLoss);
         polarityCheck();
 
         std::vector<int> unseen;  // up to 64 of the pieces flatten left out, spread over them
