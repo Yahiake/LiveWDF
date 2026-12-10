@@ -748,6 +748,7 @@ def fit(slug, ref=None, log=print):
         timing["fit_s"] = round(fits["sidechain"]["seconds"])
         profile = dict(format="livewdf-dynamics-light", version=1, device=doc.get("name"), sample_rate=RATE, removed=c["removed"],
                        sense=dict(part=c["sense"][0], pin=c["sense"][1]), control=dict(part=c["control"][0], pin=c["control"][1]), **prof)
+        profile = calibrate(doc, profile, slug, log)
         models["sidechain"] = json.dumps(profile, indent=1) + "\n"
         open(f"{work}/sidechain.json", "w").write(models["sidechain"])
     if "whole" in shapes:
@@ -783,6 +784,173 @@ def fit(slug, ref=None, log=print):
     json.dump(rec, open(f"{work}/RESULT.json", "w"), indent=1, default=float)
     return rec
 
+
+
+# ---------------------------------------------------------------- 5b. the static law calibrated to Full
+CAL_STAIR = np.arange(-60., 12.1, 3.)  # up to +12 dBFS: a device whose default threshold sits high still compresses
+CAL_STEP, CAL_FRAME = RATE // 2, RATE // 50
+
+
+def cal_staircase():
+    t = np.arange(CAL_STEP) / RATE
+    return np.concatenate([10 ** (d / 20) * math.sqrt(2) * np.sin(2 * np.pi * 1000 * t) for d in CAL_STAIR]).astype(np.float32)
+
+
+def cal_music():
+    """12 s of the v3 signal's guitar, as played and 12 dB hotter: the detector on program material."""
+    import soundfile
+    x = soundfile.read(f"{DATA}/training-signals/T3K-sweep-v3.wav")[0][85 * RATE:97 * RATE]
+    return np.concatenate([x, 4 * x]).astype(np.float32)
+
+
+def steps(y):
+    """[row, step] means over each staircase step's last 40 %."""
+    return np.array([[r[k * CAL_STEP + int(.6 * CAL_STEP):(k + 1) * CAL_STEP].mean() for k in range(len(CAL_STAIR))] for r in y])
+
+
+def frames(y):
+    """[row, frame] means over 20 ms frames past the first half second."""
+    n = (y.shape[1] - RATE // 2) // CAL_FRAME
+    return y[:, RATE // 2:RATE // 2 + n * CAL_FRAME].reshape(len(y), n, CAL_FRAME).mean(-1)
+
+
+def law_at(entry, pos):
+    """DynamicsLight::Law::at: geometric between the table's evenly spaced positions."""
+    v = entry["values"]
+    if len(v) == 1 or pos is None:
+        return v[0]
+    s = min(max(pos, 0.), 1.) * (len(v) - 1)
+    i = min(int(s), len(v) - 2)
+    return v[i] * (v[i + 1] / v[i]) ** (s - i)
+
+
+def switch_throws(doc):
+    out = {}
+    for c in doc["components"]:
+        if c["type"] == "switch_res":
+            p = c.get("properties", {})
+            out.setdefault(p.get("label") or c["id"], (int(p.get("throws") or 2), int(p.get("select", 0))))
+    return out
+
+
+def side_levels(prof, sense, gains, diode, peaks, attacks, releases):
+    """DynamicsLight::rectify and follow on each row of `sense`: the detector level."""
+    from scipy.signal import lfilter
+    K, P = kernels(), ctypes.POINTER(ctypes.c_double)
+
+    def rbj(high, hz, q, db=0.):
+        w = 2 * math.pi * min(hz, .45 * RATE) / RATE
+        cw, al_, A = math.cos(w), math.sin(w) / (2 * q), 10 ** (db / 40)
+        b = [(1 + cw) / 2, -(1 + cw), (1 + cw) / 2] if high else [1 + al_ * A, -2 * cw, 1 - al_ * A]
+        a = [1 + al_, -2 * cw, 1 - al_] if high else [1 + al_ / A, -2 * cw, 1 - al_ / A]
+        return np.array(b) / a[0], np.array(a) / a[0]
+    h = lfilter(*rbj(True, prof["highpass"]["hz"], prof["highpass"]["q"]), sense - sense[:, :1], axis=1)  # settled at the first sample
+    v = np.array([g * lfilter(*rbj(False, prof["peak"]["hz"], prof["peak"]["q"], 20 * math.log10(pk)), r) for r, g, pk in zip(h, gains, peaks)])
+    v = prof["clip_volts"] * np.tanh(v / prof["clip_volts"])
+    sharp = prof.get("diode_sharpness", 20.)
+    over = (np.sqrt(v * v + 1e-8) - diode) * sharp
+    r = np.ascontiguousarray(np.where(over > 30, over, np.log1p(np.exp(np.minimum(over, 30)))) / sharp)
+    mix = lambda s: np.ascontiguousarray(-np.expm1(-1 / (RATE * np.asarray(s, float))))
+    lv = np.empty_like(r)
+    K.smooth_fwd(*(ctypes.cast(t.ctypes.data, P) for t in (r, lv, mix(releases), mix(attacks), np.zeros(len(r)))), *r.shape)
+    return lv
+
+
+def calibrate(doc, prof, slug, log=print):
+    """The sidechain's static law fitted to Full's: the detector's diode, gain law (one value per position of its knob, or per
+    throw of its switch) and attack/release scale outside, the map to control volts (resting volts per position of its knob,
+    slopes) solved exactly inside, in dB of the gain element's measured law. Full's own sense and control volts drive it: a
+    3 dB 1 kHz staircase at default and at each of those positions, plus program material at default. The fit alone can park
+    the diode above what the sense swings (dbx 160: no gain reduction at any level) or the rest volts off (CS-3 -5 dB)."""
+    from scipy.optimize import least_squares, lsq_linear
+    A = al()
+    sw, pots = switch_throws(doc), A.sp.groups(doc)
+    knob = lambda law: (prof.get(law) or {}).get("knob") if isinstance(prof.get(law), dict) else None
+    grid = lambda k: [t / (sw[k][0] - 1) for t in range(sw[k][0])] if k in sw else list(np.linspace(0, 1, 9))
+    rows = [("default", {}, {})] + [(f"{k}={p:g}", *(({k: p}, {}) if k in pots else ({}, {k: round(p * (sw[k][0] - 1))})))
+                                    for k in dict.fromkeys([knob("gain"), knob("quiescent")]) if k in pots or k in sw for p in grid(k)]
+
+    def position(law, knobs, switches, own):
+        k = knob(law)
+        if not k:
+            return None
+        if k in pots:
+            return knobs.get(k, pots[k]["default"])
+        if k in sw and (own or len(prof[law]["values"]) == sw[k][0]):
+            return switches.get(k, sw[k][1]) / (sw[k][0] - 1)
+        return 0.
+
+    def probe_rows(part, pin, x, rows):
+        """[row, samples] Full's volts at (part, pin), one render per switch setting (the drawn throw moved)."""
+        out = [None] * len(rows)
+        for key in {json.dumps(r[2], sort_keys=True) for r in rows}:
+            idx = [i for i, r in enumerate(rows) if json.dumps(r[2], sort_keys=True) == key]
+            d = json.loads(json.dumps(doc))
+            for c in d["components"]:
+                if c["type"] == "switch_res" and (c.get("properties", {}).get("label") or c["id"]) in json.loads(key):
+                    c["properties"]["select"] = str(json.loads(key)[c.get("properties", {}).get("label") or c["id"]])
+            for i, y in zip(idx, render(A, probe(plain(d), part, pin), x, [rows[i][:2] for i in idx], len(x), tag="cal")):
+                out[i] = y
+        return np.array(out)
+    cache = f"{OUT}/calibration/{slug}-probes.npz"
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    sp_, cp_ = (prof["sense"]["part"], prof["sense"]["pin"]), (prof["control"]["part"], prof["control"]["pin"])
+    if not os.path.exists(cache):
+        x, xm = cal_staircase(), cal_music()
+        control = probe_rows(*cp_, x, rows)
+        lo, hi = control.min(), control.max()
+        lv, ld = gain_law(A, doc, dict(removed=prof["removed"], sense=sp_, control=cp_), lo - .5 * (hi - lo) - .05, hi + .5 * (hi - lo) + .05)
+        np.savez(cache, sense=probe_rows(*sp_, x, rows), control=control, lv=lv, ld=ld, sm=probe_rows(*sp_, xm, rows[:1]), cm=probe_rows(*cp_, xm, rows[:1]))
+    z = np.load(cache)
+    sense, sm, lv, ld = z["sense"], z["sm"], z["lv"], z["ld"]
+    G = lambda c: np.interp(c, lv, ld)
+    cF, cM = steps(z["control"]), frames(z["cm"])
+    slope = np.abs(np.gradient(ld, lv))
+    wm = math.sqrt(cF.size / cM.size)  # program material weighs as much as the whole staircase
+    wt = np.r_[(np.interp(cF, lv, slope) + .05 * slope.max() + 1e-6).ravel(), wm * (np.interp(cM, lv, slope) + .05 * slope.max() + 1e-6).ravel()]
+    swing = max(cF.max() - cF.min(), 1e-3)
+    at = {law: [position(law, r[1], r[2], law in ("gain", "quiescent")) for r in rows] for law in LAWS}
+    peaks, attacks, releases = ([law_at(prof[law], p) for p in at[law]] for law in ("peak_gain", "attack", "release"))
+    gk, qk = knob("gain"), knob("quiescent")
+    ggrid, qgrid = grid(gk) if gk else [0.], grid(qk) if qk else [0.]
+    Q = np.array([[np.interp(p or 0., qgrid, np.eye(len(qgrid))[j]) for p in at["quiescent"]] for j in range(len(qgrid))])
+    pol = 1. if sum(prof["slopes"]) >= 0 else -1.
+    width = [KNOTS[j + 1] - KNOTS[j] for j in range(len(KNOTS) - 1)] + [1e300]
+    hinges = lambda lvl, avg: np.stack([avg(np.clip(lvl - k, 0, w)) for k, w in zip(KNOTS, width)])
+
+    def solve(theta):
+        diode, ta, tr, lg = theta[0], math.exp(theta[1]), math.exp(theta[2]), theta[3:]
+        g = [math.exp(np.interp(p or 0., ggrid, lg)) for p in at["gain"]]
+        B = hinges(side_levels(prof, sense, g, diode, peaks, [a * ta for a in attacks], [r * tr for r in releases]), steps)
+        Bm = hinges(side_levels(prof, sm, g[:1], diode, peaks[:1], [attacks[0] * ta], [releases[0] * tr]), frames)
+        M = np.r_[np.concatenate([np.repeat(Q[:, :, None], cF.shape[1], 2), pol * B]).reshape(len(Q) + len(KNOTS), -1).T,
+                  np.concatenate([np.repeat(Q[:, :1, None], cM.shape[1], 2), pol * Bm]).reshape(len(Q) + len(KNOTS), -1).T]
+        sol = lsq_linear(M * wt[:, None], np.r_[cF.ravel(), cM.ravel()] * wt, bounds=([-np.inf] * len(Q) + [0.] * len(KNOTS), np.inf), method="bvls")
+        c = M @ sol.x
+        return sol.x, c[:cF.size].reshape(cF.shape), c[cF.size:].reshape(cM.shape)
+
+    def resid(theta):
+        _, c, cm = solve(theta)
+        return np.concatenate([(G(c) - G(cF)).ravel(), wm * (G(cm) - G(cM)).ravel(), .1 * ((c - cF) / swing).ravel()])
+    shipped = np.r_[prof["diode_volts"], 0., 0., np.log([law_at(prof["gain"], p if gk else None) for p in ggrid])]
+    starts = [np.r_[d, shipped[1:3], shipped[3:] + math.log(m)] for d in (prof["diode_volts"], .05) for m in np.logspace(-2, 2, 9)]
+    best = min(starts, key=lambda s: float(np.sum(resid(s) ** 2)))  # a parked diode has no gradient: start where the level moves
+    r = least_squares(resid, best, bounds=([0., -3., -3.] + [-np.inf] * len(ggrid), [prof["clip_volts"], 3., 3.] + [np.inf] * len(ggrid)),
+                      diff_step=1e-3, max_nfev=200)
+    sol, c, _ = solve(r.x)
+    out = json.loads(json.dumps(prof))
+    out["diode_volts"] = float(r.x[0])
+    out["gain"]["values"] = [float(v) for v in np.exp(r.x[3:])]
+    for law, scale in (("attack", r.x[1]), ("release", r.x[2])):
+        out[law]["values"] = [float(v * math.exp(scale)) for v in prof[law]["values"]]
+    if qk:
+        out["quiescent"]["values"] = [float(v) for v in sol[:len(Q)]]
+    out["quiescent_volts"] = float(sol[len(Q) // 2] if qk else sol[0])
+    out["slopes"] = [float(pol * v) for v in sol[len(Q):]]
+    err = G(c) - G(cF)
+    log(f"  calibrated to Full: {float(np.sum(resid(shipped) ** 2)):.1f} -> {float(np.sum(r.fun ** 2)):.1f} dB^2, worst step {np.abs(err).max():.2f} dB "
+        f"(default {np.abs(err[0]).max():.2f}), diode {prof['diode_volts']:.3f} -> {out['diode_volts']:.3f} V, times x{math.exp(r.x[1]):.2f} / x{math.exp(r.x[2]):.2f}")
+    return out
 
 
 # ---------------------------------------------------------------- 6. the whole-device shape (no circuit runs)
@@ -1238,6 +1406,12 @@ if __name__ == "__main__":
         fit_job()
     elif sys.argv[1] == "--classify":
         print(json.dumps(classify(sys.argv[2]), indent=1))
+    elif sys.argv[1] == "--calibrate":  # the shipped sidechain Lite of each device, rewritten in place
+        for s in sys.argv[2:]:
+            d = json.loads(git("show", f"{ref_sha()}:{doc_path(s, ref_sha())}"))
+            f = f"{REPO}/schematics/power-profiles/{shipped_file(d)}"
+            out = calibrate(d, json.load(open(f)), shipped_file(d)[:-5])
+            open(f, "w").write(json.dumps(out, indent=1) + "\n")
     else:
         for s in sys.argv[1:]:
             fit(s)
