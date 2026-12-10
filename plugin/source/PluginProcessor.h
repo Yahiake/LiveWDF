@@ -997,6 +997,23 @@ private:
     int samplesPerBlock_ = 512;
 
     bool loadCircuitDocument(const wdf::LiveWDFDocument& doc, bool initializePotParameters, bool readyBeforeSwap = false);
+    // The Lites a load plays and keeps loaded, with their knobs, for the section the player chose.
+    struct LiteChoice {
+        std::unique_ptr<SectionModel> light;
+        std::unique_ptr<SuperSimplePowerAmp> preamp;
+        std::unique_ptr<TremoloLite> tremolo;
+        const wdf::ProfileSection* lightSection;
+        std::vector<wdf::ProfileSection>::const_iterator preampSection;
+        std::string lightJson;
+        bool device, fitted, lightLoaded, profileLoaded, profileAvailable, profileActive;
+        std::vector<std::pair<int, float>> profileControlDefaults;
+        std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs, preampKnobs;
+        bool beforeExactPower, standIn, preampLoaded, preampLight;
+    };
+    LiteChoice chooseLites(const wdf::LiveWDFDocument& doc, const std::vector<wdf::ProfileSection>& sections,
+                           std::vector<wdf::ProfileSection>::const_iterator tremoloSection,
+                           const std::vector<wdf::LiveControlGroup>& groups, AmpSection section, bool hasPowerAmp,
+                           bool initializePotParameters);
     bool shouldForceAccurate() const;
     bool powerAmpProfileControlsAtDefaults() const;
     int effectiveOversamplingChoice(const wdf::LiveWDFDocument& doc) const;
