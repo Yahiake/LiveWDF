@@ -2711,7 +2711,7 @@
   },
   "name": "Helios Type 69 Musicland EQ",
   "outputNode": "out",
-  "oversampling": 2,
+  "oversampling": 4,
   "version": 3,
   "wires": [
     {

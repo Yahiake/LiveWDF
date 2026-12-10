@@ -4339,7 +4339,7 @@ static bool checkLiteLatency(const juce::File& pedalFile, const juce::File& wav)
     return aligned;
 }
 
-// A card whose document asks for 2x plays at the chain's 1x as it plays at the chain's 2x, and its own 1x as before.
+// A card whose document asks for 2x plays Accurate at the chain's 1x as at the chain's 2x, and Preview at 1x as before.
 static bool checkCardOversampling(const juce::File& cardFile, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -4347,10 +4347,10 @@ static bool checkCardOversampling(const juce::File& cardFile, const juce::File& 
     juce::AudioBuffer<float> clip(1, 100 * 128);
     if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
         return false;
-    const auto render = [&](int oversampling, float card) {
+    const auto render = [&](int oversampling, float card, float preview) {
         livewdf::LiveWDFPluginProcessor processor;
         for (const auto* id : {"solve_quality", "compiled_preview"})
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(preview);
         for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
         setOversampling(processor, oversampling);
@@ -4370,15 +4370,17 @@ static bool checkCardOversampling(const juce::File& cardFile, const juce::File& 
         }
         return out;
     };
-    const auto card = render(0, 0.f), chain = render(1, 1.f), before = render(0, 1.f);
-    const auto apart = [&](const std::vector<float>& other) {
+    const auto card = render(0, 0.f, 0.f), chain = render(1, 1.f, 0.f), before = render(0, 1.f, 0.f);
+    const auto preview = render(0, 0.f, 1.f), previewBefore = render(0, 1.f, 1.f);
+    const auto apart = [](const std::vector<float>& one, const std::vector<float>& other) {
         double peak = 0., residue = 0.;
-        for (size_t i = 0; i < card.size() && i < other.size(); ++i)
-            peak = std::max(peak, std::abs(double(card[i]))), residue = std::max(residue, std::abs(double(card[i]) - other[i]));
+        for (size_t i = 0; i < one.size() && i < other.size(); ++i)
+            peak = std::max(peak, std::abs(double(one[i]))), residue = std::max(residue, std::abs(double(one[i]) - other[i]));
         return residue / std::max(peak, 1e-12);
     };
-    std::printf("card 2x vs chain 2x residue %.3g, vs card 1x %.3g of peak\n", apart(chain), apart(before));
-    return card.size() == static_cast<size_t>(clip.getNumSamples()) && chain.size() == card.size() && apart(chain) < 1e-5 && apart(before) > 1e-3;
+    std::printf("card 2x vs chain 2x residue %.3g, vs card 1x %.3g of peak\n", apart(card, chain), apart(card, before));
+    return card.size() == static_cast<size_t>(clip.getNumSamples()) && chain.size() == card.size() && apart(card, chain) < 1e-5 && apart(card, before) > 1e-3
+        && preview.size() == card.size() && apart(preview, previewBefore) < 1e-5;
 }
 
 // An EQ's output stage behind a switch's open throw is still in series: on Lite it clips there, as loud as Full at max boost.

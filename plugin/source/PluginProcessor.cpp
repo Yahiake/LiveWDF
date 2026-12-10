@@ -894,8 +894,9 @@ int LiveWDFPluginProcessor::effectiveOversamplingChoice(const wdf::LiveWDFDocume
     const int chain = static_cast<int>(*apvts_.getRawParameterValue("oversampling"));
     const auto own = std::lround(apvts_.getRawParameterValue("card_oversampling")->load(std::memory_order_relaxed));
     int card = own > 0 ? 1 << (own - 1) : 1;
-    // The document's factor is for a 44.1 or 48 kHz host; a faster one needs less of it, and a phone plays 1x as the chain does.
-    while (own == 0 && !phoneSettings && doc.oversampling > 1 && card < 8 && sampleRate_ * card < 44100. * doc.oversampling)
+    // The document's factor is Accurate's and for a 44.1 or 48 kHz host; a faster one needs less of it, and a phone plays 1x as the chain does.
+    const bool accurate = shouldForceAccurate() || *apvts_.getRawParameterValue("solve_quality") <= 0.5f;
+    while (own == 0 && accurate && !phoneSettings && doc.oversampling > 1 && card < 8 && sampleRate_ * card < 44100. * doc.oversampling)
         card *= 2;
     return kOversamplingFactors[static_cast<size_t>(chain)] >= card ? chain : std::countr_zero(static_cast<unsigned>(card));
 }
