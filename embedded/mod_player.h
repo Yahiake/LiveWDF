@@ -531,15 +531,23 @@ static inline float mod_facing(float phase)
     return x * (1.0f + x2 * (-1.0f / 6.0f + x2 * (1.0f / 120.0f + x2 * (-1.0f / 5040.0f))));
 }
 
+/* Each rotor's facing goes linearly from its angle at the block's start to the one at its end (Leslie.h's speed and
+ * angle, sample by sample): under 2 degrees a block at the horn's fast speed. */
 GP5_CODE_RAM MOD_SMALL static void mod_rotary_process(mod_player *p, float *x, int frames)
 {
     mod_rotary *r = mod_rotary_of(p);
     float gain = 1.0f + 5.0f * p->knob[1], inverse = 1.0f / gain, mix = p->knob[2], co = r->crossover;
-    float low0 = r->low[0], low1 = r->low[1], phase[2] = { r->phase[0], r->phase[1] }, speed[2] = { r->speed[0], r->speed[1] };
-    float target[2], rise[2], fall[2], delay[2], depth[2];
-    for (int k = 0; k < 2; k++)
-        target[k] = p->knob[0] > 0.5f ? r->fast[k] : r->slow[k], rise[k] = r->rise[k], fall[k] = r->fall[k],
-        delay[k] = r->delay[k], depth[k] = r->depth[k];
+    float low0 = r->low[0], low1 = r->low[1], facing[2], step[2], delay[2], depth[2];
+    for (int k = 0; k < 2; k++) {
+        float target = p->knob[0] > 0.5f ? r->fast[k] : r->slow[k], speed = r->speed[k], phase = r->phase[k];
+        facing[k] = mod_facing(phase);
+        for (int i = 0; i < frames; i++) {
+            speed += (target > speed ? r->rise[k] : r->fall[k]) * (target - speed);
+            if ((phase += speed) >= 1.0f) phase -= 1.0f;
+        }
+        r->speed[k] = speed, r->phase[k] = phase;
+        step[k] = (mod_facing(phase) - facing[k]) / (float)frames, delay[k] = r->delay[k], depth[k] = r->depth[k];
+    }
     uint32_t at = r->at;
     for (int i = 0; i < frames; i++) {
         float in = x[i], u = in * gain, wet = 0.0f;
@@ -549,20 +557,17 @@ GP5_CODE_RAM MOD_SMALL static void mod_rotary_process(mod_player *p, float *x, i
         low1 += co * (low0 - low1);
         float band[2] = { driven - low1, low1 };
         for (int k = 0; k < 2; k++) {
-            speed[k] += (target[k] > speed[k] ? rise[k] : fall[k]) * (target[k] - speed[k]);
-            if ((phase[k] += speed[k]) >= 1.0f) phase[k] -= 1.0f;
-            float *ring = r->ring[k], facing = mod_facing(phase[k]);
+            float *ring = r->ring[k], f = facing[k] += step[k];
             ring[at] = band[k];
-            float read = (float)(at + MOD_RING) - (1.0f + delay[k] * (1.0f - facing));
+            float read = (float)(at + MOD_RING) - (1.0f + delay[k] * (1.0f - f));
             uint32_t j = (uint32_t)read;
             float a = ring[j & (MOD_RING - 1)], b = ring[(j + 1) & (MOD_RING - 1)];
-            wet += (1.0f + depth[k] * facing) * (a + (read - (float)j) * (b - a));
+            wet += (1.0f + depth[k] * f) * (a + (read - (float)j) * (b - a));
         }
         at = (at + 1) & (MOD_RING - 1);
         x[i] = in + mix * (wet - in);
     }
     r->low[0] = low0, r->low[1] = low1, r->at = at;
-    for (int k = 0; k < 2; k++) r->phase[k] = phase[k], r->speed[k] = speed[k];
 }
 
 MOD_SMALL static void mod_run(mod_player *p, float *x, int frames, float (*sig)[MOD_BLOCK], uint32_t skip)
