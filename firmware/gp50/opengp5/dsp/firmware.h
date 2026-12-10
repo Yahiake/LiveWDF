@@ -7,6 +7,7 @@
 #else   /* at 64 the code RAM is full: the looper stays in flash */
 #define LEAN_LOOP_HOT __attribute__((noinline, optimize("Os")))
 #endif
+#define LEAN_LOOPER_POLL() gp5_yield()
 #include "../../audio/lean_looper.c"
 #include "../../audio/lean_tuner.c"
 #include "../../rig/lean_rig.c"

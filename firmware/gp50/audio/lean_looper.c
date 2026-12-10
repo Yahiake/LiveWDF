@@ -279,6 +279,9 @@ int lean_looper_can_undo(const lean_looper *l)
 
 enum { T_NONE, T_REC, T_CLOSE, T_OVERDUB, T_PUNCH_OUT, T_PLAY, T_STOP };
 
+#ifndef LEAN_LOOPER_POLL
+#define LEAN_LOOPER_POLL() ((void)0)
+#endif
 static void clear(lean_looper *l)
 {
     l->state = LEAN_LOOP_EMPTY;
@@ -286,8 +289,10 @@ static void clear(lean_looper *l)
     l->ring_head = l->ring_tail = l->ring_pending = 0;
     l->tent = T_NONE;
     l->closing = l->seam_due = l->pending = l->layered = l->has_layer = l->undone = l->phase = l->rphase = 0;
-    memset(l->valid, 0, sizeof l->valid);
-    memset(l->latest, 0, sizeof l->latest);
+    for (unsigned w = 0; w < LEAN_LOOP_WORDS; w++) {     /* in words with the audio polled between runs: the DSP's memset */
+        l->valid[w] = l->latest[w] = 0;                     /* is a byte loop, 30.7k cycles unpolled here (session 17) */
+        if (w % 64u == 63u) LEAN_LOOPER_POLL();
+    }
 }
 
 static void close_loop(lean_looper *l)
