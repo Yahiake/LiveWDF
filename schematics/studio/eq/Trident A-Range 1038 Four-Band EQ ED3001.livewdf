@@ -1608,7 +1608,7 @@
     "pots": []
   },
   "name": "Trident A-Range 1038 Four-Band EQ ED3001",
-  "oversampling": 4,
+  "oversampling": 2,
   "version": 3,
   "wires": [
     {

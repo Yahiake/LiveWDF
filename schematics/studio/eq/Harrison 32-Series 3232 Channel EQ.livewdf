@@ -1984,7 +1984,7 @@
   },
   "name": "Harrison 32-Series 3232 Channel EQ",
   "outputNode": "out",
-  "oversampling": 4,
+  "oversampling": 2,
   "version": 3,
   "wires": [
     {
