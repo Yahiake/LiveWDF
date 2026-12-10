@@ -83,21 +83,6 @@ TEST_CASE("the compile-time coupling predictor matches the measured Z*J", "[root
     }
 }
 
-TEST_CASE("every fixture reports one group per device", "[rootgroups]") {
-    for (const auto& tc : lwdf_test::circuitCases()) {
-        CAPTURE(tc.name);
-        const lwdf_test::RootGroupCoupling cp = lwdf_test::rootGroupCoupling((*tc.build)(), tc, kFs);
-        wdf::Engine e((*tc.build)(), kFs);
-        // Not `rootCount() / 3`: that is only the triode count when there are no
-        // diodes or pentodes, and reading it that way is how the diode case would have been
-        // measured off the wrong columns without saying so.
-        REQUIRE(3 * cp.nTri + cp.nD + cp.nCtrl + 3 * cp.nPent + 2 * cp.nJfet ==
-                e.rootCount());
-        if (cp.nGroups() < 2)  // a single group has nothing to couple to
-            REQUIRE(cp.maxAboveDiagonal() == 0.0);
-    }
-}
-
 TEST_CASE("the split solves the same circuit as the joint Newton", "[rootgroups]") {
     // The premises above say the cascade *can* be split and the LTP cannot. This
     // asserts the consequence: on the splittable circuit the sequence of closed

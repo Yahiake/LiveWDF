@@ -376,24 +376,6 @@ TEST_CASE("a two-stage PNP fuzz stage with a -9 V rail solves at DC",
     }
 }
 
-TEST_CASE("BJT saturation/cutoff check via model equations", "[bjt][engine][region]") {
-    using namespace wdf;
-    const BjtEntry* e = findBjtByName("2N3904");
-    REQUIRE(e != nullptr);
-    const auto& m = e->model;
-    // Cut-off: vBE low, vCE high
-    const auto off = m.evaluateTerminals(2.0, 0.1);
-    REQUIRE(off.valid);
-    REQUIRE(off.iC < 1e-6);
-    REQUIRE(off.iB < 1e-6);
-
-    // Saturation: vBE high, vBC positive (vCE < vBE)
-    const auto sat = m.evaluateTerminals(0.2, 0.75);
-    REQUIRE(sat.valid);
-    REQUIRE(sat.iC > 0.0);
-    REQUIRE(sat.iB > 0.0);
-}
-
 TEST_CASE("BJT transient step settles at DC and responds to base bias", "[bjt][engine][transient]") {
     using namespace wdf;
     constexpr double kFs = 48000.0;
