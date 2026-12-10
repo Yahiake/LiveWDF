@@ -64,7 +64,7 @@ using PortPins = std::array<std::string_view, 2>;
 /// The engine's nonlinear root devices, in root-port order (ngspice DEVices[]).
 /// Each supplies its `Element`, `rootPorts(element)` and the `active` port
 /// offsets that are Newton unknowns; a kind's place in the list is its
-/// `RootKind`, and every engine pass reaches a kind through `visit`.
+/// `RootKind`. Passes loop with `forEach` and dispatch a device with `visit`.
 template <class... D>
 struct RootList {
     template <template <class> class Of>
