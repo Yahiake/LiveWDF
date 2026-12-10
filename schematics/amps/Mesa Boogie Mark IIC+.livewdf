@@ -1,20 +1,20 @@
 {
   "author": "LiveWDF",
   "category": "Amp",
-  "powerAmpProfile": "marshall-2555-silver-jubilee-lead.json",
+  "powerAmpProfile": "mesa-boogie-mark-iic-lead.json",
   "profileSections": [
     {
       "id": "power",
       "type": "power-amp",
       "model": {
-        "file": "marshall-2555-silver-jubilee-lead.json"
+        "file": "mesa-boogie-mark-iic-lead.json"
       }
     },
     {
       "id": "preamp",
       "type": "preamp",
       "model": {
-        "file": "marshall-2555-silver-jubilee-lead-preamp.json"
+        "file": "mesa-boogie-mark-iic-lead-preamp.json"
       }
     }
   ],
@@ -34,20 +34,6 @@
       }
     },
     {
-      "id": "C2",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 4.7e-08
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 270,
-        "x": 7,
-        "y": 20
-      }
-    },
-    {
       "id": "GND1",
       "properties": {},
       "type": "gnd",
@@ -55,12 +41,12 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 15,
-        "y": 36
+        "x": 5,
+        "y": 35
       }
     },
     {
-      "id": "R2",
+      "id": "R1",
       "properties": {},
       "type": "res",
       "values": {
@@ -69,22 +55,8 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 15,
-        "y": 29
-      }
-    },
-    {
-      "id": "R25",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 68000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 270,
-        "x": 24,
-        "y": 20
+        "x": 5,
+        "y": 28
       }
     },
     {
@@ -95,7 +67,7 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 36,
+        "x": 17,
         "y": 40
       }
     },
@@ -111,49 +83,49 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 36,
+        "x": 17,
         "y": 20
       }
     },
     {
-      "id": "B+ V1A",
+      "id": "D+ V1A",
       "properties": {},
       "type": "rail",
       "values": {
-        "dc": 280
+        "dc": 392
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 36,
+        "x": 17,
         "y": 2
       }
     },
     {
-      "id": "R26",
+      "id": "R4",
       "properties": {},
       "type": "res",
       "values": {
-        "value": 100000.0
+        "value": 150000.0
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 36,
+        "x": 17,
         "y": 9
       }
     },
     {
-      "id": "R1",
+      "id": "R2",
       "properties": {},
       "type": "res",
       "values": {
-        "value": 2700
+        "value": 1500
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 36,
+        "x": 17,
         "y": 31
       }
     },
@@ -162,41 +134,27 @@
       "properties": {},
       "type": "cap",
       "values": {
-        "value": 6.8e-07
+        "value": 4.7e-07
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 43,
+        "x": 24,
         "y": 31
       }
     },
     {
-      "id": "C snub V1A",
+      "id": "C2",
       "properties": {},
       "type": "cap",
       "values": {
-        "value": 4.7e-11
+        "value": 2.2e-05
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 26,
-        "y": 8
-      }
-    },
-    {
-      "id": "C3",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 2.2e-08
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 270,
-        "x": 47,
-        "y": 14
+        "x": 31,
+        "y": 37
       }
     },
     {
@@ -207,56 +165,22 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 59,
-        "y": 32
+        "x": 31,
+        "y": 56
       }
     },
     {
-      "id": "VR1",
-      "properties": {
-        "label": "Input Gain",
-        "taper": "Log",
-        "taperNote": "2555 drawing: Gain VR1 1M LOG; no maker printed, 15% (alt 10%)"
-      },
-      "type": "pot",
-      "values": {
-        "pos": 0.5992844866842062,
-        "totalR": 1000000.0,
-        "taperMid": 0.15
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 59,
-        "y": 20
-      }
-    },
-    {
-      "id": "C bright",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 1e-09
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 66,
-        "y": 13
-      }
-    },
-    {
-      "id": "R27",
+      "id": "R3",
       "properties": {},
       "type": "res",
       "values": {
-        "value": 100000.0
+        "value": 15000.0
       },
       "visual": {
         "flipped": false,
-        "rotation": 270,
-        "x": 73,
-        "y": 20
+        "rotation": 0,
+        "x": 31,
+        "y": 49
       }
     },
     {
@@ -267,7 +191,193 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 89,
+        "x": 61,
+        "y": 48
+      }
+    },
+    {
+      "id": "R5",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 100000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 36,
+        "y": 24
+      }
+    },
+    {
+      "id": "C5",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 2.5e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 43,
+        "y": 12
+      }
+    },
+    {
+      "id": "C4",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 1e-07
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 46,
+        "y": 24
+      }
+    },
+    {
+      "id": "C3",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 46,
+        "y": 33
+      }
+    },
+    {
+      "id": "VR Treble",
+      "properties": {
+        "label": "Treble",
+        "taper": "Linear",
+        "taperNote": "IIC+ factory drawing: Treble 250K, no code; linear kept"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.63,
+        "totalR": 250000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 15
+      }
+    },
+    {
+      "id": "VR Bass",
+      "properties": {
+        "label": "Bass",
+        "taper": "Log",
+        "taperNote": "IIC+ factory drawing: Bass 250K rheostat, no code; audio, no maker printed, 15% (alt 10%)"
+      },
+      "type": "varres",
+      "values": {
+        "maxR": 250000.0,
+        "pos": 0.4288111805238074,
+        "taperMid": 0.15
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 61,
+        "y": 29
+      }
+    },
+    {
+      "id": "VR Middle",
+      "properties": {
+        "label": "Middle",
+        "taper": "Linear",
+        "taperNote": "IIC+ factory drawing: Middle 10K rheostat, no code; linear kept"
+      },
+      "type": "varres",
+      "values": {
+        "maxR": 10000.0,
+        "pos": 0.46
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 61,
+        "y": 40
+      }
+    },
+    {
+      "id": "C6",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 7.5e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 43,
+        "y": 3
+      }
+    },
+    {
+      "id": "R6",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 10000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 55,
+        "y": 3
+      }
+    },
+    {
+      "id": "GND5",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 77,
+        "y": 32
+      }
+    },
+    {
+      "id": "VR V1",
+      "properties": {
+        "label": "Volume 1",
+        "taper": "Log",
+        "taperNote": "IIC+ factory drawing: Volume 1 1M, no code; audio, no maker printed, 15% (alt 10%)"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.4926283433828337,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 77,
+        "y": 20
+      }
+    },
+    {
+      "id": "GND6",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 95,
         "y": 40
       }
     },
@@ -283,26 +393,26 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 89,
+        "x": 95,
         "y": 20
       }
     },
     {
-      "id": "B+ V1B",
+      "id": "D+ V1B",
       "properties": {},
       "type": "rail",
       "values": {
-        "dc": 280
+        "dc": 392
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 89,
+        "x": 95,
         "y": 2
       }
     },
     {
-      "id": "R28",
+      "id": "R8",
       "properties": {},
       "type": "res",
       "values": {
@@ -311,12 +421,12 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 89,
+        "x": 95,
         "y": 9
       }
     },
     {
-      "id": "R3",
+      "id": "R7",
       "properties": {},
       "type": "res",
       "values": {
@@ -325,217 +435,36 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 89,
+        "x": 95,
         "y": 31
       }
     },
     {
-      "id": "C4",
+      "id": "C13",
       "properties": {},
       "type": "cap",
       "values": {
-        "value": 1e-05
+        "value": 2.2e-05
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 96,
+        "x": 102,
         "y": 31
       }
     },
     {
-      "id": "C19",
+      "id": "C7",
       "properties": {},
       "type": "cap",
       "values": {
-        "value": 4.7e-10
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 96,
-        "y": 9
-      }
-    },
-    {
-      "id": "C20",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 2.2e-08
+        "value": 1e-07
       },
       "visual": {
         "flipped": false,
         "rotation": 270,
-        "x": 101,
+        "x": 106,
         "y": 14
-      }
-    },
-    {
-      "id": "NET JUB lead clip 26",
-      "properties": {
-        "name": "JUB lead clip"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 110,
-        "y": 32
-      }
-    },
-    {
-      "id": "R29",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 47000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 108,
-        "y": 27
-      }
-    },
-    {
-      "id": "R7",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 220000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 2,
-        "y": 242
-      }
-    },
-    {
-      "id": "R6",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 220000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": -12,
-        "y": 242
-      }
-    },
-    {
-      "id": "GND6",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 133,
-        "y": 48
-      }
-    },
-    {
-      "id": "LED3",
-      "properties": {
-        "model": "Red-LED-1V8",
-        "section": "preamp"
-      },
-      "type": "diode",
-      "values": {
-        "value": 0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 125,
-        "y": 22
-      }
-    },
-    {
-      "id": "LED2",
-      "properties": {
-        "model": "Red-LED-1V8",
-        "section": "preamp"
-      },
-      "type": "diode",
-      "values": {
-        "value": 0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 180,
-        "x": 137,
-        "y": 25
-      }
-    },
-    {
-      "id": "D1",
-      "properties": {
-        "model": "1N4007",
-        "section": "preamp"
-      },
-      "type": "diode",
-      "values": {
-        "value": 0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 125,
-        "y": 30
-      }
-    },
-    {
-      "id": "D2",
-      "properties": {
-        "model": "1N4007",
-        "section": "preamp"
-      },
-      "type": "diode",
-      "values": {
-        "value": 0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 125,
-        "y": 39
-      }
-    },
-    {
-      "id": "D3",
-      "properties": {
-        "model": "1N4007",
-        "section": "preamp"
-      },
-      "type": "diode",
-      "values": {
-        "value": 0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 180,
-        "x": 137,
-        "y": 39
-      }
-    },
-    {
-      "id": "C21",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 1e-09
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 147,
-        "y": 29
       }
     },
     {
@@ -546,24 +475,53 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 119,
-        "y": 64
+        "x": 112,
+        "y": 37
       }
     },
     {
-      "id": "R D leakage",
-      "properties": {
-        "section": "preamp"
-      },
+      "id": "R9",
+      "properties": {},
       "type": "res",
       "values": {
-        "value": 47000000.0
+        "value": 91000.0
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 119,
-        "y": 57
+        "x": 112,
+        "y": 30
+      }
+    },
+    {
+      "id": "C21",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 122,
+        "y": 17
+      }
+    },
+    {
+      "id": "R21",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "res",
+      "values": {
+        "value": 680000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": -12,
+        "y": 242
       }
     },
     {
@@ -574,24 +532,30 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 108,
-        "y": 64
+        "x": 145,
+        "y": 32
       }
     },
     {
-      "id": "R LED leakage",
+      "id": "VR Drive",
       "properties": {
-        "section": "preamp"
+        "label": "Lead Drive",
+        "taper": "Log",
+        "taperNote": "IIC+ factory drawing: Lead drive 1M, no code; audio, no maker printed, 15% (alt 10%)",
+        "section": "preamp",
+        "enabledBy": "MODE"
       },
-      "type": "res",
+      "type": "pot",
       "values": {
-        "value": 47000000.0
+        "pos": 0.3973971906200261,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 108,
-        "y": 57
+        "x": 145,
+        "y": 20
       }
     },
     {
@@ -602,69 +566,203 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 158,
-        "y": 33
+        "x": 153,
+        "y": 41
       }
     },
     {
-      "id": "VR2",
+      "id": "R22",
       "properties": {
-        "label": "Lead Master",
-        "taper": "Linear",
-        "taperNote": "2555 drawing: Lead master VR2 220K lin"
+        "section": "preamp",
+        "enabledBy": "MODE"
       },
-      "type": "pot",
+      "type": "res",
       "values": {
-        "pos": 0.63,
-        "totalR": 220000.0
+        "value": 475000.0
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 158,
+        "x": 153,
+        "y": 34
+      }
+    },
+    {
+      "id": "GND10",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 164,
+        "y": 40
+      }
+    },
+    {
+      "id": "V3B",
+      "properties": {
+        "model": "12AX7",
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "triode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 164,
         "y": 20
       }
     },
     {
-      "id": "R11",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 47000.0
+      "id": "C+ V3B",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
       },
-      "visual": {
-        "flipped": false,
-        "rotation": 270,
-        "x": 170,
-        "y": 18
-      }
-    },
-    {
-      "id": "R8",
-      "properties": {},
-      "type": "res",
+      "type": "rail",
       "values": {
-        "value": 10000.0
+        "dc": 397
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 16,
-        "y": 242
+        "x": 164,
+        "y": 2
       }
     },
     {
-      "id": "R10",
-      "properties": {},
+      "id": "R26",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
       "type": "res",
       "values": {
-        "value": 100000.0
+        "value": 82000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 164,
+        "y": 9
+      }
+    },
+    {
+      "id": "R23",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "res",
+      "values": {
+        "value": 1500
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 164,
+        "y": 31
+      }
+    },
+    {
+      "id": "C23",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-06
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 171,
+        "y": 31
+      }
+    },
+    {
+      "id": "C22",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1.2e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 154,
+        "y": 9
+      }
+    },
+    {
+      "id": "C25",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-08
       },
       "visual": {
         "flipped": false,
         "rotation": 270,
-        "x": 170,
-        "y": 4
+        "x": 176,
+        "y": 14
+      }
+    },
+    {
+      "id": "R25",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "res",
+      "values": {
+        "value": 270000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 187,
+        "y": 17
+      }
+    },
+    {
+      "id": "GND11",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 195,
+        "y": 36
+      }
+    },
+    {
+      "id": "R24",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 195,
+        "y": 29
       }
     },
     {
@@ -675,108 +773,25 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 199,
-        "y": 40
-      }
-    },
-    {
-      "id": "V2A",
-      "properties": {
-        "model": "12AX7"
-      },
-      "type": "triode",
-      "values": {
-        "value": 0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 199,
-        "y": 20
-      }
-    },
-    {
-      "id": "B+ V2A",
-      "properties": {},
-      "type": "rail",
-      "values": {
-        "dc": 310
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 199,
-        "y": 2
-      }
-    },
-    {
-      "id": "R35",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 100000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 199,
-        "y": 9
-      }
-    },
-    {
-      "id": "R32",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 1500
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 199,
-        "y": 31
-      }
-    },
-    {
-      "id": "R12",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 1000000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 189,
-        "y": 8
+        "x": 195,
+        "y": 49
       }
     },
     {
       "id": "C24",
-      "properties": {},
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
       "type": "cap",
       "values": {
-        "value": 1e-07
+        "value": 1e-09
       },
       "visual": {
-        "flipped": true,
-        "rotation": 90,
-        "x": 209,
-        "y": 78
-      }
-    },
-    {
-      "id": "R34",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 100000.0
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 90,
-        "x": 197,
-        "y": 80
+        "flipped": false,
+        "rotation": 0,
+        "x": 195,
+        "y": 42
       }
     },
     {
@@ -785,38 +800,113 @@
       "type": "gnd",
       "values": {},
       "visual": {
-        "flipped": true,
+        "flipped": false,
         "rotation": 0,
-        "x": 190,
-        "y": 101
+        "x": 207,
+        "y": 40
       }
     },
     {
-      "id": "R33",
-      "properties": {},
+      "id": "V4A",
+      "properties": {
+        "model": "12AX7",
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "triode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 207,
+        "y": 20
+      }
+    },
+    {
+      "id": "C+ V4A",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "rail",
+      "values": {
+        "dc": 397
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 207,
+        "y": 2
+      }
+    },
+    {
+      "id": "R27",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
       "type": "res",
       "values": {
-        "value": 10000.0
+        "value": 270000.0
       },
       "visual": {
-        "flipped": true,
+        "flipped": false,
         "rotation": 0,
-        "x": 190,
-        "y": 94
+        "x": 207,
+        "y": 9
       }
     },
     {
-      "id": "C25",
-      "properties": {},
-      "type": "cap",
+      "id": "R30",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "res",
       "values": {
-        "value": 1e-07
+        "value": 3300
       },
       "visual": {
-        "flipped": true,
-        "rotation": 90,
-        "x": 181,
-        "y": 84
+        "flipped": false,
+        "rotation": 0,
+        "x": 207,
+        "y": 31
+      }
+    },
+    {
+      "id": "C27",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 214,
+        "y": 9
+      }
+    },
+    {
+      "id": "C29",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-07
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 220,
+        "y": 36
       }
     },
     {
@@ -825,24 +915,78 @@
       "type": "gnd",
       "values": {},
       "visual": {
-        "flipped": true,
+        "flipped": false,
         "rotation": 0,
-        "x": 173,
-        "y": 99
+        "x": 220,
+        "y": 55
       }
     },
     {
-      "id": "R36",
-      "properties": {},
+      "id": "R29",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
       "type": "res",
       "values": {
-        "value": 1000000.0
+        "value": 6800
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 220,
+        "y": 48
+      }
+    },
+    {
+      "id": "C30",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "cap",
+      "values": {
+        "value": 4.7e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 221,
+        "y": 14
+      }
+    },
+    {
+      "id": "R31",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000.0
       },
       "visual": {
         "flipped": true,
-        "rotation": 0,
-        "x": 173,
-        "y": 92
+        "rotation": 90,
+        "x": 233,
+        "y": 80
+      }
+    },
+    {
+      "id": "C31",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.5e-10
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 90,
+        "x": 233,
+        "y": 72
       }
     },
     {
@@ -853,8 +997,146 @@
       "visual": {
         "flipped": true,
         "rotation": 0,
-        "x": 161,
-        "y": 104
+        "x": 222,
+        "y": 101
+      }
+    },
+    {
+      "id": "R32",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000.0
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 222,
+        "y": 94
+      }
+    },
+    {
+      "id": "GND16",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 222,
+        "y": 114
+      }
+    },
+    {
+      "id": "C32",
+      "properties": {
+        "section": "preamp",
+        "enabledBy": "MODE"
+      },
+      "type": "cap",
+      "values": {
+        "value": 5e-10
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 222,
+        "y": 107
+      }
+    },
+    {
+      "id": "R10",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 3300000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 174,
+        "y": -2
+      }
+    },
+    {
+      "id": "C10",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 1e-11
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 174,
+        "y": -9
+      }
+    },
+    {
+      "id": "GND17",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 212,
+        "y": 101
+      }
+    },
+    {
+      "id": "C11",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-11
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 212,
+        "y": 94
+      }
+    },
+    {
+      "id": "GND18",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 212,
+        "y": 114
+      }
+    },
+    {
+      "id": "R11",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 680000.0
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 212,
+        "y": 107
+      }
+    },
+    {
+      "id": "GND19",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 200,
+        "y": 105
       }
     },
     {
@@ -869,138 +1151,22 @@
       "visual": {
         "flipped": true,
         "rotation": 0,
-        "x": 161,
-        "y": 84
+        "x": 200,
+        "y": 85
       }
     },
     {
-      "id": "B+ V2B",
+      "id": "D V2B",
       "properties": {},
       "type": "rail",
       "values": {
-        "dc": 310
+        "dc": 397
       },
       "visual": {
         "flipped": true,
         "rotation": 0,
-        "x": 161,
-        "y": 66
-      }
-    },
-    {
-      "id": "R30",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 220000.0
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 161,
-        "y": 73
-      }
-    },
-    {
-      "id": "R37",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 470
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 161,
-        "y": 95
-      }
-    },
-    {
-      "id": "C27",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 1e-07
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 90,
-        "x": 149,
-        "y": 80
-      }
-    },
-    {
-      "id": "VR6A",
-      "properties": {
-        "label": "Bass",
-        "taper": "Log",
-        "taperNote": "2555 drawing: Bass VR6 1M LOG tandem, front gang; no maker printed, 15% (alt 10%)"
-      },
-      "type": "pot",
-      "values": {
-        "pos": 0.5751262507883896,
-        "totalR": 1000000.0,
-        "taperMid": 0.15
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 137,
-        "y": 87
-      }
-    },
-    {
-      "id": "GND16",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 137,
-        "y": 105
-      }
-    },
-    {
-      "id": "R16",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 100000.0
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 137,
-        "y": 98
-      }
-    },
-    {
-      "id": "C28",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 4.7e-09
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 90,
-        "x": 139,
-        "y": 73
-      }
-    },
-    {
-      "id": "C8",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 2.2e-10
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 90,
-        "x": 119,
-        "y": 76
+        "x": 200,
+        "y": 67
       }
     },
     {
@@ -1012,9 +1178,37 @@
       },
       "visual": {
         "flipped": true,
+        "rotation": 0,
+        "x": 200,
+        "y": 74
+      }
+    },
+    {
+      "id": "R16",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 1500
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 200,
+        "y": 96
+      }
+    },
+    {
+      "id": "R105",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 47000.0
+      },
+      "visual": {
+        "flipped": true,
         "rotation": 90,
-        "x": 119,
-        "y": 88
+        "x": 189,
+        "y": 79
       }
     },
     {
@@ -1022,178 +1216,13 @@
       "properties": {},
       "type": "cap",
       "values": {
-        "value": 1e-07
+        "value": 4.7e-08
       },
       "visual": {
         "flipped": true,
         "rotation": 90,
-        "x": 108,
-        "y": 88
-      }
-    },
-    {
-      "id": "R14",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 10000.0
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 90,
-        "x": 97,
-        "y": 88
-      }
-    },
-    {
-      "id": "C10",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 1e-08
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 90,
-        "x": 109,
-        "y": 98
-      }
-    },
-    {
-      "id": "C11",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 4.7e-10
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 90,
-        "x": 97,
-        "y": 98
-      }
-    },
-    {
-      "id": "GND17",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 87,
-        "y": 112
-      }
-    },
-    {
-      "id": "VR5",
-      "properties": {
-        "label": "Middle",
-        "taper": "Log",
-        "taperNote": "2555 drawing: Middle VR5 100K log; no maker printed, 15% (alt 10%)"
-      },
-      "type": "pot",
-      "values": {
-        "pos": 0.6172177191529578,
-        "totalR": 100000.0,
-        "taperMid": 0.15
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 87,
-        "y": 100
-      }
-    },
-    {
-      "id": "VR4",
-      "properties": {
-        "label": "Treble",
-        "taper": "Linear",
-        "taperNote": "2555 drawing: Treble VR4 220K LIN"
-      },
-      "type": "pot",
-      "values": {
-        "pos": 0.51,
-        "totalR": 220000.0
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 84,
-        "y": 80
-      }
-    },
-    {
-      "id": "GND18",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 75,
-        "y": 99
-      }
-    },
-    {
-      "id": "C7",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 2.2e-09
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 75,
-        "y": 92
-      }
-    },
-    {
-      "id": "R15",
-      "properties": {},
-      "type": "res",
-      "values": {
-        "value": 100000.0
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 65,
-        "y": 93
-      }
-    },
-    {
-      "id": "GND19",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 65,
-        "y": 116
-      }
-    },
-    {
-      "id": "VR6B",
-      "properties": {
-        "label": "Bass",
-        "taper": "Log",
-        "taperNote": "2555 drawing: Bass VR6 1M LOG tandem, rheostat gang; no maker printed, 15% (alt 10%)"
-      },
-      "type": "varres",
-      "values": {
-        "maxR": 1000000.0,
-        "pos": 0.5751262507883896,
-        "taperMid": 0.15
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 65,
-        "y": 104
+        "x": 178,
+        "y": 79
       }
     },
     {
@@ -1204,28 +1233,44 @@
       "visual": {
         "flipped": true,
         "rotation": 0,
-        "x": 53,
-        "y": 95
+        "x": 170,
+        "y": 103
       }
     },
     {
-      "id": "VR3",
+      "id": "VR Lead Master",
       "properties": {
-        "label": "Output Master",
+        "label": "Lead Master",
         "taper": "Log",
-        "taperNote": "2555 drawing: Output master VR3 1M LOG; no maker printed, 15% (alt 10%)"
+        "taperNote": "IIC+ factory drawing: Lead master 250K rheostat, no code; audio, no maker printed, 15% (alt 10%)",
+        "section": "preamp",
+        "enabledBy": "MODE"
       },
-      "type": "pot",
+      "type": "varres",
       "values": {
-        "pos": 0.5992844866842062,
-        "totalR": 1000000.0,
+        "maxR": 250000.0,
+        "pos": 0.6231737095615912,
         "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
         "rotation": 0,
-        "x": 53,
-        "y": 83
+        "x": 170,
+        "y": 91
+      }
+    },
+    {
+      "id": "R102",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 150000.0
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 90,
+        "x": 157,
+        "y": 81
       }
     },
     {
@@ -1236,8 +1281,258 @@
       "visual": {
         "flipped": true,
         "rotation": 0,
-        "x": 43,
+        "x": 149,
         "y": 99
+      }
+    },
+    {
+      "id": "R101",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 4700
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 149,
+        "y": 92
+      }
+    },
+    {
+      "id": "R12",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 2200
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 90,
+        "x": 140,
+        "y": 83
+      }
+    },
+    {
+      "id": "GND22",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 132,
+        "y": 101
+      }
+    },
+    {
+      "id": "R103",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 47000.0
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 132,
+        "y": 94
+      }
+    },
+    {
+      "id": "GND23",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 119,
+        "y": 105
+      }
+    },
+    {
+      "id": "V2A",
+      "properties": {
+        "model": "12AX7"
+      },
+      "type": "triode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 119,
+        "y": 85
+      }
+    },
+    {
+      "id": "D V2A",
+      "properties": {},
+      "type": "rail",
+      "values": {
+        "dc": 397
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 119,
+        "y": 67
+      }
+    },
+    {
+      "id": "R19",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 120000.0
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 119,
+        "y": 74
+      }
+    },
+    {
+      "id": "R104",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 1000
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 119,
+        "y": 96
+      }
+    },
+    {
+      "id": "C16",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-07
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 112,
+        "y": 96
+      }
+    },
+    {
+      "id": "C15",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 2.2e-05
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 106,
+        "y": 101
+      }
+    },
+    {
+      "id": "GND24",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 106,
+        "y": 120
+      }
+    },
+    {
+      "id": "R20",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 106,
+        "y": 113
+      }
+    },
+    {
+      "id": "C12",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-08
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 90,
+        "x": 104,
+        "y": 79
+      }
+    },
+    {
+      "id": "R106",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 15000.0
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 90,
+        "x": 93,
+        "y": 85
+      }
+    },
+    {
+      "id": "GND25",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 84,
+        "y": 105
+      }
+    },
+    {
+      "id": "VR Master",
+      "properties": {
+        "label": "Master",
+        "taper": "Log",
+        "taperNote": "IIC+ factory drawing: Master reads 100K (poor scan), redraw 1M; 1M kept, audio no maker printed, 15% (alt 10%)"
+      },
+      "type": "varres",
+      "values": {
+        "maxR": 1000000.0,
+        "pos": 0.41340311120856066,
+        "taperMid": 0.15
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 84,
+        "y": 94
+      }
+    },
+    {
+      "id": "GND26",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 72,
+        "y": 101
       }
     },
     {
@@ -1248,14 +1543,15 @@
       },
       "type": "res",
       "values": {
-        "preampFullScaleVolts": 3.93613,
+        "fullCircuitTapGain": 0.8337,
+        "preampFullScaleVolts": 346.18988,
         "value": 1000000.0
       },
       "visual": {
         "flipped": true,
         "rotation": 0,
-        "x": 43,
-        "y": 92
+        "x": 72,
+        "y": 94
       }
     },
     {
@@ -1263,14 +1559,14 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 113.70971,
-        "powerAmpFullScaleVolts": 99.719273
+        "fullScaleVolts": 971.73877,
+        "powerAmpFullScaleVolts": 975.51843
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 117,
-        "y": 165
+        "y": 169
       }
     },
     {
@@ -1280,13 +1576,29 @@
       },
       "type": "cap",
       "values": {
-        "value": 2.2e-08
+        "value": 1e-07
       },
       "visual": {
         "flipped": false,
         "rotation": 90,
         "x": -1,
-        "y": 153
+        "y": 157
+      }
+    },
+    {
+      "id": "Power PI grid stopper",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 10000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 25,
+        "y": 157
       }
     },
     {
@@ -1303,7 +1615,7 @@
         "flipped": false,
         "rotation": 0,
         "x": 37,
-        "y": 153
+        "y": 157
       }
     },
     {
@@ -1320,7 +1632,7 @@
         "flipped": true,
         "rotation": 180,
         "x": 37,
-        "y": 186
+        "y": 190
       }
     },
     {
@@ -1330,13 +1642,13 @@
       },
       "type": "rail",
       "values": {
-        "dc": 365
+        "dc": 404
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 30,
-        "y": 137
+        "y": 141
       }
     },
     {
@@ -1346,17 +1658,33 @@
       },
       "type": "res",
       "values": {
-        "value": 82000
+        "value": 82500
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 37,
-        "y": 142
+        "y": 146
       }
     },
     {
       "id": "Power PI plate B",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 90900
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 37,
+        "y": 201
+      }
+    },
+    {
+      "id": "Power PI return A",
       "properties": {
         "powerAmp": "1"
       },
@@ -1367,24 +1695,8 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 37,
-        "y": 197
-      }
-    },
-    {
-      "id": "Power PI return A",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "res",
-      "values": {
-        "value": 1000000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
         "x": 28,
-        "y": 159
+        "y": 163
       }
     },
     {
@@ -1394,13 +1706,13 @@
       },
       "type": "res",
       "values": {
-        "value": 1000000.0
+        "value": 150000
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 28,
-        "y": 180
+        "y": 184
       }
     },
     {
@@ -1416,7 +1728,7 @@
         "flipped": false,
         "rotation": 90,
         "x": 36,
-        "y": 166
+        "y": 170
       }
     },
     {
@@ -1426,13 +1738,13 @@
       },
       "type": "res",
       "values": {
-        "value": 10000
+        "value": 22000
       },
       "visual": {
         "flipped": false,
         "rotation": 90,
         "x": 28,
-        "y": 170
+        "y": 174
       }
     },
     {
@@ -1448,7 +1760,23 @@
         "flipped": false,
         "rotation": 90,
         "x": 21,
-        "y": 186
+        "y": 190
+      }
+    },
+    {
+      "id": "C68",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1.2e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 42,
+        "y": 199
       }
     },
     {
@@ -1458,13 +1786,13 @@
       },
       "type": "cap",
       "values": {
-        "value": 2.2e-08
+        "value": 1e-07
       },
       "visual": {
         "flipped": false,
         "rotation": 90,
         "x": 48,
-        "y": 148
+        "y": 152
       }
     },
     {
@@ -1474,29 +1802,13 @@
       },
       "type": "cap",
       "values": {
-        "value": 2.2e-08
+        "value": 1e-07
       },
       "visual": {
         "flipped": false,
         "rotation": 90,
         "x": 48,
-        "y": 192
-      }
-    },
-    {
-      "id": "C15",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "cap",
-      "values": {
-        "value": 4.7e-11
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 51,
-        "y": 169
+        "y": 196
       }
     },
     {
@@ -1506,13 +1818,13 @@
       },
       "type": "rail",
       "values": {
-        "dc": -39
+        "dc": -52
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 52,
-        "y": 169
+        "y": 173
       }
     },
     {
@@ -1528,7 +1840,7 @@
         "flipped": false,
         "rotation": 0,
         "x": 51,
-        "y": 155
+        "y": 159
       }
     },
     {
@@ -1544,13 +1856,13 @@
         "flipped": false,
         "rotation": 0,
         "x": 51,
-        "y": 184
+        "y": 188
       }
     },
     {
       "id": "Power V1",
       "properties": {
-        "model": "EL34",
+        "model": "6L6GC",
         "powerAmp": "1"
       },
       "type": "pentode",
@@ -1561,7 +1873,7 @@
         "flipped": false,
         "rotation": 0,
         "x": 70,
-        "y": 148
+        "y": 152
       }
     },
     {
@@ -1571,13 +1883,13 @@
       },
       "type": "res",
       "values": {
-        "value": 5600
+        "value": 2200
       },
       "visual": {
         "flipped": false,
         "rotation": 90,
         "x": 62,
-        "y": 149
+        "y": 153
       }
     },
     {
@@ -1587,13 +1899,13 @@
       },
       "type": "res",
       "values": {
-        "value": 1000
+        "value": 470
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 76,
-        "y": 156
+        "y": 160
       }
     },
     {
@@ -1607,13 +1919,13 @@
         "flipped": false,
         "rotation": 0,
         "x": 70,
-        "y": 157
+        "y": 161
       }
     },
     {
       "id": "Power V3",
       "properties": {
-        "model": "EL34",
+        "model": "6L6GC",
         "powerAmp": "1"
       },
       "type": "pentode",
@@ -1624,7 +1936,7 @@
         "flipped": false,
         "rotation": 0,
         "x": 89,
-        "y": 148
+        "y": 152
       }
     },
     {
@@ -1634,13 +1946,13 @@
       },
       "type": "res",
       "values": {
-        "value": 5600
+        "value": 2200
       },
       "visual": {
         "flipped": false,
         "rotation": 90,
         "x": 81,
-        "y": 149
+        "y": 153
       }
     },
     {
@@ -1650,13 +1962,13 @@
       },
       "type": "res",
       "values": {
-        "value": 1000
+        "value": 470
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 95,
-        "y": 156
+        "y": 160
       }
     },
     {
@@ -1670,13 +1982,13 @@
         "flipped": false,
         "rotation": 0,
         "x": 89,
-        "y": 157
+        "y": 161
       }
     },
     {
       "id": "Power V2",
       "properties": {
-        "model": "EL34",
+        "model": "6L6GC",
         "powerAmp": "1"
       },
       "type": "pentode",
@@ -1687,7 +1999,7 @@
         "flipped": true,
         "rotation": 180,
         "x": 70,
-        "y": 191
+        "y": 195
       }
     },
     {
@@ -1697,13 +2009,13 @@
       },
       "type": "res",
       "values": {
-        "value": 5600
+        "value": 2200
       },
       "visual": {
         "flipped": false,
         "rotation": 90,
         "x": 62,
-        "y": 190
+        "y": 194
       }
     },
     {
@@ -1713,13 +2025,13 @@
       },
       "type": "res",
       "values": {
-        "value": 1000
+        "value": 470
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 76,
-        "y": 183
+        "y": 187
       }
     },
     {
@@ -1733,13 +2045,13 @@
         "flipped": false,
         "rotation": 0,
         "x": 70,
-        "y": 184
+        "y": 188
       }
     },
     {
       "id": "Power V4",
       "properties": {
-        "model": "EL34",
+        "model": "6L6GC",
         "powerAmp": "1"
       },
       "type": "pentode",
@@ -1750,7 +2062,7 @@
         "flipped": true,
         "rotation": 180,
         "x": 89,
-        "y": 191
+        "y": 195
       }
     },
     {
@@ -1760,13 +2072,13 @@
       },
       "type": "res",
       "values": {
-        "value": 5600
+        "value": 2200
       },
       "visual": {
         "flipped": false,
         "rotation": 90,
         "x": 81,
-        "y": 190
+        "y": 194
       }
     },
     {
@@ -1776,13 +2088,13 @@
       },
       "type": "res",
       "values": {
-        "value": 1000
+        "value": 470
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 95,
-        "y": 183
+        "y": 187
       }
     },
     {
@@ -1796,7 +2108,7 @@
         "flipped": false,
         "rotation": 0,
         "x": 89,
-        "y": 184
+        "y": 188
       }
     },
     {
@@ -1807,18 +2119,18 @@
       },
       "type": "transformer_ct",
       "values": {
-        "Lm": 13.18,
-        "dcrPrimary": 32.86,
-        "dcrSecondary": 0.16,
-        "leakage": 0.004102638,
-        "turnsPrimary": 20.91650066335189,
+        "Lm": 15.4,
+        "dcrPrimary": 22.8,
+        "dcrSecondary": 0.58,
+        "leakage": 0.000655014,
+        "turnsPrimary": 15.811388300841896,
         "turnsSecondary": 1.0
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 99,
-        "y": 168
+        "y": 172
       }
     },
     {
@@ -1832,7 +2144,7 @@
         "flipped": false,
         "rotation": 0,
         "x": 102,
-        "y": 177
+        "y": 181
       }
     },
     {
@@ -1842,13 +2154,13 @@
       },
       "type": "res",
       "values": {
-        "value": 4
+        "value": 8
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 109,
-        "y": 177
+        "y": 181
       }
     },
     {
@@ -1862,7 +2174,7 @@
         "flipped": false,
         "rotation": 0,
         "x": 109,
-        "y": 184
+        "y": 188
       }
     },
     {
@@ -1872,13 +2184,13 @@
       },
       "type": "rail",
       "values": {
-        "dc": 450
+        "dc": 465
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 98,
-        "y": 134
+        "y": 138
       }
     },
     {
@@ -1894,7 +2206,7 @@
         "flipped": false,
         "rotation": 90,
         "x": 76,
-        "y": 137
+        "y": 141
       }
     },
     {
@@ -1910,7 +2222,7 @@
         "flipped": false,
         "rotation": 90,
         "x": 77,
-        "y": 163
+        "y": 167
       }
     },
     {
@@ -1920,13 +2232,13 @@
       },
       "type": "cap",
       "values": {
-        "value": 5e-05
+        "value": 3e-05
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 81,
-        "y": 176
+        "y": 180
       }
     },
     {
@@ -1940,39 +2252,107 @@
         "flipped": false,
         "rotation": 0,
         "x": 81,
-        "y": 183
+        "y": 187
       }
     },
     {
-      "id": "Power feedback",
+      "id": "R60",
       "properties": {
         "powerAmp": "1"
       },
       "type": "res",
       "values": {
-        "value": 100000
+        "value": 1500
       },
       "visual": {
         "flipped": false,
         "rotation": 90,
-        "x": 78,
-        "y": 203
+        "x": 93,
+        "y": 213
       }
     },
     {
-      "id": "Power feedback shunt",
+      "id": "Power Presence",
+      "properties": {
+        "label": "Presence",
+        "powerAmp": "1",
+        "taper": "Linear",
+        "taperNote": "IIC+ factory drawing: Presence 250K rheostat, no code; linear kept"
+      },
+      "type": "varres",
+      "values": {
+        "maxR": 250000,
+        "pos": 0.5
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 83,
+        "y": 213
+      }
+    },
+    {
+      "id": "R61",
       "properties": {
         "powerAmp": "1"
       },
       "type": "res",
       "values": {
-        "value": 4700
+        "value": 56000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 71,
+        "y": 213
+      }
+    },
+    {
+      "id": "C61 feedback",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 4.7e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 71,
+        "y": 218
+      }
+    },
+    {
+      "id": "R63",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 1500
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 61,
+        "y": 211
+      }
+    },
+    {
+      "id": "R62",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 3300
       },
       "visual": {
         "flipped": false,
         "rotation": 0,
         "x": 52,
-        "y": 207
+        "y": 219
       }
     },
     {
@@ -1986,11 +2366,27 @@
         "flipped": false,
         "rotation": 0,
         "x": 52,
-        "y": 214
+        "y": 226
       }
     },
     {
-      "id": "Power presence capacitor",
+      "id": "C64",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 4.7e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 59,
+        "y": 219
+      }
+    },
+    {
+      "id": "C65",
       "properties": {
         "powerAmp": "1"
       },
@@ -2001,48 +2397,28 @@
       "visual": {
         "flipped": false,
         "rotation": 90,
-        "x": 64,
-        "y": 215
+        "x": 46,
+        "y": 211
       }
     },
     {
-      "id": "Power Presence",
+      "id": "NET IIC lead send 1",
       "properties": {
-        "label": "Presence",
-        "powerAmp": "1",
-        "taper": "Linear",
-        "taperNote": "2555 drawing: Presence VR7 22K LIN"
+        "name": "IIC lead send"
       },
-      "type": "pot",
-      "values": {
-        "pos": 0.5,
-        "totalR": 22000
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 57,
-        "y": 219
-      }
-    },
-    {
-      "id": "PGND8",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "gnd",
+      "type": "net_label",
       "values": {},
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 57,
-        "y": 226
+        "x": 133,
+        "y": 17
       }
     },
     {
-      "id": "NET JUB R6 a 1",
+      "id": "NET IIC lead in 2",
       "properties": {
-        "name": "JUB R6 a"
+        "name": "IIC lead in"
       },
       "type": "net_label",
       "values": {},
@@ -2054,23 +2430,9 @@
       }
     },
     {
-      "id": "NET JUB R6 a 2",
+      "id": "NET IIC lead drive top 3",
       "properties": {
-        "name": "JUB R6 a"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 96,
-        "y": 48
-      }
-    },
-    {
-      "id": "NET JUB relay common 3",
-      "properties": {
-        "name": "JUB relay common"
+        "name": "IIC lead drive top"
       },
       "type": "net_label",
       "values": {},
@@ -2082,93 +2444,23 @@
       }
     },
     {
-      "id": "NET JUB R lead feed a 4",
+      "id": "NET IIC lead drive top 4",
       "properties": {
-        "name": "JUB R lead feed a"
+        "name": "IIC lead drive top"
       },
       "type": "net_label",
       "values": {},
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 4,
-        "y": 240
+        "x": 137,
+        "y": 17
       }
     },
     {
-      "id": "NET JUB R lead feed a 5",
+      "id": "MODE",
       "properties": {
-        "name": "JUB R lead feed a"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 118,
-        "y": 16
-      }
-    },
-    {
-      "id": "NET JUB relay common 6",
-      "properties": {
-        "name": "JUB relay common"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 4,
-        "y": 244
-      }
-    },
-    {
-      "id": "NET JUB R8 b 7",
-      "properties": {
-        "name": "JUB R8 b"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 18,
-        "y": 244
-      }
-    },
-    {
-      "id": "NET JUB R8 b 8",
-      "properties": {
-        "name": "JUB R8 b"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 160,
-        "y": 4
-      }
-    },
-    {
-      "id": "NET JUB relay common 9",
-      "properties": {
-        "name": "JUB relay common"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 18,
-        "y": 240
-      }
-    },
-    {
-      "id": "CHANNEL",
-      "properties": {
-        "label": "Channel",
+        "label": "Mode",
         "select": "1",
         "steps": "Rhythm|Lead"
       },
@@ -2177,26 +2469,144 @@
       "visual": {
         "flipped": false,
         "rotation": 0,
+        "x": 2,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET IIC lead send 5",
+      "properties": {
+        "name": "IIC lead send"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 244
+      }
+    },
+    {
+      "id": "NET IIC lead in 6",
+      "properties": {
+        "name": "IIC lead in"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 5,
+        "y": 240
+      }
+    },
+    {
+      "id": "TREBLE SHIFT",
+      "properties": {
+        "label": "Treble Shift",
+        "select": "0",
+        "section": "preamp",
+        "enabledBy": "MODE",
+        "steps": "Off|On"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 16,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET IIC shift cap 7",
+      "properties": {
+        "name": "IIC shift cap"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 244
+      }
+    },
+    {
+      "id": "NET IIC treble top 8",
+      "properties": {
+        "name": "IIC treble top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 19,
+        "y": 240
+      }
+    },
+    {
+      "id": "NET IIC shift cap 9",
+      "properties": {
+        "name": "IIC shift cap"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 55,
+        "y": 3
+      }
+    },
+    {
+      "id": "NET IIC treble top 10",
+      "properties": {
+        "name": "IIC treble top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 59,
+        "y": 3
+      }
+    },
+    {
+      "id": "C bright",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 1.8e-10
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
         "x": 30,
         "y": 242
       }
     },
     {
-      "id": "GND ch27",
-      "properties": {},
-      "type": "gnd",
+      "id": "NET IIC vol1 top 11",
+      "properties": {
+        "name": "IIC vol1 top"
+      },
+      "type": "net_label",
       "values": {},
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 31,
-        "y": 242
+        "x": 32,
+        "y": 240
       }
     },
     {
-      "id": "NET JUB relay common 10",
+      "id": "NET IIC bright 12",
       "properties": {
-        "name": "JUB relay common"
+        "name": "IIC bright"
       },
       "type": "net_label",
       "values": {},
@@ -2208,37 +2618,23 @@
       }
     },
     {
-      "id": "NET JUB lead clip 11",
+      "id": "NET IIC vol1 top 13",
       "properties": {
-        "name": "JUB lead clip"
+        "name": "IIC vol1 top"
       },
       "type": "net_label",
       "values": {},
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 31,
-        "y": 240
-      }
-    },
-    {
-      "id": "NET JUB lead clip 12",
-      "properties": {
-        "name": "JUB lead clip"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 160,
+        "x": 79,
         "y": 18
       }
     },
     {
-      "id": "RHYTHM CLIP",
+      "id": "BRIGHT",
       "properties": {
-        "label": "Rhythm Clip",
+        "label": "Bright",
         "select": "0",
         "steps": "Off|On"
       },
@@ -2252,9 +2648,9 @@
       }
     },
     {
-      "id": "NET JUB relay common 13",
+      "id": "NET IIC bright 14",
       "properties": {
-        "name": "JUB relay common"
+        "name": "IIC bright"
       },
       "type": "net_label",
       "values": {},
@@ -2266,9 +2662,9 @@
       }
     },
     {
-      "id": "NET JUB rhythm clip 14",
+      "id": "NET IIC vol1 wiper 15",
       "properties": {
-        "name": "JUB rhythm clip"
+        "name": "IIC vol1 wiper"
       },
       "type": "net_label",
       "values": {},
@@ -2280,14 +2676,28 @@
       }
     },
     {
-      "id": "D4",
+      "id": "NET IIC vol1 wiper 16",
       "properties": {
-        "model": "1N4007"
+        "name": "IIC vol1 wiper"
       },
-      "type": "diode",
-      "values": {
-        "value": 0
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 82,
+        "y": 20
+      }
+    },
+    {
+      "id": "BASS SHIFT",
+      "properties": {
+        "label": "Bass Shift",
+        "select": "0",
+        "steps": "Off|On"
       },
+      "type": "switch_res",
+      "values": {},
       "visual": {
         "flipped": false,
         "rotation": 0,
@@ -2296,9 +2706,9 @@
       }
     },
     {
-      "id": "NET JUB rhythm clip 15",
+      "id": "NET IIC bass shift 17",
       "properties": {
-        "name": "JUB rhythm clip"
+        "name": "IIC bass shift"
       },
       "type": "net_label",
       "values": {},
@@ -2306,30 +2716,44 @@
         "flipped": false,
         "rotation": 0,
         "x": 60,
-        "y": 240
+        "y": 244
       }
     },
     {
-      "id": "GND ch16",
+      "id": "GND ch18",
       "properties": {},
       "type": "gnd",
       "values": {},
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 58,
-        "y": 246
+        "x": 59,
+        "y": 242
       }
     },
     {
-      "id": "D5",
+      "id": "NET IIC bass shift 19",
       "properties": {
-        "model": "1N4007"
+        "name": "IIC bass shift"
       },
-      "type": "diode",
-      "values": {
-        "value": 0
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 33,
+        "y": 47
+      }
+    },
+    {
+      "id": "DEEP",
+      "properties": {
+        "label": "Deep",
+        "select": "0",
+        "steps": "Off|On"
       },
+      "type": "switch_res",
+      "values": {},
       "visual": {
         "flipped": false,
         "rotation": 0,
@@ -2338,21 +2762,9 @@
       }
     },
     {
-      "id": "GND ch17",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 72,
-        "y": 242
-      }
-    },
-    {
-      "id": "NET JUB rhythm clip 18",
+      "id": "NET IIC deep 20",
       "properties": {
-        "name": "JUB rhythm clip"
+        "name": "IIC deep"
       },
       "type": "net_label",
       "values": {},
@@ -2364,12 +2776,42 @@
       }
     },
     {
-      "id": "R9",
+      "id": "GND ch21",
       "properties": {},
-      "type": "res",
-      "values": {
-        "value": 47000.0
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 73,
+        "y": 242
+      }
+    },
+    {
+      "id": "NET IIC deep 22",
+      "properties": {
+        "name": "IIC deep"
       },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 108,
+        "y": 111
+      }
+    },
+    {
+      "id": "LEAD BRIGHT",
+      "properties": {
+        "label": "Lead Bright",
+        "select": "0",
+        "section": "preamp",
+        "enabledBy": "MODE",
+        "steps": "Off|On"
+      },
+      "type": "switch_res",
+      "values": {},
       "visual": {
         "flipped": false,
         "rotation": 0,
@@ -2378,23 +2820,9 @@
       }
     },
     {
-      "id": "NET JUB V2A grid 19",
+      "id": "NET IIC lead bright 23",
       "properties": {
-        "name": "JUB V2A grid"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 88,
-        "y": 240
-      }
-    },
-    {
-      "id": "NET JUB rhythm clip 20",
-      "properties": {
-        "name": "JUB rhythm clip"
+        "name": "IIC lead bright"
       },
       "type": "net_label",
       "values": {},
@@ -2406,89 +2834,33 @@
       }
     },
     {
-      "id": "C6",
-      "properties": {},
-      "type": "cap",
-      "values": {
-        "value": 2.2e-09
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 100,
-        "y": 242
-      }
-    },
-    {
-      "id": "NET JUB rhythm clip 21",
-      "properties": {
-        "name": "JUB rhythm clip"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 102,
-        "y": 240
-      }
-    },
-    {
-      "id": "GND ch22",
+      "id": "GND ch24",
       "properties": {},
       "type": "gnd",
       "values": {},
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 100,
-        "y": 246
+        "x": 87,
+        "y": 242
       }
     },
     {
-      "id": "NET JUB V2A grid 23",
+      "id": "NET IIC lead bright 25",
       "properties": {
-        "name": "JUB V2A grid"
+        "name": "IIC lead bright"
       },
       "type": "net_label",
       "values": {},
       "visual": {
         "flipped": false,
         "rotation": 0,
-        "x": 198,
-        "y": 20
-      }
-    },
-    {
-      "id": "NET JUB C24 out 24",
-      "properties": {
-        "name": "JUB C24 out"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 191,
-        "y": 10
-      }
-    },
-    {
-      "id": "NET JUB C24 out 25",
-      "properties": {
-        "name": "JUB C24 out"
-      },
-      "type": "net_label",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 180,
-        "x": 205,
-        "y": 78
+        "x": 222,
+        "y": 46
       }
     }
   ],
-  "description": "Silver Jubilee with Channel (Rhythm or Lead, default Lead) and the Rhythm Clip pull switch (default off); the Lead path has asymmetric LED and silicon clipping, lead master, normalled effects loop and the ganged bass tone network. Includes the high-power pentode position of the 2555 STD output stage, four EL34s and Presence. The 4 Ω load and output transformer use estimated winding parameters.",
+  "description": "Vintage Mark IIC+ with the early tone stack; Mode picks Rhythm or Lead (default; cascaded lead stages, Lead Drive and Lead Master beside the parallel dry path), with the pull switches Bright, Treble Shift (Lead only), Bass Shift, Deep and Lead Bright all pushed in by default. Graphic EQ not modelled, effects loop normalled and reverb dry. Uses the 100 W non-Simul-Class four-6L6GC output section, including the vintage feedback and Presence network. The 8 Ω load and output transformer use estimated winding parameters.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -2496,98 +2868,27 @@
   },
   "layout": {
     "pots": [
-      "Input Gain",
-      "Lead Master",
+      "Volume 1",
       "Treble",
-      "Middle",
       "Bass",
-      "Output Master",
+      "Middle",
+      "Lead Drive",
+      "Lead Master",
+      "Master",
       "Presence"
     ]
   },
-  "name": "Marshall 2555 Silver Jubilee - Lead",
+  "name": "Mesa Boogie Mark IIC+",
   "version": 3,
   "wires": [
     {
       "points": [
         {
-          "x": 75,
-          "y": 94
-        },
-        {
-          "x": 75,
-          "y": 97
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 108,
-          "y": 59
-        },
-        {
-          "x": 108,
-          "y": 62
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 119,
-          "y": 59
-        },
-        {
-          "x": 119,
-          "y": 62
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 43,
-          "y": 94
-        },
-        {
-          "x": 43,
-          "y": 97
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 137,
-          "y": 100
-        },
-        {
-          "x": 137,
-          "y": 103
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 15,
-          "y": 31
-        },
-        {
-          "x": 15,
-          "y": 34
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 190,
+          "x": 212,
           "y": 96
         },
         {
-          "x": 190,
+          "x": 212,
           "y": 99
         }
       ]
@@ -2595,11 +2896,59 @@
     {
       "points": [
         {
-          "x": 173,
+          "x": 195,
+          "y": 44
+        },
+        {
+          "x": 195,
+          "y": 47
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 222,
+          "y": 109
+        },
+        {
+          "x": 222,
+          "y": 112
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 72,
+          "y": 96
+        },
+        {
+          "x": 72,
+          "y": 99
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 5,
+          "y": 30
+        },
+        {
+          "x": 5,
+          "y": 33
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 149,
           "y": 94
         },
         {
-          "x": 173,
+          "x": 149,
           "y": 97
         }
       ]
@@ -2607,23 +2956,131 @@
     {
       "points": [
         {
-          "x": 108,
-          "y": 29
+          "x": 132,
+          "y": 96
         },
         {
-          "x": 108,
+          "x": 132,
+          "y": 99
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 212,
+          "y": 109
+        },
+        {
+          "x": 212,
+          "y": 112
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 106,
+          "y": 115
+        },
+        {
+          "x": 106,
+          "y": 118
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 153,
+          "y": 36
+        },
+        {
+          "x": 153,
+          "y": 39
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 195,
+          "y": 31
+        },
+        {
+          "x": 195,
+          "y": 34
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 220,
+          "y": 50
+        },
+        {
+          "x": 220,
+          "y": 53
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 31,
+          "y": 51
+        },
+        {
+          "x": 31,
+          "y": 54
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 222,
+          "y": 96
+        },
+        {
+          "x": 222,
+          "y": 99
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 112,
           "y": 32
+        },
+        {
+          "x": 112,
+          "y": 35
         }
       ]
     },
     {
       "points": [
         {
-          "x": 36,
+          "x": 61,
+          "y": 42
+        },
+        {
+          "x": 61,
+          "y": 46
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
           "y": 7
         },
         {
-          "x": 36,
+          "x": 17,
           "y": 2
         }
       ]
@@ -2631,11 +3088,11 @@
     {
       "points": [
         {
-          "x": 199,
+          "x": 95,
           "y": 7
         },
         {
-          "x": 199,
+          "x": 95,
           "y": 2
         }
       ]
@@ -2643,23 +3100,59 @@
     {
       "points": [
         {
-          "x": 161,
-          "y": 71
+          "x": 119,
+          "y": 72
         },
         {
-          "x": 161,
-          "y": 66
+          "x": 119,
+          "y": 67
         }
       ]
     },
     {
       "points": [
         {
-          "x": 199,
+          "x": 200,
+          "y": 72
+        },
+        {
+          "x": 200,
+          "y": 67
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 164,
+          "y": 7
+        },
+        {
+          "x": 164,
+          "y": 2
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 200,
+          "y": 98
+        },
+        {
+          "x": 200,
+          "y": 103
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 207,
           "y": 33
         },
         {
-          "x": 199,
+          "x": 207,
           "y": 38
         }
       ]
@@ -2667,17 +3160,589 @@
     {
       "points": [
         {
-          "x": 161,
-          "y": 97
+          "x": 200,
+          "y": 94
         },
         {
-          "x": 161,
-          "y": 102
+          "x": 200,
+          "y": 88
         }
       ]
     },
     {
       "points": [
+        {
+          "x": 84,
+          "y": 96
+        },
+        {
+          "x": 84,
+          "y": 103
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 131,
+          "y": 17
+        },
+        {
+          "x": 124,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 180,
+          "y": 79
+        },
+        {
+          "x": 187,
+          "y": 79
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 220,
+          "y": 46
+        },
+        {
+          "x": 220,
+          "y": 38
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 106,
+          "y": 111
+        },
+        {
+          "x": 106,
+          "y": 103
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 145,
+          "y": 22
+        },
+        {
+          "x": 145,
+          "y": 30
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 77,
+          "y": 22
+        },
+        {
+          "x": 77,
+          "y": 30
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 170,
+          "y": 93
+        },
+        {
+          "x": 170,
+          "y": 101
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 31,
+          "y": 47
+        },
+        {
+          "x": 31,
+          "y": 39
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 53,
+          "y": 3
+        },
+        {
+          "x": 45,
+          "y": 3
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 185,
+          "y": 17
+        },
+        {
+          "x": 179,
+          "y": 17
+        },
+        {
+          "x": 179,
+          "y": 14
+        },
+        {
+          "x": 178,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 145,
+          "y": 18
+        },
+        {
+          "x": 145,
+          "y": 17
+        },
+        {
+          "x": 135,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 207,
+          "y": 7
+        },
+        {
+          "x": 207,
+          "y": 2
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 214,
+          "y": 7
+        },
+        {
+          "x": 214,
+          "y": 6
+        },
+        {
+          "x": 207,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 92,
+          "y": 20
+        },
+        {
+          "x": 80,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": 33
+        },
+        {
+          "x": 17,
+          "y": 38
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 24,
+          "y": 33
+        },
+        {
+          "x": 24,
+          "y": 34
+        },
+        {
+          "x": 17,
+          "y": 34
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 95,
+          "y": 33
+        },
+        {
+          "x": 95,
+          "y": 38
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 102,
+          "y": 33
+        },
+        {
+          "x": 102,
+          "y": 34
+        },
+        {
+          "x": 95,
+          "y": 34
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 119,
+          "y": 98
+        },
+        {
+          "x": 119,
+          "y": 103
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 112,
+          "y": 98
+        },
+        {
+          "x": 112,
+          "y": 99
+        },
+        {
+          "x": 119,
+          "y": 99
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 164,
+          "y": 33
+        },
+        {
+          "x": 164,
+          "y": 38
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 171,
+          "y": 33
+        },
+        {
+          "x": 171,
+          "y": 34
+        },
+        {
+          "x": 164,
+          "y": 34
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 95,
+          "y": 29
+        },
+        {
+          "x": 95,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 102,
+          "y": 29
+        },
+        {
+          "x": 102,
+          "y": 28
+        },
+        {
+          "x": 95,
+          "y": 28
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 95,
+          "y": 85
+        },
+        {
+          "x": 101,
+          "y": 85
+        },
+        {
+          "x": 101,
+          "y": 79
+        },
+        {
+          "x": 102,
+          "y": 79
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 95,
+          "y": 11
+        },
+        {
+          "x": 95,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 104,
+          "y": 14
+        },
+        {
+          "x": 95,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 200,
+          "y": 76
+        },
+        {
+          "x": 200,
+          "y": 82
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 191,
+          "y": 79
+        },
+        {
+          "x": 200,
+          "y": 79
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 44,
+          "y": 24
+        },
+        {
+          "x": 38,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 44,
+          "y": 33
+        },
+        {
+          "x": 43,
+          "y": 33
+        },
+        {
+          "x": 43,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 164,
+          "y": 11
+        },
+        {
+          "x": 164,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 174,
+          "y": 14
+        },
+        {
+          "x": 164,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 77,
+          "y": 18
+        },
+        {
+          "x": 77,
+          "y": 15
+        },
+        {
+          "x": 63,
+          "y": 15
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 207,
+          "y": 11
+        },
+        {
+          "x": 207,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 214,
+          "y": 11
+        },
+        {
+          "x": 214,
+          "y": 12
+        },
+        {
+          "x": 207,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 219,
+          "y": 14
+        },
+        {
+          "x": 214,
+          "y": 14
+        },
+        {
+          "x": 214,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 119,
+          "y": 76
+        },
+        {
+          "x": 119,
+          "y": 82
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 106,
+          "y": 79
+        },
+        {
+          "x": 119,
+          "y": 79
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 61,
+          "y": 31
+        },
+        {
+          "x": 61,
+          "y": 33
+        },
+        {
+          "x": 48,
+          "y": 33
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 61,
+          "y": 38
+        },
+        {
+          "x": 61,
+          "y": 33
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 5,
+          "y": 26
+        },
         {
           "x": 5,
           "y": 20
@@ -2691,47 +3756,11 @@
     {
       "points": [
         {
-          "x": 199,
-          "y": 29
-        },
-        {
-          "x": 199,
-          "y": 23
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 161,
-          "y": 93
-        },
-        {
-          "x": 161,
-          "y": 87
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 137,
-          "y": 96
-        },
-        {
-          "x": 137,
-          "y": 89
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 33,
+          "x": 14,
           "y": 20
         },
         {
-          "x": 26,
+          "x": 5,
           "y": 20
         }
       ]
@@ -2739,432 +3768,260 @@
     {
       "points": [
         {
-          "x": 65,
-          "y": 102
-        },
-        {
-          "x": 65,
-          "y": 95
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 99,
-          "y": 88
-        },
-        {
-          "x": 106,
-          "y": 88
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 59,
-          "y": 22
-        },
-        {
-          "x": 59,
-          "y": 30
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 53,
-          "y": 85
-        },
-        {
-          "x": 53,
-          "y": 93
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 87,
-          "y": 102
-        },
-        {
-          "x": 87,
-          "y": 110
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 65,
-          "y": 106
-        },
-        {
-          "x": 65,
-          "y": 114
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 87,
-          "y": 98
-        },
-        {
-          "x": 87,
-          "y": 97
-        },
-        {
-          "x": 94,
-          "y": 97
-        },
-        {
-          "x": 94,
-          "y": 98
-        },
-        {
-          "x": 95,
-          "y": 98
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 158,
-          "y": 22
-        },
-        {
-          "x": 158,
-          "y": 31
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 168,
-          "y": 18
-        },
-        {
-          "x": 162,
-          "y": 18
-        },
-        {
-          "x": 162,
-          "y": 20
-        },
-        {
-          "x": 161,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 199,
-          "y": 80
-        },
-        {
-          "x": 206,
-          "y": 80
-        },
-        {
-          "x": 206,
-          "y": 78
-        },
-        {
-          "x": 207,
-          "y": 78
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 168,
-          "y": 4
-        },
-        {
-          "x": 158,
-          "y": 4
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 89,
-          "y": 7
-        },
-        {
-          "x": 89,
-          "y": 2
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 96,
-          "y": 7
-        },
-        {
-          "x": 96,
-          "y": 6
-        },
-        {
-          "x": 89,
-          "y": 6
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 36,
-          "y": 33
-        },
-        {
-          "x": 36,
-          "y": 38
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 43,
-          "y": 33
-        },
-        {
-          "x": 43,
-          "y": 34
-        },
-        {
-          "x": 36,
-          "y": 34
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 89,
-          "y": 33
-        },
-        {
-          "x": 89,
-          "y": 38
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 96,
-          "y": 33
-        },
-        {
-          "x": 96,
-          "y": 34
-        },
-        {
-          "x": 89,
-          "y": 34
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 89,
-          "y": 29
-        },
-        {
-          "x": 89,
-          "y": 23
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 96,
-          "y": 29
-        },
-        {
-          "x": 96,
-          "y": 28
-        },
-        {
-          "x": 89,
-          "y": 28
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 66,
-          "y": 15
-        },
-        {
-          "x": 66,
-          "y": 20
-        },
-        {
-          "x": 62,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 71,
-          "y": 20
-        },
-        {
-          "x": 66,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 137,
-          "y": 85
-        },
-        {
-          "x": 137,
-          "y": 80
-        },
-        {
-          "x": 147,
-          "y": 80
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 89,
-          "y": 11
-        },
-        {
-          "x": 89,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 96,
-          "y": 11
-        },
-        {
-          "x": 96,
-          "y": 12
-        },
-        {
-          "x": 89,
-          "y": 12
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 99,
-          "y": 14
-        },
-        {
-          "x": 96,
-          "y": 14
-        },
-        {
-          "x": 96,
-          "y": 12
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 110,
-          "y": 88
-        },
-        {
-          "x": 117,
-          "y": 88
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 111,
-          "y": 98
-        },
-        {
-          "x": 112,
-          "y": 98
-        },
-        {
-          "x": 112,
-          "y": 88
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 15,
-          "y": 27
-        },
-        {
-          "x": 15,
-          "y": 20
-        },
-        {
-          "x": 9,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 22,
-          "y": 20
-        },
-        {
-          "x": 15,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 173,
+          "x": 149,
           "y": 90
         },
         {
-          "x": 173,
-          "y": 84
+          "x": 149,
+          "y": 81
         },
         {
-          "x": 179,
-          "y": 84
+          "x": 155,
+          "y": 81
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 142,
+          "y": 83
+        },
+        {
+          "x": 149,
+          "y": 83
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 61,
+          "y": 27
+        },
+        {
+          "x": 61,
+          "y": 24
+        },
+        {
+          "x": 48,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 60,
+          "y": 17
+        },
+        {
+          "x": 60,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 119,
+          "y": 94
+        },
+        {
+          "x": 119,
+          "y": 88
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 112,
+          "y": 94
+        },
+        {
+          "x": 112,
+          "y": 93
+        },
+        {
+          "x": 119,
+          "y": 93
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 106,
+          "y": 99
+        },
+        {
+          "x": 106,
+          "y": 94
+        },
+        {
+          "x": 112,
+          "y": 94
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 207,
+          "y": 29
+        },
+        {
+          "x": 207,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 220,
+          "y": 34
+        },
+        {
+          "x": 220,
+          "y": 29
+        },
+        {
+          "x": 207,
+          "y": 29
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 132,
+          "y": 92
+        },
+        {
+          "x": 132,
+          "y": 83
+        },
+        {
+          "x": 138,
+          "y": 83
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 122,
+          "y": 85
+        },
+        {
+          "x": 132,
+          "y": 85
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 60,
+          "y": 13
+        },
+        {
+          "x": 60,
+          "y": 12
+        },
+        {
+          "x": 45,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 57,
+          "y": 3
+        },
+        {
+          "x": 58,
+          "y": 3
+        },
+        {
+          "x": 58,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": 29
+        },
+        {
+          "x": 17,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 24,
+          "y": 29
+        },
+        {
+          "x": 24,
+          "y": 28
+        },
+        {
+          "x": 17,
+          "y": 28
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 31,
+          "y": 35
+        },
+        {
+          "x": 31,
+          "y": 29
+        },
+        {
+          "x": 24,
+          "y": 29
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 170,
+          "y": 89
+        },
+        {
+          "x": 170,
+          "y": 79
+        },
+        {
+          "x": 176,
+          "y": 79
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 159,
+          "y": 81
+        },
+        {
+          "x": 170,
+          "y": 81
         }
       ]
     },
@@ -3172,350 +4029,10 @@
       "points": [
         {
           "x": 164,
-          "y": 84
-        },
-        {
-          "x": 173,
-          "y": 84
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 116,
-          "y": 16
-        },
-        {
-          "x": 104,
-          "y": 16
-        },
-        {
-          "x": 104,
-          "y": 14
-        },
-        {
-          "x": 103,
-          "y": 14
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 108,
-          "y": 25
-        },
-        {
-          "x": 108,
-          "y": 16
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 59,
-          "y": 18
-        },
-        {
-          "x": 59,
-          "y": 14
-        },
-        {
-          "x": 49,
-          "y": 14
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 66,
-          "y": 11
-        },
-        {
-          "x": 66,
-          "y": 10
-        },
-        {
-          "x": 59,
-          "y": 10
-        },
-        {
-          "x": 59,
-          "y": 14
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 183,
-          "y": 84
-        },
-        {
-          "x": 194,
-          "y": 84
-        },
-        {
-          "x": 194,
-          "y": 80
-        },
-        {
-          "x": 195,
-          "y": 80
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 190,
-          "y": 92
-        },
-        {
-          "x": 190,
-          "y": 84
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 43,
-          "y": 90
-        },
-        {
-          "x": 43,
-          "y": 83
-        },
-        {
-          "x": 50,
-          "y": 83
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 33,
-          "y": 84
-        },
-        {
-          "x": 43,
-          "y": 84
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 84,
-          "y": 100
-        },
-        {
-          "x": 83,
-          "y": 100
-        },
-        {
-          "x": 83,
-          "y": 96
-        },
-        {
-          "x": 106,
-          "y": 96
-        },
-        {
-          "x": 106,
-          "y": 98
-        },
-        {
-          "x": 107,
-          "y": 98
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 161,
-          "y": 75
-        },
-        {
-          "x": 161,
-          "y": 81
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 151,
-          "y": 80
-        },
-        {
-          "x": 161,
-          "y": 80
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 141,
-          "y": 73
-        },
-        {
-          "x": 151,
-          "y": 73
-        },
-        {
-          "x": 151,
-          "y": 80
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 53,
-          "y": 81
-        },
-        {
-          "x": 53,
-          "y": 80
-        },
-        {
-          "x": 81,
-          "y": 80
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 36,
-          "y": 11
-        },
-        {
-          "x": 36,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 45,
-          "y": 14
-        },
-        {
-          "x": 36,
-          "y": 14
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 26,
-          "y": 6
-        },
-        {
-          "x": 26,
-          "y": 5
-        },
-        {
-          "x": 33,
-          "y": 5
-        },
-        {
-          "x": 33,
-          "y": 11
-        },
-        {
-          "x": 36,
-          "y": 11
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 121,
-          "y": 88
-        },
-        {
-          "x": 133,
-          "y": 88
-        },
-        {
-          "x": 133,
-          "y": 87
-        },
-        {
-          "x": 134,
-          "y": 87
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 121,
-          "y": 76
-        },
-        {
-          "x": 122,
-          "y": 76
-        },
-        {
-          "x": 122,
-          "y": 88
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 137,
-          "y": 73
-        },
-        {
-          "x": 134,
-          "y": 73
-        },
-        {
-          "x": 134,
-          "y": 87
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 84,
-          "y": 78
-        },
-        {
-          "x": 84,
-          "y": 76
-        },
-        {
-          "x": 117,
-          "y": 76
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 36,
           "y": 29
         },
         {
-          "x": 36,
+          "x": 164,
           "y": 23
         }
       ]
@@ -3523,460 +4040,16 @@
     {
       "points": [
         {
-          "x": 43,
+          "x": 171,
           "y": 29
         },
         {
-          "x": 43,
+          "x": 171,
           "y": 28
         },
         {
-          "x": 36,
+          "x": 164,
           "y": 28
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 26,
-          "y": 10
-        },
-        {
-          "x": 26,
-          "y": 18
-        },
-        {
-          "x": 32,
-          "y": 18
-        },
-        {
-          "x": 32,
-          "y": 23
-        },
-        {
-          "x": 36,
-          "y": 23
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 137,
-          "y": 41
-        },
-        {
-          "x": 137,
-          "y": 45
-        },
-        {
-          "x": 133,
-          "y": 45
-        },
-        {
-          "x": 133,
-          "y": 46
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 125,
-          "y": 41
-        },
-        {
-          "x": 125,
-          "y": 45
-        },
-        {
-          "x": 133,
-          "y": 45
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 147,
-          "y": 31
-        },
-        {
-          "x": 147,
-          "y": 41
-        },
-        {
-          "x": 137,
-          "y": 41
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 125,
-          "y": 32
-        },
-        {
-          "x": 125,
-          "y": 37
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 137,
-          "y": 37
-        },
-        {
-          "x": 137,
-          "y": 36
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 137,
-          "y": 27
-        },
-        {
-          "x": 125,
-          "y": 27
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 137,
-          "y": 27
-        },
-        {
-          "x": 137,
-          "y": 36
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 119,
-          "y": 55
-        },
-        {
-          "x": 119,
-          "y": 37
-        },
-        {
-          "x": 125,
-          "y": 37
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 86,
-          "y": 20
-        },
-        {
-          "x": 75,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 94,
-          "y": 48
-        },
-        {
-          "x": 86,
-          "y": 48
-        },
-        {
-          "x": 86,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 125,
-          "y": 24
-        },
-        {
-          "x": 125,
-          "y": 28
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 108,
-          "y": 55
-        },
-        {
-          "x": 108,
-          "y": 37
-        },
-        {
-          "x": 118,
-          "y": 37
-        },
-        {
-          "x": 118,
-          "y": 28
-        },
-        {
-          "x": 125,
-          "y": 28
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 99,
-          "y": 98
-        },
-        {
-          "x": 100,
-          "y": 98
-        },
-        {
-          "x": 100,
-          "y": 91
-        },
-        {
-          "x": 94,
-          "y": 91
-        },
-        {
-          "x": 94,
-          "y": 88
-        },
-        {
-          "x": 95,
-          "y": 88
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 84,
-          "y": 82
-        },
-        {
-          "x": 84,
-          "y": 88
-        },
-        {
-          "x": 94,
-          "y": 88
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 75,
-          "y": 90
-        },
-        {
-          "x": 75,
-          "y": 88
-        },
-        {
-          "x": 84,
-          "y": 88
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 65,
-          "y": 91
-        },
-        {
-          "x": 65,
-          "y": 90
-        },
-        {
-          "x": 75,
-          "y": 90
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 172,
-          "y": 4
-        },
-        {
-          "x": 173,
-          "y": 4
-        },
-        {
-          "x": 173,
-          "y": 18
-        },
-        {
-          "x": 172,
-          "y": 18
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 176,
-          "y": 20
-        },
-        {
-          "x": 176,
-          "y": 18
-        },
-        {
-          "x": 173,
-          "y": 18
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 189,
-          "y": 6
-        },
-        {
-          "x": 189,
-          "y": 5
-        },
-        {
-          "x": 173,
-          "y": 5
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 196,
-          "y": 20
-        },
-        {
-          "x": 176,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 199,
-          "y": 11
-        },
-        {
-          "x": 199,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 211,
-          "y": 78
-        },
-        {
-          "x": 212,
-          "y": 78
-        },
-        {
-          "x": 212,
-          "y": 17
-        },
-        {
-          "x": 199,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 125,
-          "y": 20
-        },
-        {
-          "x": 125,
-          "y": 16
-        },
-        {
-          "x": 120,
-          "y": 16
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 137,
-          "y": 23
-        },
-        {
-          "x": 137,
-          "y": 20
-        },
-        {
-          "x": 125,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 147,
-          "y": 27
-        },
-        {
-          "x": 147,
-          "y": 23
-        },
-        {
-          "x": 137,
-          "y": 23
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 158,
-          "y": 18
-        },
-        {
-          "x": 158,
-          "y": 17
-        },
-        {
-          "x": 147,
-          "y": 17
-        },
-        {
-          "x": 147,
-          "y": 23
         }
       ]
     },
@@ -3984,14 +4057,122 @@
       "points": [
         {
           "x": 154,
-          "y": 4
+          "y": 11
+        },
+        {
+          "x": 154,
+          "y": 23
+        },
+        {
+          "x": 164,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 84,
+          "y": 92
+        },
+        {
+          "x": 84,
+          "y": 85
+        },
+        {
+          "x": 91,
+          "y": 85
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 72,
+          "y": 92
+        },
+        {
+          "x": 72,
+          "y": 91
+        },
+        {
+          "x": 84,
+          "y": 91
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 62,
+          "y": 85
+        },
+        {
+          "x": 72,
+          "y": 85
+        },
+        {
+          "x": 72,
+          "y": 91
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 161,
+          "y": 20
+        },
+        {
+          "x": 148,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 153,
+          "y": 32
         },
         {
           "x": 153,
-          "y": 4
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 154,
+          "y": 7
         },
         {
-          "x": 153,
+          "x": 154,
+          "y": 6
+        },
+        {
+          "x": 156,
+          "y": 6
+        },
+        {
+          "x": 156,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 195,
+          "y": 27
+        },
+        {
+          "x": 195,
+          "y": 17
+        },
+        {
+          "x": 189,
           "y": 17
         }
       ]
@@ -3999,27 +4180,11 @@
     {
       "points": [
         {
-          "x": 98,
-          "y": 48
-        },
-        {
-          "x": 107,
-          "y": 48
-        },
-        {
-          "x": 107,
-          "y": 36
-        },
-        {
-          "x": 117,
-          "y": 36
-        },
-        {
-          "x": 117,
+          "x": 204,
           "y": 20
         },
         {
-          "x": 125,
+          "x": 195,
           "y": 20
         }
       ]
@@ -4027,20 +4192,344 @@
     {
       "points": [
         {
-          "x": 33,
-          "y": 84
+          "x": 195,
+          "y": 40
+        },
+        {
+          "x": 195,
+          "y": 39
+        },
+        {
+          "x": 197,
+          "y": 39
+        },
+        {
+          "x": 197,
+          "y": 27
+        },
+        {
+          "x": 195,
+          "y": 27
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": 11
+        },
+        {
+          "x": 17,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 34,
+          "y": 24
+        },
+        {
+          "x": 21,
+          "y": 24
+        },
+        {
+          "x": 21,
+          "y": 17
+        },
+        {
+          "x": 17,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 41,
+          "y": 12
+        },
+        {
+          "x": 34,
+          "y": 12
+        },
+        {
+          "x": 34,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 41,
+          "y": 3
+        },
+        {
+          "x": 40,
+          "y": 3
+        },
+        {
+          "x": 40,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 235,
+          "y": 72
+        },
+        {
+          "x": 236,
+          "y": 72
+        },
+        {
+          "x": 236,
+          "y": 14
+        },
+        {
+          "x": 223,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 235,
+          "y": 80
+        },
+        {
+          "x": 236,
+          "y": 80
+        },
+        {
+          "x": 236,
+          "y": 72
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 120,
+          "y": 17
+        },
+        {
+          "x": 109,
+          "y": 17
+        },
+        {
+          "x": 109,
+          "y": 14
+        },
+        {
+          "x": 108,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 112,
+          "y": 28
+        },
+        {
+          "x": 112,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 172,
+          "y": -2
+        },
+        {
+          "x": 120,
+          "y": -2
+        },
+        {
+          "x": 120,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 172,
+          "y": -9
+        },
+        {
+          "x": 171,
+          "y": -9
+        },
+        {
+          "x": 171,
+          "y": -2
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 231,
+          "y": 72
+        },
+        {
+          "x": 230,
+          "y": 72
+        },
+        {
+          "x": 230,
+          "y": 80
+        },
+        {
+          "x": 231,
+          "y": 80
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 222,
+          "y": 92
+        },
+        {
+          "x": 222,
+          "y": 80
+        },
+        {
+          "x": 230,
+          "y": 80
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 212,
+          "y": 92
+        },
+        {
+          "x": 212,
+          "y": 91
+        },
+        {
+          "x": 222,
+          "y": 91
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 222,
+          "y": 105
+        },
+        {
+          "x": 222,
+          "y": 104
+        },
+        {
+          "x": 219,
+          "y": 104
+        },
+        {
+          "x": 219,
+          "y": 91
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 212,
+          "y": 105
+        },
+        {
+          "x": 212,
+          "y": 104
+        },
+        {
+          "x": 219,
+          "y": 104
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 203,
+          "y": 85
+        },
+        {
+          "x": 212,
+          "y": 85
+        },
+        {
+          "x": 212,
+          "y": 91
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 176,
+          "y": -2
+        },
+        {
+          "x": 203,
+          "y": -2
+        },
+        {
+          "x": 203,
+          "y": 85
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 176,
+          "y": -9
+        },
+        {
+          "x": 177,
+          "y": -9
+        },
+        {
+          "x": 177,
+          "y": -2
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 62,
+          "y": 85
         },
         {
           "x": -16,
-          "y": 84
+          "y": 85
         },
         {
           "x": -16,
-          "y": 153
+          "y": 157
         },
         {
           "x": -10,
-          "y": 153
+          "y": 157
         }
       ]
     },
@@ -4048,26 +4537,10 @@
       "points": [
         {
           "x": -10,
-          "y": 153
+          "y": 157
         },
         {
           "x": -3,
-          "y": 153
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 1,
-          "y": 153
-        },
-        {
-          "x": 1,
-          "y": 157
-        },
-        {
-          "x": 28,
           "y": 157
         }
       ]
@@ -4075,32 +4548,28 @@
     {
       "points": [
         {
-          "x": 28,
+          "x": 27,
           "y": 157
-        },
-        {
-          "x": 28,
-          "y": 153
         },
         {
           "x": 34,
-          "y": 153
+          "y": 157
         }
       ]
     },
     {
       "points": [
+        {
+          "x": 34,
+          "y": 190
+        },
         {
           "x": 34,
           "y": 186
         },
         {
-          "x": 34,
-          "y": 182
-        },
-        {
           "x": 28,
-          "y": 182
+          "y": 186
         }
       ]
     },
@@ -4108,11 +4577,11 @@
       "points": [
         {
           "x": 34,
-          "y": 186
+          "y": 190
         },
         {
           "x": 23,
-          "y": 186
+          "y": 190
         }
       ]
     },
@@ -4120,22 +4589,10 @@
       "points": [
         {
           "x": 37,
-          "y": 150
+          "y": 154
         },
         {
           "x": 37,
-          "y": 144
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 37,
-          "y": 148
-        },
-        {
-          "x": 46,
           "y": 148
         }
       ]
@@ -4144,11 +4601,11 @@
       "points": [
         {
           "x": 37,
-          "y": 189
+          "y": 152
         },
         {
-          "x": 37,
-          "y": 195
+          "x": 46,
+          "y": 152
         }
       ]
     },
@@ -4156,11 +4613,35 @@
       "points": [
         {
           "x": 37,
-          "y": 192
+          "y": 193
+        },
+        {
+          "x": 37,
+          "y": 199
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 37,
+          "y": 197
+        },
+        {
+          "x": 42,
+          "y": 197
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 37,
+          "y": 196
         },
         {
           "x": 46,
-          "y": 192
+          "y": 196
         }
       ]
     },
@@ -4168,14 +4649,26 @@
       "points": [
         {
           "x": 50,
-          "y": 148
+          "y": 152
         },
         {
           "x": 51,
-          "y": 148
+          "y": 152
         },
         {
           "x": 51,
+          "y": 157
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 51,
+          "y": 153
+        },
+        {
+          "x": 60,
           "y": 153
         }
       ]
@@ -4183,48 +4676,20 @@
     {
       "points": [
         {
-          "x": 51,
-          "y": 149
+          "x": 60,
+          "y": 153
         },
         {
           "x": 60,
-          "y": 149
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 52,
-          "y": 149
-        },
-        {
-          "x": 52,
-          "y": 167
-        },
-        {
-          "x": 51,
-          "y": 167
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 60,
-          "y": 149
-        },
-        {
-          "x": 60,
-          "y": 152
+          "y": 156
         },
         {
           "x": 79,
-          "y": 152
+          "y": 156
         },
         {
           "x": 79,
-          "y": 149
+          "y": 153
         }
       ]
     },
@@ -4232,15 +4697,15 @@
       "points": [
         {
           "x": 50,
-          "y": 192
+          "y": 196
         },
         {
           "x": 51,
-          "y": 192
+          "y": 196
         },
         {
           "x": 51,
-          "y": 186
+          "y": 190
         }
       ]
     },
@@ -4248,27 +4713,11 @@
       "points": [
         {
           "x": 51,
-          "y": 190
+          "y": 194
         },
         {
           "x": 60,
-          "y": 190
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 52,
-          "y": 190
-        },
-        {
-          "x": 52,
-          "y": 171
-        },
-        {
-          "x": 51,
-          "y": 171
+          "y": 194
         }
       ]
     },
@@ -4276,19 +4725,19 @@
       "points": [
         {
           "x": 60,
-          "y": 190
+          "y": 194
         },
         {
           "x": 60,
-          "y": 187
+          "y": 191
         },
         {
           "x": 79,
-          "y": 187
+          "y": 191
         },
         {
           "x": 79,
-          "y": 190
+          "y": 194
         }
       ]
     },
@@ -4296,11 +4745,11 @@
       "points": [
         {
           "x": 70,
-          "y": 145
+          "y": 149
         },
         {
           "x": 89,
-          "y": 145
+          "y": 149
         }
       ]
     },
@@ -4308,15 +4757,15 @@
       "points": [
         {
           "x": 89,
-          "y": 145
+          "y": 149
         },
         {
           "x": 96,
-          "y": 145
+          "y": 149
         },
         {
           "x": 96,
-          "y": 165
+          "y": 169
         }
       ]
     },
@@ -4324,11 +4773,11 @@
       "points": [
         {
           "x": 70,
-          "y": 194
+          "y": 198
         },
         {
           "x": 89,
-          "y": 194
+          "y": 198
         }
       ]
     },
@@ -4336,15 +4785,15 @@
       "points": [
         {
           "x": 89,
-          "y": 194
+          "y": 198
         },
         {
           "x": 96,
-          "y": 194
+          "y": 198
         },
         {
           "x": 96,
-          "y": 171
+          "y": 175
         }
       ]
     },
@@ -4352,475 +4801,23 @@
       "points": [
         {
           "x": 102,
-          "y": 165
-        },
-        {
-          "x": 115,
-          "y": 165
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 109,
-          "y": 165
-        },
-        {
-          "x": 109,
-          "y": 175
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 109,
-          "y": 175
-        },
-        {
-          "x": 107,
-          "y": 175
-        },
-        {
-          "x": 107,
-          "y": 203
-        },
-        {
-          "x": 80,
-          "y": 203
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 76,
-          "y": 158
-        },
-        {
-          "x": 75,
-          "y": 158
-        },
-        {
-          "x": 75,
-          "y": 163
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 76,
-          "y": 158
-        },
-        {
-          "x": 95,
-          "y": 158
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 81,
-          "y": 158
-        },
-        {
-          "x": 81,
-          "y": 174
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 81,
-          "y": 174
-        },
-        {
-          "x": 76,
-          "y": 174
-        },
-        {
-          "x": 76,
-          "y": 181
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 95,
-          "y": 158
-        },
-        {
-          "x": 95,
-          "y": 181
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 96,
-          "y": 168
-        },
-        {
-          "x": 94,
-          "y": 168
-        },
-        {
-          "x": 94,
-          "y": 164
-        },
-        {
-          "x": 98,
-          "y": 164
-        },
-        {
-          "x": 98,
-          "y": 134
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 98,
-          "y": 137
-        },
-        {
-          "x": 78,
-          "y": 137
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 30,
-          "y": 137
-        },
-        {
-          "x": 30,
-          "y": 140
-        },
-        {
-          "x": 37,
-          "y": 140
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 37,
-          "y": 140
-        },
-        {
-          "x": 40,
-          "y": 140
-        },
-        {
-          "x": 40,
-          "y": 199
-        },
-        {
-          "x": 37,
-          "y": 199
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 52,
           "y": 169
         },
         {
-          "x": 52,
-          "y": 168
-        },
-        {
-          "x": 53,
-          "y": 168
-        },
-        {
-          "x": 53,
-          "y": 157
-        },
-        {
-          "x": 51,
-          "y": 157
+          "x": 115,
+          "y": 169
         }
       ]
     },
     {
       "points": [
         {
-          "x": 51,
-          "y": 157
+          "x": 109,
+          "y": 169
         },
         {
-          "x": 50,
-          "y": 157
-        },
-        {
-          "x": 50,
-          "y": 182
-        },
-        {
-          "x": 51,
-          "y": 182
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 37,
-          "y": 156
-        },
-        {
-          "x": 38,
-          "y": 156
-        },
-        {
-          "x": 38,
-          "y": 166
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 38,
-          "y": 166
-        },
-        {
-          "x": 38,
-          "y": 183
-        },
-        {
-          "x": 37,
-          "y": 183
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 28,
-          "y": 161
-        },
-        {
-          "x": 28,
-          "y": 166
-        },
-        {
-          "x": 34,
-          "y": 166
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 30,
-          "y": 166
-        },
-        {
-          "x": 30,
-          "y": 170
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 30,
-          "y": 170
-        },
-        {
-          "x": 30,
-          "y": 178
-        },
-        {
-          "x": 28,
-          "y": 178
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 26,
-          "y": 170
-        },
-        {
-          "x": 19,
-          "y": 170
-        },
-        {
-          "x": 19,
-          "y": 186
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 19,
-          "y": 186
-        },
-        {
-          "x": 19,
-          "y": 205
-        },
-        {
-          "x": 52,
-          "y": 205
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 52,
-          "y": 205
-        },
-        {
-          "x": 52,
-          "y": 203
-        },
-        {
-          "x": 76,
-          "y": 203
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 66,
-          "y": 203
-        },
-        {
-          "x": 66,
-          "y": 215
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 70,
-          "y": 151
-        },
-        {
-          "x": 70,
-          "y": 155
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 70,
-          "y": 188
-        },
-        {
-          "x": 72,
-          "y": 188
-        },
-        {
-          "x": 72,
-          "y": 182
-        },
-        {
-          "x": 70,
-          "y": 182
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 89,
-          "y": 151
-        },
-        {
-          "x": 89,
-          "y": 155
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 89,
-          "y": 188
-        },
-        {
-          "x": 91,
-          "y": 188
-        },
-        {
-          "x": 91,
-          "y": 182
-        },
-        {
-          "x": 89,
-          "y": 182
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 102,
-          "y": 171
-        },
-        {
-          "x": 102,
-          "y": 175
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 57,
-          "y": 221
-        },
-        {
-          "x": 57,
-          "y": 224
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 52,
-          "y": 209
-        },
-        {
-          "x": 52,
-          "y": 212
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 81,
-          "y": 178
-        },
-        {
-          "x": 81,
-          "y": 181
+          "x": 109,
+          "y": 179
         }
       ]
     },
@@ -4831,7 +4828,275 @@
           "y": 179
         },
         {
-          "x": 109,
+          "x": 107,
+          "y": 179
+        },
+        {
+          "x": 107,
+          "y": 213
+        },
+        {
+          "x": 95,
+          "y": 213
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 76,
+          "y": 162
+        },
+        {
+          "x": 75,
+          "y": 162
+        },
+        {
+          "x": 75,
+          "y": 167
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 76,
+          "y": 162
+        },
+        {
+          "x": 95,
+          "y": 162
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 81,
+          "y": 162
+        },
+        {
+          "x": 81,
+          "y": 178
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 81,
+          "y": 178
+        },
+        {
+          "x": 76,
+          "y": 178
+        },
+        {
+          "x": 76,
+          "y": 185
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 95,
+          "y": 162
+        },
+        {
+          "x": 95,
+          "y": 185
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 96,
+          "y": 172
+        },
+        {
+          "x": 94,
+          "y": 172
+        },
+        {
+          "x": 94,
+          "y": 168
+        },
+        {
+          "x": 98,
+          "y": 168
+        },
+        {
+          "x": 98,
+          "y": 138
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 98,
+          "y": 141
+        },
+        {
+          "x": 78,
+          "y": 141
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 30,
+          "y": 141
+        },
+        {
+          "x": 30,
+          "y": 144
+        },
+        {
+          "x": 37,
+          "y": 144
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 33,
+          "y": 144
+        },
+        {
+          "x": 33,
+          "y": 203
+        },
+        {
+          "x": 37,
+          "y": 203
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 37,
+          "y": 203
+        },
+        {
+          "x": 42,
+          "y": 203
+        },
+        {
+          "x": 42,
+          "y": 201
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 52,
+          "y": 173
+        },
+        {
+          "x": 52,
+          "y": 161
+        },
+        {
+          "x": 51,
+          "y": 161
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 52,
+          "y": 173
+        },
+        {
+          "x": 52,
+          "y": 186
+        },
+        {
+          "x": 51,
+          "y": 186
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 37,
+          "y": 160
+        },
+        {
+          "x": 38,
+          "y": 160
+        },
+        {
+          "x": 38,
+          "y": 170
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 38,
+          "y": 170
+        },
+        {
+          "x": 38,
+          "y": 187
+        },
+        {
+          "x": 37,
+          "y": 187
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 28,
+          "y": 165
+        },
+        {
+          "x": 28,
+          "y": 170
+        },
+        {
+          "x": 34,
+          "y": 170
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 30,
+          "y": 170
+        },
+        {
+          "x": 30,
+          "y": 174
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 30,
+          "y": 174
+        },
+        {
+          "x": 30,
+          "y": 182
+        },
+        {
+          "x": 28,
           "y": 182
         }
       ]
@@ -4839,84 +5104,176 @@
     {
       "points": [
         {
-          "x": 74,
-          "y": 137
+          "x": 26,
+          "y": 174
         },
         {
-          "x": 74,
-          "y": 164
+          "x": 26,
+          "y": 204
         },
         {
-          "x": 79,
-          "y": 164
+          "x": 63,
+          "y": 204
         },
         {
-          "x": 79,
-          "y": 163
+          "x": 63,
+          "y": 211
         }
       ]
     },
     {
       "points": [
         {
-          "x": 67,
-          "y": 149
+          "x": 63,
+          "y": 211
         },
         {
-          "x": 64,
-          "y": 149
+          "x": 63,
+          "y": 213
+        },
+        {
+          "x": 69,
+          "y": 213
         }
       ]
     },
     {
       "points": [
         {
-          "x": 67,
+          "x": 69,
+          "y": 213
+        },
+        {
+          "x": 69,
+          "y": 218
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 19,
           "y": 190
         },
         {
-          "x": 64,
-          "y": 190
+          "x": 19,
+          "y": 205
+        },
+        {
+          "x": 48,
+          "y": 205
+        },
+        {
+          "x": 48,
+          "y": 211
         }
       ]
     },
     {
       "points": [
         {
-          "x": 86,
-          "y": 149
+          "x": 59,
+          "y": 211
         },
+        {
+          "x": 59,
+          "y": 217
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 59,
+          "y": 217
+        },
+        {
+          "x": 52,
+          "y": 217
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 52,
+          "y": 217
+        },
+        {
+          "x": 44,
+          "y": 217
+        },
+        {
+          "x": 44,
+          "y": 211
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 52,
+          "y": 221
+        },
+        {
+          "x": 52,
+          "y": 224
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 52,
+          "y": 221
+        },
+        {
+          "x": 59,
+          "y": 221
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 1,
+          "y": 157
+        },
+        {
+          "x": 23,
+          "y": 157
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 23,
+          "y": 157
+        },
+        {
+          "x": 23,
+          "y": 161
+        },
+        {
+          "x": 28,
+          "y": 161
+        }
+      ]
+    },
+    {
+      "points": [
         {
           "x": 83,
-          "y": 149
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 86,
-          "y": 190
-        },
-        {
-          "x": 83,
-          "y": 190
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 62,
           "y": 215
         },
         {
-          "x": 62,
-          "y": 217
+          "x": 73,
+          "y": 215
         },
         {
-          "x": 57,
-          "y": 217
+          "x": 73,
+          "y": 213
         }
       ]
     },
@@ -4924,15 +5281,195 @@
       "points": [
         {
           "x": 73,
-          "y": 148
+          "y": 215
         },
         {
-          "x": 76,
-          "y": 148
+          "x": 73,
+          "y": 218
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 70,
+          "y": 155
         },
         {
-          "x": 76,
-          "y": 154
+          "x": 70,
+          "y": 159
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 70,
+          "y": 192
+        },
+        {
+          "x": 72,
+          "y": 192
+        },
+        {
+          "x": 72,
+          "y": 186
+        },
+        {
+          "x": 70,
+          "y": 186
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 89,
+          "y": 155
+        },
+        {
+          "x": 89,
+          "y": 159
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 89,
+          "y": 192
+        },
+        {
+          "x": 91,
+          "y": 192
+        },
+        {
+          "x": 91,
+          "y": 186
+        },
+        {
+          "x": 89,
+          "y": 186
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 102,
+          "y": 175
+        },
+        {
+          "x": 102,
+          "y": 179
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 81,
+          "y": 182
+        },
+        {
+          "x": 81,
+          "y": 185
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 109,
+          "y": 183
+        },
+        {
+          "x": 109,
+          "y": 186
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 74,
+          "y": 141
+        },
+        {
+          "x": 74,
+          "y": 168
+        },
+        {
+          "x": 79,
+          "y": 168
+        },
+        {
+          "x": 79,
+          "y": 167
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 67,
+          "y": 153
+        },
+        {
+          "x": 64,
+          "y": 153
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 67,
+          "y": 194
+        },
+        {
+          "x": 64,
+          "y": 194
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 86,
+          "y": 153
+        },
+        {
+          "x": 83,
+          "y": 153
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 86,
+          "y": 194
+        },
+        {
+          "x": 83,
+          "y": 194
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 91,
+          "y": 213
+        },
+        {
+          "x": 91,
+          "y": 211
+        },
+        {
+          "x": 83,
+          "y": 211
         }
       ]
     },
@@ -4940,15 +5477,31 @@
       "points": [
         {
           "x": 73,
-          "y": 191
+          "y": 152
         },
         {
           "x": 76,
-          "y": 191
+          "y": 152
         },
         {
           "x": 76,
-          "y": 185
+          "y": 158
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 73,
+          "y": 195
+        },
+        {
+          "x": 76,
+          "y": 195
+        },
+        {
+          "x": 76,
+          "y": 189
         }
       ]
     },
@@ -4956,15 +5509,15 @@
       "points": [
         {
           "x": 92,
-          "y": 148
+          "y": 152
         },
         {
           "x": 95,
-          "y": 148
+          "y": 152
         },
         {
           "x": 95,
-          "y": 154
+          "y": 158
         }
       ]
     },
@@ -4972,31 +5525,15 @@
       "points": [
         {
           "x": 92,
-          "y": 191
+          "y": 195
         },
         {
           "x": 95,
-          "y": 191
+          "y": 195
         },
         {
           "x": 95,
-          "y": 185
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 60,
-          "y": 219
-        },
-        {
-          "x": 60,
-          "y": 221
-        },
-        {
-          "x": 57,
-          "y": 221
+          "y": 189
         }
       ]
     }

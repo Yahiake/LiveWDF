@@ -135,7 +135,8 @@
       "id": "C13",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "cap",
       "values": {
@@ -152,7 +153,8 @@
       "id": "R14",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "res",
       "values": {
@@ -172,7 +174,8 @@
         "taper": "Log",
         "section": "preamp",
         "enabledBy": "BANK",
-        "taperNote": "VH4 trace: 250K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 250K audio, no maker printed, 15% (alt 10%)",
+        "enabledAt": "2|3"
       },
       "type": "pot",
       "values": {
@@ -191,7 +194,8 @@
       "id": "R21",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "res",
       "values": {
@@ -208,7 +212,8 @@
       "id": "R22",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "res",
       "values": {
@@ -225,7 +230,8 @@
       "id": "B+4b",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "rail",
       "values": {
@@ -243,7 +249,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "triode",
       "values": {},
@@ -258,7 +265,8 @@
       "id": "R24",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "res",
       "values": {
@@ -275,7 +283,8 @@
       "id": "R23",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "res",
       "values": {
@@ -292,7 +301,8 @@
       "id": "C17",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "cap",
       "values": {
@@ -309,7 +319,8 @@
       "id": "C18",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "cap",
       "values": {
@@ -326,7 +337,8 @@
       "id": "R24b",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "res",
       "values": {
@@ -511,7 +523,8 @@
       "id": "R40",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "res",
       "values": {
@@ -528,7 +541,8 @@
       "id": "C27",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "cap",
       "values": {
@@ -545,7 +559,8 @@
       "id": "R41",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "res",
       "values": {
@@ -562,7 +577,8 @@
       "id": "C28",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "cap",
       "values": {
@@ -579,7 +595,8 @@
       "id": "C29",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "cap",
       "values": {
@@ -598,7 +615,8 @@
         "label": "Treble",
         "taper": "Linear",
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "pot",
       "values": {
@@ -619,7 +637,8 @@
         "taper": "Log",
         "section": "preamp",
         "enabledBy": "BANK",
-        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)",
+        "enabledAt": "2|3"
       },
       "type": "pot",
       "values": {
@@ -640,7 +659,8 @@
         "label": "Middle",
         "taper": "Linear",
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "pot",
       "values": {
@@ -658,7 +678,8 @@
       "id": "R42",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "res",
       "values": {
@@ -678,7 +699,8 @@
         "taper": "Log",
         "section": "preamp",
         "enabledBy": "BANK",
-        "taperNote": "VH4 trace: 470K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 470K audio, no maker printed, 15% (alt 10%)",
+        "enabledAt": "2|3"
       },
       "type": "pot",
       "values": {
@@ -697,7 +719,8 @@
       "id": "R43",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "res",
       "values": {
@@ -714,7 +737,8 @@
       "id": "R35",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "res",
       "values": {
@@ -731,7 +755,8 @@
       "id": "R39",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "enabledAt": "2|3"
       },
       "type": "res",
       "values": {
@@ -748,7 +773,8 @@
       "id": "R47",
       "properties": {
         "section": "preamp",
-        "enabledBy": "!CHAN"
+        "enabledBy": "!CHAN",
+        "enabledAt": "0|2"
       },
       "type": "res",
       "values": {
@@ -1997,21 +2023,6 @@
       }
     },
     {
-      "id": "BANK",
-      "properties": {
-        "label": "Bank",
-        "select": "1"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 18,
-        "y": 96
-      }
-    },
-    {
       "id": "NET VH V3a feed 9",
       "properties": {
         "name": "VH V3a feed"
@@ -2051,22 +2062,6 @@
         "rotation": 0,
         "x": 21,
         "y": 94
-      }
-    },
-    {
-      "id": "CHAN 12",
-      "properties": {
-        "label": "Channel",
-        "select": "0",
-        "enabledBy": "!BANK"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 32,
-        "y": 96
       }
     },
     {
@@ -2168,23 +2163,6 @@
       }
     },
     {
-      "id": "CHAN",
-      "properties": {
-        "label": "Channel",
-        "select": "0",
-        "section": "preamp",
-        "enabledBy": "BANK"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 60,
-        "y": 96
-      }
-    },
-    {
       "id": "NET VH lead in 19",
       "properties": {
         "name": "VH lead in"
@@ -2229,7 +2207,8 @@
     {
       "id": "C3b",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -2273,7 +2252,8 @@
     {
       "id": "R4",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -2317,7 +2297,8 @@
     {
       "id": "C4b",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -2361,7 +2342,8 @@
     {
       "id": "R5",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -2405,7 +2387,8 @@
     {
       "id": "C5b",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -2449,7 +2432,8 @@
     {
       "id": "R6b",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -2493,7 +2477,8 @@
     {
       "id": "C6b",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -2537,7 +2522,8 @@
     {
       "id": "R7b",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -2579,7 +2565,8 @@
     {
       "id": "C7",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -2626,7 +2613,8 @@
         "label": "CH1 Gain",
         "taper": "Log",
         "enabledBy": "!BANK",
-        "taperNote": "VH4 trace: 250K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 250K audio, no maker printed, 15% (alt 10%)",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -2684,7 +2672,8 @@
     {
       "id": "C8",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -2728,7 +2717,8 @@
     {
       "id": "R8b",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -2770,7 +2760,8 @@
     {
       "id": "R9b",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -2814,7 +2805,8 @@
     {
       "id": "C9",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -2861,7 +2853,8 @@
         "label": "CH2 Gain",
         "taper": "Log",
         "enabledBy": "!BANK",
-        "taperNote": "VH4 trace: 250K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 250K audio, no maker printed, 15% (alt 10%)",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -2919,7 +2912,8 @@
     {
       "id": "B+4e",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "rail",
       "values": {
@@ -2950,7 +2944,8 @@
       "id": "V2b",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "triode",
       "values": {},
@@ -3006,7 +3001,8 @@
     {
       "id": "R11",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3050,7 +3046,8 @@
     {
       "id": "R10",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3092,7 +3089,8 @@
     {
       "id": "C10",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -3134,7 +3132,8 @@
     {
       "id": "C11",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -3178,7 +3177,8 @@
     {
       "id": "R12",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3222,7 +3222,8 @@
     {
       "id": "C12",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -3266,7 +3267,8 @@
     {
       "id": "R13",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3308,7 +3310,8 @@
     {
       "id": "R25",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3350,7 +3353,8 @@
     {
       "id": "C14",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "cap",
       "values": {
@@ -3394,7 +3398,8 @@
     {
       "id": "R15",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "res",
       "values": {
@@ -3441,7 +3446,8 @@
         "label": "CH4 Gain",
         "taper": "Log",
         "enabledBy": "CHAN",
-        "taperNote": "VH4 trace: 250K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 250K audio, no maker printed, 15% (alt 10%)",
+        "enabledAt": "1|3"
       },
       "type": "pot",
       "values": {
@@ -3499,7 +3505,8 @@
     {
       "id": "R16",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "res",
       "values": {
@@ -3541,7 +3548,8 @@
     {
       "id": "B+4f",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "rail",
       "values": {
@@ -3572,7 +3580,8 @@
       "id": "V1b",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "triode",
       "values": {},
@@ -3628,7 +3637,8 @@
     {
       "id": "R18b",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "res",
       "values": {
@@ -3672,7 +3682,8 @@
     {
       "id": "R17",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "res",
       "values": {
@@ -3714,7 +3725,8 @@
     {
       "id": "C15",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "cap",
       "values": {
@@ -3756,7 +3768,8 @@
     {
       "id": "C16",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "cap",
       "values": {
@@ -3800,7 +3813,8 @@
     {
       "id": "R19b",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "res",
       "values": {
@@ -3844,7 +3858,8 @@
     {
       "id": "R20b",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "res",
       "values": {
@@ -3886,7 +3901,8 @@
     {
       "id": "R32",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3930,7 +3946,8 @@
     {
       "id": "C21",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -3974,7 +3991,8 @@
     {
       "id": "R33",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4018,7 +4036,8 @@
     {
       "id": "C22",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -4062,7 +4081,8 @@
     {
       "id": "C23",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -4108,7 +4128,8 @@
       "properties": {
         "label": "CH1 Treble",
         "taper": "Linear",
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -4170,7 +4191,8 @@
         "label": "CH1 Bass",
         "taper": "Log",
         "enabledBy": "!BANK",
-        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -4232,7 +4254,8 @@
       "properties": {
         "label": "CH1 Middle",
         "taper": "Linear",
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -4289,7 +4312,8 @@
     {
       "id": "R34",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4336,7 +4360,8 @@
         "label": "CH1 Volume",
         "taper": "Log",
         "enabledBy": "!BANK",
-        "taperNote": "VH4 trace: 470K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 470K audio, no maker printed, 15% (alt 10%)",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -4394,7 +4419,8 @@
     {
       "id": "R36",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4438,7 +4464,8 @@
     {
       "id": "C24",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -4482,7 +4509,8 @@
     {
       "id": "R37",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4526,7 +4554,8 @@
     {
       "id": "C25",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -4570,7 +4599,8 @@
     {
       "id": "C26",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -4616,7 +4646,8 @@
       "properties": {
         "label": "CH2 Treble",
         "taper": "Linear",
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -4678,7 +4709,8 @@
         "label": "CH2 Bass",
         "taper": "Log",
         "enabledBy": "!BANK",
-        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -4740,7 +4772,8 @@
       "properties": {
         "label": "CH2 Middle",
         "taper": "Linear",
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -4797,7 +4830,8 @@
     {
       "id": "R38",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4844,7 +4878,8 @@
         "label": "CH2 Volume",
         "taper": "Log",
         "enabledBy": "!BANK",
-        "taperNote": "VH4 trace: 470K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 470K audio, no maker printed, 15% (alt 10%)",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -4902,7 +4937,8 @@
     {
       "id": "R44",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "res",
       "values": {
@@ -4946,7 +4982,8 @@
     {
       "id": "C30",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "cap",
       "values": {
@@ -4990,7 +5027,8 @@
     {
       "id": "R45",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "res",
       "values": {
@@ -5034,7 +5072,8 @@
     {
       "id": "C31",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "cap",
       "values": {
@@ -5078,7 +5117,8 @@
     {
       "id": "C32",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "cap",
       "values": {
@@ -5124,7 +5164,8 @@
       "properties": {
         "label": "CH4 Treble",
         "taper": "Linear",
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "pot",
       "values": {
@@ -5186,7 +5227,8 @@
         "label": "CH4 Bass",
         "taper": "Log",
         "enabledBy": "CHAN",
-        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)",
+        "enabledAt": "1|3"
       },
       "type": "pot",
       "values": {
@@ -5248,7 +5290,8 @@
       "properties": {
         "label": "CH4 Middle",
         "taper": "Linear",
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "pot",
       "values": {
@@ -5305,7 +5348,8 @@
     {
       "id": "R46",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "res",
       "values": {
@@ -5352,7 +5396,8 @@
         "label": "CH4 Volume",
         "taper": "Log",
         "enabledBy": "CHAN",
-        "taperNote": "VH4 trace: 470K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 470K audio, no maker printed, 15% (alt 10%)",
+        "enabledAt": "1|3"
       },
       "type": "pot",
       "values": {
@@ -5410,7 +5455,8 @@
     {
       "id": "R35 live",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -5454,7 +5500,8 @@
     {
       "id": "R39 live",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -5498,7 +5545,8 @@
     {
       "id": "R47 live",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3"
       },
       "type": "res",
       "values": {
@@ -5542,7 +5590,8 @@
     {
       "id": "R43 mute",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -5582,22 +5631,6 @@
       }
     },
     {
-      "id": "MUTE 1",
-      "properties": {
-        "label": "Channel",
-        "select": "0",
-        "enabledBy": "!BANK"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 60,
-        "y": 180
-      }
-    },
-    {
       "id": "NET VH ch1 vol 179",
       "properties": {
         "name": "VH ch1 vol"
@@ -5620,22 +5653,6 @@
         "flipped": false,
         "rotation": 0,
         "x": 61,
-        "y": 180
-      }
-    },
-    {
-      "id": "MUTE 2",
-      "properties": {
-        "label": "Channel",
-        "select": "0",
-        "enabledBy": "!BANK"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 74,
         "y": 180
       }
     },
@@ -5666,22 +5683,6 @@
       }
     },
     {
-      "id": "MUTE 3",
-      "properties": {
-        "label": "Channel",
-        "select": "0",
-        "enabledBy": "CHAN"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 88,
-        "y": 180
-      }
-    },
-    {
       "id": "NET VH ch3 vol 183",
       "properties": {
         "name": "VH ch3 vol"
@@ -5704,22 +5705,6 @@
         "flipped": false,
         "rotation": 0,
         "x": 89,
-        "y": 180
-      }
-    },
-    {
-      "id": "MUTE 4",
-      "properties": {
-        "label": "Bank",
-        "select": "1",
-        "enabledBy": "CHAN"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 102,
         "y": 180
       }
     },
@@ -5747,6 +5732,761 @@
         "rotation": 0,
         "x": 101,
         "y": 180
+      }
+    },
+    {
+      "id": "BANK",
+      "properties": {
+        "label": "Channel",
+        "select": "2",
+        "throws": "4",
+        "steps": "1|2|3|4",
+        "toggles": "|CHAN 12|BANK|BANK+CHAN 12"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 2,
+        "y": 96
+      }
+    },
+    {
+      "id": "NL BANK 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel BANK common"
+      },
+      "values": {},
+      "visual": {
+        "x": 4,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL BANK 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel BANK common"
+      },
+      "values": {},
+      "visual": {
+        "x": 20,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL BANK 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel BANK A"
+      },
+      "values": {},
+      "visual": {
+        "x": 1,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL BANK 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel BANK A"
+      },
+      "values": {},
+      "visual": {
+        "x": 19,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL BANK 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel BANK A"
+      },
+      "values": {},
+      "visual": {
+        "x": 3,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL BANK 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel BANK B"
+      },
+      "values": {},
+      "visual": {
+        "x": 5,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL BANK 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel BANK B"
+      },
+      "values": {},
+      "visual": {
+        "x": 21,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL BANK 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel BANK B"
+      },
+      "values": {},
+      "visual": {
+        "x": 7,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CHAN 12",
+      "properties": {
+        "label": "Channel",
+        "select": "2",
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1",
+        "throws": "4",
+        "steps": "1|2|3|4",
+        "toggles": "|CHAN 12|BANK|BANK+CHAN 12"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 16,
+        "y": 96
+      }
+    },
+    {
+      "id": "NL CHAN 12 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN 12 common"
+      },
+      "values": {},
+      "visual": {
+        "x": 16,
+        "y": 96,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL CHAN 12 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN 12 common"
+      },
+      "values": {},
+      "visual": {
+        "x": 34,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL CHAN 12 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN 12 A"
+      },
+      "values": {},
+      "visual": {
+        "x": 20,
+        "y": 93,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL CHAN 12 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN 12 A"
+      },
+      "values": {},
+      "visual": {
+        "x": 33,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL CHAN 12 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN 12 B"
+      },
+      "values": {},
+      "visual": {
+        "x": 20,
+        "y": 95,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL CHAN 12 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN 12 B"
+      },
+      "values": {},
+      "visual": {
+        "x": 35,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL CHAN 12 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN 12 A"
+      },
+      "values": {},
+      "visual": {
+        "x": 20,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL CHAN 12 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN 12 B"
+      },
+      "values": {},
+      "visual": {
+        "x": 20,
+        "y": 99,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CHAN",
+      "properties": {
+        "label": "Channel",
+        "select": "2",
+        "section": "preamp",
+        "enabledBy": "BANK",
+        "enabledAt": "2|3",
+        "throws": "4",
+        "steps": "1|2|3|4",
+        "toggles": "|CHAN 12|BANK|BANK+CHAN 12"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 44,
+        "y": 96
+      }
+    },
+    {
+      "id": "NL CHAN 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN common"
+      },
+      "values": {},
+      "visual": {
+        "x": 46,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL CHAN 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN common"
+      },
+      "values": {},
+      "visual": {
+        "x": 62,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL CHAN 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN A"
+      },
+      "values": {},
+      "visual": {
+        "x": 43,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL CHAN 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN A"
+      },
+      "values": {},
+      "visual": {
+        "x": 61,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL CHAN 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN B"
+      },
+      "values": {},
+      "visual": {
+        "x": 45,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL CHAN 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN B"
+      },
+      "values": {},
+      "visual": {
+        "x": 63,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL CHAN 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN A"
+      },
+      "values": {},
+      "visual": {
+        "x": 47,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL CHAN 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel CHAN B"
+      },
+      "values": {},
+      "visual": {
+        "x": 49,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MUTE 1",
+      "properties": {
+        "label": "Channel",
+        "select": "2",
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1",
+        "throws": "4",
+        "steps": "1|2|3|4",
+        "toggles": "|CHAN 12|BANK|BANK+CHAN 12"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 44,
+        "y": 180
+      }
+    },
+    {
+      "id": "NL MUTE 1 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 1 common"
+      },
+      "values": {},
+      "visual": {
+        "x": 46,
+        "y": 182,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 1 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 1 common"
+      },
+      "values": {},
+      "visual": {
+        "x": 62,
+        "y": 182,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 1 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 1 B"
+      },
+      "values": {},
+      "visual": {
+        "x": 45,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 1 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 1 B"
+      },
+      "values": {},
+      "visual": {
+        "x": 63,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 1 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 1 B"
+      },
+      "values": {},
+      "visual": {
+        "x": 49,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MUTE 2",
+      "properties": {
+        "label": "Channel",
+        "select": "2",
+        "enabledBy": "!BANK",
+        "enabledAt": "0|1",
+        "throws": "4",
+        "steps": "1|2|3|4",
+        "toggles": "|CHAN 12|BANK|BANK+CHAN 12"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 58,
+        "y": 180
+      }
+    },
+    {
+      "id": "NL MUTE 2 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 2 common"
+      },
+      "values": {},
+      "visual": {
+        "x": 58,
+        "y": 180,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 2 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 2 common"
+      },
+      "values": {},
+      "visual": {
+        "x": 76,
+        "y": 182,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 2 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 2 A"
+      },
+      "values": {},
+      "visual": {
+        "x": 62,
+        "y": 177,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 2 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 2 A"
+      },
+      "values": {},
+      "visual": {
+        "x": 75,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 2 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 2 A"
+      },
+      "values": {},
+      "visual": {
+        "x": 62,
+        "y": 181,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MUTE 3",
+      "properties": {
+        "label": "Channel",
+        "select": "2",
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3",
+        "throws": "4",
+        "steps": "1|2|3|4",
+        "toggles": "|CHAN 12|BANK|BANK+CHAN 12"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 72,
+        "y": 180
+      }
+    },
+    {
+      "id": "NL MUTE 3 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 3 common"
+      },
+      "values": {},
+      "visual": {
+        "x": 72,
+        "y": 180,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 3 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 3 common"
+      },
+      "values": {},
+      "visual": {
+        "x": 90,
+        "y": 182,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 3 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 3 B"
+      },
+      "values": {},
+      "visual": {
+        "x": 76,
+        "y": 179,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 3 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 3 B"
+      },
+      "values": {},
+      "visual": {
+        "x": 91,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 3 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 3 B"
+      },
+      "values": {},
+      "visual": {
+        "x": 76,
+        "y": 183,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MUTE 4",
+      "properties": {
+        "label": "Channel",
+        "select": "2",
+        "enabledBy": "CHAN",
+        "enabledAt": "1|3",
+        "throws": "4",
+        "steps": "1|2|3|4",
+        "toggles": "|CHAN 12|BANK|BANK+CHAN 12"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 86,
+        "y": 180
+      }
+    },
+    {
+      "id": "NL MUTE 4 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 4 common"
+      },
+      "values": {},
+      "visual": {
+        "x": 86,
+        "y": 180,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 4 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 4 common"
+      },
+      "values": {},
+      "visual": {
+        "x": 104,
+        "y": 182,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 4 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 4 A"
+      },
+      "values": {},
+      "visual": {
+        "x": 90,
+        "y": 177,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 4 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 4 A"
+      },
+      "values": {},
+      "visual": {
+        "x": 103,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL MUTE 4 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel MUTE 4 A"
+      },
+      "values": {},
+      "visual": {
+        "x": 90,
+        "y": 179,
+        "rotation": 0,
+        "flipped": false
       }
     }
   ],
@@ -5783,7 +6523,7 @@
       "CH4 Volume"
     ]
   },
-  "name": "Diezel VH4 - Channel 3",
+  "name": "Diezel VH4",
   "version": 3,
   "wires": [
     {

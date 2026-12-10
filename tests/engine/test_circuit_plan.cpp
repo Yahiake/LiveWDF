@@ -21,7 +21,7 @@ TEST_CASE("Packed Preview drive follows the sparse drive through factory knob tu
         }
     };
     const bool scattered = GENERATE(false, true);
-    const auto file = scattered ? "schematics/amps/EVH 5150 III 100S Stealth - Channel 3.livewdf"
+    const auto file = scattered ? "schematics/amps/EVH 5150 III 100S Stealth.livewdf"
                                 : "schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf";
     wdf::LiveWDFDocument document;
     std::string error;
@@ -1209,7 +1209,7 @@ TEST_CASE("Tube Preview follows the Soldano normal preamp changes without reject
           "[engine][circuit-plan][triode-preview]") {
     wdf::LiveWDFDocument full, document;
     std::string error;
-    REQUIRE(full.loadFromFile("schematics/amps/Soldano SLO-100 - Overdrive.livewdf", error));
+    REQUIRE(full.loadFromFile("schematics/amps/Soldano SLO-100.livewdf", error));
     REQUIRE(full.makePreampDocument(document, error));
     const auto circuit = wdf::circuitWithPortImpedances(document);
     const auto source = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name);

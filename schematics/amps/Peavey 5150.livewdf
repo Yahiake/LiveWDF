@@ -3547,7 +3547,7 @@
       "Presence"
     ]
   },
-  "name": "Peavey 5150 - Lead",
+  "name": "Peavey 5150",
   "version": 3,
   "wires": [
     {

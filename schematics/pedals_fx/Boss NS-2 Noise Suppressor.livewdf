@@ -561,13 +561,15 @@
     {
       "id": "SW1",
       "properties": {
-        "label": "Noise Reduction",
-        "select": "1"
+        "label": "Mode",
+        "select": "0",
+        "steps": "Reduction|Mute",
+        "toggles": "SW1|SW2"
       },
       "type": "switch_res",
       "values": {},
       "visual": {
-        "flipped": false,
+        "flipped": true,
         "rotation": 0,
         "x": 183,
         "y": 23
@@ -590,8 +592,10 @@
     {
       "id": "SW2",
       "properties": {
-        "label": "Mute",
-        "select": "0"
+        "label": "Mode",
+        "select": "0",
+        "steps": "Reduction|Mute",
+        "toggles": "SW1|SW2"
       },
       "type": "switch_res",
       "values": {},
@@ -1347,8 +1351,7 @@
       "Decay"
     ],
     "switches": [
-      "Noise Reduction",
-      "Mute"
+      "Mode"
     ]
   },
   "name": "Boss NS-2 Noise Suppressor",

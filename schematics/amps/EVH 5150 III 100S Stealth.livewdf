@@ -387,7 +387,8 @@
       "id": "R10",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -416,7 +417,8 @@
       "id": "C7",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "cap",
       "values": {
@@ -433,7 +435,8 @@
       "id": "R11",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -451,7 +454,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "triode",
       "values": {
@@ -468,7 +472,8 @@
       "id": "C8",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "cap",
       "values": {
@@ -485,7 +490,8 @@
       "id": "R12",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -526,7 +532,8 @@
       "id": "R13",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -543,7 +550,8 @@
       "id": "C9",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "cap",
       "values": {
@@ -560,7 +568,8 @@
       "id": "R14",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -577,7 +586,8 @@
       "id": "R15",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -607,7 +617,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "triode",
       "values": {
@@ -624,7 +635,8 @@
       "id": "R16",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -653,7 +665,8 @@
       "id": "R17",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -670,7 +683,8 @@
       "id": "C10",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "cap",
       "values": {
@@ -687,7 +701,8 @@
       "id": "C11",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "cap",
       "values": {
@@ -704,7 +719,8 @@
       "id": "R18",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -721,7 +737,8 @@
       "id": "R19",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -751,7 +768,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "triode",
       "values": {
@@ -768,7 +786,8 @@
       "id": "C12",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "cap",
       "values": {
@@ -785,7 +804,8 @@
       "id": "R20",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -826,7 +846,8 @@
       "id": "R21",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -863,7 +884,8 @@
       "id": "C13",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "cap",
       "values": {
@@ -880,7 +902,8 @@
       "id": "R22",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -897,7 +920,8 @@
       "id": "R23",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -927,7 +951,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "triode",
       "values": {
@@ -944,7 +969,8 @@
       "id": "R24",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -973,7 +999,8 @@
       "id": "R25",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -990,7 +1017,8 @@
       "id": "C14",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "cap",
       "values": {
@@ -1007,7 +1035,8 @@
       "id": "R26",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -1024,7 +1053,8 @@
       "id": "R27",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -1041,7 +1071,8 @@
       "id": "R28",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -1070,7 +1101,8 @@
       "id": "C15",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "cap",
       "values": {
@@ -1088,7 +1120,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "triode",
       "values": {
@@ -1105,7 +1138,8 @@
       "id": "R29",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -1134,7 +1168,8 @@
       "id": "R30",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -1152,7 +1187,8 @@
       "properties": {
         "label": "R31",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -1169,7 +1205,8 @@
       "id": "R32",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -1186,7 +1223,8 @@
       "id": "R33",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -1215,7 +1253,8 @@
       "id": "C16",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "cap",
       "values": {
@@ -1245,7 +1284,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "triode",
       "values": {
@@ -1262,7 +1302,8 @@
       "id": "R34",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -1291,7 +1332,8 @@
       "id": "R35",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -1308,7 +1350,8 @@
       "id": "R36",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -1325,7 +1368,8 @@
       "id": "C17",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "cap",
       "values": {
@@ -1355,7 +1399,8 @@
       "properties": {
         "label": "R37",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -1372,7 +1417,8 @@
       "id": "C18",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "cap",
       "values": {
@@ -1389,7 +1435,8 @@
       "id": "C19",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "cap",
       "values": {
@@ -1406,7 +1453,8 @@
       "id": "C20",
       "properties": {
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "cap",
       "values": {
@@ -1426,7 +1474,8 @@
         "taper": "Linear",
         "taperNote": "EVH 7700254000 drawing: High R14 250K B",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "pot",
       "values": {
@@ -1447,7 +1496,8 @@
         "taper": "Log",
         "taperNote": "EVH 7700254000 drawing: Low R12 1M10A rheostat, so 10% audio",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "pot",
       "values": {
@@ -1469,7 +1519,8 @@
         "taper": "Linear",
         "taperNote": "EVH 7700254000 drawing: Mid R13 25K B",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "pot",
       "values": {
@@ -1502,7 +1553,8 @@
         "taper": "Log",
         "taperNote": "EVH 7700254000 drawing: Volume R15 1M30A, so 30% audio",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "enabledAt": "2"
       },
       "type": "pot",
       "values": {
@@ -2733,7 +2785,8 @@
       "properties": {
         "powerAmp": "1",
         "label": "Channel 1-2 or loop stage omitted from the signal path, drawn as its idle current",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -2751,7 +2804,8 @@
       "properties": {
         "powerAmp": "1",
         "label": "Channel 1-2 or loop stage omitted from the signal path, drawn as its idle current",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -2769,7 +2823,8 @@
       "properties": {
         "powerAmp": "1",
         "label": "Channel 1-2 or loop stage omitted from the signal path, drawn as its idle current",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -2787,7 +2842,8 @@
       "properties": {
         "powerAmp": "1",
         "label": "Channel 1-2 or loop stage omitted from the signal path, drawn as its idle current",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -2805,7 +2861,8 @@
       "properties": {
         "powerAmp": "1",
         "label": "Channel 1-2 or loop stage omitted from the signal path, drawn as its idle current",
-        "enabledBy": "K1"
+        "enabledBy": "K1",
+        "enabledAt": "2"
       },
       "type": "res",
       "values": {
@@ -2991,20 +3048,6 @@
       }
     },
     {
-      "id": "K1",
-      "properties": {
-        "label": "Lead",
-        "select": "1"
-      },
-      "type": "switch_res",
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 20,
-        "y": 117
-      }
-    },
-    {
       "id": "NET EVH PI feed 11",
       "properties": {
         "name": "EVH PI feed"
@@ -3047,22 +3090,6 @@
       }
     },
     {
-      "id": "THREE MUTE",
-      "properties": {
-        "label": "Lead",
-        "select": "1",
-        "enabledBy": "!K1"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 34,
-        "y": 117
-      }
-    },
-    {
       "id": "NET EVH three mute 14",
       "properties": {
         "name": "EVH three mute"
@@ -3091,7 +3118,8 @@
     {
       "id": "Ch12 R50",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3136,7 +3164,8 @@
       "id": "V1-B",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "triode",
       "values": {
@@ -3194,7 +3223,8 @@
     {
       "id": "Ch12 R34",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3238,7 +3268,8 @@
     {
       "id": "Ch12 R51",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3280,7 +3311,8 @@
     {
       "id": "Ch12 C29",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -3322,7 +3354,8 @@
     {
       "id": "Ch12 C6",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -3366,7 +3399,8 @@
     {
       "id": "Ch12 C11",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -3410,7 +3444,8 @@
     {
       "id": "Ch12 R22",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3454,7 +3489,8 @@
     {
       "id": "Ch12 R24",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3498,7 +3534,8 @@
     {
       "id": "Ch12 R23",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3543,7 +3580,8 @@
         "label": "ONE GAIN",
         "taper": "Log",
         "taperNote": "EVH 7700254000 drawing: One Gain R1 250K30A, so 30% audio",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -3601,7 +3639,8 @@
     {
       "id": "Ch12 R25",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3648,7 +3687,8 @@
         "label": "TWO GAIN",
         "taper": "Log",
         "taperNote": "EVH 7700254000 drawing: Two Gain R6 250K30A, so 30% audio",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -3706,7 +3746,8 @@
     {
       "id": "Ch12 C68",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -3745,22 +3786,6 @@
         "rotation": 0,
         "x": 64,
         "y": 133
-      }
-    },
-    {
-      "id": "K2-A",
-      "properties": {
-        "label": "Crunch",
-        "select": "0",
-        "enabledBy": "!K1"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 76,
-        "y": 131
       }
     },
     {
@@ -3808,7 +3833,8 @@
     {
       "id": "Ch12 R52",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3850,7 +3876,8 @@
     {
       "id": "Ch12 R53",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3893,7 +3920,8 @@
       "id": "V2-A",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "triode",
       "values": {
@@ -3951,7 +3979,8 @@
     {
       "id": "Ch12 R83",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -3995,7 +4024,8 @@
     {
       "id": "Ch12 R36",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4037,7 +4067,8 @@
     {
       "id": "Ch12 C18",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -4079,7 +4110,8 @@
     {
       "id": "Ch12 C35",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -4123,7 +4155,8 @@
     {
       "id": "Ch12 R80",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4167,7 +4200,8 @@
     {
       "id": "Ch12 R35",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4211,7 +4245,8 @@
     {
       "id": "Ch12 R55",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4250,22 +4285,6 @@
         "rotation": 0,
         "x": 50,
         "y": 147
-      }
-    },
-    {
-      "id": "K2-B",
-      "properties": {
-        "label": "Crunch",
-        "select": "0",
-        "enabledBy": "!K1"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 62,
-        "y": 145
       }
     },
     {
@@ -4312,7 +4331,8 @@
       "id": "V2-B",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "triode",
       "values": {
@@ -4370,7 +4390,8 @@
     {
       "id": "Ch12 R77",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4414,7 +4435,8 @@
     {
       "id": "Ch12 C24",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -4458,7 +4480,8 @@
     {
       "id": "Ch12 R54",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4500,7 +4523,8 @@
     {
       "id": "Ch12 C25",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -4544,7 +4568,8 @@
     {
       "id": "Ch12 R84",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4588,7 +4613,8 @@
     {
       "id": "Ch12 R57",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4631,7 +4657,8 @@
       "id": "V3-A",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "triode",
       "values": {
@@ -4689,7 +4716,8 @@
     {
       "id": "Ch12 R85",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4733,7 +4761,8 @@
     {
       "id": "Ch12 R37",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4775,7 +4804,8 @@
     {
       "id": "Ch12 C62",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -4817,7 +4847,8 @@
     {
       "id": "Ch12 R59",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4861,7 +4892,8 @@
     {
       "id": "Ch12 R58",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4905,7 +4937,8 @@
     {
       "id": "Ch12 R60",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -4947,7 +4980,8 @@
     {
       "id": "Ch12 C30",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -4990,7 +5024,8 @@
       "id": "V3-B",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "triode",
       "values": {
@@ -5048,7 +5083,8 @@
     {
       "id": "Ch12 R45",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -5090,7 +5126,8 @@
     {
       "id": "Ch12 C7",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -5134,7 +5171,8 @@
     {
       "id": "Ch12 R16",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -5178,7 +5216,8 @@
     {
       "id": "Ch12 C12",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -5222,7 +5261,8 @@
     {
       "id": "Ch12 C1",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -5269,7 +5309,8 @@
         "label": "ONE HIGH",
         "taper": "Linear",
         "taperNote": "EVH 7700254000 drawing: One High R4 250K B",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -5331,7 +5372,8 @@
         "label": "ONE LOW",
         "taper": "Log",
         "taperNote": "EVH 7700254000 drawing: One Low R2 250K15A rheostat, so 15% audio",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -5394,7 +5436,8 @@
         "label": "ONE MID",
         "taper": "Linear",
         "taperNote": "EVH 7700254000 drawing: One Mid R3 25K B",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -5454,7 +5497,8 @@
         "label": "ONE VOLUME",
         "taper": "Log",
         "taperNote": "EVH 7700254000 drawing: One Volume R5 1M30A, so 30% audio",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -5512,7 +5556,8 @@
     {
       "id": "Ch12 R38",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -5556,7 +5601,8 @@
     {
       "id": "Ch12 R17",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -5600,7 +5646,8 @@
     {
       "id": "Ch12 C10",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -5642,7 +5689,8 @@
     {
       "id": "Ch12 C8",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -5686,7 +5734,8 @@
     {
       "id": "Ch12 R18",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -5730,7 +5779,8 @@
     {
       "id": "Ch12 C14",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -5774,7 +5824,8 @@
     {
       "id": "Ch12 C2",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "cap",
       "values": {
@@ -5821,7 +5872,8 @@
         "label": "TWO HIGH",
         "taper": "Linear",
         "taperNote": "EVH 7700254000 drawing: Two High R9 250K B",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -5883,7 +5935,8 @@
         "label": "TWO LOW",
         "taper": "Log",
         "taperNote": "EVH 7700254000 drawing: Two Low R7 250K15A rheostat, so 15% audio",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -5946,7 +5999,8 @@
         "label": "TWO MID",
         "taper": "Linear",
         "taperNote": "EVH 7700254000 drawing: Two Mid R8 25K B",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -6006,7 +6060,8 @@
         "label": "TWO VOLUME",
         "taper": "Log",
         "taperNote": "EVH 7700254000 drawing: Two Volume R10 1M30A, so 30% audio",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -6062,22 +6117,6 @@
       }
     },
     {
-      "id": "K3-A",
-      "properties": {
-        "label": "Crunch",
-        "select": "0",
-        "enabledBy": "!K1"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 76,
-        "y": 187
-      }
-    },
-    {
       "id": "NET EVH k3 link 157",
       "properties": {
         "name": "EVH k3 link"
@@ -6120,7 +6159,8 @@
     {
       "id": "Ch12 R40",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -6157,22 +6197,6 @@
         "rotation": 0,
         "x": 90,
         "y": 191
-      }
-    },
-    {
-      "id": "K3-B",
-      "properties": {
-        "label": "Crunch",
-        "select": "0",
-        "enabledBy": "!K1"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 104,
-        "y": 187
       }
     },
     {
@@ -6220,7 +6244,8 @@
     {
       "id": "Ch12 R21",
       "properties": {
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -6264,7 +6289,8 @@
       "properties": {
         "powerAmp": "1",
         "label": "Channel 3 stage omitted while channels 1-2 play, drawn as its idle current",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -6308,7 +6334,8 @@
       "properties": {
         "powerAmp": "1",
         "label": "Channel 3 stage omitted while channels 1-2 play, drawn as its idle current",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -6352,7 +6379,8 @@
       "properties": {
         "powerAmp": "1",
         "label": "Channel 3 stage omitted while channels 1-2 play, drawn as its idle current",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -6396,7 +6424,8 @@
       "properties": {
         "powerAmp": "1",
         "label": "Channel 3 stage omitted while channels 1-2 play, drawn as its idle current",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -6440,7 +6469,8 @@
       "properties": {
         "powerAmp": "1",
         "label": "Channel 3 stage omitted while channels 1-2 play, drawn as its idle current",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -6484,7 +6514,8 @@
       "properties": {
         "powerAmp": "1",
         "label": "Channel 3 stage omitted while channels 1-2 play, drawn as its idle current",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "enabledAt": "0|1"
       },
       "type": "res",
       "values": {
@@ -6522,6 +6553,683 @@
         "x": 34,
         "y": 205
       }
+    },
+    {
+      "id": "K1",
+      "properties": {
+        "label": "Channel",
+        "select": "2",
+        "throws": "3",
+        "steps": "Clean|Crunch|Lead",
+        "toggles": "|K2-A|K1"
+      },
+      "type": "switch_res",
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 4,
+        "y": 117
+      }
+    },
+    {
+      "id": "NL K1 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K1 common"
+      },
+      "values": {},
+      "visual": {
+        "x": 8,
+        "y": 117,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K1 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K1 common"
+      },
+      "values": {},
+      "visual": {
+        "x": 22,
+        "y": 119,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K1 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K1 A"
+      },
+      "values": {},
+      "visual": {
+        "x": 4,
+        "y": 119,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K1 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K1 A"
+      },
+      "values": {},
+      "visual": {
+        "x": 21,
+        "y": 115,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K1 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K1 A"
+      },
+      "values": {},
+      "visual": {
+        "x": 4,
+        "y": 117,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K1 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K1 B"
+      },
+      "values": {},
+      "visual": {
+        "x": 4,
+        "y": 115,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K1 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K1 B"
+      },
+      "values": {},
+      "visual": {
+        "x": 23,
+        "y": 115,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "THREE MUTE",
+      "properties": {
+        "label": "Channel",
+        "select": "2",
+        "enabledBy": "!K1",
+        "enabledAt": "0|1",
+        "throws": "3",
+        "steps": "Clean|Crunch|Lead",
+        "toggles": "|K2-A|K1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 117
+      }
+    },
+    {
+      "id": "NL THREE MUTE 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel THREE MUTE common"
+      },
+      "values": {},
+      "visual": {
+        "x": 20,
+        "y": 119,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL THREE MUTE 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel THREE MUTE common"
+      },
+      "values": {},
+      "visual": {
+        "x": 36,
+        "y": 119,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL THREE MUTE 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel THREE MUTE A"
+      },
+      "values": {},
+      "visual": {
+        "x": 18,
+        "y": 115,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL THREE MUTE 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel THREE MUTE A"
+      },
+      "values": {},
+      "visual": {
+        "x": 35,
+        "y": 115,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL THREE MUTE 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel THREE MUTE A"
+      },
+      "values": {},
+      "visual": {
+        "x": 20,
+        "y": 115,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "K2-A",
+      "properties": {
+        "label": "Channel",
+        "select": "2",
+        "enabledBy": "!K1",
+        "enabledAt": "0|1",
+        "throws": "3",
+        "steps": "Clean|Crunch|Lead",
+        "toggles": "|K2-A|K1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 60,
+        "y": 131
+      }
+    },
+    {
+      "id": "NL K2-A 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K2-A common"
+      },
+      "values": {},
+      "visual": {
+        "x": 64,
+        "y": 131,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K2-A 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K2-A common"
+      },
+      "values": {},
+      "visual": {
+        "x": 78,
+        "y": 133,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K2-A 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K2-A A"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 133,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K2-A 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K2-A A"
+      },
+      "values": {},
+      "visual": {
+        "x": 77,
+        "y": 129,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K2-A 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K2-A B"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 131,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K2-A 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K2-A B"
+      },
+      "values": {},
+      "visual": {
+        "x": 79,
+        "y": 129,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K2-A 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K2-A A"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 129,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "K2-B",
+      "properties": {
+        "label": "Channel",
+        "select": "2",
+        "enabledBy": "!K1",
+        "enabledAt": "0|1",
+        "throws": "3",
+        "steps": "Clean|Crunch|Lead",
+        "toggles": "|K2-A|K1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 46,
+        "y": 145
+      }
+    },
+    {
+      "id": "NL K2-B 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K2-B common"
+      },
+      "values": {},
+      "visual": {
+        "x": 50,
+        "y": 145,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K2-B 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K2-B common"
+      },
+      "values": {},
+      "visual": {
+        "x": 64,
+        "y": 147,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K2-B 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K2-B A"
+      },
+      "values": {},
+      "visual": {
+        "x": 46,
+        "y": 147,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K2-B 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K2-B A"
+      },
+      "values": {},
+      "visual": {
+        "x": 63,
+        "y": 143,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K2-B 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K2-B B"
+      },
+      "values": {},
+      "visual": {
+        "x": 46,
+        "y": 145,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K2-B 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K2-B B"
+      },
+      "values": {},
+      "visual": {
+        "x": 65,
+        "y": 143,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K2-B 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K2-B A"
+      },
+      "values": {},
+      "visual": {
+        "x": 46,
+        "y": 143,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "K3-A",
+      "properties": {
+        "label": "Channel",
+        "select": "2",
+        "enabledBy": "!K1",
+        "enabledAt": "0|1",
+        "throws": "3",
+        "steps": "Clean|Crunch|Lead",
+        "toggles": "|K2-A|K1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 60,
+        "y": 187
+      }
+    },
+    {
+      "id": "NL K3-A 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K3-A common"
+      },
+      "values": {},
+      "visual": {
+        "x": 64,
+        "y": 187,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K3-A 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K3-A common"
+      },
+      "values": {},
+      "visual": {
+        "x": 78,
+        "y": 189,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K3-A 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K3-A A"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 189,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K3-A 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K3-A A"
+      },
+      "values": {},
+      "visual": {
+        "x": 77,
+        "y": 185,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K3-A 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K3-A B"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 187,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K3-A 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K3-A B"
+      },
+      "values": {},
+      "visual": {
+        "x": 79,
+        "y": 185,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K3-A 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K3-A A"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 185,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "K3-B",
+      "properties": {
+        "label": "Channel",
+        "select": "2",
+        "enabledBy": "!K1",
+        "enabledAt": "0|1",
+        "throws": "3",
+        "steps": "Clean|Crunch|Lead",
+        "toggles": "|K2-A|K1"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 88,
+        "y": 187
+      }
+    },
+    {
+      "id": "NL K3-B 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K3-B common"
+      },
+      "values": {},
+      "visual": {
+        "x": 92,
+        "y": 187,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K3-B 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K3-B common"
+      },
+      "values": {},
+      "visual": {
+        "x": 106,
+        "y": 189,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K3-B 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K3-B A"
+      },
+      "values": {},
+      "visual": {
+        "x": 88,
+        "y": 189,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K3-B 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K3-B A"
+      },
+      "values": {},
+      "visual": {
+        "x": 105,
+        "y": 185,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K3-B 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K3-B B"
+      },
+      "values": {},
+      "visual": {
+        "x": 88,
+        "y": 187,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K3-B 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K3-B B"
+      },
+      "values": {},
+      "visual": {
+        "x": 107,
+        "y": 185,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL K3-B 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Channel K3-B A"
+      },
+      "values": {},
+      "visual": {
+        "x": 88,
+        "y": 185,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
   "description": "All three channels and the 100S four-6L6GC output stage, with Presence and Resonance. The 8 Ω load and output transformer use estimated winding parameters. Lead on (default) plays channel 3; Lead off plays channel 1, or channel 2 with Crunch on, through V1-B or the coax from channel 3's gain node, V2-A, V2-B, V3-A and V3-B into their own stacks and volumes; the stages of the channels not playing are drawn as their idle current. The loop send and return are not in the signal path; their two triodes is drawn as a resistor carrying its idle current from the service diagram.",
@@ -6551,7 +7259,7 @@
       "TWO VOLUME"
     ]
   },
-  "name": "EVH 5150 III 100S Stealth - Channel 3",
+  "name": "EVH 5150 III 100S Stealth",
   "version": 3,
   "wires": [
     {

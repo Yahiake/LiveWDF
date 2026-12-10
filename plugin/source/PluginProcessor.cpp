@@ -323,7 +323,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         juce::Logger::writeToLog("Factory schematics: " + installed.getErrorMessage());
     else if (loadDefaultAmp)
         loadCircuitFromFile(FactorySchematics::folder().getChildFile("amps")
-            .getChildFile("Marshall JCM800 2203 - High Input.livewdf"));
+            .getChildFile("Marshall JCM800 2203.livewdf"));
 }
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
@@ -2932,17 +2932,32 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
 
 namespace {
 /// Factory circuits since merged into one file behind a switch: a session or preset naming the old file plays the
-/// merged one there.
+/// merged one there. A renamed card keeps the position its session or preset had (`keepPosition`).
 struct MergedCircuit {
     const char *file, *merged, *control;
     int position;
 };
+constexpr int keepPosition = -1;
 constexpr MergedCircuit mergedCircuits[] = {
     {"amps/Orange Rockerverb 50w - Clean Channel.livewdf", "amps/Orange Rockerverb 50w.livewdf", "Channel", 0},
     {"amps/Orange Rockerverb 50w - Dirty Channel.livewdf", "amps/Orange Rockerverb 50w.livewdf", "Channel", 1},
     {"pedals_fx/Jordan Boss Tone - Version 1.livewdf", "pedals_fx/Jordan Boss Tone.livewdf", "Version", 0},
     {"pedals_fx/Jordan Boss Tone - Version 2.livewdf", "pedals_fx/Jordan Boss Tone.livewdf", "Version", 1},
     {"pedals_fx/Jordan Boss Tone - Version 3.livewdf", "pedals_fx/Jordan Boss Tone.livewdf", "Version", 2},
+    {"amps/Diezel VH4 - Channel 3.livewdf", "amps/Diezel VH4.livewdf", "", keepPosition},
+    {"amps/EVH 5150 III 100S Stealth - Channel 3.livewdf", "amps/EVH 5150 III 100S Stealth.livewdf", "", keepPosition},
+    {"amps/ENGL E530 - Lead Hi Gain.livewdf", "amps/ENGL E530.livewdf", "", keepPosition},
+    {"amps/Peavey 5150 - Lead.livewdf", "amps/Peavey 5150.livewdf", "", keepPosition},
+    {"amps/Soldano SLO-100 - Overdrive.livewdf", "amps/Soldano SLO-100.livewdf", "", keepPosition},
+    {"amps/Mesa Boogie Mark IIC+ - Lead.livewdf", "amps/Mesa Boogie Mark IIC+.livewdf", "", keepPosition},
+    {"amps/Marshall 2555 Silver Jubilee - Lead.livewdf", "amps/Marshall 2555 Silver Jubilee.livewdf", "", keepPosition},
+    {"amps/Laney GH100L - Drive.livewdf", "amps/Laney GH100L.livewdf", "", keepPosition},
+    {"amps/Vox AC30 - Top Boost.livewdf", "amps/Vox AC30.livewdf", "", keepPosition},
+    {"amps/Fender Tweed Deluxe 5E3 - Instrument.livewdf", "amps/Fender Tweed Deluxe 5E3.livewdf", "", keepPosition},
+    {"amps/Fender Tweed Champ 5F1 - Input 1.livewdf", "amps/Fender Tweed Champ 5F1.livewdf", "", keepPosition},
+    {"amps/Marshall JCM800 2203 - High Input.livewdf", "amps/Marshall JCM800 2203.livewdf", "", keepPosition},
+    {"amps/Marshall 1959 Super Lead - Jumped.livewdf", "amps/Marshall 1959 Super Lead.livewdf", "", keepPosition},
+    {"amps/Marshall Major 1967 - Jumped.livewdf", "amps/Marshall Major 1967.livewdf", "", keepPosition},
 };
 } // namespace
 
@@ -3036,7 +3051,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                     doc.followFactory(drawn);
                     for (auto& part : doc.components)
                         if (const auto label = part.properties.find("label"); merged != std::end(mergedCircuits)
-                            && label != part.properties.end() && label->second == merged->control) {
+                            && merged->position != keepPosition && label != part.properties.end() && label->second == merged->control) {
                             part.properties.try_emplace("drawnSelect", std::to_string(wdf::switchResPosition(part)));
                             part.properties["select"] = std::to_string(merged->position);
                         }
@@ -3129,6 +3144,8 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
         for (const auto& [file, merged, control, position] : mergedCircuits)
             if (const auto id = juce::String(unit.id) + "_file"; copy.getStringAttribute(id) == file) {
                 copy.setAttribute(id, merged);
+                if (position == keepPosition)
+                    continue;
                 auto* knob = copy.createNewChildElement("SWITCH");
                 knob->setAttribute("slot", unit.id);
                 knob->setAttribute("name", control);

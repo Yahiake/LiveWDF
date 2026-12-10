@@ -635,26 +635,39 @@ std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) c
 
 void LiveWDFDocument::followFactory(const LiveWDFDocument& drawn) {
     auto played = drawn;
+    const auto label = [](const SchematicComponent& part) {
+        const auto it = part.properties.find("label");
+        return it != part.properties.end() ? it->second : part.id;
+    };
     for (auto& part : played.components) {
         std::optional<int> position;
-        if (const auto saved = std::ranges::find(components, part.id, &SchematicComponent::id);
-            saved != components.end() && saved->properties.contains("select"))
+        const auto saved = std::ranges::find(components, part.id, &SchematicComponent::id);
+        const auto toggles = part.properties.find("toggles");
+        if (saved != components.end() && saved->properties.contains("select") && (toggles == part.properties.end()
+                || (switchResThrowCount(*saved) == switchResThrowCount(part) && label(*saved) == label(part))))
             position = switchResPosition(*saved);
-        else if (const auto toggles = part.properties.find("toggles"); toggles != part.properties.end()) {
-            // A selector once drawn as toggles: the highest position whose toggle was on, else the empty entry's.
-            std::istringstream ids(toggles->second);
-            int index = 0, off = -1;
+        else if (toggles != part.properties.end()) {
+            // A selector once drawn as toggles: the last position whose toggles ("+" joins them) were all on, else
+            // the empty entry's.
+            std::istringstream entries(toggles->second);
+            int index = 0;
+            std::optional<int> off;
             bool seen = false;
-            for (std::string id; std::getline(ids, id, '|'); ++index)
-                if (const auto toggle = std::ranges::find(components, id, &SchematicComponent::id); id.empty())
-                    off = index;
-                else if (toggle != components.end()) {
-                    seen = true;
-                    if (switchResPosition(*toggle) == 1)
-                        position = index;
+            for (std::string entry; std::getline(entries, entry, '|'); ++index) {
+                bool on = !entry.empty();
+                std::istringstream ids(entry);
+                for (std::string id; std::getline(ids, id, '+');) {
+                    const auto toggle = std::ranges::find(components, id, &SchematicComponent::id);
+                    seen = seen || toggle != components.end();
+                    on = on && toggle != components.end() && switchResPosition(*toggle) == 1;
                 }
+                if (on)
+                    position = index;
+                else if (entry.empty())
+                    off = index;
+            }
             if (seen && !position)
-                position = off < 0 ? index : off;
+                position = off;
         }
         if (position) {
             part.properties.try_emplace("drawnSelect", std::to_string(switchResPosition(part)));

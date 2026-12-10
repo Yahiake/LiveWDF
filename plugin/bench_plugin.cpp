@@ -3102,7 +3102,7 @@ bool checkAmpCuts(const juce::File& amps, const juce::File& wav) {
 
 bool checkPowerAmp(const juce::File& file) {
     LiveWDFPluginProcessor processor;
-    if (processor.getCurrentDocument().name != "Marshall JCM800 2203 - High Input")
+    if (processor.getCurrentDocument().name != "Marshall JCM800 2203")
         return false;
     // The Lite switches act in Preview only.
     processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
@@ -4609,21 +4609,39 @@ static bool checkAmpOnlySession(const juce::File& amp, const juce::File& pedal) 
     return true;
 }
 
-static bool checkMergedVersionSession(const juce::File& merged) {
+/// A session saved on a card since merged or renamed opens the new card at the position its old file stood for, or
+/// with `toggle` (an old switch that was on) at the position that toggle picked.
+static bool checkMergedSession(const juce::File& merged, const juce::String& old, const juce::String& group, int position,
+                               const juce::String& toggle) {
     livewdf::LiveWDFPluginProcessor saved(false), restored(false);
     juce::MemoryBlock state;
     if (!saved.loadCircuitFromFile(merged))
         return false;
     saved.getStateInformation(state);
     auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
-    xml->setAttribute("livewdf_file", "pedals_fx/Jordan Boss Tone - Version 2.livewdf");
+    xml->setAttribute("livewdf_file", old);
+    if (toggle.isNotEmpty()) {
+        wdf::LiveWDFDocument doc;
+        std::string error;
+        if (!wdf::LiveWDFDocument::fromJson(xml->getStringAttribute("livewdf_json").toStdString(), doc, error))
+            return false;
+        std::erase_if(doc.components, [&](const auto& part) {
+            return part.properties.contains("label") && part.properties.at("label") == group.toStdString();
+        });
+        auto& onToggle = doc.components.emplace_back();
+        onToggle.id = toggle.toStdString();
+        onToggle.type = "switch_res";
+        onToggle.properties["select"] = "1";
+        xml->setAttribute("livewdf_json", juce::String(doc.toJson()));
+    }
     juce::AudioProcessor::copyXmlToBinary(*xml, state);
     restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
     const auto groups = restored.getSwitchGroups();
-    const auto version = std::ranges::find(groups, "Version", &wdf::LiveControlGroup::name);
-    if (restored.getCurrentCircuitFile().getFileName() != merged.getFileName() || version == groups.end()
-        || restored.getSwitchGroupPosition(static_cast<int>(version - groups.begin())) != 1) {
-        std::fprintf(stderr, "a session of Version 2's own card does not play the merged card at Version 2\n");
+    const auto found = std::ranges::find(groups, group.toStdString(), &wdf::LiveControlGroup::name);
+    if (restored.getCurrentCircuitFile().getFileName() != merged.getFileName() || found == groups.end()
+        || restored.getSwitchGroupPosition(static_cast<int>(found - groups.begin())) != position) {
+        std::fprintf(stderr, "a session of %s does not open %s at %s %d\n", old.toRawUTF8(),
+                     merged.getFileName().toRawUTF8(), group.toRawUTF8(), position);
         return false;
     }
     return true;
@@ -4866,7 +4884,7 @@ static bool checkFactoryOutputIrState(const juce::File& amp) {
         || !restored.cabinetFollowsSuggestion())
         return false;
 
-    const auto champ = amp.getSiblingFile("Fender Tweed Champ 5F1 - Input 1.livewdf");
+    const auto champ = amp.getSiblingFile("Fender Tweed Champ 5F1.livewdf");
     if (!restored.loadCircuitFromFile(champ) || restored.outputImpulseId(false) != "air-champ-g8c-or57")
         return false;
 
@@ -5159,7 +5177,7 @@ static int deviceSheet(int argc, char** argv) {
         names.add(argv[i]);
     if (names.isEmpty())
         names = {"Dan Armstrong Orange Squeezer", "MXR Phase 90 Script", "Boss DS-1A Distortion", "EHX Big Muff Pi Ram's Head Violet",
-                 "Dunlop Cry Baby GCB-95", "Boss GE-7 Equalizer", "Fender Deluxe Reverb AB763", "Marshall JCM800 2203 - High Input",
+                 "Dunlop Cry Baby GCB-95", "Boss GE-7 Equalizer", "Fender Deluxe Reverb AB763", "Marshall JCM800 2203",
                  "UREI-1176LN-Rev-D", "Ibanez TS_808", "Pro Co RAT LM308", "Fuzz Face"};
     if (names[0] == "all") {
         names.clear();
@@ -5270,8 +5288,8 @@ int main(int argc, char** argv) {
         return livewdf::checkLiteReplan(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-amp-only-session")
         return checkAmpOnlySession(file, juce::File(argv[3])) ? 0 : 1;
-    if (argc == 3 && std::string(argv[2]) == "--check-merged-version-session")
-        return checkMergedVersionSession(file) ? 0 : 1;
+    if ((argc == 6 || argc == 7) && std::string(argv[2]) == "--check-merged-session")
+        return checkMergedSession(file, argv[3], argv[4], std::atoi(argv[5]), argc == 7 ? argv[6] : "") ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-device-lite")
         return checkDeviceLite(file) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-lite-rate")

@@ -1883,7 +1883,7 @@
       "Presence"
     ]
   },
-  "name": "Marshall JCM800 2203 - High Input",
+  "name": "Marshall JCM800 2203",
   "version": 3,
   "wires": [
     {
