@@ -1014,7 +1014,8 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         attemptedStereoLink_ != (*apvts_.getRawParameterValue("stereo") > 0.5f && currentDoc_.linkable()) ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
         || attemptedLoopSplit_ != loopHas(chainOrder(), false) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
-        || unitsChanged_.exchange(false)) {
+        || unitsChanged_.exchange(false)
+        || (*apvts_.getRawParameterValue("stereo") > 0.5f ? unitsFolded_ : unitsSplit_)) {
         const juce::File circuitFile = currentFile_;
         if (!loadCircuitDocument(currentDoc_, false, gatedSwitchChanged)) {
             if (gatedSwitchChanged) {
@@ -1506,6 +1507,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         playingUnits_ = units_;
         unitsChanged_ = false;
     }
+    // Mono hears the left lane only: both engines play its unit, so an amp keeps its two-core split.
+    unitsFolded_ = *apvts_.getRawParameterValue("stereo") <= 0.5f && unitsDiffer(playingUnits_);
+    if (unitsFolded_)
+        playingUnits_[1] = playingUnits_[0];
+    unitsSplit_ = unitsDiffer(playingUnits_);
     unitsOffered_.store(!doc.tolerances.empty() || std::ranges::any_of(doc.components, [](const auto& part) {
         return part.properties.contains("tol");
     }));
