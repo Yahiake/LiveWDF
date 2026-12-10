@@ -2286,63 +2286,41 @@ void EngineStep::detectExactSection() {
         m.pzStart.reserve(static_cast<size_t>(m.na + 1));
         m.pzRow.reserve(static_cast<size_t>(m.na * m.K));
         m.pzVal.reserve(static_cast<size_t>(m.na * m.K));
-        for (auto* v : {&m.iStep, &m.iKap, &m.vStep, &m.vKap})
-            v->assign(static_cast<size_t>(m.K), 0.0);
         m.quadratic = !m.switching && !m.smooth.empty();
         for (size_t d : m.smooth) {
             m.smoothBase.push_back(m.localOf[static_cast<size_t>(rootDevices_[d].portBase)]);
             m.smoothPorts.push_back(rootDevices_[d].numPorts);
         }
-        const size_t kk = static_cast<size_t>(m.K);
+        const size_t n = static_cast<size_t>(m.n), na = static_cast<size_t>(m.na), km = static_cast<size_t>(m.K),
+                     nw = static_cast<size_t>(m.nw), maxGuards = 4 * static_cast<size_t>(m.nop) + 2 * m.diodes.size();
         if (m.quadratic) {
             m.tans.resize(kTanSlots);
             for (auto& t : m.tans) {
-                t.G.assign(kk * kk, 0.0);
-                t.I.assign(kk, 0.0);
+                t.G.assign(km * km, 0.0);
+                t.I.assign(km, 0.0);
             }
         }
-        m.jNow.assign(kk * kk, 0.0);
-        m.iNow.assign(kk, 0.0);
-        for (auto* v : {&m.kap, &m.em, &m.vPm})
-            v->assign(static_cast<size_t>(m.K), 0.0);
-        m.xm.assign(static_cast<size_t>(m.na), 0.0);
-        m.wK.assign(static_cast<size_t>(m.nc), 0.0);
-        m.vwK.assign(static_cast<size_t>(m.nw), 0.0);
-        m.bK.assign(static_cast<size_t>(m.nc + m.nop), 0.0);
-        m.bFix.assign(static_cast<size_t>(m.n), 0.0);
+        for (auto* v : {&m.iStep, &m.iKap, &m.vStep, &m.vKap, &m.kap, &m.em, &m.vPm, &m.dKnot, &m.iNow, &m.tanI, &m.d0, &m.d1, &m.dn, &m.vP})
+            v->assign(km, 0.0);
+        for (auto* v : {&m.bK, &m.bFix, &m.s0, &m.s, &m.s1, &m.s2, &m.bA, &m.bE, &m.pb0, &m.pbs, &m.sMid})
+            v->assign(n, 0.0);
+        for (auto* v : {&m.xm, &m.x, &m.wA, &m.wE, &m.rhs})
+            v->assign(na, 0.0);
+        for (auto* v : {&m.vwK, &m.vwA, &m.vwE})
+            v->assign(nw, 0.0);
+        for (auto* v : {&m.gdA, &m.gdE, &m.gStart, &m.gK})
+            v->assign(maxGuards, 0.0);
+        for (auto* v : {&m.wK, &m.qch})
+            v->assign(static_cast<size_t>(m.nc), 0.0);
+        m.jNow.assign(km * km, 0.0);
+        m.tanG.assign(km * km, 0.0);
         m.bnd.assign(static_cast<size_t>(3 * m.nB), 0.0);
         m.bndKnot.assign(static_cast<size_t>(m.nB), 0.0);
-        m.dKnot.assign(static_cast<size_t>(m.K), 0.0);
         m.knotRhsBuf.assign(static_cast<size_t>(3 * m.nAct), 0.0);
-        m.knotB.assign(static_cast<size_t>(3 * m.n), 0.0);
-        const size_t n = static_cast<size_t>(m.n), na = static_cast<size_t>(m.na), km = static_cast<size_t>(m.K),
-                     nq = static_cast<size_t>(m.nq);
-        m.tanG.assign(km * km, 0.0);
-        m.tanI.assign(km, 0.0);
-        for (auto* v : {&m.s0, &m.s, &m.s1, &m.s2})
-            v->assign(n, 0.0);
-        m.lo.assign(std::max(n, static_cast<size_t>(m.nw)), 0.0);
-        m.x.assign(na, 0.0);
+        m.knotB.assign(3 * n, 0.0);
+        m.lo.assign(std::max(n, nw), 0.0);
         m.e.assign(std::max(na, km), 0.0);
-        m.qh.assign(nq, 0.0);
-        m.qch.assign(static_cast<size_t>(m.nc), 0.0);
-        for (auto* v : {&m.d0, &m.d1, &m.dn, &m.vP})
-            v->assign(km, 0.0);
-        m.wA.assign(na, 0.0);
-        m.wE.assign(na, 0.0);
-        m.vwA.assign(static_cast<size_t>(m.nw), 0.0);
-        m.vwE.assign(static_cast<size_t>(m.nw), 0.0);
-        m.bA.assign(n, 0.0);
-        m.bE.assign(n, 0.0);
-        m.pb0.assign(n, 0.0);
-        m.rhs.assign(na, 0.0);
-        m.pbs.assign(n, 0.0);
-        const size_t maxGuards = 4 * static_cast<size_t>(m.nop) + 2 * m.diodes.size();
-        m.gdA.assign(maxGuards, 0.0);
-        m.gdE.assign(maxGuards, 0.0);
-        m.gStart.assign(maxGuards, 0.0);
-        m.gK.assign(maxGuards, 0.0);
-        m.sMid.assign(n, 0.0);
+        m.qh.assign(static_cast<size_t>(m.nq), 0.0);
         m.traj.resize(2 * kMaxEvents + 4 + 3 * (16 << kRefineDepth));
         m.refineStates.assign((kRefineDepth + 1) * n, 0.0);
         m.fv.assign(7 * m.exportPort.size(), 0.0);
@@ -2405,23 +2383,16 @@ void EngineStep::detectExactSection() {
     e.modules = std::move(mods);
     const size_t k = static_cast<size_t>(K), nopAll = static_cast<size_t>(e.nopAll);
     e.zAct.reserve(k * k);
+    for (auto* v : {&e.ampI, &e.qr, &e.vb, &e.vTmp, &e.iTmp, &e.iCur, &e.vCur})
+        v->assign(k, 0.0);
+    for (auto* v : {&e.qc, &e.cv, &e.capSaved, &e.aCur})
+        v->assign(nc, 0.0);
     e.ampG.assign(k * k, 0.0);
-    e.ampI.assign(k, 0.0);
+    e.jTmp.assign(k * k, 0.0);
     e.ampHv.assign(k * nopAll, 0.0);
     e.pr.assign(k * nc, 0.0);
     e.pc.assign(nc * nc, 0.0);
     e.xc.assign(nc * k, 0.0);
-    e.qr.assign(k, 0.0);
-    e.qc.assign(nc, 0.0);
-    e.vb.assign(k, 0.0);
-    e.cv.assign(nc, 0.0);
-    e.capSaved.assign(nc, 0.0);
-    e.vTmp.assign(k, 0.0);
-    e.iTmp.assign(k, 0.0);
-    e.jTmp.assign(k * k, 0.0);
-    e.aCur.assign(nc, 0.0);
-    e.iCur.assign(k, 0.0);
-    e.vCur.assign(k, 0.0);
     for (auto* v : {&e.aug, &e.term, &e.sq, &e.t2, &e.t3, &e.t4, &e.t5})
         v->assign(biggest * biggest, 0.0);
     e.isBoundary.assign(k, 0);
