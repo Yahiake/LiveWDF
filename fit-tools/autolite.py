@@ -7,7 +7,7 @@ the time each step took. Results under $LIVEWDF_FIT_DATA/autolite-2026-12-03/<de
 RESULTS.md there. Run with the torch python; scratch goes to $AUTOLITE_SCRATCH, data (pools, results, lites.sqlite3) to $LIVEWDF_FIT_DATA.
   autolite.py '<document path in the repo, e.g. schematics/pedals_fx/Ibanez TS_808.livewdf>'
   autolite.py --classify-all        the type rule over every factory document, and how often it falls back to ChainSlots.h"""
-import sqlite3, importlib.util, os, re, sys, shlex, json, csv, time, glob, fcntl, shutil, hashlib, subprocess, threading, collections
+import sqlite3, importlib.util, os, re, sys, shlex, json, csv, time, glob, fcntl, shutil, hashlib, subprocess, threading, collections, itertools
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
@@ -59,6 +59,7 @@ SETTLE, NOISE = 4800, dict(joint=1.0, worst=0.5)
 # BAR only labels it. Starts come in three sizes: SMALL (low cut kept so silence stays exact), shipped, LARGE.
 GATED, SMALL, LARGE, SILENT = ("preamp", "drive"), dict(LITE_SPECS="0,1,2,4", LITE_TAPS="16"), dict(LITE_TAPS="64"), 1e-12
 GATE, BAR = dict(sel=0.5, lev=0.1, clip=0.3, hot_p95=1.0), dict(sel=34.0, lev=2.6, clip=-5.6, hot_p95=400.0)
+SEEDS = dict(zip(GATED, map(int, os.environ.get("AUTOLITE_SEEDS", "2,2").split(","))))  # preamp, drive seeds per row and size; above two, pruned() keeps two per size
 MUCH = 1.5  # a larger passing refit with sel this much lower is listed for a hand install, not installed
 TIE_DB = 40  # the pool generator's level bar (gen_pool LEVEL_DB): a tone knob this far below the strongest one is not playing
 MEL_UNIT, LEFT_UNIT = 1.0, 1.0  # the joint figure: one mel point trades against one dB of difference left
@@ -305,14 +306,14 @@ def candidates(kind, ctl, start):
         # A default inside the first step of the 17-point curve cannot be placed by it: warp the curve, let level knobs fade out.
         if any(0 < ctl[j]["default"] < 1 / (int(env["CURVE_POINTS"]) - 1) for j in knobs):
             env.update(KNOB_WARP="1", **({"LEVEL_ZERO": ",".join(map(str, level))} if level else {}))
-        return starts(env, [("recipe", {}), ("K", dict(SHAPE_ROWS="K", GAIN_KNOB="0"))], SHAPES["pre" if tone else "pre-notone"])
+        return starts(env, [("recipe", {}), ("K", dict(SHAPE_ROWS="K", GAIN_KNOB="0"))], SHAPES["pre" if tone else "pre-notone"], SEEDS[kind])
     if kind == "drive":
         rest = [j for j in knobs if j not in level]
         gain = next((j for j in knobs if GAINWORD.search(ctl[j]["name"])), rest[0] if len(rest) == 1 else None)  # pools flag a Dist knob as level too
         tone = [j for j in rest if j != gain]
         kfir = tone[:3] if len(tone) >= 2 else tone + ([gain] if gain is not None else [])
         env = dict(RECIPE["drive"], KFIR_KNOBS=",".join(map(str, kfir or [0])))
-        return starts(env, [("recipe", {})] + ([("K", dict(SHAPE_ROWS="K", GAIN_KNOB=str(gain)))] if gain is not None else []), SHAPES["pre"])
+        return starts(env, [("recipe", {})] + ([("K", dict(SHAPE_ROWS="K", GAIN_KNOB=str(gain)))] if gain is not None else []), SHAPES["pre"], SEEDS[kind])
     if kind == "eq":  # the drive recipe; the app's derived EqLight is the other candidate
         return [("recipe", *c[1:]) for c in candidates("drive", ctl, start) if c[0] == "full-recipe"]
     if kind == "power":
@@ -322,10 +323,22 @@ def candidates(kind, ctl, start):
     return []
 
 
-def starts(env, rows, shape):
-    """The rows x seeds 0 and 1 at each size."""
-    return [(f"{p}{n}{s}", dict(env, **e, **lite, **({"SEED": "1"} if s else {})), FITTER, "poolfit.py", shape)
-            for p, lite in (("small-", SMALL), ("full-", {}), ("large-", LARGE)) for n, e in rows for s in ("", "-s1")]
+def starts(env, rows, shape, seeds):
+    """The rows x seeds at each size."""
+    return [(f"{p}{n}{f'-s{s}' if s else ''}", dict(env, **e, **lite, **({"SEED": str(s)} if s else {})), FITTER, "poolfit.py", shape)
+            for p, lite in (("small-", SMALL), ("full-", {}), ("large-", LARGE)) for n, e in rows for s in range(seeds)]
+
+
+def pruned(fit, cands, log, seeds):
+    """Random restarts with early pruning (successive halving, Jamieson & Talwalkar 2016): with more than two seeds every start stops one
+    Adam step after its L-BFGS stage, and only the two per size with the lowest loss on the fixed pieces get the whole Adam stage."""
+    if seeds <= 2:
+        return list(ThreadPoolExecutor(len(cands)).map(fit, cands))
+    short = list(ThreadPoolExecutor(len(cands)).map(fit, [(n + "-short", dict(e, ADAM_STEPS="1"), *c) for n, e, *c in cands]))
+    loss = {c[0]: next(float(l.split()[7]) for l in open(r["log"]) if l.startswith("adam step 0 ")) for c, r in zip(cands, short)}
+    keep = [c for c in cands if sorted(loss[d[0]] for d in cands if d[0].split("-")[0] == c[0].split("-")[0]).index(loss[c[0]]) < 2]
+    log("  pruned starts: " + ", ".join(f"{n} {v:.5f}" for n, v in sorted(loss.items(), key=lambda kv: kv[1])) + "; kept " + ", ".join(c[0] for c in keep))
+    return list(ThreadPoolExecutor(len(keep)).map(fit, [(n, dict(e, START="start.pt", START_FROM=r["pt"]), *c) for (n, e, *c), r in zip(cands, short) if (n, e, *c) in keep]))
 
 
 def effects(doc, ctl, bnch):
@@ -400,6 +413,8 @@ def fit_once(slug, section, cand, pool, kind, start, log):
     os.makedirs(f"{work}/{sub}")
     for f in (script, "fastfit.py"):
         os.symlink(f"{fdir}/{f}", f"{work}/{sub}{f}")
+    if "START_FROM" in env:
+        shutil.copy(env["START_FROM"], f"{work}/start.pt"); os.symlink(HOLDOUT, f"{work}/holdout.py")
     if sub:
         os.symlink(HOLDOUT, f"{work}/holdout.py")
         open(f"{work}/start.json", "w").write(start)
@@ -575,7 +590,8 @@ def gate(held):
     start with sel lower by MUCH is named for a hand install. Without a shipped Lite the kept start ships, labelled good when it meets
     BAR and rough when not: every device ships a Lite. The verdict also names the best passing start per size."""
     sh = held.get("shipped")
-    seeds = [abs(h["hot_p95"] - held[n[:-3]]["hot_p95"]) for n, h in held.items() if n.endswith("-s1") and n[:-3] in held]
+    row = lambda n: re.sub(r"-s\d+$", "", n)
+    seeds = [abs(held[a]["hot_p95"] - held[b]["hot_p95"]) for a, b in itertools.combinations([n for n in held if n != "shipped"], 2) if row(a) == row(b)]
     ref, tol = (sh, dict(GATE, hot_p95=max(GATE["hot_p95"], float(np.median(seeds)) if seeds else 0.0))) if sh else (BAR, dict.fromkeys(GATE, 0.0))
     fails = {n: [k for k in GATE if h[k] > ref[k] + tol[k]] + (["silence"] if h["silence"] >= SILENT else []) for n, h in held.items() if n != "shipped"}
     ok = sorted((held[n]["size"], held[n]["sel"], n) for n in fails if not fails[n])
@@ -804,10 +820,10 @@ def section(slug, stem, doc, sid, kind, shipped_file, log, timing):
         return y
 
     with ThreadPoolExecutor(len(cands) + len(x_in)) as ex:
-        fits = [ex.submit(run_fit, slug, sid, c, pool, kind, shipped, log) for c in cands]
+        fits = [ex.submit(pruned, lambda c: run_fit(slug, sid, c, pool, kind, shipped, log), cands, log, SEEDS[kind])] if kind in GATED else [ex.submit(run_fit, slug, sid, c, pool, kind, shipped, log) for c in cands]
         refs = {n: ex.submit(full, n) for n in x_in}
         href = ex.submit(render, bnch, doc, hx, htab, piece, flags(kind, False), f"{rdir}/pool-heldout.f32")
-        fits = [f.result() for f in fits]
+        fits = fits[0].result() if kind in GATED else [f.result() for f in fits]
         refs = {n: f.result() for n, f in refs.items()}
         href = href.result()[0]
     timing.update(pool_s=round(pool_s), fit_s={f["name"]: f["seconds"] for f in fits}, fit_machine={f["name"]: f["machine"] for f in fits},
