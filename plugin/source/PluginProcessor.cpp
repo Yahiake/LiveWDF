@@ -596,9 +596,10 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
     });
 }
 
-void LiveWDFPluginProcessor::setCost(std::string_view name) noexcept {
-    costUs_.store(chain::worstUs(slotIndex_, name), std::memory_order_relaxed);
-    liteUs_.store(chain::liteUs(slotIndex_, name), std::memory_order_relaxed);
+// The table is measured at 1x: Full costs its oversampling factor, and so does a Lite that plays inside the engine.
+void LiveWDFPluginProcessor::setCost(std::string_view name, int factor, bool liteInEngine) noexcept {
+    costUs_.store(chain::worstUs(slotIndex_, name) * factor, std::memory_order_relaxed);
+    liteUs_.store(chain::liteUs(slotIndex_, name) * (liteInEngine ? factor : 1), std::memory_order_relaxed);
     storeLitePlaying();
     learnedUs_.store(0, std::memory_order_relaxed);
     powerUs_.store(chain::powerUs(name), std::memory_order_relaxed);
@@ -893,8 +894,8 @@ int LiveWDFPluginProcessor::effectiveOversamplingChoice(const wdf::LiveWDFDocume
     const int chain = static_cast<int>(*apvts_.getRawParameterValue("oversampling"));
     const auto own = std::lround(apvts_.getRawParameterValue("card_oversampling")->load(std::memory_order_relaxed));
     int card = own > 0 ? 1 << (own - 1) : 1;
-    // The document's factor is for a 44.1 or 48 kHz host; a faster one needs less of it.
-    while (own == 0 && doc.oversampling > 1 && card < 8 && sampleRate_ * card < 44100. * doc.oversampling)
+    // The document's factor is for a 44.1 or 48 kHz host; a faster one needs less of it, and a phone plays 1x as the chain does.
+    while (own == 0 && !phoneSettings && doc.oversampling > 1 && card < 8 && sampleRate_ * card < 44100. * doc.oversampling)
         card *= 2;
     return kOversamplingFactors[static_cast<size_t>(chain)] >= card ? chain : std::countr_zero(static_cast<unsigned>(card));
 }
@@ -2017,7 +2018,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         std::swap(currentDoc_, playedDoc);
         dsp_.store(Dsp::none, std::memory_order_relaxed);
         hasCircuit_.store(true, std::memory_order_release);
-        setCost(doc.name);
+        setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
         inSourceIndex_ = inSrcIdx;
         jackSources_ = jackSources;
         outNodeIndex_ = outIdx;

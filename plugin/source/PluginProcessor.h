@@ -450,7 +450,7 @@ private:
     void storeLitePlaying();
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
-    void setCost(std::string_view name) noexcept;
+    void setCost(std::string_view name, int factor = 1, bool liteInEngine = false) noexcept;
     // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
     bool calibrating_ = false;
