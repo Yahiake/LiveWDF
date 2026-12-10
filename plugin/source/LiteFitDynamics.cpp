@@ -192,29 +192,44 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed, result;
     auto& pool = rendered.pool;
     const size_t k = pool.knobs.size(), n = static_cast<size_t>(pool.pieces());
+    // every player knob, the pool's dead ones too: a time knob does nothing on the pool probe's loudest second
+    struct Player {
+        std::string name;
+        std::vector<std::string> members;
+        double defaultValue;
+        size_t column;  // in the pool, k: not in it
+    };
+    std::vector<Player> knobs;
+    for (const auto& p : parts)
+        if (p.values.contains("pos") && (!p.properties.contains("internal") || p.properties.at("internal") != "true")) {
+            const auto name = p.properties.contains("label") && !p.properties.at("label").empty() ? p.properties.at("label") : p.id;
+            auto knob = std::ranges::find(knobs, name, &Player::name);
+            if (knob == knobs.end())
+                knob = knobs.insert(knobs.end(), {name, {}, p.values.at("pos"),
+                                                  static_cast<size_t>(std::ranges::find(pool.knobs, name, &Knob::name) - pool.knobs.begin())});
+            knob->members.push_back(p.id);
+        }
+    const auto position = [&](size_t q, size_t i) { return knobs[q].column < k ? pool.positions[i * k + knobs[q].column] : knobs[q].defaultValue; };
     std::vector<std::string> ids;
-    std::vector<size_t> column;
-    for (size_t j = 0; j < k; ++j)
-        for (const auto& id : rendered.members[j])
-            if (!pool.knobs[j].isSwitch)
-                ids.push_back(id), column.push_back(j);
+    for (const auto& knob : knobs)
+        ids.insert(ids.end(), knob.members.begin(), knob.members.end());
     const auto row = [&](const std::function<double(size_t)>& at) {
         std::vector<double> values;
-        for (const size_t j : column)
-            values.push_back(at(j));
+        for (size_t q = 0; q < knobs.size(); ++q)
+            values.insert(values.end(), knobs[q].members.size(), at(q));
         return values;
     };
     std::vector<float> volts(2 * n * piece);
     jobs.clear();
     for (size_t i = 0; i < 2 * n; ++i)
-        jobs.push_back({i < n ? &controlFull : &senseFull, row([&](size_t j) { return pool.positions[i % n * k + j]; }),
+        jobs.push_back({i < n ? &controlFull : &senseFull, row([&](size_t q) { return position(q, i % n); }),
                         pool.input.data() + i % n * piece, volts.data() + i * piece});
     if (!renderJobs(jobs, ids, piece, threads, callTimers, cancel))
         return result.message = "the pool did not render at the sidechain", result;
     const float *controlVolts = volts.data(), *senseVolts = volts.data() + n * piece;
     report("measuring the knobs", .6);
 
-    // each knob's law: Full's control and the cut's sense on bursts at its ends (autolite_dyn.py roles)
+    // each knob's law: Full's control and the cut's sense on bursts at its ends (autolite_dyn.py roles), and the control halfway
     const int marks[] = {0, rate / 2, rate * 11 / 10, rate * 31 / 10, rate * 37 / 10, rate * 57 / 10, rate * 63 / 10, rate * 83 / 10};
     const size_t length = static_cast<size_t>(marks[7]);
     std::vector<float> burst(length);
@@ -222,18 +237,15 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (int i = 0; i < rate * 6 / 10; ++i)
             burst[static_cast<size_t>(marks[from] + i)] = static_cast<float>(a * std::sin(2 * std::numbers::pi * hz * i / rate) *
                                                                              std::min({1., i / 96., (rate * 6 / 10 - i) / 96.}));
-    std::vector<size_t> knobs;
-    for (size_t j = 0; j < k; ++j)
-        if (!pool.knobs[j].isSwitch)
-            knobs.push_back(j);
-    const auto at = [&](size_t knob, double v) { return row([&](size_t j) { return j == knob ? v : pool.knobs[j].defaultValue; }); };
-    std::vector<float> traces((1 + 4 * knobs.size()) * length);
-    jobs = {{&controlFull, at(k, 0), burst.data(), traces.data()}};
-    for (size_t q = 0; q < 4 * knobs.size(); ++q)
-        jobs.push_back({q % 4 < 2 ? &controlFull : &senseCut, at(knobs[q / 4], q % 2), burst.data(), traces.data() + (1 + q) * length});
+    const auto at = [&](size_t knob, double v) { return row([&](size_t q) { return q == knob ? v : knobs[q].defaultValue; }); };
+    std::vector<float> traces((1 + 5 * knobs.size()) * length);
+    jobs = {{&controlFull, at(knobs.size(), 0), burst.data(), traces.data()}};
+    for (size_t q = 0; q < 5 * knobs.size(); ++q)
+        jobs.push_back({q % 5 % 4 < 2 ? &controlFull : &senseCut, at(q / 5, q % 5 == 4 ? .5 : q % 2), burst.data(), traces.data() + (1 + q) * length});
     if (!renderJobs(jobs, ids, static_cast<int>(length), threads, callTimers, cancel))
         return result.message = "the knob probe did not render", result;
-    const auto measure = [&](size_t trace) {
+    std::vector<Trace> measured;
+    for (size_t trace = 0; trace < 1 + 5 * knobs.size(); ++trace) {
         const float* c = traces.data() + trace * length;
         Trace t{median({c + marks[0] + 4800, c + marks[1]}), median({c + marks[4] - 4800, c + marks[4]}), median({c + marks[6] - 4800, c + marks[6]}), 0, 0};
         const double span = t.steady - t.rest;
@@ -241,25 +253,28 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             t.rise = (c[i] - t.rest) / span > .63 ? std::max(1, i - marks[3]) / double(rate) : 0;
         for (int i = marks[4]; std::abs(span) > 1e-6 && i < marks[5] && t.fall <= 0; ++i)
             t.fall = (c[i] - t.rest) / span < .37 || i + 1 == marks[5] ? std::max(1, i - marks[4]) / double(rate) : 0;
-        return t;
-    };
+        measured.push_back(t);
+    }
+    const auto measure = [&](size_t trace) { return measured[trace]; };
     const Trace base = measure(0);
     double swing = 1e-9;
     for (size_t q = 0; q < knobs.size(); ++q)
-        for (const size_t end : {1 + 4 * q, 2 + 4 * q})
+        for (const size_t end : {1 + 5 * q, 2 + 5 * q})
             swing = std::max({swing, std::abs(measure(end).steady - measure(end).rest), std::abs(base.steady - base.rest)});
-    std::array<std::string, lawCount> lawKnob;
+    std::array<size_t, lawCount> lawKnob;
+    lawKnob.fill(knobs.size());
     std::array<double, lawCount> lawStart{std::max(base.rise, 2e-5), std::max(base.fall, 1e-3), 1, 1};
     std::vector<std::tuple<bool, double, size_t, std::array<double, lawCount + 1>>> scored;
     for (size_t q = 0; q < knobs.size(); ++q) {
-        const auto a = measure(1 + 4 * q), b = measure(2 + 4 * q);
+        const auto a = measure(1 + 5 * q), b = measure(2 + 5 * q);
         const auto db = [&](size_t trace) { return 10 * std::log10(meanSquare(traces.data() + trace * length + marks[3], marks[4] - marks[3]) + 1e-20); };
-        const bool carried = std::abs(db(3 + 4 * q) - db(4 + 4 * q)) > 1;
+        const bool carried = std::abs(db(3 + 5 * q) - db(4 + 5 * q)) > 1, pooled = knobs[q].column < k;
         const bool moves = std::min(std::abs(a.steady - a.rest), std::abs(b.steady - b.rest)) > .05 * swing;
         const auto lg = [&](double u, double v) { return moves ? std::abs(std::log(std::max(u, 2e-5) / std::max(v, 2e-5))) : 0.; };
-        const std::array<double, lawCount + 1> s{lg(a.rise, b.rise), lg(a.fall, b.fall), std::abs(a.steady - b.steady) / swing * 2,
-                                                 std::abs((a.low - a.rest) - (b.low - b.rest) - (a.steady - b.steady)) / swing * 2,
-                                                 std::abs(a.rest - b.rest) / swing * 4};
+        // a knob the pool leaves at its default can only set times, from the bursts
+        const std::array<double, lawCount + 1> s{lg(a.rise, b.rise), lg(a.fall, b.fall), pooled * std::abs(a.steady - b.steady) / swing * 2,
+                                                 pooled * std::abs((a.low - a.rest) - (b.low - b.rest) - (a.steady - b.steady)) / swing * 2,
+                                                 pooled * std::abs(a.rest - b.rest) / swing * 4};
         scored.emplace_back(carried, -std::ranges::max(s), q, s);
     }
     std::ranges::sort(scored);
@@ -274,12 +289,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         if (carried && ranked.size() > 1)
             ranked.resize(1);
         const auto law = std::ranges::find_if(ranked, [&](int l) { return !taken[static_cast<size_t>(l)]; });
-        const auto& name = pool.knobs[knobs[q]].name;
+        const auto& name = knobs[q].name;
         roles += " " + name + ": " + (law != ranked.end() ? *law == lawCount ? "rest (no law)" : laws[*law] : carried ? "sense" : "none") + ",";
         if (law != ranked.end() && !taken[static_cast<size_t>(*law)]) {
             taken[static_cast<size_t>(*law)] = true;
             if (*law < lawCount)
-                lawKnob[static_cast<size_t>(*law)] = name;
+                lawKnob[static_cast<size_t>(*law)] = q;
         }
     }
     log("dynamics laws:" + roles + " attack " + std::to_string(base.rise) + " s, release " + std::to_string(base.fall) + " s");
@@ -324,10 +339,23 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (size_t i = 0; i < n * piece; i += 7)
         senseTop = std::max(senseTop, static_cast<double>(std::abs(senseVolts[i])));
     lawStart[2] = 2 / senseTop;
-    for (int l = 0; l < lawCount; ++l) {
+    const auto pooled = [&](size_t l) { return lawKnob[l] < knobs.size() && knobs[lawKnob[l]].column < k; };
+    for (size_t l = 0; l < lawCount; ++l) {
         first.push_back(static_cast<int>(start.size()));
-        start.insert(start.end(), lawKnob[static_cast<size_t>(l)].empty() ? 1 : 3, std::log(lawStart[static_cast<size_t>(l)]));
+        start.insert(start.end(), pooled(l) ? 3 : 1, std::log(lawStart[l]));
     }
+    // a time knob off the pool scales the fitted time as it scales the measured one
+    const auto table = [&](const std::vector<double>& p, size_t l) {
+        std::vector<double> values;
+        for (size_t v = 0; v < (lawKnob[l] < knobs.size() ? 3 : 1); ++v) {
+            const size_t q = lawKnob[l], trace = 1 + 5 * q + std::array<size_t, 3>{0, 4, 1}[v];
+            values.push_back(pooled(l) ? std::exp(p[static_cast<size_t>(first[l]) + v])
+                             : q == knobs.size() ? std::exp(p[static_cast<size_t>(first[l])])
+                             : std::exp(p[static_cast<size_t>(first[l])]) * std::max(l ? measure(trace).fall : measure(trace).rise, 2e-5) /
+                                   std::max(l ? base.fall : base.rise, 2e-5));
+        }
+        return values;
+    };
     start.push_back(std::log(1000.));
     start.push_back(.1);
     const auto json = [&](const std::vector<double>& p, const std::array<double, features>& map) {
@@ -347,9 +375,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             s << (j > 1 ? ", " : "") << map[static_cast<size_t>(j)];
         s << "]";
         for (int l = 0; l < lawCount; ++l) {
-            s << R"(, ")" << laws[l] << R"(": {"knob": ")" << lawKnob[static_cast<size_t>(l)] << R"(", "values": [)";
-            for (int v = 0; v < (lawKnob[static_cast<size_t>(l)].empty() ? 1 : 3); ++v)
-                s << (v ? ", " : "") << std::exp(p[static_cast<size_t>(first[static_cast<size_t>(l)] + v)]);
+            const size_t q = lawKnob[static_cast<size_t>(l)];
+            s << R"(, ")" << laws[l] << R"(": {"knob": ")" << (q < knobs.size() ? knobs[q].name : "") << R"(", "values": [)";
+            const auto values = table(p, static_cast<size_t>(l));
+            for (size_t v = 0; v < values.size(); ++v)
+                s << (v ? ", " : "") << values[v];
             s << "]}";
         }
         return s.str() + "}";
@@ -372,9 +402,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 detector->prepare(rate);
                 for (size_t u = static_cast<size_t>(t); u < use.size(); u += static_cast<size_t>(threads)) {
                     const size_t i = use[u];
-                    for (int l = 0; l < lawCount; ++l)
-                        if (!lawKnob[static_cast<size_t>(l)].empty())
-                            detector->setKnob(l, pool.positions[i * k + static_cast<size_t>(std::ranges::find(pool.knobs, lawKnob[static_cast<size_t>(l)], &Knob::name) - pool.knobs.begin())]);
+                    for (size_t l = 0; l < lawCount; ++l)
+                        if (lawKnob[l] < knobs.size())
+                            detector->setKnob(static_cast<int>(l), static_cast<float>(position(lawKnob[l], i)));
                     detector->reset();
                     double level = 0;
                     for (size_t s = i * piece; s < (i + 1) * piece; ++s) {
@@ -443,7 +473,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (const double g : {-2., -1., 0., 1., 2., 3.})
         for (const double diode : {0., .1, .3}) {
             auto p = grown;
-            for (int v = 0; v < (lawKnob[2].empty() ? 1 : 3); ++v)
+            for (int v = 0; v < (pooled(2) ? 3 : 1); ++v)
                 p[static_cast<size_t>(first[2] + v)] += g * std::numbers::ln2 * 2;
             p.back() = diode;
             if (const double f = loss(p); f < startLoss)
