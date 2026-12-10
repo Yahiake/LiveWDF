@@ -577,28 +577,39 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
     return nullptr;
 }
 
-// The trapezoidal step plays the analog response at f at rate/pi atan(pi f/rate) instead, so the analog response is
-// the step's own at that warped frequency. The FIR takes the step there: minimum phase from the magnitude ratio by
-// the folded real cepstrum (Oppenheim and Schafer), so it adds no latency, and capped where the step has a notch.
+// The 1x step bends the top end (the trapezoidal rule's frequency warp), so the FIR takes it to the same circuit's
+// response stepped near 192 kHz, both from the engine's own linearisation: minimum phase from the magnitude ratio by
+// the folded real cepstrum (Oppenheim and Schafer), so it adds no latency, and capped where the 1x step has a notch.
 std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circuit, double rate, const Moves& pots,
                                                         const Moves& varRes, const Moves& resistors,
                                                         const std::vector<double>& sources, size_t input, int output,
                                                         std::string& error) try {
-    wdf::Engine base(circuit, rate), probe(circuit, rate);
+    const int over = std::max(2, static_cast<int>(std::lround(192000. / rate)));
+    wdf::Engine base(circuit, rate), probe(circuit, rate), fineBase(circuit, rate * over), fineProbe(circuit, rate * over);
     double outputDc = 0.;
-    const auto linear = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error);
-    if (!linear)
+    const auto coarse = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error);
+    const auto fine = coarse ? linearise(fineBase, fineProbe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error)
+                             : std::nullopt;
+    if (!fine)
         return nullptr;
-    constexpr size_t size = 512, taps = 32;
+    constexpr size_t bins = 256, size = 1024, taps = 128;
     const double cap = std::log(4.);
-    const Tap out = linear->row(linear->n);
-    const auto gain = [&](double w) { return std::abs(out.at(resolvent(linear->a, linear->b, linear->n, std::polar(1., w)))); };
+    const auto gain = [](const Linear& linear, double w) {
+        return std::abs(linear.row(linear.n).at(resolvent(linear.a, linear.b, linear.n, std::polar(1., w))));
+    };
+    std::vector<double> ratio(bins + 1);
+    for (size_t k = 0; k <= bins; ++k) {
+        const double w = std::numbers::pi * static_cast<double>(k) / bins;
+        const double log = std::log(gain(*fine, w / over) / gain(*coarse, w));
+        ratio[k] = std::isfinite(log) ? std::clamp(log, -cap, cap) : 0.;
+    }
     std::vector<Complex> spectrum(size), twiddle(size);
     for (size_t k = 0; k < size; ++k)
         twiddle[k] = std::polar(1., 2. * std::numbers::pi * static_cast<double>(k) / size);
     for (size_t k = 0; k <= size / 2; ++k) {
-        const double w = 2. * std::numbers::pi * static_cast<double>(k) / size;
-        spectrum[k] = spectrum[(size - k) % size] = std::clamp(std::log(gain(2. * std::atan(w / 2.)) / gain(w)), -cap, cap);
+        const double at = static_cast<double>(k * bins) / (size / 2);
+        const size_t low = std::min(static_cast<size_t>(at), bins - 1);
+        spectrum[k] = spectrum[(size - k) % size] = ratio[low] + (at - static_cast<double>(low)) * (ratio[low + 1] - ratio[low]);
     }
     const auto transform = [&](const std::vector<Complex>& x, bool inverse) {
         std::vector<Complex> y(size);
