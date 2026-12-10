@@ -170,6 +170,14 @@ static void job_encode(lean_looper *l, const float *x, uint8_t *to)
     job_add(l, JOB_ENCODE, to, 0);
 }
 
+static unsigned job_steps_left(const lean_looper *l)
+{
+    unsigned n = 0;
+    for (unsigned i = 0; i < l->jobs; i++)
+        for (const char *op = l->job[(l->job_at + i) % LEAN_LOOP_JOBS].op; *op; op++) n++;
+    return n;
+}
+
 static int job_writes(const lean_looper *l, const uint8_t *p)     /* a queued job still writes block p */
 {
     for (unsigned i = 0; i < l->jobs; i++)
@@ -468,7 +476,8 @@ LEAN_LOOP_HOT void lean_looper_process(lean_looper *l, float *io)
     }
     if (l->phase >= BAND_N / 2u && (l->phase - BAND_N / 2u) % 8u < LEAN_LOOP_COLS && l->ring_tail != (l->pending ? l->ring_pending : l->ring_head)) commit_entry(l);   /* off the decode and encode blocks */
     if (l->seam_due && l->rec >= l->len + LEAN_LOOP_SEAM) seam_step(l);
-    for (unsigned n = 0; n < LEAN_LOOP_STEPS && l->jobs; n++) job_step(l);
+    unsigned steps = (job_steps_left(l) + BAND_N / LEAN_LOOP_COLS - 1u) / (BAND_N / LEAN_LOOP_COLS);   /* over a codec block's calls */
+    for (unsigned n = 0; n < steps && n < LEAN_LOOP_STEPS && l->jobs; n++) job_step(l);
     if (!heard) return;
     interpolate(l, play, up);
     for (unsigned n = 0; n < LEAN_LOOP_IO; n++) {
