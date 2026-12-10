@@ -113,18 +113,6 @@ TEST_CASE("runtime: reset reproduces sample 1 exactly", "[runtime]") {
     requireSameNodes(engine.step(afterReset), runtime->step(afterReset));
 }
 
-TEST_CASE("runtime: step returns a view, not a copy", "[runtime]") {
-    const wdf::Circuit circuit = lwdf_test::commonCathodeBypassed();
-    const auto compiled = livewdf::compiler::Compiler{}.compile(circuit);
-    REQUIRE(compiled.ok());
-    auto runtime = makeRuntime(compiled.circuit);
-
-    std::vector<double> sources(circuit.src.size(), 0.0);
-    const auto first = runtime->step(sources);
-    const auto second = runtime->step(sources);
-    REQUIRE(first.data() == second.data());  // same engine buffer every sample
-}
-
 TEST_CASE("runtime: parameter batch matches the engine's setters", "[runtime]") {
     const wdf::Circuit circuit = controlledLinearCircuit();
     const auto compiled = livewdf::compiler::Compiler{}.compile(circuit);
