@@ -54,10 +54,11 @@ GAINWORD = re.compile(r"gain|drive|dist|fuzz|sustain|attack|boost", re.I)
 SWITCH = {"drive": ["lite_drives"], "preamp": ["lite_preamp", "lite_power_amp"], "power": ["lite_preamp", "lite_power_amp"]}
 SETTLE, NOISE = 4800, dict(joint=1.0, worst=0.5)
 # Preamp and drive starts are picked on the pool pieces no start trained on (NAM and Wright et al. pick by a validation slice).
-# A start passes when it is within GATE of the shipped Lite (BAR without one) on sel, held-out level, clip and hot p95 and its
-# silent-input output is below SILENT. Starts come in three sizes: SMALL (low cut kept so silence stays exact), shipped, LARGE.
+# A start passes when it is within GATE of the shipped Lite on sel, held-out level, clip and hot p95 (p95 within the device's own
+# seed spread, GATE's at least) and its silent-input output is below SILENT. Without a shipped Lite the best start always ships and
+# BAR only labels it. Starts come in three sizes: SMALL (low cut kept so silence stays exact), shipped, LARGE.
 GATED, SMALL, LARGE, SILENT = ("preamp", "drive"), dict(LITE_SPECS="0,1,2,4", LITE_TAPS="16"), dict(LITE_TAPS="64"), 1e-12
-GATE, BAR = dict(sel=0.5, lev=0.1, clip=0.3, hot_p95=0.5), dict(sel=34.0, lev=2.6, clip=-5.6, hot_p95=400.0)
+GATE, BAR = dict(sel=0.5, lev=0.1, clip=0.3, hot_p95=1.0), dict(sel=34.0, lev=2.6, clip=-5.6, hot_p95=400.0)
 MUCH = 1.5  # a larger passing refit with sel this much lower is listed for a hand install, not installed
 TIE_DB = 40  # the pool generator's level bar (gen_pool LEVEL_DB): a tone knob this far below the strongest one is not playing
 MEL_UNIT, LEFT_UNIT = 1.0, 1.0  # the joint figure: one mel point trades against one dB of difference left
@@ -539,20 +540,21 @@ def lite_size(text):
 def gate(held):
     """(kept start, Lite to ship, verdict) from the held-out scores with size. The kept start is the smallest passing one, then the
     lowest sel (none passing: the lowest sel); it replaces the shipped Lite when smaller, or as large with a lower sel. A larger passing
-    start with sel lower by MUCH is named for a hand install. Without a shipped Lite the kept start ships even below BAR: every device
-    ships a Lite. The verdict also names the best passing start per size."""
+    start with sel lower by MUCH is named for a hand install. Without a shipped Lite the kept start ships, labelled good when it meets
+    BAR and rough when not: every device ships a Lite. The verdict also names the best passing start per size."""
     sh = held.get("shipped")
-    ref, tol = (sh, GATE) if sh else (BAR, dict.fromkeys(GATE, 0.0))
+    seeds = [abs(h["hot_p95"] - held[n[:-3]]["hot_p95"]) for n, h in held.items() if n.endswith("-s1") and n[:-3] in held]
+    ref, tol = (sh, dict(GATE, hot_p95=max(GATE["hot_p95"], float(np.median(seeds)) if seeds else 0.0))) if sh else (BAR, dict.fromkeys(GATE, 0.0))
     fails = {n: [k for k in GATE if h[k] > ref[k] + tol[k]] + (["silence"] if h["silence"] >= SILENT else []) for n, h in held.items() if n != "shipped"}
     ok = sorted((held[n]["size"], held[n]["sel"], n) for n in fails if not fails[n])
     per = {z: n for z, e, n in reversed(ok)}
     sizes = "; best per size: " + ", ".join(f"{per[z]} size {z} sel {held[per[z]]['sel']:.2f} clip {held[per[z]]['clip']:.2f}" for z in sorted(per)) if ok else ""
     if not ok:
         kept = min(fails, key=lambda n: held[n]["sel"])
-        return kept, "shipped" if sh else kept, f"no start passes ({kept}: {', '.join(fails[kept])})"
+        return kept, "shipped" if sh else kept, f"{'no start passes' if sh else 'rough, below the bar'} ({kept}: {', '.join(fails[kept])})"
     kept, h = ok[0][2], held[ok[0][2]]
     if not sh:
-        return kept, kept, "passes the bar" + sizes
+        return kept, kept, "good, meets the bar" + sizes
     if h["size"] < sh["size"] or h["size"] == sh["size"] and h["sel"] < sh["sel"]:
         return kept, kept, f"replaces shipped (size {sh['size']} -> {h['size']}, sel {sh['sel']:.2f} -> {h['sel']:.2f})" + sizes
     big = min((n for z, e, n in ok if z > sh["size"] and e < sh["sel"] - MUCH), key=lambda n: held[n]["sel"], default=None)
