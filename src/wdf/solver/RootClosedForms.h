@@ -136,7 +136,7 @@ public:
         const RootDevice* LIVEWDF_RESTRICT rootDevices,
         int K, const double* loaded = nullptr) noexcept
     {
-        if (comp.tri.empty()) return false;
+        if (comp.of<TriodeDevice>().empty()) return false;
         bool changed = false;
         for (int p = 0; p < view.count; ++p) {
             const int b = (*view.order)[static_cast<size_t>(p)];
@@ -146,7 +146,7 @@ public:
                 if (dev.kind != DeviceKind::Triode)
                     continue;
                 const int o = dev.portBase;
-                const TriodeModel& m = comp.tri[dev.compIndex].model;
+                const TriodeModel& m = comp.of<TriodeDevice>()[dev.compIndex].model;
                 double voPk = loaded ? loaded[2 * dev.compIndex] : foldPort(view, o, view.count, zData, vOcData, iiData, K);
                 double voGik = loaded ? loaded[2 * dev.compIndex + 1] : foldPort(view, o + 2, view.count, zData, vOcData, iiData, K);
                 voPk += zData[static_cast<size_t>(o) * K + o] * iiData[o];
@@ -286,7 +286,7 @@ public:
         const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
         const RootDevice& dev = rootDevices[g];
         const int o = dev.portBase;
-        const TriodeModel& m = comp.tri[dev.compIndex].model;
+        const TriodeModel& m = comp.of<TriodeDevice>()[dev.compIndex].model;
 
         const double voPk = relaxed ? foldPortAll(view, block, 0, o, b, zData, vOcData, iiData, K)
                                     : foldPort(view, block, 0, o, s, zData, vOcData, iiData, K);
@@ -389,9 +389,8 @@ public:
         iiData[e] = i;
     }
 
-    /// One FET kind (`Fets` is `&Compiled::jfet` or `&Compiled::mosfet`) in
-    /// scalar closed form, the bracketed reference as fallback.
-    template <auto Fets>
+    /// One FET kind in scalar closed form, the bracketed reference as fallback.
+    template <class Fet>
     static inline void solveFetGroup(
         int g,
         int s,
@@ -410,7 +409,7 @@ public:
         const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
         const RootDevice& dev = rootDevices[g];
         const int o = dev.portBase;
-        const auto& m = (comp.*Fets)[dev.compIndex].model;
+        const auto& m = comp.of<Fet>()[dev.compIndex].model;
         const double voDs = relaxed ? foldPortAll(view, block, 0, o, b, zData, vOcData, iiData, K)
                                     : foldPort(view, block, 0, o, s, zData, vOcData, iiData, K);
         const double voGs = relaxed ? foldPortAll(view, block, 1, o + 1, b, zData, vOcData, iiData, K)

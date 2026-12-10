@@ -806,4 +806,20 @@ inline const Pentode* findPentodeByName(const std::string& name) {
     return nullptr;
 }
 
+/// One power pentode tube (e.g. EL34, 6L6GC, EL84, 6V6S, KT66, KT77).
+/// Terminals: plate p, screen grid s, control grid g, cathode k.
+struct Pent {
+    std::string p, s, g, k;
+    Pentode model;
+    std::string name;
+};
+
+struct PentodeDevice {
+    static constexpr std::string_view type = "pentode";
+    using Model = Pentode;
+    using Element = Pent;
+    static std::array<PortPins, 3> rootPorts(const Pent& e) { return {{{e.p, e.k}, {e.g, e.k}, {e.s, e.k}}}; }
+    static constexpr std::array active{0, 1, 2};
+};
+
 }  // namespace wdf

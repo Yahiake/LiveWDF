@@ -17,20 +17,6 @@ namespace livewdf::compiler {
 
 namespace {
 
-std::string_view typeName(RootKind kind) noexcept {
-    switch (kind) {
-    case RootKind::Triode: return "triode";
-    case RootKind::Diode: return "diode";
-    case RootKind::ControlledRes: return "ctrlres";
-    case RootKind::Pentode: return "pentode";
-    case RootKind::Jfet: return "jfet";
-    case RootKind::Mosfet: return "mosfet";
-    case RootKind::Bjt: return "bjt";
-    case RootKind::OpAmp: return "opamp";
-    }
-    return "unknown";
-}
-
 bool positiveFinite(double v) noexcept {
     return std::isfinite(v) && v > 0.0;
 }
@@ -370,22 +356,14 @@ std::vector<DeviceInstance> buildDevices(const wdf::Circuit& c,
     devices.reserve(layout.devices.size());
     for (const auto& device : layout.devices) {
         DeviceInstance instance;
-        instance.type = std::string(typeName(device.kind));
         instance.kind = device.kind;
         instance.componentIndex = device.compIndex;
         instance.rootPortBase = device.portBase;
         instance.rootPortCount = device.numPorts;
-        const auto ci = static_cast<std::size_t>(device.compIndex);
-        switch (device.kind) {
-        case RootKind::Triode: instance.name = c.tri[ci].name; break;
-        case RootKind::Diode: instance.name = c.diode[ci].name; break;
-        case RootKind::ControlledRes: instance.name = c.ctrlRes[ci].name; break;
-        case RootKind::Pentode: instance.name = c.pent[ci].name; break;
-        case RootKind::Jfet: instance.name = c.jfet[ci].name; break;
-        case RootKind::Mosfet: instance.name = c.mosfet[ci].name; break;
-        case RootKind::Bjt: instance.name = c.bjt[ci].name; break;
-        case RootKind::OpAmp: instance.name = c.opamp[ci].name; break;
-        }
+        wdf::RootDevices::visit(static_cast<int>(device.kind), [&]<class D>(D) {
+            instance.type = std::string(D::type);
+            instance.name = c.of<D>()[static_cast<std::size_t>(device.compIndex)].name;
+        });
         devices.push_back(std::move(instance));
     }
     return devices;

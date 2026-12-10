@@ -252,10 +252,26 @@ inline const JfetEntry* findJfetByName(std::string_view name) noexcept {
     return nullptr;
 }
 
+/// One n-channel JFET (`J1 drain gate source model`). The intrinsic device has
+/// three terminals and two nonlinear root ports: drain-source and gate-source.
+/// `d`/`s` are the intrinsic nodes behind the model's `rd`/`rs`; `dExt`/`sExt`
+/// are the nodes the schematic connects. `addJfet` creates the series
+/// resistors, the gate resistor and the intrinsic capacitances, so the
+/// converter only has to name the three visible pins.
+struct Jfet {
+    std::string d, g, s;          // intrinsic drain, gate, source
+    std::string dExt, gExt, sExt; // visible terminals
+    JfetModel model;
+    std::string name;
+};
+
 struct JfetDevice {
     static constexpr std::string_view type = "jfet", cardKey = "model", defaultCard = "2N5952";
     static constexpr std::array<std::string_view, 3> pins{"drain", "gate", "source"};
     using Model = JfetModel;
+    using Element = Jfet;
+    static std::array<PortPins, 2> rootPorts(const Jfet& e) { return {{{e.d, e.s}, {e.g, e.s}}}; }
+    static constexpr std::array active{0, 1};
     struct Values { double beta, vto, lambda, rd, rs, cgs, cgd, cds; };
     static constexpr Param<Values> params[] = {
         {"beta", "Beta", "A/V^2", 0.0, true, &Values::beta},

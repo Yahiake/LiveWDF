@@ -55,9 +55,11 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
+#include "devices/Device.h"
 #include "devices/WrightOmega.h"
 
 namespace wdf {
@@ -655,5 +657,30 @@ inline const DiodeEntry* findDiodeByName(std::string_view name) noexcept {
     }
     return nullptr;
 }
+
+/// A diode, as an element (`D1 anode cathode <model>`). LiveWDF step G.
+///
+/// Unlike `Res`/`Cap`/`Ind` this is **not** an element port: it is nonlinear, so
+/// it does not reduce to a conductance. It becomes a *root port* instead --
+/// exactly like each of a tube's three -- and the Newton solve finds its
+/// current. That is the whole point of the element: it is the test of whether
+/// the root abstraction is genuinely device-independent, or whether it only ever
+/// worked because every root happened to be a triode.
+///
+/// `model` is SPICE's junction law with its own `RS` inside it; the rest of the
+/// series resistance a diode sees is the network's, and stays in `Z`.
+struct Diode {
+    std::string a, b;  // anode, cathode
+    DiodeModel model;
+    std::string name;
+};
+
+struct DiodeDevice {
+    static constexpr std::string_view type = "diode";
+    using Model = DiodeModel;
+    using Element = Diode;
+    static std::array<PortPins, 1> rootPorts(const Diode& e) { return {{{e.a, e.b}}}; }
+    static constexpr std::array active{0};
+};
 
 }  // namespace wdf

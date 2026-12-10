@@ -26,7 +26,7 @@ TEST_CASE("BJT common-emitter NPN compiles and solves via Engine", "[bjt][engine
 
     // Compile through the real circuit compiler (used by Engine constructor)
     Compiled comp = compile(c, {});
-    REQUIRE(comp.bjt.size() == 1);
+    REQUIRE(comp.of<BjtDevice>().size() == 1);
 
     // Build engine and solve DC operating point
     Engine e(c, kFs);
@@ -101,7 +101,7 @@ TEST_CASE("BJT common-emitter NPN compiles and solves via Engine", "[bjt][engine
     REQUIRE(std::abs(node2[static_cast<size_t>(eIdx)] - vE) < 1e-6);
 
     // The compiled BJT carries a valid Ebers-Moll card.
-    REQUIRE(comp.bjt[0].model.valid());
+    REQUIRE(comp.of<BjtDevice>()[0].model.valid());
 }
 
 TEST_CASE("An engine retains its validated BJT snapshot across a linear rebuild",
