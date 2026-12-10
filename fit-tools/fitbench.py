@@ -30,10 +30,11 @@ def flags(kind, lite):
     return ["--set", SWITCH[kind], "2" if lite else "0"] if kind in SWITCH else A.flags(kind, lite)
 
 
-def fit(dev, docfile, bench, setting, out):
-    """(wall s, in-run pool s, None or why no Lite): one headless --prepare-lite in a fresh HOME, no display, no sound device."""
+def fit(dev, docfile, bench, setting, out, pool):
+    """(wall s, in-run pool s, None or why no Lite): one headless --prepare-lite in a fresh HOME, no display, no sound device; its
+    pool rendered into the file pool on the first run and read back on later ones."""
     home = tempfile.mkdtemp(prefix="fitbench-home-")
-    env = dict(os.environ, HOME=home, XDG_RUNTIME_DIR=home, LIVEWDF_LITE_DIRECT=setting, OMP_NUM_THREADS="3")
+    env = dict(os.environ, HOME=home, XDG_RUNTIME_DIR=home, LIVEWDF_LITE_DIRECT=setting, LIVEWDF_LITE_POOL=pool, OMP_NUM_THREADS="3")
     with FITS:
         t = time.monotonic()
         r = subprocess.run(["livewdf-slot", "fit", "taskset", "-c", A.CORES, "nice", "-n", "19", bench, docfile, "--prepare-lite", out,
@@ -103,7 +104,7 @@ def device(dev, bench, setting, tag, x):
     docfile = f"{SCR}/{dev['name']}.livewdf"; open(docfile, "wb").write(text)
     newp = f"{tdir}/{dev['name']}.json"
     with ThreadPoolExecutor(1) as ex:
-        fut = ex.submit(fit, dev, docfile, bench, setting, newp)
+        fut = ex.submit(fit, dev, docfile, bench, setting, newp, f"{cdir}/fitpool-{dh}.bin")
         render_s, pool = 0.0, None
         if kind in ("preamp", "drive", "power"):  # the repo generator's pool, the gate's reference
             p = f"{cdir}/pool-{dh}"; pool = p + "-nonsilent" * (kind == "power")
