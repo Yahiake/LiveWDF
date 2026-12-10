@@ -263,7 +263,7 @@ Shared derive(const Model& m, const Recipe& r) {
                 return v;
             };
             p[0] = ex(0, -12, 6, d[0]); p[1] = ex(1, -12, 6, d[1]); p[4] = ex(4, -9, 2, d[4]);
-            p[2] = th(at.rect + 2) * p[4]; p[3] = th(at.rect + 3) * p[4]; p[5] = th(at.rect + 5);
+            p[2] = th(at.rect + 2) * at.unit; p[3] = th(at.rect + 3) * at.unit; p[5] = th(at.rect + 5);
             p[6] = .5 * (std::hypot(p[2], p[4]) - p[2]); p[7] = .5 * (std::hypot(p[3], p[4]) - p[3]);
         }
         if (m.pattern[static_cast<size_t>(l)] != clip)
@@ -1431,9 +1431,9 @@ void sharedChain(const Shared& s, Acc& acc) {
                 }
         }
         if (mode == rect) {
-            const double *gp = acc.gp[l], *d = s.dp[l], *q = m.theta.data() + at.rect;
-            g[at.rect] += gp[0] * d[0]; g[at.rect + 1] += gp[1] * d[1]; g[at.rect + 2] += gp[2] * s.p[l][4];
-            g[at.rect + 3] += gp[3] * s.p[l][4]; g[at.rect + 4] += (gp[4] + gp[2] * q[2] + gp[3] * q[3]) * d[4]; g[at.rect + 5] += gp[5];
+            const double *gp = acc.gp[l], *d = s.dp[l];
+            g[at.rect] += gp[0] * d[0]; g[at.rect + 1] += gp[1] * d[1]; g[at.rect + 2] += gp[2] * at.unit;
+            g[at.rect + 3] += gp[3] * at.unit; g[at.rect + 4] += gp[4] * d[4]; g[at.rect + 5] += gp[5];
         }
         g[at.out] += gog * s.dog[l];
         if (at.branch >= 0)
@@ -2059,7 +2059,7 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
             at.in = add(p + "input_gain_raw", {std::log(4.25)});
             at.over = add(p + "overshoot_beta_raw", {-1.2});
         }
-        if (mode == rect)  // gp, gn log; tp, tn in knee widths; knee width log; leak
+        if (mode == rect)  // gp, gn log; tp, tn in units; knee width log; leak
             at.rect = add(p + "rect_raw", {0.0, 0.0, .1, -.1, std::log(.01), 0.0});
         at.out = add(p + "output_gain_raw", {0.0});
         if (mode == clip)
@@ -2534,14 +2534,20 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 for (size_t j = 0; j < pieces.size(); j++)
                     for (int t = 0; t < chunk; t++)
                         levels[j] += heard[j * chunk + static_cast<size_t>(t)] * heard[j * chunk + static_cast<size_t>(t)] / chunk;
-                std::nth_element(levels.begin(), levels.begin() + std::ssize(levels) / 2, levels.end());
-                for (int i = -3; i <= 2; i++) {
-                    Model candidate = rectified;
-                    drive(candidate, 1.0 / 16);
-                    const double knee = std::clamp(std::sqrt(levels[levels.size() / 2]) * std::pow(4.0, i), std::exp(-9.0), std::exp(2.0));
-                    candidate.theta[static_cast<size_t>(candidate.layer[rectAt].rect + 4)] = std::log(knee);
-                    consider(candidate, "rect knee " + number(knee));
-                }
+                std::sort(levels.begin(), levels.end());
+                const double median = std::sqrt(levels[levels.size() / 2]), quiet = std::sqrt(levels[levels.size() / 10]) / median;
+                for (int i = -3; i <= 2; i++)  // thresholds off centre by a tenth of the median, or a dead zone at the quiet tenth
+                    for (const double dead : {0.0, quiet}) {
+                        Model candidate = rectified;
+                        drive(candidate, 1.0 / 16);
+                        const double knee = std::clamp(median * std::pow(4.0, i), std::exp(-9.0), std::exp(2.0));
+                        auto& at = candidate.layer[rectAt];
+                        at.unit = median;
+                        candidate.theta[static_cast<size_t>(at.rect + 2)] = dead ? dead : .1;
+                        candidate.theta[static_cast<size_t>(at.rect + 3)] = dead ? dead : -.1;
+                        candidate.theta[static_cast<size_t>(at.rect + 4)] = std::log(knee);
+                        consider(candidate, "rect knee " + number(knee) + (dead ? " dead " + number(dead * median) : ""));
+                    }
                 stage("rect seed", 0, 0);
             }
             std::vector<std::pair<double, size_t>> ranked;
