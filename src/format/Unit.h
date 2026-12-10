@@ -48,7 +48,9 @@ struct Unit {
             pins[key] = value;
         if (!set.empty())
             root["set"] = std::move(pins);
-        return root.serialize(0);
+        auto text = root.serialize(0);
+        std::erase(text, '\n');
+        return text;
     }
 };
 
