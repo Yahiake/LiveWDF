@@ -24,16 +24,7 @@ static lean_tuner tuner GP5_LARGE;
 static uint8_t tuner_on, tuner_mute, test_on;
 static uint32_t test_n;
 
-/* A plucked note every second, low E, A, D, G in turn: three harmonics of 0.3 V decaying, the same on the pedal and in
- * test/rig_emu.py, so a patch's output can be checked against the computer's without a guitar. */
-static float test_input(void)
-{
-    static const float hz[4] = { 82.41f, 110.0f, 146.83f, 196.0f };
-    uint32_t t = test_n % 44100u;
-    float ph = 6.2831853f * hz[(test_n / 44100u) % 4u] * (float)t / 44100.0f;
-    test_n++;
-    return 0.25f * expf(-3.0f * (float)t / 44100.0f) * (sinf(ph) + 0.5f * sinf(2.0f * ph) + 0.25f * sinf(3.0f * ph));
-}
+/* no test signal in the late-latch image: its sinf takes the flash the latch needs (LEAN_ID_TEST is ignored) */
 static float in_peak, out_peak, input = 1.0f, input_to = 1.0f, volume = 1.0f, volume_to = 1.0f;
 
 /* The end of the chain, after the global output level: a block gain that holds peaks at LIMIT_AT (down at once, up about
@@ -75,7 +66,7 @@ static void fw_link_early(const int32_t *in, int32_t *out)
     input = input_to;
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
         gi += istep;
-        dry[n] = gi * (test_on && !rig_hold ? test_input() : (float)in[n] * (1.0f / GP5_FULL_SCALE));
+        dry[n] = gi * ((float)in[n] * (1.0f / GP5_FULL_SCALE));
         float a = __builtin_fabsf(dry[n]);
         peak = a > peak ? a : peak;
     }
