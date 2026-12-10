@@ -2063,9 +2063,9 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
 
         // experiment (directfit.py): LIVEWDF_LITE_DIRECT="pieces,iterations" fits whole pieces picked evenly over input level by
         // L-BFGS alone, untied from the start, no Adam: nothing random
-        int directPieces = 0, directIterations = 0;
+        int directPieces = 0, directIterations = 0, directAdam = 0;  // a third number: Adam steps after the L-BFGS
         if (const char* direct = std::getenv("LIVEWDF_LITE_DIRECT"))
-            std::sscanf(direct, "%d,%d", &directPieces, &directIterations);
+            std::sscanf(direct, "%d,%d,%d", &directPieces, &directIterations, &directAdam);
         if (r.lbfgsPieces) {
             std::vector<int> pieces;
             if (directPieces) {
@@ -2213,8 +2213,9 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         std::mt19937 generator(7);
         Vec m1(model.theta.size(), 0.0), m2(model.theta.size(), 0.0), g;
         double adamLoss = 0;
-        for (int step = 0; step < (directPieces ? 0 : adamSteps); step++) {
-            const double rate = r.rate * (.05 + .95 * .5 * (1 + std::cos(pi * step / adamSteps)));
+        const int steps = directPieces ? directAdam : adamSteps;
+        for (int step = 0; step < steps; step++) {
+            const double rate = r.rate * (.05 + .95 * .5 * (1 + std::cos(pi * step / steps)));
             std::vector<int> pick;
             for (int i = 0; i < adamBatch; i++)
                 pick.push_back(kept[generator() % static_cast<std::uint32_t>(K)]);
@@ -2228,7 +2229,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             log("adam step " + std::to_string(step) + " loss " + number(adamLoss));
             report("Adam", static_cast<double>(adamBatch) * pool.length);
         }
-        stage("Adam", static_cast<double>(adamSteps) * adamBatch * pool.length, adamLoss);
+        stage("Adam", static_cast<double>(steps) * adamBatch * pool.length, adamLoss);
         polarityCheck();
 
         std::vector<int> unseen;  // up to 64 of the pieces flatten left out, spread over them
