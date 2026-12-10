@@ -8,6 +8,9 @@
 #ifndef LEAN_TUNER_H
 #define LEAN_TUNER_H
 #include <stdint.h>
+#ifndef LEAN_TUNER_HOT
+#define LEAN_TUNER_HOT
+#endif
 
 #define LEAN_TUNER_RATE 11025.0f
 #define LEAN_TUNER_W 1024u
@@ -30,7 +33,7 @@ typedef struct {
 } lean_tuner;
 
 void lean_tuner_init(lean_tuner *t);
-void lean_tuner_process(lean_tuner *t, const float *in);    /* 64 samples at 44.1 kHz */
+void lean_tuner_process(lean_tuner *t, const float *in, unsigned samples);   /* a multiple of 32 at 44.1 kHz */
 /* note: MIDI number nearest hz at reference a4 (440), cents: -50..+50 from it. 0 when there is no pitch. */
 int lean_tuner_note(float hz, float a4, float *cents);
 #endif

@@ -8,6 +8,7 @@
 #define LEAN_LOOP_HOT __attribute__((noinline, optimize("Os")))
 #endif
 #include "../../audio/lean_looper.c"
+#define LEAN_TUNER_HOT LEAN_LOOP_HOT
 #include "../../audio/lean_tuner.c"
 #include "../../rig/lean_rig.c"
 #include <string.h>
@@ -133,12 +134,7 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
     busy_worst = busy > busy_worst ? busy : busy_worst;
     link_wait = 0;
     if (tuner_on) {
-        static float hop[64];                       /* the tuner takes 64 samples a call */
-        static unsigned at;
-        for (unsigned n = 0; n < GP5_BLOCK; n++) {
-            hop[at++] = dry[n];
-            if (at == 64u) at = 0, lean_tuner_process(&tuner, hop);
-        }
+        lean_tuner_process(&tuner, dry, GP5_BLOCK);
         for (unsigned n = 0; n < GP5_BLOCK; n++) left[n] = right[n] = tuner_mute ? 0.0f : dry[n];
     } else {
         if (!ovf_on) rig_front(dry);

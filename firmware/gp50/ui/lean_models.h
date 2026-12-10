@@ -10,19 +10,20 @@
 
 #define LEAN_BLOCK_CYCLES 278464u       /* DSP cycles per 64 samples at 44.1 kHz */
 #define LEAN_CYCLES_PER_KSLOT 2590u     /* cycles per 1000 emulated slots, code and state in the 128 KB bank */
-/* Measured on the pedal (12-10, session 17, image 52a: every factory patch idle, recording and playing, noise in): a
- * 64-sample block with its start lag is at most the devices (their worst marks x 0.79, the least-squares factor: the
- * worst blocks of different slots don't coincide; tools/measured.json) and 122.5k beside them (platform, audio link,
- * start lag, status replies), where it is past the link's floor. A patch takes the block less 10 %, less that. The
- * light looper's states add 10.1k per 64: their worst on the pedal (RC2c, Iron Butterfly), the record -> play switch,
- * 4.6k per 32, x 2 x 1.1; it is refused where they do not fit (lean_ui.c). */
-#define LEAN_FIXED_CYCLES 122503u
+/* Fitted on the pedal (12-10, session 17, image 52a: every factory patch idle, recording and playing, noise in;
+ * device-costs-52a.json): a 32-sample block is the devices (their worst marks x 0.853: the worst blocks of different
+ * slots don't coincide; tools/measured.json) plus a fixed part per window, idle 50.2k, playing 71.0k, recording
+ * 80.9k (platform, audio link, start lag, status replies), rms error 2.4k. A patch takes the block less 10 %, less
+ * twice the idle part per 64. The looper's states add the playing window's part over idle, 41.7k per 64 (the light
+ * looper's record -> play window measured 18.5k per 32 over idle on 22 patches, session 24); it is refused where they
+ * do not fit (lean_ui.c). */
+#define LEAN_FIXED_CYCLES 100340u
 #define LEAN_LIMIT_CYCLES (LEAN_BLOCK_CYCLES * 10u / 11u - LEAN_FIXED_CYCLES)
 #ifndef GP5_BLOCK
 #define GP5_BLOCK 64u
 #endif
-#define LEAN_LOOP_REC_CYCLES 10087u
-#define LEAN_LOOP_PLAY_CYCLES 10087u
+#define LEAN_LOOP_REC_CYCLES 41668u
+#define LEAN_LOOP_PLAY_CYCLES 41668u
 #define LEAN_RAM_ARENA 7560u            /* per Lite slot: the largest Lite (5150 III) is 7556 B; ten fit the 128 KB bank */
 /* A patch with slots on the control CPU (lean_patch.ctl): the DSP waits for the run's answer, which comes first in
  * the link's exchange; the wire's bytes up to it per 64 samples, 192 cycles a byte */

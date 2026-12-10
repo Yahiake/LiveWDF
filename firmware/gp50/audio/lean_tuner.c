@@ -7,7 +7,7 @@ static const float lowpass[2][5] = {
     { 0.00629974382f, 0.0125994876f, 0.00629974382f, -1.70312834f, 0.728327311f },
     { 0.00684435673f, 0.0136887135f, 0.00684435673f, -1.8503638f, 0.877741223f },
 };
-#define LAGS_PER_BLOCK 7u
+#define LAGS_PER_32 4u                  /* lags per 32 samples: 400 lags well inside a hop (3676 samples) */
 
 void lean_tuner_init(lean_tuner *t)
 {
@@ -61,7 +61,7 @@ static void settle(lean_tuner *t, float hz)
     else t->hz += 0.3f * (med - t->hz);
 }
 
-static void nsdf_lags(lean_tuner *t, uint32_t from, uint32_t to)
+LEAN_TUNER_HOT static void nsdf_lags(lean_tuner *t, uint32_t from, uint32_t to)
 {
     const float *x = t->frame;
     for (uint32_t lag = from; lag < to; lag++) {
@@ -72,9 +72,9 @@ static void nsdf_lags(lean_tuner *t, uint32_t from, uint32_t to)
     }
 }
 
-void lean_tuner_process(lean_tuner *t, const float *in)
+void lean_tuner_process(lean_tuner *t, const float *in, unsigned samples)
 {
-    for (unsigned n = 0; n < 64u; n++) {
+    for (unsigned n = 0; n < samples; n++) {
         float x = in[n];
         for (unsigned s = 0; s < 2u; s++) {
             const float *c = lowpass[s];
@@ -98,7 +98,8 @@ void lean_tuner_process(lean_tuner *t, const float *in)
         }
     }
     if (!t->busy) return;
-    uint32_t to = t->lag + LAGS_PER_BLOCK > LEAN_TUNER_MAX_LAG + 2u ? LEAN_TUNER_MAX_LAG + 2u : t->lag + LAGS_PER_BLOCK;
+    uint32_t lags = LAGS_PER_32 * samples / 32u;
+    uint32_t to = t->lag + lags > LEAN_TUNER_MAX_LAG + 2u ? LEAN_TUNER_MAX_LAG + 2u : t->lag + lags;
     nsdf_lags(t, t->lag, to);
     t->lag = to;
     if (to == LEAN_TUNER_MAX_LAG + 2u) { t->busy = 0; settle(t, pick(t)); }
