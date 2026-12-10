@@ -1042,23 +1042,16 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         leftEngine_->releaseBipolarPreview();
         if (rightEngine_ && !route.rightBusy) rightEngine_->releaseBipolarPreview();
     }
-    leftEngine_->useLoadedJunctionPreview(compiledPreview);
-    leftEngine_->useTriodePreview(compiledPreview && !isNonRealtime());
-    if (route.secondEngine) {
-        rightEngine_->useLoadedJunctionPreview(compiledPreview);
-        rightEngine_->useTriodePreview(compiledPreview && !isNonRealtime());
-    }
-    leftEngine_->useMixedAffineReduction(fastLive);
-    leftEngine_->useCircuitPlan(fastLive);
-    leftEngine_->useExactRoutes(fastLive);
-    leftEngine_->usePlainBjts(fastLive);
-    leftEngine_->useSlowLag(fastLive);
-    if (route.secondEngine) {
-        rightEngine_->useMixedAffineReduction(fastLive);
-        rightEngine_->useCircuitPlan(fastLive);
-        rightEngine_->useExactRoutes(fastLive);
-        rightEngine_->usePlainBjts(fastLive);
-        rightEngine_->useSlowLag(fastLive);
+    for (auto* engine : {leftEngine_.get(), route.secondEngine ? rightEngine_.get() : nullptr}) {
+        if (!engine)
+            continue;
+        engine->useLoadedJunctionPreview(compiledPreview);
+        engine->useTriodePreview(compiledPreview && !isNonRealtime());
+        engine->useMixedAffineReduction(fastLive);
+        engine->useCircuitPlan(fastLive);
+        engine->useExactRoutes(fastLive);
+        engine->usePlainBjts(fastLive);
+        engine->useSlowLag(fastLive);
     }
 
     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svLeft_.begin());
