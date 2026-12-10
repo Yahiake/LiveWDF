@@ -614,15 +614,16 @@ struct Pack {
     V scale(int l) const { return gather([&](int i) { return ln[i].lev[l] * s.og[l]; }); }
     V coef(int l, int sec, int c) const { return gather([&](int i) { return ln[i].coef[l][sec][c]; }); }
     void biquadForward(int l, std::vector<float>& out) {
+        V b0[sections], b1[sections], b2[sections], a1[sections], a2[sections], x1[sections], x2[sections], y1[sections], y2[sections];
         for (int sec = 0; sec < sections; sec++) {
-            const V b0 = coef(l, sec, 0), b1 = coef(l, sec, 1), b2 = coef(l, sec, 2), a1 = coef(l, sec, 3), a2 = coef(l, sec, 4);
-            V x1, x2, y1, y2;
-            for (int t = 0; t < N; t++) {
-                const V x = load(at(w.s[l][sec], t)), y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-                x2 = x1; x1 = x; y2 = y1; y1 = y;
+            b0[sec] = coef(l, sec, 0); b1[sec] = coef(l, sec, 1); b2[sec] = coef(l, sec, 2); a1[sec] = coef(l, sec, 3); a2[sec] = coef(l, sec, 4);
+        }
+        for (int t = 0; t < N; t++)  // sections inside time: their recursions overlap instead of waiting on each other
+            for (int sec = 0; sec < sections; sec++) {
+                const V x = load(at(w.s[l][sec], t)), y = b0[sec] * x + b1[sec] * x1[sec] + b2[sec] * x2[sec] - a1[sec] * y1[sec] - a2[sec] * y2[sec];
+                x2[sec] = x1[sec]; x1[sec] = x; y2[sec] = y1[sec]; y1[sec] = y;
                 store(at(w.s[l][sec + 1], t), y);
             }
-        }
         const V sc = scale(l);
         for (int t = 0; t < N; t++)
             store(at(out, t), load(at(w.s[l][sections], t)) * sc);
@@ -684,33 +685,35 @@ struct Pack {
                 ln[i].gog[l] += acc.a[i] * ln[i].lev[l];
             }
         }
-        for (int sec = sections - 1; sec >= 0; sec--) {
-            const V b0 = coef(l, sec, 0), b1 = coef(l, sec, 1), b2 = coef(l, sec, 2), a1 = coef(l, sec, 3), a2 = coef(l, sec, 4);
-            V u1, u2, s0, s1, s2, t1, t2;
-            const auto& x = w.s[l][sec];
-            const auto& y = w.s[l][sec + 1];
-            const bool gx = needInputGradient || sec > 0;
-            for (int t = N - 1; t >= from; t--) {
-                const V ui = load(at(w.g, t)) - a1 * u1 - a2 * u2;
-                if (gx)
-                    store(at(w.g, t), b0 * ui + b1 * u1 + b2 * u2);
-                s0 += ui * load(at(x, t));
+        V b0[sections], b1[sections], b2[sections], a1[sections], a2[sections], u1[sections], u2[sections];
+        V s0[sections], s1[sections], s2[sections], t1[sections], t2[sections];
+        for (int sec = 0; sec < sections; sec++) {
+            b0[sec] = coef(l, sec, 0); b1[sec] = coef(l, sec, 1); b2[sec] = coef(l, sec, 2); a1[sec] = coef(l, sec, 3); a2[sec] = coef(l, sec, 4);
+        }
+        for (int t = N - 1; t >= from; t--)
+            for (int sec = sections - 1; sec >= 0; sec--) {
+                const auto& x = w.s[l][sec];
+                const auto& y = w.s[l][sec + 1];
+                const V ui = load(at(w.g, t)) - a1[sec] * u1[sec] - a2[sec] * u2[sec];
+                if (needInputGradient || sec > 0)
+                    store(at(w.g, t), b0[sec] * ui + b1[sec] * u1[sec] + b2[sec] * u2[sec]);
+                s0[sec] += ui * load(at(x, t));
                 if (t >= 1) {
-                    s1 += ui * load(at(x, t - 1));
-                    t1 += ui * load(at(y, t - 1));
+                    s1[sec] += ui * load(at(x, t - 1));
+                    t1[sec] += ui * load(at(y, t - 1));
                 }
                 if (t >= 2) {
-                    s2 += ui * load(at(x, t - 2));
-                    t2 += ui * load(at(y, t - 2));
+                    s2[sec] += ui * load(at(x, t - 2));
+                    t2[sec] += ui * load(at(y, t - 2));
                 }
-                u2 = u1;
-                u1 = ui;
+                u2[sec] = u1[sec];
+                u1[sec] = ui;
             }
+        for (int sec = 0; sec < sections; sec++)
             for (int i = 0; i < lanes; i++) {
                 double* gc = ln[i].gcoef[l][sec];
-                gc[0] += s0.a[i]; gc[1] += s1.a[i]; gc[2] += s2.a[i]; gc[3] -= t1.a[i]; gc[4] -= t2.a[i];
+                gc[0] += s0[sec].a[i]; gc[1] += s1[sec].a[i]; gc[2] += s2[sec].a[i]; gc[3] -= t1[sec].a[i]; gc[4] -= t2[sec].a[i];
             }
-        }
     }
     void convBackward(int l) {
         V tp[kernelSize], gt[kernelSize], ga;
