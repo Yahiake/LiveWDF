@@ -572,30 +572,7 @@ SpiceExportResult spiceElements(const Circuit& c) {
     };
     emitDevices(JfetDevice{}, c.jfet, [](const auto& e) { return std::array{e.d, e.g, e.s}; });
     emitDevices(MosfetDevice{}, c.mosfet, [](const auto& e) { return std::array{e.d, e.g, e.s}; });
-
-    // Native BJTs use the same Ebers-Moll parameters and let ngspice apply
-    // its junction limiting while finding the operating point.
-    for (size_t i = 0; i < c.bjt.size(); ++i) {
-        const auto& b = c.bjt[i];
-        const std::string base = b.name.empty() ? ("Q" + std::to_string(i)) : b.name;
-        const auto& m = b.model;
-        const std::string modelName = spiceUnique("Qmod_" + spiceSafe(base), used);
-        const std::string deviceName = spiceUnique("Q_" + spiceSafe(base), used);
-        f << ".model " << modelName << (m.pnp ? " PNP" : " NPN") << "(IS=" << spiceNum(m.Is)
-          << " BF=" << spiceNum(m.Bf) << " BR=" << spiceNum(m.Br)
-          << " NF=" << spiceNum(m.Nf) << " NR=" << spiceNum(m.Nr);
-        if (m.Vaf > 0.0)
-            f << " VAF=" << spiceNum(m.Vaf);
-        if (m.Var > 0.0)
-            f << " VAR=" << spiceNum(m.Var);
-        if (m.Ise > 0.0)
-            f << " ISE=" << spiceNum(m.Ise) << " NE=" << spiceNum(m.Ne);
-        if (m.Ikf > 0.0)
-            f << " IKF=" << spiceNum(m.Ikf);
-        f << ")\n";
-        f << deviceName << " " << nodeOrGround(b.c) << " " << nodeOrGround(b.b)
-          << " " << nodeOrGround(b.e) << " " << modelName << "\n";
-    }
+    emitDevices(BjtDevice{}, c.bjt, [](const auto& e) { return std::array{e.c, e.b, e.e}; });
 
     r.netlist = f.str();
     r.ok = true;

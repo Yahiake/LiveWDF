@@ -66,14 +66,6 @@ TEST_CASE("the parser builds every element it understands and reads past directi
     REQUIRE(c.tri.empty());
 }
 
-TEST_CASE("the parser refuses an element letter it does not know", "[spice]") {
-    // Unsupported element letters like 'Q' (BJT) or 'M' (MOSFET) must fail loudly.
-    REQUIRE_THROWS_AS(wdf::buildFromString("V1 in 0 DC 5\nQ1 c b e 2N3904\n"),
-                      std::runtime_error);
-    REQUIRE_THROWS_AS(wdf::buildFromString("M1 d g s b NMOS\n"),
-                      std::runtime_error);
-}
-
 TEST_CASE("Tubes_12AX7 elaborates as the quadric triode", "[spice]") {
     // The Tubes.lib subckt still supplies the passive grid network and the
     // inter-electrode capacitances, but the plate law is the engine's one
@@ -138,7 +130,8 @@ TEST_CASE("compilation refuses coupled inductors naming a non-existent inductor"
 // The writer keeps a device's parasitics as their own elements, so the reader
 // must not add them a second time.
 TEST_CASE("SPICE export reads back to the same circuit", "[spice-export]") {
-    for (const char* path : {"schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf"}) {
+    for (const char* path : {"schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf",
+                             "schematics/pedals_fx/Fuzz Face.livewdf"}) {
         CAPTURE(path);
         wdf::LiveWDFDocument doc;
         std::string error;
@@ -146,7 +139,6 @@ TEST_CASE("SPICE export reads back to the same circuit", "[spice-export]") {
         wdf::Circuit c = doc.toCircuit();
         c.opamp.clear();  // behavioural sources and diode shunts have no reader
         c.diode.clear();
-        c.bjt.clear();
         const wdf::Circuit back = wdf::buildFromString(wdf::spiceExport(c, 48000.0, 0.0).netlist);
         const auto twoPin = [](const auto& list) {
             std::vector<std::tuple<std::string, std::string, double>> out;
@@ -163,6 +155,15 @@ TEST_CASE("SPICE export reads back to the same circuit", "[spice-export]") {
             CHECK(std::tie(b.d, b.g, b.s, b.model.p.Vp, b.model.p.lambda, b.model.p.pChannel) ==
                   std::tie(a.d, a.g, a.s, a.model.p.Vp, a.model.p.lambda, a.model.p.pChannel));
             CHECK(b.model.p.Is0 == Approx(a.model.p.Is0).epsilon(1e-15));
+        }
+        REQUIRE(back.bjt.size() == c.bjt.size());
+        for (size_t i = 0; i < c.bjt.size(); ++i) {
+            const auto &a = c.bjt[i], &b = back.bjt[i];
+            CHECK(std::tie(b.c, b.b, b.e, b.model.pnp) == std::tie(a.c, a.b, a.e, a.model.pnp));
+            for (const auto value : {&wdf::BjtModel::Is, &wdf::BjtModel::Bf, &wdf::BjtModel::Br, &wdf::BjtModel::Nf,
+                                     &wdf::BjtModel::Nr, &wdf::BjtModel::Vaf, &wdf::BjtModel::Var,
+                                     &wdf::BjtModel::Ise, &wdf::BjtModel::Ikf})
+                CHECK(b.model.*value == a.model.*value);
         }
     }
 }

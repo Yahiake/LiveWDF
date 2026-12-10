@@ -1024,20 +1024,7 @@ void InspectorPanel::commitEdit(const std::string& displayedKey, const juce::Str
         // into the editable values so the user starts from the preset.
         if (key == wdf::cardKey(it->type)) {
             const std::string presetName = text.toStdString();
-            if (!wdf::applyCard(*it, presetName) && it->type == "bjt") {
-                // Only the Ebers-Moll parameters are reloaded. The Gummel-Poon
-                // fields a legacy file carries stay untouched in the document
-                // as backend data -- the law never reads them -- so choosing a
-                // card cannot invent rows the inspector would not show.
-                if (const auto* entry = wdf::findBjtByName(presetName.c_str())) {
-                    const auto& m = entry->model;
-                    it->values["is"] = m.Is;
-                    it->values["bf"] = m.Bf;
-                    it->values["br"] = m.Br;
-                    it->values["nf"] = m.Nf;
-                    it->values["nr"] = m.Nr;
-                }
-            }
+            wdf::applyCard(*it, presetName);
         }
 
         // A transformer reloads nothing by name: its card is a *rule* over the
