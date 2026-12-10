@@ -375,9 +375,11 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
         }
         engine->reset();
     }
-    // Tight enough that the central differences below carry the solve's error far under -84 dB.
+    // Tight enough that the central differences below carry the solve's error far under -84 dB. The step sits near the
+    // cube root of that error, the central difference's optimum: at 1e-6 the error moved a pair of sub-hertz poles
+    // past the unit circle, depending on the last bits of the DC start.
     constexpr int iterations = 100;
-    constexpr double tolerance = 1e-13, delta = 1e-6;
+    constexpr double tolerance = 1e-13, delta = 1e-4;
     const auto outputIndex = static_cast<size_t>(output);
     auto model = std::make_unique<Model>();
     model->inputDc = sources[input];
