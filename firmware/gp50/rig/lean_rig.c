@@ -11,8 +11,12 @@
 float lite_expf(float x);               /* the maths' copy in code RAM (build.py player_object): from flash a knob's powf took
                                            26k cycles of a block; the modulations' LFOs take it too (the DSP's flash is full) */
 #define expf lite_expf
+void *lite_memcpy(void *to, const void *from, unsigned n);   /* newlib's word-wise copy in code RAM: the modulations'
+                                                               steps copy their signals several times a block */
+#define memcpy lite_memcpy
 #endif
 #include "../../../embedded/mod_player.h"
+#undef memcpy
 
 #ifndef GP5_HOST
 float lite_expf(float x);               /* the maths' copy in code RAM (build.py player_object): from flash a knob's powf took

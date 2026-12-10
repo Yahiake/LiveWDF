@@ -259,7 +259,7 @@ GP5_CODE_RAM static void mod_history_read(mod_player *p, mod_chip *h, float t0, 
         edges += d;
         if (++at == size) at = 0;
         for (;;) {
-            uint32_t step = (uint16_t)slot[2u * next + 1u], held = (at + size - next) % size;
+            uint32_t step = (uint16_t)slot[2u * next + 1u], held = at >= next ? at - next : at + size - next;
             if (edges < line || (edges - step < line && held < size - 2u)) break;
             edges -= step, back = next, next = back + 1 == size ? 0 : back + 1;
         }
