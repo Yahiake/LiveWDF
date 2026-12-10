@@ -599,7 +599,8 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
     };
     std::vector<double> ratio(bins + 1);
     for (size_t k = 0; k <= bins; ++k) {
-        const double w = std::numbers::pi * static_cast<double>(k) / bins;
+        // A coupling capacitor zeroes both at DC, so the lowest bin is read half a bin up.
+        const double w = std::numbers::pi * std::max(.5, static_cast<double>(k)) / bins;
         const double log = std::log(gain(*fine, w / over) / gain(*coarse, w));
         ratio[k] = std::isfinite(log) ? std::clamp(log, -cap, cap) : 0.;
     }
