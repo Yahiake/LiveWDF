@@ -1036,17 +1036,18 @@ public:
     double evaluate(const Model& m, const Pool& pool, const Batch& b, std::vector<double>* gradient) {
         const Shared s = derive(m, r_);
         const int P = static_cast<int>(b.pieces.size()), R = P * b.chunks;
-        std::vector<Acc> accs(work_.size());
-        std::vector<double> losses(work_.size(), 0.0);
+        // one sum per pack, added up in pack order: per-thread sums would make the bits depend on which thread ran which pack
+        std::vector<Acc> accs(static_cast<size_t>(P / lanes));
+        std::vector<double> losses(accs.size(), 0.0);
         for (auto& a : accs)
             a.reset(m.theta.size());
-        parallel(P / lanes, [&](Work& w, size_t thread, int index) {
+        parallel(P / lanes, [&](Work& w, size_t, int index) {
             const int first = index * lanes;
             w.resize(b.samples, m.pattern);
             Lane ln[lanes];
             Pack pack{s, w, ln, b.samples};
-            Acc& acc = accs[thread];
-            losses[thread] += pack.run(pool, b.pieces.data() + first, &b, first, R, acc.gctl);
+            Acc& acc = accs[static_cast<size_t>(index)];
+            losses[static_cast<size_t>(index)] = pack.run(pool, b.pieces.data() + first, &b, first, R, acc.gctl);
             for (const auto& lane : ln)
                 laneChain(s, lane, acc);
         });
